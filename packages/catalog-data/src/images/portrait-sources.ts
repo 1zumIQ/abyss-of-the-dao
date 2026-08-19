@@ -11,6 +11,7 @@ import validator from 'validator';
 import { z } from 'zod';
 
 import { decodeSourceRegexScripts } from '../source/source-json';
+import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;
 export type PortraitType = (typeof PORTRAIT_TYPES)[number];
@@ -41,19 +42,6 @@ export interface SourceImageEntry extends SourceImage {
 
 const legacyImageMapSchema = z.record(z.string(), z.string());
 const PORTRAIT_URL_SEPARATOR = /[|｜]/u;
-
-function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(record, key) ? record[key] : undefined;
-}
-
-function setOwnValue<T>(record: Record<string, T>, key: string, value: T): void {
-  Object.defineProperty(record, key, {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value,
-  });
-}
 
 function normalizeInlineText(value: string): string {
   return value.replace(/\s+/gu, ' ').trim();
@@ -140,11 +128,11 @@ export function sourcePortraitsToImages(portraits: SourcePortraits): SourceImage
   const images: SourceImageMap = {};
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(portraits[portraitType])) {
-      const target = ownValue(images, name) ?? [];
+      const target = getOwnRecordValue(images, name) ?? [];
       for (const url of urls) {
         target.push({ url, theme: portraitType, tags: [] });
       }
-      setOwnValue(images, name, target);
+      setOwnRecordValue(images, name, target);
     }
   }
   return images;
@@ -159,9 +147,9 @@ export function projectSourceImagesToPortraits(images: SourceImageMap): SourcePo
         : image.theme === 'special'
           ? 'special'
           : 'default';
-      const target = ownValue(portraits[portraitType], name) ?? [];
+      const target = getOwnRecordValue(portraits[portraitType], name) ?? [];
       target.push(image.url);
-      setOwnValue(portraits[portraitType], name, target);
+      setOwnRecordValue(portraits[portraitType], name, target);
     }
   }
   return portraits;
@@ -259,7 +247,7 @@ function extractLegacyDeclaration(
     if (Object.hasOwn(result, name)) {
       throw new Error(`${declarationName} contains duplicate normalized character name: ${name}`);
     }
-    setOwnValue(result, name, parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`));
+    setOwnRecordValue(result, name, parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`));
   }
   return result;
 }
@@ -311,7 +299,7 @@ function replaceImageTheme(
   name: string,
   urls: readonly string[] | null,
 ): void {
-  const current = ownValue(images, name) ?? [];
+  const current = getOwnRecordValue(images, name) ?? [];
   const insertionIndex = current.findIndex((image) => image.theme === theme);
   const retained = current.filter((image) => image.theme !== theme);
   if (urls) {
@@ -321,7 +309,7 @@ function replaceImageTheme(
       ...urls.map((url) => ({ url, theme, tags: [] })),
     );
   }
-  if (retained.length > 0) setOwnValue(images, name, retained);
+  if (retained.length > 0) setOwnRecordValue(images, name, retained);
   else delete images[name];
 }
 
@@ -350,7 +338,7 @@ export function appendSourceImageHistory(
   const result = applySourceImageOverrides(images);
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = ownValue(result, name) ?? [];
+      const target = getOwnRecordValue(result, name) ?? [];
       // History only fills missing assets. When upstream reclassifies an existing
       // URL, keep its current metadata instead of reintroducing the old theme.
       const seen = new Set(target.map((image) => image.url));
@@ -359,7 +347,7 @@ export function appendSourceImageHistory(
         target.push({ url, theme: portraitType, tags: [] });
         seen.add(url);
       }
-      setOwnValue(result, name, target);
+      setOwnRecordValue(result, name, target);
     }
   }
   return result;
@@ -380,7 +368,7 @@ export function applySourcePortraitOverrides(
       if (urls === null) {
         delete result[portraitType][name];
       } else {
-        setOwnValue(result[portraitType], name, [...urls]);
+        setOwnRecordValue(result[portraitType], name, [...urls]);
       }
     }
   }
@@ -399,9 +387,9 @@ export function appendSourcePortraitHistory(
 
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = [...(ownValue(result[portraitType], name) ?? [])];
+      const target = [...(getOwnRecordValue(result[portraitType], name) ?? [])];
       appendUniqueUrls(target, urls);
-      setOwnValue(result[portraitType], name, target);
+      setOwnRecordValue(result[portraitType], name, target);
     }
   }
   return result;
@@ -446,9 +434,9 @@ export function resolveSourcePortraitCharacterNames(
     // contribute additional images without duplicating the same source URL.
     for (const [name, urls] of Object.entries(source)) {
       if (!exactNames.has(name)) continue;
-      const target = ownValue(result[portraitType], name) ?? [];
+      const target = getOwnRecordValue(result[portraitType], name) ?? [];
       appendUniqueUrls(target, urls);
-      setOwnValue(result[portraitType], name, target);
+      setOwnRecordValue(result[portraitType], name, target);
     }
 
     for (const [name, urls] of Object.entries(source)) {
@@ -468,9 +456,9 @@ export function resolveSourcePortraitCharacterNames(
       if (!canonicalName) {
         throw new Error(`${label}.${portraitType} cannot resolve alias: ${name}`);
       }
-      const target = ownValue(result[portraitType], canonicalName) ?? [];
+      const target = getOwnRecordValue(result[portraitType], canonicalName) ?? [];
       appendUniqueUrls(target, urls);
-      setOwnValue(result[portraitType], canonicalName, target);
+      setOwnRecordValue(result[portraitType], canonicalName, target);
     }
   }
 
@@ -515,7 +503,7 @@ export function resolveSourceImageCharacterNames(
 
   const result: SourceImageMap = {};
   const append = (name: string, entries: readonly SourceImage[]) => {
-    const target = ownValue(result, name) ?? [];
+    const target = getOwnRecordValue(result, name) ?? [];
     const seen = new Set(target.map((image) => JSON.stringify(image)));
     for (const image of entries) {
       const key = JSON.stringify(image);
@@ -523,7 +511,7 @@ export function resolveSourceImageCharacterNames(
       target.push({ ...image, tags: [...image.tags] });
       seen.add(key);
     }
-    setOwnValue(result, name, target);
+    setOwnRecordValue(result, name, target);
   };
 
   for (const [name, entries] of Object.entries(images)) {
