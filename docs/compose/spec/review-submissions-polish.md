@@ -1,14 +1,26 @@
 ---
 feature: review-submissions-polish
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: feat/review-submissions-dashboard
-commits: # filled at delivery
+commits: 222135fea..71437b9e6
 ---
 
 # Review Submissions Polish
 
 ## Report
+
+**What was built** — 区段选择从「URL → 服务端 parse → prop → SWR」改为客户端所有:`useReviewSectionSelection` 以服务端 prop 为种子、prop 变化按值重同步(真实导航如 ReviewDiff 定位锚点、前进/后退继续生效);`ReviewSectionLink` 重构为自带拦截的区段链接(收 `submissionId`/`query`/`onSelectSection`,内部构造规范 href,仅拦截无修饰键左键),选择时用 `history.replaceState` 同步地址栏、不堆历史栈,同值选择完全 no-op。效果:一次 chip 点击 = 恰好一次 SWR API 请求、零 RSC 往返;点已激活 chip 零请求;Cmd/中键打开新标签仍走整页深链。
+
+提交内容区段删除与过滤 chips 重复的 5 张统计卡,计数并入 chip 徽标(依赖与冲突显示两者之和);页头导航统一为 `AdministrationTabs` 单一分段控件(渲染 `MANAGEMENT_NAVIGATION_DESTINATIONS` 全部 5 项,review 页与 admin 页共用,当前区 `aria-current`),删除两个页面各自手写的补丁按钮;新增 `ReviewIdentifier`(原生 details/summary,零 JS)让包 ID/提交编号/所有者单行省略、点击展开,并以 `min-width: 0` 链根治概览卡片在桌面 aside 与移动端的横向溢出。
+
+**Verification** — 全部在交付 head 实跑:`pnpm validate:module-boundaries` PASS(3400 sources);`vitest run src/modules/review src/modules/administration` PASS 55 文件/243 测试;workshop `typecheck`(4 tsconfig)PASS;workshop `lint --max-warnings=0` PASS;`pnpm build:cloudflare` PASS 5/5。评审后修复(点击断言与注释)复跑相关测试 5/5 + lint PASS。独立评审三项结论(spec 合规/正确性/一致性)全部 PASS,无 critical。溢出修复经 CSS 链推理验证(min-content 传播在 details/summary/code 与 panel/facts 各层均被 `min-width: 0` 切断),jsdom 无法度量布局,最终视觉效果需用户目视确认。
+
+**Journey log** —
+- 「两次 section 请求」的真身是架构性的:Link 同页导航的 RSC 负载 + SWR API 各一次。根治理不是去重,而是把高频交互移出 URL 状态机——replaceState 同步地址栏(沿用 EntryWorkspace 模式)即可保留深链契约,无需引入 useSearchParams 响应式依赖(vinext 下未验证)。
+- 等值守卫直接用 `reviewSubmissionPagePath` 的序列化结果做值比较:zod parse 后的固定参数序就是天然 canon,guard 与 href 共用同一序列化器,不会发散。
+- 共享导航清单(`MANAGEMENT_NAVIGATION_DESTINATIONS`)注释自称「唯一导航来源」,但 tabs 过滤 review + 各页手写按钮正是漂移点;统一渲染全部 5 项比修补样式更符合原意图。
+- 不可断行字符串在网格/弹性布局中的 min-content 会沿轨道传播撑爆整个共享列(移动端单栏全页溢出的根因);兜底是每层 `min-width: 0`,单点修复用 details/summary 折叠组件顺带获得可访问性。
 
 ## [S1] Problem
 
@@ -63,8 +75,8 @@ commits: # filled at delivery
 
 ## Tasks
 
-- [ ] T1: `ReviewIdentifier` 组件 + CSS + 应用到概览与包信息区段 — acceptance: 长标识符默认单行省略,点击/键盘操作展开为完整换行文本;组件有 `title` 暴露完整值;相关渲染测试通过 (covers: S2/D1)
-- [ ] T2: `AdministrationTabs` 渲染全部 5 项 + `ReviewPage`/`AdministrationPage` 接入 + 清理 `c-review-context-nav` — acceptance: review 页头只有分段控件,当前区 `aria-current="page"`;review-page 与 admin-page 测试更新通过 (covers: S2/D2)
-- [ ] T3: 删除统计卡,chips 携带计数 — acceptance: 提交内容区段不再渲染统计卡;chips 可访问名包含对应计数 (covers: S2/D3)
-- [ ] T4: `useReviewSectionSelection` + `ReviewSectionLink` 拦截改造 + 全量接线与 prop 更名 — acceptance: hook 单测覆盖初始值/选择同步 URL/同值 no-op/prop 重同步;chip 点击测试断言 `preventDefault` 且 `onSelectSection` 恰好调用一次 (covers: S2/D4)
-- [ ] T5: 验证 — `pnpm validate:module-boundaries`、review+administration+client-data 单测、workshop typecheck、lint、`pnpm build:cloudflare` — acceptance: 全绿并记录命令与结果 (covers: S2; depends: T1, T2, T3, T4)
+- [x] T1: `ReviewIdentifier` 组件 + CSS + 应用到概览与包信息区段 — acceptance: 长标识符默认单行省略,点击/键盘操作展开为完整换行文本;组件有 `title` 暴露完整值;相关渲染测试通过 (covers: S2/D1)
+- [x] T2: `AdministrationTabs` 渲染全部 5 项 + `ReviewPage`/`AdministrationPage` 接入 + 清理 `c-review-context-nav` — acceptance: review 页头只有分段控件,当前区 `aria-current="page"`;review-page 与 admin-page 测试更新通过 (covers: S2/D2)
+- [x] T3: 删除统计卡,chips 携带计数 — acceptance: 提交内容区段不再渲染统计卡;chips 可访问名包含对应计数 (covers: S2/D3)
+- [x] T4: `useReviewSectionSelection` + `ReviewSectionLink` 拦截改造 + 全量接线与 prop 更名 — acceptance: hook 单测覆盖初始值/选择同步 URL/同值 no-op/prop 重同步;chip 点击测试断言 `preventDefault` 且 `onSelectSection` 恰好调用一次 (covers: S2/D4)
+- [x] T5: 验证 — `pnpm validate:module-boundaries`、review+administration+client-data 单测、workshop typecheck、lint、`pnpm build:cloudflare` — acceptance: 全绿并记录命令与结果 (covers: S2; depends: T1, T2, T3, T4)
