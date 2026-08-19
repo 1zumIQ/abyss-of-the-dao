@@ -28,36 +28,6 @@ describe('Workshop Registry maintenance V2 transport', () => {
     expect(workshopRegistryMaintenanceSummaryCodec.encode(current.data)).toEqual(current);
   });
 
-  it('migrates the historical V1 response explicitly', () => {
-    expect(workshopRegistryMaintenanceSummaryCodec.decode({
-      schemaVersion: 1,
-      data: {
-        environment: 'production',
-        local: {
-          initialDrain: { succeededCount: 2, recoveredCount: 1 },
-          action: { kind: 'none', reason: 'descriptor_fresh' },
-        },
-        relayedPreview: {
-          initialDrain: { succeededCount: 4, recoveredCount: 0 },
-          action: { kind: 'none', reason: 'current' },
-        },
-      },
-    })).toEqual({
-      schemaVersion: 2,
-      data: {
-        environment: 'production',
-        local: {
-          initialDrain: { succeededCount: 2, recoveredCount: 1, hasMore: false },
-          action: { kind: 'none', reason: 'descriptor_fresh' },
-        },
-        relayedPreview: {
-          initialDrain: { succeededCount: 4, recoveredCount: 0, hasMore: true },
-          action: { kind: 'none', reason: 'current' },
-        },
-      },
-    });
-  });
-
   it('rejects future versions and invalid V2 drain semantics', () => {
     expect(workshopRegistryMaintenanceSummaryCodec.safeDecode({
       ...current,

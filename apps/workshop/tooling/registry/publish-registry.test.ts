@@ -156,34 +156,6 @@ describe('Workshop Registry publication CLI', () => {
     )).resolves.toMatchObject({ data: { relayedPreview: null } });
   });
 
-  it('migrates a historical V1 response through the owned CLI codec', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('production', 'vercel', {
-      CRON_SECRET: cronSecret,
-    });
-    const historicalExecution = {
-      initialDrain: { succeededCount: 1, recoveredCount: 0 },
-      action: { kind: 'none', reason: 'descriptor_fresh' },
-    } as const;
-
-    await expect(publishWorkshopRegistry(
-      configuration,
-      async () => Response.json({
-        schemaVersion: 1,
-        data: {
-          environment: 'production',
-          local: historicalExecution,
-          relayedPreview: historicalExecution,
-        },
-      }),
-    )).resolves.toMatchObject({
-      schemaVersion: 2,
-      data: {
-        local: { initialDrain: { hasMore: false } },
-        relayedPreview: { initialDrain: { hasMore: false } },
-      },
-    });
-  });
-
   it('rejects HTTP failures and unknown future responses', async () => {
     const configuration = resolveWorkshopRegistryPublishConfiguration('production', 'vercel', {
       CRON_SECRET: cronSecret,

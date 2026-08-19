@@ -16,7 +16,7 @@ import {
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
   type ResolverIssueV1,
-  type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 
 import {
@@ -40,7 +40,7 @@ export class WorkshopDraftResolutionPreviewError extends Error {
 
 export type WorkshopTrustedCatalogLoader<Transaction> = (
   transaction: Transaction,
-) => Promise<TrustedCatalogSnapshotDataV1>;
+) => Promise<TrustedCatalogSnapshotDataV2>;
 
 export type WorkshopDraftResolutionPreviewService<Transaction> = Readonly<{
   readResolutionPreview(

@@ -54,8 +54,8 @@ const submissionPath = `${queuePath}/${ids.submissionId}`;
 const claimPath = `${submissionPath}/claim`;
 const decisionPath = `${submissionPath}/decisions`;
 const diffPath = `${submissionPath}/diff`;
-const rejectionPath = `/workshop/api/submissions/${ids.submissionId}/rejection`;
-const revisionPath = `/workshop/api/submissions/${ids.submissionId}/revisions`;
+const rejectionPath = `/workshop/api/authoring/submissions/${ids.submissionId}/rejection`;
+const revisionPath = `/workshop/api/authoring/submissions/${ids.submissionId}/revision`;
 const previewPath = `${submissionPath}/assets/${ids.assetId}/preview`;
 
 const lineage = {

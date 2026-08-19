@@ -435,7 +435,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const objectInventoryHash = '6'.repeat(64);
   const packageId = `mod:${publisherId}.snow`;
   const approvalCatalog = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: { cardManifests: [], packages: [] },
   };
   const publicationInput = publicationBuildPlanCodec.encode({
@@ -871,7 +871,6 @@ describe('Drizzle Workshop authoring persistence', () => {
     await expect(readDraft()).resolves.toMatchObject({
       packageRecordId,
       revision: 0,
-      migrated: false,
       draft: { version: '1.0.0', displayName: 'Snow' },
     });
     const usage = await database.query<{ unpublished_content_bytes: bigint }>(
@@ -1190,7 +1189,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         reducerCalls += 1;
         return {
           draft: currentDraft,
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: undefined,
         };
       },
@@ -1220,7 +1219,7 @@ describe('Drizzle Workshop authoring persistence', () => {
               regexOrder: [...currentDraft.ordering.regexOrder, entryId],
             },
           },
-          identityDelta: { createdEntryIds: [entryId], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [entryId], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: { entryId },
         };
       },
@@ -1273,7 +1272,7 @@ describe('Drizzle Workshop authoring persistence', () => {
               )),
             },
           },
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [entryId] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [entryId], createdAssetIds: [], deletedAssetIds: [] },
           result: { deletedEntryId: entryId },
         };
       },
@@ -1679,7 +1678,7 @@ describe('Drizzle Workshop authoring persistence', () => {
           ...lockedDraft.draft,
           assets: { [assetId]: createDraftAsset() },
         },
-        identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+        identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
         result: undefined,
       }),
     ))).rejects.toThrow('asset identity delta does not match');
@@ -1697,7 +1696,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       { actor, draftId, expectedRevision: 0 },
       ({ lockedDraft }) => ({
         draft: lockedDraft.draft,
-        identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+        identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
         result: undefined,
         afterWrite() {
           noOpHookCalls += 1;
@@ -1723,6 +1722,7 @@ describe('Drizzle Workshop authoring persistence', () => {
           createdEntryIds: [],
           deletedEntryIds: [],
           createdAssetIds: [assetId],
+          deletedAssetIds: [],
         },
         result: undefined,
         afterWrite({ savedDraft }) {
@@ -1754,7 +1754,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             entries: { ...currentDraft.entries, [entryId]: createRegexDraftEntry() },
             ordering: { ...currentDraft.ordering, regexOrder: [entryId] },
           },
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: undefined,
         };
       },
@@ -1807,7 +1807,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             entries: { ...currentDraft.entries, [entryId]: createRegexDraftEntry() },
             ordering: { ...currentDraft.ordering, regexOrder: [entryId] },
           },
-          identityDelta: { createdEntryIds: [entryId], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [entryId], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: undefined,
         };
       },
@@ -1913,7 +1913,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         reducerCalls += 1;
         return {
           draft: currentDraft,
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: undefined,
         };
       },
@@ -1931,7 +1931,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         proposalCalls += 1;
         return {
           draft: { ...lockedDraft.draft, summary: 'Forbidden' },
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: undefined,
         };
       },

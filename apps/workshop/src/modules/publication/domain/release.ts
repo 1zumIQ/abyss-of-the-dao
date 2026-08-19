@@ -156,16 +156,6 @@ export const packageReleasePrivateArtifactMetadataSchemaV2 = z.strictObject({
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });
 
-export const packageReleaseLegacyPublicArtifactMetadataSchemaV2 = z.strictObject({
-  access: z.literal('legacy_public'),
-  ...packageReleaseArtifactMetadataSchemaV1.shape,
-});
-
-export const packageReleaseReadArtifactMetadataSchemaV2 = z.union([
-  packageReleasePrivateArtifactMetadataSchemaV2,
-  packageReleaseLegacyPublicArtifactMetadataSchemaV2,
-]);
-
 export const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   ...packageReleaseObjectIdentityShapeV1,
   assetId: assetIdSchema,
@@ -557,23 +547,6 @@ export const packageReleasePrivateDataSchemaV2 = z.object({
   }), context, true);
 });
 
-const packageReleaseLegacyPublicDataSchemaV2 = z.object({
-  ...packageReleaseDataSchemaV1.shape,
-  artifact: packageReleaseLegacyPublicArtifactMetadataSchemaV2,
-}).superRefine((release, context) => {
-  const { access, ...artifact } = release.artifact;
-  void access;
-  addForwardedIssues(packageReleaseDataSchemaV1.safeParse({
-    ...release,
-    artifact,
-  }), context);
-});
-
-export const packageReleaseReadDataSchemaV2 = z.union([
-  packageReleasePrivateDataSchemaV2,
-  packageReleaseLegacyPublicDataSchemaV2,
-]);
-
 export const packageReleasePrivateDataSchemaV3 = z.object({
   ...packageReleasePrivateDataSchemaV2.shape,
   assets: z.array(packageReleaseAssetMetadataSchemaV2)
@@ -585,57 +558,16 @@ export const packageReleasePrivateDataSchemaV3 = z.object({
   }), context);
 });
 
-export const packageReleaseReadDataSchemaV3 = z.union([
-  packageReleasePrivateDataSchemaV3,
-  packageReleaseReadDataSchemaV2,
-]);
-
-export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  packageReleaseDataSchemaV1,
-);
-
-export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(
-  PackageReleaseSchemaVersionV2,
-  packageReleasePrivateDataSchemaV2,
-);
-
 export const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(
   PackageReleaseSchemaVersion,
   packageReleasePrivateDataSchemaV3,
 );
 
-const packageReleaseReadCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleaseReadDataSchemaV3,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    packageReleaseEnvelopeSchemaV1,
-    packageReleaseEnvelopeSchemaV2,
-    packageReleaseEnvelopeSchemaV3,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        artifact: {
-          access: 'legacy_public' as const,
-          ...persisted.data.artifact,
-        },
-      }
-    : persisted.data,
-});
-
-const packageReleaseWriterCodec = createVersionedEnvelopeCodec({
+export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
   dataSchema: packageReleasePrivateDataSchemaV3,
   persistedSchema: packageReleaseEnvelopeSchemaV3,
   migrate: (persisted) => persisted.data,
-});
-
-export const packageReleaseCodec = Object.freeze({
-  ...packageReleaseReadCodec,
-  currentSchema: packageReleaseWriterCodec.currentSchema,
-  encode: packageReleaseWriterCodec.encode,
-  encodeJson: packageReleaseWriterCodec.encodeJson,
 });
 
 export type PackageReleaseRelationV1 = z.infer<
@@ -655,8 +587,7 @@ export type PackageReleaseDataV1 = z.infer<typeof packageReleaseDataSchemaV1>;
 export type PackageReleasePrivateDataV2 = z.infer<
   typeof packageReleasePrivateDataSchemaV2
 >;
-export type PackageReleaseDataV2 = z.infer<typeof packageReleaseReadDataSchemaV2>;
 export type PackageReleasePrivateDataV3 = z.infer<
   typeof packageReleasePrivateDataSchemaV3
 >;
-export type PackageReleaseDataV3 = z.infer<typeof packageReleaseReadDataSchemaV3>;
+export type PackageReleaseDataV3 = PackageReleasePrivateDataV3;

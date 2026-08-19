@@ -65,7 +65,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile() {
         throw new Error('Read-only profile persistence must not be called');
       },
-      async withExistingProfile() {
+      async withMaintainedProfile() {
         throw new Error('Existing profile persistence must not be called');
       },
       async withMutationProfile() {
@@ -100,7 +100,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile() {
         throw new Error('Read-only profile persistence must not be called');
       },
-      async withExistingProfile(lookup, callback) {
+      async withMaintainedProfile(lookup, callback) {
         capturedLookup = lookup;
         return {
           resolution: { actor, created: false, lookupKeyRotated: false },
@@ -158,7 +158,7 @@ describe('Workshop identity service', () => {
           result: await read(actor, transaction),
         };
       },
-      async withExistingProfile() {
+      async withMaintainedProfile() {
         throw new Error('Locked profile persistence must not be called');
       },
       async withMutationProfile() {
@@ -193,7 +193,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile() {
         return null;
       },
-      async withExistingProfile() {
+      async withMaintainedProfile() {
         return null;
       },
       async withMutationProfile() {
@@ -220,7 +220,7 @@ describe('Workshop identity service', () => {
       async withReadOnlyProfile() {
         throw new Error('Read-only profile persistence must not be called');
       },
-      async withExistingProfile() {
+      async withMaintainedProfile() {
         throw new Error('Existing profile persistence must not be called');
       },
       async withMutationProfile(input, mutation) {
@@ -280,7 +280,7 @@ describe('Workshop identity service', () => {
           result: await callback(bannedActor, transaction),
         };
       },
-      async withExistingProfile(_lookup, callback) {
+      async withMaintainedProfile(_lookup, callback) {
         return {
           resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
           result: await callback(bannedActor, transaction),

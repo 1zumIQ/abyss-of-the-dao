@@ -124,31 +124,4 @@ describe('publication Workflow step execution policy', () => {
     expect(result).toEqual({ status: 'failed', failure });
   });
 
-  it('fails safely when the classifier itself is invalid', async () => {
-    const result = await executePublicationWorkflowOperation({
-      service: {
-        classifyFailure() {
-          throw new Error('classifier implementation detail');
-        },
-      },
-      phase: 'finalize_publication',
-      valueSchema: z.object({ releaseId: z.string() }),
-      operation: async () => {
-        throw new Error('database provider detail');
-      },
-      attempt: 1,
-      maxRetries: 3,
-    });
-
-    expect(result).toEqual({
-      status: 'failed',
-      failure: {
-        code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
-        classification: 'configuration',
-        retryable: false,
-        safeMessage: 'Publication failure handling is misconfigured',
-      },
-    });
-    expect(JSON.stringify(result)).not.toContain('provider detail');
-  });
 });

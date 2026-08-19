@@ -103,7 +103,7 @@ export function createWorkshopIdentityService<Transaction>(
 
     async withExistingActor(rawSession, config, callback) {
       const { lookup } = createLookup(rawSession, config);
-      const outcome = await persistence.withExistingProfile(lookup, callback);
+      const outcome = await persistence.withMaintainedProfile(lookup, callback);
       if (!outcome) return null;
       return Object.freeze({
         ...outcome.resolution,

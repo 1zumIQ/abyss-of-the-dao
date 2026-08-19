@@ -49,7 +49,7 @@ export async function getSubmissionRejection(
   submissionId: string,
 ): Promise<AuthorSubmissionRejectionTransportV1> {
   const response = await requestEnvelope(
-    `/workshop/api/submissions/${encoded(submissionId)}/rejection`,
+    `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
     authorSubmissionRejectionTransportResponseSchemaV1,
   );
   return response.data;

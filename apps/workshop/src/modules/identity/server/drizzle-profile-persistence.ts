@@ -553,7 +553,7 @@ export function createDrizzleProfilePersistence(
       }
     },
 
-    async withExistingProfile<Result>(
+    async withMaintainedProfile<Result>(
       rawLookup: WorkshopProfileLookup,
       callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
     ): Promise<WorkshopExistingProfileOutcome<Result> | null> {

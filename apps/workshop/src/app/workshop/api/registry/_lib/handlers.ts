@@ -42,8 +42,6 @@ import {
   workshopEncodedBrowserJsonResponse,
 } from '@/platform/browser-json';
 
-import { createWorkshopRegistryArtifactHttpHandler } from './artifact-handler';
-import type { WorkshopRegistryArtifactRedirectV1 } from './contracts';
 import {
   WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   projectWorkshopRegistryHttpError,
@@ -135,11 +133,6 @@ export type WorkshopRegistryRouteService = Readonly<{
     query: RegistryTargetsQueryV1,
     environment?: WorkshopEnvironment,
   ) => Promise<RegistryTargetsResponseDataV1>;
-  getArtifactRedirect: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopRegistryArtifactRedirectV1>;
 }>;
 
 export type WorkshopRegistryHandlerDependencies = Readonly<{
@@ -214,17 +207,6 @@ function rawReadmeHeaders(byteLength: number): Headers {
 export function createWorkshopRegistryHttpHandlers(
   dependencies: WorkshopRegistryHandlerDependencies,
 ) {
-  const getArtifact = createWorkshopRegistryArtifactHttpHandler({
-    environment: dependencies.environment,
-    getArtifactRedirect: (request, input, environment) => (
-      dependencies.getRequestService().getArtifactRedirect(
-        request,
-        input,
-        environment,
-      )
-    ),
-  });
-
   function disabled(): Response | null {
     return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
       ? null
@@ -636,6 +618,5 @@ export function createWorkshopRegistryHttpHandlers(
     getPublisher,
     listPublisherPackages,
     listTargets,
-    getArtifact,
   });
 }

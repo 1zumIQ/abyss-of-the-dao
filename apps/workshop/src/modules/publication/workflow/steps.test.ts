@@ -52,7 +52,6 @@ const {
     listUnverifiedAssetObjectIds: vi.fn(),
     publishAsset: vi.fn(),
     buildAndPublishArtifact: vi.fn(),
-    finalizePublication: vi.fn(),
     classifyFailure: vi.fn(),
     recordExecutionFailure: vi.fn(),
   } as Mocked<WorkshopPublicationWorkflowStepService>,
@@ -100,10 +99,6 @@ beforeEach(() => {
     artifactSha256,
     byteLength: 512,
   });
-  mockStepService.finalizePublication.mockResolvedValue({
-    releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
-    changed: true,
-  });
   mockRegistryStepService.prepareRegistryPublication.mockResolvedValue({
     registryRequestId,
   });
@@ -122,9 +117,8 @@ describe('publication Workflow durable step boundaries', () => {
   it.each([
     {
       name: 'plan',
-      run: () => steps.planPublicationObjectsStep.apply(
-        undefined,
-        [input, generation],
+      run: () => steps.planPublicationObjectsStep(
+        publicationWorkflowClaimedStepInputCodec.encode({ ...input, generation }),
       ),
       service: () => mockStepService.planObjects,
       expected: publicationWorkflowPlanStepOutputCodec.encode({
@@ -134,9 +128,8 @@ describe('publication Workflow durable step boundaries', () => {
     },
     {
       name: 'artifact',
-      run: () => steps.buildPublicationArtifactStep.apply(
-        undefined,
-        [input, generation],
+      run: () => steps.buildPublicationArtifactStep(
+        publicationWorkflowClaimedStepInputCodec.encode({ ...input, generation }),
       ),
       service: () => mockStepService.buildAndPublishArtifact,
       expected: publicationWorkflowArtifactStepOutputCodec.encode({
@@ -145,7 +138,7 @@ describe('publication Workflow durable step boundaries', () => {
       }),
     },
   ])(
-    'replays V0 apply-style arguments for the $name step and writes V1',
+    'executes the $name step from its current durable input',
     async ({ run, service, expected }) => {
       const result = await run();
 
@@ -158,10 +151,9 @@ describe('publication Workflow durable step boundaries', () => {
     },
   );
 
-  it('prepares Registry publication from a V0 claimed input and freezes its fence', async () => {
-    const result = await steps.prepareRegistryPublicationStep.apply(
-      undefined,
-      [input, generation],
+  it('prepares Registry publication from a current claimed input', async () => {
+    const result = await steps.prepareRegistryPublicationStep(
+      publicationWorkflowClaimedStepInputCodec.encode({ ...input, generation }),
     );
     const executionFence = { ...input, generation, workflowRunId };
 
@@ -241,10 +233,14 @@ describe('publication Workflow durable step boundaries', () => {
     expect(mockRegistryStepService.publishRegistrySnapshot).not.toHaveBeenCalled();
   });
 
-  it('replays the V0 three-argument core failure and writes a V2 ack', async () => {
-    const result = await steps.recordPublicationExecutionFailureStep.apply(
-      undefined,
-      [input, generation, safeFailure],
+  it('records the current core failure and writes a V2 ack', async () => {
+    const result = await steps.recordPublicationExecutionFailureStep(
+      publicationWorkflowFailureStepInputCodec.encode({
+        ...input,
+        generation,
+        phase: { owner: 'core', phase: 'plan_objects' },
+        failure: safeFailure,
+      }),
     );
 
     expect(mockStepService.recordExecutionFailure).toHaveBeenCalledWith({

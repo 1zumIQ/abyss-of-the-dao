@@ -348,7 +348,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftBasic(currentDraft, command.data),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -374,7 +374,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftRelations(currentDraft, command.data),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -391,7 +391,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftReadme(currentDraft, command.data.readme),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -408,7 +408,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -425,7 +425,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -441,7 +441,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: deleteDraftStyle(currentDraft, command.data.path),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -457,7 +457,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -475,7 +475,7 @@ export function createWorkshopAuthoringService<Transaction>(
           const created = createDraftEntry(currentDraft, command.data, identities);
           return {
             draft: created.draft,
-            identityDelta: { createdEntryIds: [created.entryId], deletedEntryIds: [] },
+            identityDelta: { createdEntryIds: [created.entryId], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
             result: { entryId: created.entryId },
           };
         },
@@ -493,7 +493,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -509,7 +509,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -525,7 +525,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: deleteDraftEntry(currentDraft, command.data.entryId),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [command.data.entryId] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [command.data.entryId], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));
@@ -541,7 +541,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: reorderDraftEntries(currentDraft, command.data),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
       }));

@@ -24,7 +24,7 @@ import {
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleRegistryPublicationPersistence } from '@/modules/registry/server';
 import {
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@/modules/resolution/domain';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
@@ -177,7 +177,7 @@ const draft = authoringDraftDataSchemaV1.parse({
 const draftEnvelope = authoringDraftCodec.encode(draft);
 
 function catalog(cardManifestHash: string) {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash,
@@ -196,11 +196,11 @@ function catalog(cardManifestHash: string) {
 const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
 const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
 const validationCatalogEnvelope = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   data: validationCatalog,
 };
 const normalizedApprovalCatalogEnvelope = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   data: approvalCatalog,
 };
 const approvalCatalogEnvelope = {
@@ -418,13 +418,14 @@ function packageRelationPublicationFacts() {
   });
   const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
   const withTarget = (cardManifestHash: string) => (
-    trustedCatalogSnapshotDataSchemaV1.parse({
+    trustedCatalogSnapshotDataSchemaV2.parse({
       ...catalog(cardManifestHash),
       packages: [{
         availability: 'available',
         id: relationTargetPackageId,
         type: 'mod',
         releases: [{
+          availability: 'available',
           version: '1.0.0',
           artifactSha256: '7'.repeat(64),
           blobIds: [],
@@ -436,11 +437,11 @@ function packageRelationPublicationFacts() {
     })
   );
   const relationValidationCatalogEnvelope = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: withTarget(`sha256:${'c'.repeat(64)}`),
   };
   const relationApprovalCatalogEnvelope = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: withTarget(`sha256:${'d'.repeat(64)}`),
   };
   const relationSnapshotData = validationSnapshotDataSchemaV1.parse({
@@ -1716,190 +1717,6 @@ describe('Drizzle Workshop publication runtime', () => {
     });
   });
 
-  it('publishes with approval catalog B and replays after package soft deletion', async () => {
-    const facts = await seedPublicationAsset();
-    const services = createServices(
-      [ids.assetObject, ids.artifactObject, ids.build],
-      { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
-    );
-    await expect(readUnpublishedQuotaState()).resolves.toEqual({
-      unpublished_content_bytes: canonicalBytes(facts.submissionEnvelope),
-      unpublished_private_blob_bytes: facts.metadata.byteLength,
-      allocation_count: 1,
-      private_allocation_count: 1,
-      private_object_quota_released: false,
-    });
-    const claimed = await services.stepService.registerAndClaimAttempt({
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      workflowRunId: 'publication-integration-run-1',
-    });
-    expect(claimed).toEqual({ status: 'acquired', generation: 1 });
-    const fence = {
-      releasePublicationId: ids.publication,
-      attemptId: ids.initialAttempt,
-      generation: 1,
-      workflowRunId: 'publication-integration-run-1',
-    } as const;
-
-    await expect(services.stepService.planObjects(fence)).resolves.toEqual({
-      assetObjectCount: 1,
-    });
-    await expect(publishPreparedAssets(services, fence)).resolves.toEqual({
-      verifiedCount: 1,
-    });
-    await expect(services.stepService.buildAndPublishArtifact(fence)).resolves.toEqual({
-      artifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
-      byteLength: expect.any(Number),
-    });
-    const storedBuild = await testDatabase.database.query<{
-      build_envelope: {
-        schemaVersion: number;
-        data: Record<string, unknown>;
-      };
-    }>(`
-      select build_envelope
-      from workshop_publication_builds
-      where release_publication_id = $1
-    `, [ids.publication]);
-    const originalBuildEnvelope = storedBuild.rows[0]?.build_envelope;
-    expect(originalBuildEnvelope).toBeDefined();
-    if (!originalBuildEnvelope) throw new TypeError('Publication build fixture was not frozen');
-    const extendedBuildEnvelope = {
-      ...originalBuildEnvelope,
-      additiveRoot: 'preserved-build-root',
-      data: {
-        ...originalBuildEnvelope.data,
-        additiveData: { capability: 'future-build-reader' },
-      },
-    };
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.query(`
-        update workshop_publication_builds
-        set build_envelope = $1::jsonb, build_hash = $2
-        where release_publication_id = $3
-      `, [
-        JSON.stringify(extendedBuildEnvelope),
-        canonicalHash(extendedBuildEnvelope),
-        ids.publication,
-      ]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
-    await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
-      releaseId: ids.plannedRelease,
-      changed: true,
-    });
-
-    const state = await testDatabase.database.query<{
-      publication_status: string;
-      attempt_status: string;
-      workflow_status: string;
-      published_at: Date;
-      first_published_at: Date;
-      completed_at: Date;
-      finished_at: Date;
-      approval_catalog_hash: string;
-      validation_catalog_hash: string;
-      release_plan_additive_root: string;
-      build_plan_additive_root: string;
-      build_catalog_additive_root: string;
-      release_build_additive_root: string;
-      release_build_additive_data: string;
-      release_build_identity_matches: boolean;
-      persisted_build_hash: string;
-    }>(`
-      select publication.status publication_status,
-        attempt.status attempt_status, workflow.status workflow_status,
-        release.published_at, package.first_published_at,
-        workflow.completed_at, attempt.finished_at,
-        publication.input_envelope #>> '{data,approvalCatalogHash}' approval_catalog_hash,
-        snapshot.content_envelope #>> '{data,catalogHash}' validation_catalog_hash,
-        publication.input_envelope #>> '{additiveRoot}' release_plan_additive_root,
-        build.build_envelope #>> '{data,buildPlan,additiveRoot}' build_plan_additive_root,
-        build.build_envelope #>>
-          '{data,buildPlan,data,approvalCatalog,additiveRoot}' build_catalog_additive_root,
-        build.build_envelope #>> '{additiveRoot}' release_build_additive_root,
-        build.build_envelope #>>
-          '{data,additiveData,capability}' release_build_additive_data,
-        release.build_id = build.build_id release_build_identity_matches,
-        build.build_hash persisted_build_hash
-      from workshop_release_publications publication
-      inner join workshop_publication_attempts attempt
-        on attempt.attempt_id = publication.active_attempt_id
-          or (publication.status = 'succeeded'
-            and attempt.release_publication_id = publication.release_publication_id
-            and attempt.status = 'succeeded')
-      inner join workshop_submissions submission
-        on submission.submission_id = publication.submission_id
-      inner join workshop_package_version_workflows workflow
-        on workflow.work_item_id = submission.work_item_id
-      inner join workshop_package_releases release
-        on release.release_publication_id = publication.release_publication_id
-      inner join workshop_publication_builds build
-        on build.release_publication_id = publication.release_publication_id
-      inner join workshop_packages package
-        on package.package_record_id = publication.package_record_id
-      inner join workshop_validation_runs validation_run
-        on validation_run.validation_run_id = submission.validation_run_id
-      inner join workshop_validation_snapshots snapshot
-        on snapshot.snapshot_id = validation_run.snapshot_id
-      where publication.release_publication_id = $1
-    `, [ids.publication]);
-    const published = state.rows[0];
-    expect(published).toMatchObject({
-      publication_status: 'succeeded',
-      attempt_status: 'succeeded',
-      workflow_status: 'published',
-      approval_catalog_hash: canonicalHash(approvalCatalogEnvelope),
-      validation_catalog_hash: canonicalHash(validationCatalogEnvelope),
-      release_plan_additive_root: 'preserved-plan-root',
-      build_plan_additive_root: 'preserved-plan-root',
-      build_catalog_additive_root: 'preserved-catalog-root',
-      release_build_additive_root: 'preserved-build-root',
-      release_build_additive_data: 'future-build-reader',
-      release_build_identity_matches: true,
-    });
-    expect(published?.persisted_build_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(published?.approval_catalog_hash).not.toBe(published?.validation_catalog_hash);
-    expect(published?.first_published_at).toEqual(published?.published_at);
-    expect(published?.completed_at).toEqual(published?.published_at);
-    expect(published?.finished_at).toEqual(published?.published_at);
-    await expect(readUnpublishedQuotaState()).resolves.toEqual({
-      unpublished_content_bytes: 0,
-      unpublished_private_blob_bytes: 0,
-      allocation_count: 0,
-      private_allocation_count: 0,
-      private_object_quota_released: true,
-    });
-
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.query(`
-        update workshop_packages
-        set deleted_at = statement_timestamp(),
-          deleted_by_profile_id = $2,
-          availability_revision = availability_revision + 1,
-          availability_updated_at = statement_timestamp(),
-          updated_at = statement_timestamp()
-        where package_record_id = $1
-      `, [ids.packageRecord, ids.profile]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
-    await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
-      releaseId: ids.plannedRelease,
-      changed: false,
-    });
-    await expect(readUnpublishedQuotaState()).resolves.toEqual({
-      unpublished_content_bytes: 0,
-      unpublished_private_blob_bytes: 0,
-      allocation_count: 0,
-      private_allocation_count: 0,
-      private_object_quota_released: true,
-    });
-  });
 
   it('materializes the exact release before atomically completing success state', async () => {
     const services = createServices();

@@ -157,6 +157,7 @@ describe('active Workshop V1 validation rules', () => {
           id: orphanId,
           type: 'dlc',
           releases: [{
+            availability: 'available',
             version: '1.0.0',
             artifactSha256: 'a'.repeat(64),
             blobIds: [],

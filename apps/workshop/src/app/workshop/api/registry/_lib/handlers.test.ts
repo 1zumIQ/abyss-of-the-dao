@@ -13,9 +13,6 @@ import {
 } from '@/modules/registry/domain';
 
 import {
-  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
-} from './contracts';
-import {
   createWorkshopRegistryHttpHandlers,
   type WorkshopRegistryRouteService,
 } from './handlers';
@@ -28,7 +25,6 @@ const modPackageId = `mod:${publisherId}.snow`;
 const version = '1.2.0';
 const publishedAt = '2026-07-19T02:00:00.000Z';
 const artifactSha256 = 'c'.repeat(64);
-const artifactLocation = 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1';
 const thumbnail = Object.freeze({
   url: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/assets/cover.webp',
   width: 1_200,
@@ -53,8 +49,6 @@ const modReleaseSummary = Object.freeze({
   summary: 'A quiet snow package',
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
-
-const signingKeyId = 'workshop-production-2026-01';
 
 function exactRelease(): PublicExactReleaseDetailV2 {
   return {
@@ -82,13 +76,6 @@ function exactRelease(): PublicExactReleaseDetailV2 {
       downloadUrl: registryArtifactDownloadApiPath(packageId, version),
     },
     publishedAt,
-  };
-}
-
-function artifactDownloadMetadata() {
-  return {
-    ...exactRelease().artifact,
-    downloadUrl: registryArtifactDownloadApiPath(packageId, version),
   };
 }
 
@@ -209,13 +196,6 @@ function serviceWith(
       }],
       nextCursor: null,
     }),
-    getArtifactRedirect: async () => ({
-      packageId,
-      version,
-      artifact: artifactDownloadMetadata(),
-      signingKeyId,
-      location: artifactLocation,
-    }),
     ...overrides,
   });
 }
@@ -239,13 +219,7 @@ describe('Workshop Registry HTTP handlers', () => {
     const listResponse = await handlers.listPackages(request(
       '/workshop/api/registry/packages?unknown=value',
     ));
-    const artifactResponse = await handlers.getArtifact(
-      request('/workshop/api/registry/packages/not-valid/releases/nope/artifact'),
-      Promise.resolve({ packageId: 'not-valid', version: 'nope' }),
-    );
-
     expect(listResponse.status).toBe(404);
-    expect(artifactResponse.status).toBe(404);
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
@@ -587,104 +561,4 @@ describe('Workshop Registry HTTP handlers', () => {
     },
   );
 
-  it.each(['GET', 'HEAD'] as const)(
-    'redirects %s artifact requests with explicit target metadata',
-    async (method) => {
-      const getArtifactRedirect = vi.fn<
-        WorkshopRegistryRouteService['getArtifactRedirect']
-      >(async () => ({
-        packageId,
-        version,
-        artifact: artifactDownloadMetadata(),
-        signingKeyId,
-        location: artifactLocation,
-      }));
-      const handlers = createWorkshopRegistryHttpHandlers({
-        environment,
-        getRequestService: () => serviceWith({ getArtifactRedirect }),
-      });
-
-      const response = await handlers.getArtifact(request(
-        registryArtifactDownloadApiPath(packageId, version),
-        method,
-      ), releaseParams);
-      expect(response.status).toBe(307);
-      expect(response.headers.get('location')).toBe(artifactLocation);
-      expect(response.headers.get('content-length')).toBe('0');
-      expect(response.headers.get('cache-control')).toBe('private, no-store');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-      expect(response.headers.get(
-        WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256,
-      )).toBe(artifactSha256);
-      expect(response.headers.get(
-        WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength,
-      )).toBe('4096');
-      expect(response.headers.get('etag')).toBeNull();
-      expect(response.headers.get('content-type')).toBeNull();
-      expect(response.headers.get('digest')).toBeNull();
-      expect(response.headers.get('content-digest')).toBeNull();
-      expect(await response.text()).toBe('');
-      expect(getArtifactRedirect).toHaveBeenCalledWith(
-        expect.any(Request),
-        { packageId, version },
-        environment,
-      );
-    },
-  );
-
-  it('never redirects soft-deleted, mismatched, or corrupt artifacts', async () => {
-    const getArtifactRedirect = vi.fn<
-      WorkshopRegistryRouteService['getArtifactRedirect']
-    >(async () => {
-      throw new WorkshopRegistryError('PACKAGE_NOT_FOUND', 'soft deleted');
-    });
-    const notFoundHandlers = createWorkshopRegistryHttpHandlers({
-      environment,
-      getRequestService: () => serviceWith({
-        getArtifactRedirect,
-      }),
-    });
-    const mismatchHandlers = createWorkshopRegistryHttpHandlers({
-      environment,
-      getRequestService: () => serviceWith({
-        getArtifactRedirect: async () => ({
-          packageId,
-          version: '1.1.0',
-          artifact: {
-            ...artifactDownloadMetadata(),
-            downloadUrl: registryArtifactDownloadApiPath(packageId, '1.1.0'),
-          },
-          signingKeyId,
-          location: artifactLocation,
-        }),
-      }),
-    });
-
-    const getNotFoundArtifact = notFoundHandlers.getArtifact;
-    const notFound = await getNotFoundArtifact(request(
-      registryArtifactDownloadApiPath(packageId, version),
-    ), releaseParams);
-    const notFoundHead = await createWorkshopRegistryHeadHandler(
-      getNotFoundArtifact,
-    )(request(
-      registryArtifactDownloadApiPath(packageId, version),
-      'HEAD',
-    ), releaseParams);
-    const mismatched = await mismatchHandlers.getArtifact(request(
-      registryArtifactDownloadApiPath(packageId, version),
-    ), releaseParams);
-    expect(notFound.status).toBe(404);
-    expect(notFoundHead.status).toBe(404);
-    expect(mismatched.status).toBe(503);
-    expect(notFound.headers.get('location')).toBeNull();
-    expect(Object.fromEntries(notFoundHead.headers)).toEqual(
-      Object.fromEntries(notFound.headers),
-    );
-    await expect(notFoundHead.text()).resolves.toBe('');
-    expect(mismatched.headers.get('location')).toBeNull();
-    expect(getArtifactRedirect).toHaveBeenCalledTimes(2);
-    expect(getArtifactRedirect.mock.calls.map(([serviceRequest]) => (
-      serviceRequest.method
-    ))).toEqual(['GET', 'GET']);
-  });
 });

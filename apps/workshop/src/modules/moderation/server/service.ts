@@ -5,14 +5,12 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
-  restoreWorkshopPackageCommandReader,
-  softDeleteWorkshopPackageCommandReader,
-  workshopModerationAuditEventIdSchema,
+  restoreWorkshopPackageCommandCodec,
+  softDeleteWorkshopPackageCommandCodec,
   workshopPackageModerationMutationSchemaV2,
   WorkshopModerationError,
   type WorkshopPackageModerationMutationV2,
 } from '@/modules/moderation/domain';
-import { v7 as uuidV7 } from 'uuid';
 
 import type {
   WorkshopModerationPersistence,
@@ -26,7 +24,6 @@ const failureMessages = Object.freeze({
   MODERATION_DATA_INTEGRITY_FAILED: 'Workshop moderation data is inconsistent',
 } as const);
 
-export type WorkshopModerationIdGenerator = () => string;
 export type WorkshopModerationClock = () => Date;
 
 export type WorkshopModerationService<Transaction> = Readonly<{
@@ -71,32 +68,25 @@ function readOccurredAt(now: WorkshopModerationClock): string {
 
 export function createWorkshopModerationService<Transaction>(
   persistence: WorkshopModerationPersistence<Transaction>,
-  generateId: WorkshopModerationIdGenerator = uuidV7,
   now: WorkshopModerationClock = () => new Date(),
 ): WorkshopModerationService<Transaction> {
-  function generatedAuditEventId(): string {
-    return workshopModerationAuditEventIdSchema.parse(generateId());
-  }
-
   return Object.freeze({
     async softDeletePackage(actor, transaction, rawCommand) {
       requireHiddenModerationCapability(actor);
-      const command = softDeleteWorkshopPackageCommandReader.decode(rawCommand).data;
+      const command = softDeleteWorkshopPackageCommandCodec.decode(rawCommand).data;
       return unwrapPersistenceResult(await persistence.softDeletePackage(transaction, {
         actor,
         command,
-        auditEventId: command.mutationId ?? generatedAuditEventId(),
         createOccurredAt: () => readOccurredAt(now),
       }));
     },
 
     async restorePackage(actor, transaction, rawCommand) {
       requireHiddenModerationCapability(actor);
-      const command = restoreWorkshopPackageCommandReader.decode(rawCommand).data;
+      const command = restoreWorkshopPackageCommandCodec.decode(rawCommand).data;
       return unwrapPersistenceResult(await persistence.restorePackage(transaction, {
         actor,
         command,
-        auditEventId: command.mutationId ?? generatedAuditEventId(),
         createOccurredAt: () => readOccurredAt(now),
       }));
     },

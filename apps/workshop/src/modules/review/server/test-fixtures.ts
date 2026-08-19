@@ -7,8 +7,7 @@ import {
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import {
@@ -108,7 +107,7 @@ export function createReviewTestDraft(): AuthoringDraftDataV1 {
 }
 
 export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV2 {
-  return trustedCatalogSnapshotCodec.encode(trustedCatalogSnapshotDataSchemaV1.parse({
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -121,7 +120,7 @@ export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV2 {
       }],
     }],
     packages: [],
-  })).data;
+  });
 }
 
 export function reviewPrivateAssetSource(options: Readonly<{
@@ -146,7 +145,7 @@ export function reviewPrivateAssetSource(options: Readonly<{
 
 export function createReviewTestSnapshot(options: Readonly<{
   draft?: AuthoringDraftDataV1;
-  catalog?: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2;
+  catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV1['baseRelease'];
 }> = {}): Readonly<

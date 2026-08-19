@@ -61,6 +61,5 @@ export function workshopPreviewHeaderStats(
 }
 
 export function isWorkshopConfigurationPath(pathname: string): boolean {
-  return pathname === '/workshop/configurations'
-    || pathname.startsWith('/workshop/configurations/');
+  return pathname === '/workshop/configurations';
 }

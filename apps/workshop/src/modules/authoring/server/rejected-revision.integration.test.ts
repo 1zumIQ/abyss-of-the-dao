@@ -439,7 +439,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         schemaVersion: 1,
         data: {
           catalogHash: snapshotHash,
-          trustedCatalog: { schemaVersion: 1, data: {} },
+          trustedCatalog: { schemaVersion: 2, data: {} },
           assetSources: {},
         },
       }),

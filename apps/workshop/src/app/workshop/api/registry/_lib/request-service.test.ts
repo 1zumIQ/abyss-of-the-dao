@@ -19,7 +19,6 @@ const packageId = 'dlc:daoyuan.winter';
 const version = '1.2.0';
 const publishedAt = '2026-07-19T02:00:00.000Z';
 const artifactSha256 = 'c'.repeat(64);
-const signingKeyId = 'workshop-production-2026-01';
 
 const releaseSummary = {
   version,
@@ -161,14 +160,6 @@ function port(): WorkshopRegistryReadPort {
       nextCursor: null,
       databaseCursor: 'private',
     })),
-    getArtifactRedirect: vi.fn(async () => ({
-      packageId,
-      version,
-      artifact: exactRelease.artifact,
-      signingKeyId,
-      location: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1',
-      providerToken: 'private',
-    })),
   };
 }
 
@@ -249,15 +240,6 @@ describe('Workshop Registry request service', () => {
       }],
       nextCursor: null,
     });
-    await expect(service.getArtifactRedirect(request, { packageId, version }))
-      .resolves.toEqual({
-        packageId,
-        version,
-        artifact: exactRelease.artifact,
-        signingKeyId,
-        location: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1',
-      });
-
     expect(readPort.listPackages).toHaveBeenCalledWith(packageListQuery);
     expect(readPort.listPublisherPackages).toHaveBeenCalledWith(
       publisherId,
@@ -266,26 +248,17 @@ describe('Workshop Registry request service', () => {
     expect(readPort.listTargets).toHaveBeenCalledWith(targetQuery);
   });
 
-  it('fails closed when a port returns a future envelope or corrupt projection', async () => {
+  it('fails closed when a port returns a future envelope', async () => {
     const readPort: WorkshopRegistryReadPort = {
       ...port(),
       listPackages: vi.fn(async () => ({
         schemaVersion: 2,
         data: { items: [], nextCursor: null },
       })),
-      getArtifactRedirect: vi.fn(async () => ({
-        packageId,
-        version,
-        artifact: { ...exactRelease.artifact, sha256: 'not-a-hash' },
-        signingKeyId,
-        location: 'https://assets.example/artifact.dymod',
-      })),
     };
     const service = createWorkshopRegistryRequestService(readPort);
     const request = new Request('https://daoyuan.example/workshop/api/registry/packages');
 
     await expect(service.listPackages(request, packageListQuery)).rejects.toThrow();
-    await expect(service.getArtifactRedirect(request, { packageId, version }))
-      .rejects.toThrow();
   });
 });

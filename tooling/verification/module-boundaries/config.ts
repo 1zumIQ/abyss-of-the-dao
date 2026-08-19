@@ -2492,10 +2492,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/review/ui',
     additionalEntries: [
       {
-        entryFile: 'apps/workshop/src/modules/review/ui/publication-http.ts',
-        importPath: '@/modules/review/ui/publication-http',
-      },
-      {
         entryFile:
           'apps/workshop/src/modules/review/ui/display/ReviewBadge.tsx',
         importPath:

@@ -9,15 +9,11 @@ import type {
   ResolvedResponseDataV1,
   SelectedNodeRefV1,
   TrustedCardManifestV1,
-  TrustedCatalogSnapshotDataV1,
   TrustedCatalogSnapshotDataV2,
   TrustedPackageReleaseV2,
   TrustedPackageV2,
 } from './contracts';
-import {
-  normalizeTrustedCatalogSnapshotData,
-  ResolverVersion,
-} from './contracts';
+import { ResolverVersion } from './contracts';
 import {
   analyzeSelectedDependencyGraph,
   compareBinaryText,
@@ -1221,9 +1217,8 @@ function failedResponse(
  */
 export function resolveWorkshopConfiguration(
   request: ResolverRequestDataV1,
-  snapshot: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2,
+  catalog: TrustedCatalogSnapshotDataV2,
 ): ResolverResponseDataV1 {
-  const catalog = normalizeTrustedCatalogSnapshotData(snapshot);
   const manifestsByVersion = new Map(catalog.cardManifests.map((manifest) => (
     [manifest.coreVersion, manifest]
   )));

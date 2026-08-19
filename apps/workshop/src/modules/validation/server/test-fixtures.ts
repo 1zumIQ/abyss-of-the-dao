@@ -6,8 +6,9 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotCodec,
+  trustedCatalogSnapshotDataSchemaV2,
+  type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import {
   validationSnapshotDataSchemaV1,
@@ -106,8 +107,8 @@ export function createValidValidationDraft(): AuthoringDraftDataV1 {
   });
 }
 
-export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -148,18 +149,15 @@ export function privateAssetSource(
 
 export function createValidValidationSnapshot(options: Readonly<{
   draft?: AuthoringDraftDataV1;
-  catalog?: TrustedCatalogSnapshotDataV1;
+  catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV1['baseRelease'];
 }> = {}): ValidationSnapshotDataV1 {
   const draft = authoringDraftDataSchemaV1.parse(options.draft ?? createValidValidationDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
-  const trustedCatalog = {
-    schemaVersion: 1 as const,
-    data: trustedCatalogSnapshotDataSchemaV1.parse(
-      options.catalog ?? createValidTrustedCatalog(),
-    ),
-  };
+  const trustedCatalog = trustedCatalogSnapshotCodec.encode(
+    options.catalog ?? createValidTrustedCatalog(),
+  );
   return validationSnapshotDataSchemaV1.parse({
     packageRecordId: validationTestIds.packageRecordId,
     packageId: validationTestIds.packageId,

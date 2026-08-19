@@ -8,8 +8,8 @@ import {
   WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_IMAGE_LQIP_OPTIONS,
-  WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -67,7 +67,7 @@ describe('normalizeWorkshopImage', () => {
 
     expect(first.bytes.equals(second.bytes)).toBe(true);
     expect(first.metadata).toEqual({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -135,7 +135,7 @@ describe('normalizeWorkshopImage', () => {
     });
     const normalizedPixels = await sharp(normalized.bytes).ensureAlpha().raw().toBuffer();
 
-    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
+    expect(WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
       effort: 6,
       lossless: true,
     });
@@ -178,7 +178,7 @@ describe('normalizeWorkshopImage', () => {
       purpose: 'asset',
     });
 
-    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.resize).toEqual({
+    expect(WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS.resize).toEqual({
       width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       fit: 'inside',

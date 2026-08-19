@@ -70,6 +70,5 @@ export {
 export {
   createWorkshopModerationService,
   type WorkshopModerationClock,
-  type WorkshopModerationIdGenerator,
   type WorkshopModerationService,
 } from './service';

@@ -50,10 +50,3 @@ export const localPreviewResolutionReasonSchemaV1 = z.discriminatedUnion('kind',
 export type LocalPreviewResolutionReasonV1 = z.infer<
   typeof localPreviewResolutionReasonSchemaV1
 >;
-
-/** V1 is the first reason lineage, so migration is intentionally identity-only. */
-export function migrateLocalPreviewResolutionReasonV1ToCurrent(
-  input: LocalPreviewResolutionReasonV1,
-): LocalPreviewResolutionReasonV1 {
-  return localPreviewResolutionReasonSchemaV1.parse(input);
-}

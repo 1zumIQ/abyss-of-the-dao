@@ -339,7 +339,10 @@ beforeEach(async () => {
           schemaVersion: 2,
           data: {
             configuration: 'configured',
-            approvalCatalog: { schemaVersion: 1, data: {} },
+            approvalCatalog: {
+              schemaVersion: 2,
+              data: { cardManifests: [], packages: [] },
+            },
             approvalCatalogHash: 'a'.repeat(64),
             plannedReleaseId: ids.releaseA2,
             sourceLineage: {

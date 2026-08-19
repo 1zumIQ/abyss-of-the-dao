@@ -367,11 +367,6 @@ export const packageListResponseDataSchemaV1 = z.object({
   nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
 });
 
-export const packageListResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  packageListResponseDataSchemaV1,
-);
-
 export const packageListResponseDataSchemaV2 = z.object({
   items: z.array(publicPackageListItemSchemaV2)
     .max(MAX_PACKAGE_LIST_PAGE_SIZE)
@@ -387,19 +382,8 @@ export const packageListResponseEnvelopeSchemaV2 = createEnvelopeSchema(
 export const packageListResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
   dataSchema: packageListResponseDataSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    packageListResponseEnvelopeSchemaV1,
-    packageListResponseEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        items: persisted.data.items.map((item) => ({
-          ...item,
-          thumbnail: null,
-        })),
-      }
-    : persisted.data,
+  persistedSchema: packageListResponseEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export const publicReleaseHistoryItemSchemaV1 = publicReleaseSummarySchemaV1;
@@ -419,11 +403,6 @@ export const publicReleaseHistorySchemaV1 = z.object({
       addDescendingVersionIssues(releases, ({ version }) => version, context);
     }),
 }).superRefine(validatePackageType);
-
-export const releaseHistoryResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicReleaseHistorySchemaV1,
-);
 
 export const publicReleaseHistoryItemSchemaV2 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
@@ -454,19 +433,8 @@ export const releaseHistoryResponseEnvelopeSchemaV2 = createEnvelopeSchema(
 export const releaseHistoryResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseHistoryResponseSchemaVersion,
   dataSchema: publicReleaseHistorySchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    releaseHistoryResponseEnvelopeSchemaV1,
-    releaseHistoryResponseEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        releases: persisted.data.releases.map((release) => ({
-          ...release,
-          availability: 'available' as const,
-        })),
-      }
-    : persisted.data,
+  persistedSchema: releaseHistoryResponseEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export const publicReleaseRelationMapSchemaV1 = z.record(
@@ -637,9 +605,6 @@ export const publicReleaseOverviewSchemaV1 = z.object({
   publishedAt: z.iso.datetime({ offset: true }),
 }).superRefine(validatePackageType);
 
-/** @deprecated Use publicReleaseOverviewSchemaV1. */
-export const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
-
 export const publicReleaseOverviewSchemaV2 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
@@ -669,37 +634,16 @@ export const publicReleaseOverviewSchemaV2 = z.object({
 
 export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
 
-export const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicExactReleaseDetailSchemaV1,
-);
-
 export const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopRegistryExactReleaseResponseSchemaVersion,
   publicExactReleaseDetailSchemaV2,
 );
 
-function migratePublicReleaseOverviewV1(
-  release: z.infer<typeof publicReleaseOverviewSchemaV1>,
-): z.infer<typeof publicReleaseOverviewSchemaV2> {
-  const { signingKeyId, ...current } = release;
-  void signingKeyId;
-  return publicReleaseOverviewSchemaV2.parse({
-    ...current,
-    availability: 'available',
-  });
-}
-
 export const exactReleaseDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
   dataSchema: publicExactReleaseDetailSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    exactReleaseDetailResponseEnvelopeSchemaV1,
-    exactReleaseDetailResponseEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migratePublicReleaseOverviewV1(persisted.data)
-    : persisted.data,
+  persistedSchema: exactReleaseDetailResponseEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 const publicReleasePartitionIdentityShapeV1 = {
@@ -881,11 +825,6 @@ export const publicReleaseRelationsProjectionSchemaV2 = z.object({
   }
 });
 
-export const releaseRelationsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicReleaseRelationsProjectionSchemaV1,
-);
-
 export const releaseRelationsResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopRegistryReleaseRelationsResponseSchemaVersion,
   publicReleaseRelationsProjectionSchemaV2,
@@ -894,23 +833,15 @@ export const releaseRelationsResponseEnvelopeSchemaV2 = createEnvelopeSchema(
 export const releaseRelationsResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
   dataSchema: publicReleaseRelationsProjectionSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    releaseRelationsResponseEnvelopeSchemaV1,
-    releaseRelationsResponseEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        availability: 'available' as const,
-      }
-    : persisted.data,
+  persistedSchema: releaseRelationsResponseEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export const publicPackageDetailSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   publisher: publicPublisherSummarySchemaV1.nullable(),
-  latestRelease: publicExactReleaseDetailSchemaV1,
+  latestRelease: publicReleaseOverviewSchemaV1,
 }).superRefine((detail, context) => {
   validatePackageType(detail, context);
   validatePublisherProjection(detail, context);
@@ -925,11 +856,6 @@ export const publicPackageDetailSchemaV1 = z.object({
     });
   }
 });
-
-export const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publicPackageDetailSchemaV1,
-);
 
 export const publicPackageDetailSchemaV2 = z.object({
   packageId: packageIdSchemaV1,
@@ -961,18 +887,8 @@ export const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
 export const packageDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
   dataSchema: publicPackageDetailSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    packageDetailResponseEnvelopeSchemaV1,
-    packageDetailResponseEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        latestRelease: migratePublicReleaseOverviewV1(
-          persisted.data.latestRelease,
-        ),
-      }
-    : persisted.data,
+  persistedSchema: packageDetailResponseEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export const publicPublisherDetailSchemaV1 = z.object({
@@ -1205,7 +1121,6 @@ export type PublicReleaseRelationCountsV1 = z.infer<
   typeof publicReleaseRelationCountsSchemaV1
 >;
 export type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
-export type PublicExactReleaseDetailV1 = z.infer<typeof publicExactReleaseDetailSchemaV1>;
 export type PublicReleaseOverviewV2 = z.infer<typeof publicReleaseOverviewSchemaV2>;
 export type PublicExactReleaseDetailV2 = z.infer<typeof publicExactReleaseDetailSchemaV2>;
 export type PublicReleaseReadmeV1 = z.infer<typeof publicReleaseReadmeSchemaV1>;

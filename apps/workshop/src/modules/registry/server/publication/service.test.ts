@@ -328,7 +328,7 @@ function finalizationFixture(): PublicationFinalizationRead {
     ),
   });
   const approvalCatalog = Object.freeze({
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: { cardManifests: [], packages: [] },
   });
   const plan = {
@@ -614,7 +614,6 @@ function createHarness(options: Readonly<{
       mutations.push({ name: 'core.complete', transactionId: transaction.id });
       return { ok: true as const, value: { releaseId: IDS.release, changed: true } };
     },
-    finalize: unsupported,
     recordFailure: async (transaction: Transaction) => {
       mutations.push({ name: 'core.record_failure', transactionId: transaction.id });
       return { ok: true as const, value: { changed: true } };

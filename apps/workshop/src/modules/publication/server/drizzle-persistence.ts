@@ -26,7 +26,6 @@ import {
 } from './drizzle-persistence/object-planning';
 import {
   completeFinalization,
-  finalize,
   lockCurrentEligibility,
   lockFinalization,
   materializeRelease,
@@ -59,7 +58,6 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     lockFinalization,
     materializeRelease,
     completeFinalization,
-    finalize,
     recordFailure,
   });
 }

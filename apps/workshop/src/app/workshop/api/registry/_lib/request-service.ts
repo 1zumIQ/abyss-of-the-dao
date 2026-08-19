@@ -17,7 +17,6 @@ import {
   type RegistryTargetsQueryV1,
 } from '@/modules/registry/domain';
 
-import { workshopRegistryArtifactRedirectSchemaV1 } from './contracts';
 import type {
   WorkshopRegistryPackageInput,
   WorkshopRegistryPublisherInput,
@@ -41,7 +40,6 @@ export type WorkshopRegistryReadPort = Readonly<{
     query: PublisherPackageListQueryV1,
   ) => Promise<unknown>;
   listTargets: (query: RegistryTargetsQueryV1) => Promise<unknown>;
-  getArtifactRedirect: (input: WorkshopRegistryReleaseInput) => Promise<unknown>;
 }>;
 
 export function createWorkshopRegistryRequestService(
@@ -106,11 +104,6 @@ export function createWorkshopRegistryRequestService(
     async listTargets(_request, query) {
       return registryTargetsResponseDataSchemaV1.parse(
         await registry.listTargets(query),
-      );
-    },
-    async getArtifactRedirect(_request, input) {
-      return workshopRegistryArtifactRedirectSchemaV1.parse(
-        await registry.getArtifactRedirect(input),
       );
     },
   });

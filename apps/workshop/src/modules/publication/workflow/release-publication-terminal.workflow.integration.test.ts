@@ -40,7 +40,6 @@ it('stops after a terminal publication claim', async () => {
   expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
   expect(service.publishAsset).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
-  expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
   expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();

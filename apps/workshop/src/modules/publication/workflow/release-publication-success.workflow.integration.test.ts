@@ -76,7 +76,6 @@ it('executes the durable publication workflow successfully in Local World', asyn
   publicationWorkflowTestAssetObjectIds.forEach((objectId) => {
     expect(service.publishAsset).toHaveBeenCalledWith(fence, objectId);
   });
-  expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).toHaveBeenCalledWith({ fence });
   expect(registryService.publishRegistrySnapshot).toHaveBeenCalledWith({
     fence,

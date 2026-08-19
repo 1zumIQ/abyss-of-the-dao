@@ -166,7 +166,7 @@ describe('Workshop moderation HTTP handlers', () => {
     );
   });
 
-  it('accepts an exact legacy V1 command while writing only the V2 response', async () => {
+  it('rejects an exact historical V1 command through the generic request failure', async () => {
     const { handlers: http, routeService } = handlers();
     const response = await http.restorePackage(
       request(
@@ -177,25 +177,8 @@ describe('Workshop moderation HTTP handlers', () => {
       params,
     );
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      schemaVersion: 2,
-      data: {
-        sourceCommandSchemaVersion: 1,
-        mutationId: null,
-        state: {
-          availability: 'available',
-          availabilityRevision: 10,
-          deletedAt: null,
-        },
-        changed: true,
-      },
-    });
-    expect(routeService.restorePackage).toHaveBeenCalledWith(
-      expect.any(Request),
-      legacyRestoreCommand(),
-      environment,
-    );
+    expect(response.status).toBe(400);
+    expect(routeService.restorePackage).not.toHaveBeenCalled();
   });
 
   it('runs the exact zone and browser-mutation gates before service composition', async () => {

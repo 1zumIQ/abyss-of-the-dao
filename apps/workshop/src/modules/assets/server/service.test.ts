@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type NormalizedPrivateImageMetadata,
@@ -60,7 +60,7 @@ const reservedClaim: ReservedImageClaim = Object.freeze({
 const normalizedBytes = Buffer.from('normalized');
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadata = Object.freeze({
-  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${normalizedSha256}`,
   sha256: normalizedSha256,
   mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

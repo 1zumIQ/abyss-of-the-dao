@@ -160,7 +160,7 @@ function createRelease(input: Readonly<{
     baseReleaseId: null,
   };
   const approvalCatalog = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: { cardManifests: [], packages: [] },
   };
   const planData: FrozenPublicationPlanV2 = {

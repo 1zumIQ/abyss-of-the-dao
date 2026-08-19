@@ -24,9 +24,8 @@ import {
   type DymodManifestV1,
 } from '@/modules/dymod/domain';
 import {
-  decodeTrustedCatalogSnapshotData,
   trustedCatalogSnapshotCodec,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import {
@@ -84,7 +83,7 @@ export type VerifiedPublicationAssetV1 = z.infer<
 export type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  trustedCatalog: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly VerifiedPublicationAssetV1[];
   verificationContext: DymodArchiveVerificationContext;
   manifestSigner: DymodManifestSigner;
@@ -156,7 +155,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const submissionContent = submissionContentCodec.decode(
       input.submissionContent.envelope,
     ).data;
-    const trustedCatalog = decodeTrustedCatalogSnapshotData(input.trustedCatalog);
+    const trustedCatalog = trustedCatalogSnapshotDataSchemaV2.parse(input.trustedCatalog);
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );

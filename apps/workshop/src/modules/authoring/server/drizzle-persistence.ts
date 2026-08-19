@@ -157,7 +157,6 @@ function projectLoadedDraft(
     draftId: row.draftId,
     revision: row.revision,
     schemaVersion: decoded.schemaVersion,
-    migrated: decoded.migrated,
     draft: decoded.data,
     updatedAt: row.updatedAt.toISOString(),
   });

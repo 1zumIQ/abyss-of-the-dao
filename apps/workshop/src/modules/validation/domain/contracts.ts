@@ -20,7 +20,7 @@ import {
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
 import {
-  trustedCatalogSnapshotPersistedEnvelopeSchema,
+  trustedCatalogSnapshotEnvelopeSchemaV2,
 } from '@/modules/resolution/domain';
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
@@ -103,7 +103,7 @@ export const validationSnapshotDataSchemaV1 = z.object({
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
   catalogHash: sha256Schema,
-  trustedCatalog: trustedCatalogSnapshotPersistedEnvelopeSchema,
+  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV2,
 }).superRefine((snapshot, context) => {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({

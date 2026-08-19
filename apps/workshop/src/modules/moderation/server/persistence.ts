@@ -2,23 +2,22 @@ import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
-  RestoreWorkshopPackageCommandRead,
-  SoftDeleteWorkshopPackageCommandRead,
+  RestoreWorkshopPackageCommandDataV2,
+  SoftDeleteWorkshopPackageCommandDataV2,
   WorkshopPackageModerationMutationV2,
 } from '@/modules/moderation/domain';
 
 type WorkshopModerationMutationRecord = Readonly<{
   actor: WorkshopActor;
-  auditEventId: string;
   createOccurredAt: () => string;
 }>;
 
 export type WorkshopSoftDeletePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: SoftDeleteWorkshopPackageCommandRead;
+  command: SoftDeleteWorkshopPackageCommandDataV2;
 }>;
 
 export type WorkshopRestorePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: RestoreWorkshopPackageCommandRead;
+  command: RestoreWorkshopPackageCommandDataV2;
 }>;
 
 export type WorkshopModerationPersistenceFailureCode =

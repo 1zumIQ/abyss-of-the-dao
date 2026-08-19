@@ -1,7 +1,3 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -18,8 +14,6 @@ import {
 import {
   releasePublicationIdSchema,
 } from './release-publication';
-
-export const ReleasePublicationInputSchemaVersion = 1 as const;
 
 /**
  * Immutable approval handoff accepted by publication. Review constructs this
@@ -40,18 +34,6 @@ export const releasePublicationInputDataSchemaV1 = z.object({
   contentHash: sha256Schema,
   packageId: publicationPackageIdSchema,
   version: packageVersionSchema,
-});
-
-export const releasePublicationInputEnvelopeSchemaV1 = createEnvelopeSchema(
-  ReleasePublicationInputSchemaVersion,
-  releasePublicationInputDataSchemaV1,
-);
-
-export const releasePublicationInputCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ReleasePublicationInputSchemaVersion,
-  dataSchema: releasePublicationInputDataSchemaV1,
-  persistedSchema: releasePublicationInputEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type ReleasePublicationInputDataV1 = z.infer<

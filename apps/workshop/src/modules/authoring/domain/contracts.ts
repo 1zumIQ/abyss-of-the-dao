@@ -104,7 +104,6 @@ export const loadedAuthoringDraftSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   schemaVersion: z.literal(AuthoringDraftSchemaVersion),
-  migrated: z.boolean(),
   draft: authoringDraftDataSchemaV1,
   updatedAt: z.iso.datetime({ offset: true }),
 });

@@ -402,19 +402,6 @@ function createUnavailableTrustedPackageSchema<
   });
 }
 
-export const availableTrustedPackageSchemaV1 = createAvailableTrustedPackageSchema(
-  trustedPackageReleaseSchemaV1,
-);
-
-export const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
-  trustedPackageReleaseSchemaV1,
-);
-
-export const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
-  availableTrustedPackageSchemaV1,
-  unavailableTrustedPackageSchemaV1,
-]);
-
 export const availableTrustedPackageSchemaV2 = createAvailableTrustedPackageSchema(
   trustedPackageReleaseSchemaV2,
 );
@@ -443,15 +430,6 @@ function createTrustedCatalogSnapshotDataSchema<
   });
 }
 
-export const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
-  trustedPackageSchemaV1,
-);
-
-export const trustedCatalogSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  trustedCatalogSnapshotDataSchemaV1,
-);
-
 export const trustedCatalogSnapshotDataSchemaV2 = createTrustedCatalogSnapshotDataSchema(
   trustedPackageSchemaV2,
 );
@@ -461,85 +439,11 @@ export const trustedCatalogSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
   trustedCatalogSnapshotDataSchemaV2,
 );
 
-export const trustedCatalogSnapshotPersistedEnvelopeSchema = z.discriminatedUnion(
-  'schemaVersion',
-  [
-    trustedCatalogSnapshotEnvelopeSchemaV1,
-    trustedCatalogSnapshotEnvelopeSchemaV2,
-  ],
-);
-
-function migrateTrustedCatalogSnapshotDataV1(
-  data: z.infer<typeof trustedCatalogSnapshotDataSchemaV1>,
-): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
-  return trustedCatalogSnapshotDataSchemaV2.parse({
-    cardManifests: data.cardManifests,
-    packages: data.packages.map((workshopPackage) => ({
-      ...workshopPackage,
-      releases: workshopPackage.releases.map((release) => ({
-        ...release,
-        availability: 'available' as const,
-      })),
-    })),
-  });
-}
-
-/**
- * Normalizes historical in-memory snapshot data embedded in older validation
- * records. Persisted envelopes must still be decoded with the versioned codec.
- */
-export function decodeTrustedCatalogSnapshotData(
-  value: unknown,
-): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
-  const current = trustedCatalogSnapshotDataSchemaV2.safeParse(value);
-  if (current.success) return current.data;
-  return migrateTrustedCatalogSnapshotDataV1(
-    trustedCatalogSnapshotDataSchemaV1.parse(value),
-  );
-}
-
-function hasCurrentReleaseAvailability(
-  data:
-  | z.infer<typeof trustedCatalogSnapshotDataSchemaV1>
-  | z.infer<typeof trustedCatalogSnapshotDataSchemaV2>,
-): data is z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
-  return data.packages.every((workshopPackage) => (
-    workshopPackage.releases.every((release) => 'availability' in release)
-  ));
-}
-
-/** Normalizes an already-decoded trusted historical snapshot for pure domain use. */
-export function normalizeTrustedCatalogSnapshotData(
-  data:
-  | z.infer<typeof trustedCatalogSnapshotDataSchemaV1>
-  | z.infer<typeof trustedCatalogSnapshotDataSchemaV2>,
-): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
-  return hasCurrentReleaseAvailability(data)
-    ? data
-    : migrateTrustedCatalogSnapshotDataV1(data);
-}
-
-const trustedCatalogSnapshotCurrentCodec = createVersionedEnvelopeCodec({
+export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
   dataSchema: trustedCatalogSnapshotDataSchemaV2,
-  persistedSchema: trustedCatalogSnapshotPersistedEnvelopeSchema,
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateTrustedCatalogSnapshotDataV1(persisted.data)
-    : persisted.data,
-});
-
-export const trustedCatalogSnapshotCodec = Object.freeze({
-  ...trustedCatalogSnapshotCurrentCodec,
-  encode(data: unknown) {
-    return trustedCatalogSnapshotCurrentCodec.encode(
-      decodeTrustedCatalogSnapshotData(data),
-    );
-  },
-  encodeJson(data: unknown) {
-    return trustedCatalogSnapshotCurrentCodec.encodeJson(
-      decodeTrustedCatalogSnapshotData(data),
-    );
-  },
+  persistedSchema: trustedCatalogSnapshotEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([
@@ -885,10 +789,8 @@ export const resolverResponseCodec = createVersionedEnvelopeCodec({
 });
 
 export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
-export type TrustedCatalogSnapshotDataV1 = z.infer<typeof trustedCatalogSnapshotDataSchemaV1>;
 export type TrustedCatalogSnapshotDataV2 = z.infer<typeof trustedCatalogSnapshotDataSchemaV2>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
-export type TrustedPackageV1 = z.infer<typeof trustedPackageSchemaV1>;
 export type TrustedPackageV2 = z.infer<typeof trustedPackageSchemaV2>;
 export type TrustedPackageReleaseV1 = z.infer<typeof trustedPackageReleaseSchemaV1>;
 export type TrustedPackageReleaseV2 = z.infer<typeof trustedPackageReleaseSchemaV2>;

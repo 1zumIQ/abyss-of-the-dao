@@ -70,8 +70,6 @@ type ProbeResult = Readonly<{
     release: number;
     publisher: number;
   }>;
-  redirectStatus: number;
-  redirectLocation: string;
 }>;
 
 const nextPrerenderMetadataSchema = z.object({
@@ -218,37 +216,6 @@ export async function verifyWorkshopPublicRouteSemantics(
     'a valid but missing publisher',
   );
 
-  const redirectResponse = await fetch(
-    new URL('/workshop/configurations/legacy-probe-bookmark', origin),
-    {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
-    },
-  );
-  const redirectBody = await redirectResponse.text();
-  const expectedLocation = '/workshop/configurations';
-  const redirectLocation = redirectResponse.headers.get('location');
-  assertHttp(
-    redirectResponse.status === 307,
-    `Expected compatibility redirect status 307, received ${redirectResponse.status}`,
-  );
-  assertHttp(
-    redirectLocation === expectedLocation,
-    `Expected compatibility Location ${expectedLocation}, received ${redirectLocation ?? 'none'}`,
-  );
-  assertHttp(
-    redirectResponse.headers.get('x-daoyuan-zone') === 'workshop',
-    'Expected the compatibility redirect to retain the Workshop zone header',
-  );
-  assertHttp(
-    !containsMetaRefresh(redirectBody),
-    'Compatibility redirect fell back to a meta refresh',
-  );
-  assertHttp(
-    redirectBody.length === 0,
-    'Compatibility redirect unexpectedly returned a response body',
-  );
-
   return Object.freeze({
     controlStatuses: Object.freeze({
       configurations: configurationsStatus,
@@ -263,8 +230,6 @@ export async function verifyWorkshopPublicRouteSemantics(
       release: missingReleaseStatus,
       publisher: missingPublisherStatus,
     }),
-    redirectStatus: redirectResponse.status,
-    redirectLocation,
   });
 }
 
@@ -373,8 +338,6 @@ async function main(): Promise<void> {
         + `package=${result.notFoundStatuses.package}, `
         + `release=${result.notFoundStatuses.release}, `
         + `publisher=${result.notFoundStatuses.publisher}, `
-        + `redirect=${result.redirectStatus}, `
-        + `Location=${result.redirectLocation}, `
         + `current-reads=${fixtureMetrics.currentReads}, `
         + `index-reads=${fixtureMetrics.indexReads}\n`,
       );

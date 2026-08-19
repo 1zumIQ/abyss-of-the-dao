@@ -27,6 +27,9 @@ import {
 import {
   verifyWorkshopCatalogPolicy,
 } from '../../../../tooling/database/current-lineage-verifier';
+import {
+  readWorkshopMigrationPlan,
+} from '../../../../tooling/database/migration-contract';
 
 const sourceMigrationsFolder = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -44,12 +47,12 @@ const journalSchema = z.object({
   })),
 });
 
-async function createInitialRebaselineFolder(): Promise<Readonly<{
+async function createFinalBaselineFolder(): Promise<Readonly<{
   folder: string;
   migrationCount: number;
 }>> {
   const temporaryDirectory = await mkdtemp(
-    join(tmpdir(), 'daoyuan-workshop-initial-rebaseline-'),
+    join(tmpdir(), 'daoyuan-workshop-final-baseline-'),
   );
   const journal = journalSchema.parse(JSON.parse(await readFile(
     resolve(sourceMigrationsFolder, 'meta/_journal.json'),
@@ -60,7 +63,7 @@ async function createInitialRebaselineFolder(): Promise<Readonly<{
     entries[0]?.tag.endsWith('_workshop_database_baseline') !== true
     || entries[1]?.tag.endsWith('_workshop_database_integrity') !== true
   ) {
-    throw new Error('Workshop initial rebaseline pair is missing or reordered');
+    throw new Error('Workshop final baseline pair is missing or reordered');
   }
 
   await mkdir(resolve(temporaryDirectory, 'meta'));
@@ -82,13 +85,13 @@ async function createInitialRebaselineFolder(): Promise<Readonly<{
 describe('Workshop rebaseline catalog', () => {
   it('reproduces the reviewed consolidation target and remains idempotent', async () => {
     const reference = await readWorkshopConsolidationReference();
-    const initialRebaseline = await createInitialRebaselineFolder();
+    const finalBaseline = await createFinalBaselineFolder();
     const database = new PGlite();
     const drizzleDatabase = drizzle(database);
 
     try {
       const migrationOptions = {
-        migrationsFolder: initialRebaseline.folder,
+        migrationsFolder: finalBaseline.folder,
         migrationsSchema: 'drizzle',
         migrationsTable: '__workshop_migrations',
       } as const;
@@ -145,75 +148,26 @@ describe('Workshop rebaseline catalog', () => {
         from drizzle.__workshop_migrations
       `);
       expect(appliedMigrations.rows).toEqual([{
-        count: initialRebaseline.migrationCount,
+        count: finalBaseline.migrationCount,
       }]);
     } finally {
       await database.close();
-      await rm(initialRebaseline.folder, { recursive: true, force: true });
+      await rm(finalBaseline.folder, { recursive: true, force: true });
     }
   });
 
-  it('rejects a non-empty Workshop database and rolls the final migration back', async () => {
-    const initialRebaseline = await createInitialRebaselineFolder();
-    const database = new PGlite();
-    const drizzleDatabase = drizzle(database);
+  it('keeps the complete current schema in the final baseline pair', () => {
+    const plan = readWorkshopMigrationPlan();
 
-    try {
-      await migrate(drizzleDatabase, {
-        migrationsFolder: initialRebaseline.folder,
-        migrationsSchema: 'drizzle',
-        migrationsTable: '__workshop_migrations',
-      });
-      await database.exec(`
-        insert into workshop_publisher_profiles (
-          profile_id, discord_subject_key, publisher_id,
-          last_known_username, last_known_display_name
-        ) values (
-          '01890d57-02d8-7cc1-98a1-123456789abc',
-          'dsk_v1_${'b'.repeat(64)}',
-          'pub_v1_${'a'.repeat(32)}',
-          'snow',
-          'Snow'
-        )
-      `);
-
-      await expect(migrate(drizzleDatabase, {
-        migrationsFolder: sourceMigrationsFolder,
-        migrationsSchema: 'drizzle',
-        migrationsTable: '__workshop_migrations',
-      })).rejects.toThrow('requires an empty rebaseline database');
-
-      const result = await database.query<{
-        migration_count: number;
-        allocation_table: string | null;
-        old_usage_column: number;
-        new_usage_column: number;
-      }>(`
-        select
-          (select count(*)::int from drizzle.__workshop_migrations)
-            as migration_count,
-          to_regclass('public.workshop_unpublished_quota_allocations')::text
-            as allocation_table,
-          (select count(*)::int
-            from information_schema.columns
-            where table_schema = 'public'
-              and table_name = 'workshop_profile_usage'
-              and column_name = 'mutable_draft_bytes') as old_usage_column,
-          (select count(*)::int
-            from information_schema.columns
-            where table_schema = 'public'
-              and table_name = 'workshop_profile_usage'
-              and column_name = 'unpublished_content_bytes') as new_usage_column
-      `);
-      expect(result.rows).toEqual([{
-        migration_count: initialRebaseline.migrationCount,
-        allocation_table: null,
-        old_usage_column: 1,
-        new_usage_column: 0,
-      }]);
-    } finally {
-      await database.close();
-      await rm(initialRebaseline.folder, { recursive: true, force: true });
-    }
+    expect(plan.map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+      {
+        tag: '20260813170247_workshop_database_baseline',
+        phase: 'baseline',
+      },
+      {
+        tag: '20260813170249_workshop_database_integrity',
+        phase: 'integrity',
+      },
+    ]);
   });
 });

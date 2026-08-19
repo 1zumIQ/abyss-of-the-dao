@@ -1,9 +1,9 @@
 import {
   WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
+  WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
   workshopPublisherAdministrationAuditCodec,
-  workshopSecurityAuditCodec,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
@@ -14,7 +14,9 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleWorkshopPublisherAdministrationPersistence } from './drizzle-publisher-administration';
+import { createDrizzleWorkshopAdminBootstrapPersistence } from './drizzle-rbac-persistence';
 import { createWorkshopPublisherAdministrationService } from './publisher-administration-service';
+import { createWorkshopAdminBootstrapService } from './rbac-service';
 
 const adminProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const targetProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -63,7 +65,9 @@ async function seedProfile(
   );
 }
 
-async function createHarness(): Promise<Harness> {
+async function createHarness(
+  options: Readonly<{ withAdmin?: boolean }> = {},
+): Promise<Harness> {
   const testDatabase = await createWorkshopPGliteTestDatabase();
   openDatabases.push(testDatabase);
   await seedProfile(
@@ -87,11 +91,13 @@ async function createHarness(): Promise<Harness> {
     'c',
     'second-admin',
   );
-  await testDatabase.database.query(`
-    insert into workshop_role_grants (
-      role_grant_id, profile_id, role, grant_source
-    ) values ($1, $2, 'admin', 'bootstrap')
-  `, [bootstrapGrantId, adminProfileId]);
+  if (options.withAdmin ?? true) {
+    await testDatabase.database.query(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ($1, $2, 'admin', 'bootstrap')
+    `, [bootstrapGrantId, adminProfileId]);
+  }
   return {
     database: testDatabase.database,
     execute: testDatabase.execute,
@@ -520,27 +526,31 @@ describe('Drizzle Workshop publisher administration', () => {
 
   it('paginates audit rows without losing PostgreSQL sub-millisecond timestamps', async () => {
     const { database, execute, service } = await createHarness();
-    const details = workshopSecurityAuditCodec.encode({
-      action: 'profile_status_changed',
-      previousStatus: 'active',
-      nextStatus: 'banned',
-      subjectProfileId: targetProfileId,
+    const details = (mutationId: string) => workshopPublisherAdministrationAuditCodec.encode({
+      action: 'status_changed',
+      mutationId,
+      publisherId: targetPublisherId,
+      reason: 'Pagination fixture',
+      before: { securityRevision: 0, status: 'active', roles: [] },
+      after: { securityRevision: 1, status: 'banned', roles: [] },
     });
     await database.query(`
       insert into workshop_security_audit_events (
         event_id, event_type, actor_profile_id, subject_profile_id,
         details_envelope, occurred_at
       ) values
-        ($1, 'workshop.profile_status_changed', $3, $4, $5::jsonb,
+        ($1, $5, $3, $4, $6::jsonb,
           '2026-07-19T04:00:00.000123Z'),
-        ($2, 'workshop.profile_status_changed', $3, $4, $5::jsonb,
+        ($2, $5, $3, $4, $7::jsonb,
           '2026-07-19T04:00:00.000456Z')
     `, [
       thirdMutationId,
       fourthMutationId,
       adminProfileId,
       targetProfileId,
-      JSON.stringify(details),
+      WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
+      JSON.stringify(details(thirdMutationId)),
+      JSON.stringify(details(fourthMutationId)),
     ]);
 
     const firstPage = await execute((db) => db.transaction(
@@ -602,6 +612,31 @@ describe('Drizzle Workshop publisher administration', () => {
     ))).rejects.toMatchObject({
       code: 'ADMIN_DATA_INTEGRITY_FAILED',
     } satisfies Partial<WorkshopPublisherAdministrationError>);
+  });
+
+  it('reads back the active bootstrap admin audit through role history', async () => {
+    const { execute, service } = await createHarness({ withAdmin: false });
+    const bootstrap = createWorkshopAdminBootstrapService(
+      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+    );
+    await bootstrap.bootstrapAdmin({ targetPublisherId: adminPublisherId });
+
+    await expect(execute((db) => db.transaction(
+      (transaction) => service.listRoleHistory(
+        adminActor,
+        transaction,
+        adminPublisherId,
+        {},
+      ),
+    ))).resolves.toMatchObject({
+      publisherId: adminPublisherId,
+      currentRoles: ['admin'],
+      items: [expect.objectContaining({
+        actorPublisherId: null,
+        action: 'bootstrap',
+        role: 'admin',
+      })],
+    });
   });
 
   it('returns safe publisher list and role history DTOs without private identity keys', async () => {

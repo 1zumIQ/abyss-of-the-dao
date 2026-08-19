@@ -5,12 +5,11 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopModerationAuditCodec,
   workshopModerationAuditDataSchemaV2,
-  workshopModerationAuditReadCodec,
   workshopPackageModerationMutationSchemaV2,
   workshopPackageModerationStateSchemaV2,
   WorkshopModerationError,
-  type RestoreWorkshopPackageCommandRead,
-  type SoftDeleteWorkshopPackageCommandRead,
+  type RestoreWorkshopPackageCommandDataV2,
+  type SoftDeleteWorkshopPackageCommandDataV2,
   type WorkshopModerationAuditDataV2,
   type WorkshopPackageModerationMutationV2,
   type WorkshopPackageModerationStateV2,
@@ -59,8 +58,8 @@ type WorkshopPackageModerationRecord =
   | WorkshopSoftDeletePackageRecord
   | WorkshopRestorePackageRecord;
 type WorkshopPackageModerationCommand =
-  | SoftDeleteWorkshopPackageCommandRead
-  | RestoreWorkshopPackageCommandRead;
+  | SoftDeleteWorkshopPackageCommandDataV2
+  | RestoreWorkshopPackageCommandDataV2;
 
 const notFound = Object.freeze({
   ok: false,
@@ -195,14 +194,6 @@ function matchesExpectedState(
   state: WorkshopPackageModerationStateV2,
   command: WorkshopPackageModerationCommand,
 ): boolean {
-  if (command.sourceCommandSchemaVersion === 1) {
-    const deletedAtMatches = command.expectedDeletedAt === null
-      ? state.deletedAt === null
-      : state.deletedAt !== null
-        && Date.parse(state.deletedAt) === Date.parse(command.expectedDeletedAt);
-    return deletedAtMatches
-      && Date.parse(state.updatedAt) === Date.parse(command.expectedUpdatedAt);
-  }
   return state.availability === command.expectedAvailability
     && state.availabilityRevision === command.expectedAvailabilityRevision
     && Date.parse(state.availabilityUpdatedAt)
@@ -226,7 +217,7 @@ function mutationResult(
   changed: boolean,
 ): WorkshopPackageModerationMutationV2 {
   return workshopPackageModerationMutationSchemaV2.parse({
-    sourceCommandSchemaVersion: command.sourceCommandSchemaVersion,
+    sourceCommandSchemaVersion: 2,
     mutationId: command.mutationId,
     changed,
     state,
@@ -236,19 +227,13 @@ function mutationResult(
 function commandLineage(
   command: WorkshopPackageModerationCommand,
 ): WorkshopModerationAuditDataV2['commandLineage'] {
-  return command.sourceCommandSchemaVersion === 1
-    ? {
-        sourceCommandSchemaVersion: 1,
-        expectedDeletedAt: command.expectedDeletedAt,
-        expectedUpdatedAt: command.expectedUpdatedAt,
-      }
-    : {
-        sourceCommandSchemaVersion: 2,
-        mutationId: command.mutationId,
-        expectedAvailability: command.expectedAvailability,
-        expectedAvailabilityRevision: command.expectedAvailabilityRevision,
-        expectedAvailabilityUpdatedAt: command.expectedAvailabilityUpdatedAt,
-      };
+  return {
+    sourceCommandSchemaVersion: 2,
+    mutationId: command.mutationId,
+    expectedAvailability: command.expectedAvailability,
+    expectedAvailabilityRevision: command.expectedAvailabilityRevision,
+    expectedAvailabilityUpdatedAt: command.expectedAvailabilityUpdatedAt,
+  };
 }
 
 function auditState(
@@ -281,7 +266,6 @@ async function insertAudit(
     eventType: 'package_soft_deleted' | 'package_restored';
     occurredAt: Date;
     details: WorkshopModerationAuditDataV2;
-    claimMutationId: boolean;
   }>,
 ): Promise<boolean> {
   const insertion = transaction.insert(workshopPackageAuditEvents).values({
@@ -292,10 +276,6 @@ async function insertAudit(
     detailsEnvelope: encodeAuditDetails(input.details),
     occurredAt: input.occurredAt,
   });
-  if (!input.claimMutationId) {
-    await insertion;
-    return true;
-  }
   const [inserted] = await insertion.onConflictDoNothing({
     target: workshopPackageAuditEvents.eventId,
   }).returning({ eventId: workshopPackageAuditEvents.eventId });
@@ -307,7 +287,6 @@ async function readExactReplay(
   action: WorkshopPackageModerationAction,
   record: WorkshopPackageModerationRecord,
 ): Promise<WorkshopModerationPersistenceResult | null> {
-  if (record.command.sourceCommandSchemaVersion !== 2) return null;
   const [event] = await transaction.select({
     eventType: workshopPackageAuditEvents.eventType,
     packageRecordId: workshopPackageAuditEvents.packageRecordId,
@@ -324,8 +303,8 @@ async function readExactReplay(
   ).where(eq(workshopPackageAuditEvents.eventId, record.command.mutationId));
   if (!event) return null;
 
-  const decoded = workshopModerationAuditReadCodec.safeDecode(event.detailsEnvelope);
-  if (!decoded.success || decoded.data.data.sourceAuditSchemaVersion !== 2) {
+  const decoded = workshopModerationAuditCodec.safeDecode(event.detailsEnvelope);
+  if (!decoded.success) {
     return mutationIdConflict;
   }
   const data = decoded.data.data;
@@ -334,8 +313,7 @@ async function readExactReplay(
     : 'package_restored';
   const lineage = data.commandLineage;
   if (
-    lineage.sourceCommandSchemaVersion !== 2
-    || event.eventType !== expectedEventType
+    event.eventType !== expectedEventType
     || event.packageRecordId !== record.command.packageRecordId
     || event.actorProfileId !== record.actor.profileId
     || event.occurredAt.toISOString() !== data.after.availabilityUpdatedAt
@@ -385,25 +363,6 @@ function updateConditions(
     eq(workshopPackages.packageRecordId, row.packageRecordId),
     isNotNull(workshopPackages.firstPublishedAt),
   ];
-  if (command.sourceCommandSchemaVersion === 1) {
-    conditions.push(eq(
-      timestampMilliseconds(workshopPackages.updatedAt),
-      new Date(command.expectedUpdatedAt),
-    ));
-    if (action === 'soft_delete') {
-      conditions.push(isNull(workshopPackages.deletedAt));
-    } else {
-      conditions.push(
-        eq(
-          timestampMilliseconds(workshopPackages.deletedAt),
-          new Date(command.expectedDeletedAt!),
-        ),
-        eq(workshopPackages.deletedByProfileId, row.deletedByProfileId!),
-      );
-    }
-    return conditions;
-  }
-
   conditions.push(
     eq(workshopPackages.availabilityRevision, command.expectedAvailabilityRevision),
     eq(
@@ -440,10 +399,8 @@ async function mutatePackage(
   if (lockedPackage.status === 'not_found') return notFound;
   if (lockedPackage.status === 'integrity') return integrityFailure;
   const { row } = lockedPackage;
-  if (record.command.sourceCommandSchemaVersion === 2) {
-    const replay = await readExactReplay(transaction, action, record);
-    if (replay) return replay;
-  }
+  const replay = await readExactReplay(transaction, action, record);
+  if (replay) return replay;
   const before = projectState(row);
   if (!before) return integrityFailure;
   if (!matchesExpectedState(before, record.command)) return stateConflict;
@@ -452,9 +409,7 @@ async function mutatePackage(
     ? before.availability === 'available'
     : before.availability === 'withdrawn';
   if (!changing) {
-    return record.command.sourceCommandSchemaVersion === 1
-      ? { ok: true, value: mutationResult(record.command, before, false) }
-      : stateConflict;
+    return stateConflict;
   }
 
   const reservation = await registryGovernance
@@ -477,7 +432,7 @@ async function mutatePackage(
   if (!projectedAfter) return integrityFailure;
   const details = workshopModerationAuditDataSchemaV2.parse({
     sourceAuditSchemaVersion: 2,
-    eventId: record.auditEventId,
+    eventId: record.command.mutationId,
     action,
     commandLineage: commandLineage(record.command),
     actor: { profileId: record.actor.profileId },
@@ -489,21 +444,17 @@ async function mutatePackage(
     after: auditState(projectedAfter),
     reason: record.command.reason,
   });
-  const claimedMutationId = record.command.sourceCommandSchemaVersion === 2;
-  if (claimedMutationId) {
-    const claimed = await insertAudit(transaction, {
-      eventId: record.auditEventId,
-      packageRecordId: before.packageRecordId,
-      actorProfileId: record.actor.profileId,
-      eventType: withdrawing ? 'package_soft_deleted' : 'package_restored',
-      occurredAt,
-      details,
-      claimMutationId: true,
-    });
-    if (!claimed) {
-      return await readExactReplay(transaction, action, record)
-        ?? mutationIdConflict;
-    }
+  const claimed = await insertAudit(transaction, {
+    eventId: record.command.mutationId,
+    packageRecordId: before.packageRecordId,
+    actorProfileId: record.actor.profileId,
+    eventType: withdrawing ? 'package_soft_deleted' : 'package_restored',
+    occurredAt,
+    details,
+  });
+  if (!claimed) {
+    return await readExactReplay(transaction, action, record)
+      ?? mutationIdConflict;
   }
 
   const [updated] = await transaction.update(workshopPackages).set({
@@ -515,13 +466,11 @@ async function mutatePackage(
   }).where(and(...updateConditions(action, row, record.command)))
     .returning(rowProjection);
   if (!updated) {
-    if (claimedMutationId) abortClaimedMutation();
-    return stateConflict;
+    abortClaimedMutation();
   }
   const after = projectState(updated);
   if (!after) {
-    if (claimedMutationId) abortClaimedMutation();
-    return integrityFailure;
+    abortClaimedMutation();
   }
   if (
     after.availabilityRevision !== projectedAfter.availabilityRevision
@@ -530,19 +479,7 @@ async function mutatePackage(
     || after.deletedByProfileId !== projectedAfter.deletedByProfileId
     || after.updatedAt !== projectedAfter.updatedAt
   ) {
-    if (claimedMutationId) abortClaimedMutation();
-    return integrityFailure;
-  }
-  if (record.command.sourceCommandSchemaVersion === 1) {
-    await insertAudit(transaction, {
-      eventId: record.auditEventId,
-      packageRecordId: before.packageRecordId,
-      actorProfileId: record.actor.profileId,
-      eventType: withdrawing ? 'package_soft_deleted' : 'package_restored',
-      occurredAt,
-      details,
-      claimMutationId: false,
-    });
+    abortClaimedMutation();
   }
   await registryGovernance.prepareCurrentPackageAvailability(
     transaction,

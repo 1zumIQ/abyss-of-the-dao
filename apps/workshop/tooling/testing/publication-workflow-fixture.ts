@@ -84,12 +84,6 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
         byteLength: 512,
       };
     }),
-    finalizePublication: vi.fn(async () => {
-      return {
-        releaseId: publicationWorkflowTestReleaseId,
-        changed: true,
-      };
-    }),
     classifyFailure: vi.fn(() => publicationWorkflowTestRetryableFailure),
     recordExecutionFailure: vi.fn(async () => {
       order.push('record_execution_failure');

@@ -724,7 +724,7 @@ type EntryOrdering = {
 3. 使用 `remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 解析 README/CSS，把命中冻结映射的 package 相对图片路径改写为对应 public URL。
 4. 对最终 JSON、Markdown、CSS、Unicode、换行和文件顺序执行确定性规范化，并使用 6.5 的唯一 ZIP build profile；不得继承 ZIP library 或运行环境默认 metadata。
 5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 protected message，把结果写入同一文件的 `signature.value`。
-6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256；正式归档写入当前环境 private Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`（Patch 1 private 交付已实施），当前 V1 public writer 只保留到逐环境迁移完成；builder 专用校验不能代替 reader 自检。
+6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256；正式归档只写入当前环境 private Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`；builder 专用校验不能代替 reader 自检。
 7. 从同一冻结输入生成一份 canonical ReleaseDocument，验证 12 MiB/client profile、hash、identity 与 artifact/relations 交叉约束，写入并重新读取精确不可变对象；图片 bytes 不进入该文档。
 8. 在 Neon 事务中冻结 PackageRelease 与 authoring snapshot 事实，但保持只对 publication/admin 可见；取得 RegistrySnapshot 单写者/CAS，基于当前 generation 加入这次唯一目录 mutation，构建并验证完整 Index，签名下一代 descriptor，写入所有不可变对象后原子切换 `current`。
 9. 重新读取 `current` 并确认 `trustDomain + generation + indexSha256` 后，把 PackageRelease 记录为公开、保存 generation，并将 ReleasePublication 标记为 `succeeded`。公开页面只读 Index，因此第 8 步切换前不会提前发现该 release。
@@ -737,7 +737,7 @@ Cloudflare Workflows（历史 Vercel 线为 Vercel Workflows）是发布执行�
 
 步骤输入输出只传 `releasePublicationId`、数据库主键、哈希和其它小型元数据。图片、README、CSS 与 artifact 字节由步骤按冻结 binding 直接读取当前环境 Neon/Blob，不能放入 Workflow payload；人工审核也不建模为 Workflow hook。Production 与 Preview 运行只能访问各自绑定的数据库与 Blob Store/前缀。
 
-所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前 V1 的版本化 Zod envelope。writer 只写当前版本，同一 V1 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，未知未来版本失败关闭；reader 只显式迁移既有 V0：apply-style 二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome，以及 failure-record 的 `void` 结果。迁移后必须再次通过当前 Schema，不能继续产生旧形态。
+所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前版本化 Zod envelope。writer 与 reader 只接受当前版本；同版本 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，历史、损坏和未知未来版本都失败关闭。
 
 前次失败留下的 public 对象只有在 SHA-256、字节数和预期对象身份完全一致时才能复用；任何不一致都必须停止发布，禁止覆盖。PackageRelease 在 signed `current` 成功切到包含它的 generation 前不能进入公开目录；已有 package 继续公开上一代内容，首次发布则继续不可见。指针切换后的重试只允许核对相同 generation/hash 并完成第 9 步，不得再生成不同 bytes。ReleasePublication 与尝试记录以 Neon 为事实源，不能只依赖 Redis 锁、进程内任务或日志。
 
@@ -1205,17 +1205,15 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - Production 与 Preview 共用一份已提交 Git 的 migration history，各自在自己的数据库 migration journal 中记录进度，不维护两套 schema 分支。
 - Workspace 提供 `db:generate`、`db:check`、`db:migrate:preview` 与 `db:migrate:production`；migration 和外部数据库写入都不进入 Turbo cache。
 - `next build`、Vercel Build Command、应用启动、请求处理和普通 deploy 都不能自动迁移。先显式迁移并验证 Preview，再由操作者显式迁移 Production。
-- Production 禁止 `drizzle-kit push` 和自动 down migration。破坏性结构变化使用 forward-only expand/contract migration，保证迁移期间旧代码仍可工作。
-- 2026-07-27 一次性内测例外见
-  [`workshop-prelaunch-database-rebaseline`](../decisions/2026-07-27-workshop-prelaunch-database-rebaseline.md)：
-  该例外已获得精确 Workshop Preview 与 Production 数据库的有条件重建授权，
-  不代表远端仍为空。2026-07-27 09:41:06 UTC 的 Preview 只读观察已发现 38 行
-  分布在 19 张表，Production 尚未核验。必须先轮换事故涉及的 Preview 凭据并
-  通过本地全门禁，冻结写入、Cron、Workflow、maintenance 与 deployment，再在
-  动作紧邻之前分环境重验身份、PostgreSQL version、journal 与行数；Preview
-  全验收通过后才能处理 Production。若两个数据库最终完成验收，本例外自动失效，DYM43 的
-  共享、不可变、forward-only history 规则继续适用；它不授权改写非空数据库
-  或形成定期 squash 机制。
+- Production 禁止 `drizzle-kit push` 和自动 down migration。Workshop 上线后，破坏性结构变化
+  使用 forward-only expand/contract migration，保证迁移期间旧代码仍可工作。
+- Workshop 未上线期间以 pre-launch policy 为根本策略：当历史 migration 只服务已经没有
+  producer/consumer 的未发布形状时，可以把 schema、producer、consumer、migration 和固定 catalog
+  证据原子 rebaseline 为一组最终基线，不保留 forward compatibility lineage。该本地决策不授权
+  改写非空远端数据库；Preview/Production 必须在动作紧邻前重新验证身份、版本、journal 与业务状态，
+  并在单独授权后通过现役 rebaseline/cutover 工具重置。当前 final-state 收敛见
+  [`workshop-prelaunch-historical-compat-sweep`](../decisions/2026-08-19-workshop-prelaunch-historical-compat-sweep.md)
+  与 [`workshop-integrity-orphan-functions`](../decisions/2026-08-19-workshop-integrity-orphan-functions.md)。
 
 ### DYM44：Production 使用 Neon Free 时间点恢复
 
@@ -1284,7 +1282,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - Workflow 负责资源复制、内容编译、归档签名、对象验证和最终事务的持久化步骤、自动重试与运行追踪。V1 不把长任务绑在审核请求中，也不手写 worker、任务队列或通用重试器。
 - 首步以 Neon 条件更新取得执行权；重复启动、自动重试和人工重试都必须复用冻结输入，不能创建重复 PackageRelease 或覆盖不同字节的 public 对象。Neon 仍是审批、发布状态、尝试历史与审计的事实源。
 - Workflow 输入输出只携带 ID、哈希和小型元数据；所有文件字节由步骤直接读取当前环境 Neon/Blob，禁止通过 Workflow payload 传递。人工审核发生在启动前，不使用 Workflow hook。
-- 持久化 step input/output、failure record 与 final result 统一写为当前 V1 版本化 Zod envelope；同 V1 envelope/data 或 step-outcome 根的 additive 字段剥离，身份和值绑定、failure 嵌套结构保持严格，未来版本失败关闭。reader 仅把 V0 的二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome 与 `void` failure-record 结果显式迁移并复验为当前 Schema。
+- 持久化 step input/output、failure record 与 final result 统一使用当前版本化 Zod envelope；同版本 envelope/data 或 step-outcome 根的 additive 字段剥离，身份和值绑定、failure 嵌套结构保持严格，历史、损坏和未来版本失败关闭。
 
 ### DYM52：Blob 使用不可复用内部 package 命名空间
 

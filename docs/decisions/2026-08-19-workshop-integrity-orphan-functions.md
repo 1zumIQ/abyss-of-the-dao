@@ -20,7 +20,7 @@
 
 | 函数 | 位置 | 引用的已删除对象 |
 |---|---|---|
-| `workshop_guard_review_feedback()` | `apps/workshop/drizzle/20260813170249_workshop_database_integrity.sql:2608-2620` | `workshop_review_feedback` 表（F1/D-004 已删） |
+| `workshop_guard_review_feedback()` | 旧 `apps/workshop/drizzle/20260813170249_workshop_database_integrity.sql:2608-2620` | `workshop_review_feedback` 表（F1/D-004 已删） |
 | `workshop_guard_upload_retention_policy()` | 同文件 :2898-2915 | `retention_policy_version` 列（第 7 节已删，函数体 :2904/:2909 仍引用） |
 | `workshop_validate_legacy_publication_configuration_commit()` | 同文件 :3989-4032 | `execution_schema_version` 列与 legacy configuration 路径（第 7 节已删，:3998-4009 仍引用） |
 | `workshop_validate_review_feedback_commit()` | 同文件 :4586-4621 | `workshop_review_feedback` 表（:4610 `FROM workshop_review_feedback`） |
@@ -73,7 +73,8 @@ direct rebaseline 会改变两条 final migration 的 hash 与 catalog identity�
   `db:verify-current-lineage`、`db:verify:pg17` 通过；
 - 最终 catalog 函数数 89，四个函数在规范化 catalog 中不存在；
 - reviewed diff manifest 新增四条 function 级 `removed`，无未登记差异；
-- `rg` 证明四个函数名在仓库中零残留引用。
+- 除 ADR/spec 与 reviewed `kind: removed` catalog evidence 外，`rg` 证明四个函数名在
+  migration、schema、runtime、tooling 与测试中零残留引用。
 
 ## Rejected alternatives
 

@@ -69,7 +69,6 @@ it('records safe failure after the initial attempt and three retries', async () 
   expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
   expect(service.publishAsset).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
-  expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
   expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
   expect(order).toEqual([

@@ -22,10 +22,7 @@ import {
   releasePublicationStatusSchema,
 } from '@/modules/publication/domain/release-publication';
 import {
-  ReleasePublicationInputSchemaVersion,
-  releasePublicationInputCodec,
   releasePublicationInputDataSchemaV1,
-  releasePublicationInputEnvelopeSchemaV1,
 } from '@/modules/publication/domain/release-publication-input';
 import { prePublicationCandidateResolutionSchemaV1 } from '@/modules/resolution/domain';
 import {
@@ -51,11 +48,8 @@ export const reviewDecisionIdSchema = z.uuidv7();
 export const reviewClaimIdSchema = z.uuidv7();
 
 export {
-  ReleasePublicationInputSchemaVersion,
   releasePublicationIdSchema,
-  releasePublicationInputCodec,
   releasePublicationInputDataSchemaV1,
-  releasePublicationInputEnvelopeSchemaV1,
   releasePublicationStatusSchema,
 };
 

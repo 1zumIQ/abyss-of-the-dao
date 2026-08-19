@@ -18,8 +18,6 @@ export type EncodedAuthoringDraft = Readonly<{
 
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
-  persistedSchemaVersion: number;
-  migrated: boolean;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
   data: AuthoringDraftDataV1;
 }>;
@@ -38,25 +36,12 @@ export class AuthoringDraftIntegrityError extends Error {
   }
 }
 
-function readPersistedSchemaVersion(value: unknown): number {
-  if (
-    typeof value === 'object'
-    && value !== null
-    && 'schemaVersion' in value
-    && typeof value.schemaVersion === 'number'
-    && Number.isSafeInteger(value.schemaVersion)
-  ) {
-    return value.schemaVersion;
-  }
-  return AuthoringDraftSchemaVersion;
-}
-
 export function decodeAuthoringDraftFromStorage(
   value: unknown,
   expected: PersistedAuthoringDraftIntegrity,
 ): DecodedAuthoringDraft {
-  // Persistence identity belongs to the historical wire value. Verify it before
-  // Zod strips same-version additions or the codec migrates an older envelope.
+  // Persistence identity belongs to the stored wire value. Verify it before
+  // Zod strips unknown same-version additions.
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   const contentHash = createHash('sha256').update(bytes).digest('hex');
@@ -68,11 +53,8 @@ export function decodeAuthoringDraftFromStorage(
   }
 
   const decoded = authoringDraftCodec.decode(value);
-  const persistedSchemaVersion = readPersistedSchemaVersion(value);
   return Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,
-    persistedSchemaVersion,
-    migrated: persistedSchemaVersion !== AuthoringDraftSchemaVersion,
     envelope: decoded,
     data: decoded.data,
   });
