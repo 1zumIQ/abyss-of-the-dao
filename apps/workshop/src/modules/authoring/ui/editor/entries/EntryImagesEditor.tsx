@@ -11,6 +11,7 @@ import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { EntryImagePicker } from './EntryImagePicker';
 import { StringChips } from './KeywordChips';
@@ -74,9 +75,11 @@ export function EntryImagesEditor({
   return (
     <section className="c-entries-images" aria-labelledby={`${idPrefix}-images-title`}>
       <div className="c-entries-images__head">
-        <div>
+        <div className="c-entries-field-label-row">
           <h4 id={`${idPrefix}-images-title`}>实体图片</h4>
-          <p>图片会按此顺序发布到 DaoyuanWorkshopAPI.images。</p>
+          <WorkshopHelpHint label="实体图片">
+            图片会按此顺序发布到 DaoyuanWorkshopAPI.images。
+          </WorkshopHelpHint>
         </div>
         <Button
           type="button"

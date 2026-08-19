@@ -710,7 +710,6 @@
   font-weight: 600;
 }
 
-.c-entries-images__head p,
 .c-entries-images__empty {
   margin: var(--space-1) 0 0;
   color: var(--text-muted);
