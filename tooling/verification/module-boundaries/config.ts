@@ -1592,6 +1592,81 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/local-preview/domain',
     entryFile: 'apps/workshop/src/modules/local-preview/domain/index.ts',
     importPath: '@/modules/local-preview/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/actual-state.ts',
+        importPath: '@/modules/local-preview/domain/actual-state',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/card-manifest-binding.ts',
+        importPath: '@/modules/local-preview/domain/card-manifest-binding',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/local-preview/domain/errors.ts',
+        importPath: '@/modules/local-preview/domain/errors',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/installed-package-recognition.ts',
+        importPath:
+          '@/modules/local-preview/domain/installed-package-recognition',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/local-snapshot.ts',
+        importPath: '@/modules/local-preview/domain/local-snapshot',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/local-preview/domain/limits.ts',
+        importPath: '@/modules/local-preview/domain/limits',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/package-release-content.ts',
+        importPath: '@/modules/local-preview/domain/package-release-content',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/pinned-registry.ts',
+        importPath: '@/modules/local-preview/domain/pinned-registry',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/local-preview/domain/proposal.ts',
+        importPath: '@/modules/local-preview/domain/proposal',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/release-document-closure.ts',
+        importPath:
+          '@/modules/local-preview/domain/release-document-closure',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/resolver/adapter.ts',
+        importPath: '@/modules/local-preview/domain/resolver/adapter',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/resolver/kernel.ts',
+        importPath: '@/modules/local-preview/domain/resolver/kernel',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/resolver/wire.ts',
+        importPath: '@/modules/local-preview/domain/resolver/wire',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/tavern-local-snapshot.ts',
+        importPath: '@/modules/local-preview/domain/tavern-local-snapshot',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/local-preview/domain/verdict.ts',
+        importPath: '@/modules/local-preview/domain/verdict',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {

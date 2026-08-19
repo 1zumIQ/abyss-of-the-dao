@@ -1,52 +1,72 @@
 import { decodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
-  applyLocalPreviewPackageContentOperationV1,
-  applyLocalPreviewDirectSwitchActionV1,
-  bindLocalSnapshotToCardManifest,
-  commitPreparedLocalPreviewProposalActionV1,
   createLocalPreviewActualStateV1,
-  createLocalPreviewPackageContentStateV1,
-  createLocalPreviewProposalStateV1,
-  createLocalPreviewResolverV1,
-  createLocalSnapshotFromVerifiedWorkshopTavern,
+  type LocalPreviewActualStateV1,
+} from '@/modules/local-preview/domain/actual-state';
+import {
+  bindLocalSnapshotToCardManifest,
+  type LocalCardManifestBindingV1,
+} from '@/modules/local-preview/domain/card-manifest-binding';
+import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import {
+  recognizeInstalledPackageReleases,
+  type InstalledPackageRecognitionV1,
+} from '@/modules/local-preview/domain/installed-package-recognition';
+import {
   decodeLocalSnapshotBytes,
-  discardLastLocalPreviewProposalUndoFrameV1,
-  acceptCurrentLocalPreviewProposalStateV1,
-  hydrateExactReleaseDocumentClosureV1,
-  hydrateLocalPreviewActualStateV1,
-  hydratedReleaseDocumentClosuresEquivalentV1,
   isLocalSnapshotCoverageComplete,
-  localPreviewProposalVisibleStateEqualV1,
-  isLocalSnapshotDecodeError,
-  LocalPreviewSolverFailureError,
-  LocalPreviewPackageContentInvariantError,
-  LocalPreviewProposalInvariantError,
-  prepareLocalPreviewProposalActionV1,
+  type LocalSnapshotV1,
+} from '@/modules/local-preview/domain/local-snapshot';
+import {
+  applyLocalPreviewPackageContentOperationV1,
+  createLocalPreviewPackageContentStateV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
-  recognizeInstalledPackageReleases,
-  ReleaseDocumentClosureHydrationError,
-  selectLocalPreviewActualStateV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
-  undoLocalPreviewProposalActionV1,
-  type HydratedReleaseDocumentClosureV1,
-  type InstalledPackageRecognitionV1,
-  type LocalCardManifestBindingV1,
-  type LocalPreviewActualStateV1,
-  type LocalPreviewDirectSwitchActionV1,
+  LocalPreviewPackageContentInvariantError,
   type LocalPreviewPackageContentOperationV1,
   type LocalPreviewPackageContentStateV1,
+} from '@/modules/local-preview/domain/package-release-content';
+import {
+  acceptCurrentLocalPreviewProposalStateV1,
+  applyLocalPreviewDirectSwitchActionV1,
+  commitPreparedLocalPreviewProposalActionV1,
+  createLocalPreviewProposalStateV1,
+  discardLastLocalPreviewProposalUndoFrameV1,
+  hydrateLocalPreviewActualStateV1,
+  localPreviewProposalVisibleStateEqualV1,
+  LocalPreviewProposalInvariantError,
+  prepareLocalPreviewProposalActionV1,
+  selectLocalPreviewActualStateV1,
+  undoLocalPreviewProposalActionV1,
+  type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewReleaseDefaultsResultV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewResolvedPackageSelectionV1,
-  type LocalPreviewResolverV1,
-  type LocalPreviewSolverKernelV1,
-  type LocalSnapshotV1,
   type PreparedLocalPreviewProposalActionV1,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/proposal';
+import {
+  hydrateExactReleaseDocumentClosureV1,
+  hydratedReleaseDocumentClosuresEquivalentV1,
+  ReleaseDocumentClosureHydrationError,
+  type HydratedReleaseDocumentClosureV1,
+} from '@/modules/local-preview/domain/release-document-closure';
+import {
+  createLocalPreviewResolverV1,
+  type LocalPreviewResolverV1,
+} from '@/modules/local-preview/domain/resolver/adapter';
+import {
+  LocalPreviewSolverFailureError,
+  type LocalPreviewSolverKernelV1,
+} from '@/modules/local-preview/domain/resolver/kernel';
+import {
+  createLocalSnapshotFromVerifiedWorkshopTavern,
+} from '@/modules/local-preview/domain/tavern-local-snapshot';
+import type {
+  VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain/pinned-registry';
 import {
   RegistryClientProfileLimitExceededError,
   RegistrySnapshotFreshnessError,

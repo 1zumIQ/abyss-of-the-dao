@@ -17,12 +17,20 @@ import {
 
 import type {
   HydratedReleaseDocumentClosureV1,
+} from '@/modules/local-preview/domain/release-document-closure';
+import type {
   InstalledPackageRecognitionV1,
+} from '@/modules/local-preview/domain/installed-package-recognition';
+import type {
   LocalCardManifestBindingV1,
-  LocalPreviewProposalStateV1,
   LocalRegexImplementationGroupBindingV1,
+} from '@/modules/local-preview/domain/card-manifest-binding';
+import type {
+  LocalPreviewProposalStateV1,
+} from '@/modules/local-preview/domain/proposal';
+import type {
   LocalSnapshotV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/local-snapshot';
 import type {
   RegistryIndex,
   RegistrySnapshotDescriptorWireV1,

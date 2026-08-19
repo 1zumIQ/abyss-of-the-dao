@@ -6,8 +6,10 @@ import { z } from 'zod';
 
 import {
   localPreviewSolverFailureStages,
+} from '@/modules/local-preview/domain/resolver/kernel';
+import {
   localPreviewSolverInputSchemaV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/resolver/wire';
 
 export const WorkshopResolverWorkerProtocolSchemaVersion = 2 as const;
 

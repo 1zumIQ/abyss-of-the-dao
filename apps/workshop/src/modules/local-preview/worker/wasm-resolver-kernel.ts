@@ -1,9 +1,11 @@
 import {
   LocalPreviewSolverCancelledError,
   LocalPreviewSolverFailureError,
-  type LocalPreviewSolverInputV1,
   type LocalPreviewSolverKernelV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/resolver/kernel';
+import type {
+  LocalPreviewSolverInputV1,
+} from '@/modules/local-preview/domain/resolver/wire';
 
 import {
   decodeWorkshopResolverWorkerResponseV2,

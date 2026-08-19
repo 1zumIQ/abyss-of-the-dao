@@ -24,6 +24,20 @@ const cloudflareDevelopmentProviderRoot = fileURLToPath(new URL(
   './src/platform/providers/cloudflare/development',
   import.meta.url,
 ));
+const cloudflareLocalPreviewWorkerEntries = new Set([
+  fileURLToPath(new URL(
+    './src/platform/providers/client/cloudflare/workshop-preview.worker.ts',
+    import.meta.url,
+  )),
+  fileURLToPath(new URL(
+    './src/platform/providers/client/cloudflare/resolver.worker.ts',
+    import.meta.url,
+  )),
+]);
+const publishedCardManifestPayloadRoot = fileURLToPath(new URL(
+  '../../packages/catalog-data/src/workshop/card-manifests/published-manifests',
+  import.meta.url,
+));
 
 function inlineRegistryBuildTrustRoot(): Plugin {
   const replacements = new Map([
@@ -78,25 +92,41 @@ const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
   import.meta.url,
 ));
 
-function enforceDevelopmentProviderBoundary(): Plugin {
+function enforceCloudflareBundleBoundaries(): Plugin {
   return {
-    name: 'enforce-development-provider-boundary',
+    name: 'enforce-cloudflare-bundle-boundaries',
     generateBundle(_options, bundle) {
-      if (isCloudflareDevelopment) return;
       const developmentPrefix = `${cloudflareDevelopmentProviderRoot}/`;
+      const publishedManifestPrefix = `${publishedCardManifestPayloadRoot}/`;
       for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') continue;
-        const bundledDevelopmentModule = Object.keys(output.modules).find(
-          (moduleId) => {
-            const cleanModuleId = moduleId.split('?', 1)[0]!;
-            return cleanModuleId === cloudflareDevelopmentProviderRoot
-              || cleanModuleId.startsWith(developmentPrefix);
-          },
+        const cleanModuleIds = Object.keys(output.modules).map(
+          (moduleId) => moduleId.split('?', 1)[0]!,
         );
-        if (bundledDevelopmentModule !== undefined) {
-          throw new Error(
-            'Cloudflare deployment build contains a Development-only provider',
+        if (!isCloudflareDevelopment) {
+          const bundledDevelopmentModule = cleanModuleIds.find(
+            (moduleId) => moduleId === cloudflareDevelopmentProviderRoot
+              || moduleId.startsWith(developmentPrefix),
           );
+          if (bundledDevelopmentModule !== undefined) {
+            throw new Error(
+              'Cloudflare deployment build contains a Development-only provider',
+            );
+          }
+        }
+        const workerEntry = cleanModuleIds.find((moduleId) => (
+          cloudflareLocalPreviewWorkerEntries.has(moduleId)
+        ));
+        if (workerEntry === undefined) continue;
+        const publishedManifestModule = cleanModuleIds.find((moduleId) => (
+          moduleId.startsWith(publishedManifestPrefix)
+        ));
+        if (publishedManifestModule !== undefined) {
+          throw new Error([
+            `Local Preview Worker ${output.fileName} contains a published CardManifest payload`,
+            `Worker entry: ${workerEntry}`,
+            `Published payload: ${publishedManifestModule}`,
+          ].join('\n'));
         }
       }
     },
@@ -104,6 +134,9 @@ function enforceDevelopmentProviderBoundary(): Plugin {
 }
 
 export default defineConfig({
+  worker: {
+    plugins: () => [enforceCloudflareBundleBoundaries()],
+  },
   resolve: {
     // Exact aliases make the build-time Provider choice invariant across every
     // environment without leaking Worker package conditions into the browser.
@@ -126,7 +159,7 @@ export default defineConfig({
   },
   plugins: [
     inlineRegistryBuildTrustRoot(),
-    enforceDevelopmentProviderBoundary(),
+    enforceCloudflareBundleBoundaries(),
     vinext({
       cache: {
         cdn: cdnAdapter(),

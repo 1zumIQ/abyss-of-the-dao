@@ -9,12 +9,22 @@ import { z } from 'zod';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
+} from '@/modules/local-preview/domain/limits';
+import {
   installedPackageReleaseRecognitionDiagnosticCodes,
+} from '@/modules/local-preview/domain/installed-package-recognition';
+import {
   localCardManifestBindingDiagnosticCodes,
+} from '@/modules/local-preview/domain/card-manifest-binding';
+import {
   localPreviewDirectSwitchActionSchemaV1,
+} from '@/modules/local-preview/domain/proposal';
+import {
   localPreviewPackageContentEntrySelectionSchemaV1,
+} from '@/modules/local-preview/domain/package-release-content';
+import {
   localPreviewSolverFailureStages,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/resolver/kernel';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
@@ -29,7 +39,7 @@ import {
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/verdict';
 
 export const WorkshopPreviewWorkerMessageSchemaVersion = 7 as const;
 

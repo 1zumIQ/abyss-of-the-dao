@@ -7,7 +7,7 @@ import {
   asLocalPreviewSolverFailureError,
   createJsonLocalPreviewSolverKernelV1,
   type LocalPreviewSolverKernelV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/resolver/kernel';
 
 /**
  * Runs only inside the disposable resolver Worker. Its synchronous WASM call
