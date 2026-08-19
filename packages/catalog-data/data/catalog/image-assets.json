@@ -1,7 +1,7 @@
 {
   "schemaVersion": 6,
   "data": {
-    "generatedAt": "2026-08-19T16:47:20.354Z",
+    "generatedAt": "2026-08-19T17:14:47.175Z",
     "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
     "entries": {
       "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E7%92%87%E7%8E%91.image.6eb5a0adc2.webp": {
@@ -21302,11 +21302,6 @@
             "version": "v53",
             "name": "玖柒",
             "index": 2
-          },
-          {
-            "version": "v53",
-            "name": "玖柒",
-            "index": 6
           }
         ],
         "variants": {

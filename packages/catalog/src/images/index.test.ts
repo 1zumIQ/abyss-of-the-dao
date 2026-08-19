@@ -51,6 +51,30 @@ describe('ImageIndex v2 contract', () => {
     expect(imageNameSchema.safeParse('名称\r别名').success).toBe(true);
   });
 
+  it('preserves every own entity key used by the upstream SDK', () => {
+    const index = JSON.parse(JSON.stringify({
+      ...validIndex,
+      data: {
+        entities: Object.fromEntries([
+          ['normal', validIndex.data.entities.林雪],
+          ['__proto__', validIndex.data.entities.云海宗],
+          ['constructor', validIndex.data.entities.林雪],
+          ['toString', validIndex.data.entities.云海宗],
+        ]),
+      },
+    })) as unknown;
+
+    const parsed = imageIndexSchemaV2.parse(index);
+    expect(Object.keys(parsed.data.entities)).toEqual([
+      'normal',
+      '__proto__',
+      'constructor',
+      'toString',
+    ]);
+    expect(Object.hasOwn(parsed.data.entities, '__proto__')).toBe(true);
+    expect(parsed.data.entities.__proto__?.type).toBe('sect');
+  });
+
   it.each([
     {
       label: 'missing schema version',

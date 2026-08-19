@@ -67,6 +67,11 @@ Catalog Character artifact writer 只输出 Envelope v5。v5 人物记录只保�
 抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
 应用领域模型。
 
+Wiki Modal Character asset writer 只输出 Envelope v3，内嵌 Character v5
+ordered `images`。reader 显式读取内嵌 Character v4 `portraits` 的 Envelope
+v2，以及额外携带 `generatedAt` 的 Envelope v1，两者共用 Catalog 的
+Character v4 → v5 迁移；未知未来版本失败关闭。
+
 Catalog Image Manifest writer 只输出 schema v6，usage 身份为
 `version + character name + ordered image index`。reader 显式读取 v5，并把其
 `default/female/special + per-theme index` 迁移为同一角色的绝对有序 index；v1-v4 与
@@ -167,8 +172,8 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Wiki Gallery 角色搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本、身份或 ID 闭包不匹配失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Lore 搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Wiki Modal Character asset | Envelope v3，内嵌 Character v5 `images` | Envelope v2 的 Character v4 `portraits`；Envelope v1 额外携带 `generatedAt` | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
-| Image manifest | Envelope v5 | 不读取 v1-v4；显式全版本同步可从旧 schema 空 Manifest 重建 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
 | Workshop Authoring Draft persistence | Draft Envelope v1 + owning slice Envelope v1；writer 只发当前版本，读取时先验 base/slice canonical bytes 与 SHA-256，再物化并校验完整 Draft | 迁移前整包 Draft 作为 immutable base；slice 首版无历史版本，未知未来版本失败关闭 | `apps/workshop/src/modules/content/server/draft-storage.ts` / `draft-slice-storage.ts` |

@@ -85,21 +85,30 @@ describe('Wiki Catalog detail projection contracts', () => {
     expect(modalCharacterAssetCodec.decode(encoded).data.character).toEqual(character);
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
-      schemaVersion: 3,
+      schemaVersion: 4,
     })).toThrow();
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
       data: { ...encoded.data, versionsWithCharacter: ['v51'] },
     })).toThrow();
 
-    const legacy = {
-      schemaVersion: 1,
-      data: {
-        ...encoded.data,
-        generatedAt: GENERATED_AT,
+    const { images, ...legacyCharacter } = character;
+    void images;
+    const legacyData = {
+      ...encoded.data,
+      character: {
+        ...legacyCharacter,
+        portraits: { default: [], female: [], special: [] },
       },
     };
-    expect(modalCharacterAssetCodec.decode(legacy)).toEqual(encoded);
+    expect(modalCharacterAssetCodec.decode({
+      schemaVersion: 2,
+      data: legacyData,
+    })).toEqual(encoded);
+    expect(modalCharacterAssetCodec.decode({
+      schemaVersion: 1,
+      data: { ...legacyData, generatedAt: GENERATED_AT },
+    })).toEqual(encoded);
   });
 
   it('validates compact modal links and pins both assets to content hashes', () => {

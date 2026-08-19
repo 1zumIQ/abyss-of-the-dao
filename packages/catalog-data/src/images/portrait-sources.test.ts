@@ -154,6 +154,34 @@ describe('source portrait overrides', () => {
 });
 
 describe('theme-aware source images', () => {
+  it('keeps special own-property character names through decoding and name resolution', () => {
+    const entity = {
+      type: 'character',
+      images: [{ url: 'https://example.com/special-name.png', theme: 'default', tags: [] }],
+    } as const;
+    const input = JSON.parse(JSON.stringify({
+      schemaVersion: 2,
+      data: {
+        entities: Object.fromEntries([
+          ['__proto__', entity],
+          ['constructor', entity],
+          ['toString', entity],
+        ]),
+      },
+    })) as unknown;
+
+    const projected = characterImagesFromIndex(decodeImagesJson(input));
+    const resolved = resolveSourceImageCharacterNames(projected, [
+      { name: '__proto__', aliases: [] },
+      { name: 'constructor', aliases: [] },
+      { name: 'toString', aliases: [] },
+    ]);
+
+    expect(Object.keys(resolved)).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(Object.hasOwn(resolved, '__proto__')).toBe(true);
+    expect(resolved.__proto__?.[0]?.url).toBe('https://example.com/special-name.png');
+  });
+
   it('preserves open metadata while known manual buckets replace only their theme', () => {
     const images = applySourceImageOverrides({
       林若悠: [
@@ -172,6 +200,24 @@ describe('theme-aware source images', () => {
     ]);
     expect(flattenSourceImages('v53', withHistory).map(({ index }) => index))
       .toEqual([0, 1, 2]);
+  });
+
+  it('does not restore an old theme when upstream reclassifies a historical URL', () => {
+    const images = appendSourceImageHistory({
+      玖柒: [{
+        url: 'https://example.com/reclassified.png',
+        theme: 'wedding',
+        tags: ['upstream'],
+      }],
+    }, {
+      default: { 玖柒: ['https://example.com/reclassified.png'] },
+    });
+
+    expect(images.玖柒).toEqual([{
+      url: 'https://example.com/reclassified.png',
+      theme: 'wedding',
+      tags: ['upstream'],
+    }]);
   });
 
   it('merges canonical and alias entities without losing distinct metadata', () => {
