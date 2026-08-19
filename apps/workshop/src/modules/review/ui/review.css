@@ -853,7 +853,7 @@
 
 /* ---- 移动端触控目标 ---- */
 @media (max-width: 40rem) {
-  /* 管理区导航已迁入移动顶栏菜单,页头不再渲染分段 tabs */
+  /* 管理区导航已迁入移动顶栏菜单,页头隐藏分段 tabs */
   .c-review-page .c-admin-tabs {
     display: none;
   }

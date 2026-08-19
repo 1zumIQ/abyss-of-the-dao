@@ -58,7 +58,7 @@ function opensAdministrationInNewWindow(
 }
 
 /**
- * 移动端顶栏菜单注册:统一 4 项管理导航,当前区块带勾选标记。
+ * 移动端顶栏菜单注册:统一 5 项管理导航,当前区块带勾选标记。
  * 嵌入模式(Tavern iframe)下管理区目的地经新窗口打开,与主导航规则一致。
  */
 export function useManagementNavigationMenu(
