@@ -333,7 +333,8 @@ Preview/Production 数据库重置、部署或 cutover 都必须另行授权并�
 
 - 删除面横跨十个模块，消费者分类若有遗漏会导致编译或测试失败——由第 5 步 `rg` 终扫与
   全量门禁兜底；
-- D4 的 CHECK 收紧是本 ADR 唯一数据库结构变更，必须走 forward migration 而非改写既有
-  migration，并复核 Preview/Production cutover 的 current-lineage 识别覆盖新 entry；
+- D4 的 CHECK 收紧随 Workshop pre-launch database direct rebaseline 折叠进最终两条 migration；
+  已存在的 Preview/Production 旧 lineage 不能普通 migrate 到该目标，必须在另行授权后通过现役
+  rebaseline/cutover 流程重置，并重新验证 current-lineage 与部署兼容身份；
 - D8 与 bootstrap 共享 persistence 代码，误删会破坏 Production 首次 bootstrap——实施时
   逐个核对调用归属，并保留 bootstrap 行为测试。
