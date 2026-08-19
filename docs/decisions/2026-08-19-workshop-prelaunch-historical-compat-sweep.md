@@ -1,6 +1,6 @@
 # ADR：退役 Workshop 未上线阶段的历史兼容读取路径
 
-> 状态：Accepted
+> 状态：Implemented
 >
 > 日期：2026-08-19
 >

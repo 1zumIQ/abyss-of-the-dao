@@ -1,14 +1,35 @@
 ---
 feature: workshop-prelaunch-historical-debt-cleanup
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: dev-cf
-commits: pending
+commits: ee95c13ae..fe2e04db1
 ---
 
 # Workshop Pre-launch Historical Debt Cleanup
 
 ## Report
+
+**What was built** — Workshop-only 历史兼容面已按 D1–D10 原子收敛到当前契约：删除无生产
+数据源或消费者的旧 codec、reader、mutation service、别名、恒等 migrator 与书签路由，同时保留
+bootstrap admin、materialized Registry artifact、公开签名 wire 和其它登记保护边界。数据库 lineage
+已直接 rebaseline 为 baseline + integrity 两条最终 migration，两个 TrustedCatalogSnapshot CHECK
+只接受 v2，四个无 trigger 挂载的孤儿函数从最终 catalog 删除。
+
+**Verification** — Workshop typecheck、lint、479 files / 3665 tests、8 个 Workflow tests 与 15 个
+Workers tests 通过；`db:check`、`db:verify-rebaseline`、`db:verify-current-lineage` 和固定 PostgreSQL
+17.10 的 `db:verify:pg17` 通过，最终为 45 tables / 89 functions / 102 triggers、second apply 0，且
+PGlite、PostgreSQL 与 replica catalog 一致。`pnpm check` 43/43、3397 个 production sources 的 module
+boundaries、Cloudflare/Vercel builds 与 `git diff --check` 通过。独立 reviewer 审查
+`ee95c13ae..fe2e04db1` 后给出 Critical findings: None、最终 verdict: APPROVE。
+
+**Journey log** —
+
+- 先按 pre-launch 政策冻结 D1–D10 的 current-only owner 与明确保留边界。
+- 数据库方案在审计后由 forward migration 改为用户指定的两条最终基线 direct rebaseline。
+- 旧四条与新两条 catalog 逐对象比较仅有两个 CHECK 变化和四个 function removal，无其它漂移。
+- 全仓验证后，reviewer 发现主 ADR Risks 残留旧 forward-migration 指令；修正并复审通过。
+- 全程未部署、push、连接或写入远端数据库、R2 或 Registry。
 
 ## [S1] Problem
 
@@ -82,20 +103,20 @@ configuration 表的过时叙述。最终 source/test 扫描对 ADR 指定 legac
 
 ## Tasks
 
-- [ ] T1: 收敛 D1–D3 的 moderation 与 publication contracts — acceptance: 当前版本行为与
+- [x] T1: 收敛 D1–D3 的 moderation 与 publication contracts — acceptance: 当前版本行为与
   fail-closed tests 通过；历史 command/step/failure/envelope/finalize/`legacy_public` 标识和只服务它们的
   production/test 路径消失 (covers: S2.1, S2.3)
-- [ ] T2: 收敛 D4 并 direct rebaseline 数据库 lineage — acceptance: 所有
+- [x] T2: 收敛 D4 并 direct rebaseline 数据库 lineage — acceptance: 所有
   TrustedCatalogSnapshot producer/consumer 只使用 v2，嵌套 schemas 与最终基线 CHECK 同步收紧，完整
   当前 schema 只由 baseline + integrity 两条 migration 建立，PGlite apply/second apply、rebaseline、
   current-lineage 与 PostgreSQL 17 验证通过 (covers: S2.1, S2.2, S2.3)
-- [ ] T3: 收敛 D5–D10 的管理、Registry、identity、dispatch 与内部遗留面 — acceptance: 当前 response/
+- [x] T3: 收敛 D5–D10 的管理、Registry、identity、dispatch 与内部遗留面 — acceptance: 当前 response/
   bootstrap/provider 行为保留，ADR 指定 v1/legacy branches、死 mutation API、别名、migrator 和书签路由
   消失，相关 focused tests 通过 (covers: S2.1, S2.3)
-- [ ] T4: 从最终 integrity 基线删除四个孤儿函数并更新 reviewed catalog evidence — acceptance: 2-entry
+- [x] T4: 从最终 integrity 基线删除四个孤儿函数并更新 reviewed catalog evidence — acceptance: 2-entry
   catalog function count 为 89，source→final-target 差异与 manifests 已人工审查，retained invariants 无
   引用，四个函数名除 ADR/spec 与 reviewed removal evidence 外零命中，全部 database verification
   gates 通过 (covers: S2.2; depends: T2)
-- [ ] T5: 同步架构事实并完成原子交付验证 — acceptance: 两份 ADR、schema evolution 与 content platform
+- [x] T5: 同步架构事实并完成原子交付验证 — acceptance: 两份 ADR、schema evolution 与 content platform
   事实一致，legacy 终扫无残留，Workshop typecheck/lint/test、module boundaries、`pnpm check`、
   Cloudflare/Vercel builds 通过且没有远端副作用 (covers: S2.3, S2.4; depends: T1, T2, T3, T4)

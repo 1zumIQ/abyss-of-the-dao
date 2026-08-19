@@ -1,6 +1,6 @@
 # ADR：direct rebaseline 删除 integrity 中四个无挂载历史函数
 
-> 状态：Accepted
+> 状态：Implemented
 >
 > 日期：2026-08-19
 >
