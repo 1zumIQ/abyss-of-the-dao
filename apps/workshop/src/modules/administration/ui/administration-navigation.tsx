@@ -87,17 +87,16 @@ export function useManagementNavigationMenu(
   return { label: '管理区导航与设置', items };
 }
 
-/** 桌面端管理区导航:位于页头 actions 行,与「审核工作台」按钮并排。 */
+/** 桌面端管理区导航:分段控件渲染全部管理目的地,当前区以 aria-current 标记。 */
 export function AdministrationTabs({
   section,
-}: Readonly<{ section?: AdministrationSection }>) {
+}: Readonly<{ section?: ManagementNavigationSection }>) {
   const embedMode = useWorkshopEmbedMode();
 
   return (
     <nav aria-label="管理区导航" className="c-admin-tabs">
       <div className="c-segmented" role="group">
         {MANAGEMENT_NAVIGATION_DESTINATIONS
-          .filter((destination) => destination.section !== 'review')
           .map((destination) => {
             const openInNewWindow = opensAdministrationInNewWindow(
               destination.href,

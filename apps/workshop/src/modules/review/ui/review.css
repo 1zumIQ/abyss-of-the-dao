@@ -16,13 +16,6 @@
   flex-wrap: wrap;
 }
 
-.c-review-context-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 /* ---- 筛选与区段 chips(链接式) ---- */
 .c-review-filters {
   display: flex;
@@ -36,6 +29,7 @@
   min-height: 2rem;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   padding-inline: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-full);
@@ -55,6 +49,12 @@
   border-color: var(--line-gold);
   color: var(--text);
   background: var(--gold-softer);
+}
+
+.c-review-chip__count {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- 队列行(c-rowlist 内部列布局) ---- */
@@ -254,6 +254,61 @@
   font-size: var(--text-lg);
   font-weight: 650;
   line-height: 1.4;
+}
+
+/* ---- 长标识符(单行折叠,点击展开) ---- */
+.c-review-identifier {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.c-review-identifier__summary {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.c-review-identifier__summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-review-identifier__summary::after {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  transition: transform 140ms ease;
+}
+
+.c-review-identifier[open] .c-review-identifier__summary::after {
+  transform: rotate(90deg);
+}
+
+.c-review-identifier__summary:hover {
+  color: var(--text);
+}
+
+.c-review-identifier__summary:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-review-identifier__summary code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-review-identifier[open] .c-review-identifier__summary code {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- 提示与状态块 ---- */
@@ -798,8 +853,8 @@
 
 /* ---- 移动端触控目标 ---- */
 @media (max-width: 40rem) {
-  /* 审核工作台导航已迁入移动顶栏菜单 */
-  .c-review-context-nav {
+  /* 管理区导航已迁入移动顶栏菜单,页头不再渲染分段 tabs */
+  .c-review-page .c-admin-tabs {
     display: none;
   }
 

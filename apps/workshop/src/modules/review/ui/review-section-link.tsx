@@ -1,14 +1,53 @@
-import type { ComponentPropsWithoutRef } from 'react';
+import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
+
+import type { ReviewSubmissionSectionQueryV1 } from '@/modules/review/domain';
+import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 import { ReviewNavigationLink } from './review-navigation-link';
 
+export type ReviewSectionSelect = (
+  query: ReviewSubmissionSectionQueryV1 | null,
+) => void;
+
 /**
- * Same-page section navigation on the submission detail page. These links only
- * change the section query, so the scroll position must stay where the
- * reviewer left it instead of jumping to the top.
+ * 同页区段链接。保留真实 href——新标签/Cmd 打开仍由服务端解析深链;
+ * 无修饰键的左键点击被拦截,改走客户端区段选择(useReviewSectionSelection):
+ * 不触发 RSC 导航、不滚动页面,只发起一次区段数据请求。
  */
-export function ReviewSectionLink(
-  props: ComponentPropsWithoutRef<typeof ReviewNavigationLink>,
-) {
-  return <ReviewNavigationLink {...props} scroll={false} />;
+export function ReviewSectionLink({
+  onSelectSection,
+  query,
+  submissionId,
+  ...props
+}: Readonly<{
+  query: ReviewSubmissionSectionQueryV1 | null;
+  submissionId: string;
+  onSelectSection: ReviewSectionSelect;
+}> & Omit<
+  ComponentPropsWithoutRef<typeof ReviewNavigationLink>,
+  'href' | 'onClick'
+>) {
+  function handleClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented
+      || event.button !== 0
+      || event.metaKey
+      || event.altKey
+      || event.ctrlKey
+      || event.shiftKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onSelectSection(query);
+  }
+
+  return (
+    <ReviewNavigationLink
+      {...props}
+      href={reviewSubmissionPagePath(submissionId, query)}
+      onClick={handleClick}
+      scroll={false}
+    />
+  );
 }

@@ -29,14 +29,14 @@ describe('ReviewPage navigation', () => {
     }
   });
 
-  it('makes the governance sections discoverable from the reviewer workspace', () => {
+  it('renders the shared management tabs with the review section current', () => {
     render(<ReviewPage lead="审核内容" title="审核队列" />);
 
     const navigation = screen.getByRole('navigation', {
-      name: '审核工作台导航',
+      name: '管理区导航',
     });
-    const reviewQueueLink = within(navigation).getByRole('link', {
-      name: '审核队列',
+    const reviewLink = within(navigation).getByRole('link', {
+      name: '审核工作台',
     });
     const contentLink = within(navigation).getByRole('link', {
       name: '内容管理',
@@ -44,17 +44,22 @@ describe('ReviewPage navigation', () => {
     const publisherLink = within(navigation).getByRole('link', {
       name: '发布者管理',
     });
+    const cleanupLink = within(navigation).getByRole('link', {
+      name: '清理异常',
+    });
     const cardManifestLink = within(navigation).getByRole('link', {
       name: '卡片清单',
     });
 
-    expect(reviewQueueLink).toHaveAttribute('href', '/workshop/review');
-    expect(reviewQueueLink).toHaveAttribute('data-prefetch', 'false');
+    expect(reviewLink).toHaveAttribute('href', '/workshop/review');
+    expect(reviewLink).toHaveAttribute('aria-current', 'page');
+    expect(reviewLink).toHaveAttribute('data-prefetch', 'false');
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(contentLink).toHaveAttribute('data-prefetch', 'false');
     expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
+    expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
     expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
-    for (const link of [contentLink, publisherLink, cardManifestLink]) {
+    for (const link of [contentLink, publisherLink, cleanupLink, cardManifestLink]) {
       expect(link).not.toHaveAttribute('target');
       expect(link).not.toHaveAttribute('rel');
     }
@@ -70,14 +75,14 @@ describe('ReviewPage navigation', () => {
     render(<ReviewPage lead="审核内容" title="审核队列" />);
 
     const navigation = screen.getByRole('navigation', {
-      name: '审核工作台导航',
+      name: '管理区导航',
     });
-    for (const name of ['内容管理', '发布者管理', '卡片清单']) {
+    for (const name of ['内容管理', '发布者管理', '清理异常', '卡片清单']) {
       const link = within(navigation).getByRole('link', { name: `${name}（在新窗口打开）` });
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
-    expect(within(navigation).getByRole('link', { name: '审核队列' }))
+    expect(within(navigation).getByRole('link', { name: '审核工作台' }))
       .not.toHaveAttribute('target');
   });
 });

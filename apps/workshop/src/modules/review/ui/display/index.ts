@@ -5,6 +5,7 @@ export * from './ReviewDecision';
 export * from './ReviewDiff';
 export * from './ReviewDiffSummary';
 export * from './ReviewEntryView';
+export * from './ReviewIdentifier';
 export * from './ResolutionEvidence';
 export * from './SeverityBadge';
 export * from './StructuredData';

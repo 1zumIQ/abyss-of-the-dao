@@ -97,10 +97,10 @@ describe('AdministrationPage', () => {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
-    expect(screen.getByRole('link', { name: '审核工作台' }))
-      .toHaveAttribute('href', '/workshop/review');
-    expect(screen.getByRole('link', { name: '审核工作台' }))
-      .toHaveAttribute('data-prefetch', 'false');
+    const reviewLink = within(navigation).getByRole('link', { name: '审核工作台' });
+    expect(reviewLink).toHaveAttribute('href', '/workshop/review');
+    expect(reviewLink).toHaveAttribute('data-prefetch', 'false');
+    expect(reviewLink).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('link', { name: '创作中心' })).not.toBeInTheDocument();
   });
 

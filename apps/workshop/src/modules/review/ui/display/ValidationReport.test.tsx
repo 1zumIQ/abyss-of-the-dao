@@ -27,6 +27,7 @@ function renderReport(
 ): string {
   return renderToStaticMarkup(
     <ValidationReport
+      onSelectSection={() => {}}
       submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
       validation={{
         rulesetVersion: 'workshop-v1',
@@ -70,6 +71,7 @@ describe('ValidationReport review semantics', () => {
     const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
     const markup = renderToStaticMarkup(
       <ValidationReport
+        onSelectSection={() => {}}
         submissionId={submissionId}
         validation={{
           rulesetVersion: 'workshop-v1',

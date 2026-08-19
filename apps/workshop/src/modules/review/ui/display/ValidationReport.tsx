@@ -4,11 +4,13 @@ import type {
   ReviewSubmissionDetailTransportV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { ReviewSectionLink } from '../review-section-link';
+import {
+  ReviewSectionLink,
+  type ReviewSectionSelect,
+} from '../review-section-link';
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
-import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 export interface ValidationReportProps {
   validation: ReviewSubmissionDetailTransportV1['validation'];
@@ -17,6 +19,7 @@ export interface ValidationReportProps {
     { kind: 'validation' }
   > | null;
   submissionId: string;
+  onSelectSection: ReviewSectionSelect;
 }
 
 const staleReasonLabels = Object.freeze({
@@ -25,6 +28,7 @@ const staleReasonLabels = Object.freeze({
 });
 
 export function ValidationReport({
+  onSelectSection,
   validation,
   findings = null,
   submissionId,
@@ -85,10 +89,9 @@ export function ValidationReport({
           <div>
             <ReviewSectionLink
               className="c-button c-button--outline"
-              href={reviewSubmissionPagePath(submissionId, {
-                kind: 'validation',
-                offset: 0,
-              })}
+              onSelectSection={onSelectSection}
+              query={{ kind: 'validation', offset: 0 }}
+              submissionId={submissionId}
             >
               查看 {validation.findingCount} 项校验发现
             </ReviewSectionLink>
@@ -123,10 +126,9 @@ export function ValidationReport({
           <div className="c-review-pagination">
             <ReviewSectionLink
               className="c-button c-button--outline"
-              href={reviewSubmissionPagePath(submissionId, {
-                kind: 'validation',
-                offset: findings.nextOffset,
-              })}
+              onSelectSection={onSelectSection}
+              query={{ kind: 'validation', offset: findings.nextOffset }}
+              submissionId={submissionId}
             >
               下一页校验发现
             </ReviewSectionLink>

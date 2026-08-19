@@ -17,6 +17,7 @@ import {
   ReviewNotice,
   ReviewPage,
   reviewSubmissionPagePath,
+  type ReviewSectionSelect,
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
@@ -38,15 +39,20 @@ import {
 } from './hooks';
 import { ReviewDiffData } from './ReviewDiffData';
 import { ReviewEntryInspector } from './ReviewEntryInspector';
+import { useReviewSectionSelection } from './use-review-section-selection';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 export function ReviewSubmissionData({
-  sectionQuery,
+  initialSectionQuery,
   submissionId,
 }: Readonly<{
-  sectionQuery: ReviewSubmissionSectionQueryV1 | null;
+  initialSectionQuery: ReviewSubmissionSectionQueryV1 | null;
   submissionId: string;
 }>) {
+  const [sectionQuery, selectSection] = useReviewSectionSelection(
+    submissionId,
+    initialSectionQuery,
+  );
   const detailState = useReviewSubmission(submissionId);
   const sectionState = useReviewSubmissionSection(submissionId, sectionQuery);
   const publicationId = detailState.data?.decision?.outcome === 'approved'
@@ -159,6 +165,7 @@ export function ReviewSubmissionData({
           <ReviewSubmissionSections
             detail={detail}
             mutationsDisabled={mutationsDisabled}
+            onSelectSection={selectSection}
             publication={publication}
             publicationError={publicationState.error}
             publicationId={publicationId}
@@ -177,6 +184,7 @@ export function ReviewSubmissionData({
 function ReviewSubmissionSections({
   detail,
   mutationsDisabled,
+  onSelectSection,
   publication,
   publicationError,
   publicationId,
@@ -188,6 +196,7 @@ function ReviewSubmissionSections({
 }: Readonly<{
   detail: NonNullable<ReturnType<typeof useReviewSubmission>['data']>;
   mutationsDisabled: boolean;
+  onSelectSection: ReviewSectionSelect;
   publication: ReturnType<typeof useReviewPublication>['data'] | null;
   publicationError: unknown;
   publicationId: string | null;
@@ -247,6 +256,7 @@ function ReviewSubmissionSections({
       <div className="c-review-detail__main">
         <ValidationReport
           findings={section?.kind === 'validation' ? section : null}
+          onSelectSection={onSelectSection}
           submissionId={submission.submissionId}
           validation={detail.validation}
         />
@@ -255,6 +265,7 @@ function ReviewSubmissionSections({
           submissionId={submission.submissionId}
         />
         <SubmissionContent
+          onSelectSection={onSelectSection}
           renderEntry={(entrySection) => (
             <ReviewEntryInspector
               section={entrySection}
@@ -289,6 +300,7 @@ function ReviewSubmissionSections({
             decision={decision}
             feedback={section?.kind === 'feedback' ? section : null}
             key={`review-decision:${submission.submissionId}`}
+            onSelectSection={onSelectSection}
             submissionId={submission.submissionId}
           />
         )}

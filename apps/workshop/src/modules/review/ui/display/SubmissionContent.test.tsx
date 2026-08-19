@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -37,10 +37,82 @@ const summary = {
 const renderEntry: ComponentProps<typeof SubmissionContent>['renderEntry'] =
   () => null;
 
+const noopSelectSection: ComponentProps<typeof SubmissionContent>['onSelectSection'] =
+  () => {};
+
+describe('SubmissionContent section chips', () => {
+  it('carries the content summary counts inside the filter chips', () => {
+    render(
+      <SubmissionContent
+        onSelectSection={noopSelectSection}
+        renderEntry={renderEntry}
+        submissionId={submissionId}
+        summary={{
+          dependencyCount: 2,
+          conflictCount: 1,
+          entryCount: 5,
+          styleCount: 0,
+          assetCount: 4,
+          hasReadme: true,
+        }}
+      />,
+    );
+
+    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    expect(
+      within(within(navigation).getByRole('link', { name: /依赖与冲突/u })).getByText('3'),
+    ).toBeInTheDocument();
+    expect(
+      within(within(navigation).getByRole('link', { name: /^条目/u })).getByText('5'),
+    ).toBeInTheDocument();
+    expect(
+      within(within(navigation).getByRole('link', { name: /图片/u })).getByText('4'),
+    ).toBeInTheDocument();
+  });
+
+  it('selects a section through the callback instead of navigating', () => {
+    const onSelectSection = vi.fn();
+    render(
+      <SubmissionContent
+        onSelectSection={onSelectSection}
+        renderEntry={renderEntry}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    fireEvent.click(within(navigation).getByRole('link', { name: /^条目/u }));
+
+    expect(onSelectSection).toHaveBeenCalledTimes(1);
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entries', offset: 0 });
+  });
+
+  it('leaves modified clicks to the browser so the section can open in a new tab', () => {
+    const onSelectSection = vi.fn();
+    render(
+      <SubmissionContent
+        onSelectSection={onSelectSection}
+        renderEntry={renderEntry}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    fireEvent.click(within(navigation).getByRole('link', { name: /^条目/u }), {
+      metaKey: true,
+    });
+
+    expect(onSelectSection).not.toHaveBeenCalled();
+  });
+});
+
 describe('SubmissionContent entries list', () => {
   it('links each entry row to its inspector section with a reviewer-facing label', () => {
     render(
       <SubmissionContent
+        onSelectSection={noopSelectSection}
         renderEntry={renderEntry}
         section={{
           kind: 'entries',
@@ -72,6 +144,7 @@ describe('SubmissionContent assets list', () => {
   it('opens the full asset preview in a new tab from the thumbnail row', () => {
     render(
       <SubmissionContent
+        onSelectSection={noopSelectSection}
         renderEntry={renderEntry}
         section={{
           kind: 'assets',
