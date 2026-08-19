@@ -1,5 +1,5 @@
 diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtime.d.ts
-index acf1b67d37309861fe31935542d0a874711d14ed..51cdd8d31ac24c90a0f02670cc6ddb6d702e0771 100644
+index acf1b67d37309861fe31935542d0a874711d14ed..8d4e75b6ee1f5065e4839177148b0e9653f8ff19 100644
 --- a/dist/client/navigation-runtime.d.ts
 +++ b/dist/client/navigation-runtime.d.ts
 @@ -38,6 +38,7 @@ type NavigationRuntimeFunctions = {
@@ -10,11 +10,47 @@ index acf1b67d37309861fe31935542d0a874711d14ed..51cdd8d31ac24c90a0f02670cc6ddb6d
    getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
    /**
     * Called at the start of every App Router navigation so the <Link> shim can
+@@ -50,8 +51,12 @@ type NavigationRuntimeFunctions = {
+   pingVisibleLinks?: () => void;
+   preparePrefetchResponse?: (response: Response) => Promise<unknown>;
+ };
++type NavigationRuntimeRouteManifest = Readonly<{
++  graphVersion: RouteManifest["graphVersion"];
++  segmentGraph: Pick<RouteManifest["segmentGraph"], "routes" | "slotBindings" | "interceptions" | "interceptionsBySlotId" | "rootBoundaries">;
++}>;
+ type NavigationRuntimeBootstrap = {
+-  routeManifest: RouteManifest | null;
++  routeManifest: NavigationRuntimeRouteManifest | null;
+   rsc: NavigationRuntimeRscBootstrap | undefined;
+ };
+ type NavigationRuntime = {
 diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.js
-index e35f40b4ce3144e4dc81b8a29ae282b6462ceaea..eae5f568fb5f62039d47990dbe5d697357c33bcc 100644
+index e35f40b4ce3144e4dc81b8a29ae282b6462ceaea..b5b460176457fd5da4551c5f2872f1cf5443bdce 100644
 --- a/dist/client/navigation-runtime.js
 +++ b/dist/client/navigation-runtime.js
-@@ -31,7 +31,7 @@ function readRuntimeWindow() {
+@@ -2,19 +2,12 @@ import { isUnknownRecord } from "../utils/record.js";
+ //#region src/client/navigation-runtime.ts
+ const NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION = "vinext.navigationRuntime";
+ const NAVIGATION_RUNTIME_KEY = Symbol.for(NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION);
+-const ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS = [
+-	"boundaries",
+-	"defaults",
++const BROWSER_ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS = [
+ 	"interceptions",
+ 	"interceptionsBySlotId",
+-	"layouts",
+-	"pages",
+ 	"rootBoundaries",
+-	"routeHandlers",
+ 	"routes",
+-	"slotBindings",
+-	"slots",
+-	"templates"
++	"slotBindings"
+ ];
+ function createNavigationRuntime() {
+ 	return {
+@@ -31,7 +24,7 @@ function readRuntimeWindow() {
  }
  function isNavigationRuntimeFunctions(value) {
  	if (!isUnknownRecord(value)) return false;
@@ -23,6 +59,15 @@ index e35f40b4ce3144e4dc81b8a29ae282b6462ceaea..eae5f568fb5f62039d47990dbe5d6973
  }
  function isNavigationRuntimeRscChunk(value) {
  	if (typeof value === "string") return true;
+@@ -81,7 +74,7 @@ function isNavigationRuntimeRouteManifest(value) {
+ 	if (typeof graphVersion !== "string" || !isUnknownRecord(segmentGraph)) return false;
+ 	const interceptions = Reflect.get(segmentGraph, "interceptions");
+ 	const interceptionsBySlotId = Reflect.get(segmentGraph, "interceptionsBySlotId");
+-	if (!ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS.every((key) => Reflect.get(segmentGraph, key) instanceof Map) || !(interceptions instanceof Map) || !(interceptionsBySlotId instanceof Map)) return false;
++	if (!BROWSER_ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS.every((key) => Reflect.get(segmentGraph, key) instanceof Map) || !(interceptions instanceof Map) || !(interceptionsBySlotId instanceof Map)) return false;
+ 	for (const interception of interceptions.values()) if (!isNavigationRuntimeInterception(interception)) return false;
+ 	for (const slotInterceptions of interceptionsBySlotId.values()) if (!isNavigationRuntimeInterceptionArray(slotInterceptions)) return false;
+ 	return true;
 diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..813c7da16a7ea39180ff5af1c5d56706e390de87

@@ -59,7 +59,9 @@ parallel slot、interception 和 root-boundary 运行时真实读取的图：
 
 输入端继续接受现有完整 `RouteManifest`，服务端 route graph、URL、prefetch、parallel route、
 intercepted route 和缓存行为不变。patch capability manifest 增加该能力，安装后校验必须拒绝
-缺失 projection 的 Vinext 包。
+缺失 projection 的 Vinext 包。browser navigation runtime 的类型和运行时 validator 与该投影
+原子收敛；注册投影后继续注册 navigation functions 不得替换 runtime，也不得丢失 manifest 或
+已有 RSC bootstrap。
 
 ### [S2.3] Build ownership and verification
 
