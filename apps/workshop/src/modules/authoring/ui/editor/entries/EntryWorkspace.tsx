@@ -5,7 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
   EditorNavigationState,
@@ -197,18 +197,19 @@ function EntryEditor({
     }
   }
 
-  function touchField(event: FormEvent<HTMLElement>) {
+  function touchField(event: FocusEvent<HTMLElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.id) return;
-    setTouchedFieldIds((current) => new Set(current).add(target.id));
+    setTouchedFieldIds((current) => (
+      current.has(target.id) ? current : new Set(current).add(target.id)
+    ));
   }
 
   return (
     <article
       className="c-entries-editor c-panel"
       aria-labelledby="entry-editor-title"
-      onChangeCapture={touchField}
-      onInputCapture={touchField}
+      onBlurCapture={touchField}
     >
       <header className="c-entries-editor__head">
         <div className="c-entries-editor__title">

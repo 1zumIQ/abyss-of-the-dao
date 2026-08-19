@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -215,6 +216,22 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('keeps real keyboard input and validates the field after blur', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+
+    const editor = screen.getByRole('article', { name: 'A' });
+    const displayName = screen.getByRole('textbox', { name: '世界书名称' });
+    await user.type(displayName, ' ');
+
+    expect(displayName).toHaveValue('A ');
+    expect(within(editor).queryByRole('status')).not.toBeInTheDocument();
+
+    await user.tab();
+
+    expect(within(editor).getByRole('status')).toBeInTheDocument();
+  });
+
   it('converts a Character directly because both entity kinds share the complete content shape', async () => {
     api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
       item.entryId === entryB ? { ...item, type: 'worldbook' as const } : item
@@ -265,24 +282,26 @@ describe('EntryWorkspace ordering coordination', () => {
     ['worldbook', () => entryReadModel(entryA, 'A', 1)],
     ['character', () => characterEntryReadModel(entryB, 'B', 1)],
   ] as const)('edits image theme, tags, and comment for a %s entry', async (_kind, fixture) => {
+    const user = userEvent.setup();
     renderWorkspace({ initialEntry: fixture() });
 
-    fireEvent.click(screen.getByRole('button', { name: '添加图片' }));
+    await user.click(screen.getByRole('button', { name: '添加图片' }));
 
     expect(screen.getByRole('button', { name: '图片资源' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('default');
-    expect(screen.getByRole('textbox', { name: 'Tags' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Comment（可选）' })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Theme' }), {
-      target: { value: 'night' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comment（可选）' }), {
-      target: { value: 'Night scene' },
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Tags' }), {
-      target: { value: 'snow' },
-    });
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tags' }), { key: 'Enter' });
+    const theme = screen.getByRole('textbox', { name: 'Theme' });
+    const tags = screen.getByRole('textbox', { name: 'Tags' });
+    const comment = screen.getByRole('textbox', { name: 'Comment（可选）' });
+    expect(theme).toHaveValue('default');
+
+    await user.clear(theme);
+    await user.type(theme, 'night');
+    await user.type(comment, 'Night scene');
+    await user.type(tags, 'snow');
+    await user.keyboard('{Enter}');
+
+    expect(theme).toHaveValue('night');
+    expect(comment).toHaveValue('Night scene');
+    expect(tags).toHaveValue('');
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
