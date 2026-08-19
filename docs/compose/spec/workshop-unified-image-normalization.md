@@ -90,9 +90,12 @@ recomputes both fingerprints from a fresh application of the current migration
 lineage so schema changes cannot leave the deployment compatibility tag stale.
 
 The separately authorized Preview operation uses the fixed-target rebaseline
-operator. It may proceed only after the repository target, deployed Worker
-compatibility tag, remote identities, quiescence and external resource inventories
-all pass; it remains fail-closed and must finish with an idempotent remote readback.
+operator. The repository target, remote identities, quiescence and exact external
+resource inventories gate the destructive stage. After the target database baseline
+and catalog are verified, the exact deployed Worker compatibility tag gates the
+Registry write window. A mismatch remains fenced at the `database-baselined`
+checkpoint for same-operation resume; successful completion must finish with an
+idempotent remote readback.
 
 ### Cover semantics remain path-owned
 
