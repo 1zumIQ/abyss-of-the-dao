@@ -8,7 +8,7 @@ import { ReviewSectionLink } from '../review-section-link';
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
-import { reviewSubmissionPagePath } from '../routes';
+import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 export interface ValidationReportProps {
   validation: ReviewSubmissionDetailTransportV1['validation'];

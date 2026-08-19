@@ -38,7 +38,7 @@ import {
 } from './hooks';
 import { ReviewDiffData } from './ReviewDiffData';
 import { ReviewEntryInspector } from './ReviewEntryInspector';
-import { reviewPublicationPagePath } from './routes';
+import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 export function ReviewSubmissionData({
   sectionQuery,

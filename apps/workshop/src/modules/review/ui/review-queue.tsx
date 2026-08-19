@@ -7,7 +7,7 @@ import { formatAbsoluteTime, formatRelativeTime } from './display/format';
 import {
   reviewQueueFilterPath,
   reviewSubmissionPagePath,
-} from './routes';
+} from '@/modules/review/ui/routes';
 
 import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
 

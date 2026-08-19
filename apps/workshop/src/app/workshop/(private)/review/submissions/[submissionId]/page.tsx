@@ -4,9 +4,11 @@ import {
   reviewSubmissionIdSchema,
 } from '@/modules/review/domain';
 import {
-  parseReviewSubmissionSectionSearch,
   ReviewSubmissionData,
 } from '@/modules/review/ui/data';
+import {
+  parseReviewSubmissionSectionSearch,
+} from '@/modules/review/ui/routes';
 
 interface ReviewSubmissionPageProps {
   params: Promise<{ submissionId: string }>;

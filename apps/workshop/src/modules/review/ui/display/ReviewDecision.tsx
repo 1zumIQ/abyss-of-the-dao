@@ -8,7 +8,7 @@ import { ReviewSectionLink } from '../review-section-link';
 
 import { formatWorkshopDate } from './format';
 import { LocatorLink } from './LocatorLink';
-import { reviewSubmissionPagePath } from '../routes';
+import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 export interface ReviewDecisionProps {
   decision: ReviewDecisionTransportV1;

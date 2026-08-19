@@ -18,7 +18,7 @@ import {
 import { StatePanel } from '@/modules/shell/ui';
 
 import { useReviewQueue } from './hooks';
-import { reviewQueuePagePath } from './routes';
+import { reviewQueuePagePath } from '@/modules/review/ui/routes';
 
 export function ReviewQueueData({
   query: rawQuery,

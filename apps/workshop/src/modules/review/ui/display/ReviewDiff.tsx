@@ -8,7 +8,7 @@ import { ReviewNavigationLink } from '../review-navigation-link';
 
 import { StructuredData } from './StructuredData';
 import { ReviewBadge as Badge } from './ReviewBadge';
-import { reviewSubmissionPagePath } from '../routes';
+import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 export type EntryType = 'worldbook' | 'character' | 'regex';
 export type AuthorVisibleScalar = string | number | boolean | null;
