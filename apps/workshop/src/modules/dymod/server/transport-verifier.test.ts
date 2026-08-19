@@ -12,9 +12,10 @@ import {
 import {
   projectWorkshopDymodWorldbookToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
-import type {
-  WorkshopDymodPublicKeyRegistryEnvelopeV1,
-  WorkshopReleaseDocument,
+import {
+  workshopReleaseDocumentPersistedSchema,
+  type WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  type WorkshopReleaseDocument,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -338,6 +339,41 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       plan: assetFixture.plan,
       artifacts: [assetFixture.transfer],
     })).resolves.toBeUndefined();
+  });
+
+  it.each([
+    'sharp-static-webp-v1',
+    'sharp-static-cover-webp-v1',
+  ])('rejects the removed %s profile at every persisted document boundary', async (
+    normalizerVersion,
+  ) => {
+    const releaseDocument = structuredClone(assetFixture.releaseDocument);
+    const asset = Object.values(releaseDocument.assets)[0];
+    if (asset === undefined) {
+      throw new TypeError('Expected image asset fixture');
+    }
+    const removedProfileDocument: unknown = {
+      ...releaseDocument,
+      assets: {
+        ...releaseDocument.assets,
+        [Object.keys(releaseDocument.assets)[0]!]: {
+          ...asset,
+          normalizerVersion,
+        },
+      },
+    };
+    const removedProfileFixture = withReleaseDocument(
+      assetFixture,
+      removedProfileDocument,
+    );
+
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(
+      removedProfileDocument,
+    ).success).toBe(false);
+    await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+      plan: removedProfileFixture.plan,
+      artifacts: [removedProfileFixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
   });
 
   it('rejects plan semantics not authenticated by the release', async () => {
