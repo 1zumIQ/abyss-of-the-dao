@@ -1,0 +1,82 @@
+import { z } from 'zod';
+
+export const IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
+export const IMAGE_NAME_MAX_LENGTH = 100;
+export const IMAGE_COMMENT_MAX_LENGTH = 500;
+
+const imageTextPattern = /^\S(?:[\s\S]*\S)?$/u;
+
+export const imageNameSchema = z.string()
+  .min(1)
+  .max(IMAGE_NAME_MAX_LENGTH)
+  .regex(imageTextPattern);
+
+export const imageCommentSchema = z.string()
+  .min(1)
+  .max(IMAGE_COMMENT_MAX_LENGTH)
+  .regex(imageTextPattern);
+
+export const imageUrlSchema = z.string().regex(/^https:\/\/[^\s|]+$/u);
+
+export const imageSchemaV2 = z.strictObject({
+  url: imageUrlSchema,
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: imageCommentSchema.optional(),
+});
+
+export const imageEntitySchemaV2 = z.strictObject({
+  type: z.enum(['character', 'sect']),
+  images: z.tuple([imageSchemaV2], imageSchemaV2).readonly(),
+});
+
+const imageEntitiesSchemaV2 = z.unknown().transform((value, context) => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    context.addIssue({ code: 'custom', message: 'Image index entities must be an object' });
+    return z.NEVER;
+  }
+
+  const entries = Object.entries(value);
+  if (entries.length === 0) {
+    context.addIssue({ code: 'custom', message: 'Image index entities must not be empty' });
+    return z.NEVER;
+  }
+
+  const decoded: [string, ImageEntityV2][] = [];
+  for (const [name, entity] of entries) {
+    const nameResult = imageNameSchema.safeParse(name);
+    const entityResult = imageEntitySchemaV2.safeParse(entity);
+    if (!nameResult.success) {
+      for (const issue of nameResult.error.issues) {
+        context.addIssue({ ...issue, path: [name, ...issue.path] });
+      }
+    }
+    if (!entityResult.success) {
+      for (const issue of entityResult.error.issues) {
+        context.addIssue({ ...issue, path: [name, ...issue.path] });
+      }
+    }
+    if (nameResult.success && entityResult.success) {
+      decoded.push([nameResult.data, entityResult.data]);
+    }
+  }
+
+  if (decoded.length !== entries.length) return z.NEVER;
+  // Object.fromEntries uses CreateDataProperty, so JSON own keys such as
+  // "__proto__", "constructor", and "toString" remain ordinary data keys.
+  return Object.fromEntries(decoded);
+});
+
+export const imageIndexSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(IMAGE_INDEX_SCHEMA_VERSION),
+  data: z.strictObject({
+    entities: imageEntitiesSchemaV2,
+  }),
+});
+
+export type ImageV2 = z.infer<typeof imageSchemaV2>;
+export type ImageEntityV2 = z.infer<typeof imageEntitySchemaV2>;
+export type ImageIndexV2 = z.infer<typeof imageIndexSchemaV2>;

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -25,35 +25,48 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 广慧\n职位: 大雷音寺戒律院首座\n境界: 合体后期\n\n角色外观\n\n外貌描述:\n身高九尺，体魄魁梧如山，肌肉虬结。身穿灰色僧袍，仍难掩其爆发性的力量感。\n浓眉环眼，不怒自威。身留多处与妖魔厮杀留下的狰狞伤疤，皆为护法功勋。\n\n性格与事迹\n\n性格:\n刚正严厉，嫉恶如仇。外表冷酷，内心慈悲，坚信以雷霆手段守护众生。\n\n事迹:\n· 曾独闯南离火洲，将屠戮凡城的魔君镇压，封入大雷音寺镇魔塔。\n· 负责追捕叛离佛门的邪修与降服大妖，被称为佛门“戒刀”。\n· 曾以肉身硬抗万魔围攻，护住一城百姓，被佛门誉为金刚护法。\n\n功法/能力\n\n主修功法: 《不动明王经》\n佛门护法金刚至高法门，以无上怒火镇压邪祟，锤炼不灭金身。\n\n佩器：降魔戒刀\n佛门镇魔先天灵宝，以历代高僧舍利加持而成，可斩妖魔，破邪法。\n\n神通\n\n· 金刚怒火【护法神通】：燃起佛门怒焰，焚灭邪魔之力，对魔道修士有极强克制。\n\n· 不动金身：凝聚明王法相，肉身坚不可摧，万法难侵。\n\n· 明王镇狱：召唤明王虚影，以无上威压镇压妖魔神魂。\n\n· 戒律天威：施展佛门戒律之力，压制邪念与暴戾之气，使敌实力大减。\n\n· 降魔伏世：挥动戒刀斩出佛光刀罡，专破妖邪护体灵力。\n\n· 慈悲渡厄：以佛力净化伤势与邪气，救治濒死之人。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.d408d5927e.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.508d2ee202.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEQE0KbI6wAAP722jRhZcmpJ0mMB51T3lDOyaGtxqNMj9ZySQJJ8Y5No6J9g/AAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.e8bd7c42db.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.d408d5927e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.508d2ee202.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEQE0KbI6wAAP722jRhZcmpJ0mMB51T3lDOyaGtxqNMj9ZySQJJ8Y5No6J9g/AAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.e8bd7c42db.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.02d20bbdad.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYwC7AEWX/SAayAA/cZ4754JObK0N+uXgm5QdnAQTW+jaT4VVegHIfJ2d1DzLeP6LWtQbuN5pZE+5NX49NrCAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.01f021453e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

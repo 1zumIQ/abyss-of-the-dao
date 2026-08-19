@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
@@ -25,6 +26,20 @@ const codec = createVersionedEnvelopeCodec({
 });
 
 describe('versioned envelope codec', () => {
+  it('accepts only its current Envelope when no historical lifecycle exists', () => {
+    const currentCodec = createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema: z.strictObject({ name: z.string() }),
+    });
+
+    expect(currentCodec.decode({ schemaVersion: 2, data: { name: '道源' } })).toEqual({
+      schemaVersion: 2,
+      data: { name: '道源' },
+    });
+    expect(currentCodec.safeDecode({ schemaVersion: 1, data: { name: '道源' } }).success)
+      .toBe(false);
+  });
+
   it('normalizes every supported version into the current envelope', () => {
     expect(codec.decode({ schemaVersion: 1, name: '道源', futureLegacyField: true })).toEqual({
       schemaVersion: 2,

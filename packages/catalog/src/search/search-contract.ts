@@ -1,5 +1,6 @@
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -118,16 +119,6 @@ function addDocumentClosureIssues(
   });
 }
 
-// v1 carried generatedAt, which churned the payload hash (and therefore the
-// revision) on any source commit; the current contract is timestamp-free.
-function withoutGeneratedAt<Data extends Record<string, unknown>>(
-  data: Data,
-): Omit<Data, 'generatedAt'> {
-  const { generatedAt, ...rest } = data;
-  void generatedAt;
-  return rest;
-}
-
 const catalogSearchDocumentsDataSchema = z.object({
   sourceVersion: versionSchema,
   scope: scopeSchema,
@@ -137,25 +128,9 @@ const catalogSearchDocumentsDataSchema = z.object({
 }).superRefine((value, context) => {
   addDocumentClosureIssues(value.scope, value.documents, context);
 });
-const catalogSearchDocumentsEnvelopeSchema = createEnvelopeSchema(
-  CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
-  catalogSearchDocumentsDataSchema,
-);
-const legacyCatalogSearchDocumentsDataSchema = catalogSearchDocumentsDataSchema
-  .extend({ generatedAt: canonicalIsoTimestampSchema });
-const legacyCatalogSearchDocumentsEnvelopeSchema = createEnvelopeSchema(
-  1 as const,
-  legacyCatalogSearchDocumentsDataSchema,
-);
-
-export const catalogSearchDocumentsCodec = createVersionedEnvelopeCodec({
+export const catalogSearchDocumentsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   dataSchema: catalogSearchDocumentsDataSchema,
-  persistedSchema: z.union([
-    catalogSearchDocumentsEnvelopeSchema,
-    legacyCatalogSearchDocumentsEnvelopeSchema,
-  ]),
-  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 const catalogSearchArtifactIdentitySchema = z.object({
@@ -222,7 +197,7 @@ export const catalogSearchRevisionDescriptorSchema = createEnvelopeSchema(
 export type CatalogSearchScope = z.infer<typeof scopeSchema>;
 export type CatalogSearchDocument = z.infer<typeof catalogSearchDocumentSchema>;
 export type CatalogSearchDocuments = z.infer<
-  typeof catalogSearchDocumentsEnvelopeSchema
+  typeof catalogSearchDocumentsCodec.currentSchema
 >;
 export type CatalogSearchArtifactIdentity = z.infer<
   typeof catalogSearchArtifactIdentitySchema

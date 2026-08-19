@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -18,46 +18,62 @@
       "realm": "金丹中期",
       "realmTier": "金丹期",
       "rawText": "李溯:\n    基本信息:\n      姓名: 李溯\n      种族: 人族\n      性别: 女性\n      身份: 散修，前合欢宗长老，天妤妹妹\n      境界: 金丹中期（原合体初期，因解放多次伪仙器难以承担重压跌落数个大境界）\n    外貌:\n      容貌: 面容绝色不似人间之美，气质清冷不染凡尘，鼻侧有一粒浅痣。身高172cm，身材轻盈高挑。\n      发型: 黑发如瀑披于脑后，用天妤赠予的玉簪簪着，前额露出，两侧有碎发落下。\n      穿着: 身着天青色无袖齐胸襦裙，外披素白广袖外衫，脖子系月白丝带小结，手捧溯心琵琶。\n    功法能力:\n      功法: 《溯宇仙音》，俯仰寰宇长河，求索天道本源。幸可与天地共鸣，直面生死，抗衡敌寇，守护众生，不妄动天道因果。\n      核心: 天品变异柔灵根，舞乐双绝，可辅以柔媚体术防身。\n      特殊束缚: 时刻遭受天道惩戒，单薄身躯承受极大痛苦。\n    核心法宝:\n      溯心: 本命器物，主体由一整块琳琅伪仙玉雕琢，弦为万年冰蚕丝。通体发淡蓝光辉，平时为古宝水平。关键时刻燃烧精血寿元可勉强发挥伪仙器的一成力量，每次使用遭受极大反噬。\n    性格事迹:\n      性格: 仁善清冷。仁善为底色，尽力助人；清冷为外壳，为防受助者愧疚作拒人姿态。抗拒玄天界法则，绝不杀人夺宝，常舍身取义。\n      理念: “一片冰心在玉壶”，保持清白内心，偏要护佑凡人。\n      核心事迹: 原名天雨，仍是处子，坚决反对合欢宗采补与天妤针锋相对被逐（实为天妤成全其愿望）。离开后因解放仙器身体受损跌落境界。为了保护凡人与正义，常用自身修为与单薄身体护佑百姓。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.1f5157ea14.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JZwCsAD0rr8dgAD+yrxrTwa95vREm06w4ycIwDkZrdHXCuVBmlrm6Z2RBqcb6AA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.f4ed2f853e.jpg",
-              "width": 512,
-              "height": 768
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.1f5157ea14.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JZwCsAD0rr8dgAD+yrxrTwa95vREm06w4ycIwDkZrdHXCuVBmlrm6Z2RBqcb6AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.f4ed2f853e.jpg",
+            "width": 512,
+            "height": 768
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.56dd1a3442.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JYgCdAEXfJ7U+AAA+V+56ze83yRYUDHrF/GsLlWuDqFW0+QsEu9QdjxRpXh3Fa2cTlAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.e7c7d9c7d1.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.1d196f2eb8.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdADcfk6c4kAA/cc32Z/4+BoWKzw6t33jBCgyMMxTM/HM95n+cjIISeMdIP5Ccsof7o7WcAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.3e383d7da4.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.1d196f2eb8.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdADcfk6c4kAA/cc32Z/4+BoWKzw6t33jBCgyMMxTM/HM95n+cjIISeMdIP5Ccsof7o7WcAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.3e383d7da4.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.56dd1a3442.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JYgCdAEXfJ7U+AAA+V+56ze83yRYUDHrF/GsLlWuDqFW0+QsEu9QdjxRpXh3Fa2cTlAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.e7c7d9c7d1.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·倒吊人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.52dbd64f15.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoHAAoAAkA4JYwCdAD0Y7wp8kAA/tJPNBs1JQ/CSWy7pWz8r9QekLQ8DGeEigwvLq3WS8M0z5TCAzeu/RY7PrvSNYqKcBVkZXjx4GAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.e2f773e3bd.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

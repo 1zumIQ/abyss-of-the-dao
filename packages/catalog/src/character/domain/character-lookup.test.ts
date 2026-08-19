@@ -29,11 +29,7 @@ const data = {
       realm: '玄仙初期',
       realmTier: '玄仙境',
       rawText: '林若悠 玉灵宫圣女',
-      portraits: {
-        default: [],
-        female: [],
-        special: [],
-      },
+      images: [],
     },
     {
       id: 2,
@@ -47,11 +43,7 @@ const data = {
       realm: '合体后期',
       realmTier: '合体期',
       rawText: '乔梦玉 阵天宗',
-      portraits: {
-        default: [],
-        female: [],
-        special: [],
-      },
+      images: [],
     },
   ],
 } satisfies CharacterData;

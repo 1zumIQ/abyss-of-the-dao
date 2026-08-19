@@ -35,9 +35,14 @@ describe('tryResolveBoardPresentation', () => {
           id: 1,
           name: '甲',
           affiliation: '青云宗',
-          portraits: {
-            default: [{ url: '/portraits/1.webp', width: 640, height: 960, blurDataURL: 'data:1' }],
-          },
+          images: [{
+            theme: 'default',
+            tags: [],
+            url: '/portraits/1.webp',
+            width: 640,
+            height: 960,
+            blurDataURL: 'data:1',
+          }],
         },
         { id: 2, name: '乙', affiliation: '' },
       ],

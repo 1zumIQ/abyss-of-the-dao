@@ -13,8 +13,7 @@ import {
   type ConcreteVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import cliProgress from 'cli-progress';
@@ -42,13 +41,15 @@ import {
   resolveImageProviderSource,
 } from './image-provider';
 import {
-  applySourcePortraitOverrides,
-  appendSourcePortraitHistory,
-  discoverSourcePortraits,
-  flattenSourcePortraits,
-  resolveSourcePortraitCharacterNames,
-  type SourcePortraitEntry,
+  applySourceImageOverrides,
+  appendSourceImageHistory,
+  discoverSourceImages,
+  flattenSourceImages,
+  projectSourceImagesToPortraits,
+  resolveSourceImageCharacterNames,
+  type SourceImageEntry,
 } from './portrait-sources';
+export type { SourceImageEntry } from './portrait-sources';
 import {
   catalogDataPackageRoot,
   catalogDataPath,
@@ -78,10 +79,9 @@ const SOURCE_DECODE_OPTIONS = Object.freeze({
   sequentialRead: true,
 }) satisfies SharpOptions;
 
-export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 5 as const;
+export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 6 as const;
 export const imageAssetVariantSchema = z.enum(['image', 'og']);
 export type ImageAssetVariant = z.infer<typeof imageAssetVariantSchema>;
-export type SourceImageEntry = SourcePortraitEntry;
 
 const trimmedNonEmptyStringSchema = z.string()
   .transform((value) => value.trim())
@@ -99,7 +99,6 @@ const concreteVersionSchema = z.custom<ConcreteVersionKey>(
   (value) => REGISTERED_VERSION_KEYS.includes(value as ConcreteVersionKey),
   'Expected a registered Catalog version',
 );
-const portraitTypeSchema = z.enum(['default', 'female', 'special']);
 const manifestVersionSchema = z.object({
   schemaVersion: z.number().int(),
 });
@@ -122,18 +121,16 @@ const imageAssetImageVariantRecordSchema = imageAssetVariantRecordSchema.extend(
 export const imageAssetUsageSchema = z.strictObject({
   version: concreteVersionSchema,
   name: trimmedNonEmptyStringSchema,
-  portraitType: portraitTypeSchema,
   index: z.number().int().nonnegative().safe(),
 });
 
 function usageKey(usage: ImageAssetUsage): string {
-  return `${usage.version}\u0000${usage.name}\u0000${usage.portraitType}\u0000${usage.index}`;
+  return `${usage.version}\u0000${usage.name}\u0000${usage.index}`;
 }
 
 function compareUsages(left: ImageAssetUsage, right: ImageAssetUsage): number {
   return left.version.localeCompare(right.version)
     || left.name.localeCompare(right.name)
-    || left.portraitType.localeCompare(right.portraitType)
     || left.index - right.index;
 }
 
@@ -215,11 +212,6 @@ export const imageAssetManifestDataSchema = z.strictObject({
   }
 });
 
-const currentImageAssetManifestSchema = createEnvelopeSchema(
-  IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
-  imageAssetManifestDataSchema,
-);
-
 export type ImageAssetVariantRecord = z.infer<typeof imageAssetVariantRecordSchema>;
 export type ImageAssetImageVariantRecord = z.infer<typeof imageAssetImageVariantRecordSchema>;
 export type ImageAssetUsage = z.infer<typeof imageAssetUsageSchema>;
@@ -230,11 +222,9 @@ export type ImageAssetManifestEnvelope = SchemaEnvelope<
   ImageAssetManifest
 >;
 
-export const imageAssetManifestCodec = createVersionedEnvelopeCodec({
+export const imageAssetManifestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   dataSchema: imageAssetManifestDataSchema,
-  persistedSchema: currentImageAssetManifestSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export interface ImageAssetUpload {
@@ -648,7 +638,6 @@ export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSour
     const usage: ImageAssetUsage = {
       version: entry.version,
       name: entry.name,
-      portraitType: entry.portraitType,
       index: entry.index,
     };
     const key = usageKey(usage);
@@ -1227,8 +1216,8 @@ function sourcePathForVersion(version: ConcreteVersionKey): string {
   return catalogDataPath('data', 'catalog', 'versions', version, sourceFile);
 }
 
-function portraitsPathForVersion(version: ConcreteVersionKey): string {
-  return catalogDataPath('data', 'catalog', 'versions', version, 'portraits.json');
+function imagesPathForVersion(version: ConcreteVersionKey): string {
+  return catalogDataPath('data', 'catalog', 'versions', version, 'images.json');
 }
 
 function readJson(pathname: string): unknown {
@@ -1259,42 +1248,42 @@ export function readSourceImageEntries(
   const manualOverlays = readOptionalVersionedCharacterOverlay();
   return versions.flatMap((version) => {
     const sourcePath = sourcePathForVersion(version);
-    const portraitsPath = portraitsPathForVersion(version);
+    const imagesPath = imagesPathForVersion(version);
     const source = readJson(sourcePath);
     const extractionConfig = loadExtractionConfig(version);
-    const discoveredPortraits = discoverSourcePortraits({
+    const discoveredImages = discoverSourceImages({
       imageDiscovery: extractionConfig.imageDiscovery,
       source,
       sourceLabel: path.relative(catalogDataPackageRoot, sourcePath),
-      ...(extractionConfig.imageDiscovery === 'portraits-json'
+      ...(extractionConfig.imageDiscovery === 'images-json'
         ? {
-            portraitsJson: readJson(portraitsPath),
-            portraitsLabel: path.relative(catalogDataPackageRoot, portraitsPath),
+            imagesJson: readJson(imagesPath),
+            imagesLabel: path.relative(catalogDataPackageRoot, imagesPath),
           }
         : {}),
     });
-    const portraits = appendSourcePortraitHistory(
-      applySourcePortraitOverrides(
-        discoveredPortraits,
+    const images = appendSourceImageHistory(
+      applySourceImageOverrides(
+        discoveredImages,
         manualOverlays.sourceImages[version],
       ),
       manualOverlays.historyImages[version],
     );
     const characters = buildCharacterData(
       source,
-      portraits,
+      projectSourceImagesToPortraits(images),
       new Date(0),
       resolveCharacterOverlaysForVersion({}, manualOverlays, version),
       version,
       manualOverlays.textReplacements,
       extractionConfig,
     ).characters;
-    return flattenSourcePortraits(
+    return flattenSourceImages(
       version,
-      resolveSourcePortraitCharacterNames(
-        portraits,
+      resolveSourceImageCharacterNames(
+        images,
         characters,
-        `${version} source portraits`,
+        `${version} source images`,
       ),
     );
   });

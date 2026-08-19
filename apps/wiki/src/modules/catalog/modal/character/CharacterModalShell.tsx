@@ -267,11 +267,11 @@ function CharacterModalShellContent({
   const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, 0);
   const sharePortraitVariant = portraitState.explicitVariant;
   const startPortraitThumbnailPrefetch = useEffectEvent(() => (
-    prefetchCharacterPortraitThumbnails(character.portraits)
+    prefetchCharacterPortraitThumbnails(character.images)
   ));
   useEffect(() => {
     return startPortraitThumbnailPrefetch();
-  }, [character.portraits]);
+  }, [character.images]);
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
   ), [character.name, sharePortraitVariant, version]);

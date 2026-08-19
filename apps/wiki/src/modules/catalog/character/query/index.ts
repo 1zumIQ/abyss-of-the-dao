@@ -265,20 +265,16 @@ export function projectCharacterAssetOrigin(
 ): CharacterRecord {
   if (!origin) return character;
 
-  const projectPortrait = (portrait: CharacterRecord['portraits']['default'][number]) => ({
-    ...portrait,
-    url: projectAssetUrl(portrait.url, origin),
+  const projectImage = (image: CharacterRecord['images'][number]) => ({
+    ...image,
+    url: projectAssetUrl(image.url, origin),
     og: {
-      ...portrait.og,
-      url: projectAssetUrl(portrait.og.url, origin),
+      ...image.og,
+      url: projectAssetUrl(image.og.url, origin),
     },
   });
   return {
     ...character,
-    portraits: {
-      default: character.portraits.default.map(projectPortrait),
-      female: character.portraits.female.map(projectPortrait),
-      special: character.portraits.special.map(projectPortrait),
-    },
+    images: character.images.map(projectImage),
   };
 }

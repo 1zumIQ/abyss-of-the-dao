@@ -205,26 +205,32 @@ describe('Catalog version validator', () => {
     ]));
   });
 
-  it('requires a valid tracked portraits snapshot for portraits-json discovery', () => {
+  it('requires a valid tracked images snapshot for images-json discovery', () => {
     const root = createProject();
     fs.writeFileSync(
       path.join(root, 'data/catalog/extraction-settings.json'),
       `${JSON.stringify({
         $schema: 2,
         $all: { imageDiscovery: 'legacy' },
-        v50: { imageDiscovery: 'portraits-json' },
+        v50: { imageDiscovery: 'images-json' },
       })}\n`,
     );
     expect(validateImageDiscoveryInputs(root, registry)).toEqual(expect.arrayContaining([
-      expect.stringContaining('Missing Catalog portraits snapshot'),
+      expect.stringContaining('Missing Catalog images snapshot'),
     ]));
 
     fs.writeFileSync(
-      path.join(root, 'data/catalog/versions/v50/portraits.json'),
+      path.join(root, 'data/catalog/versions/v50/images.json'),
       `${JSON.stringify({
-        charPortraits: { 林若悠: 'https://example.com/lin.png' },
-        charPortraitsFemale: {},
-        specialPortraits: {},
+        schemaVersion: 2,
+        data: {
+          entities: {
+            林若悠: {
+              type: 'character',
+              images: [{ url: 'https://example.com/lin.png', theme: 'default', tags: [] }],
+            },
+          },
+        },
       })}\n`,
     );
     expect(validateImageDiscoveryInputs(root, registry)).toEqual([]);

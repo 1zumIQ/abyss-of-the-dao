@@ -14,9 +14,8 @@ import {
 import {
   characterPrimaryPortraitFor,
   type CharacterData,
-  type CharacterPortraits,
+  type CharacterImage,
   type CharacterRecord,
-  type PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
 import {
   APPLAUSE_CHARACTERS,
@@ -55,15 +54,15 @@ import {
   type ImageAssetManifestEntry,
 } from '../images/sync-r2-images';
 import {
-  PORTRAIT_TYPES,
-  applySourcePortraitOverrides,
-  appendSourcePortraitHistory,
-  discoverSourcePortraits,
-  flattenSourcePortraits,
-  resolveSourcePortraitCharacterNames,
-  type PortraitType,
-  type SourcePortraits,
+  applySourceImageOverrides,
+  appendSourceImageHistory,
+  discoverSourceImages,
+  flattenSourceImages,
+  projectSourceImagesToPortraits,
+  resolveSourceImageCharacterNames,
+  type SourceImageMap,
 } from '../images/portrait-sources';
+import { getOwnRecordValue } from '../own-record';
 import {
   buildPublicApplauseCharacterRegistry,
   publicApplauseCharacterRegistryCodec,
@@ -167,8 +166,8 @@ function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
 
-export function getPortraitsPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(packageRoot, 'data', 'catalog', 'versions', version, 'portraits.json');
+export function getImagesPathForVersion(version: ConcreteVersionKey): string {
+  return path.join(packageRoot, 'data', 'catalog', 'versions', version, 'images.json');
 }
 
 export function selectLatestIsoTimestamp(timestamps: string[]): Date {
@@ -295,10 +294,9 @@ function removePublicDataArtifacts() {
 function manifestUsageKey(
   version: ConcreteVersionKey,
   name: string,
-  portraitType: PortraitType,
   index: number,
 ): string {
-  return `${version}\u0000${name}\u0000${portraitType}\u0000${index}`;
+  return `${version}\u0000${name}\u0000${index}`;
 }
 
 function buildManifestUsageIndex(
@@ -310,7 +308,6 @@ function buildManifestUsageIndex(
       const key = manifestUsageKey(
         usage.version,
         usage.name,
-        usage.portraitType,
         usage.index,
       );
       if (index.has(key)) {
@@ -322,8 +319,14 @@ function buildManifestUsageIndex(
   return index;
 }
 
-function projectPortraitAsset(entry: ImageAssetManifestEntry): PortraitAsset {
+function projectCharacterImage(
+  sourceImage: SourceImageMap[string][number],
+  entry: ImageAssetManifestEntry,
+): CharacterImage {
   return {
+    theme: sourceImage.theme,
+    tags: [...sourceImage.tags],
+    ...(sourceImage.comment === undefined ? {} : { comment: sourceImage.comment }),
     url: entry.variants.image.url,
     width: entry.variants.image.width,
     height: entry.variants.image.height,
@@ -338,7 +341,7 @@ function projectPortraitAsset(entry: ImageAssetManifestEntry): PortraitAsset {
 
 export function applyImageAssetManifest(
   data: ExtractedCharacterData,
-  sourcePortraits: SourcePortraits,
+  sourceImages: SourceImageMap,
   manifest: ImageAssetManifest,
 ): CatalogArtifactData {
   const expectedProfile = createImageProfileFingerprint();
@@ -352,23 +355,18 @@ export function applyImageAssetManifest(
 
   const usageIndex = buildManifestUsageIndex(manifest);
   const expectedUsageKeys = new Set(
-    flattenSourcePortraits(data.sourceVersion, sourcePortraits).map((entry) => (
+    flattenSourceImages(data.sourceVersion, sourceImages).map((entry) => (
       manifestUsageKey(
         entry.version,
         entry.name,
-        entry.portraitType,
         entry.index,
       )
     )),
   );
   const characterNames = new Set(data.characters.map(({ name }) => name));
-  for (const portraitType of PORTRAIT_TYPES) {
-    for (const name of Object.keys(sourcePortraits[portraitType])) {
-      if (!characterNames.has(name)) {
-        throw new Error(
-          `${data.sourceVersion} ${portraitType} portraits reference unknown character: ${name}`,
-        );
-      }
+  for (const name of Object.keys(sourceImages)) {
+    if (!characterNames.has(name)) {
+      throw new Error(`${data.sourceVersion} images reference unknown character: ${name}`);
     }
   }
   for (const entry of Object.values(manifest.entries)) {
@@ -377,7 +375,6 @@ export function applyImageAssetManifest(
       const key = manifestUsageKey(
         usage.version,
         usage.name,
-        usage.portraitType,
         usage.index,
       );
       if (!expectedUsageKeys.has(key)) {
@@ -387,49 +384,43 @@ export function applyImageAssetManifest(
   }
 
   const characters = data.characters.map((character) => {
-    const projectPortraitType = (portraitType: PortraitType): PortraitAsset[] => (
-      (sourcePortraits[portraitType][character.name] ?? []).map(
-        (sourceUrl, index) => {
+    const images = (getOwnRecordValue(sourceImages, character.name) ?? []).map(
+      (sourceImage, index) => {
           const key = manifestUsageKey(
             data.sourceVersion,
             character.name,
-            portraitType,
             index,
           );
           const manifestEntry = usageIndex.get(key);
           if (!manifestEntry) {
             throw new Error(`Image Manifest is missing usage: ${key}`);
           }
-          if (manifestEntry.sourceUrl !== sourceUrl) {
+          if (manifestEntry.sourceUrl !== sourceImage.url) {
             throw new Error(
-              `Image Manifest source mismatch for ${key}: expected ${sourceUrl}, got ${
+              `Image Manifest source mismatch for ${key}: expected ${sourceImage.url}, got ${
                 manifestEntry.sourceUrl
               }`,
             );
           }
-          return projectPortraitAsset(manifestEntry);
+          return projectCharacterImage(sourceImage, manifestEntry);
         },
-      )
     );
-    const portraits: CharacterPortraits = {
-      default: projectPortraitType('default'),
-      female: projectPortraitType('female'),
-      special: projectPortraitType('special'),
-    };
-    return toCatalogArtifactCharacter(character, portraits);
+    return toCatalogArtifactCharacter(character, images);
   });
 
   return {
     ...data,
     stats: {
       ...data.stats,
-      imageCount: Object.values(sourcePortraits.default)
-        .reduce((count, urls) => count + urls.length, 0),
+      imageCount: Object.values(sourceImages)
+        .reduce((count, images) => count + images.length, 0),
       femalePortraitVariantCount: characters.filter(
-        (character) => character.portraits.female.length > 0,
+        (character) => character.images.some((image) => image.theme === 'female'),
       ).length,
       missingImageCount: characters.filter(
-        (character) => character.portraits.default.length === 0,
+        (character) => !character.images.some((image) => (
+          image.theme !== 'female' && image.theme !== 'special'
+        )),
       ).length,
     },
     characters,
@@ -445,10 +436,10 @@ function toCatalogArtifactCharacter({
   imageThumbSize: _imageThumbSize,
   portraitVariants: _portraitVariants,
   ...character
-}: ExtractedCharacterRecord, portraits: CharacterPortraits): CharacterRecord {
+}: ExtractedCharacterRecord, images: CharacterImage[]): CharacterRecord {
   return {
     ...character,
-    portraits,
+    images,
   };
 }
 
@@ -722,11 +713,13 @@ function logDataSummary(version: ConcreteVersionKey, data: CatalogArtifactData, 
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
   const missingImage = data.characters
-    .filter((item) => item.portraits.default.length === 0)
+    .filter((item) => !item.images.some((image) => (
+      image.theme !== 'female' && image.theme !== 'special'
+    )))
     .map((item) => item.name);
   const missingImageSize = data.characters
-    .filter((item) => item.portraits.default.some(
-      (portrait) => portrait.width <= 0 || portrait.height <= 0,
+    .filter((item) => item.images.some(
+      (image) => image.width <= 0 || image.height <= 0,
     ))
     .map((item) => item.name);
 
@@ -905,35 +898,35 @@ async function main() {
   const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
     [version, loadExtractionConfig(version, extractionSettingPath)]
   ))) as Record<ConcreteVersionKey, ReturnType<typeof loadExtractionConfig>>;
-  const discoveredSourcePortraits = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
+  const discoveredSourceImages = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
     const sourcePath = getSourcePathForVersion(version);
-    const portraitsPath = getPortraitsPathForVersion(version);
+    const imagesPath = getImagesPathForVersion(version);
     const extractionConfig = extractionConfigs[version];
-    const discovered = discoverSourcePortraits({
+    const discovered = discoverSourceImages({
       imageDiscovery: extractionConfig.imageDiscovery,
       source: sources[version],
       sourceLabel: path.relative(monorepoRoot, sourcePath),
-      ...(extractionConfig.imageDiscovery === 'portraits-json'
+      ...(extractionConfig.imageDiscovery === 'images-json'
         ? {
-            portraitsJson: readJson(portraitsPath),
-            portraitsLabel: path.relative(monorepoRoot, portraitsPath),
+            imagesJson: readJson(imagesPath),
+            imagesLabel: path.relative(monorepoRoot, imagesPath),
           }
         : {}),
     });
     return [
       version,
-      appendSourcePortraitHistory(
-        applySourcePortraitOverrides(discovered, manualOverlays.sourceImages[version]),
+      appendSourceImageHistory(
+        applySourceImageOverrides(discovered, manualOverlays.sourceImages[version]),
         manualOverlays.historyImages[version],
       ),
     ];
-  })) as Record<ConcreteVersionKey, SourcePortraits>;
+  })) as Record<ConcreteVersionKey, SourceImageMap>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
     ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
     ...REGISTERED_VERSION_KEYS
-      .filter((version) => extractionConfigs[version].imageDiscovery === 'portraits-json')
-      .map(getPortraitsPathForVersion),
+      .filter((version) => extractionConfigs[version].imageDiscovery === 'images-json')
+      .map(getImagesPathForVersion),
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
     ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
@@ -956,21 +949,21 @@ async function main() {
     const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
     const data = buildCharacterData(
       sources[version],
-      discoveredSourcePortraits[version],
+      projectSourceImagesToPortraits(discoveredSourceImages[version]),
       generatedAt,
       overlays,
       version,
       manualOverlays.textReplacements,
       extractionConfig,
     );
-    const sourcePortraits = resolveSourcePortraitCharacterNames(
-      discoveredSourcePortraits[version],
+    const sourceImages = resolveSourceImageCharacterNames(
+      discoveredSourceImages[version],
       data.characters,
-      `${version} source portraits`,
+      `${version} source images`,
     );
     datasets[version] = applyImageAssetManifest(
       data,
-      sourcePortraits,
+      sourceImages,
       imageAssetManifest,
     );
     loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);

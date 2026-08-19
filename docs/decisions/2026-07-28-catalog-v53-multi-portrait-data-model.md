@@ -1,6 +1,6 @@
 # ADR：为 Catalog v53 建立有序多立绘数据模型
 
-> 状态：Accepted；已实施（2026-07-30 起，见 [`2026-07-30-catalog-managed-cdn-image-reuse.md`](./2026-07-30-catalog-managed-cdn-image-reuse.md) 的实施记录）
+> 状态：Superseded；由 [`2026-08-20-catalog-upstream-image-index.md`](./2026-08-20-catalog-upstream-image-index.md) 取代
 >
 > 日期：2026-07-28
 >

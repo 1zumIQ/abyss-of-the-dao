@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,68 +20,90 @@
       "realm": "炼虚初期",
       "realmTier": "炼虚期",
       "rawText": "角色信息\n \n名称: 曦和\n职位: 太阳神宫神女（秘密培养）\n境界: 炼虚初期\n \n角色外观\n \n外貌描述：身高一米八二，身姿高挑健美，小麦色肌肤。金红色长发宛若燎原烈火，五官深邃立体，眼眸炽热夺目。周身萦绕灼热阳气，气质野性蓬勃，如烈日一般滚烫鲜活。\n \n角色性格与事迹\n \n**性格：**骄傲纯粹，信奉力量至上，性情刚烈张扬，不甘刻意隐藏实力，对炎帝要求其低调蛰伏的安排颇有怨言。\n事迹：\n \n- 炎帝钦定唯一继承人，宗门动用顶尖资源秘密培养，极少踏足外界。\n- 十岁便可徒手撕裂一阶妖兽，肉身天赋举世罕见。\n- 天资超越当代炎帝，是太阳神宫用以抗衡广寒宫的终极底牌。\n \n功法/能力\n \n特殊体质：太阳神体\n品级高于太阳圣体，能够完美吸纳太阳真火，肉身坚韧万劫不磨。\n主修功法: 《大日不灭身》\n太阳神宫至高根本法，修至巅峰可身化大日，焚尽天地万物。\n先天灵宝：曦光炎环\n汇聚诸天日光，增幅太阳真火威力，攻防兼备。\n \n神通\n \n- 大日焚天【本源神通】：喷涌纯粹太阳真火，灼烧一切阴邪，可熔毁术法壁垒。\n- 金乌战躯：全力激发太阳神体潜能，肉身力量大幅暴涨，抵御道法攻伐。\n- 曜光破妄：凝聚烈日金光直击神魂，破除幻境、迷扰类术法。\n- 焚阳突冲：积蓄日光之力发起近身冲击，爆发极强肉身破坏力。\n- 落日炎域：铺开烈日领域，持续灼烧范围内敌手，自动汲取日光补给自身。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.ab1da43c3d.jpg",
-              "width": 512,
-              "height": 683
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.ab1da43c3d.jpg",
+            "width": 512,
+            "height": 683
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e960a366ff.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAwAgCdASoHAAoAAkA4JbACdLoAArrUtUZGoAD+9MWbJf5ZSpr4pfHO/oNFKAepBEDdduRwD5r2Y7ARZK7/8cxF/3V/wc0Eh4KWbH3/jTOTHuTvuYOju+AAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.c2680e390b.jpg",
-              "width": 512,
-              "height": 768
-            }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e960a366ff.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAwAgCdASoHAAoAAkA4JbACdLoAArrUtUZGoAD+9MWbJf5ZSpr4pfHO/oNFKAepBEDdduRwD5r2Y7ARZK7/8cxF/3V/wc0Eh4KWbH3/jTOTHuTvuYOju+AAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.c2680e390b.jpg",
+            "width": 512,
+            "height": 768
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.bbd12b0a3a.webp",
-            "width": 1122,
-            "height": 1402,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoIAAoAAkA4JbACdLoAAslFgyg8AAD+7RCUJnFs7t2qz9d+R8Ja0LzrhrNxtmw1ahmoTefcbTkSseZq2/Ky/vyKxWg05/zPrk3ABkBgKUAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.97625124cd.jpg",
-              "width": 512,
-              "height": 640
-            }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.bbd12b0a3a.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoIAAoAAkA4JbACdLoAAslFgyg8AAD+7RCUJnFs7t2qz9d+R8Ja0LzrhrNxtmw1ahmoTefcbTkSseZq2/Ky/vyKxWg05/zPrk3ABkBgKUAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.97625124cd.jpg",
+            "width": 512,
+            "height": 640
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.7ee95d5734.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JagCdLoAArrmNtoAAPysEv2i9BhyNcvqLtkOR/yNxsuyiBz8DB/C0AQ05tPW7bkbeNm+x7uD309WP/JLYHGJhv9wcuUnX+AAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.283be65504.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.9ee1377fd4.webp",
-            "width": 1122,
-            "height": 1402,
-            "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQAgCdASoIAAoAAkA4JbACdLoAArrm1DdAAP77WdRRnkUX8Ybjr743tBM06Uqf2kEd5R1NCrQkpn3l5jZffUjx3wT5RIjdfrYmtgTDakjP9v5PSVYgS2ZgXnLXAAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.bb4905eeda.jpg",
-              "width": 512,
-              "height": 640
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.9ee1377fd4.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQAgCdASoIAAoAAkA4JbACdLoAArrm1DdAAP77WdRRnkUX8Ybjr743tBM06Uqf2kEd5R1NCrQkpn3l5jZffUjx3wT5RIjdfrYmtgTDakjP9v5PSVYgS2ZgXnLXAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.bb4905eeda.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.7ee95d5734.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JagCdLoAArrmNtoAAPysEv2i9BhyNcvqLtkOR/yNxsuyiBz8DB/C0AQ05tPW7bkbeNm+x7uD309WP/JLYHGJhv9wcuUnX+AAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.283be65504.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "wedding",
+          "tags": [
+            "WIKI-2026-W32"
+          ],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.16c22b7a3a.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JbACdAD0rGy61QAA/u0B3yqniIuVI572LGKrRE32vyigwb/QB9SpyVoCpLzrbEicZLoVTIc04hCC8i+8W+HrvvHxllB5Ud8tr9//UpQ3JAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.e9c7f6efb4.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

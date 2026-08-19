@@ -30,11 +30,7 @@ const baseCharacter: CharacterRecord = {
   realm: '金丹期',
   realmTier: '金丹期',
   rawText: '林雪，广寒宫圣女。',
-  portraits: {
-    default: [],
-    female: [],
-    special: [],
-  },
+  images: [],
 };
 
 const baseLore: LoreRecord = {

@@ -1,7 +1,6 @@
 'use client';
 
 import type {
-  CharacterPortraits,
   PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
 import {
@@ -23,24 +22,22 @@ function isSameBrowserResource(
     === new URL(expectedResourceUrl, window.location.href).href;
 }
 
-function uniqueCharacterPortraits(portraits: CharacterPortraits) {
+function uniqueCharacterPortraits(images: readonly PortraitAsset[]) {
   const uniquePortraits = new Map<string, PortraitAsset>();
 
-  for (const group of [portraits.default, portraits.female, portraits.special]) {
-    for (const portrait of group) {
-      const url = portrait.url.trim();
-      if (url && !uniquePortraits.has(url)) uniquePortraits.set(url, portrait);
-    }
+  for (const image of images) {
+    const url = image.url.trim();
+    if (url && !uniquePortraits.has(url)) uniquePortraits.set(url, image);
   }
 
   return uniquePortraits.values();
 }
 
 export function prefetchCharacterPortraitThumbnails(
-  portraits: CharacterPortraits,
+  images: readonly PortraitAsset[],
 ) {
   if (typeof window === 'undefined') return;
-  const queue = Array.from(uniqueCharacterPortraits(portraits));
+  const queue = Array.from(uniqueCharacterPortraits(images));
   let cancelled = false;
   let current: { resourceUrl: string; image: HTMLImageElement } | undefined;
 

@@ -39,13 +39,14 @@ import {
   type SourcePortraits,
 } from '../images/portrait-sources';
 import { decodeSourceBookEntries, type SourceBookEntry } from '../source/source-json';
+import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 type RawEntry = SourceBookEntry;
 
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
-export type ExtractedCharacterRecord = Omit<CharacterRecord, 'portraits'>
+export type ExtractedCharacterRecord = Omit<CharacterRecord, 'images'>
   & CharacterPortraitAsset
   & { portraitVariants?: CharacterPortraitVariants };
 export type ExtractedCharacterData = Omit<CharacterData, 'characters'> & {
@@ -357,7 +358,7 @@ export function parseCharacterOverlayMap(value: unknown, label = 'character over
       throw new Error(`${label}.${name} must be an object`);
     }
 
-    overlays[name] = parseCharacterOverlay(rawOverlay, `${label}.${name}`);
+    setOwnRecordValue(overlays, name, parseCharacterOverlay(rawOverlay, `${label}.${name}`));
   }
 
   return overlays;
@@ -443,7 +444,7 @@ function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: strin
       continue;
     }
 
-    looseAll[key] = bucket;
+    setOwnRecordValue(looseAll, key, bucket);
   }
 
   return {
@@ -535,7 +536,7 @@ function parseHistoryImageBucket(value: unknown, label: string): SourcePortraitH
       if (urls === null) {
         throw new Error(`${label}.${portraitType}.${name} history images cannot be null`);
       }
-      images[name] = urls;
+      setOwnRecordValue(images, name, urls);
     }
     history[portraitType] = images;
   }
@@ -582,9 +583,9 @@ function parseSourceImageMap(value: unknown, label: string): SourcePortraitOverr
     if (Object.hasOwn(images, name)) {
       throw new Error(`${label} contains duplicate normalized character name: ${name}`);
     }
-    images[name] = rawImage === null
+    setOwnRecordValue(images, name, rawImage === null
       ? null
-      : parsePortraitUrlArray(rawImage, `${label}.${name}`);
+      : parsePortraitUrlArray(rawImage, `${label}.${name}`));
   }
   return images;
 }
@@ -657,7 +658,7 @@ function parseTextReplacementMap(value: unknown, label: string): TextReplacement
     if (!source) {
       throw new Error(`${label} contains an empty source text`);
     }
-    replacements[source] = readOverlayString(replacementText, `${label}.${source}`);
+    setOwnRecordValue(replacements, source, readOverlayString(replacementText, `${label}.${source}`));
   }
 
   return replacements;
@@ -682,7 +683,11 @@ export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): Chara
     for (const [rawName, overlay] of Object.entries(map)) {
       const name = normalizeInlineText(rawName);
       if (!name) continue;
-      merged[name] = mergeCharacterOverlay(merged[name], overlay);
+      setOwnRecordValue(
+        merged,
+        name,
+        mergeCharacterOverlay(getOwnRecordValue(merged, name), overlay),
+      );
     }
   }
 
@@ -693,7 +698,7 @@ export function applyCharacterOverlay(
   character: ExtractedCharacterRecord,
   overlays: CharacterOverlayMap,
 ): ExtractedCharacterRecord {
-  const overlay = overlays[character.name];
+  const overlay = getOwnRecordValue(overlays, character.name);
   if (!overlay) return character;
 
   const realm = overlay.realm ?? character.realm;
@@ -720,7 +725,7 @@ function applyFemalePortraitSource(
   character: ExtractedCharacterRecord,
   femalePortraits: SourcePortraits['female'],
 ): ExtractedCharacterRecord {
-  const femaleImage = femalePortraits[character.name]?.[0]?.trim();
+  const femaleImage = getOwnRecordValue(femalePortraits, character.name)?.[0]?.trim();
   if (!femaleImage) return character;
   return {
     ...character,
@@ -800,14 +805,14 @@ export function parseCharacterEntry(
   const realm = normalizeRealmValue(firstNonEmpty(fields['境界']));
   const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
   const explicitGender = normalizeGender(firstNonEmpty(fields['性别']));
-  const mappedAffiliations = affiliationMap[name] ?? [];
+  const mappedAffiliations = getOwnRecordValue(affiliationMap, name) ?? [];
   const rawAffiliations = cleanupAffiliations(rawAffiliation, knownFactions);
   const affiliations = uniqueStrings([
     ...(mappedAffiliations.length > 0 ? rawAffiliations.filter((affiliation) => isKnownAffiliation(affiliation, knownFactions)) : rawAffiliations),
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
-  const image = defaultPortraits[name]?.[0] ?? '';
+  const image = getOwnRecordValue(defaultPortraits, name)?.[0] ?? '';
 
   return {
     id: entry.id ?? -1,
@@ -817,7 +822,9 @@ export function parseCharacterEntry(
     sourceComment: comment,
     affiliation,
     affiliations,
-    gender: explicitGender === '未知' ? (genderMap[name] ?? explicitGender) : explicitGender,
+    gender: explicitGender === '未知'
+      ? (getOwnRecordValue(genderMap, name) ?? explicitGender)
+      : explicitGender,
     world: normalizeWorld(firstNonEmpty(fields['世界']), comment, realm, content),
     realm,
     realmTier: normalizeRealmTier(realm),
@@ -1120,7 +1127,7 @@ export function extractGenderMap(entries: RawEntry[]): GenderMap {
       const charName = charMatch?.[1] ? normalizeInlineText(charMatch[1]) : '';
       const gender = normalizeGender(charMatch?.[2] ?? '');
       if (charName && gender !== '未知') {
-        map[charName] = gender;
+        setOwnRecordValue(map, charName, gender);
       }
     }
   }
@@ -1209,7 +1216,11 @@ export function cleanupAffiliations(raw: string, knownFactions: string[]): strin
 function addMappedAffiliations(map: AffiliationMap, name: string, affiliations: string[]): void {
   const normalized = affiliations.map(normalizeInlineText).filter(Boolean);
   if (normalized.length === 0) return;
-  map[name] = uniqueStrings([...(map[name] ?? []), ...normalized]);
+  setOwnRecordValue(
+    map,
+    name,
+    uniqueStrings([...(getOwnRecordValue(map, name) ?? []), ...normalized]),
+  );
 }
 
 function normalizeKeyPersonHeaderFaction(rawHeader: string, knownFactions: string[]): string {

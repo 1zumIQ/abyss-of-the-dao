@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -21,46 +21,62 @@
       "realm": "金丹大圆满",
       "realmTier": "金丹期",
       "rawText": "## 角色信息\n  姓名: 红莲\n  身份: 穿越者，散修，异火化形\n  年龄: 126岁\n  境界: 金丹大圆满\n  性格: 伪装冷酷高傲，佩戴自制面具。保留现代道德观念，排斥玄天界法则。思维活跃，内心吐槽与黄段子极多。追求安稳生活。\n  外貌: 身高一米七三，容貌纯美，皮肤白皙，脸上习惯带着自己的面具。身形为典型的腰细，屁股大，D罩杯胸部圆润挺翘，是典型的酥麻泉，皮脂腺在摩擦或热刺激下分泌极微量透明油状物。覆盖乳晕表面，仅在近距离有淡温热体香。分泌物产生轻微麻痹感，瞬间提升接触者皮肤敏感度。引发继续摩擦维持感官的冲动。臀部为安产型，肩线起伏，身姿挺拔。是处女，小穴为白虎，阴阜天生光洁无毛，如同剥了壳的鸡蛋，肌肤纹理细腻粉嫩。大阴唇丰满闭合，只有一条细缝，形状饱满如馒头。身着黑色和红色相间的长裙。\n\n  ## 行动准则\n  表现与本质: 佩戴面具维持高冷伪装，被揭穿会手足无措。具备性需求但不主动发情求欢。遵循现代道德，无视黑暗森林法则。\n\n  ## 功法能力\n  主修: 自创融合火焰功法《焚诀》、《佛怒火莲》\n  体质: 异火之体。天品火灵根。9道本源火苗不灭即可重生。\n  特殊: 吸收异火并获取其能力，以此进化。\n  异火列表:\n    - 红莲本心火: 本命火。无视境界法则压制，直接焚烧修为与神魂。\n    - 木灵生息火: 木属性。无伤害，滋润肉身、神魂与道基。\n    - 秘影长暗火: 暗属性。隐蔽本源与神魂，元婴期以下无法察觉，可隐匿自身。\n  潜力: 可持续吸收其他异火。\n\n  ## 事迹\n  - 穿越前为现代公职人员，生活普通。涉猎大量成人影视，性癖广泛，包含足控、气味控、伪娘、百合、NTR。\n  - 遭车祸丧生，意识穿越为一团异火。\n  - 耗时一百二十六年自创功法并完成化形，开始游历玄天界。\n  - 排斥玄天界低劣道德观，对修炼变强与飞升仙界无兴趣。利用无寿命限制的特性，寻找平静定居地。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.f021c08297.webp",
-            "width": 1254,
-            "height": 1254,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoKAAoAAkA4JbACdADYC1QAAP7zY0+b/NGiKyr9pWBPezd/fyNGeBhSAhv5QtlamzawWzTtd2h1a6D9kfxzDfCLiCOL+LZs27amndtWsYAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.4b3a79538f.jpg",
-              "width": 512,
-              "height": 512
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.f021c08297.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoKAAoAAkA4JbACdADYC1QAAP7zY0+b/NGiKyr9pWBPezd/fyNGeBhSAhv5QtlamzawWzTtd2h1a6D9kfxzDfCLiCOL+LZs27amndtWsYAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.4b3a79538f.jpg",
+            "width": 512,
+            "height": 512
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.bc1aac5420.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAABQAgCdASoHAAoAAkA4JZgCdLoAArrp0B3hwAAA/qnhugfFpjL8bRor3EU3c0MZ/LqEn9xCVsFIuUs/f7vzZQ2UTFP25XGogAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.16a104c900.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.cbae577fa4.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JYgCdAEUoss5/gAA/k/Tce+I9jDiYXfVGWXJhIXgxs8m0xA7Ac9WV626toncW9JdLeR7ec3Ott9QAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.7a54453d4d.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.cbae577fa4.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JYgCdAEUoss5/gAA/k/Tce+I9jDiYXfVGWXJhIXgxs8m0xA7Ac9WV626toncW9JdLeR7ec3Ott9QAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.7a54453d4d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.bc1aac5420.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAABQAgCdASoHAAoAAkA4JZgCdLoAArrp0B3hwAAA/qnhugfFpjL8bRor3EU3c0MZ/LqEn9xCVsFIuUs/f7vzZQ2UTFP25XGogAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.16a104c900.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·女皇"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.d2066ff828.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAADQAQCdASoHAAoAAkA4JZACdAEOr9/lgAD+qh80yC/HDy/6X46biNp9ht/IvZiKLXtNouqlcRAEnwlbCSRRKHRzEYBDgFkVs+YEZvwebnLoYQtyyn29bQC5bFmER/ffEAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.a506b11c22.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

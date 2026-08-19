@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -19,23 +19,21 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 叶冰\n  **职位:** 蜀山剑门传功长老\n  **境界:** 合体后期\n\n  ## 角色外观\n  **外貌描述:**\n   身高一米七七，身姿端庄挺拔，沉稳持重的气度自带威严，是宗门里严与慈的兼具化身。\n有着温婉却不失凌厉的容颜，眼角浅藏岁月痕迹，风韵依旧，端庄大气。\n眉宇常凝轻蹙，似对万事严苛不苟，唯有面对天赋弟子时，才会流露几分难得的温和赞许。\n\n  ## 功法/能力\n  **主修功法:** 《无情心剑》 - 蜀山剑法中的异类，以自身情感为引，斩断他人情丝，直击神魂，防不胜防。\n  **其他:** 在教导弟子方面极有心得，眼光毒辣，能一眼看出弟子剑法中的缺陷。\n\n  ## 宗门地位/事迹\n  **地位:** 负责蜀山所有弟子的基础教导工作，在门中德高望重。\n  **事迹:**\n    - 年轻时曾是修仙界闻名的痴情仙子，后为情所伤，一夜白头，从此斩断情丝，创出《无情心剑》。\n    - 对弟子的要求极为严苛，但内心深处其实是外冷内热，希望弟子们不要重蹈她的覆辙。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.8e41f24ea1.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.8e41f24ea1.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

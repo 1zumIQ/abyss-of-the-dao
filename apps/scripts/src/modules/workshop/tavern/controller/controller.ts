@@ -16,9 +16,7 @@ import {
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  type WorkshopImageV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+import type { ImageV2 } from '@daoyuan/catalog/images';
 
 import type {
   CapturedWorkshopTavernState,
@@ -430,7 +428,7 @@ export type WorkshopTavernRuntimeEntity = Readonly<{
   entryId: string;
   kind: 'worldbook' | 'character';
   displayName: string;
-  images: readonly WorkshopImageV2[];
+  images: readonly ImageV2[];
 }>;
 
 export async function readWorkshopTavernRuntimeEntities(

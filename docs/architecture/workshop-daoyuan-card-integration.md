@@ -215,7 +215,8 @@ window.DaoyuanWorkshopAPI.images
 ```
 
 `images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
-`daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。它不复制 SDK 查询方法，也不读取上游
+`daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。Workshop 与 Catalog 数据构建共同消费
+`@daoyuan/catalog/images` 的 schema/types，不维护平行 decoder。该 runtime 不复制 SDK 查询方法，也不读取上游
 `images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的
 Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`，普通 Worldbook
 注册为 `type: "sect"`，两者都原样使用发布 entry 的 ordered exact Images。同名同类型实体按

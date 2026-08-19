@@ -14,9 +14,11 @@ const character = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '人物资料',
-  portraits: {
-    default: [{
+  images: [{
       url: 'https://example.com/lin.webp',
+      theme: 'winter',
+      tags: ['official'],
+      comment: 'Winter portrait',
       width: 1024,
       height: 1536,
       blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -26,9 +28,6 @@ const character = {
         height: 768,
       },
     }],
-    female: [],
-    special: [],
-  },
 } as const;
 
 describe('CharacterRecord contract', () => {
@@ -39,10 +38,7 @@ describe('CharacterRecord contract', () => {
   it('fails closed for malformed nested assets and unknown fields', () => {
     expect(characterRecordSchema.safeParse({
       ...character,
-      portraits: {
-        ...character.portraits,
-        default: [{ ...character.portraits.default[0], width: 0 }],
-      },
+      images: [{ ...character.images[0], width: 0 }],
     }).success).toBe(false);
     expect(characterRecordSchema.safeParse({ ...character, future: true }).success)
       .toBe(false);
