@@ -58,16 +58,6 @@ export const characterImageSchema = managedImageAssetSchema.extend({
   comment: imageCommentSchema.optional(),
 });
 
-/** Managed image fields used by current Wiki presentation and Dataset v4 migration. */
-export const portraitAssetSchema = managedImageAssetSchema;
-
-/** Dataset v4 migration input only. */
-export const characterPortraitsSchema = z.strictObject({
-  default: z.array(portraitAssetSchema),
-  female: z.array(portraitAssetSchema),
-  special: z.array(portraitAssetSchema),
-});
-
 const characterRecordBaseShape = {
   id: positiveSafeIntegerSchema,
   name: z.string().min(1),
@@ -95,27 +85,8 @@ export const characterRecordSchema = z.strictObject({
   images: z.array(characterImageSchema),
 });
 
-/** Dataset v4 reader shape; current Character records never emit portraits. */
-export const characterRecordV4Schema = z.strictObject({
-  ...characterRecordBaseShape,
-  portraits: characterPortraitsSchema,
-});
-
-export function migrateCharacterRecordV4(
-  character: z.infer<typeof characterRecordV4Schema>,
-): z.infer<typeof characterRecordSchema> {
-  const { portraits, ...record } = character;
-  return {
-    ...record,
-    images: [
-      ...portraits.default.map((image) => ({ ...image, theme: 'default', tags: [] })),
-      ...portraits.female.map((image) => ({ ...image, theme: 'female', tags: [] })),
-      ...portraits.special.map((image) => ({ ...image, theme: 'special', tags: [] })),
-    ],
-  };
-}
-
 export type CharacterImageSize = z.infer<typeof characterImageSizeSchema>;
 export type CharacterImage = z.infer<typeof characterImageSchema>;
-export type PortraitAsset = z.infer<typeof portraitAssetSchema>;
+/** Managed image projection consumed by presentation components that do not need source metadata. */
+export type PortraitAsset = z.infer<typeof managedImageAssetSchema>;
 export type CharacterRecord = z.infer<typeof characterRecordSchema>;

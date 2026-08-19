@@ -14,8 +14,8 @@ commits: d5a8ac38c43e3f99c4a51ef0fdaf24041a8353bc..714c2c155
   upstream v53 `images.json`: 203 entities (179 character, 24 sect) and 635 source images decode
   strictly, including open themes/metadata and own-property names such as `__proto__`.
 - Replaced the fixed portrait buckets with one ordered, theme-aware image lineage. Manifest v6,
-  Character artifact v5 and Wiki Modal Character asset v3 have explicit historical migrations;
-  history fills missing URLs without duplicating an upstream image after theme reclassification.
+  Character artifact v5 and Wiki Modal Character asset v3 retain strict current-version codecs;
+  their obsolete migration readers were later removed by the current-only generated-artifact ADR.
 - Catalog v53 now generates 176 characters and 615 managed character images with no missing image
   metadata or per-character duplicate URL. Wiki exposes exact female/special controls and places
   every other open theme in the existing main carousel; sect data remains typed and unrendered.
@@ -59,16 +59,17 @@ The source-image adapter emits ordered character images with their open `theme`,
 `female` themes. Canonical-name and alias resolution operate once on this shared model.
 
 Image Manifest usage identity becomes `version + character name + ordered image index`; image
-metadata remains source-owned and is not duplicated into the asset manifest. The current writer
-emits the new manifest schema, while its reader explicitly migrates the existing checked-in
-portrait-type usages so incremental immutable R2 reuse remains possible. Catalog artifacts emit
-one ordered `images` collection per character. Each item preserves upstream theme/tags/comment and
-adds the managed image, LQIP and OG metadata; there is no parallel `portraits` fact.
+metadata remains source-owned and is not duplicated into the asset manifest. The current
+writer/reader use the new manifest schema. Schema transitions happen through the explicit
+synchronization/regeneration operation; runtime decoding does not migrate an older checked-in
+manifest. Catalog artifacts emit one ordered `images` collection per character. Each item preserves
+upstream theme/tags/comment and adds the managed image, LQIP and OG metadata; there is no parallel
+`portraits` fact.
 
-The Dataset Character envelope advances to a new current version and explicitly migrates the
-currently supported v4 `portraits` payload by projecting default/female/special arrays into image
-records. Unknown future versions continue to fail closed. Generated-data and Wiki readers consume
-the current normalized character model.
+The Dataset Character envelope advances to a new current version and accepts only that current
+shape. Older and unknown-future versions fail closed; the complete generated Dataset tree is
+rebuilt with its readers from one checkout. Generated-data and Wiki readers consume the current
+normalized character model.
 
 ### [S2.3] Bounded Wiki presentation
 
@@ -87,9 +88,9 @@ synchronizer keeps immutable object keys and exact readback behavior. After an a
 `build:data` regenerates artifacts from the updated manifest. No deploy, Scripts release,
 Registry/database write or push is part of this feature.
 
-Tests cover the shared upstream contract, complete entity decoding, legacy adaptation,
-theme/metadata preservation, manifest migration and usage closure, Dataset v4 migration, current
-artifact projection, and observable Wiki grouping behavior. Verification runs the relevant
+Tests cover the shared upstream contract, complete entity decoding, source-version adaptation,
+theme/metadata preservation, current manifest usage closure, non-current version rejection,
+current artifact projection, and observable Wiki grouping behavior. Verification runs the relevant
 Catalog, Catalog Data and Wiki tests/typechecks/lints, generated-data checks, module boundaries and
 Cloudflare build where the final diff crosses those boundaries.
 
@@ -112,11 +113,11 @@ Cloudflare build where the final diff crosses those boundaries.
   S2.1)
 - [x] T2: Replace portrait discovery with the theme-aware source and manifest lineage — acceptance:
   v53 preserves ordered theme/tags/comment records, v49-v52 adapt to the same model, alias
-  resolution and R2 usage closure are deterministic, and the existing manifest can be explicitly
-  migrated to the current usage identity (covers: S2.2, S2.4; depends: T1)
+  resolution and R2 usage closure are deterministic, and explicit synchronization/regeneration
+  produces the current usage identity (covers: S2.2, S2.4; depends: T1)
 - [x] T3: Evolve Character artifacts and Wiki grouping — acceptance: current character payloads
-  contain one ordered managed-image collection with upstream metadata, v4 payloads migrate
-  explicitly, every character image is reachable through the existing main/female/special UI
+  contain one ordered managed-image collection with upstream metadata, non-current payloads fail
+  closed, every character image is reachable through the existing main/female/special UI
   grouping, and no sect image is rendered (covers: S2.2, S2.3; depends: T2)
 - [x] T4: Complete local gates and independent review — acceptance: focused behavior tests,
   relevant workspace checks, generated-data verification, module boundaries and required builds

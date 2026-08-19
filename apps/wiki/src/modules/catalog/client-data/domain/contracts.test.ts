@@ -60,7 +60,7 @@ describe('Wiki Catalog detail projection contracts', () => {
     );
   });
 
-  it('decodes current modal asset envelopes and rejects future versions', () => {
+  it('decodes only the current modal character asset envelope', () => {
     const character = {
       id: 2,
       name: '林若悠',
@@ -101,14 +101,14 @@ describe('Wiki Catalog detail projection contracts', () => {
         portraits: { default: [], female: [], special: [] },
       },
     };
-    expect(modalCharacterAssetCodec.decode({
+    expect(() => modalCharacterAssetCodec.decode({
       schemaVersion: 2,
       data: legacyData,
-    })).toEqual(encoded);
-    expect(modalCharacterAssetCodec.decode({
+    })).toThrow();
+    expect(() => modalCharacterAssetCodec.decode({
       schemaVersion: 1,
       data: { ...legacyData, generatedAt: GENERATED_AT },
-    })).toEqual(encoded);
+    })).toThrow();
   });
 
   it('validates compact modal links and pins both assets to content hashes', () => {
@@ -124,6 +124,10 @@ describe('Wiki Catalog detail projection contracts', () => {
     });
 
     expect(modalLinksAssetCodec.decode(links)).toEqual(links);
+    expect(() => modalLinksAssetCodec.decode({
+      schemaVersion: 1,
+      data: { ...links.data, generatedAt: GENERATED_AT },
+    })).toThrow();
     expect(modalCharacterAssetPath('v52', 2, REVISION)).toBe(
       `/_daoyuan/catalog-modal/v52/characters/2.${'a'.repeat(64)}.json`,
     );

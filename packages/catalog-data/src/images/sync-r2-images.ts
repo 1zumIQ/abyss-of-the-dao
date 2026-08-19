@@ -13,8 +13,7 @@ import {
   type ConcreteVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import cliProgress from 'cli-progress';
@@ -100,7 +99,6 @@ const concreteVersionSchema = z.custom<ConcreteVersionKey>(
   (value) => REGISTERED_VERSION_KEYS.includes(value as ConcreteVersionKey),
   'Expected a registered Catalog version',
 );
-const portraitTypeSchema = z.enum(['default', 'female', 'special']);
 const manifestVersionSchema = z.object({
   schemaVersion: z.number().int(),
 });
@@ -154,36 +152,6 @@ const imageAssetUsagesSchema = z.array(imageAssetUsageSchema)
   })
   .transform((usages) => [...usages].sort(compareUsages));
 
-const legacyImageAssetUsageSchemaV5 = z.strictObject({
-  version: concreteVersionSchema,
-  name: trimmedNonEmptyStringSchema,
-  portraitType: portraitTypeSchema,
-  index: z.number().int().nonnegative().safe(),
-});
-
-type LegacyImageAssetUsageV5 = z.infer<typeof legacyImageAssetUsageSchemaV5>;
-
-function legacyUsageKey(usage: LegacyImageAssetUsageV5): string {
-  return `${usage.version}\u0000${usage.name}\u0000${usage.portraitType}\u0000${usage.index}`;
-}
-
-const legacyImageAssetUsagesSchemaV5 = z.array(legacyImageAssetUsageSchemaV5)
-  .min(1)
-  .superRefine((usages, context) => {
-    const seen = new Set<string>();
-    for (const [index, usage] of usages.entries()) {
-      const key = legacyUsageKey(usage);
-      if (seen.has(key)) {
-        context.addIssue({
-          code: 'custom',
-          path: [index],
-          message: 'Image asset usages must be unique',
-        });
-      }
-      seen.add(key);
-    }
-  });
-
 export const imageAssetManifestEntrySchema = z.strictObject({
   sourceUrl: absoluteHttpUrlSchema,
   sourceHash: sha256Schema,
@@ -193,10 +161,6 @@ export const imageAssetManifestEntrySchema = z.strictObject({
     image: imageAssetImageVariantRecordSchema,
     og: imageAssetVariantRecordSchema,
   }),
-});
-
-const legacyImageAssetManifestEntrySchemaV5 = imageAssetManifestEntrySchema.extend({
-  usages: legacyImageAssetUsagesSchemaV5,
 });
 
 export const imageAssetManifestDataSchema = z.strictObject({
@@ -248,22 +212,6 @@ export const imageAssetManifestDataSchema = z.strictObject({
   }
 });
 
-const currentImageAssetManifestSchema = createEnvelopeSchema(
-  IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
-  imageAssetManifestDataSchema,
-);
-
-const legacyImageAssetManifestDataSchemaV5 = z.strictObject({
-  generatedAt: canonicalTimestampSchema,
-  profileFingerprint: sha256Schema,
-  entries: z.record(z.string(), legacyImageAssetManifestEntrySchemaV5),
-});
-
-const legacyImageAssetManifestSchemaV5 = createEnvelopeSchema(
-  5,
-  legacyImageAssetManifestDataSchemaV5,
-);
-
 export type ImageAssetVariantRecord = z.infer<typeof imageAssetVariantRecordSchema>;
 export type ImageAssetImageVariantRecord = z.infer<typeof imageAssetImageVariantRecordSchema>;
 export type ImageAssetUsage = z.infer<typeof imageAssetUsageSchema>;
@@ -274,58 +222,9 @@ export type ImageAssetManifestEnvelope = SchemaEnvelope<
   ImageAssetManifest
 >;
 
-function migrateImageAssetManifestV5(
-  legacy: z.infer<typeof legacyImageAssetManifestDataSchemaV5>,
-): ImageAssetManifest {
-  const order = new Map<string, number>();
-  const usages = Object.values(legacy.entries)
-    .flatMap((entry) => entry.usages)
-    .sort((left, right) => (
-      left.version.localeCompare(right.version)
-      || left.name.localeCompare(right.name)
-      || ['default', 'female', 'special'].indexOf(left.portraitType)
-        - ['default', 'female', 'special'].indexOf(right.portraitType)
-      || left.index - right.index
-    ));
-  let previousOwner = '';
-  let nextIndex = 0;
-  for (const usage of usages) {
-    const owner = `${usage.version}\u0000${usage.name}`;
-    if (owner !== previousOwner) {
-      previousOwner = owner;
-      nextIndex = 0;
-    }
-    order.set(legacyUsageKey(usage), nextIndex);
-    nextIndex += 1;
-  }
-  return imageAssetManifestDataSchema.parse({
-    ...legacy,
-    entries: Object.fromEntries(Object.entries(legacy.entries).map(([sourceUrl, entry]) => [
-      sourceUrl,
-      {
-        ...entry,
-        usages: entry.usages.map((usage) => {
-          const index = order.get(legacyUsageKey(usage));
-          if (index === undefined) {
-            throw new Error(`Cannot migrate image usage: ${legacyUsageKey(usage)}`);
-          }
-          return { version: usage.version, name: usage.name, index };
-        }),
-      },
-    ])),
-  });
-}
-
-export const imageAssetManifestCodec = createVersionedEnvelopeCodec({
+export const imageAssetManifestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   dataSchema: imageAssetManifestDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyImageAssetManifestSchemaV5,
-    currentImageAssetManifestSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 5
-    ? migrateImageAssetManifestV5(persisted.data)
-    : persisted.data,
 });
 
 export interface ImageAssetUpload {

@@ -73,31 +73,35 @@ describe('dataset lookup', () => {
     expect(() => requireConcreteVersion('latest')).toThrow('Invalid version');
   });
 
-  it('decodes legacy and current dataset indexes to the normalized data contract', async () => {
+  it('accepts only current dataset indexes at the server boundary', async () => {
     const index = await loadDatasetIndex('v52');
+    const current = datasetIndexCodec.encode(index);
     expect(DATASET_INDEX_SCHEMA_VERSION).toBe(3);
-    expect(isDatasetIndex(datasetIndexCodec.encode(index), 'v52')).toBe(true);
-    expect(isDatasetIndex({ schemaVersion: 2, ...index }, 'v52')).toBe(true);
+    expect(isDatasetIndex(current, 'v52')).toBe(true);
+    expect(isDatasetIndex({ schemaVersion: 2, ...index }, 'v52')).toBe(false);
 
     expect(isDatasetIndex({ schemaVersion: 4, data: index }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ schemaVersion: 2, ...index, sourceVersion: 'v51' }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ schemaVersion: 2, ...index, unexpected: true }, 'v52')).toBe(true);
+    expect(isDatasetIndex({ ...current, data: { ...index, sourceVersion: 'v51' } }, 'v52')).toBe(false);
+    expect(isDatasetIndex({ ...current, unexpected: true }, 'v52')).toBe(true);
     expect(isDatasetIndex({
-      schemaVersion: 2,
-      ...index,
-      stats: { ...index.stats, characterCount: index.stats.characterCount + 1 },
+      ...current,
+      data: {
+        ...index,
+        stats: { ...index.stats, characterCount: index.stats.characterCount + 1 },
+      },
     }, 'v52')).toBe(false);
     expect(isDatasetIndex({
-      schemaVersion: 2,
-      ...index,
-      characters: [...index.characters].reverse(),
+      ...current,
+      data: { ...index, characters: [...index.characters].reverse() },
     }, 'v52')).toBe(false);
     expect(isDatasetIndex({
-      schemaVersion: 2,
-      ...index,
-      characters: index.characters.map((entry, indexPosition) => (
-        indexPosition === 0 ? { ...entry, realmTier: 'invalid' } : entry
-      )),
+      ...current,
+      data: {
+        ...index,
+        characters: index.characters.map((entry, indexPosition) => (
+          indexPosition === 0 ? { ...entry, realmTier: 'invalid' } : entry
+        )),
+      },
     }, 'v52')).toBe(false);
   });
 

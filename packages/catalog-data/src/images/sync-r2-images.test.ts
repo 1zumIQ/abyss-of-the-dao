@@ -125,7 +125,7 @@ async function managedReuseFixture() {
 }
 
 describe('Image Manifest current schema', () => {
-  it('round-trips current data and migrates v5 portrait usages', () => {
+  it('round-trips current data and rejects the v5 representation', () => {
     const manifest = createImageAssetManifest(new Date(generatedAt));
     const encoded = encodeImageAssetManifest(manifest);
     const first = manifestEntry('https://example.com/default.png');
@@ -157,12 +157,8 @@ describe('Image Manifest current schema', () => {
 
     expect(encoded.schemaVersion).toBe(IMAGE_ASSET_MANIFEST_SCHEMA_VERSION);
     expect(decodeImageAssetManifest(encoded).data).toEqual(manifest);
-    expect(Object.values(decodeImageAssetManifest(legacyV5).data.entries)
-      .flatMap((entry) => entry.usages)
-      .sort((left, right) => left.index - right.index)).toEqual([
-      { version: 'v53', name: '林若悠', index: 0 },
-      { version: 'v53', name: '林若悠', index: 1 },
-    ]);
+    expect(() => decodeImageAssetManifest(legacyV5))
+      .toThrow('Failed to decode image asset manifest (schemaVersion: 5)');
     expect(() => decodeImageAssetManifest({
       schemaVersion: 4,
       data: manifest,
