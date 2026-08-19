@@ -39,6 +39,7 @@ export function ReviewIdentifier({
       className={className === undefined
         ? 'c-review-identifier'
         : `c-review-identifier ${className}`}
+      data-expandable={canExpand || undefined}
       data-expanded={expanded || undefined}
     >
       <code

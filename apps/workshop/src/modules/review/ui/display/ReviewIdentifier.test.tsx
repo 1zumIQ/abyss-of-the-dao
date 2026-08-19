@@ -14,6 +14,7 @@ describe('ReviewIdentifier', () => {
       .mockReturnValue(240);
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
       .mockImplementation(function scrollWidth(this: HTMLElement) {
+        if (this.textContent === 'near-boundary-value') return 239;
         return (this.textContent?.length ?? 0) * 8;
       });
     vi.stubGlobal('ResizeObserver', class {
@@ -44,6 +45,10 @@ describe('ReviewIdentifier', () => {
 
   it('only offers disclosure when the identifier is visually truncated', () => {
     const { rerender } = render(<ReviewIdentifier value="short-id" />);
+    expect(screen.queryByRole('button', { name: '展开完整标识符' }))
+      .not.toBeInTheDocument();
+
+    rerender(<ReviewIdentifier value="near-boundary-value" />);
     expect(screen.queryByRole('button', { name: '展开完整标识符' }))
       .not.toBeInTheDocument();
 

@@ -268,6 +268,10 @@
   min-width: 0;
   max-width: 100%;
   align-items: baseline;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.c-review-identifier[data-expandable="true"] {
   gap: var(--space-2);
   grid-template-columns: minmax(0, 1fr) auto;
 }
