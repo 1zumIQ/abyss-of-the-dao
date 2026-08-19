@@ -15,7 +15,7 @@ import {
 import { StatePanel } from '@/modules/shell/ui';
 
 import { useReviewPublication } from './hooks';
-import { reviewPublicationPagePath } from './routes';
+import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 export function ReviewPublicationData({
   releasePublicationId,

@@ -29,7 +29,7 @@ import {
   reviewSubmissionApiPath,
   reviewSubmissionEntryApiPath,
   reviewSubmissionSectionApiPath,
-} from './routes';
+} from '@/modules/review/ui/routes';
 
 export async function getReviewQueue(
   query: ListReviewQueueQueryV1,

@@ -4,20 +4,16 @@ import {
   WorkshopReviewProtocolSchemaVersion,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
-import {
-  reviewQueueFilterPath,
-  reviewSubmissionPagePath,
-} from '@/modules/review/ui';
 
 import {
+  parseReviewSubmissionSectionSearch,
   reviewPublicationPagePath,
+  reviewQueueFilterPath,
   reviewQueuePagePath,
   reviewSubmissionDiffApiPath,
   reviewSubmissionEntryApiPath,
-} from './routes';
-import {
-  parseReviewSubmissionSectionSearch,
-} from './submission-routes';
+  reviewSubmissionPagePath,
+} from './index';
 
 const ids = {
   entry: 'entry_01890d57-02d8-7cc1-98a1-123456789a03',
@@ -25,7 +21,7 @@ const ids = {
   submission: '01890d57-02d8-7cc1-98a1-123456789a02',
 };
 
-describe('review client-data routes', () => {
+describe('review ui routes', () => {
   it('constructs a canonical bounded queue route from the decoded query', () => {
     const query: ListReviewQueueQueryV1 = {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,

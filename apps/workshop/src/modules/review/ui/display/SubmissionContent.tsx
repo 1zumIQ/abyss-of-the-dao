@@ -8,7 +8,7 @@ import type {
   ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { reviewSubmissionPagePath } from '../routes';
+import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 import { ReviewSectionLink } from '../review-section-link';
 
 export interface SubmissionContentProps {
