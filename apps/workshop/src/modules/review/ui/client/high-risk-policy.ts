@@ -9,7 +9,7 @@ export function reviewDecisionConfirmationPolicy(
       title: '批准并启动发布？',
       confirmLabel: '确认批准并发布',
       targetLabel,
-      consequence: '批准决定会永久保存，并创建独立的 ReleasePublication 发布任务',
+      consequence: '批准决定会永久保存，并自动开始一次发布',
       irreversibility: '批准后不能把这次提交改为驳回；后续发布失败只能按发布流程处理',
     };
   }

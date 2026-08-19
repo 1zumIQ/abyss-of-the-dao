@@ -201,7 +201,8 @@ describe('Workshop review server transport', () => {
     });
   });
 
-  it('projects one asset metadata page without Blob or storage identities', () => {    const source = reviewPrivateAssetSource();
+  it('projects one asset metadata page without Blob or storage identities', () => {
+    const source = reviewPrivateAssetSource();
     if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
     const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
       ...createReviewTestDraft(),
