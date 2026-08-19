@@ -1,14 +1,24 @@
 ---
 feature: review-submissions-dashboard
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: feat/review-submissions-dashboard
-commits: TBD # filled at delivery
+commits: d5a8ac38c..62d31293d
 ---
 
 # Review Submissions Dashboard
 
 ## Report
+
+**What was built** — 审核提交详情页从纵向信息流重构为两栏仪表盘:≥72rem 视口下主栏(校验报告/变更摘要/提交内容/审核决定)+ 右侧粘性 aside(概览+领取/解析证据/发布状态),锚点导航改为横向 chips 行,移动端单栏且概览在前。条目预览改为结构化只读检视器:点击条目后经既有原始端点拉取完整 JSON,用 `content/domain` 的 `worldbookEntitySchemaV1`/`regexEntrySchemaV1` 解析并渲染状态徽章、关键词 chips、关键 facts、转义正文与图片缩略图;解析失败回退可见的原始 JSON 视图,原始 JSON 默认折叠;条目列表行直接显示名称(T2 的 `label` 字段),图片可点开大图。领取控件与决定表单等生硬文案按 D3 清单整体改写,按钮按领取状态区分(领取审核/延长领取/接管审核)。新增 `ReviewSectionLink`(`scroll={false}`)替换全部同页区段链接,修复了切换区段意外滚回顶部的 bug。
+
+**Verification** — 全部在最终 head 上实跑:`pnpm validate:module-boundaries` PASS(3400 sources,修复了 data 桶缺失的 `'use client'` 后);`vitest run src/modules/review src/modules/client-data` PASS 38 文件/185 测试;workshop `typecheck`(4 tsconfig)PASS;workshop `lint --max-warnings=0` PASS;`pnpm build:cloudflare` PASS 5/5。评审后发现的两处润色(确认弹窗文案、测试格式)单独复跑相关测试 36/36 PASS + eslint PASS。未跑浏览器 E2E(review 无相关 spec 覆盖本页交互)。
+
+**Journey log** —
+- 复用 authoring 表单组件做只读预览走不通:`authoring.ui → review.ui` 边已存在,反向引入构成模块环,且叶子组件未注册公共入口;禁用态表单也不是好的只读体验。正解是复用 `content.domain` 的条目 schema + review 自己的展示原语。
+- `'use client'` 从公共入口桶被移除会触发 module-boundaries 的 runtime-boundary 校验失败——该桶登记为 client entry,指令不可省。
+- App Router 下同页 search 导航默认滚顶;凡是"只换 query 不换页"的链接都应集中走一个 `scroll={false}` 包装组件,而不是散点加 prop。
+- `pnpm build:cloudflare` 会扰动 `packages/catalog-data/generated/**` 的 `generatedAt` 时间戳,验证后需 `git checkout` 还原,勿当作交付物提交。
 
 ## [S1] Problem
 
@@ -49,7 +59,7 @@ commits: TBD # filled at delivery
   - worldbook/character(`worldbookEntitySchemaV1` 解析后):displayName + 状态徽章(启用/常驻/选择性/正则)、主关键词与次要关键词 chips、备注、正文(转义 `<pre>`)、插入位置与顺序等关键 facts、images 缩略图(复用 review 资源预览路由 `/workshop/api/review/submissions/{id}/assets/{assetId}/preview`)。
   - regex(`regexEntrySchemaV1` 解析后):scriptName + 状态徽章(停用/编辑时运行/仅 Markdown/仅提示词)、findRegex 与 replaceString(mono `<pre>`)、placement 中文标签、深度范围 facts。
   - 原始 JSON 收进 `<details>`(复用 `c-review-details` 样式),内容来自已 fetch 的 envelope,客户端 `JSON.stringify(content, null, 2)`。
-- **取数组件** `ui/client/entry-inspector.tsx`(`ReviewEntryInspector`):SWR 拉取原始条目 → 按 type 用 schema 解析 → 渲染 `ReviewEntryView`;加载/失败用现有 `ReviewInlineDataState` 同族交互(重试);解析失败回退到原始 JSON 视图(fail visible,不白屏)。
+- **取数组件** `ui/data/ReviewEntryInspector.tsx`(与 `ReviewDiffData` 同层的 PascalCase SWR 数据组件):SWR 拉取原始条目,渲染 `ReviewEntryView`(schema safeParse 收敛在 View 内,失败回退原始 JSON 视图);加载/失败用带重试的可见状态。
 - `SubmissionContent` 的 `kind:'entry'` 分支替换为 `ReviewEntryInspector`,保留"打开完整条目 JSON"外链与 `review-entry-{id}` 锚点 id。
 - 条目列表行:类型徽章 + `label`(加粗) + entryId(mono,faint),整行链接到条目区段。
 - 图片区段:缩略图包 `<a target="_blank" rel="noopener">` 指向预览路由,点击看大图。
@@ -81,9 +91,9 @@ commits: TBD # filled at delivery
 
 ## Tasks
 
-- [ ] T1: 滚动修复 — `ReviewSectionLink` + 全量替换同页区段链接 — acceptance: 切换 chips/分页后 `window.scrollY` 不变 (covers: S2/D4)
-- [ ] T2: entries 摘要加 `label`(schema + server 投影 + 客户端类型) — acceptance: 条目列表显示名称而非仅 entryId;transport schema 测试更新 (covers: S2/D2)
-- [ ] T3: 条目检视器 — fetcher/key/hook + `ReviewEntryView` + `ReviewEntryInspector`,替换 `kind:'entry'` 分支;assets 缩略图可点开 — acceptance: 世界书/角色/正则条目渲染结构化只读视图,原始 JSON 折叠可查,加载/失败/解析失败均有可见反馈 (covers: S2/D2; depends: T2)
-- [ ] T4: 仪表盘布局 — 网格重构 + 锚点导航横向化 + 间距收紧 — acceptance: ≥72rem 视口下 aside 粘性于右栏,主栏依次为校验报告/变更摘要/提交内容/审核决定;移动端单栏概览在前 (covers: S2/D1)
-- [ ] T5: 文案改写(按 D3 清单) — acceptance: D3 列出的旧字符串全部移除,新文案出现在对应位置 (covers: S2/D3)
-- [ ] T6: 验证 — 受影响单测更新 + `pnpm check` + `pnpm build:cloudflare` — acceptance: 全绿;报告验证命令与结果 (covers: S2; depends: T1, T2, T3, T4, T5)
+- [x] T1: 滚动修复 — `ReviewSectionLink` + 全量替换同页区段链接 — acceptance: 切换 chips/分页后 `window.scrollY` 不变 (covers: S2/D4)
+- [x] T2: entries 摘要加 `label`(schema + server 投影 + 客户端类型) — acceptance: 条目列表显示名称而非仅 entryId;transport schema 测试更新 (covers: S2/D2)
+- [x] T3: 条目检视器 — fetcher/key/hook + `ReviewEntryView` + `ReviewEntryInspector`,替换 `kind:'entry'` 分支;assets 缩略图可点开 — acceptance: 世界书/角色/正则条目渲染结构化只读视图,原始 JSON 折叠可查,加载/失败/解析失败均有可见反馈 (covers: S2/D2; depends: T2)
+- [x] T4: 仪表盘布局 — 网格重构 + 锚点导航横向化 + 间距收紧 — acceptance: ≥72rem 视口下 aside 粘性于右栏,主栏依次为校验报告/变更摘要/提交内容/审核决定;移动端单栏概览在前 (covers: S2/D1)
+- [x] T5: 文案改写(按 D3 清单) — acceptance: D3 列出的旧字符串全部移除,新文案出现在对应位置 (covers: S2/D3)
+- [x] T6: 验证 — 受影响单测更新 + `pnpm check` + `pnpm build:cloudflare` — acceptance: 全绿;报告验证命令与结果 (covers: S2; depends: T1, T2, T3, T4, T5)
