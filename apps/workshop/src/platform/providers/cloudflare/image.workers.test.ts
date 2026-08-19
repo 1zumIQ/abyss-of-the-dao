@@ -89,7 +89,6 @@ describe('Cloudflare image normalization', () => {
     const normalized = await normalizeWorkshopImage({
       bytes: sourcePng,
       declaredMediaType: 'image/png',
-      purpose: 'asset',
     });
 
     expect(normalized.metadata).toMatchObject({
@@ -111,7 +110,6 @@ describe('Cloudflare image normalization', () => {
     await expect(normalizeWorkshopImage({
       bytes: sourcePng,
       declaredMediaType: 'image/png',
-      purpose: 'asset',
     })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
   });
 
@@ -131,7 +129,6 @@ describe('Cloudflare image normalization', () => {
     await expect(normalizeWorkshopImage({
       bytes: sourceWithTrailingByte,
       declaredMediaType: 'image/webp',
-      purpose: 'asset',
     })).resolves.toMatchObject({
       metadata: { mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE },
     });

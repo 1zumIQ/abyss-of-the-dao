@@ -163,7 +163,6 @@ describe('PackageCoverControl', () => {
       expect.objectContaining({
         draftId,
         expectedRevision: 7,
-        purpose: 'cover',
         operation: {
           kind: 'create',
           label: 'Package 封面',
@@ -171,6 +170,9 @@ describe('PackageCoverControl', () => {
         },
       }),
     ));
+    expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
+      expect.not.objectContaining({ purpose: expect.anything() }),
+    );
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {
@@ -193,10 +195,12 @@ describe('PackageCoverControl', () => {
     fireEvent.click(screen.getByRole('button', { name: '执行封面上传' }));
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.objectContaining({
-        purpose: 'cover',
         operation: { kind: 'replace', assetId },
       }),
     ));
+    expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
+      expect.not.objectContaining({ purpose: expect.anything() }),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '移除' }));
     fireEvent.click(screen.getByRole('button', { name: '确认移除封面' }));

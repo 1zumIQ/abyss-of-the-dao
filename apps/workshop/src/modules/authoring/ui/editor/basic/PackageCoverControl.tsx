@@ -62,7 +62,6 @@ export function PackageCoverControl({
         file,
         draftId: initial.draftId,
         expectedRevision,
-        purpose: 'cover',
         operation: cover
           ? { kind: 'replace', assetId: cover.assetId }
           : {
@@ -170,7 +169,7 @@ export function PackageCoverControl({
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>{cover ? '替换公开封面' : '上传公开封面'}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              请单独上传封面图片；系统会生成固定路径的 WebP，不从图片库选择。
+              请单独上传封面图片；系统会生成固定路径的无损 WebP，不从图片库选择。
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>

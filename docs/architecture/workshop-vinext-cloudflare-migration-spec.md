@@ -165,14 +165,14 @@ upload、publication、download 与 maintenance flow 必须在 local Workers run
   Cloudflare types。
 - source 仍只接受 JPEG、PNG、WebP，并在 transform 前执行 signature、MIME、static-only、
   10 MiB、40 MP 与 8192 edge 检查。
-- 主图继续 `fit: scale-down` 到 4096 edge：普通 asset 输出 `quality: 100`
-  WebP，cover 输出 quality 90 WebP；LQIP 输出不超过 10 edge 的 quality 70 WebP。
+- 主图继续 `fit: scale-down` 到 4096 edge：所有 managed image 统一输出现有
+  ordinary-image `quality: 100` WebP；LQIP 输出不超过 10 edge 的 quality 70 WebP。
 - Images 对 WebP 丢弃 metadata 并应用源图 orientation；adapter 仍校验输出 MIME、
   dimensions、8 MiB cap、SHA-256、完整可解码性与 bounded blur Data URL。
-- Neon schema、check constraints 与表内容不变，因此不新增 normalizer version。
-  现有 `sharp-*` values 作为冻结的 purpose-specific 兼容标识继续由 writer/reader
-  使用，但不能据此推断 Provider engine；不同 Provider 的实际 bytes 由 SHA-256
-  identity 区分，未知未来版本失败关闭。
+- Neon schema、check constraints 与 writer/reader 只接受统一的
+  `sharp-static-lossless-webp-v2` token，上传 intent 不保存图片编码 purpose。该 token
+  不能据此推断 Provider engine；不同 Provider 的实际 bytes 由 SHA-256 identity
+  区分，未知未来版本失败关闭。
 - 低保真本地 Images 实现只用于不持久化输出的快速单元反馈；会写远程 Preview R2 的
   artifact preview 使用 remote binding，输出 profile 与异常输入继续由 high-fidelity
   remote Preview contract test 验证。

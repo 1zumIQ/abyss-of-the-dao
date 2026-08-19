@@ -287,15 +287,15 @@ Workshop runtime 不加载 native `sharp`：
 private R2 source
   → bounded signature/static/dimension validation
   → IMAGES.input(stream)
-  → purpose-specific scale-down WebP + 10-edge LQIP WebP
+  → unified scale-down WebP + 10-edge LQIP WebP
   → bounded bytes/full decode/hash validation
   → private R2 normalized object + Neon metadata
 ```
 
-普通 asset 使用 quality 100 WebP，cover 使用 quality 90，LQIP 使用 quality 70；
-主图最长边不超过 4096，且不放大小图。由于 Neon schema、check constraints 与表内容
-冻结，现有 `sharp-*` normalizer values 保留为 purpose-specific 兼容标识，不再用于
-推断实际 Provider engine。Cloudflare 与 Sharp bytes 可以不同，实际对象 identity
+所有主图统一使用现有 ordinary-image quality 100 WebP provider profile，LQIP 使用
+quality 70；主图最长边不超过 4096，且不放大小图。Neon schema 与 release contract
+只接受 `sharp-static-lossless-webp-v2` 当前 token；它描述规范化 profile，不用于推断
+实际 Provider engine。Cloudflare 与 Sharp bytes 可以不同，实际对象 identity
 继续由 SHA-256、尺寸、MIME 与完整解码共同确定；未知 version 仍失败关闭。
 
 ## 6. Durable execution plane

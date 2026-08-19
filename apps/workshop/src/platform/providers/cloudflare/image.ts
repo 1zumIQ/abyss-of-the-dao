@@ -8,8 +8,7 @@ import { WEBP } from 'image-size/types/webp';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   normalizedPrivateImageMetadataSchemaV2,
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -19,7 +18,6 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
-  workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
@@ -335,8 +333,7 @@ export async function normalizeWorkshopImage(
   const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
     input.declaredMediaType,
   );
-  const purpose = workshopImageUploadPurposeSchema.safeParse(input.purpose);
-  if (!mediaType.success || !purpose.success) {
+  if (!mediaType.success) {
     throw new WorkshopImageError(
       'SOURCE_MEDIA_TYPE_UNSUPPORTED',
       'Image normalization input is invalid',
@@ -400,7 +397,7 @@ export async function normalizeWorkshopImage(
       input.bytes,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-      purpose.data === 'cover' ? 90 : 100,
+      100,
       WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
   } catch (error) {
@@ -427,10 +424,7 @@ export async function normalizeWorkshopImage(
   assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
-    // These persisted values are compatibility tokens frozen by the Neon schema.
-    normalizerVersion: purpose.data === 'cover'
-      ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
-      : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+    normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
     blobId: `sha256:${digest}`,
     sha256: digest,
     mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

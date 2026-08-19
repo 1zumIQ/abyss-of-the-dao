@@ -183,7 +183,6 @@ describe('Drizzle Workshop cleanup administration', () => {
         environment: 'preview',
         state: 'ready',
         quarantinePathname: `quarantine/${ids.uploadIntent}/source`,
-        purpose: 'asset',
         declaredByteLength: 128,
         uploadedByteLength: 128,
         reservedBytes: 128,

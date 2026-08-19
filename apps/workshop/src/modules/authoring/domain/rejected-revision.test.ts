@@ -77,7 +77,7 @@ function frozenAssetSource(
 ) {
   const metadata = {
     environment: 'preview' as const,
-    normalizerVersion: 'sharp-static-webp-v1' as const,
+    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
     blobId: `sha256:${sha256}`,
     sha256,
     mimeType: 'image/webp' as const,

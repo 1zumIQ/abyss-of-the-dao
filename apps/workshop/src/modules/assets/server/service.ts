@@ -3,26 +3,26 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  attachedNormalizedImageSchemaV2,
+  attachedNormalizedImageSchemaV3,
   attachNormalizedImageCommandCodec,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV2,
+  begunImageUploadSchemaV3,
   cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
-  normalizedImageUploadSchemaV2,
+  normalizedImageUploadSchemaV3,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type AttachedNormalizedImageV2,
-  type BegunImageUploadV2,
+  type AttachedNormalizedImageV3,
+  type BegunImageUploadV3,
   type CancelledImageUploadV1,
-  type NormalizedImageUploadV2,
+  type NormalizedImageUploadV3,
   type NormalizedPrivateImageMetadata,
   type WorkshopImageErrorCode,
   type WorkshopSourceImageMediaType,
@@ -108,7 +108,6 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
   ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
   ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
-  UPLOAD_PURPOSE_MISMATCH: 'The image upload purpose does not match its asset path',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
 };
@@ -279,7 +278,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   completeNormalization: (
     claim: NormalizeImageClaim | ReadyImageClaim,
     options?: WorkshopBlobOperationOptions,
-  ) => Promise<NormalizedImageUploadV2>;
+  ) => Promise<NormalizedImageUploadV3>;
   attachImage: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -307,11 +306,11 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   runGcCleanup: (privateObjectId: string) => Promise<WorkshopImageCleanupResult>;
 }>;
 
-export type WorkshopBegunImageUploadMutation = BegunImageUploadV2 & Readonly<{
+export type WorkshopBegunImageUploadMutation = BegunImageUploadV3 & Readonly<{
   expiryOutboxId: string | null;
 }>;
 
-export type WorkshopAttachedImageMutation = AttachedNormalizedImageV2 & Readonly<{
+export type WorkshopAttachedImageMutation = AttachedNormalizedImageV3 & Readonly<{
   gcOutboxId: string | null;
 }>;
 
@@ -327,7 +326,7 @@ export type WorkshopImageCleanupResult =
     }>;
 
 export type WorkshopImageUploadReservation = Readonly<{
-  response: BegunImageUploadV2;
+  response: BegunImageUploadV3;
   uploadPolicy: WorkshopClientUploadPolicy;
 }>;
 
@@ -410,9 +409,9 @@ function sameNormalizedMetadata(
 function normalizedResponse(
   uploadIntentId: string,
   metadata: NormalizedPrivateImageMetadata,
-): NormalizedImageUploadV2 {
-  return normalizedImageUploadSchemaV2.parse({
-    schemaVersion: 2,
+): NormalizedImageUploadV3 {
+  return normalizedImageUploadSchemaV3.parse({
+    schemaVersion: 3,
     data: {
       uploadIntentId,
       status: 'ready',
@@ -741,7 +740,6 @@ export function createWorkshopImageAssetService<Transaction>(
     return normalizeImage({
       bytes,
       declaredMediaType: claim.uploadedContentType,
-      purpose: claim.purpose,
     }, {
       signal: readOptions.signal,
       timeoutMs: normalizationComputeTimeoutMs,
@@ -791,8 +789,8 @@ export function createWorkshopImageAssetService<Transaction>(
     }>,
   ): WorkshopImageUploadReservation {
     return Object.freeze({
-      response: begunImageUploadSchemaV2.parse({
-        schemaVersion: 2,
+      response: begunImageUploadSchemaV3.parse({
+        schemaVersion: 3,
         data: {
           uploadIntentId: intent.uploadIntentId,
           serverChosenUploadPathname: intent.quarantinePathname,
@@ -815,7 +813,6 @@ export function createWorkshopImageAssetService<Transaction>(
       draftId: command.data.draftId,
       clientRequestId: command.data.clientRequestId,
       declaredByteLength: command.data.declaredByteLength,
-      purpose: command.data.purpose,
       uploadIntentId,
       privateObjectId: generateId(),
       quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
@@ -1088,8 +1085,8 @@ export function createWorkshopImageAssetService<Transaction>(
         gcOutboxId: generateId(),
       }));
       return Object.freeze({
-        ...attachedNormalizedImageSchemaV2.parse({
-          schemaVersion: 2,
+        ...attachedNormalizedImageSchemaV3.parse({
+          schemaVersion: 3,
           data: { ...persisted.attachment, status: 'attached' },
         }),
         gcOutboxId: persisted.gcOutboxId,

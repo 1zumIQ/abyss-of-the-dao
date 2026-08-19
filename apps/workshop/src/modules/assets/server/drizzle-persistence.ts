@@ -2,15 +2,12 @@ import 'server-only';
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
-  workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
@@ -228,7 +225,6 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
     draftId: row.draftId,
     environment: row.environment,
     quarantinePathname: asServerOwnedPathname(row.quarantinePathname),
-    purpose: workshopImageUploadPurposeSchema.parse(row.purpose),
     declaredByteLength: row.declaredByteLength,
     reservedBytes: row.reservedBytes,
     uploadTokenExpiresAt: row.uploadTokenExpiresAt,
@@ -279,7 +275,6 @@ function exactIntentReplay(
     && row.packageRecordId === packageRecordId
     && row.draftId === record.draftId
     && row.environment === record.environment
-    && row.purpose === record.purpose
     && row.declaredByteLength === record.declaredByteLength
     && row.reservedBytes === record.reservedBytes;
 }
@@ -652,13 +647,8 @@ function mapReadyClaim(
   if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
     return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
   }
-  const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
-  if (!purpose.success) return failure('UPLOAD_INTENT_STATE_CONFLICT');
   const metadata = mapPrivateObject(object).metadata;
-  const expectedNormalizerVersion = purpose.data === 'cover'
-    ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
-    : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
-  if (metadata.normalizerVersion !== expectedNormalizerVersion) {
+  if (metadata.normalizerVersion !== WORKSHOP_IMAGE_NORMALIZER_VERSION) {
     return failure('UPLOAD_INTENT_STATE_CONFLICT');
   }
   return success(Object.freeze({
@@ -786,7 +776,6 @@ export function createDrizzleWorkshopImageAssetPersistence(
         environment: record.environment,
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
-        purpose: record.purpose,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -820,7 +809,6 @@ export function createDrizzleWorkshopImageAssetPersistence(
         draftId: record.draftId,
         environment: record.environment,
         quarantinePathname: record.quarantinePathname,
-        purpose: record.purpose,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         uploadTokenExpiresAt: record.uploadTokenExpiresAt,
@@ -1179,7 +1167,6 @@ export function createDrizzleWorkshopImageAssetPersistence(
         privateObjectId: intent.privateObjectId,
         environment: intent.environment,
         quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
-        purpose: workshopImageUploadPurposeSchema.parse(intent.purpose),
         declaredByteLength: intent.declaredByteLength,
         uploadedByteLength: intent.uploadedByteLength,
         uploadedContentType: workshopSourceImageMediaTypeSchema.parse(
@@ -1625,24 +1612,10 @@ export function createDrizzleWorkshopImageAssetPersistence(
             'The Workshop asset path is already in use',
           );
         }
-        const targetPath = createOperation?.path ?? currentAsset!.path;
-        const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
-        const expectedPurpose = targetPath === WORKSHOP_COVER_ASSET_PATH
-          ? 'cover'
-          : 'asset';
-        if (!purpose.success || purpose.data !== expectedPurpose) {
+        if (object.normalizerVersion !== WORKSHOP_IMAGE_NORMALIZER_VERSION) {
           throw new WorkshopImageError(
-            'UPLOAD_PURPOSE_MISMATCH',
-            'The image upload purpose does not match the target asset path',
-          );
-        }
-        const expectedNormalizerVersion = purpose.data === 'cover'
-          ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
-          : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
-        if (object.normalizerVersion !== expectedNormalizerVersion) {
-          throw new WorkshopImageError(
-            'UPLOAD_PURPOSE_MISMATCH',
-            'The normalized image profile does not match the target asset path',
+            'PRIVATE_IMAGE_NOT_AVAILABLE',
+            'The normalized image does not use the current Workshop profile',
           );
         }
 

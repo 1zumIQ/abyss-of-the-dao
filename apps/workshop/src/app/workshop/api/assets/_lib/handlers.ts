@@ -5,15 +5,15 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   attachNormalizedImageCommandCodec,
-  attachedNormalizedImageSchemaV2,
+  attachedNormalizedImageSchemaV3,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV2,
+  begunImageUploadSchemaV3,
   cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
-  normalizedImageUploadSchemaV2,
+  normalizedImageUploadSchemaV3,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
 } from '@/modules/assets/domain';
@@ -212,7 +212,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(begunImageUploadSchemaV2, result, {
+      return workshopBrowserJsonResponse(begunImageUploadSchemaV3, result, {
         status: 201,
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
@@ -295,7 +295,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV2, result, {
+      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV3, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -331,7 +331,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV2, result, {
+      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV3, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {

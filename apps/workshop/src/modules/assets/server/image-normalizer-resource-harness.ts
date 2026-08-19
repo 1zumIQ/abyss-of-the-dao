@@ -96,7 +96,6 @@ async function measureChild(pathname: string): Promise<void> {
     await normalizeWorkshopImage({
       bytes: source,
       declaredMediaType: 'image/png',
-      purpose: 'asset',
     });
   } catch (error) {
     if (

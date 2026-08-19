@@ -319,7 +319,7 @@ async function publicationAssetFacts() {
   const sha256 = createHash('sha256').update(sourceBytes).digest('hex');
   const blobId = `sha256:${sha256}`;
   const metadata = {
-    normalizerVersion: 'sharp-static-webp-v1' as const,
+    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
     blobId,
     sha256,
     mimeType: 'image/webp' as const,

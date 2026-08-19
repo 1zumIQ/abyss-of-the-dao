@@ -10,7 +10,7 @@ import {
 } from '@/modules/authoring/server';
 import {
   WORKSHOP_COVER_ASSET_PATH,
-  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -358,12 +358,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           upload.actor,
           transaction,
           {
-            schemaVersion: 2,
+            schemaVersion: 3,
             data: {
               draftId: upload.draftId,
               clientRequestId: upload.clientRequestId,
               declaredByteLength: source.byteLength,
-              purpose: 'asset',
             },
           },
         ));
@@ -380,7 +379,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           claimActor,
           transaction,
           {
-            schemaVersion: 2,
+            schemaVersion: 3,
             data: { uploadIntentId: claimUploadIntentId },
           },
         ));
@@ -532,12 +531,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             draftId,
             clientRequestId,
             declaredByteLength: source.byteLength,
-            purpose: 'asset',
           },
         },
       ));
@@ -546,7 +544,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const reserved = await inTransaction((transaction) => service.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 2, data: { uploadIntentId } },
+        { schemaVersion: 3, data: { uploadIntentId } },
       ));
       expect(reserved).toMatchObject({
         kind: 'reserved',
@@ -562,7 +560,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const claim = await inTransaction((transaction) => service.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 2, data: { uploadIntentId } },
+        { schemaVersion: 3, data: { uploadIntentId } },
       ));
       expect(claim).toMatchObject({ kind: 'claimed', leaseId });
       if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
@@ -615,12 +613,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             draftId,
             clientRequestId,
             declaredByteLength: source.byteLength,
-            purpose: 'asset',
           },
         },
       ));
@@ -682,12 +679,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             draftId,
             clientRequestId,
             declaredByteLength: source.byteLength,
-            purpose: 'asset',
           },
         },
       ));
@@ -844,12 +840,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       now: () => new Date(currentTime),
     });
     const beginCommand = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: source.byteLength,
-        purpose: 'asset',
       },
     };
 
@@ -908,7 +903,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const firstClaim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 2, data: { uploadIntentId } },
+      { schemaVersion: 3, data: { uploadIntentId } },
     ));
     expect(firstClaim.kind).toBe('claimed');
     if (firstClaim.kind === 'reserved') throw new Error('Unexpected reserved claim');
@@ -945,7 +940,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(blob.headCallCount()).toBe(headsBeforeReplay + 1);
 
     const attachCommand = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         uploadIntentId,
@@ -1247,12 +1242,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           clientRequestId: readyClientRequestId,
           declaredByteLength: source.byteLength,
-          purpose: 'asset',
         },
       },
     ));
@@ -1277,7 +1271,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 2, data: { uploadIntentId: readyUploadIntentId } },
+      { schemaVersion: 3, data: { uploadIntentId: readyUploadIntentId } },
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await service.completeNormalization(claim);
@@ -1373,12 +1367,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           clientRequestId: failedClientRequestId,
           declaredByteLength: source.byteLength,
-          purpose: 'asset',
         },
       },
     ));
@@ -1387,7 +1380,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 2, data: { uploadIntentId: failedUploadIntentId } },
+      { schemaVersion: 3, data: { uploadIntentId: failedUploadIntentId } },
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
@@ -1536,12 +1529,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           clientRequestId: secondClientRequestId,
           declaredByteLength: source.byteLength,
-          purpose: 'asset',
         },
       },
     ));
@@ -1553,14 +1545,14 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     await expect(inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 2, data: { uploadIntentId: secondUploadIntentId } },
+      { schemaVersion: 3, data: { uploadIntentId: secondUploadIntentId } },
     ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
 
     currentTime = new Date(expiresAt.getTime() - 3 * 60 * 1_000);
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 2, data: { uploadIntentId: secondUploadIntentId } },
+      { schemaVersion: 3, data: { uploadIntentId: secondUploadIntentId } },
     ));
     expect(claim).toMatchObject({ kind: 'claimed', leaseId: secondLeaseId });
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
@@ -1714,7 +1706,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     });
   }, 30_000);
 
-  it('keeps purpose immutable while creating, replacing, and removing the reserved cover',
+  it('normalizes every upload identically while cover mutations remain path-owned',
     async () => {
       const source = await sharp({
         create: {
@@ -1724,36 +1716,28 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           background: { r: 28, g: 56, b: 84, alpha: 1 },
         },
       }).png().toBuffer();
-      const firstUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37501';
-      const firstPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37502';
-      const generatedCoverAssetId = '019b1022-8a8e-7a86-96e8-3d458ac37505';
-      const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37506';
-      const thirdUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37509';
-      const thirdPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3750a';
-      const firstGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac3750c';
-      const replacementGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37515';
       const generatedIds = [
-        firstUploadIntentId,
-        firstPrivateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37501',
+        '019b1022-8a8e-7a86-96e8-3d458ac37502',
         '019b1022-8a8e-7a86-96e8-3d458ac37503',
         '019b1022-8a8e-7a86-96e8-3d458ac37504',
-        firstGcOutboxId,
+        '019b1022-8a8e-7a86-96e8-3d458ac3750c',
         '019b1022-8a8e-7a86-96e8-3d458ac3750d',
         '019b1022-8a8e-7a86-96e8-3d458ac3750e',
-        generatedCoverAssetId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37505',
         '019b1022-8a8e-7a86-96e8-3d458ac3750f',
-        secondUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37506',
         '019b1022-8a8e-7a86-96e8-3d458ac37507',
         '019b1022-8a8e-7a86-96e8-3d458ac37508',
         '019b1022-8a8e-7a86-96e8-3d458ac37510',
         '019b1022-8a8e-7a86-96e8-3d458ac37511',
         '019b1022-8a8e-7a86-96e8-3d458ac37512',
-        thirdUploadIntentId,
-        thirdPrivateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37509',
+        '019b1022-8a8e-7a86-96e8-3d458ac3750a',
         '019b1022-8a8e-7a86-96e8-3d458ac3750b',
         '019b1022-8a8e-7a86-96e8-3d458ac37513',
         '019b1022-8a8e-7a86-96e8-3d458ac37514',
-        replacementGcOutboxId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37515',
       ][Symbol.iterator]();
       const clientRequestIds = [
         '019b1022-8a8e-7a86-96e8-3d458ac37601',
@@ -1774,19 +1758,18 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         },
       });
 
-      async function prepareReady(purpose: 'asset' | 'cover') {
+      async function prepareReady() {
         const clientRequestId = clientRequestIds.next().value;
         if (!clientRequestId) throw new Error('Exhausted cover client request IDs');
         const begun = await inTransaction((transaction) => service.beginUpload(
           actor,
           transaction,
           {
-            schemaVersion: 2,
+            schemaVersion: 3,
             data: {
               draftId,
               clientRequestId,
               declaredByteLength: source.byteLength,
-              purpose,
             },
           },
         ));
@@ -1796,7 +1779,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         });
         const claimed = await inTransaction((transaction) => (
           service.claimNormalization(actor, transaction, {
-            schemaVersion: 2,
+            schemaVersion: 3,
             data: { uploadIntentId: begun.data.uploadIntentId },
           })
         ));
@@ -1810,58 +1793,36 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         return begun.data.uploadIntentId;
       }
 
-      const firstCoverUpload = await prepareReady('cover');
-      expect(firstCoverUpload).toBe(firstUploadIntentId);
+      const firstCoverUpload = await prepareReady();
       await database.query(
-        'delete from workshop_cleanup_outbox where outbox_id = $1',
-        [firstGcOutboxId],
-      );
-      await expect(database.query(`
-        update workshop_image_upload_intents set purpose = 'asset'
-        where upload_intent_id = $1
-      `, [firstCoverUpload])).rejects.toThrow(
-        'Workshop image upload intent purpose is immutable',
+        `delete from workshop_cleanup_outbox
+         where topic = 'asset_gc' and aggregate_id = (
+           select private_object_id from workshop_image_upload_intents
+           where upload_intent_id = $1
+         )`,
+        [firstCoverUpload],
       );
       await expect(database.query<{
-        purpose: string;
         normalizer_version: string;
         blur_data_url: string;
       }>(`
-        select i.purpose, o.normalizer_version, o.blur_data_url
+        select o.normalizer_version, o.blur_data_url
         from workshop_image_upload_intents i
         join workshop_private_image_objects o
           on o.private_object_id = i.private_object_id
         where i.upload_intent_id = $1
       `, [firstCoverUpload], { rowMode: 'object' })).resolves.toMatchObject({
         rows: [{
-          purpose: 'cover',
-          normalizer_version: WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+          normalizer_version: WORKSHOP_IMAGE_NORMALIZER_VERSION,
           blur_data_url: expect.stringMatching(/^data:image\/webp;base64,/u),
         }],
       });
 
-      await expect(inTransaction((transaction) => service.attachImage(
-        actor,
-        transaction,
-        {
-          schemaVersion: 2,
-          data: {
-            draftId,
-            uploadIntentId: firstCoverUpload,
-            expectedRevision: 0,
-            operation: {
-              kind: 'create',
-              label: 'Wrong target',
-              path: 'assets/ordinary.webp',
-            },
-          },
-        },
-      ))).rejects.toMatchObject({ code: 'UPLOAD_PURPOSE_MISMATCH' });
       const created = await inTransaction((transaction) => service.attachImage(
         actor,
         transaction,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             draftId,
             uploadIntentId: firstCoverUpload,
@@ -1875,33 +1836,17 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         },
       ));
       expect(created.data).toMatchObject({
-        assetId: `asset_${generatedCoverAssetId}`,
         revision: 1,
       });
 
-      const ordinaryUpload = await prepareReady('asset');
-      expect(ordinaryUpload).toBe(secondUploadIntentId);
-      await expect(inTransaction((transaction) => service.attachImage(
-        actor,
-        transaction,
-        {
-          schemaVersion: 2,
-          data: {
-            draftId,
-            uploadIntentId: ordinaryUpload,
-            expectedRevision: 1,
-            operation: { kind: 'replace', assetId: created.data.assetId },
-          },
-        },
-      ))).rejects.toMatchObject({ code: 'UPLOAD_PURPOSE_MISMATCH' });
+      await prepareReady();
 
-      const replacementUpload = await prepareReady('cover');
-      expect(replacementUpload).toBe(thirdUploadIntentId);
+      const replacementUpload = await prepareReady();
       const replaced = await inTransaction((transaction) => service.attachImage(
         actor,
         transaction,
         {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             draftId,
             uploadIntentId: replacementUpload,
@@ -1914,7 +1859,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         assetId: created.data.assetId,
         revision: 2,
       });
-      expect(replaced.gcOutboxId).toBe(replacementGcOutboxId);
+      expect(replaced.gcOutboxId).not.toBeNull();
       const [replacedObject] = (await database.query<{
         reference_count: number;
         unreferenced_at: Date;
@@ -1924,23 +1869,25 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         select o.reference_count, o.unreferenced_at, x.outbox_id, x.available_at
         from workshop_private_image_objects o
         join workshop_cleanup_outbox x on x.aggregate_id = o.private_object_id
-        where o.private_object_id = $1 and x.topic = 'asset_gc'
-      `, [firstPrivateObjectId], { rowMode: 'object' })).rows;
+        where o.source_upload_intent_id = $1 and x.topic = 'asset_gc'
+      `, [firstCoverUpload], { rowMode: 'object' })).rows;
       expect(replacedObject).toMatchObject({
         reference_count: 0,
-        outbox_id: replacementGcOutboxId,
+        outbox_id: replaced.gcOutboxId,
         available_at: new Date(
           replacedObject!.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000,
         ),
       });
-      await expect(database.query<{
-        private_object_id: string;
-      }>(`
-        select private_object_id
-        from workshop_draft_private_image_references
-        where draft_id = $1 and asset_id = $2
-      `, [draftId, generatedCoverAssetId], { rowMode: 'object' })).resolves.toMatchObject({
-        rows: [{ private_object_id: thirdPrivateObjectId }],
+      await expect(database.query<{ upload_intent_id: string }>(`
+        select i.upload_intent_id
+        from workshop_draft_private_image_references r
+        join workshop_private_image_objects o on o.private_object_id = r.private_object_id
+        join workshop_image_upload_intents i on i.private_object_id = o.private_object_id
+        where r.draft_id = $1 and r.asset_id = $2
+      `, [draftId, created.data.assetId.slice('asset_'.length)], {
+        rowMode: 'object',
+      })).resolves.toMatchObject({
+        rows: [{ upload_intent_id: replacementUpload }],
       });
 
       const authoring = createWorkshopAuthoringService(
@@ -1990,19 +1937,19 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       ));
       expect(loaded.draft.assets).not.toHaveProperty(created.data.assetId);
       await expect(database.query<{
-        private_object_id: string;
+        source_upload_intent_id: string;
         reference_count: number;
       }>(`
-        select private_object_id, reference_count
+        select source_upload_intent_id, reference_count
         from workshop_private_image_objects
-        where private_object_id in ($1, $2)
-        order by private_object_id
-      `, [firstPrivateObjectId, thirdPrivateObjectId], {
+        where source_upload_intent_id in ($1, $2)
+        order by source_upload_intent_id
+      `, [firstCoverUpload, replacementUpload], {
         rowMode: 'object',
       })).resolves.toMatchObject({
         rows: [
-          { private_object_id: firstPrivateObjectId, reference_count: 0 },
-          { private_object_id: thirdPrivateObjectId, reference_count: 0 },
+          { source_upload_intent_id: firstCoverUpload, reference_count: 0 },
+          { source_upload_intent_id: replacementUpload, reference_count: 0 },
         ],
       });
     }, 30_000);

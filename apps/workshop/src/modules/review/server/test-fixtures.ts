@@ -136,7 +136,7 @@ export function reviewPrivateAssetSource(options: Readonly<{
     blobId: `sha256:${sha256}`,
     sha256,
     mimeType: 'image/webp',
-    normalizerVersion: 'sharp-static-webp-v1',
+    normalizerVersion: 'sharp-static-lossless-webp-v2',
     width: 64,
     height: 64,
     byteLength: options.byteLength ?? 4_096,

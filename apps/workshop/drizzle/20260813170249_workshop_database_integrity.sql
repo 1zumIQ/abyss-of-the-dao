@@ -415,20 +415,6 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_image_upload_intent_purpose_update()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-BEGIN
-  IF NEW.purpose IS DISTINCT FROM OLD.purpose THEN
-    RAISE EXCEPTION 'Workshop image upload intent purpose is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_image_upload_intent_update()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -5717,8 +5703,6 @@ CREATE TRIGGER workshop_draft_private_images_immutable BEFORE UPDATE ON workshop
 CREATE TRIGGER workshop_draft_private_images_sync_count AFTER INSERT OR DELETE ON workshop_draft_private_image_references FOR EACH ROW EXECUTE FUNCTION workshop_sync_private_image_reference_count();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_draft_private_images_validate_quota_commit AFTER INSERT OR DELETE ON workshop_draft_private_image_references DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
---> statement-breakpoint
-CREATE TRIGGER workshop_image_upload_intents_guard_purpose_update BEFORE UPDATE OF purpose ON workshop_image_upload_intents FOR EACH ROW EXECUTE FUNCTION workshop_guard_image_upload_intent_purpose_update();
 --> statement-breakpoint
 CREATE TRIGGER workshop_image_upload_intents_guard_update BEFORE UPDATE ON workshop_image_upload_intents FOR EACH ROW EXECUTE FUNCTION workshop_guard_image_upload_intent_update();
 --> statement-breakpoint

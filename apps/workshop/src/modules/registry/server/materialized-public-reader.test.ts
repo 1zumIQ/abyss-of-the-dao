@@ -82,7 +82,7 @@ function document(version: string, label: string): ReleaseDocumentWireV2 {
         pathname:
           `packages/${packageRecordId}/releases/${version}`
           + `/assets/${assetSha256}.webp`,
-        normalizerVersion: 'sharp-static-cover-webp-v1',
+        normalizerVersion: 'sharp-static-lossless-webp-v2',
         blobId: `sha256:${assetSha256}`,
         sha256: assetSha256,
         byteLength: 128,

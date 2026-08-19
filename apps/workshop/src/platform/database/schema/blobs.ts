@@ -43,7 +43,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   environment: workshopBlobEnvironment('environment').notNull(),
   state: workshopImageUploadIntentState('state').notNull().default('reserved'),
   quarantinePathname: text('quarantine_pathname').notNull(),
-  purpose: text('purpose').notNull().default('asset'),
   declaredByteLength: bigint('declared_byte_length', { mode: 'number' }).notNull(),
   uploadedByteLength: bigint('uploaded_byte_length', { mode: 'number' }),
   reservedBytes: bigint('reserved_bytes', { mode: 'number' }).notNull(),
@@ -107,10 +106,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     'workshop_upload_intents_quarantine_path',
     sql`${table.quarantinePathname}
       = 'quarantine/' || ${table.uploadIntentId}::text || '/source'`,
-  ),
-  check(
-    'workshop_upload_intents_purpose',
-    sql`${table.purpose} in ('asset', 'cover')`,
   ),
   check(
     'workshop_upload_intents_declared_bytes_range',
@@ -452,11 +447,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   check('workshop_private_images_mime', sql`${table.mimeType} = 'image/webp'`),
   check(
     'workshop_private_images_normalizer_version',
-    sql`${table.normalizerVersion} in (
-      'sharp-static-webp-v1',
-      'sharp-static-lossless-webp-v2',
-      'sharp-static-cover-webp-v1'
-    )`,
+    sql`${table.normalizerVersion} = 'sharp-static-lossless-webp-v2'`,
   ),
   check(
     'workshop_private_images_dimensions',

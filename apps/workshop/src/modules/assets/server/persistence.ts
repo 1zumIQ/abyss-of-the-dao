@@ -3,7 +3,6 @@ import 'server-only';
 import type {
   NormalizedPrivateImageMetadata,
   WorkshopImageErrorCode,
-  WorkshopImageUploadPurpose,
   WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -31,7 +30,6 @@ export type PersistedUploadIntent = Readonly<{
   draftId: string;
   environment: 'preview' | 'production';
   quarantinePathname: ServerOwnedBlobPathname;
-  purpose: WorkshopImageUploadPurpose;
   declaredByteLength: number;
   reservedBytes: number;
   uploadTokenExpiresAt: Date;
@@ -50,7 +48,6 @@ export type BeginImageUploadRecord = Readonly<{
   draftId: string;
   clientRequestId: string;
   declaredByteLength: number;
-  purpose: WorkshopImageUploadPurpose;
   uploadIntentId: string;
   privateObjectId: string;
   quarantinePathname: ServerOwnedBlobPathname;
@@ -128,7 +125,6 @@ export type NormalizeImageClaim = Readonly<{
   privateObjectId: string;
   environment: 'preview' | 'production';
   quarantinePathname: ServerOwnedBlobPathname;
-  purpose: WorkshopImageUploadPurpose;
   declaredByteLength: number;
   uploadedByteLength: number;
   uploadedContentType: WorkshopSourceImageMediaType;

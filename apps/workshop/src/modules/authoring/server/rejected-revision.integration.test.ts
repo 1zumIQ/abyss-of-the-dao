@@ -201,7 +201,7 @@ function createSubmissionEnvelope(
             blobId: privateBlobId,
             sha256: privateSha256,
             mimeType: 'image/webp',
-            normalizerVersion: 'sharp-static-webp-v1',
+            normalizerVersion: 'sharp-static-lossless-webp-v2',
             width: 64,
             height: 96,
             byteLength: privateByteLength,
@@ -219,7 +219,7 @@ function createSubmissionEnvelope(
             blobId: inheritedBlobId,
             sha256: inheritedSha256,
             mimeType: 'image/webp',
-            normalizerVersion: 'sharp-static-webp-v1',
+            normalizerVersion: 'sharp-static-lossless-webp-v2',
             width: 128,
             height: 128,
             byteLength: 8_192,
@@ -527,7 +527,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/portrait.webp', $6, $7, 'image/webp',
-        'sharp-static-webp-v1', 64, 96, $8, 'data:image/webp;base64,AAAA',
+        'sharp-static-lossless-webp-v2', 64, 96, $8, 'data:image/webp;base64,AAAA',
         'portrait-etag', 1, 0, null
       )
     `, [

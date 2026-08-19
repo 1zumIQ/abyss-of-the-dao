@@ -178,7 +178,7 @@ describe('Workshop authoring browser transport compatibility', () => {
 describe('Workshop authoring image upload preflight', () => {
   const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789a03';
   const begunEnvelope = (uploadGrant?: string) => ({
-    schemaVersion: 2,
+    schemaVersion: 3,
     data: {
       uploadIntentId,
       serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
@@ -225,7 +225,6 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
-      purpose: 'asset',
     })).rejects.toBe(originalError);
 
     expect(blob.put).toHaveBeenCalledWith(
@@ -267,7 +266,6 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
-      purpose: 'asset',
     })).rejects.toBe(originalError);
 
     expect(blob.upload).toHaveBeenCalledWith(
@@ -305,7 +303,6 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Oversized',
         path: 'assets/oversized.webp',
       },
-      purpose: 'asset',
     })).rejects.toThrow('图片总像素不能超过 40000000');
 
     expect(decode).toHaveBeenCalledWith(file);
@@ -329,7 +326,6 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Invalid',
         path: 'assets/invalid.webp',
       },
-      purpose: 'asset',
     })).rejects.toThrow('仅支持 JPEG、PNG 或 WebP 图片');
 
     expect(decode).not.toHaveBeenCalled();

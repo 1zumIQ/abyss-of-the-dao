@@ -167,7 +167,7 @@ function assetTask(): PublicationAssetTask {
       object: {
         kind: 'asset',
         assetId,
-        normalizerVersion: 'sharp-static-webp-v1',
+        normalizerVersion: 'sharp-static-lossless-webp-v2',
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: 'image/webp',
@@ -191,7 +191,7 @@ function assetTask(): PublicationAssetTask {
       pathname: sourcePathname,
       etag: 'source-etag',
       metadata: {
-        normalizerVersion: 'sharp-static-webp-v1',
+        normalizerVersion: 'sharp-static-lossless-webp-v2',
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: 'image/webp',
