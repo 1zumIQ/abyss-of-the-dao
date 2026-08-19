@@ -21,7 +21,7 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
 export const archiveClosureRule = defineHashedValidationRule({
   ruleId: 'archive.submission-closure',
   ruleVersion: '1',
-  semanticFingerprint: 'submission-entry-style-readme-order-path-and-blob-closure-v1',
+  semanticFingerprint: 'package-cover-root-submission-entry-style-readme-order-path-and-blob-closure-v2',
   target: 'archive',
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];
