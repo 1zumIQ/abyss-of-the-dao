@@ -251,6 +251,19 @@ describe('image manifest projection', () => {
     expect(projected).not.toHaveProperty('portraitVariants');
   });
 
+  it('projects no images for special own-property names with no source image', () => {
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      const result = applyImageAssetManifest(
+        data('v53', character(name)),
+        {},
+        imageManifest({}),
+      );
+
+      expect(result.characters[0]?.name).toBe(name);
+      expect(result.characters[0]?.images).toEqual([]);
+    }
+  });
+
   it('fails closed when an exact usage is absent', () => {
     const incomplete = { ...entries };
     delete incomplete['https://source.example/default-2.png'];

@@ -62,6 +62,7 @@ import {
   resolveSourceImageCharacterNames,
   type SourceImageMap,
 } from '../images/portrait-sources';
+import { getOwnRecordValue } from '../own-record';
 import {
   buildPublicApplauseCharacterRegistry,
   publicApplauseCharacterRegistryCodec,
@@ -383,7 +384,7 @@ export function applyImageAssetManifest(
   }
 
   const characters = data.characters.map((character) => {
-    const images = (sourceImages[character.name] ?? []).map(
+    const images = (getOwnRecordValue(sourceImages, character.name) ?? []).map(
       (sourceImage, index) => {
           const key = manifestUsageKey(
             data.sourceVersion,

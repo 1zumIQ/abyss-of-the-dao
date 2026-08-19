@@ -725,7 +725,7 @@ function applyFemalePortraitSource(
   character: ExtractedCharacterRecord,
   femalePortraits: SourcePortraits['female'],
 ): ExtractedCharacterRecord {
-  const femaleImage = femalePortraits[character.name]?.[0]?.trim();
+  const femaleImage = getOwnRecordValue(femalePortraits, character.name)?.[0]?.trim();
   if (!femaleImage) return character;
   return {
     ...character,
