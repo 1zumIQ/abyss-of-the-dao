@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  getNavigationRuntime,
+  NAVIGATION_RUNTIME_KEY,
+  registerNavigationRuntimeBootstrap,
+  registerNavigationRuntimeFunctions,
+} from '../../node_modules/vinext/dist/client/navigation-runtime.js';
 import { generateBrowserEntry } from '../../node_modules/vinext/dist/entries/app-browser-entry.js';
 import type { RouteManifest } from '../../node_modules/vinext/dist/routing/app-route-graph.js';
 
@@ -103,6 +109,10 @@ function createRouteManifest(): RouteManifest {
 }
 
 describe('Vinext browser route manifest', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, NAVIGATION_RUNTIME_KEY);
+  });
+
   it('keeps browser navigation data and excludes server-only graph data', () => {
     const entry = generateBrowserEntry([], createRouteManifest());
 
@@ -136,5 +146,40 @@ describe('Vinext browser route manifest', () => {
     ]) {
       expect(entry).not.toContain(serverOnlyValue);
     }
+  });
+
+  it('remains registered when navigation functions attach', () => {
+    const manifest = createRouteManifest();
+    const browserManifest = {
+      graphVersion: manifest.graphVersion,
+      segmentGraph: {
+        routes: manifest.segmentGraph.routes,
+        slotBindings: manifest.segmentGraph.slotBindings,
+        interceptions: manifest.segmentGraph.interceptions,
+        interceptionsBySlotId: manifest.segmentGraph.interceptionsBySlotId,
+        rootBoundaries: manifest.segmentGraph.rootBoundaries,
+      },
+    };
+    const rsc = { rsc: ['initial-rsc-chunk'] };
+
+    registerNavigationRuntimeBootstrap({
+      routeManifest: browserManifest,
+      rsc,
+    });
+    expect(getNavigationRuntime()?.bootstrap).toMatchObject({
+      routeManifest: browserManifest,
+      rsc,
+    });
+
+    const navigate = vi.fn(async () => {});
+    registerNavigationRuntimeFunctions({ navigate });
+
+    expect(getNavigationRuntime()).toMatchObject({
+      bootstrap: {
+        routeManifest: browserManifest,
+        rsc,
+      },
+      functions: { navigate },
+    });
   });
 });

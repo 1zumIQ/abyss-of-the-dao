@@ -9,6 +9,7 @@ import vinext from 'vinext';
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
+import { findStaticClosureModule } from './tooling/performance/static-chunk-closure';
 
 resolvePlatformProvider(
   process.env,
@@ -137,7 +138,14 @@ function enforceCloudflareBundleBoundaries(): Plugin {
           moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
         );
         if (appBrowserEntry) {
-          const optionalObservabilityModule = cleanModuleIds.find(
+          const optionalObservabilityModule = findStaticClosureModule(
+            output,
+            (fileName) => {
+              const importedOutput = bundle[fileName];
+              return importedOutput?.type === 'chunk'
+                ? importedOutput
+                : undefined;
+            },
             isOptionalBrowserObservabilityModule,
           );
           if (optionalObservabilityModule !== undefined) {
