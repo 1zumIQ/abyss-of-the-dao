@@ -81,6 +81,7 @@ async function writeBrowserBuildFixture(
   environment: Readonly<Record<string, string>>,
   workerUrl: string,
   options: Readonly<{
+    registryTrustLocation?: 'entry' | 'reachable-import' | 'unreachable-chunk';
     workerBaseUrl?: string;
     writeWorkerAsset?: boolean;
   }> = {},
@@ -90,6 +91,7 @@ async function writeBrowserBuildFixture(
     'dist/client/workshop-static/_next/static',
   );
   const registryPath = join(staticRoot, 'chunks/registry.js');
+  const registryTrustPath = join(staticRoot, 'chunks/registry-trust.js');
   const previewPath = join(staticRoot, 'chunks/preview.js');
   const workerPath = join(staticRoot, 'workshop-preview.worker-fixture.js');
   await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
@@ -99,8 +101,20 @@ async function writeBrowserBuildFixture(
     JSON.stringify({
       registry: {
         file: 'workshop-static/_next/static/chunks/registry.js',
+        ...(options.registryTrustLocation === 'reachable-import'
+          ? { imports: ['registry-trust'] }
+          : {}),
         name: 'WorkshopConsumerRegistryProvider',
       },
+      ...(options.registryTrustLocation !== undefined
+        && options.registryTrustLocation !== 'entry'
+        ? {
+            'registry-trust': {
+              file: 'workshop-static/_next/static/chunks/registry-trust.js',
+              name: 'snapshot-client',
+            },
+          }
+        : {}),
       preview: {
         assets: [
           'workshop-static/_next/static/workshop-preview.worker-fixture.js',
@@ -112,9 +126,22 @@ async function writeBrowserBuildFixture(
   );
   await writeFile(
     registryPath,
-    `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
-    + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`,
+    options.registryTrustLocation === undefined
+      || options.registryTrustLocation === 'entry'
+      ? `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
+        + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`
+      : 'export const registryProvider=true;\n',
   );
+  if (
+    options.registryTrustLocation !== undefined
+    && options.registryTrustLocation !== 'entry'
+  ) {
+    await writeFile(
+      registryTrustPath,
+      `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
+      + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`,
+    );
+  }
   await writeFile(
     previewPath,
     `const create=()=>new Worker(${
@@ -198,7 +225,7 @@ describe('Cloudflare Workshop deployment input', () => {
     }
   });
 
-  it('attests the exact browser trust values in the generated client chunk', async () => {
+  it('attests the exact browser trust values in reachable client chunks', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-client-artifact-'));
     const environment = browserBuildEnvironment();
     const chunkPath = join(
@@ -220,6 +247,28 @@ describe('Cloudflare Workshop deployment input', () => {
         .toMatch(/^[a-f0-9]{64}$/u);
 
       await writeFile(chunkPath, 'https://objects.preview.cf.example/');
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).rejects.toThrow('does not match deployment input');
+
+      await writeBrowserBuildFixture(
+        projectRoot,
+        environment,
+        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        { registryTrustLocation: 'reachable-import' },
+      );
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).resolves.toBeUndefined();
+
+      await writeBrowserBuildFixture(
+        projectRoot,
+        environment,
+        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        { registryTrustLocation: 'unreachable-chunk' },
+      );
       await expect(assertCloudflareBrowserBuildArtifact(
         projectRoot,
         environment,

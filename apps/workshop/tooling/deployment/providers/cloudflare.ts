@@ -299,6 +299,7 @@ type ViteClientManifest = z.infer<typeof viteClientManifestSchema>;
 function reachableManifestEntries(
   manifest: ViteClientManifest,
   entryKey: string,
+  invalidArtifactMessage: string,
 ): readonly ViteClientManifest[string][] {
   const entries: ViteClientManifest[string][] = [];
   const pending = [entryKey];
@@ -309,12 +310,44 @@ function reachableManifestEntries(
     visited.add(key);
     const entry = manifest[key];
     if (!entry) {
-      throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+      throw new Error(invalidArtifactMessage);
     }
     entries.push(entry);
     pending.push(...(entry.imports ?? []), ...(entry.dynamicImports ?? []));
   }
   return entries;
+}
+
+async function readManifestArtifactClosure(
+  clientRoot: string,
+  manifest: ViteClientManifest,
+  entryKey: string,
+  description: string,
+  invalidArtifactMessage: string,
+  unavailableArtifactMessage: string,
+): Promise<Readonly<{
+  entries: readonly ViteClientManifest[string][];
+  chunks: readonly string[];
+}>> {
+  const reachable = reachableManifestEntries(
+    manifest,
+    entryKey,
+    invalidArtifactMessage,
+  );
+  const chunks = await Promise.all(reachable.map(async (entry) => {
+    const chunkPath = assertArtifactPath(
+      clientRoot,
+      clientRoot,
+      entry.file,
+      description,
+    );
+    try {
+      return await readFile(chunkPath, 'utf8');
+    } catch (error) {
+      throw new Error(unavailableArtifactMessage, { cause: error });
+    }
+  }));
+  return Object.freeze({ entries: reachable, chunks });
 }
 
 async function assertCloudflarePreviewWorkerArtifact(
@@ -327,24 +360,15 @@ async function assertCloudflarePreviewWorkerArtifact(
   if (previewEntries.length !== 1) {
     throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
   }
-  const reachable = reachableManifestEntries(manifest, previewEntries[0]![0]);
-  const chunks = await Promise.all(reachable.map(async (entry) => {
-    const chunkPath = assertArtifactPath(
-      clientRoot,
-      clientRoot,
-      entry.file,
-      'Preview Provider chunk',
-    );
-    try {
-      return await readFile(chunkPath, 'utf8');
-    } catch (error) {
-      throw new Error(
-        'Cloudflare Workshop Preview Worker artifact is unavailable',
-        { cause: error },
-      );
-    }
-  }));
-  const workerUrls = chunks.flatMap((chunk) => [
+  const closure = await readManifestArtifactClosure(
+    clientRoot,
+    manifest,
+    previewEntries[0]![0],
+    'Preview Provider chunk',
+    'Cloudflare Workshop Preview Worker artifact is invalid',
+    'Cloudflare Workshop Preview Worker artifact is unavailable',
+  );
+  const workerUrls = closure.chunks.flatMap((chunk) => [
     ...[...chunk.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
       (match) => ({ base: null, url: match[2]! }),
     ),
@@ -388,7 +412,7 @@ async function assertCloudflarePreviewWorkerArtifact(
     throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
   }
   const workerAsset = resolvedWorkerUrl.pathname.slice(1);
-  const declaredWorkerAssets = [...new Set(reachable.flatMap(
+  const declaredWorkerAssets = [...new Set(closure.entries.flatMap(
     (entry) => (entry.assets ?? []).filter(
       (asset) => WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(asset),
     ),
@@ -439,31 +463,26 @@ export async function assertCloudflareBrowserBuildArtifact(
   if (!manifest.success) {
     throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
   }
-  const registryChunks = Object.values(manifest.data).filter(
-    (entry) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
+  const registryEntries = Object.entries(manifest.data).filter(
+    ([, entry]) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
   );
-  if (registryChunks.length !== 1) {
+  if (registryEntries.length !== 1) {
     throw new Error('Cloudflare Workshop Registry client artifact is unavailable');
   }
-  const chunkPath = assertArtifactPath(
-    clientRoot,
-    clientRoot,
-    registryChunks[0]!.file,
-    'Registry client chunk',
-  );
   const expected = readCloudflareBrowserBuildConfiguration(environment);
-  let chunk: string;
-  try {
-    chunk = await readFile(chunkPath, 'utf8');
-  } catch (error) {
-    throw new Error(
-      'Cloudflare Workshop Registry client artifact is unavailable',
-      { cause: error },
-    );
-  }
+  const closure = await readManifestArtifactClosure(
+    clientRoot,
+    manifest.data,
+    registryEntries[0]![0],
+    'Registry client chunk',
+    'Cloudflare Workshop Registry client artifact is unavailable',
+    'Cloudflare Workshop Registry client artifact is unavailable',
+  );
   if (
-    !chunk.includes(expected.publicKeyRegistryJson)
-    || !chunk.includes(expected.contentBaseUrl)
+    !closure.chunks.some(
+      (chunk) => chunk.includes(expected.publicKeyRegistryJson),
+    )
+    || !closure.chunks.some((chunk) => chunk.includes(expected.contentBaseUrl))
   ) {
     throw new Error(
       'Cloudflare Workshop browser trust artifact does not match deployment input',
