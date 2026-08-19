@@ -68,7 +68,7 @@ describe('ReviewDecisionForm command outcome', () => {
       target: { value: 'Looks good' },
     });
     fireEvent.click(screen.getByRole('button', {
-      name: '继续确认批准并发布',
+      name: '批准并发布',
     }));
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', {
@@ -76,7 +76,7 @@ describe('ReviewDecisionForm command outcome', () => {
     }));
 
     expect(await screen.findByText(
-      /批准决定已持久化.*页面未能读取最新状态/u,
+      /批准已保存.*页面未能读取最新状态/u,
     )).toBeInTheDocument();
     const committedButton = screen.getByRole('button', {
       name: '批准决定已保存',
@@ -107,7 +107,7 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     const trigger = screen.getByRole('button', {
-      name: '继续确认批准并发布',
+      name: '批准并发布',
     });
     trigger.focus();
     fireEvent.click(trigger);
@@ -135,7 +135,7 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '继续确认批准并发布',
+      name: '批准并发布',
     }));
     expect(screen.getByRole('dialog', { name: '批准并启动发布？' }))
       .toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('ReviewDecisionForm command outcome', () => {
         .not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', {
-      name: '继续确认批准并发布',
+      name: '批准并发布',
     })).toBeDisabled();
     view.rerender(
       <ReviewDecisionForm
@@ -184,7 +184,7 @@ describe('ReviewDecisionForm command outcome', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '整版驳回原因' }), {
       target: { value: 'The dependency evidence must be corrected.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '继续确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
 
     const dialog = screen.getByRole('dialog', { name: '驳回并要求修订？' });
     expect(dialog).toHaveAccessibleDescription(

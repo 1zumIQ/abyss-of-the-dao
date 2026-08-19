@@ -140,7 +140,7 @@ export function ReviewDecisionForm({
     }
 
     const committedMessage = action === 'approve'
-      ? '批准决定已持久化，发布任务将独立执行。'
+      ? '批准已保存,发布将自动开始。'
       : '驳回决定与精确反馈已保存。';
     setCommittedAction(action);
     setMessage(committedMessage);
@@ -230,7 +230,7 @@ export function ReviewDecisionForm({
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-decision-title">审核决定</h2>
         <p className="c-panel__meta">
-          操作会再次校验当前角色、提交版本与依赖可发布性。
+          提交时会重新校验角色、提交版本与依赖状态。
         </p>
       </div>
 
@@ -251,7 +251,7 @@ export function ReviewDecisionForm({
                 value={note}
               />
               <FieldDescription>
-                批准会先保存不可变决定,再启动独立 ReleasePublication。
+                批准后先保存决定,再自动开始发布。
               </FieldDescription>
             </Field>
             <div className="c-review-actions">
@@ -264,7 +264,7 @@ export function ReviewDecisionForm({
                   ? '正在批准…'
                   : committedAction === 'approve'
                     ? '批准决定已保存'
-                    : '继续确认批准并发布'}
+                    : '批准并发布'}
               </Button>
             </div>
           </form>
@@ -293,7 +293,7 @@ export function ReviewDecisionForm({
                 <div>
                   <h4 className="c-review-claim__title">精确反馈(可选)</h4>
                   <p className="c-review-message">
-                    定位会进入作者修订草稿;V1 不建立评论讨论串。
+                    定位反馈会随驳回决定一并交给作者。
                   </p>
                 </div>
                 <Button
@@ -344,7 +344,7 @@ export function ReviewDecisionForm({
                   ? '正在驳回…'
                   : committedAction === 'reject'
                     ? '驳回决定已保存'
-                    : '继续确认驳回'}
+                    : '确认驳回'}
               </Button>
             </div>
           </form>

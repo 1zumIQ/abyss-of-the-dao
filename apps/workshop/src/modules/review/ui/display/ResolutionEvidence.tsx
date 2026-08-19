@@ -24,7 +24,7 @@ export function ResolutionEvidence({ evidence }: ResolutionEvidenceProps) {
 
       <div className="c-panel__body c-review-section__body">
         <p className="c-review-note">
-          这里展示提交时按当时目录记录的依赖解析结果,只作为审核依据;批准时会按当前目录再校验一次。
+          提交时按当时目录记录的解析结果,仅作审核参考;批准时会按当前目录重新校验。
         </p>
 
         <dl className="c-facts">
