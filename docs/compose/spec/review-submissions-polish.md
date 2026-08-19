@@ -1,26 +1,28 @@
 ---
 feature: review-submissions-polish
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: feat/review-submissions-dashboard
-commits:
+commits: 6ad3b048965970b68d41dfdcea2b77c26aaed4af..97e12ba53
 ---
 
 # Review Submissions Polish
 
 ## Report
 
-**What was built** — 区段选择从「URL → 服务端 parse → prop → SWR」改为客户端所有:`useReviewSectionSelection` 以服务端 prop 为种子、prop 变化按值重同步(真实导航如 ReviewDiff 定位锚点、前进/后退继续生效);`ReviewSectionLink` 重构为自带拦截的区段链接(收 `submissionId`/`query`/`onSelectSection`,内部构造规范 href,仅拦截无修饰键左键),选择时用 `history.replaceState` 同步地址栏、不堆历史栈,同值选择完全 no-op。效果:一次 chip 点击 = 恰好一次 SWR API 请求、零 RSC 往返;点已激活 chip 零请求;Cmd/中键打开新标签仍走整页深链。
+**What was built** — 区段选择由客户端 `useReviewSectionSelection` 所有：真实链接保留深链与修饰键打开能力，普通 chip 点击以 `history.replaceState` 同步地址栏且不触发 RSC 导航，同值选择为 no-op。冻结提交区段改用 `useSWRImmutable`；每个规范 key 首次读取一次，返回已访问区段复用 provider cache，focus/reconnect/stale 不自动重验，显式 `mutate` 仍提供失败重试。
 
-提交内容区段删除与过滤 chips 重复的 5 张统计卡,计数并入 chip 徽标(依赖与冲突显示两者之和);页头导航统一为 `AdministrationTabs` 单一分段控件(渲染 `MANAGEMENT_NAVIGATION_DESTINATIONS` 全部 5 项,review 页与 admin 页共用,当前区 `aria-current`),删除两个页面各自手写的补丁按钮;新增 `ReviewIdentifier`(原生 details/summary,零 JS)让包 ID/提交编号/所有者单行省略、点击展开,并以 `min-width: 0` 链根治概览卡片在桌面 aside 与移动端的横向溢出。
+概览正文网格显式使用 `minmax(0, 1fr)`；`ReviewIdentifier` 用隐藏测量层与 `ResizeObserver` 比较真实 `scrollWidth/clientWidth`，默认只有完整宽度的单列，仅在确实截断时增加按钮列和间距。短值与刚好容纳的值无按钮，哪怕只溢出 1 CSS 像素也会显示可访问的展开/收起控制；展开后完整值任意断行。此前交付的统一管理导航、chip 计数和重复统计卡删除保持不变。
 
-**Verification** — 全部在交付 head 实跑:`pnpm validate:module-boundaries` PASS(3400 sources);`vitest run src/modules/review src/modules/administration` PASS 55 文件/243 测试;workshop `typecheck`(4 tsconfig)PASS;workshop `lint --max-warnings=0` PASS;`pnpm build:cloudflare` PASS 5/5。评审后修复(点击断言与注释)复跑相关测试 5/5 + lint PASS。独立评审三项结论(spec 合规/正确性/一致性)全部 PASS,无 critical。溢出修复经 CSS 链推理验证(min-content 传播在 details/summary/code 与 panel/facts 各层均被 `min-width: 0` 切断),jsdom 无法度量布局,最终视觉效果需用户目视确认。
+**Verification** — Workshop 聚焦回归通过（review/admin/client 59 文件、263 测试；最终边界用例覆盖 `239/240` 不溢出与 `241/240` 溢出）；Workshop typecheck（4 个 tsconfig）与 lint 通过；`pnpm build:cloudflare` 5/5 通过；`pnpm validate:module-boundaries` 通过（3400 production sources）。正常 pre-commit 最终通过 42/42 tasks：Workshop 486 文件/3693 测试、Workflow 8/8、Cloudflare Workers 6 文件/15 测试、Wiki 235 文件/1579 测试。首次提交时出现一次 Wiki `StandaloneCharacterPage` 非相关瞬时失败，隔离复跑通过，随后未绕过 hook 的完整重跑通过。
+
+真实 Chrome 验收：桌面与 390px 移动视口下文档、概览卡和 aside 均满足 `scrollWidth === clientWidth`；525px 临界视口中长 ID 完整容纳于单个 451px 轨道且无按钮，480px 时切换为文本轨道 + 8px 间距 + 按钮轨道且页面/卡片仍无横向溢出。chip 序列 `entries → relations → entries` 只对首次未缓存的 `relations` 发出一次 section API 请求，返回 `entries` 复用缓存且没有 RSC 请求；显式 mutate 回归证明仍可重新读取。最终独立评审对 specification、correctness、codebase consistency 全部 PASS，无 blocking 或 nonblocking code finding。
 
 **Journey log** —
-- 「两次 section 请求」的真身是架构性的:Link 同页导航的 RSC 负载 + SWR API 各一次。根治理不是去重,而是把高频交互移出 URL 状态机——replaceState 同步地址栏(沿用 EntryWorkspace 模式)即可保留深链契约,无需引入 useSearchParams 响应式依赖(vinext 下未验证)。
-- 等值守卫直接用 `reviewSubmissionPagePath` 的序列化结果做值比较:zod parse 后的固定参数序就是天然 canon,guard 与 href 共用同一序列化器,不会发散。
-- 共享导航清单(`MANAGEMENT_NAVIGATION_DESTINATIONS`)注释自称「唯一导航来源」,但 tabs 过滤 review + 各页手写按钮正是漂移点;统一渲染全部 5 项比修补样式更符合原意图。
-- 不可断行字符串在网格/弹性布局中的 min-content 会沿轨道传播撑爆整个共享列(移动端单栏全页溢出的根因);兜底是每层 `min-width: 0`,单点修复用 details/summary 折叠组件顺带获得可访问性。
+- 首轮 CSS 只阻断外层 min-content 不足以约束隐式 grid track；真实浏览器证明正文轨道本身才是溢出所有者，因此显式改为 `minmax(0, 1fr)`。
+- 展开入口不能由原生 `details` 静态决定；测量层必须独立于按钮轨道，否则按钮自身的 gap 会制造测量反馈。最终布局默认单列，仅在已确认溢出后添加按钮列。
+- 浏览器宽度 API 已返回整数 CSS 像素；额外 1px 容差会漏掉恰好 1px 的真实截断，因此判定严格使用 `scrollWidth > clientWidth`。
+- 普通 `useSWR` 会在切回旧 key 时按 stale 策略重验；提交内容是冻结快照，immutable 语义才与数据所有权一致，同时保留显式 `mutate` 作为用户发起的重试边界。
 
 ## [S1] Problem
 
@@ -82,6 +84,6 @@ commits:
 - [x] T3: 删除统计卡,chips 携带计数 — acceptance: 提交内容区段不再渲染统计卡;chips 可访问名包含对应计数 (covers: S2/D3)
 - [x] T4: `useReviewSectionSelection` + `ReviewSectionLink` 拦截改造 + 全量接线与 prop 更名 — acceptance: hook 单测覆盖初始值/选择同步 URL/同值 no-op/prop 重同步;chip 点击测试断言 `preventDefault` 且 `onSelectSection` 恰好调用一次 (covers: S2/D4)
 - [x] T5: 验证 — `pnpm validate:module-boundaries`、review+administration+client-data 单测、workshop typecheck、lint、`pnpm build:cloudflare` — acceptance: 全绿并记录命令与结果 (covers: S2; depends: T1, T2, T3, T4)
-- [ ] T6: 约束概览正文轨道并让 `ReviewIdentifier` 按真实溢出显示展开控制 — acceptance: 桌面 aside 与移动单列均无横向溢出;短值无展开按钮;长值可通过按钮展开/收起且完整值仍可访问 (covers: S2/D1)
-- [ ] T7: 将冻结提交区段接入 SWR immutable 缓存语义 — acceptance: 首次访问两个不同 chip 各请求一次,切回任一已访问 chip 不再请求;显式重试仍可重新读取 (covers: S2/D4)
-- [ ] T8: 回归验证与桌面/移动 Chrome 验收 — acceptance:相关行为测试、typecheck、lint、构建通过;Chrome 记录桌面/移动无页面或卡片横向溢出及 chip 请求序列 (covers: S2/D1, S2/D4; depends: T6, T7)
+- [x] T6: 约束概览正文轨道并让 `ReviewIdentifier` 按真实溢出显示展开控制 — acceptance: 桌面 aside 与移动单列均无横向溢出;短值无展开按钮;长值可通过按钮展开/收起且完整值仍可访问 (covers: S2/D1)
+- [x] T7: 将冻结提交区段接入 SWR immutable 缓存语义 — acceptance: 首次访问两个不同 chip 各请求一次,切回任一已访问 chip 不再请求;显式重试仍可重新读取 (covers: S2/D4)
+- [x] T8: 回归验证与桌面/移动 Chrome 验收 — acceptance:相关行为测试、typecheck、lint、构建通过;Chrome 记录桌面/移动无页面或卡片横向溢出及 chip 请求序列 (covers: S2/D1, S2/D4; depends: T6, T7)
