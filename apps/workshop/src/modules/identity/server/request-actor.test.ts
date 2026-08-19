@@ -6,7 +6,7 @@ import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import {
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -42,7 +42,17 @@ const actor: WorkshopActor = {
 };
 const sessionSecret = Buffer.alloc(32, 4);
 const sessionIssuedAt = new Date('2026-07-20T08:00:00.000Z');
+const sessionVerifiedAt = new Date('2026-07-20T08:01:00.000Z');
 const sessionIssuedAtEpochSeconds = Math.floor(sessionIssuedAt.getTime() / 1_000);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(sessionVerifiedAt);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function environment(
   lookupSecret = Buffer.alloc(32, 1),
