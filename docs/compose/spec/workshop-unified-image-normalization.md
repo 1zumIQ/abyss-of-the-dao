@@ -1,14 +1,45 @@
 ---
 feature: workshop-unified-image-normalization
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: dev-cf
-commits:
+commits: 035bb4f6a45eab215a08eb706a77004e4c8290e8..1db4dc2e10be802ca3eee9b34e1a99e45ef31949
 ---
 
 # Workshop Unified Image Normalization
 
 ## Report
+
+Delivered one current Workshop image contract: every managed image uses the
+shared lossless WebP normalization profile, while the reserved
+`assets/cover.webp` path remains the sole cover-specific product signal. The
+purpose-bearing upload and database dimension, cover-only encoder branch and
+historical normalizer readers were removed atomically across Workshop and the
+shared Tavern/Scripts ReleaseDocument decoder.
+
+### Verification
+
+- Focused image contract, normalizer, service, persistence, publication and
+  transport verification passed, including the Cloudflare worker provider.
+- Workshop typecheck, lint, database contract check and database rebaseline
+  verification passed; Scripts typecheck passed after aligning the shared
+  ReleaseDocument decoder.
+- The repository pre-commit gate passed with 42/42 Turbo tasks, 479 Workshop
+  test files and 3,668 tests, eight workflow tests, 15 Cloudflare Worker tests
+  and module-boundary validation over 3,397 production sources.
+- Both `apps/workshop` Cloudflare and Vercel production builds completed.
+- Independent review of the final implementation range reported no findings and
+  PASS for specification compliance, correctness and codebase consistency.
+
+### Journey log
+
+1. Test-first failures localized the encoding split to the upload `purpose`
+   discriminator and cover-only normalization branch.
+2. Removing the database field required regenerating the checked-in
+   consolidation reference from the same reviewed baseline and current target.
+3. Independent review found a shared Tavern/Scripts ReleaseDocument decoder
+   still accepting removed profile tokens; the decoder was made current-only and
+   protected at both schema and full transport-verifier boundaries.
 
 ## [S1] Problem
 
@@ -87,7 +118,7 @@ layers.
 
 ## Tasks
 
-- [ ] T1: Rebaseline image contracts and database schema to one purpose-free current profile — acceptance: current upload commands contain no purpose, upload intents have no purpose column or integrity trigger, and current metadata/ReleaseDocument validation accepts `sharp-static-lossless-webp-v2` while rejecting removed profile tokens (covers: S2)
-- [ ] T2: Converge every normalization and upload caller on the shared lossless pipeline — acceptance: cover and ordinary uploads reach the same normalization input/profile; both provider implementations emit the unified token, and no production upload, recovery or administration path reads an encoding purpose (covers: S2; depends: T1)
-- [ ] T3: Preserve path-owned cover behavior and regressions — acceptance: the dedicated control still creates or replaces `assets/cover.webp`, reserved-path mutation rules remain enforced, the canonical cover remains in submission closure, and publication still prefers it over fallback images (covers: S2; depends: T2)
-- [ ] T4: Verify the rebaselined delivery — acceptance: focused contract/normalizer/service/database/publication tests, Workshop database checks, typecheck and lint pass, with broader checks added only where the changed boundaries require them (covers: S1, S2; depends: T1, T2, T3)
+- [x] T1: Rebaseline image contracts and database schema to one purpose-free current profile — acceptance: current upload commands contain no purpose, upload intents have no purpose column or integrity trigger, and current metadata/ReleaseDocument validation accepts `sharp-static-lossless-webp-v2` while rejecting removed profile tokens (covers: S2)
+- [x] T2: Converge every normalization and upload caller on the shared lossless pipeline — acceptance: cover and ordinary uploads reach the same normalization input/profile; both provider implementations emit the unified token, and no production upload, recovery or administration path reads an encoding purpose (covers: S2; depends: T1)
+- [x] T3: Preserve path-owned cover behavior and regressions — acceptance: the dedicated control still creates or replaces `assets/cover.webp`, reserved-path mutation rules remain enforced, the canonical cover remains in submission closure, and publication still prefers it over fallback images (covers: S2; depends: T2)
+- [x] T4: Verify the rebaselined delivery — acceptance: focused contract/normalizer/service/database/publication tests, Workshop database checks, typecheck and lint pass, with broader checks added only where the changed boundaries require them (covers: S1, S2; depends: T1, T2, T3)
