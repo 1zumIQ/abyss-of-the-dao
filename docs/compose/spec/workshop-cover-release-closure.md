@@ -3,7 +3,7 @@ feature: workshop-cover-release-closure
 status: delivered
 updated: 2026-08-19
 branch: dev-cf
-commits: 8783ea515937891040c2a71bf8c5ff3b5884e597..c47396d14e490197ec08e36b728b02cdd9a4e6f6
+commits: 580ee6fe7c11b54305295c3fb2fdb92d6954a6ac..c47396d14e490197ec08e36b728b02cdd9a4e6f6
 ---
 
 # Workshop Cover Release Closure
