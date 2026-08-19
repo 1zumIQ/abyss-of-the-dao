@@ -4,7 +4,7 @@ import type {
   ReviewSubmissionDetailTransportV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { ReviewNavigationLink } from '../review-navigation-link';
+import { ReviewSectionLink } from '../review-section-link';
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
@@ -49,20 +49,14 @@ export function ValidationReport({
       <div className="c-panel__body c-review-section__body">
         {evidence.isStale ? (
           <p className="c-review-note c-review-note--warning">
-            报告固定保存提交时规则集与目录得出的结果。当前
             {evidence.staleReasons.length > 0
-              ? `${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')}；`
+              ? `提交后${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')},`
               : ''}
-            批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；
-            发布时会再次检查这些动态条件。不会按新规则集重新运行校验，
-            也不会替换或改写这份已提交报告。
+            报告保存提交时的校验结果;批准与发布前会按当前规则集与目录复查动态条件,不会改写此报告。
           </p>
         ) : (
           <p className="c-review-note">
-            报告固定保存提交时规则集与目录得出的结果。
-            批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；
-            发布时会再次检查这些动态条件。不会按新规则集重新运行校验，
-            也不会替换或改写这份已提交报告。
+            报告保存提交时的校验结果;批准与发布前会按当前规则集与目录复查动态条件,不会改写此报告。
           </p>
         )}
 
@@ -89,7 +83,7 @@ export function ValidationReport({
           <p className="c-review-empty">报告没有校验发现。</p>
         ) : findings === null ? (
           <div>
-            <ReviewNavigationLink
+            <ReviewSectionLink
               className="c-button c-button--outline"
               href={reviewSubmissionPagePath(submissionId, {
                 kind: 'validation',
@@ -97,7 +91,7 @@ export function ValidationReport({
               })}
             >
               查看 {validation.findingCount} 项校验发现
-            </ReviewNavigationLink>
+            </ReviewSectionLink>
           </div>
         ) : (
           <ol className="c-review-findings">
@@ -127,7 +121,7 @@ export function ValidationReport({
         )}
         {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
           <div className="c-review-pagination">
-            <ReviewNavigationLink
+            <ReviewSectionLink
               className="c-button c-button--outline"
               href={reviewSubmissionPagePath(submissionId, {
                 kind: 'validation',
@@ -135,7 +129,7 @@ export function ValidationReport({
               })}
             >
               下一页校验发现
-            </ReviewNavigationLink>
+            </ReviewSectionLink>
           </div>
         ) : null}
       </div>
