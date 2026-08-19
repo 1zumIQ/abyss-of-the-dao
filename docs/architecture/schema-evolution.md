@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-13
+> 最近更新：2026-08-20
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -60,11 +60,19 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 
 Catalog Changelog writer 只输出 Envelope v3。v3 的人物图片字段统一为 canonical `portrait`，图片变更统一为 `oldPortrait` / `newPortrait`；每个对象写入 `url`、`width`、`height` 与 `blurDataURL`。reader 显式接受历史 raw array v1 与 Envelope v2，把 `imageThumb`、`oldThumb`、`newThumb` 迁移为当前 portrait 模型；历史记录只保留原有 URL 与尺寸，不伪造 blur。未知未来版本继续失败关闭。
 
-Catalog Character artifact writer 只输出 Envelope v4。v4 人物记录只保留 canonical
-`portraits.default/female/special`，不再写入或读取旧 `image*`、
-`portraitVariants.female` 与 thumbnail compatibility 字段；历史 v1-v3 与未知未来版本
-均失败关闭。源数据抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，
-不会进入 artifact 或应用领域模型。
+Catalog Character artifact writer 只输出 Envelope v5。v5 人物记录只保留一个有序
+`images` 集合；每项同时保存上游开放 `theme`、`tags`、可选 `comment` 与受管
+主图/LQIP/OG metadata，不再保留平行 `portraits` 图片事实。reader 显式读取当前 v4，
+按 `default → female → special` 顺序迁移为 v5；v1-v3 与未知未来版本失败关闭。源数据
+抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
+应用领域模型。
+
+Catalog Image Manifest writer 只输出 schema v6，usage 身份为
+`version + character name + ordered image index`。reader 显式读取 v5，并把其
+`default/female/special + per-theme index` 迁移为同一角色的绝对有序 index；v1-v4 与
+未知未来版本失败关闭。第三方 ImageIndex v2 不是项目 Envelope：它从 `unknown` 经过
+`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；当前
+Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
 原子 rebaseline 为新的 Envelope v1：writer 只输出新 v1，reader 只接受新 v1，不保留旧
@@ -150,7 +158,9 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
 | Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v1，仅 `pageOwnedChrome` 最终态 | 无历史读取；旧 v1-v4、flat 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
-| Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Character artifact | Envelope v5，仅 canonical ordered `images` | Envelope v4；v1-v3 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Catalog Image Manifest | schema v6，usage 为 `version + name + index` | schema v5；v1-v4 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
+| 第三方 ImageIndex | strict schema v2（非 Envelope） | 仅当前上游格式；未知版本失败关闭 | `@daoyuan/catalog/images` |
 | Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |
 | Changelog artifact | Envelope v3 | raw array v1 / Envelope v2 | `@daoyuan/catalog-data/artifacts` |
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |

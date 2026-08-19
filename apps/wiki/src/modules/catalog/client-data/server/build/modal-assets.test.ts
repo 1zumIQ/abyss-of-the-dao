@@ -59,7 +59,7 @@ describe('modal Catalog asset generation', () => {
     expect(links.sourceVersion).toBe(linksReference.identity.sourceVersion);
   });
 
-  it('projects portraits through the selected build provider origin', async () => {
+  it('projects images through the selected build provider origin', async () => {
     vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
     vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
     vi.stubEnv('DAOYUAN_ASSET_ORIGIN', 'https://cloudflare-assets.example');
@@ -71,13 +71,13 @@ describe('modal Catalog asset generation', () => {
     const body = generated.assets.find((asset) => asset.pathname === reference.pathname)?.body;
     if (!body) throw new Error('Missing generated modal character body');
     const character = modalCharacterAssetCodec.decodeJson(body).data.character;
-    const portraitUrls = character.portraits.default.flatMap((portrait) => [
-      portrait.url,
-      portrait.og.url,
+    const imageUrls = character.images.flatMap((image) => [
+      image.url,
+      image.og.url,
     ]);
 
-    expect(portraitUrls.length).toBeGreaterThan(0);
-    expect(portraitUrls.every((url) => (
+    expect(imageUrls.length).toBeGreaterThan(0);
+    expect(imageUrls.every((url) => (
       new URL(url).origin === 'https://cloudflare-assets.example'
     ))).toBe(true);
   });

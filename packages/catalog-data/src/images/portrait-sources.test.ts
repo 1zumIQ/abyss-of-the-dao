@@ -1,67 +1,61 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  applySourceImageOverrides,
   applySourcePortraitOverrides,
+  appendSourceImageHistory,
   appendSourcePortraitHistory,
+  characterImagesFromIndex,
   decodeLegacySourcePortraits,
-  decodePortraitsJson,
+  decodeImagesJson,
+  flattenSourceImages,
   flattenSourcePortraits,
   parsePortraitUrlArray,
+  resolveSourceImageCharacterNames,
   resolveSourcePortraitCharacterNames,
 } from './portrait-sources';
 
-describe('portraits.json decoding', () => {
-  it('splits ASCII and fullwidth pipes into ordered arrays for all three types', () => {
-    expect(decodePortraitsJson({
-      charPortraits: {
-        林若悠: 'https://example.com/one.png|https://example.com/two.png',
+describe('images.json decoding', () => {
+  const index = {
+    schemaVersion: 2,
+    data: {
+      entities: {
+        林若悠: {
+          type: 'character',
+          images: [{
+            url: 'https://example.com/one.png',
+            theme: 'nai',
+            tags: ['WIKI-2026-W34'],
+            comment: 'Nai',
+          }],
+        },
+        玉灵宫: {
+          type: 'sect',
+          images: [{ url: 'https://example.com/map.png', theme: 'map', tags: [] }],
+        },
       },
-      charPortraitsFemale: {
-        林若悠: 'https://example.com/female.png',
-      },
-      specialPortraits: {
-        林若悠: 'https://example.com/special-1.png｜https://example.com/special-2.png',
-      },
-    })).toEqual({
-      default: {
-        林若悠: ['https://example.com/one.png', 'https://example.com/two.png'],
-      },
-      female: {
-        林若悠: ['https://example.com/female.png'],
-      },
-      special: {
-        林若悠: [
-          'https://example.com/special-1.png',
-          'https://example.com/special-2.png',
-        ],
-      },
+    },
+  } as const;
+
+  it('validates the complete index and projects character metadata without sect UI data', () => {
+    const decoded = decodeImagesJson(index);
+    expect(Object.keys(decoded.data.entities)).toEqual(['林若悠', '玉灵宫']);
+    expect(characterImagesFromIndex(decoded)).toEqual({
+      林若悠: [{
+        url: 'https://example.com/one.png',
+        theme: 'nai',
+        tags: ['WIKI-2026-W34'],
+        comment: 'Nai',
+      }],
     });
   });
 
-  it.each([
-    ['missing a required record', {
-      charPortraits: {},
-      charPortraitsFemale: {},
-    }],
-    ['containing an empty segment', {
-      charPortraits: { 林若悠: 'https://example.com/one.png|' },
-      charPortraitsFemale: {},
-      specialPortraits: {},
-    }],
-    ['containing a data URL', {
-      charPortraits: { 林若悠: 'data:image/png;base64,AAAA' },
-      charPortraitsFemale: {},
-      specialPortraits: {},
-    }],
-    ['duplicating a URL within one list', {
-      charPortraits: {
-        林若悠: 'https://example.com/one.png|https://example.com/one.png',
-      },
-      charPortraitsFemale: {},
-      specialPortraits: {},
-    }],
-  ])('fails atomically when %s', (_label, value) => {
-    expect(() => decodePortraitsJson(value)).toThrow();
+  it('fails atomically for invalid or future documents', () => {
+    expect(() => decodeImagesJson({ ...index, schemaVersion: 3 })).toThrow();
+    expect(() => decodeImagesJson({
+      ...index,
+      data: { entities: { 林若悠: { type: 'character', images: [] } } },
+    })).toThrow();
   });
 });
 
@@ -95,14 +89,14 @@ describe('legacy source adaptation', () => {
 
 describe('source portrait overrides', () => {
   it('replaces or deletes complete ordered lists and preserves usage indices', () => {
-    const portraits = decodePortraitsJson({
-      charPortraits: {
-        林若悠: 'https://example.com/old.png',
-        乔梦玉: 'https://example.com/remove.png',
+    const portraits = {
+      default: {
+        林若悠: ['https://example.com/old.png'],
+        乔梦玉: ['https://example.com/remove.png'],
       },
-      charPortraitsFemale: {},
-      specialPortraits: {},
-    });
+      female: {},
+      special: {},
+    };
     const next = applySourcePortraitOverrides(portraits, {
       default: {
         林若悠: [
@@ -124,13 +118,11 @@ describe('source portrait overrides', () => {
   });
 
   it('appends history after current images and removes duplicate URLs', () => {
-    const portraits = decodePortraitsJson({
-      charPortraits: {
-        林若悠: 'https://example.com/current.png',
-      },
-      charPortraitsFemale: {},
-      specialPortraits: {},
-    });
+    const portraits = {
+      default: { 林若悠: ['https://example.com/current.png'] },
+      female: {},
+      special: {},
+    };
 
     expect(appendSourcePortraitHistory(portraits, {
       default: {
@@ -158,6 +150,43 @@ describe('source portrait overrides', () => {
     )).toThrow('duplicates');
     expect(() => parsePortraitUrlArray(['data:image/png;base64,AAAA'], 'override'))
       .toThrow('absolute HTTP(S)');
+  });
+});
+
+describe('theme-aware source images', () => {
+  it('preserves open metadata while known manual buckets replace only their theme', () => {
+    const images = applySourceImageOverrides({
+      林若悠: [
+        { url: 'https://example.com/default.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/nai.png', theme: 'nai', tags: ['weekly'], comment: 'Nai' },
+      ],
+    }, { default: { 林若悠: ['https://example.com/override.png'] } });
+    const withHistory = appendSourceImageHistory(images, {
+      special: { 林若悠: ['https://example.com/special.png'] },
+    });
+
+    expect(withHistory.林若悠).toEqual([
+      { url: 'https://example.com/override.png', theme: 'default', tags: [] },
+      { url: 'https://example.com/nai.png', theme: 'nai', tags: ['weekly'], comment: 'Nai' },
+      { url: 'https://example.com/special.png', theme: 'special', tags: [] },
+    ]);
+    expect(flattenSourceImages('v53', withHistory).map(({ index }) => index))
+      .toEqual([0, 1, 2]);
+  });
+
+  it('merges canonical and alias entities without losing distinct metadata', () => {
+    expect(resolveSourceImageCharacterNames({
+      青衣: [{ url: 'https://example.com/shared.png', theme: 'default', tags: [] }],
+      绛鳞王: [
+        { url: 'https://example.com/shared.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/shared.png', theme: 'special', tags: [] },
+      ],
+    }, [{ name: '青衣', aliases: ['绛鳞王'] }])).toEqual({
+      青衣: [
+        { url: 'https://example.com/shared.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/shared.png', theme: 'special', tags: [] },
+      ],
+    });
   });
 });
 

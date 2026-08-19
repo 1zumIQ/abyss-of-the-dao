@@ -3,12 +3,12 @@ import {
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/catalog-data/workshop-character-pools';
 import {
-  WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION,
-  workshopImageEntityNameSchema,
-  workshopImageIndexSchemaV2,
-  type WorkshopImageIndexV2,
-  type WorkshopImageV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+  IMAGE_INDEX_SCHEMA_VERSION,
+  imageIndexSchemaV2,
+  imageNameSchema,
+  type ImageIndexV2,
+  type ImageV2,
+} from '@daoyuan/catalog/images';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 const RUNTIME_CACHE_LIMIT = 128;
@@ -39,11 +39,11 @@ export type WorkshopRuntimeEntity = Readonly<{
   entryId: string;
   kind: 'worldbook' | 'character';
   displayName: string;
-  images: readonly WorkshopImageV2[];
+  images: readonly ImageV2[];
 }>;
 
 export type DaoyuanWorkshopPublicApi = Readonly<{
-  readonly images: WorkshopImageIndexV2;
+  readonly images: ImageIndexV2;
 }>;
 
 export class WorkshopImagesUnavailableError extends Error {
@@ -83,7 +83,7 @@ function validSeed(input: unknown): input is RuntimeCharacterSeed {
 
 function normalizedDisplayNames(input: readonly string[]): readonly string[] {
   const valid = input.flatMap((value) => {
-    const parsed = workshopImageEntityNameSchema.safeParse(value);
+    const parsed = imageNameSchema.safeParse(value);
     return parsed.success ? [parsed.data] : [];
   });
   return Object.freeze([...new Set(valid)].sort((left, right) => (
@@ -93,13 +93,13 @@ function normalizedDisplayNames(input: readonly string[]): readonly string[] {
 
 function createImageIndex(
   runtimeEntities: readonly WorkshopRuntimeEntity[],
-): WorkshopImageIndexV2 | null {
+): ImageIndexV2 | null {
   const normalizedEntities = runtimeEntities.map((entity) => {
     const type: 'character' | 'sect' = entity.kind === 'character'
       ? 'character'
       : 'sect';
     return {
-      displayName: workshopImageEntityNameSchema.parse(entity.displayName),
+      displayName: imageNameSchema.parse(entity.displayName),
       images: entity.images,
       type,
     };
@@ -115,7 +115,7 @@ function createImageIndex(
 
   const entitiesByName = new Map<string, Readonly<{
     type: 'character' | 'sect';
-    images: WorkshopImageV2[];
+    images: ImageV2[];
     signatures: Set<string>;
   }>>();
   for (const entity of normalizedEntities) {
@@ -132,7 +132,7 @@ function createImageIndex(
         current.signatures.add(signature);
         const tags = [...image.tags];
         Object.freeze(tags);
-        const frozenImage: WorkshopImageV2 = {
+        const frozenImage: ImageV2 = {
           ...image,
           tags,
         };
@@ -154,11 +154,11 @@ function createImageIndex(
     ]),
   ));
   const index = {
-    schemaVersion: WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION,
+    schemaVersion: IMAGE_INDEX_SCHEMA_VERSION,
     data: Object.freeze({ entities }),
   };
-  workshopImageIndexSchemaV2.parse(index);
-  return Object.freeze(index) as WorkshopImageIndexV2;
+  imageIndexSchemaV2.parse(index);
+  return Object.freeze(index) as ImageIndexV2;
 }
 
 function candidateSlots(
@@ -275,7 +275,7 @@ function cacheResult<Value>(
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
-  let imageIndex: WorkshopImageIndexV2 | null = null;
+  let imageIndex: ImageIndexV2 | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
   const legacyCache = new Map<string, Promise<ReturnType<
     typeof uniqueLegacySelection
@@ -349,7 +349,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
 
   const publicApi = Object.freeze(Object.defineProperty({}, 'images', {
     enumerable: true,
-    get(): WorkshopImageIndexV2 {
+    get(): ImageIndexV2 {
       if (imageIndex === null) throw new WorkshopImagesUnavailableError();
       return imageIndex;
     },

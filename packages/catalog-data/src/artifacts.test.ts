@@ -25,6 +25,22 @@ import {
 
 const GENERATED_AT = '2026-07-16T00:00:00.000Z';
 
+function managedImage(url: string, theme: string) {
+  return {
+    url,
+    theme,
+    tags: [],
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 512,
+      height: 768,
+    },
+  };
+}
+
 const character: DatasetCharacterFile['character'] = {
   id: 2,
   name: '林若悠',
@@ -37,22 +53,14 @@ const character: DatasetCharacterFile['character'] = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '人物资料',
-  portraits: {
-    default: [{
-      url: 'https://example.com/lin.webp',
-      width: 1024,
-      height: 1536,
-      blurDataURL: 'data:image/webp;base64,UklGRg==',
-      og: {
-        url: 'https://example.com/lin-og.jpg',
-        width: 512,
-        height: 768,
-      },
-    }],
-    female: [],
-    special: [],
-  },
+  images: [
+    managedImage('https://example.com/lin.webp', 'default'),
+    managedImage('https://example.com/lin-female.webp', 'female'),
+    managedImage('https://example.com/lin-special.webp', 'special'),
+  ],
 };
+const { images: characterImages, ...legacyCharacterBase } = character;
+const legacyPortrait = ({ theme: _theme, tags: _tags, comment: _comment, ...image }: typeof characterImages[number]) => image;
 
 const datasetIndexData: DatasetIndex = {
   sourceVersion: 'v52',
@@ -190,24 +198,19 @@ const artifactCases: readonly ArtifactCase[] = [
     decode: (value) => datasetCharacterCodec.decode(value),
     safeDecode: (value) => datasetCharacterCodec.safeDecode(value),
     legacy: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         ...datasetCharacterData,
         character: {
-          ...character,
-          image: 'https://example.com/lin.webp',
-          imageSize: { width: 1024, height: 1536 },
-          imageOg: 'https://example.com/lin-og.jpg',
-          imageOgSize: { width: 512, height: 768 },
-          portraitVariants: {
-            female: {
-              image: 'https://example.com/lin-female.webp',
-            },
+          ...legacyCharacterBase,
+          portraits: {
+            default: [legacyPortrait(characterImages[0]!)],
+            female: [legacyPortrait(characterImages[1]!)],
+            special: [legacyPortrait(characterImages[2]!)],
           },
         },
       },
     },
-    acceptsLegacy: false,
     acceptsAdditiveFields: false,
     malformed: {
       schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,

@@ -46,9 +46,11 @@ function sourceEntry(overrides: Partial<SourceImageEntry> = {}): SourceImageEntr
   return {
     version: 'v53',
     name: '林若悠',
-    portraitType: 'default',
     index: 0,
     sourceUrl,
+    url: sourceUrl,
+    theme: 'default',
+    tags: [],
     ...overrides,
   };
 }
@@ -66,7 +68,6 @@ function manifestEntry(
     usages: [{
       version: usage.version,
       name: usage.name,
-      portraitType: usage.portraitType,
       index: usage.index,
     }],
     variants: {
@@ -124,12 +125,44 @@ async function managedReuseFixture() {
 }
 
 describe('Image Manifest current schema', () => {
-  it('round-trips only the current envelope schema', () => {
+  it('round-trips current data and migrates v5 portrait usages', () => {
     const manifest = createImageAssetManifest(new Date(generatedAt));
     const encoded = encodeImageAssetManifest(manifest);
+    const first = manifestEntry('https://example.com/default.png');
+    const second = manifestEntry(
+      'https://example.com/special.png',
+      sourceEntry({ sourceUrl: 'https://example.com/special.png', index: 1 }),
+    );
+    const legacyV5 = {
+      schemaVersion: 5,
+      data: {
+        generatedAt,
+        profileFingerprint: createImageProfileFingerprint(),
+        entries: {
+          [first.sourceUrl]: {
+            ...first,
+            usages: [{
+              version: 'v53', name: '林若悠', portraitType: 'default', index: 0,
+            }],
+          },
+          [second.sourceUrl]: {
+            ...second,
+            usages: [{
+              version: 'v53', name: '林若悠', portraitType: 'special', index: 0,
+            }],
+          },
+        },
+      },
+    };
 
     expect(encoded.schemaVersion).toBe(IMAGE_ASSET_MANIFEST_SCHEMA_VERSION);
     expect(decodeImageAssetManifest(encoded).data).toEqual(manifest);
+    expect(Object.values(decodeImageAssetManifest(legacyV5).data.entries)
+      .flatMap((entry) => entry.usages)
+      .sort((left, right) => left.index - right.index)).toEqual([
+      { version: 'v53', name: '林若悠', index: 0 },
+      { version: 'v53', name: '林若悠', index: 1 },
+    ]);
     expect(() => decodeImageAssetManifest({
       schemaVersion: 4,
       data: manifest,
@@ -193,18 +226,18 @@ describe('Image Manifest current schema', () => {
 });
 
 describe('source grouping', () => {
-  it('keeps type and zero-based list position in each usage', () => {
+  it('keeps the zero-based entity image position in each usage', () => {
     const grouped = groupEntriesBySourceUrl([
       sourceEntry(),
-      sourceEntry({ portraitType: 'special', index: 1 }),
+      sourceEntry({ theme: 'special', index: 1 }),
     ]);
 
     expect(grouped).toEqual([{
       sourceUrl,
       representativeName: '林若悠',
       usages: [
-        { version: 'v53', name: '林若悠', portraitType: 'default', index: 0 },
-        { version: 'v53', name: '林若悠', portraitType: 'special', index: 1 },
+        { version: 'v53', name: '林若悠', index: 0 },
+        { version: 'v53', name: '林若悠', index: 1 },
       ],
     }]);
   });
@@ -213,9 +246,11 @@ describe('source grouping', () => {
     const legacy = readSourceImageEntries(['v52']);
     const current = readSourceImageEntries(['v53']);
 
-    expect(legacy.some((entry) => entry.portraitType === 'default')).toBe(true);
-    expect(legacy.some((entry) => entry.portraitType === 'female')).toBe(true);
-    expect(current.some((entry) => entry.portraitType === 'special')).toBe(true);
+    expect(legacy.some((entry) => entry.theme === 'default')).toBe(true);
+    expect(legacy.some((entry) => entry.theme === 'female')).toBe(true);
+    expect(current.some((entry) => entry.theme === 'special')).toBe(true);
+    expect(current.some((entry) => !['default', 'female', 'special'].includes(entry.theme)))
+      .toBe(true);
     expect(current.some((entry) => entry.index > 0)).toBe(true);
     expect(current.every((entry) => /^https?:\/\//u.test(entry.sourceUrl))).toBe(true);
   });

@@ -73,7 +73,7 @@ describe('Wiki Catalog detail projection contracts', () => {
       realm: '玄仙初期',
       realmTier: '玄仙境' as const,
       rawText: '人物正文',
-      portraits: { default: [], female: [], special: [] },
+      images: [],
     };
     const encoded = modalCharacterAssetCodec.encode({
       sourceVersion: 'v52',

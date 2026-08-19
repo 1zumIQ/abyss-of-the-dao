@@ -1,15 +1,15 @@
 import {
-  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-  workshopImageCommentSchema,
-  workshopImageEntityNameSchema,
-  workshopImageNameSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+  imageCommentSchema,
+  imageNameSchema,
+} from '@daoyuan/catalog/images';
 import { z } from 'zod';
 import {
   assetIdSchema,
   displayLabelSchema,
   displayTextSchema,
+  labelSchema,
   normalizedTextSchema,
 } from './primitives';
 
@@ -156,15 +156,16 @@ export const regexEntrySchemaV1 = z.strictObject({
 
 export const sourceImageSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
-  theme: workshopImageNameSchema,
-  tags: z.array(workshopImageNameSchema).superRefine(addDuplicateIssues),
-  comment: workshopImageCommentSchema.optional(),
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).superRefine(addDuplicateIssues),
+  comment: imageCommentSchema.optional(),
 });
 
-export const worldbookEntityDisplayNameSchemaV1 = workshopImageEntityNameSchema;
+export const worldbookEntityDisplayNameSchemaV1 = labelSchema
+  .max(IMAGE_NAME_MAX_LENGTH);
 export {
-  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+  IMAGE_COMMENT_MAX_LENGTH as WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH as WORKSHOP_IMAGE_NAME_MAX_LENGTH,
 };
 
 export const worldbookEntitySchemaV1 = z.strictObject({

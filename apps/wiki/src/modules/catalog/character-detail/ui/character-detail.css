@@ -129,6 +129,10 @@
   bottom: 0.75rem;
 }
 
+.c-character-detail__portrait-switch--special {
+  left: 5rem;
+}
+
 
 
 .c-character-detail__reader-panel {

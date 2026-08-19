@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-images';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/images';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
@@ -56,7 +56,7 @@ describe('Draft entry mutation contracts', () => {
         draftId,
         expectedRevision: 0,
         type: 'character',
-        label: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+        label: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
     expect(createDraftEntryCommandSchemaV1.safeParse({
@@ -65,7 +65,7 @@ describe('Draft entry mutation contracts', () => {
         draftId,
         expectedRevision: 0,
         type: 'regex',
-        label: 'r'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+        label: 'r'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(true);
   });

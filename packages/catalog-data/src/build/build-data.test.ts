@@ -9,7 +9,7 @@ import {
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from '../images/sync-r2-images';
-import type { SourcePortraits } from '../images/portrait-sources';
+import type { SourceImageMap } from '../images/portrait-sources';
 import {
   applyImageAssetManifest,
   buildApplauseFeaturedTopDatasetFingerprint,
@@ -20,7 +20,7 @@ import {
   getDatasetIndexManifestOutputPath,
   getDatasetIndexOutputPathForVersion,
   getDatasetManifestOutputPath,
-  getPortraitsPathForVersion,
+  getImagesPathForVersion,
   getSourcePathForVersion,
   getTermSummaryOutputPathForVersion,
   selectLatestIsoTimestamp,
@@ -34,9 +34,12 @@ const generatedAt = '2026-07-28T00:00:00.000Z';
 const profileFingerprint = createImageProfileFingerprint();
 const hash = 'a'.repeat(64);
 
-function portrait(url: string) {
+function image(url: string, theme = 'default', tags: string[] = [], comment?: string) {
   return {
     url,
+    theme,
+    tags,
+    ...(comment === undefined ? {} : { comment }),
     width: 1024,
     height: 1536,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -49,7 +52,7 @@ function portrait(url: string) {
 }
 
 function character(name = '林若悠'): ExtractedCharacterRecord {
-  const primaryPortrait = portrait('https://cdn.example/default.webp');
+  const primaryImage = image('https://cdn.example/default.webp');
   return {
     id: 2,
     name,
@@ -63,7 +66,7 @@ function character(name = '林若悠'): ExtractedCharacterRecord {
     realm: '玄仙初期',
     realmTier: '玄仙境',
     rawText: `姓名：${name}`,
-    image: primaryPortrait.url,
+    image: primaryImage.url,
   };
 }
 
@@ -92,7 +95,7 @@ function data(
 
 function canonicalData(
   version: ConcreteVersionKey,
-  primaryPortrait: ReturnType<typeof portrait>,
+  primaryImage: ReturnType<typeof image>,
 ): CharacterData {
   return {
     ...data(version),
@@ -109,11 +112,7 @@ function canonicalData(
       realm: '玄仙初期',
       realmTier: '玄仙境',
       rawText: '姓名：林若悠',
-      portraits: {
-        default: [primaryPortrait],
-        female: [],
-        special: [],
-      },
+      images: [primaryImage],
     }],
   };
 }
@@ -121,7 +120,6 @@ function canonicalData(
 function manifestEntry(
   sourceUrl: string,
   version: ConcreteVersionKey,
-  portraitType: 'default' | 'female' | 'special',
   index: number,
   suffix: string,
 ): ImageAssetManifestEntry {
@@ -129,7 +127,7 @@ function manifestEntry(
     sourceUrl,
     sourceHash: hash,
     profileFingerprint,
-    usages: [{ version, name: '林若悠', portraitType, index }],
+    usages: [{ version, name: '林若悠', index }],
     variants: {
       image: {
         key: `characters/images/v1/林若悠.image.${suffix}.webp`,
@@ -169,11 +167,11 @@ describe('deterministic build helpers', () => {
     ]).toISOString()).toBe('2026-06-08T00:00:00.000Z');
   });
 
-  it('derives source, portraits, and output paths for v53', () => {
+  it('derives source, images, and output paths for v53', () => {
     expect(path.relative(process.cwd(), getSourcePathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/catalog/versions/v53/source.json');
-    expect(path.relative(process.cwd(), getPortraitsPathForVersion('v53')).replaceAll(path.sep, '/'))
-      .toBe('data/catalog/versions/v53/portraits.json');
+    expect(path.relative(process.cwd(), getImagesPathForVersion('v53')).replaceAll(path.sep, '/'))
+      .toBe('data/catalog/versions/v53/images.json');
     expect(getApplauseCharacterRegistryOutputPath()).toMatch(/applause-character-registry\.json$/u);
     expect(getDatasetManifestOutputPath()).toMatch(/generated\/catalog\/manifest\.ts$/u);
     expect(getDatasetIndexManifestOutputPath()).toMatch(/generated\/catalog\/index-manifest\.ts$/u);
@@ -205,40 +203,46 @@ describe('deterministic build helpers', () => {
 });
 
 describe('image manifest projection', () => {
-  const portraits: SourcePortraits = {
-    default: {
-      林若悠: [
-        'https://source.example/default-1.png',
-        'https://source.example/default-2.png',
-      ],
-    },
-    female: { 林若悠: ['https://source.example/female.png'] },
-    special: { 林若悠: ['https://source.example/special.png'] },
+  const sourceImages: SourceImageMap = {
+    林若悠: [
+      { url: 'https://source.example/default-1.png', theme: 'default', tags: ['portrait'] },
+      {
+        url: 'https://source.example/default-2.png',
+        theme: 'moonlit',
+        tags: ['portrait', 'night'],
+        comment: '月下立绘',
+      },
+      { url: 'https://source.example/female.png', theme: 'female', tags: [] },
+      { url: 'https://source.example/special.png', theme: 'special', tags: ['event'] },
+    ],
   };
   const entries = Object.fromEntries([
     ['https://source.example/default-1.png', manifestEntry(
-      'https://source.example/default-1.png', 'v53', 'default', 0, 'aaaaaaaaaa',
+      'https://source.example/default-1.png', 'v53', 0, 'aaaaaaaaaa',
     )],
     ['https://source.example/default-2.png', manifestEntry(
-      'https://source.example/default-2.png', 'v53', 'default', 1, 'bbbbbbbbbb',
+      'https://source.example/default-2.png', 'v53', 1, 'bbbbbbbbbb',
     )],
     ['https://source.example/female.png', manifestEntry(
-      'https://source.example/female.png', 'v53', 'female', 0, 'cccccccccc',
+      'https://source.example/female.png', 'v53', 2, 'cccccccccc',
     )],
     ['https://source.example/special.png', manifestEntry(
-      'https://source.example/special.png', 'v53', 'special', 0, 'dddddddddd',
+      'https://source.example/special.png', 'v53', 3, 'dddddddddd',
     )],
   ]);
 
-  it('projects ordered canonical portrait arrays without compatibility fields', () => {
-    const result = applyImageAssetManifest(data('v53'), portraits, imageManifest(entries));
+  it('projects ordered canonical images and preserves open theme metadata', () => {
+    const result = applyImageAssetManifest(data('v53'), sourceImages, imageManifest(entries));
     const projected = result.characters[0]!;
 
-    expect(projected.portraits.default).toHaveLength(2);
-    expect(projected.portraits.female).toHaveLength(1);
-    expect(projected.portraits.special).toHaveLength(1);
-    expect(projected.portraits.default[0]?.blurDataURL)
+    expect(projected.images).toHaveLength(4);
+    expect(projected.images[0]?.blurDataURL)
       .toBe('data:image/webp;base64,UklGRg==');
+    expect(projected.images[1]).toMatchObject({
+      theme: 'moonlit',
+      tags: ['portrait', 'night'],
+      comment: '月下立绘',
+    });
     expect(projected).not.toHaveProperty('image');
     expect(projected).not.toHaveProperty('imageSize');
     expect(projected).not.toHaveProperty('imageOg');
@@ -252,13 +256,13 @@ describe('image manifest projection', () => {
     delete incomplete['https://source.example/default-2.png'];
     expect(() => applyImageAssetManifest(
       data('v53'),
-      portraits,
+      sourceImages,
       imageManifest(incomplete),
     )).toThrow('Image Manifest is missing usage');
   });
 
   it('fails closed when the manifest profile is stale', () => {
-    expect(() => applyImageAssetManifest(data('v53'), portraits, {
+    expect(() => applyImageAssetManifest(data('v53'), sourceImages, {
       ...imageManifest(entries),
       profileFingerprint: 'f'.repeat(64),
     })).toThrow('Image Manifest profile is stale');
@@ -270,8 +274,8 @@ describe('changelog generation', () => {
     const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [
       version,
       (() => {
-        const primaryPortrait = portrait(`https://cdn.example/${version}.webp`);
-        return canonicalData(version, primaryPortrait);
+        const primaryImage = image(`https://cdn.example/${version}.webp`);
+        return canonicalData(version, primaryImage);
       })(),
     ])) as Record<ConcreteVersionKey, CharacterData>;
 

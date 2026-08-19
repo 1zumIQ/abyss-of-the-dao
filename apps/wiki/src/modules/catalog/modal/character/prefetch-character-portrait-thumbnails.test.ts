@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterPortraits } from '@daoyuan/catalog/character/domain';
+import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import {
   decodedImageHandoffFor,
   recordDecodedImageHandoff,
@@ -12,8 +12,7 @@ const portraitUrl = [
   '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
 ].join('');
 
-const portraits: CharacterPortraits = {
-  default: [{
+const portraits: PortraitAsset[] = [{
     url: portraitUrl,
     width: 1_024,
     height: 1_536,
@@ -23,10 +22,7 @@ const portraits: CharacterPortraits = {
       width: 1_024,
       height: 1_536,
     },
-  }],
-  female: [],
-  special: [],
-};
+  }];
 
 const createdImages: FakeImage[] = [];
 const prefetchCleanups: Array<() => void> = [];
@@ -81,10 +77,7 @@ describe('character portrait thumbnail prefetch', () => {
   it('skips already prefetched and in-flight portraits', () => {
     vi.stubGlobal('Image', FakeImage);
     const secondPortraitUrl = portraitUrl.replace('0123456789', 'fedcba9876');
-    const secondPortraits: CharacterPortraits = {
-      ...portraits,
-      default: [{ ...portraits.default[0]!, url: secondPortraitUrl }],
-    };
+    const secondPortraits: PortraitAsset[] = [{ ...portraits[0]!, url: secondPortraitUrl }];
 
     prefetchCleanups.push(prefetchCharacterPortraitThumbnails(secondPortraits)!);
     prefetchCleanups.push(prefetchCharacterPortraitThumbnails(secondPortraits)!);
@@ -96,15 +89,12 @@ describe('character portrait thumbnail prefetch', () => {
     const firstPortraitUrl = portraitUrl.replace('0123456789', '0a1b2c3d4e');
     const secondPortraitUrl = portraitUrl.replace('0123456789', 'abcdef0123');
     const thirdPortraitUrl = portraitUrl.replace('0123456789', '123456789a');
-    const recordedPortraits: CharacterPortraits = {
-      ...portraits,
-      default: [
-        { ...portraits.default[0]!, url: firstPortraitUrl },
-        { ...portraits.default[0]!, url: secondPortraitUrl },
-        { ...portraits.default[0]!, url: thirdPortraitUrl },
-      ],
-    };
-    const previewResources = recordedPortraits.default.map((portrait) => getImageRequest({
+    const recordedPortraits: PortraitAsset[] = [
+      { ...portraits[0]!, url: firstPortraitUrl },
+      { ...portraits[0]!, url: secondPortraitUrl },
+      { ...portraits[0]!, url: thirdPortraitUrl },
+    ];
+    const previewResources = recordedPortraits.map((portrait) => getImageRequest({
       src: portrait.url,
       width: 256,
       height: 384,
@@ -138,10 +128,7 @@ describe('character portrait thumbnail prefetch', () => {
   it('skips a portrait only when its exact Preview resource is decoded', () => {
     vi.stubGlobal('Image', FakeImage);
     const recordedPortraitUrl = portraitUrl.replace('0123456789', 'aabbcc1122');
-    const recordedPortraits: CharacterPortraits = {
-      ...portraits,
-      default: [{ ...portraits.default[0]!, url: recordedPortraitUrl }],
-    };
+    const recordedPortraits: PortraitAsset[] = [{ ...portraits[0]!, url: recordedPortraitUrl }];
     const previewResource = getImageRequest({
       src: recordedPortraitUrl,
       width: 256,
