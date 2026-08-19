@@ -42,6 +42,19 @@ export interface SourceImageEntry extends SourceImage {
 const legacyImageMapSchema = z.record(z.string(), z.string());
 const PORTRAIT_URL_SEPARATOR = /[|｜]/u;
 
+function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function setOwnValue<T>(record: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(record, key, {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value,
+  });
+}
+
 function normalizeInlineText(value: string): string {
   return value.replace(/\s+/gu, ' ').trim();
 }
@@ -127,11 +140,11 @@ export function sourcePortraitsToImages(portraits: SourcePortraits): SourceImage
   const images: SourceImageMap = {};
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(portraits[portraitType])) {
-      const target = images[name] ?? [];
+      const target = ownValue(images, name) ?? [];
       for (const url of urls) {
         target.push({ url, theme: portraitType, tags: [] });
       }
-      images[name] = target;
+      setOwnValue(images, name, target);
     }
   }
   return images;
@@ -146,7 +159,9 @@ export function projectSourceImagesToPortraits(images: SourceImageMap): SourcePo
         : image.theme === 'special'
           ? 'special'
           : 'default';
-      (portraits[portraitType][name] ??= []).push(image.url);
+      const target = ownValue(portraits[portraitType], name) ?? [];
+      target.push(image.url);
+      setOwnValue(portraits[portraitType], name, target);
     }
   }
   return portraits;
@@ -244,7 +259,7 @@ function extractLegacyDeclaration(
     if (Object.hasOwn(result, name)) {
       throw new Error(`${declarationName} contains duplicate normalized character name: ${name}`);
     }
-    result[name] = parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`);
+    setOwnValue(result, name, parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`));
   }
   return result;
 }
@@ -296,7 +311,7 @@ function replaceImageTheme(
   name: string,
   urls: readonly string[] | null,
 ): void {
-  const current = images[name] ?? [];
+  const current = ownValue(images, name) ?? [];
   const insertionIndex = current.findIndex((image) => image.theme === theme);
   const retained = current.filter((image) => image.theme !== theme);
   if (urls) {
@@ -306,7 +321,7 @@ function replaceImageTheme(
       ...urls.map((url) => ({ url, theme, tags: [] })),
     );
   }
-  if (retained.length > 0) images[name] = retained;
+  if (retained.length > 0) setOwnValue(images, name, retained);
   else delete images[name];
 }
 
@@ -335,15 +350,16 @@ export function appendSourceImageHistory(
   const result = applySourceImageOverrides(images);
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = result[name] ?? [];
-      const seen = new Set(target.map((image) => `${image.theme}\u0000${image.url}`));
+      const target = ownValue(result, name) ?? [];
+      // History only fills missing assets. When upstream reclassifies an existing
+      // URL, keep its current metadata instead of reintroducing the old theme.
+      const seen = new Set(target.map((image) => image.url));
       for (const url of urls) {
-        const key = `${portraitType}\u0000${url}`;
-        if (seen.has(key)) continue;
+        if (seen.has(url)) continue;
         target.push({ url, theme: portraitType, tags: [] });
-        seen.add(key);
+        seen.add(url);
       }
-      result[name] = target;
+      setOwnValue(result, name, target);
     }
   }
   return result;
@@ -364,7 +380,7 @@ export function applySourcePortraitOverrides(
       if (urls === null) {
         delete result[portraitType][name];
       } else {
-        result[portraitType][name] = [...urls];
+        setOwnValue(result[portraitType], name, [...urls]);
       }
     }
   }
@@ -383,9 +399,9 @@ export function appendSourcePortraitHistory(
 
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = [...(result[portraitType][name] ?? [])];
+      const target = [...(ownValue(result[portraitType], name) ?? [])];
       appendUniqueUrls(target, urls);
-      result[portraitType][name] = target;
+      setOwnValue(result[portraitType], name, target);
     }
   }
   return result;
@@ -430,9 +446,9 @@ export function resolveSourcePortraitCharacterNames(
     // contribute additional images without duplicating the same source URL.
     for (const [name, urls] of Object.entries(source)) {
       if (!exactNames.has(name)) continue;
-      const target = result[portraitType][name] ?? [];
+      const target = ownValue(result[portraitType], name) ?? [];
       appendUniqueUrls(target, urls);
-      result[portraitType][name] = target;
+      setOwnValue(result[portraitType], name, target);
     }
 
     for (const [name, urls] of Object.entries(source)) {
@@ -452,9 +468,9 @@ export function resolveSourcePortraitCharacterNames(
       if (!canonicalName) {
         throw new Error(`${label}.${portraitType} cannot resolve alias: ${name}`);
       }
-      const target = result[portraitType][canonicalName] ?? [];
+      const target = ownValue(result[portraitType], canonicalName) ?? [];
       appendUniqueUrls(target, urls);
-      result[portraitType][canonicalName] = target;
+      setOwnValue(result[portraitType], canonicalName, target);
     }
   }
 
@@ -499,7 +515,7 @@ export function resolveSourceImageCharacterNames(
 
   const result: SourceImageMap = {};
   const append = (name: string, entries: readonly SourceImage[]) => {
-    const target = result[name] ?? [];
+    const target = ownValue(result, name) ?? [];
     const seen = new Set(target.map((image) => JSON.stringify(image)));
     for (const image of entries) {
       const key = JSON.stringify(image);
@@ -507,7 +523,7 @@ export function resolveSourceImageCharacterNames(
       target.push({ ...image, tags: [...image.tags] });
       seen.add(key);
     }
-    result[name] = target;
+    setOwnValue(result, name, target);
   };
 
   for (const [name, entries] of Object.entries(images)) {

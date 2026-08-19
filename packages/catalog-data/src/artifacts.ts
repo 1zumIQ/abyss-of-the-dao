@@ -7,6 +7,7 @@ import {
   characterImageSizeSchema,
   characterRecordV4Schema,
   characterRecordSchema,
+  migrateCharacterRecordV4,
 } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
@@ -117,20 +118,6 @@ const legacyDatasetCharacterSchema = createEnvelopeSchema(
   }),
 );
 
-function migrateCharacterV4(
-  character: z.infer<typeof characterRecordV4Schema>,
-): z.infer<typeof characterRecordSchema> {
-  const { portraits, ...record } = character;
-  return {
-    ...record,
-    images: [
-      ...portraits.default.map((image) => ({ ...image, theme: 'default', tags: [] })),
-      ...portraits.female.map((image) => ({ ...image, theme: 'female', tags: [] })),
-      ...portraits.special.map((image) => ({ ...image, theme: 'special', tags: [] })),
-    ],
-  };
-}
-
 export const datasetCharacterCodec = createVersionedEnvelopeCodec({
   schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
   dataSchema: datasetCharacterDataSchema,
@@ -141,7 +128,7 @@ export const datasetCharacterCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.schemaVersion === 4
     ? {
         sourceVersion: persisted.data.sourceVersion,
-        character: migrateCharacterV4(persisted.data.character),
+        character: migrateCharacterRecordV4(persisted.data.character),
       }
     : persisted.data,
 });

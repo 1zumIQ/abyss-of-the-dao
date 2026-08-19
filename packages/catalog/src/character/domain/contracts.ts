@@ -101,6 +101,20 @@ export const characterRecordV4Schema = z.strictObject({
   portraits: characterPortraitsSchema,
 });
 
+export function migrateCharacterRecordV4(
+  character: z.infer<typeof characterRecordV4Schema>,
+): z.infer<typeof characterRecordSchema> {
+  const { portraits, ...record } = character;
+  return {
+    ...record,
+    images: [
+      ...portraits.default.map((image) => ({ ...image, theme: 'default', tags: [] })),
+      ...portraits.female.map((image) => ({ ...image, theme: 'female', tags: [] })),
+      ...portraits.special.map((image) => ({ ...image, theme: 'special', tags: [] })),
+    ],
+  };
+}
+
 export type CharacterImageSize = z.infer<typeof characterImageSizeSchema>;
 export type CharacterImage = z.infer<typeof characterImageSchema>;
 export type PortraitAsset = z.infer<typeof portraitAssetSchema>;
