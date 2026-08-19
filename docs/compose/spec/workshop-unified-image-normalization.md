@@ -1,6 +1,6 @@
 ---
 feature: workshop-unified-image-normalization
-status: delivered
+status: in-progress
 updated: 2026-08-19
 branch: dev-cf
 commits: 87b73db17d852a75364637394dc56fe1e5c7cdc2..10f9c0be4330a5073a5baa5f1ebb6588717725df
@@ -84,8 +84,15 @@ The database baseline removes the upload-intent `purpose` column, its check, its
 immutability trigger and supporting function. Ready/attach integrity is expressed
 through the single accepted normalizer profile and existing ownership, lifecycle,
 content-addressing, Draft revision and asset mutation invariants. This local delivery
-updates schema/baseline verification only; it does not run a Preview or Production
-database rebaseline.
+updates schema/baseline verification and advances both the exact and runtime catalog
+compatibility fingerprints derived from that final baseline. A focused verifier
+recomputes both fingerprints from a fresh application of the current migration
+lineage so schema changes cannot leave the deployment compatibility tag stale.
+
+The separately authorized Preview operation uses the fixed-target rebaseline
+operator. It may proceed only after the repository target, deployed Worker
+compatibility tag, remote identities, quiescence and external resource inventories
+all pass; it remains fail-closed and must finish with an idempotent remote readback.
 
 ### Cover semantics remain path-owned
 
@@ -114,7 +121,7 @@ layers.
   new image dependency or generic media-profile framework.
 - No compatibility reader for purpose-bearing upload commands or historical
   normalizer tokens, and no migration/backfill layer for pre-launch Workshop data.
-- No remote database/R2 rebaseline, deployment, push or release operation.
+- No Production database/R2 rebaseline, push, Scripts release or deployment operation.
 
 ## Tasks
 
@@ -122,3 +129,5 @@ layers.
 - [x] T2: Converge every normalization and upload caller on the shared lossless pipeline — acceptance: cover and ordinary uploads reach the same normalization input/profile; both provider implementations emit the unified token, and no production upload, recovery or administration path reads an encoding purpose (covers: S2; depends: T1)
 - [x] T3: Preserve path-owned cover behavior and regressions — acceptance: the dedicated control still creates or replaces `assets/cover.webp`, reserved-path mutation rules remain enforced, the canonical cover remains in submission closure, and publication still prefers it over fallback images (covers: S2; depends: T2)
 - [x] T4: Verify the rebaselined delivery — acceptance: focused contract/normalizer/service/database/publication tests, Workshop database checks, typecheck and lint pass, with broader checks added only where the changed boundaries require them (covers: S1, S2; depends: T1, T2, T3)
+- [ ] T5: Align deployment compatibility evidence with the final database baseline — acceptance: a fresh current-lineage application derives the exact and runtime fingerprints declared by deployment compatibility, and the resulting Worker tag changes with the schema contract (covers: S2; depends: T1)
+- [ ] T6: Execute the authorized fixed-target Preview rebaseline — acceptance: preflight and apply complete without bypassing compatibility gates, remote catalog verification reports no differences, and a repeat dry-run is idempotent with no mutation (covers: S2; depends: T5)

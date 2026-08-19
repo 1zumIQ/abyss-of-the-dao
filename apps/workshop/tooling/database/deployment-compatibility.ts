@@ -1,10 +1,10 @@
 export const workshopDatabaseCatalogManifestSha256 =
-  '7b2560700aa74f68983939f614032c57682f46cc644f5cb162a0151376389ffa';
+  '0a278fb2052daa6ba8dcc07554e6e6731cf36a0a799322ab6bc8e454fc4a41ff';
 
 // Runtime providers assign provider-local object owners. Remote structural
 // parity strips only owner and ACL fields; ownership is verified separately.
 export const workshopDatabaseRuntimeCatalogManifestSha256 =
-  '5ba34335dcab64d705438066481af3698f0d3ec36e2f1a8b7769d496658da38a';
+  '7d8b825d30368fad28863906f60c9f233fc157699167e34426050e03eacc939e';
 
 export const workshopCloudflareDatabaseCompatibilityTag =
   `workshop-db-${workshopDatabaseCatalogManifestSha256.slice(0, 32)}`;

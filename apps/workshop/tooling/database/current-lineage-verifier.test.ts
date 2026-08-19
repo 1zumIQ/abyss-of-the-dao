@@ -3,6 +3,7 @@ import {
   readFile,
   rm,
 } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,8 +13,20 @@ import {
   freezeWorkshopMigrationLineage,
   verifyPGliteCurrentLineage,
 } from './current-lineage-verifier';
+import {
+  workshopDatabaseCatalogManifestSha256,
+  workshopDatabaseRuntimeCatalogManifestSha256,
+} from './deployment-compatibility';
+import {
+  createWorkshopCatalogManifest,
+  normalizeWorkshopCatalogRuntimeOwnership,
+} from '../testing/database-catalog';
 
 const temporaryDirectories: string[] = [];
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map(
@@ -44,6 +57,24 @@ describe('Workshop current migration lineage verifier', () => {
       .toBe(evidence.catalogSummary.indexes.count);
     expect(evidence.policy.enabledTriggerCount)
       .toBe(evidence.catalogSummary.triggers.count);
+  });
+
+  it('keeps deployment compatibility aligned with the current lineage', async () => {
+    const directory = await mkdtemp(
+      join(tmpdir(), 'workshop-current-lineage-compatibility-test-'),
+    );
+    temporaryDirectories.push(directory);
+
+    const lineage = await freezeWorkshopMigrationLineage(directory);
+    const verification = await verifyPGliteCurrentLineage(lineage);
+    const runtimeManifest = createWorkshopCatalogManifest(
+      normalizeWorkshopCatalogRuntimeOwnership(verification.catalog),
+    );
+
+    expect(verification.evidence.catalogManifestSha256)
+      .toBe(workshopDatabaseCatalogManifestSha256);
+    expect(sha256(JSON.stringify(runtimeManifest)))
+      .toBe(workshopDatabaseRuntimeCatalogManifestSha256);
   });
 
   it('keeps the official PostgreSQL gate cached, pinned, and network-isolated', async () => {
