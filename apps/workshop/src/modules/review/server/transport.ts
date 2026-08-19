@@ -416,7 +416,16 @@ export function projectReviewSubmissionSectionTransport(
       const ids = [...content.ordering.worldbookOrder, ...content.ordering.regexOrder];
       const items = ids.flatMap((entryId, position) => {
         const entry = content.entries[entryId];
-        return entry ? [{ entryId, type: entry.type, position }] : [];
+        return entry
+          ? [{
+              entryId,
+              type: entry.type,
+              label: entry.type === 'regex'
+                ? entry.content.scriptName
+                : entry.content.displayName,
+              position,
+            }]
+          : [];
       });
       projected = { kind: query.kind, ...paginate(items, query.offset) };
       break;

@@ -412,6 +412,7 @@ const reviewRelationTransportSchemaV1 = z.object({
 const reviewEntrySummaryTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
   type: z.enum(['worldbook', 'character', 'regex']),
+  label: labelSchema,
   position: z.number().int().nonnegative().safe(),
 });
 

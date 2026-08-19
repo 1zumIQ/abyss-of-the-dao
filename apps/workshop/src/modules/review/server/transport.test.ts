@@ -144,8 +144,64 @@ describe('Workshop review server transport', () => {
     expect(serialized).not.toContain('packageRecordId');
   });
 
-  it('projects one asset metadata page without Blob or storage identities', () => {
-    const source = reviewPrivateAssetSource();
+  it('projects entry pages with reviewer-facing labels', () => {
+    const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
+    const base = createReviewTestDraft();
+    const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
+      ...base,
+      entries: {
+        ...base.entries,
+        [regexEntryId]: {
+          type: 'regex',
+          content: {
+            id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+            scriptName: 'Tidy whitespace',
+            disabled: false,
+            runOnEdit: false,
+            findRegex: '\\s+',
+            trimStrings: [],
+            replaceString: ' ',
+            placement: [2],
+            substituteRegex: 0,
+            minDepth: null,
+            maxDepth: null,
+            markdownOnly: false,
+            promptOnly: false,
+          },
+        },
+      },
+      ordering: {
+        worldbookOrder: [reviewTestIds.entryId],
+        regexOrder: [regexEntryId],
+        styleOrder: [],
+      },
+    }));
+    const section = projectReviewSubmissionSectionTransport(detail, {
+      kind: 'entries',
+      offset: 0,
+    });
+
+    expect(section).toMatchObject({
+      kind: 'entries',
+      total: 2,
+      items: [
+        {
+          entryId: reviewTestIds.entryId,
+          type: 'worldbook',
+          label: 'Snow',
+          position: 0,
+        },
+        {
+          entryId: regexEntryId,
+          type: 'regex',
+          label: 'Tidy whitespace',
+          position: 1,
+        },
+      ],
+    });
+  });
+
+  it('projects one asset metadata page without Blob or storage identities', () => {    const source = reviewPrivateAssetSource();
     if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
     const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
       ...createReviewTestDraft(),
