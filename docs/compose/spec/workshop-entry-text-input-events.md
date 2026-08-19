@@ -1,9 +1,9 @@
 ---
 feature: workshop-entry-text-input-events
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: preview-cf
-commits:
+commits: 573dddfc254e0d309ffcda39b1c724acde78ab5e..683b02d4f480dae186541202c3cd49abe45bab43
 ---
 
 # Workshop Entry Text Input Events
@@ -16,6 +16,8 @@ commits:
 - Chromium 对当前工作树逐键输入得到角色名称 `勇敢妞妞验收`、Theme `night-test`、Comment `本地逐键验收`，随后恢复原可见值；保存请求被本地权限边界以 403 拒绝，没有写入草稿。
 - 真实全选/删除序列还暴露了严格 schema 的等价重复问题；本地校验现在按字段指针与消息去重，避免重复提示和 React key 警告。
 - 定向 33 个测试、变更文件 ESLint、Workshop typecheck 和 Cloudflare build 均通过。
+- 提交钩子的全受影响工作区验证最终 42/42 任务通过，包括 Workshop 3,692 个 unit、8 个 workflow、15 个 Workers 测试，Wiki 1,579 个测试和生产模块边界检查。
+- 独立 reviewer 未发现可操作问题或 critical/high 风险，并独立重跑 20 个直接受影响测试与 `git diff --check`。嵌套 Worldbook/Regex 字段在 `EntryWorkspace` 测试中仍由现有 mock 隔离，但它们共享同一已修复祖先边界，字段级与全套测试及真实浏览器输入路径均通过。
 
 ## [S1] Problem
 
