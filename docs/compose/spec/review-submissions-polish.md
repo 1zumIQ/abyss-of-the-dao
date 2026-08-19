@@ -1,9 +1,9 @@
 ---
 feature: review-submissions-polish
-status: delivered
+status: in-progress
 updated: 2026-08-20
 branch: feat/review-submissions-dashboard
-commits: ce8d46205..7cac59bf2
+commits:
 ---
 
 # Review Submissions Polish
@@ -31,13 +31,14 @@ commits: ce8d46205..7cac59bf2
 3. **统计卡与过滤 chips 重复**:提交内容区段的 5 张 `c-stats` 卡(依赖/冲突/条目/样式/图片)只做计数展示,与下方 chips 的区段过滤功能重复且占一整行高度;计数数据本就在 detail SWR 响应的 `contentSummary` 中。
 4. **区段切换双请求**:点一次 chip 产生两个 section 相关请求——Next Link 同页导航的 RSC 负载请求(服务端仅 parse searchParams 再透传)+ SWR 的 section API 请求。数据完全由客户端拉取,RSC 往返纯属浪费。
 5. **重复点击仍请求**:点击已激活 chip 是同 URL 导航,Next 对同 URL 导航照常 refetch RSC 负载;只读页面没有任何理由重复请求。
+6. **首轮修复未覆盖真实布局与缓存生命周期**:显式 `min-width: 0` 只加在网格容器外层,其隐式单列轨道仍按长标识符的 min-content 扩张,所以桌面 aside 与移动单列仍会溢出。`ReviewIdentifier` 的原生 `details` 指示符也无法判断内容是否实际截断,短值仍显示展开入口。区段 key 虽稳定,但普通 `useSWR` 在切回已访问 key 时会按 stale 策略重新验证,没有表达冻结提交快照的不可变语义。
 
 ## [S2] Design
 
 ### D1 长标识符单行折叠、点击展开(问题 1)
 
-- 新增纯展示组件 `ReviewIdentifier`(`apps/workshop/src/modules/review/ui/display/ReviewIdentifier.tsx`):原生 `<details>`/`<summary>`(模块内已有 `c-review-details` 先例,零 JS、自带键盘与读屏语义)。闭合时单行省略(`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`),`[open]` 时任意断行完整展示;`title` 属性暴露完整值;行尾 CSS 指示符提示可展开。
-- CSS `.c-review-identifier` 设 `min-width: 0; max-width: 100%`,切断 min-content 向网格/弹性轨道的传播——这是溢出根治点。
+- `ReviewIdentifier`(`apps/workshop/src/modules/review/ui/display/ReviewIdentifier.tsx`)以真实容器宽度判断单行文本是否溢出:用 `ResizeObserver` 响应桌面/移动布局变化;仅当值实际被截断时渲染可访问的展开按钮。闭合时单行省略,展开后任意断行完整展示;`title` 属性始终暴露完整值;容器重新变宽且值已能完整显示时移除按钮并收敛展开状态。
+- `.c-review-section__body` 显式声明 `grid-template-columns: minmax(0, 1fr)`,使面板正文的唯一轨道可收缩到卡片宽度;`ReviewIdentifier` 与事实列表继续以 `min-width: 0` 截断内部 min-content 传播。这一组合修复真实溢出所有权,而不是依赖外层裁切。
 - 应用点:`SubmissionSummary` 的 packageId 头行、提交编号、所有者 publisherId;`SubmissionContent` 包信息区段的包 ID。relations/条目/样式行的 `<code>` 已有 `overflow-wrap: anywhere` 覆盖,不动。
 
 ### D2 管理区导航统一为分段 tabs(问题 2)
@@ -64,6 +65,7 @@ commits: ce8d46205..7cac59bf2
 - 接线:`SubmissionContent`(chips、收起、分页、条目行、样式行)、`ValidationReport`(查看发现、下一页)、`ReviewDecision`(按页查看、下一页)全部改走 `onSelectSection`;`ReviewDiff`/`LocatorLink` 的 `#anchor` 定位链接保持真实导航(异步内容的锚点滚动行为不变)。
 - `ReviewSubmissionData`:prop `sectionQuery` 更名 `initialSectionQuery`(语义即初始种子);`useReviewSubmissionSection` 改吃 selection state;`returnTo` 与重试逻辑使用 selection 当前值。详情页 `page.tsx` 同步更名。
 - 效果:一次 chip 点击 = 恰好一次 SWR API 请求、零 RSC 往返;点击已激活 chip = 零请求。
+- 审核提交区段来自已冻结的提交快照;`useReviewSubmissionSection` 使用 SWR immutable 语义。首次访问某个规范 key 时读取一次,切换离开再返回直接复用 provider cache,不因 stale/focus/reconnect 自动重验;显式 `mutate` 的失败重试能力保留。
 
 ## [S3] Out of Scope
 
@@ -80,3 +82,6 @@ commits: ce8d46205..7cac59bf2
 - [x] T3: 删除统计卡,chips 携带计数 — acceptance: 提交内容区段不再渲染统计卡;chips 可访问名包含对应计数 (covers: S2/D3)
 - [x] T4: `useReviewSectionSelection` + `ReviewSectionLink` 拦截改造 + 全量接线与 prop 更名 — acceptance: hook 单测覆盖初始值/选择同步 URL/同值 no-op/prop 重同步;chip 点击测试断言 `preventDefault` 且 `onSelectSection` 恰好调用一次 (covers: S2/D4)
 - [x] T5: 验证 — `pnpm validate:module-boundaries`、review+administration+client-data 单测、workshop typecheck、lint、`pnpm build:cloudflare` — acceptance: 全绿并记录命令与结果 (covers: S2; depends: T1, T2, T3, T4)
+- [ ] T6: 约束概览正文轨道并让 `ReviewIdentifier` 按真实溢出显示展开控制 — acceptance: 桌面 aside 与移动单列均无横向溢出;短值无展开按钮;长值可通过按钮展开/收起且完整值仍可访问 (covers: S2/D1)
+- [ ] T7: 将冻结提交区段接入 SWR immutable 缓存语义 — acceptance: 首次访问两个不同 chip 各请求一次,切回任一已访问 chip 不再请求;显式重试仍可重新读取 (covers: S2/D4)
+- [ ] T8: 回归验证与桌面/移动 Chrome 验收 — acceptance:相关行为测试、typecheck、lint、构建通过;Chrome 记录桌面/移动无页面或卡片横向溢出及 chip 请求序列 (covers: S2/D1, S2/D4; depends: T6, T7)

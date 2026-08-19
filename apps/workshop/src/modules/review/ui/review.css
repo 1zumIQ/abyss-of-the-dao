@@ -213,6 +213,11 @@
 .c-review-section__body {
   display: grid;
   gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.c-review-section__body > * {
+  min-width: 0;
 }
 
 .c-review-subsection {
@@ -258,57 +263,68 @@
 
 /* ---- 长标识符(单行折叠,点击展开) ---- */
 .c-review-identifier {
+  position: relative;
+  display: grid;
   min-width: 0;
   max-width: 100%;
-}
-
-.c-review-identifier__summary {
-  display: flex;
-  min-width: 0;
   align-items: baseline;
   gap: var(--space-2);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  list-style: none;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.c-review-identifier__summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-review-identifier__summary::after {
-  content: "▸";
-  flex: 0 0 auto;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  transition: transform 140ms ease;
-}
-
-.c-review-identifier[open] .c-review-identifier__summary::after {
-  transform: rotate(90deg);
-}
-
-.c-review-identifier__summary:hover {
-  color: var(--text);
-}
-
-.c-review-identifier__summary:focus-visible {
-  outline: 0.125rem solid var(--gold-bright);
-  outline-offset: 0.1875rem;
-}
-
-.c-review-identifier__summary code {
+.c-review-identifier__value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.c-review-identifier[open] .c-review-identifier__summary code {
+.c-review-identifier[data-expanded="true"] .c-review-identifier__value {
   overflow: visible;
+  overflow-wrap: anywhere;
   text-overflow: clip;
   white-space: normal;
-  overflow-wrap: anywhere;
+}
+
+.c-review-identifier__toggle {
+  display: inline-grid;
+  width: 1.25em;
+  min-height: 1.25em;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.c-review-identifier__toggle span {
+  font-size: var(--text-xs);
+  transition: transform 140ms ease;
+}
+
+.c-review-identifier__toggle[aria-expanded="true"] span {
+  transform: rotate(90deg);
+}
+
+.c-review-identifier__toggle:hover {
+  color: var(--text);
+}
+
+.c-review-identifier__toggle:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-review-identifier__measure {
+  position: absolute;
+  overflow: hidden;
+  width: 100%;
+  height: 0;
+  visibility: hidden;
+  white-space: nowrap;
 }
 
 /* ---- 提示与状态块 ---- */

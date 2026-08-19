@@ -1,8 +1,12 @@
-/**
- * 长标识符(包 ID、提交编号、发布者 ID):单行折叠,点击展开完整值。
- * 原生 details/summary,零 JS、自带键盘与读屏语义;`min-width: 0` 切断
- * 不可断行字符串对网格/弹性轨道的 min-content 撑爆(概览卡片溢出根因)。
- */
+'use client';
+
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+
 export function ReviewIdentifier({
   className,
   value,
@@ -10,15 +14,59 @@ export function ReviewIdentifier({
   className?: string;
   value: string;
 }>) {
+  const contentId = useId();
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [canExpand, setCanExpand] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useLayoutEffect(() => {
+    const measureElement = measureRef.current;
+    if (!measureElement || typeof ResizeObserver === 'undefined') return undefined;
+
+    const measure = () => {
+      const overflowed = measureElement.scrollWidth > measureElement.clientWidth + 1;
+      setCanExpand(overflowed);
+      if (!overflowed) setExpanded(false);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(measureElement);
+    return () => observer.disconnect();
+  }, [value]);
+
   return (
-    <details
+    <span
       className={className === undefined
         ? 'c-review-identifier'
         : `c-review-identifier ${className}`}
+      data-expanded={expanded || undefined}
     >
-      <summary className="c-review-identifier__summary" title={value}>
-        <code className="c-mono">{value}</code>
-      </summary>
-    </details>
+      <code
+        className="c-mono c-review-identifier__value"
+        id={contentId}
+        title={value}
+      >
+        {value}
+      </code>
+      {canExpand ? (
+        <button
+          aria-controls={contentId}
+          aria-expanded={expanded}
+          aria-label={expanded ? '收起完整标识符' : '展开完整标识符'}
+          className="c-review-identifier__toggle"
+          onClick={() => setExpanded((current) => !current)}
+          type="button"
+        >
+          <span aria-hidden="true">▸</span>
+        </button>
+      ) : null}
+      <span
+        aria-hidden="true"
+        className="c-mono c-review-identifier__measure"
+        ref={measureRef}
+      >
+        {value}
+      </span>
+    </span>
   );
 }
