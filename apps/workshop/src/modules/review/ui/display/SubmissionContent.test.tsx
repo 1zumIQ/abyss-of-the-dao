@@ -82,7 +82,8 @@ describe('SubmissionContent section chips', () => {
     );
 
     const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
-    fireEvent.click(within(navigation).getByRole('link', { name: /^条目/u }));
+    const chip = within(navigation).getByRole('link', { name: /^条目/u });
+    expect(fireEvent.click(chip)).toBe(false);
 
     expect(onSelectSection).toHaveBeenCalledTimes(1);
     expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entries', offset: 0 });
