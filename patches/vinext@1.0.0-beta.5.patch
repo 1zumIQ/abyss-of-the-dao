@@ -2,6 +2,12 @@ diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtim
 index acf1b67d37309861fe31935542d0a874711d14ed..8d4e75b6ee1f5065e4839177148b0e9653f8ff19 100644
 --- a/dist/client/navigation-runtime.d.ts
 +++ b/dist/client/navigation-runtime.d.ts
+@@ -1,4 +1,4 @@
+-import { RouteManifest } from "../routing/app-route-graph.js";
++import { RouteManifest, RouteManifestRoute } from "../routing/app-route-graph.js";
+ import { AppRouterScrollIntent } from "../shims/app-router-scroll-state.js";
+ //#region src/client/navigation-runtime.d.ts
+ type NavigationRuntimeSnapshot = {
 @@ -38,6 +38,7 @@ type NavigationRuntimeFunctions = {
    commitHashNavigation?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode, scroll: boolean) => void;
    navigateExternal?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode) => Promise<void>;
@@ -10,13 +16,19 @@ index acf1b67d37309861fe31935542d0a874711d14ed..8d4e75b6ee1f5065e4839177148b0e96
    getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
    /**
     * Called at the start of every App Router navigation so the <Link> shim can
-@@ -50,8 +51,12 @@ type NavigationRuntimeFunctions = {
+@@ -50,8 +51,18 @@ type NavigationRuntimeFunctions = {
    pingVisibleLinks?: () => void;
    preparePrefetchResponse?: (response: Response) => Promise<unknown>;
  };
++type NavigationRuntimeRoute = Pick<
++  RouteManifestRoute,
++  "id" | "patternParts" | "isDynamic" | "rootBoundaryId" | "pageId" | "layoutIds" | "slotIds"
++>;
 +type NavigationRuntimeRouteManifest = Readonly<{
 +  graphVersion: RouteManifest["graphVersion"];
-+  segmentGraph: Pick<RouteManifest["segmentGraph"], "routes" | "slotBindings" | "interceptions" | "interceptionsBySlotId" | "rootBoundaries">;
++  segmentGraph: Pick<RouteManifest["segmentGraph"], "slotBindings" | "interceptions" | "interceptionsBySlotId" | "rootBoundaries"> & Readonly<{
++    routes: ReadonlyMap<string, NavigationRuntimeRoute>;
++  }>;
 +}>;
  type NavigationRuntimeBootstrap = {
 -  routeManifest: RouteManifest | null;
