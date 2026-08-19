@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
 
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
@@ -312,6 +313,27 @@ describe('active Workshop V1 validation rules', () => {
     const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
     expect(projection.success).toBe(true);
     if (projection.success) expect(projection.data.assets).toEqual({});
+  });
+
+  it('retains the package cover without requiring a content reference', async () => {
+    const draft = draftWithAssets([WORKSHOP_COVER_ASSET_PATH], '.hero { color: white; }');
+    const snapshot = createValidValidationSnapshot({
+      draft,
+      assetSources: assetSourcesForDraft(draft),
+    });
+    const [coverAssetId] = Object.keys(draft.assets);
+    if (coverAssetId === undefined) throw new Error('Expected cover fixture asset');
+
+    expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([]);
+    const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
+    expect(projection.success).toBe(true);
+    if (projection.success) {
+      expect(Object.keys(projection.data.assets)).toEqual([coverAssetId]);
+      expect(projection.data.assets[coverAssetId]).toMatchObject({
+        path: WORKSHOP_COVER_ASSET_PATH,
+        blobId: draft.assets[coverAssetId]?.blobId,
+      });
+    }
   });
 
   it('rejects duplicate Blob identities in the used submission closure', async () => {

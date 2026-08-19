@@ -13,7 +13,7 @@ import { analyzeSnapshotResourceReferences } from './resource-analysis';
 export const resourceReferencesRule = defineHashedValidationRule({
   ruleId: 'resources.references',
   ruleVersion: '1',
-  semanticFingerprint: 'remark-postcss-static-managed-image-closure-and-limits-v2',
+  semanticFingerprint: 'package-cover-root-remark-postcss-static-managed-image-closure-and-limits-v3',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
@@ -49,7 +49,7 @@ export const resourceReferencesRule = defineHashedValidationRule({
 export const unusedAssetsRule = defineHashedValidationRule({
   ruleId: 'resources.unused-assets',
   ruleVersion: '1',
-  semanticFingerprint: 'warn-and-exclude-unreferenced-managed-images-v1',
+  semanticFingerprint: 'package-cover-root-warn-and-exclude-unreferenced-managed-images-v2',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
