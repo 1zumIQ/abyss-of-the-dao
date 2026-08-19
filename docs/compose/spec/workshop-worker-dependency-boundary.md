@@ -1,14 +1,49 @@
 ---
 feature: workshop-worker-dependency-boundary
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: preview-cf
-commits: 934750cd9ce1f6fa923e8bd756a84d024bfd4260..HEAD
+commits: 934750cd9ce1f6fa923e8bd756a84d024bfd4260..1e8dc6d37859a670fec5dc51230aaaa9efdcf70e
 ---
 
 # Workshop Worker Dependency Boundary
 
 ## Report
+
+**What was built** — Local Preview Worker production modules now import exact owning domain leaves
+instead of the aggregate domain barrel. The published CardManifest facade keeps the same public API,
+exact-version behavior, immutable results, and caches while lazily creating its catalog loader only
+when a published operation is requested. Vite applies one module-aware Cloudflare bundle-boundary
+plugin to both the main graph and each separately bundled Worker; either Local Preview Worker now
+fails the build if a checked-in published CardManifest payload enters its module graph.
+
+The fresh Cloudflare artifact reduced `resolver.worker` from 941,805 to 181,282 bytes and
+`workshop-preview.worker` from 1,149,267 to 467,892 bytes. Neither Worker contains published manifest
+payloads. The remaining generic chunk warning belongs only to the independent 529,142-byte Vinext
+browser entry; no warning limit, manual chunk policy, or Worker code-splitting override was added.
+
+**Verification** — PASS — the new Worker plugin first failed the unfixed Cloudflare build on
+`resolver.worker` plus `published-manifests/v49.ts`. PASS — Catalog Data focused tests: 2 files / 24
+tests; Workshop focused Worker tests: 4 files / 50 tests; all Local Preview tests: 51 files / 483
+tests. PASS — Catalog Data and Workshop typechecks, changed-scope ESLint, `git diff --check`, and
+module-boundary validation across 3,401 production sources. PASS — fresh Workshop Cloudflare build
+and fresh Workshop Vercel/Next 16.2.12 build. PASS — pre-commit affected gate 42/42, including
+Workshop 477 files / 3,686 unit tests, workflow 8/8, Cloudflare Worker 15/15, Catalog Data 300 passed
+/ 1 skipped, and verification tooling 82/82. PASS — independent review of
+`934750cd9ce1..1e8dc6d37859` found no critical, major, or minor spec-compliance, correctness, or
+codebase-consistency findings. No deployment, Registry publication, database operation, R2 write,
+push, or release ran.
+
+**Journey log** —
+
+1. A top-level Vite `generateBundle` plugin cannot inspect `?worker` module graphs; Vite gives each
+   Worker its own `worker.plugins` pipeline. Registering a fresh instance there produced the intended
+   pre-fix failure with the exact Worker entry and payload module.
+2. The retained payloads needed both sides of the ownership path repaired: explicit Worker leaf
+   entries prevent domain barrel expansion, while lazy published-loader creation makes the package
+   facade tree-shakeable for consumers that never request the catalog.
+3. A module-identity build invariant is more stable than a byte budget for this defect: minifier and
+   content changes may alter sizes, but published payload modules never belong in either Worker.
 
 ## [S1] Problem
 
@@ -89,16 +124,16 @@ remain above Vite's generic 500 kB threshold.
 
 ## Tasks
 
-- [ ] T1: Add the module-aware Worker payload boundary and reproduce the existing violation —
+- [x] T1: Add the module-aware Worker payload boundary and reproduce the existing violation —
   acceptance: the current Cloudflare build fails closed and identifies a Local Preview Worker plus a
   module under `published-manifests` (covers: S2.3)
-- [ ] T2: Replace production Worker imports of the Local Preview domain barrel with owning leaf
+- [x] T2: Replace production Worker imports of the Local Preview domain barrel with owning leaf
   imports — acceptance: Worker runtime/protocol/solver tests retain their observable behavior and no
   production Worker module imports `@/modules/local-preview/domain` (covers: S2.1, S2.4; depends: T1)
-- [ ] T3: Make the published CardManifest facade lazy without changing its API or caches —
+- [x] T3: Make the published CardManifest facade lazy without changing its API or caches —
   acceptance: existing loader/catalog tests pass, exact unsupported versions still fail closed, and
   explicit published loads still produce all reviewed manifests (covers: S2.2, S2.4; depends: T1)
-- [ ] T4: Verify both delivery builds and the final artifacts — acceptance: focused tests, Workshop
+- [x] T4: Verify both delivery builds and the final artifacts — acceptance: focused tests, Workshop
   typecheck and lint, module-boundary validation, Cloudflare build, and Vercel build pass; emitted
   Local Preview Workers contain no published CardManifest payload modules; no warning threshold or
   Worker code-splitting override is introduced (covers: S2.3, S2.4; depends: T2, T3)
