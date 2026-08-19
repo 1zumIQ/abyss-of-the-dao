@@ -8,10 +8,17 @@ import {
 } from './ValidationReport';
 
 vi.mock('next/link', () => ({
-  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {
+  default: ({ children, prefetch: _prefetch, scroll, ...props }: ComponentProps<'a'> & {
     prefetch?: boolean | null;
+    scroll?: boolean;
   }) => (
-    <a data-next-link="" {...props}>{children}</a>
+    <a
+      data-next-link=""
+      {...scroll === false ? { 'data-scroll-off': '' } : {}}
+      {...props}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -40,35 +47,26 @@ describe('ValidationReport review semantics', () => {
   it('keeps a current submission report fixed and limits later checks to dynamic constraints', () => {
     const markup = renderReport({ isStale: false, staleReasons: [] });
 
-    expect(markup).toContain('报告固定保存提交时规则集与目录得出的结果。');
-    expect(markup).toContain(
-      '批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；',
-    );
-    expect(markup).toContain('发布时会再次检查这些动态条件。');
-    expect(markup).toContain('不会按新规则集重新运行校验，');
-    expect(markup).toContain('也不会替换或改写这份已提交报告。');
+    expect(markup).toContain('报告保存提交时的校验结果');
+    expect(markup).toContain('批准与发布前会按当前规则集与目录复查动态条件');
+    expect(markup).toContain('不会改写此报告');
     expect(markup).not.toContain('按当时的规则再复检');
     expect(markup).not.toContain('提交后已有变化');
   });
 
-  it('explains stale evidence without promising a new-ruleset rerun or report rewrite', () => {
+  it('explains stale evidence without promising a report rewrite', () => {
     const markup = renderReport({
       isStale: true,
       staleReasons: ['ruleset_changed', 'catalog_changed'],
     });
 
     expect(markup).toContain('提交后已有变化');
-    expect(markup).toContain('当前校验规则已更新、依赖目录已更新；');
-    expect(markup).toContain(
-      '批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；',
-    );
-    expect(markup).toContain('发布时会再次检查这些动态条件。');
-    expect(markup).toContain('不会按新规则集重新运行校验，');
-    expect(markup).toContain('也不会替换或改写这份已提交报告。');
+    expect(markup).toContain('提交后校验规则已更新、依赖目录已更新,报告保存提交时的校验结果');
+    expect(markup).toContain('不会改写此报告');
     expect(markup).not.toContain('最终以批准时的复检为准');
   });
 
-  it('uses client navigation when opening a section so the decision draft stays mounted', () => {
+  it('uses client navigation without scroll reset when opening a section so the decision draft stays mounted', () => {
     const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
     const markup = renderToStaticMarkup(
       <ValidationReport
@@ -88,6 +86,7 @@ describe('ValidationReport review semantics', () => {
     );
 
     expect(markup).toContain('data-next-link=""');
+    expect(markup).toContain('data-scroll-off=""');
     expect(markup).toContain(
       `href="/workshop/review/submissions/${submissionId}?section=validation"`,
     );

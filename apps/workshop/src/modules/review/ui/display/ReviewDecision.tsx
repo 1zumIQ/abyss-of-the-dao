@@ -4,7 +4,7 @@ import type {
   ReviewDecisionTransportV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { ReviewNavigationLink } from '../review-navigation-link';
+import { ReviewSectionLink } from '../review-section-link';
 
 import { formatWorkshopDate } from './format';
 import { LocatorLink } from './LocatorLink';
@@ -74,7 +74,7 @@ export function ReviewDecision({
                 <p className="c-review-empty">此次驳回没有附加精确定位。</p>
               ) : feedback === null ? (
                 <div>
-                  <ReviewNavigationLink
+                  <ReviewSectionLink
                     className="c-button c-button--outline"
                     href={reviewSubmissionPagePath(submissionId, {
                       kind: 'feedback',
@@ -82,7 +82,7 @@ export function ReviewDecision({
                     })}
                   >
                     按页查看精确反馈
-                  </ReviewNavigationLink>
+                  </ReviewSectionLink>
                 </div>
               ) : (
                 <ol className="c-review-findings">
@@ -109,7 +109,7 @@ export function ReviewDecision({
               )}
               {feedback?.nextOffset !== null && feedback?.nextOffset !== undefined ? (
                 <div className="c-review-pagination">
-                  <ReviewNavigationLink
+                  <ReviewSectionLink
                     className="c-button c-button--outline"
                     href={reviewSubmissionPagePath(submissionId, {
                       kind: 'feedback',
@@ -117,7 +117,7 @@ export function ReviewDecision({
                     })}
                   >
                     下一页精确反馈
-                  </ReviewNavigationLink>
+                  </ReviewSectionLink>
                 </div>
               ) : null}
             </div>
