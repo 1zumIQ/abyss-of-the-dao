@@ -38,6 +38,25 @@ const publishedCardManifestPayloadRoot = fileURLToPath(new URL(
   '../../packages/catalog-data/src/workshop/card-manifests/published-manifests',
   import.meta.url,
 ));
+const workshopObservabilityRoot = fileURLToPath(new URL(
+  './src/platform/observability',
+  import.meta.url,
+));
+const workshopObservabilityLoader = fileURLToPath(new URL(
+  './src/platform/observability/client/loader.ts',
+  import.meta.url,
+));
+
+function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
+  const cleanModuleId = moduleId.split('?', 1)[0]!;
+  return cleanModuleId !== workshopObservabilityLoader
+    && (cleanModuleId === workshopObservabilityRoot
+      || cleanModuleId.startsWith(`${workshopObservabilityRoot}/`)
+      || cleanModuleId.includes('/node_modules/.pnpm/@sentry+')
+      || cleanModuleId.includes('/node_modules/@sentry/')
+      || cleanModuleId.includes('/node_modules/.pnpm/zod@')
+      || cleanModuleId.includes('/node_modules/zod/'));
+}
 
 function inlineRegistryBuildTrustRoot(): Plugin {
   const replacements = new Map([
@@ -112,6 +131,20 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             throw new Error(
               'Cloudflare deployment build contains a Development-only provider',
             );
+          }
+        }
+        const appBrowserEntry = cleanModuleIds.some(
+          moduleId => moduleId.includes('virtual:vinext-app-browser-entry'),
+        );
+        if (appBrowserEntry) {
+          const optionalObservabilityModule = cleanModuleIds.find(
+            isOptionalBrowserObservabilityModule,
+          );
+          if (optionalObservabilityModule !== undefined) {
+            throw new Error([
+              `Vinext browser entry ${output.fileName} contains optional observability code`,
+              `Optional module: ${optionalObservabilityModule}`,
+            ].join('\n'));
           }
         }
         const workerEntry = cleanModuleIds.find((moduleId) => (
