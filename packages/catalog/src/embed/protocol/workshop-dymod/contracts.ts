@@ -385,11 +385,7 @@ const releaseAssetSchema = z.strictObject({
   pathname: z.string().max(512).regex(
     /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\/assets\/[0-9a-f]{64}\.webp$/u,
   ),
-  normalizerVersion: z.enum([
-    'sharp-static-webp-v1',
-    'sharp-static-lossless-webp-v2',
-    'sharp-static-cover-webp-v1',
-  ]),
+  normalizerVersion: z.literal('sharp-static-lossless-webp-v2'),
   blurDataURL: z.string().max(2_048).regex(
     /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
   ),
