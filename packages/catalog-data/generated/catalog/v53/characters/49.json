@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,34 +20,49 @@
       "realm": "大乘中期",
       "realmTier": "大乘期",
       "rawText": "角色信息\n \n名称: 绯月\n职位: 血神宫现任宫主（血神）\n境界: 大乘中期\n \n角色外观\n \n外貌描述：身高一米七，身着炽烈红衣，容貌妖冶绝世，眼角一枚泪痣勾魂摄魄。周身萦绕甜腻血腥味，风情万千，邪异致命，一眼便可令人沉沦。\n \n角色性格与事迹\n \n**性格：**狠戾绝情，野心深重，杀伐无忌，心机莫测。唯独对弟子秦心极尽宠溺，百般纵容。\n事迹：\n \n- 血神宫至高主宰，依靠铁血手腕整合宫内林立派系。\n- 百年前继任大典之上，当众吞噬师尊、上代血神，狠辣行径震动整个魔道。\n- 极度偏爱弟子秦心，几乎有求必应，放任其肆意行事。\n \n功法/能力\n \n主修功法: 《血神经》\n魔道无上大法，依靠吞噬精血精进修为，修行之路血腥残酷。\n伪仙器：血神珠\n血神宫传承魔宝，由历代血神本命精血凝练而成，威力无穷。\n \n神通\n \n- 血海无量【领域神通】：以自身精血演化无边血海，持续抽取领域内一切生灵生机。\n- 血魂蚀骨：释放血道毒力，同时侵蚀敌人肉身与神魂，操控被血毒浸染者。\n- 绯月血咒：以精血立下血契，违背誓约者会遭受血脉反噬。\n- 血光斩寂：凝聚极致血芒，可穿透防御法袍与肉身，专攻要害。\n- 万血归源：吸纳天地间一切血液精粹，快速修复伤势，补足耗损精血。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZgCdAD0jPcZOAD++gx8IWf0I7gNBFg2JlKtkpFu3eGohaSq9DQ7oxMqfb9siz3804knxhJwAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.a5fef4edee.jpg",
-              "width": 512,
-              "height": 683
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZgCdAD0jPcZOAD++gx8IWf0I7gNBFg2JlKtkpFu3eGohaSq9DQ7oxMqfb9siz3804knxhJwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.a5fef4edee.jpg",
+            "width": 512,
+            "height": 683
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.3789dd807e.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZgCdAEPA8uu4GAA/voOFWZFnH2iGCxy5Iprt8UK5vm7Rp9AfOoPRD9qpn8tXI6IxqAAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.366e489c81.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.3789dd807e.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZgCdAEPA8uu4GAA/voOFWZFnH2iGCxy5Iprt8UK5vm7Rp9AfOoPRD9qpn8tXI6IxqAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.366e489c81.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "wedding",
+          "tags": [],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.c456f2c771.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAQAgCdASoHAAoAAkA4JZACdAD0l/9nBveAAP72/MK1+fqHHNBFwZts0JOJsr77v12SOdnFAEdEkKfg8pXwo0YwKyadFU+M14cNRe7px/hbQqa+cHI/6nG56+WQAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.b88ff6cf92.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

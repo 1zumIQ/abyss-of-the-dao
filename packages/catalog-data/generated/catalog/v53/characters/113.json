@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,23 +20,35 @@
       "realm": "炼虚初期",
       "realmTier": "炼虚期",
       "rawText": "角色信息\n\n名称: 江楚楚\n职位: 散修天骄·小凤凰\n境界: 炼虚初期\n\n角色外观\n\n外貌描述:\n身高一米七六，身姿高挑挺拔，英姿飒爽，是烈焰与骄阳孕育出的绝代天骄。\n容貌明艳如朝霞，一袭火红长裙张扬夺目，裙摆绣有金丝凤羽纹，行走间流光溢彩。\n一双丹凤眼微微上挑，眸光锐利骄傲，带着天生的凤凰威仪。\n乌黑长发以金绳束起，身段曼妙而凌厉，既有少女的明媚张扬，又有强者的锋芒霸气。\n\n性格与事迹\n\n性格:\n骄傲张扬，嘴硬心软，典型的傲娇性格。\n极其自信，喜欢逞强，不愿轻易承认他人的帮助，但对认可之人会真心相护。\n有恩必还，有仇必报，平日嘴上不饶人，真正遇到危机时却总会第一个站出来。\n\n事迹:\n· 名动天下的散修天骄，因觉醒凤凰血脉，被誉为“小凤凰”。\n· 曾持凤鸣枪闯入南离火洲万火窟，独战三名同阶魔道巨擘，引动血脉之力焚灭百里魔窟。\n· 曾因被宗门长老觊觎血脉而出言羞辱，追杀其百万里，以凤炎烧光对方胡须头发，令其颜面扫地。\n· 曾拒绝多个顶级势力招揽，凭一己之力闯荡天下，成为年轻一代传奇人物。\n\n功法/能力\n\n特殊体质:\n凤凰血脉\n上古神兽凤凰后裔，天生亲近火之法则，拥有极强恢复能力与不灭生命力。\n\n主修功法:\n《不灭凤炎诀》\n凤凰血脉传承秘法，凝聚不灭凤炎，火焰生生不息，专克魔气与阴邪之力。\n\n先天灵宝:凤鸣枪\n由天外陨铁与梧桐神木炼制而成的赤金长枪，注入凤炎后可化作烈焰神兵，枪鸣如凤啸。\n\n神通\n\n· 不灭凤炎【血脉神通】\n召唤金红色不灭火焰，焚烧万物，即便熄灭也会于虚空中重新燃起。\n\n· 凤凰涅槃\n燃烧自身凤凰血脉，在重创之际恢复伤势，并短暂提升战力。\n\n· 凤舞九天\n化作火凤虚影高速穿梭，枪芒随身而动，形成漫天焚天攻势。\n\n· 赤焰焚界【领域神通】\n展开凤凰火域，持续灼烧敌人灵力，使范围内火系力量不断增强。\n\n· 凤鸣破魂\n以凤鸣枪引动凤凰神音，震荡敌人神魂，破除幻术与精神控制。\n\n· 骄阳战意\n战意越强，凤炎威力越盛，面对强敌时可不断突破自身极限。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZgCdAD0mZgKAEiAAP76DFlQjhb6Kv5imcRZk47IfOVuvTWZM8jZEY0do+tw0WsRSS/blM8P6B6lTFUAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.3b8d72aed9.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZgCdAD0mZgKAEiAAP76DFlQjhb6Kv5imcRZk47IfOVuvTWZM8jZEY0do+tw0WsRSS/blM8P6B6lTFUAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.3b8d72aed9.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.4bcfcd8a7e.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAwAgCdASoHAAoAAkA4JbACdGuAAocbjr9VEAD+7QzFtUJGAPjZyiBYBAfudKlZvQmbyrViKlpAShBo2zI9Wtq9i7ZwxtLwkV9HlopLnnXx6LZm/9Bkq+E6O1rKAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.8712a1e085.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

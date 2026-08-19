@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -19,23 +19,21 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "## 角色信息\n**名称:** 秦浅月\n**职位:** 万魂殿之主\n**境界:** 大乘后期\n\n## 角色外观\n**外貌描述:**\n身高一米七二，身着一袭绣着彼岸花暗纹的黑色宫装长裙，身姿曼妙，曲线玲珑，宛如暗夜中最致命的罂粟。\n她的容颜艳绝人寰，肌肤胜雪，一双略微上挑的凤眸中，总是噙着一抹似笑非笑的弧度，仿佛洞悉世间一切神魂的秘密。看似温婉可亲，一颦一笑间却带着神魂寂灭的无形威压，令人不敢直视。\n她从不佩戴任何饰品，因为她本身，就是对“权势”与“绝美”最完美的诠释。\n\n## 功法/能力\n**主修功法:** 《万魂归一经》 - 万魂殿至高传承，传说修炼到极致，可化身魂之本源，不死不灭。\n**神通:**\n- **[魂之零]:** 展开领域，万念即法。领域之内，所有神魂皆受其绝对支配，敌人神魂会被不断剥离、削弱，直至彻底湮灭。\n- **[血彼岸]:** 以自身精血与庞大神念催动，召唤出横跨天地的血色彼岸花海。每一朵花都代表一个被她吞噬的强大神魂，花开之时，便是万魂噬敌之刻，景象凄美而又恐怖。\n\n## 宗门地位/事迹\n**地位:** 万魂殿的绝对主宰，其意志便是宗门最高法旨。凭借一己之力，将原本派系林立的万魂殿整合，使其成为连正道魁首都为之忌惮的顶级魔门。\n**事迹:**\n- 数百年前，以雷霆手段镇压了殿内所有反对派系，登临魂主之位，至今无人敢于挑战其权威。\n- 于上古战场偶遇尚是孩童的幽梦，看穿其“先天通灵之体”的本质，将其带回并倾尽宗门所有资源培养，视其为唯一的继承者与心灵寄托。\n- 因其行事随心所欲，喜怒无常，且手段狠辣，被正道列为头号魔头之一，凶名远扬，能止小儿夜啼。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
-            "width": 1254,
-            "height": 1254,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAoAAkA4JYwCdADc6o7OHAAA/vytfOtA5Z5eSWji8w7VWYlKKEfS3uh3qdpXtQQpan935F9AAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.88c76ac93b.jpg",
-              "width": 512,
-              "height": 512
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAoAAkA4JYwCdADc6o7OHAAA/vytfOtA5Z5eSWji8w7VWYlKKEfS3uh3qdpXtQQpan935F9AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.88c76ac93b.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

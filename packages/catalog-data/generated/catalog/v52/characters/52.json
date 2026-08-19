@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -20,35 +20,34 @@
       "realm": "金丹初期",
       "realmTier": "金丹期",
       "rawText": "## 角色信息\n  **名称:** 龙傲飞\n  **职位:** 散修 / 天命之子\n  **境界:** 金丹初期\n\n  ## 角色外观\n  **外貌描述:**\n    - 相貌算不上顶尖英俊，但棱角分明，眼神坚毅，充满了不屈的意志。\n    - 穿着朴素，但身形挺拔，脊梁永远挺得笔直。\n    - 气质独特，既有草根出身的坚韧，又有与生俱来的王者之气。\n\n  ## 功法/能力\n  **血脉:** 真龙血脉 (稀薄，但正在觉醒)\n  **替死之术:**可使用一具替死傀儡挡下必死的攻击，挡下后，会被随机传送到万里之遥的安全地方。\n  **气运:** 气运惊人，堪称“天命之子”。跳崖必得奇遇，遇险必有贵人相助，买地摊货都能开出上古法宝。\n  **功法:** 机缘巧合下获得的无名功法，霸道无比。\n\n  ## 事迹\n  - 出身于一个小山村，被退婚后开启了传奇般的逆袭之路。\n  - 他的口头禅：“三十年河东，三十年河西，莫欺少年穷！”\n\n（注意:龙傲飞一共有十具替死傀儡）",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.173ae8624b.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d1ef5049a8.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JZwAAp2qr02AAP7xueDRlv0VG8V82NreQseh3CMAXEPrGX77pg13zXQphlaco9sLEYBxrAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.6843b89626.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.173ae8624b.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d1ef5049a8.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JZwAAp2qr02AAP7xueDRlv0VG8V82NreQseh3CMAXEPrGX77pg13zXQphlaco9sLEYBxrAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.6843b89626.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        }
+      ]
     }
   }
 }

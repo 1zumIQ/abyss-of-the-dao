@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -26,23 +26,21 @@
       "realm": "大乘初期",
       "realmTier": "大乘期",
       "rawText": "## 角色信息\n  **名称:** 紫薇\n  **职位:** 天机阁主代行者\n  **境界:** 大乘初期\n\n  ## 角色外观\n  **外貌描述:**\n    -身高171cm。\n一身神秘幽紫长袍，身姿窈窕绰约，面上覆一层薄纱，如烟似雾，掩尽真容，愈显莫测高深。\n步履轻盈如踏云，周身萦绕淡淡星光，朦胧缥缈，似远似近，叫人看不真切、探不分明。\n声音空灵悦耳，却清冷无波，一字一句都如天道定数，平静陈述着早已注定的前尘与归途。\n\n  ## 功法/能力\n  **主修功法:** 《大衍天机算》 - 天机阁核心传承，能推演过去未来，洞悉因果循环。\n  **神通:** [星轨] - 能短暂拨动命运的丝线，让事情朝着某个特定的方向发展，但会承受巨大的因果反噬。\n  **其他:** 知晓天下九成的秘密，她的每一句话，都可能是一个价值连城的情报。\n\n  ## 宗门地位/事迹\n  **地位:** 天机阁在世间的代言人，地位尊崇，连各大派掌门都要对其以礼相待。\n  **事迹:**\n    - 曾一言断定某个二流宗门将在三日内覆灭，结果分毫不差，自此无人再敢质疑天机阁的推演能力。\n    - 向外出售过“大乘机缘”、“仙府地图”等足以引起腥风血雨的情报，但索价之高也令人咋舌。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.1d70bd6d68.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.1d70bd6d68.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

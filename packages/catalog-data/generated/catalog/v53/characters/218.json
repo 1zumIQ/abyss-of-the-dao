@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,35 +20,34 @@
       "realm": "玄仙后期",
       "realmTier": "玄仙境",
       "rawText": "**姓名**：风梧音\n**身份**：祖禽遗脉\n**境界**：玄仙后期\n**种族**：真灵族（裂风九凤血脉）\n**外貌**：身高172cm，D罩杯饱满挺拔视觉冲击力强；五官冷艳尖锐如兵刃，眼角狭长带不屑挑剔，冰青色锐瞳犀利刻薄；墨青长发束高马尾，发丝凌厉如刃。着贴身幽青色战裙，双手抱胸，高高在上俯视他人。\n**能力**：裂风本原道基，掌控最锐利罡风，可切割光线与修仙者道心；真理之眼，瞬间看穿功法、阵法、法则的核心破绽。\n**性格**：毒舌、耿直，嘴巴刻薄，不懂人情世故，当场点破不爽之事。\n**事迹**：万界论道大会上，天庭剑仙演练五万年剑诀，满座喝彩，她冷笑起身，两时辰内全方位贬低剑诀，句句戳核心破绽，剑仙道心崩溃吐血，宣布闭死关。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.2fe6769f4a.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JZQCdAD0sOU6NAAA/uivWDS7xn7HBqrec1pBY4vFv2qU/gqrzfHGgDSROz1WxbPWiQO6oqT74+/7oNYnSIEO3INEHRooFSAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.og.8b03611761.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.1734bb5a7f.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYgCdADyc9vcAAD+6j5p3v+MAjhK1hGpfRDLDrDi6ZU+GvY0+QfvhV4dl7+Q7/RcFDeVnb2634rZInujhylzvfLUAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.og.26cd81dfb7.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ]
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.2fe6769f4a.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JZQCdAD0sOU6NAAA/uivWDS7xn7HBqrec1pBY4vFv2qU/gqrzfHGgDSROz1WxbPWiQO6oqT74+/7oNYnSIEO3INEHRooFSAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.og.8b03611761.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.1734bb5a7f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYgCdADyc9vcAAD+6j5p3v+MAjhK1hGpfRDLDrDi6ZU+GvY0+QfvhV4dl7+Q7/RcFDeVnb2634rZInujhylzvfLUAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.og.26cd81dfb7.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        }
+      ]
     }
   }
 }

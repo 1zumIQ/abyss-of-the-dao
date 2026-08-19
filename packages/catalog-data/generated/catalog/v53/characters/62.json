@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -24,35 +24,48 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 烈阳\n职位: 太阳神宫刑罚长老\n境界: 合体后期\n\n角色外观\n\n外貌描述:\n身材高大魁梧，宛如人形火山，古铜色肌肤下蕴含恐怖气血。\n脸上有一道从眼角延伸至嘴角的狰狞伤疤，乃昔日挑战炎帝留下的战痕，被视为荣耀象征。\n气息比炎帝更加内敛沉稳，平静之下隐藏着令人窒息的毁灭力量。\n\n性格与事迹\n\n性格:\n冷酷严厉，铁面无私，忠诚坚定。对敌人毫不留情，对太阳神宫绝对守护。\n\n事迹:\n· 曾挑战炎帝失败，却因不屈战意获得认可，成为炎帝最信任的师弟。\n· 掌管太阳神宫刑罚数百年，威名仅次于炎帝。\n· 曾亲手废除偷学禁术的真传弟子，将其投入地火熔狱，以儆效尤。\n\n功法/能力\n\n主修功法: 《烈阳焚天功》\n太阳神宫刑罚一脉秘法，火焰蕴含极致毁灭之力，可灼烧肉身与神魂。\n\n佩器：焚罪神链\n通天灵宝，由太阳精金与地心炎髓炼制而成，可封锁修为、镇压肉身，是太阳神宫刑罚象征。\n\n神通\n\n· 焚罪领域【领域神通】：释放毁灭火域，灼烧敌人灵力与生命力，罪孽越重，受到压制越强。\n\n· 烈阳天罚：凝聚太阳真火降下天罚之炎，专破护体灵光。\n\n· 锁日神链：催动焚罪神链封锁敌人行动，压制修为运转。\n\n· 熔狱焚身：将敌人拖入地火幻境，承受无尽烈焰灼烧。\n\n· 赤阳战体：燃烧自身气血，短时间大幅提升肉身力量与防御。\n\n· 刑火问心：以毁灭之火灼烧心魔与邪念，既可惩戒敌人，也可净化自身。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.2bc225f738.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JQBOgCPtxciOKhAAAP70FkD+/9jvAQEP9A/su/r+x+cW7WuE9nK3KA57FA3fcErLaupNX2fCafrTrWBLlqWPI8WlO1L+D9EAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.457bc4398c.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.4c8fdb106f.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYgCdAD0tQ146AD++gum2BZd+Gqi16VKcvwrb5eBcVkIc/eEaxCHseUlWfpSlXDW68kOzFufBDHgAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.c104f2686b.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.2bc225f738.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JQBOgCPtxciOKhAAAP70FkD+/9jvAQEP9A/su/r+x+cW7WuE9nK3KA57FA3fcErLaupNX2fCafrTrWBLlqWPI8WlO1L+D9EAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.457bc4398c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.4c8fdb106f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYgCdAD0tQ146AD++gum2BZd+Gqi16VKcvwrb5eBcVkIc/eEaxCHseUlWfpSlXDW68kOzFufBDHgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.c104f2686b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.f8411048ca.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JQBOgCPt0Jk5cAD+82ZhSr4scdqhwx3ljIJfoUVXiZx2ZetdpmabNlMLexcNXeeI2cBw3o2btDICFX0r5OjAzYAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.a6409ae6a1.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }
