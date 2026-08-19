@@ -1,6 +1,7 @@
 'use client';
 
 import useSWR from 'swr';
+import useSWRImmutable from 'swr/immutable';
 
 import {
   workshopDataKeys,
@@ -63,7 +64,7 @@ export function useReviewSubmissionSection(
   submissionId: string,
   section: ReviewSubmissionSectionQueryV1 | null,
 ) {
-  return useSWR<
+  return useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionSection>>,
     WorkshopDataError
   >(
