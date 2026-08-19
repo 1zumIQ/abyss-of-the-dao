@@ -1,14 +1,49 @@
 ---
 feature: workshop-vinext-browser-entry-trimming
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: preview-cf
-commits:
+commits: 7957186a8c789b8a8fb1cd8da13b8402c0059381..6f62a692a
 ---
 
 # Workshop Vinext Browser Entry Trimming
 
 ## Report
+
+### Delivered
+
+- Workshop browser instrumentation 只保留 exact enable gate；Sentry 初始化、Zod DSN 解码与隐私
+  清洗迁入 enabled-only 动态 chunk。Vite 构建边界递归扫描 browser entry 的静态 import
+  closure，禁止 Sentry、Zod 或 observability 实现重新污染首屏。
+- Vinext patch 生成 5-map browser route manifest，并将每条 route 投影为 7 个运行时字段；
+  navigation runtime 的类型与 validator 同步收敛，注册 functions 后继续保留 manifest 与 RSC
+  bootstrap。patch capability schema 升为 v5。
+- Cloudflare browser entry 从 529,142 B 降至 189,371 B（-64.2%），gzip 41,137 B，
+  Brotli 34,936 B；159,328 B observability bootstrap 只出现在 `dynamicImports`，不在静态
+  `imports`。
+
+### Verification
+
+- Focused：Workshop observability 与 static-closure 4 tests；Wiki Vinext projection/runtime 与
+  patch contract 6 tests；verification 82 tests，全部通过。
+- Workshop、Wiki、verification typecheck，changed-scope lint，3,403 个 production source 的
+  module-boundary validation，以及 Workshop Cloudflare build 全部通过。
+- 首次 implementation commit 的 affected hook 42/42 tasks 全部通过。review 修复后的第二次
+  hook 在 39/42 tasks 后被未改动 Wiki modal 测试的 deferred React `act(...)` warning 中止；
+  该文件随即单独重跑 29/29 通过。此次边界未通过修改无关测试规避。
+- 独立 reviewer 首轮发现并阻止了 manifest validator 契约断裂；修复后两轮 fresh review 关闭
+  runtime、static closure 与 route value 类型问题。最终三轴均 pass，critical=no。
+
+### Journey Log
+
+1. 先用 module-aware build guard 在旧静态 Sentry 链上复现失败，再拆 enabled-only loader。
+2. 初版测试直接修改 `NEXT_PUBLIC_*` 失败，因为 Vite 在 transform 时内联；改测显式 loader
+   contract，避免把构建器实现细节当运行时环境。
+3. 直接修改 pnpm 硬链接安装副本污染了本地 patch cache；恢复后改用 `pnpm patch` 从发布包
+   重建补丁，并以干净安装验证补丁源。
+4. reviewer 发现生成器已裁剪但 navigation runtime validator 仍要求 12 maps；原子收敛类型、
+   validator 与真实注册行为测试后关闭 critical。
+5. static bundle guard 从单 chunk 检查升级为递归静态 closure；动态 chunk 明确保留在边界外。
 
 ## [S1] Problem
 
@@ -85,13 +120,13 @@ browser entry，并通过 artifact manifest 证明 observability chunk 不属于
 
 ## Tasks
 
-- [ ] T1: 建立 browser observability 动态所有权边界并先证明现有入口污染 — acceptance:
+- [x] T1: 建立 browser observability 动态所有权边界并先证明现有入口污染 — acceptance:
   disabled build/test 不加载 bootstrap，enabled path 复用现有安全配置，构建边界在静态污染时
   失败关闭 (covers: S2.1, S2.3)
-- [ ] T2: 将 Vinext route manifest 投影为 browser-owned contract — acceptance: 生成入口保留
+- [x] T2: 将 Vinext route manifest 投影为 browser-owned contract — acceptance: 生成入口保留
   navigation 所需图和 route 字段，排除所有声明的服务端-only sentinel，patch capability 校验
   接受新能力并拒绝旧能力集 (covers: S2.2, S2.3)
-- [ ] T3: 验证行为、类型、边界和最终交付物 — acceptance: focused tests、Workshop typecheck、
+- [x] T3: 验证行为、类型、边界和最终交付物 — acceptance: focused tests、Workshop typecheck、
   changed-scope lint、Vinext patch verification、module-boundary validation 与 Workshop Cloudflare
   build 通过；最终 browser entry 小于 500 kB 且静态闭包不含 optional observability 依赖
   (covers: S2.1, S2.2, S2.3; depends: T1, T2)
