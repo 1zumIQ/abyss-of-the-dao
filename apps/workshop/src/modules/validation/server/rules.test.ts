@@ -336,10 +336,10 @@ describe('active Workshop V1 validation rules', () => {
     }
   });
 
-  it('rejects duplicate Blob identities in the used submission closure', async () => {
+  it('rejects duplicate Blob identities including the package cover root', async () => {
     const draft = draftWithAssets(
-      ['assets/one.webp', 'assets/two.webp'],
-      '.a{background:url("./one.webp")} .b{background:url("./two.webp")}',
+      [WORKSHOP_COVER_ASSET_PATH, 'assets/two.webp'],
+      '.hero{background:url("./two.webp")}',
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
