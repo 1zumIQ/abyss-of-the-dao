@@ -14,6 +14,11 @@ import {
   resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
 import { resolveExtractionConfig, type CompiledExtractionConfig } from './extraction-config';
+import {
+  appendSourceImageHistory,
+  applySourceImageOverrides,
+  flattenSourceImages,
+} from '../images/portrait-sources';
 
 const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
   {
@@ -792,6 +797,40 @@ describe('parseVersionedCharacterOverlayMap', () => {
         },
       },
     });
+  });
+
+  it('preserves special own-property names through manual image configuration', () => {
+    const input = JSON.parse(JSON.stringify({
+      $sourceImages: {
+        v53: {
+          default: Object.fromEntries([
+            ['__proto__', ['https://example.com/proto.png']],
+          ]),
+        },
+      },
+      $historyImages: {
+        v53: {
+          special: Object.fromEntries([
+            ['constructor', ['https://example.com/constructor.png']],
+            ['toString', ['https://example.com/to-string.png']],
+          ]),
+        },
+      },
+    })) as unknown;
+    const parsed = parseVersionedCharacterOverlayMap(input, 'test overrides');
+    const images = appendSourceImageHistory(
+      applySourceImageOverrides({}, parsed.sourceImages.v53),
+      parsed.historyImages.v53,
+    );
+
+    expect(Object.keys(images)).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(Object.hasOwn(images, '__proto__')).toBe(true);
+    expect(flattenSourceImages('v53', images).map(({ name, theme }) => [name, theme]))
+      .toEqual([
+        ['__proto__', 'default'],
+        ['constructor', 'special'],
+        ['toString', 'special'],
+      ]);
   });
 
   it('rejects null history images', () => {
