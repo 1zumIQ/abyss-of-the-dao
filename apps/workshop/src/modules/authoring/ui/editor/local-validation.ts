@@ -53,13 +53,20 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
     ? regexEntrySchemaV1.safeParse(entry.content)
     : worldbookEntitySchemaV1.safeParse(entry.content);
   if (result.success) return [];
+  const seen = new Set<string>();
   return result.error.issues
     .filter((issue) => !isDraftTransientTypeIssue(entry, issue))
-    .map((issue) => ({
-      pointer: jsonPointerFromPath([
-        'content',
-        ...issue.path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment),
-      ]),
-      message: humanEntryIssue(issue),
-    }));
+    .flatMap((issue) => {
+      const normalized = {
+        pointer: jsonPointerFromPath([
+          'content',
+          ...issue.path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment),
+        ]),
+        message: humanEntryIssue(issue),
+      };
+      const identity = JSON.stringify([normalized.pointer, normalized.message]);
+      if (seen.has(identity)) return [];
+      seen.add(identity);
+      return [normalized];
+    });
 }

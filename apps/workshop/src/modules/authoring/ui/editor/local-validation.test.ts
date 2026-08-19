@@ -109,6 +109,18 @@ describe('localEntryIssues', () => {
     ]);
   });
 
+  it('collapses equivalent schema issues into one field message', () => {
+    const entry = worldbookEntry();
+    entry.content.displayName = '';
+
+    expect(localEntryIssues(entry)).toEqual([
+      {
+        pointer: '/content/displayName',
+        message: '实体名称不能为空，首尾不能包含空格。',
+      },
+    ]);
+  });
+
   it('identifies invalid image comments without calling them entry names', () => {
     const entry = worldbookEntry();
     entry.content.images = [{
