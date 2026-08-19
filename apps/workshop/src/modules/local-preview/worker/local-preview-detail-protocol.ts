@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
-} from '@/modules/local-preview/domain';
+} from '@/modules/local-preview/domain/package-release-content';
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
   localPreviewInteractionNodeSchemaV1,
