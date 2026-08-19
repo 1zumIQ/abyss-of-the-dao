@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  imageCommentSchema,
+  imageNameSchema,
+} from '@daoyuan/catalog/images';
 
 export const GENDERS = ['男', '女', '未知'] as const;
 export const WORLDS = ['玄天界', '仙界', '未知'] as const;
@@ -33,7 +37,7 @@ export const characterImageSizeSchema = z.object({
   height: positiveSafeIntegerSchema,
 });
 
-export const portraitAssetSchema = z.strictObject({
+const managedImageAssetSchema = z.strictObject({
   url: z.string().url(),
   width: positiveSafeIntegerSchema,
   height: positiveSafeIntegerSchema,
@@ -45,13 +49,16 @@ export const portraitAssetSchema = z.strictObject({
   }),
 });
 
-export const characterPortraitsSchema = z.strictObject({
-  default: z.array(portraitAssetSchema),
-  female: z.array(portraitAssetSchema),
-  special: z.array(portraitAssetSchema),
+export const characterImageSchema = managedImageAssetSchema.extend({
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: imageCommentSchema.optional(),
 });
 
-export const characterRecordSchema = z.strictObject({
+const characterRecordBaseShape = {
   id: positiveSafeIntegerSchema,
   name: z.string().min(1),
   aliases: z.array(z.string()),
@@ -71,10 +78,15 @@ export const characterRecordSchema = z.strictObject({
   realm: z.string(),
   realmTier: z.enum(REALM_TIERS),
   rawText: z.string(),
-  portraits: characterPortraitsSchema,
+} as const;
+
+export const characterRecordSchema = z.strictObject({
+  ...characterRecordBaseShape,
+  images: z.array(characterImageSchema),
 });
 
 export type CharacterImageSize = z.infer<typeof characterImageSizeSchema>;
-export type PortraitAsset = z.infer<typeof portraitAssetSchema>;
-export type CharacterPortraits = z.infer<typeof characterPortraitsSchema>;
+export type CharacterImage = z.infer<typeof characterImageSchema>;
+/** Managed image projection consumed by presentation components that do not need source metadata. */
+export type PortraitAsset = z.infer<typeof managedImageAssetSchema>;
 export type CharacterRecord = z.infer<typeof characterRecordSchema>;

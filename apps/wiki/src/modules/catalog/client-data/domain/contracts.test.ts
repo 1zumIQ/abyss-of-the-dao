@@ -60,7 +60,7 @@ describe('Wiki Catalog detail projection contracts', () => {
     );
   });
 
-  it('decodes current modal asset envelopes and rejects future versions', () => {
+  it('decodes only the current modal character asset envelope', () => {
     const character = {
       id: 2,
       name: '林若悠',
@@ -73,7 +73,7 @@ describe('Wiki Catalog detail projection contracts', () => {
       realm: '玄仙初期',
       realmTier: '玄仙境' as const,
       rawText: '人物正文',
-      portraits: { default: [], female: [], special: [] },
+      images: [],
     };
     const encoded = modalCharacterAssetCodec.encode({
       sourceVersion: 'v52',
@@ -85,21 +85,30 @@ describe('Wiki Catalog detail projection contracts', () => {
     expect(modalCharacterAssetCodec.decode(encoded).data.character).toEqual(character);
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
-      schemaVersion: 3,
+      schemaVersion: 4,
     })).toThrow();
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
       data: { ...encoded.data, versionsWithCharacter: ['v51'] },
     })).toThrow();
 
-    const legacy = {
-      schemaVersion: 1,
-      data: {
-        ...encoded.data,
-        generatedAt: GENERATED_AT,
+    const { images, ...legacyCharacter } = character;
+    void images;
+    const legacyData = {
+      ...encoded.data,
+      character: {
+        ...legacyCharacter,
+        portraits: { default: [], female: [], special: [] },
       },
     };
-    expect(modalCharacterAssetCodec.decode(legacy)).toEqual(encoded);
+    expect(() => modalCharacterAssetCodec.decode({
+      schemaVersion: 2,
+      data: legacyData,
+    })).toThrow();
+    expect(() => modalCharacterAssetCodec.decode({
+      schemaVersion: 1,
+      data: { ...legacyData, generatedAt: GENERATED_AT },
+    })).toThrow();
   });
 
   it('validates compact modal links and pins both assets to content hashes', () => {
@@ -115,6 +124,10 @@ describe('Wiki Catalog detail projection contracts', () => {
     });
 
     expect(modalLinksAssetCodec.decode(links)).toEqual(links);
+    expect(() => modalLinksAssetCodec.decode({
+      schemaVersion: 1,
+      data: { ...links.data, generatedAt: GENERATED_AT },
+    })).toThrow();
     expect(modalCharacterAssetPath('v52', 2, REVISION)).toBe(
       `/_daoyuan/catalog-modal/v52/characters/2.${'a'.repeat(64)}.json`,
     );

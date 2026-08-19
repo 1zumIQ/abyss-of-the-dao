@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+} from '@daoyuan/catalog/images';
 
 import {
   authoringDraftCodec,
@@ -268,9 +268,9 @@ describe('authoring draft codec', () => {
   it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {
     const boundary = {
       assetId: null,
-      theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
-      tags: ['g'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH)],
-      comment: 'c'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH),
+      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH),
+      tags: ['g'.repeat(IMAGE_NAME_MAX_LENGTH)],
+      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH),
     };
     expect(draftSourceImageSchemaV1.safeParse(boundary).success).toBe(true);
     expect(draftSourceImageSchemaV1.safeParse({
@@ -281,7 +281,7 @@ describe('authoring draft codec', () => {
     }).success).toBe(true);
     expect(draftSourceImageSchemaV1.safeParse({
       ...boundary,
-      theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
     }).success).toBe(false);
     expect(draftSourceImageSchemaV1.safeParse({
       ...boundary,
@@ -293,7 +293,7 @@ describe('authoring draft codec', () => {
     }).success).toBe(false);
     expect(draftSourceImageSchemaV1.safeParse({
       ...boundary,
-      comment: 'c'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH + 1),
+      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH + 1),
     }).success).toBe(false);
   });
 
@@ -303,11 +303,11 @@ describe('authoring draft codec', () => {
     if (!boundaryEntry || boundaryEntry.type === 'regex') {
       throw new TypeError('Expected an entity entry fixture');
     }
-    boundaryEntry.content.displayName = '名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH);
+    boundaryEntry.content.displayName = '名'.repeat(IMAGE_NAME_MAX_LENGTH);
     expect(authoringDraftDataSchemaV1.safeParse(boundary).success).toBe(true);
 
     for (const displayName of [
-      '名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       'e\u0301',
       '名称\r别名',
     ]) {

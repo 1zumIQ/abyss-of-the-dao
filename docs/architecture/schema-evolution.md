@@ -4,11 +4,15 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-13
+> 最近更新：2026-08-20
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
 本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
+
+版本化与历史兼容是两个不同决策。`schemaVersion` 始终用于严格识别当前形状、诊断陈旧或
+错配 bytes；只有旧 bytes 能通过独立生命周期合法到达新 reader 时，才保留历史 schema 与
+migration。不得因为某个 JSON 有版本号，就默认增加历史 reader。
 
 ## 1. 适用边界
 
@@ -42,9 +46,26 @@
 1. 顶层只表达传输元数据；业务字段全部放在 `data`。
 2. `schemaVersion` 是正整数。格式或语义发生破坏性变化时递增。
 3. 新 encoder 只输出当前版本，不允许业务代码手写 Envelope。
-4. decoder 可以接受多个历史版本，但返回值永远归一化为当前 Envelope。
+4. decoder 必须接受当前版本；只有第 2.1 节证明存在受支持的混合生命周期时，才接受并归一化
+   已登记的历史版本。current-only lineage 对旧版与未知未来版本一律失败关闭。
 5. Zod object 默认剥离未知字段。Envelope 根与 `data` 不使用 `.strict()`，不使用精确 key 数量判断；只有动态 record 的 key/value 约束和密码学不变量可以收紧。
 6. 同版本增加可选字段必须有默认值或归一化规则；改变已有字段语义必须升级版本。
+
+### 2.1 先分类生命周期，再设计兼容性
+
+当 producer、storage 或 consumer 可以独立演进，使旧 bytes 合法到达新 reader 时，历史
+reader 才是兼容性要求。典型边界包括：
+
+- 浏览器 `localStorage` / `sessionStorage` 与不会随部署清除的用户、操作者状态；
+- 数据库、Redis、Runtime Cache、mutable stable remote key 与滚动/混合版本部署；
+- Auth/session、跨版本消息，以及独立发布、签名或由外部消费者读取的公开协议；
+- 当前索引仍会引用的历史不可变 artifact。
+
+若 writer、完整 byte set、所有 reference/index closure 与 reader 都从同一 checkout 全量
+生成，并作为一个 release 原子切换，且不存在把旧 artifact 送给新 reader 的受支持路径，
+该 lineage 是 **current-only**。它仍从 `unknown` 严格解码当前 `schemaVersion`，但不保留旧
+schema、migration、alias 或双写；陈旧 bytes 的恢复方式是重新生成，或由 reader 失败关闭。
+新增历史 reader 的提案必须先记录具体的混合生命周期路径与保留窗口。
 
 `.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
@@ -58,13 +79,28 @@ Modal route history 保持既有 `sessionStorage` key；session reader 支持 le
 
 Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key。人物立绘偏好 reader 支持 legacy scalar 与 Envelope v1-v2，归一化后惰性重写为 Envelope v3 的 `{ female, special }` 独立布尔偏好；历史 `male`、`female`、`special` 分别迁移为全关、仅 female、仅 special。两个偏好同时开启且角色同时支持两种立绘时，解析优先级固定为 `special > female > default`；其余 preferences 与 marker 读取 legacy scalar/array 后仍惰性重写为 Envelope v1。
 
-Catalog Changelog writer 只输出 Envelope v3。v3 的人物图片字段统一为 canonical `portrait`，图片变更统一为 `oldPortrait` / `newPortrait`；每个对象写入 `url`、`width`、`height` 与 `blurDataURL`。reader 显式接受历史 raw array v1 与 Envelope v2，把 `imageThumb`、`oldThumb`、`newThumb` 迁移为当前 portrait 模型；历史记录只保留原有 URL 与尺寸，不伪造 blur。未知未来版本继续失败关闭。
+Catalog Changelog writer/reader 只使用 Envelope v3。v3 的人物图片字段统一为 canonical
+`portrait`，图片变更统一为 `oldPortrait` / `newPortrait`；每个对象写入 `url`、`width`、
+`height` 与 `blurDataURL`。它与 Dataset index、Character、Lore、Fortune 同属从当前 checkout
+全量重建的 generated tree，旧版与未知未来版本失败关闭，不在运行时迁移旧生成物。
 
-Catalog Character artifact writer 只输出 Envelope v4。v4 人物记录只保留 canonical
-`portraits.default/female/special`，不再写入或读取旧 `image*`、
-`portraitVariants.female` 与 thumbnail compatibility 字段；历史 v1-v3 与未知未来版本
-均失败关闭。源数据抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，
-不会进入 artifact 或应用领域模型。
+Catalog Character artifact writer/reader 只使用 Envelope v5。v5 人物记录只保留一个有序
+`images` 集合；每项同时保存上游开放 `theme`、`tags`、可选 `comment` 与受管
+主图/LQIP/OG metadata，不再保留平行 `portraits` 图片事实。v1-v4 与未知未来版本失败关闭。源数据
+抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
+应用领域模型。
+
+Wiki Modal Character asset writer/reader 只使用 Envelope v3，内嵌 Character v5 ordered
+`images`；Modal Links writer/reader 只使用 Envelope v2。同步过程先删除并全量重建 body 与
+manifest closure，当前 manifest 只引用 content-hashed 当前资产，因此旧版与未知未来版本
+失败关闭，不在新 bundle 中迁移旧 modal bytes。
+
+Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
+`version + character name + ordered image index`。该 Git-tracked manifest 是显式图片同步与
+构建维护的当前状态；旧分支保留匹配自身的 reader/manifest，schema 切换通过显式重建或同步
+完成，v1-v5 与未知未来版本失败关闭。第三方 ImageIndex v2 不是项目 Envelope：它从 `unknown` 经过
+`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；当前
+Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
 原子 rebaseline 为新的 Envelope v1：writer 只输出新 v1，reader 只接受新 v1，不保留旧
@@ -92,17 +128,11 @@ Character 共享实体结构；source image 只在编译边界把 package `asset
 不读取 portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument/ledger 版本，未知和
 旧输入失败关闭；这项例外不授权远端数据库、R2、Registry 或既有 Tavern ledger 的本地交付清理。
 
-Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
-
-服务端先由各自 encoder 产生当前 Envelope，再对其 RFC 8785 canonical JSON 计算 SHA-256，形成 `sha256:<hex>` revision；轻量 RSC 壳把该 revision 交给浏览器并纳入请求 URL 与 SWR key，`generatedAt` 只保留为源数据身份，不充当内容 revision。API 必须在 `X-Daoyuan-Catalog-Revision` 响应头返回同一 revision；browser reader 在解析正文前复核响应头，并在解码后继续核对 `sourceVersion` 与 `generatedAt`，任一缺失或不匹配都拒绝该响应。
-
-这三个投影的 writer 与 reader 共享 2 MiB 的序列化 Envelope UTF-8 上限。writer 不得发送超过上限的当前 Envelope；reader 同时检查可信的 `Content-Length` 提示与实际读取后的 UTF-8 byte length，超限时拒绝整份响应，不截断或部分解码。reader 始终从 `unknown` 进入各 lineage 的 Zod decoder；损坏 JSON、错误 lineage 与未知未来 `schemaVersion` 全部 fail closed。
-
-目标中的 Catalog Search Index 演进由
+当前 Catalog Search Index 由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
 [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
-定义，当前为 Frozen/Accepted 目标，尚未取代上述已实施事实。目标将 Gallery、Lore 与
-Fortune 搜索统一为 `@daoyuan/catalog/search` 拥有的版本化文档/索引 contract，以
+定义。Gallery、Lore 与 Fortune 搜索统一使用 `@daoyuan/catalog/search` 拥有的版本化
+文档/索引 contract，以
 带领域前缀的 canonical key 形成跨 scope identity，并让预构建 Orama 与 substring fallback
 消费同一份已验证投影。每个 Catalog 版本使用一份统一 manifest，并按
 `characters | lore | fortunes` 生成三份同格式 scope 索引；三者拥有独立内容
@@ -113,8 +143,8 @@ manifest 以共同的文档集合 identity 和各自的 hash 将两者原子绑�
 `searchRevision`，各 payload 仍验证自身 hash。manifest、artifact、route
 与消费者同部署原子切换；Gallery/Lore 旧搜索 lineage 可在该部署删除，不跨
 Production deployment 兼容。Fortune descriptions lineage 因详情展示继续保留，
-只退出搜索职责。目标 `CatalogSearchManifest` 与三个 scope 共用的
-`CatalogSearchDocuments` 分别从 Envelope v1 开始，首版不读取历史版本；Orama
+只退出搜索职责。`CatalogSearchManifest` 使用 current-only Envelope v1，三个 scope 共用的
+`CatalogSearchDocuments` 使用 current-only Envelope v2；两者不读取历史版本。Orama
 artifact 保持第三方原生 persistence JSON，不外套项目 Envelope，其
 engine/persistence version、fingerprint、hash、decoded-body 硬上限与恢复后 key
 闭包由 manifest 共同约束。六份 payload 不保存由自身 hash 参与计算的
@@ -134,7 +164,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 
 ## 3. 当前边界登记
 
-| 边界 | 当前写入 | 历史读取 | 格式事实源 |
+| 边界 | 当前写入 | Reader 兼容范围 | 格式事实源 |
 | :--- | :--- | :--- | :--- |
 | Applause HTTP、Runtime Cache | Envelope v3 | flat v1、Envelope v2 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
@@ -149,16 +179,17 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
 | Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v1，仅 `pageOwnedChrome` 最终态 | 无历史读取；旧 v1-v4、flat 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
-| Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
-| Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
-| Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |
-| Changelog artifact | Envelope v3 | raw array v1 / Envelope v2 | `@daoyuan/catalog-data/artifacts` |
+| Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Catalog Image Manifest | schema v6，usage 为 `version + name + index` | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
+| 第三方 ImageIndex | strict schema v2（非 Envelope） | 仅当前上游格式；未知版本失败关闭 | `@daoyuan/catalog/images` |
+| Lore、Fortune artifact | Envelope v2 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Changelog artifact | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
-| Wiki Gallery 角色搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本、身份或 ID 闭包不匹配失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
-| Wiki Lore 搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Unified Catalog Search manifest / documents | Envelope v1 / Envelope v2 | deployment-local current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog/search` |
+| Wiki Modal Character / Links asset | Envelope v3，内嵌 Character v5 `images` / Envelope v2 | content-addressed current-only；旧版与未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
-| Image manifest | Envelope v5 | 不读取 v1-v4；显式全版本同步可从旧 schema 空 Manifest 重建 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
 | Workshop Authoring Draft persistence | Draft Envelope v1 + owning slice Envelope v1；writer 只发当前版本，读取时先验 base/slice canonical bytes 与 SHA-256，再物化并校验完整 Draft | 迁移前整包 Draft 作为 immutable base；slice 首版无历史版本，未知未来版本失败关闭 | `apps/workshop/src/modules/content/server/draft-storage.ts` / `draft-slice-storage.ts` |
@@ -174,15 +205,19 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
-登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
+登记表记录的是 wire lineage，不替代 schema 本身；版本、兼容集合与字段约束仍以对应 codec
+和 fixtures 为事实源。`current-only` 表示仍有严格当前 schema reader，不表示取消版本校验。
+已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或
+页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
 
 ## 4. Decoder 与 Encoder
 
 通用能力由 `@daoyuan/schema/versioned-envelope` 提供。业务模块负责声明：
 
-- 每个仍受支持版本的 Zod schema。
+- 当前版本，以及生命周期证明要求保留的每个历史版本的 Zod schema。
 - 优先使用 `z.discriminatedUnion('schemaVersion', ...)` 版本联合；当 legacy flat 与 Envelope 的同一 discriminator 对应不同结构，或存在无版本 legacy 输入时使用普通 `z.union`。
-- 从历史版本到当前 `data` 的纯迁移函数。
+- 对兼容 lineage，从历史版本到当前 `data` 的纯迁移函数；current-only lineage 不设置历史
+  schema 或 migration。
 - 当前数据 schema 与唯一 encoder。
 
 需要稳定 hash、签名输入或逻辑 UTF-8 配额时，先由所属领域 codec 产生当前 Envelope，再使用 `@daoyuan/schema/canonical-json` 进行 RFC 8785 编码；禁止以 `JSON.stringify()`、数据库物理大小或手写 key 排序替代。该入口同时拒绝输入树和 serializer 实际输出中的 lone surrogate。
@@ -195,7 +230,7 @@ Workshop V1 本地角色卡虽然不是 Envelope，仍必须从 `unknown` 做有
 
 浏览器 storage 的历史 raw scalar 使用 `safeDecodeJsonOrLegacyScalar`：只有输入不是合法 JSON 时才回退到显式 legacy scalar schema；合法但版本未知的 Envelope 必须直接拒绝，禁止将其重新解释成旧字符串。
 
-推荐结构：
+存在已登记历史兼容要求时，推荐结构：
 
 ```ts
 const v1Schema = z.object({ schemaVersion: z.literal(1), name: z.string() });
@@ -257,7 +292,8 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 每个 codec 至少覆盖：
 
 1. 当前 encoder → 当前 decoder。
-2. 每个历史 fixture → 当前归一化结果。
+2. 兼容 lineage：每个已登记历史 fixture → 当前归一化结果；current-only lineage：代表性
+   旧版本被拒绝。
 3. 当前版本中的未知可选字段被安全剥离。
 4. 未知未来版本被拒绝。
 5. 缺失字段、错误类型、越界值和损坏 JSON 被拒绝。

@@ -21,8 +21,9 @@ const character = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '空明幻体可穿透上古结界。',
-  portraits: {
-    default: [{
+  images: [{
+      theme: 'default',
+      tags: [],
       url: 'portrait.webp',
       width: 1024,
       height: 1536,
@@ -33,6 +34,8 @@ const character = {
         height: 768,
       },
     }, {
+      theme: 'winter',
+      tags: [],
       url: 'portrait-second.webp',
       width: 1024,
       height: 1536,
@@ -42,8 +45,9 @@ const character = {
         width: 512,
         height: 768,
       },
-    }],
-    female: [{
+    }, {
+      theme: 'female',
+      tags: [],
       url: 'female.webp',
       width: 1024,
       height: 1536,
@@ -53,8 +57,9 @@ const character = {
         width: 512,
         height: 768,
       },
-    }],
-    special: [{
+    }, {
+      theme: 'special',
+      tags: [],
       url: 'special.webp',
       width: 1024,
       height: 1536,
@@ -65,6 +70,8 @@ const character = {
         height: 768,
       },
     }, {
+      theme: 'special',
+      tags: [],
       url: 'special-second.webp',
       width: 1024,
       height: 1536,
@@ -75,7 +82,6 @@ const character = {
         height: 768,
       },
     }],
-  },
 } satisfies CharacterRecord;
 
 describe('Gallery data projection', () => {

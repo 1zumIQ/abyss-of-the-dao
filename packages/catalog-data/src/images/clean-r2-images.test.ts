@@ -37,7 +37,6 @@ function manifest(): ImageAssetManifest {
         usages: [{
           version: 'v53',
           name: '林若悠',
-          portraitType: 'default',
           index: 0,
         }],
         variants: {

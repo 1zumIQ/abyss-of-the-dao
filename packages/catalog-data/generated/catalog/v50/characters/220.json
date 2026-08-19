@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -20,23 +20,21 @@
       "realm": "仙帝后期",
       "realmTier": "仙帝境",
       "rawText": "【**太古王族**】\n\n**姓名**：凌天辰\n**身份**：王族大帝\n**境界**：仙帝后期\n**种族**：太古王族\n**外貌**：身高185cm，外表二十出头青年，面容俊朗无双，眼眸深邃沧桑，蕴含宇宙生灭。常年穿得色长袍，如教书先生，不带兵器，手盘两颗微缩星辰炼制的核桃。\n**能力**：不灭太古王体，历经九次天地劫难不朽，岁月法则无效，脚踩大地便可抽取大千世界力量；岁月剥落，操控周遭时间流速，随心定时间快慢。\n**性格**：淡定、佛系，历经纪元沉浮的老怪物，看淡世间恩怨。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.image.05d032afd8.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCdAEO5f0jlQAA/vNnQNxiLv7GeHb/SpfiGNlb6Uqm+yQTP12IT0tVZL76sTYILj/MVOamvRy1IydWwAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.og.298d2d0865.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.image.05d032afd8.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCdAEO5f0jlQAA/vNnQNxiLv7GeHb/SpfiGNlb6Uqm+yQTP12IT0tVZL76sTYILj/MVOamvRy1IydWwAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.og.298d2d0865.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

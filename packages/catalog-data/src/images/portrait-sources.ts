@@ -1,11 +1,17 @@
 import vm from 'node:vm';
 
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import {
+  imageIndexSchemaV2,
+  type ImageIndexV2,
+  type ImageV2,
+} from '@daoyuan/catalog/images';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import validator from 'validator';
 import { z } from 'zod';
 
 import { decodeSourceRegexScripts } from '../source/source-json';
+import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;
 export type PortraitType = (typeof PORTRAIT_TYPES)[number];
@@ -24,11 +30,15 @@ export interface SourcePortraitEntry {
   sourceUrl: string;
 }
 
-const portraitsJsonSchema = z.object({
-  charPortraits: z.record(z.string(), z.string()),
-  charPortraitsFemale: z.record(z.string(), z.string()),
-  specialPortraits: z.record(z.string(), z.string()),
-});
+export type SourceImage = ImageV2;
+export type SourceImageMap = Record<string, SourceImage[]>;
+
+export interface SourceImageEntry extends SourceImage {
+  version: ConcreteVersionKey;
+  name: string;
+  index: number;
+  sourceUrl: string;
+}
 
 const legacyImageMapSchema = z.record(z.string(), z.string());
 const PORTRAIT_URL_SEPARATOR = /[|｜]/u;
@@ -101,44 +111,56 @@ export function emptySourcePortraits(): SourcePortraits {
   };
 }
 
-function normalizePortraitRecord(
-  value: Readonly<Record<string, string>>,
-  label: string,
-): SourcePortraitMap {
-  const result: SourcePortraitMap = {};
-  for (const [rawName, rawUrls] of Object.entries(value)) {
-    const name = normalizeInlineText(rawName);
-    if (!name) {
-      throw new Error(`${label} contains an empty character name`);
-    }
-    if (Object.hasOwn(result, name)) {
-      throw new Error(`${label} contains duplicate normalized character name: ${name}`);
-    }
-    result[name] = parseDelimitedPortraitUrls(rawUrls, `${label}.${name}`);
+export function decodeImagesJson(
+  value: unknown,
+  label = 'images.json',
+): ImageIndexV2 {
+  const parsed = imageIndexSchemaV2.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(`${label} must be a valid ImageIndex v2 document`, {
+      cause: parsed.error,
+    });
   }
-  return result;
+  return parsed.data;
 }
 
-export function decodePortraitsJson(
-  value: unknown,
-  label = 'portraits.json',
-): SourcePortraits {
-  const parsed = portraitsJsonSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(
-      `${label} must contain charPortraits, charPortraitsFemale, and specialPortraits records`,
-      { cause: parsed.error },
-    );
+export function sourcePortraitsToImages(portraits: SourcePortraits): SourceImageMap {
+  const images: SourceImageMap = {};
+  for (const portraitType of PORTRAIT_TYPES) {
+    for (const [name, urls] of Object.entries(portraits[portraitType])) {
+      const target = getOwnRecordValue(images, name) ?? [];
+      for (const url of urls) {
+        target.push({ url, theme: portraitType, tags: [] });
+      }
+      setOwnRecordValue(images, name, target);
+    }
   }
+  return images;
+}
 
-  return {
-    default: normalizePortraitRecord(parsed.data.charPortraits, `${label}.charPortraits`),
-    female: normalizePortraitRecord(
-      parsed.data.charPortraitsFemale,
-      `${label}.charPortraitsFemale`,
-    ),
-    special: normalizePortraitRecord(parsed.data.specialPortraits, `${label}.specialPortraits`),
-  };
+export function projectSourceImagesToPortraits(images: SourceImageMap): SourcePortraits {
+  const portraits = emptySourcePortraits();
+  for (const [name, entries] of Object.entries(images)) {
+    for (const image of entries) {
+      const portraitType: PortraitType = image.theme === 'female'
+        ? 'female'
+        : image.theme === 'special'
+          ? 'special'
+          : 'default';
+      const target = getOwnRecordValue(portraits[portraitType], name) ?? [];
+      target.push(image.url);
+      setOwnRecordValue(portraits[portraitType], name, target);
+    }
+  }
+  return portraits;
+}
+
+export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
+  return Object.fromEntries(
+    Object.entries(index.data.entities)
+      .filter(([, entity]) => entity.type === 'character')
+      .map(([name, entity]) => [name, entity.images.map((image) => ({ ...image }))]),
+  );
 }
 
 function sliceBalancedObject(source: string, objectStart: number): string {
@@ -225,7 +247,7 @@ function extractLegacyDeclaration(
     if (Object.hasOwn(result, name)) {
       throw new Error(`${declarationName} contains duplicate normalized character name: ${name}`);
     }
-    result[name] = parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`);
+    setOwnRecordValue(result, name, parseDelimitedPortraitUrls(sourceUrl, `${declarationName}.${name}`));
   }
   return result;
 }
@@ -252,23 +274,83 @@ export function decodeLegacySourcePortraits(
   };
 }
 
-export function discoverSourcePortraits(input: Readonly<{
-  imageDiscovery: 'legacy' | 'portraits-json';
+export function discoverSourceImages(input: Readonly<{
+  imageDiscovery: 'legacy' | 'images-json';
   source: unknown;
   sourceLabel: string;
-  portraitsJson?: unknown;
-  portraitsLabel?: string;
-}>): SourcePortraits {
+  imagesJson?: unknown;
+  imagesLabel?: string;
+}>): SourceImageMap {
   if (input.imageDiscovery === 'legacy') {
-    return decodeLegacySourcePortraits(input.source, input.sourceLabel);
+    return sourcePortraitsToImages(decodeLegacySourcePortraits(input.source, input.sourceLabel));
   }
-  if (input.portraitsJson === undefined) {
-    throw new Error(`${input.portraitsLabel ?? 'portraits.json'} is required`);
+  if (input.imagesJson === undefined) {
+    throw new Error(`${input.imagesLabel ?? 'images.json'} is required`);
   }
-  return decodePortraitsJson(
-    input.portraitsJson,
-    input.portraitsLabel ?? 'portraits.json',
+  return characterImagesFromIndex(decodeImagesJson(
+    input.imagesJson,
+    input.imagesLabel ?? 'images.json',
+  ));
+}
+
+function replaceImageTheme(
+  images: SourceImageMap,
+  theme: PortraitType,
+  name: string,
+  urls: readonly string[] | null,
+): void {
+  const current = getOwnRecordValue(images, name) ?? [];
+  const insertionIndex = current.findIndex((image) => image.theme === theme);
+  const retained = current.filter((image) => image.theme !== theme);
+  if (urls) {
+    retained.splice(
+      insertionIndex === -1 ? retained.length : insertionIndex,
+      0,
+      ...urls.map((url) => ({ url, theme, tags: [] })),
+    );
+  }
+  if (retained.length > 0) setOwnRecordValue(images, name, retained);
+  else delete images[name];
+}
+
+export function applySourceImageOverrides(
+  images: SourceImageMap,
+  overrides: SourcePortraitOverrides = {},
+): SourceImageMap {
+  const result = Object.fromEntries(
+    Object.entries(images).map(([name, entries]) => [
+      name,
+      entries.map((image) => ({ ...image, tags: [...image.tags] })),
+    ]),
   );
+  for (const portraitType of PORTRAIT_TYPES) {
+    for (const [name, urls] of Object.entries(overrides[portraitType] ?? {})) {
+      replaceImageTheme(result, portraitType, name, urls);
+    }
+  }
+  return result;
+}
+
+export function appendSourceImageHistory(
+  images: SourceImageMap,
+  history: SourcePortraitHistory = {},
+): SourceImageMap {
+  const result = applySourceImageOverrides(images);
+  for (const portraitType of PORTRAIT_TYPES) {
+    for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
+      const target = getOwnRecordValue(result, name) ?? [];
+      // History only fills missing assets. When upstream reclassifies an existing
+      // URL, keep its current metadata instead of reintroducing the old theme.
+      const seen = new Set(target.map((image) => image.url));
+      for (const url of urls) {
+        if (seen.has(url)) continue;
+        target.push({ url, theme: portraitType, tags: [] });
+        seen.add(url);
+      }
+      setOwnRecordValue(result, name, target);
+    }
+  }
+  return result;
 }
 
 export function applySourcePortraitOverrides(
@@ -286,7 +368,7 @@ export function applySourcePortraitOverrides(
       if (urls === null) {
         delete result[portraitType][name];
       } else {
-        result[portraitType][name] = [...urls];
+        setOwnRecordValue(result[portraitType], name, [...urls]);
       }
     }
   }
@@ -305,9 +387,9 @@ export function appendSourcePortraitHistory(
 
   for (const portraitType of PORTRAIT_TYPES) {
     for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = [...(result[portraitType][name] ?? [])];
+      const target = [...(getOwnRecordValue(result[portraitType], name) ?? [])];
       appendUniqueUrls(target, urls);
-      result[portraitType][name] = target;
+      setOwnRecordValue(result[portraitType], name, target);
     }
   }
   return result;
@@ -352,9 +434,9 @@ export function resolveSourcePortraitCharacterNames(
     // contribute additional images without duplicating the same source URL.
     for (const [name, urls] of Object.entries(source)) {
       if (!exactNames.has(name)) continue;
-      const target = result[portraitType][name] ?? [];
+      const target = getOwnRecordValue(result[portraitType], name) ?? [];
       appendUniqueUrls(target, urls);
-      result[portraitType][name] = target;
+      setOwnRecordValue(result[portraitType], name, target);
     }
 
     for (const [name, urls] of Object.entries(source)) {
@@ -374,9 +456,9 @@ export function resolveSourcePortraitCharacterNames(
       if (!canonicalName) {
         throw new Error(`${label}.${portraitType} cannot resolve alias: ${name}`);
       }
-      const target = result[portraitType][canonicalName] ?? [];
+      const target = getOwnRecordValue(result[portraitType], canonicalName) ?? [];
       appendUniqueUrls(target, urls);
-      result[portraitType][canonicalName] = target;
+      setOwnRecordValue(result[portraitType], canonicalName, target);
     }
   }
 
@@ -397,5 +479,71 @@ export function flattenSourcePortraits(
         sourceUrl,
       }))
     ))
+  ));
+}
+
+export function resolveSourceImageCharacterNames(
+  images: SourceImageMap,
+  characters: readonly CharacterPortraitIdentity[],
+  label = 'source images',
+): SourceImageMap {
+  const exactNames = new Set<string>();
+  const aliasNames = new Map<string, Set<string>>();
+  for (const character of characters) {
+    if (exactNames.has(character.name)) {
+      throw new Error(`${label} cannot resolve duplicate character name: ${character.name}`);
+    }
+    exactNames.add(character.name);
+    for (const alias of character.aliases) {
+      const candidates = aliasNames.get(alias) ?? new Set<string>();
+      candidates.add(character.name);
+      aliasNames.set(alias, candidates);
+    }
+  }
+
+  const result: SourceImageMap = {};
+  const append = (name: string, entries: readonly SourceImage[]) => {
+    const target = getOwnRecordValue(result, name) ?? [];
+    const seen = new Set(target.map((image) => JSON.stringify(image)));
+    for (const image of entries) {
+      const key = JSON.stringify(image);
+      if (seen.has(key)) continue;
+      target.push({ ...image, tags: [...image.tags] });
+      seen.add(key);
+    }
+    setOwnRecordValue(result, name, target);
+  };
+
+  for (const [name, entries] of Object.entries(images)) {
+    if (exactNames.has(name)) append(name, entries);
+  }
+  for (const [name, entries] of Object.entries(images)) {
+    if (exactNames.has(name)) continue;
+    const candidates = aliasNames.get(name);
+    if (!candidates || candidates.size === 0) {
+      throw new Error(`${label} references unknown character: ${name}`);
+    }
+    if (candidates.size > 1) {
+      throw new Error(`${label} alias ${name} is ambiguous: ${[...candidates].join(', ')}`);
+    }
+    const canonicalName = [...candidates][0];
+    if (!canonicalName) throw new Error(`${label} cannot resolve alias: ${name}`);
+    append(canonicalName, entries);
+  }
+  return result;
+}
+
+export function flattenSourceImages(
+  version: ConcreteVersionKey,
+  images: SourceImageMap,
+): SourceImageEntry[] {
+  return Object.entries(images).flatMap(([name, entries]) => (
+    entries.map((image, index) => ({
+      ...image,
+      version,
+      name,
+      index,
+      sourceUrl: image.url,
+    }))
   ));
 }

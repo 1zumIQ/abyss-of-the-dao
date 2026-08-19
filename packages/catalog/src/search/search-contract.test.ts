@@ -10,7 +10,7 @@ import {
 const hash = `sha256:${'a'.repeat(64)}`;
 
 describe('Catalog search contracts', () => {
-  it('decodes current documents, migrates legacy generatedAt envelopes, and rejects future schema versions', () => {
+  it('decodes only current search document envelopes', () => {
     const current = catalogSearchDocumentsCodec.encode({
       sourceVersion: 'v52',
       scope: 'characters',
@@ -46,7 +46,7 @@ describe('Catalog search contracts', () => {
         generatedAt: '2026-07-29T00:00:00.000Z',
       },
     };
-    expect(catalogSearchDocumentsCodec.decode(legacy)).toEqual(current);
+    expect(() => catalogSearchDocumentsCodec.decode(legacy)).toThrow();
   });
 
   it('derives the revision descriptor by removing generatedAt and searchRevision', () => {

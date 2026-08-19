@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -19,23 +19,21 @@
       "realm": "炼虚中期",
       "realmTier": "炼虚期",
       "rawText": "人物设定：白祈昼\n\n名称: 白祈昼\n境界: 炼虚中期\n身份: 阵天宗长老\n\n外貌描述:\n身高一米八左右，身姿修长清瘦，容貌雌雄莫辨（实为女性），眉眼灵动微挑，常带漫不经心的笑意。墨发编长生辫，辫尾垂至腰下，缀细银链、玉扣与月白流苏。额心有银紫色无相印痕，催动神通时微亮。常穿黑丝内衬、黑胸衣与贴颈立领，外披月白雾灰轻纱披帛，腰束宽腰封与冷银腰带，垂挂玉坠、银链、符牌与流苏。整体清艳慵懒，漂亮嚣张又难以捉摸。\n\n功法能力:\n\n· 主修：《太上无相万象真解》——可观法术、剑招、阵法、灵力乃至神魂波动，识别流转轨迹与薄弱处，并将所见记录为“象痕”，临场转译成自身术法。\n· 体质：天眷古裔体，肉身极强，已觉醒多枚星窍，近战爆发、恢复与承压远超同境。\n· 灵根：天道·无相道根——在术法、契约、锁定、追踪与因果判定中天然不稳定，使敌人难以用固定规则锁死。\n· 气运：万象随身，常在意料之外撞见转机，随口玩笑或临时起意也可能触及关键。\n· 剑法：《未名断界剑》——以墨痕断剑斩法、杀身、封路、破界，极细极准极快；终式“万象断界”配合万法失名庭，斩出黑银断界剑光。\n· 神通：万法失名庭——展开后范围化为未名之界，敌方锁定、阵法判定与遁法易出偏差，自身则可借象痕与剑意快速切换位置与术法属性。\n· 佩剑：墨痕断剑，上古残兵，可斩阵眼、断契约、裂封印、破界壁，承载被斩落的气息与印记。\n· 剑灵：墨照雪，清冷毒舌，识宝辨阵，常称白祈昼“小祸害”“笨蛋宿主”。\n\n宗门地位:\n阵天宗长老，自由行动者。私下经营“未名司”，专接诡异危险、无人敢碰的任务：失踪旧案、遗迹异变、古阵失控、封印松动、危险旧物回收与明面上不存在的疑案。接活标准随性——有趣、顺眼、能救人、能破局，或对方倒霉到让她看不下去，便可能插手。招牌话：“未名之事，未定之局，未死之人，都还有转机。”\n事迹： 曾于古阵残界救出数十被困修士，牵出封存古阵遗祸；孤身进入荒城，查出护城残灵作祟，截断执念并修复阵灵残核；行事自由不羁，常被视作轻浮嚣张，但每次插手，往往真的会为死局劈出一条生路。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.image.ab2a3bd18d.webp",
-            "width": 1122,
-            "height": 1402,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoIAAoAAkA4JYwAAp2pqh6AAP731zZDfK9HA9ozU5axONkjog9i/RC9bS7SiTouDZfxpirP7bLSH/gAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.og.bb452a09e2.jpg",
-              "width": 512,
-              "height": 640
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.image.ab2a3bd18d.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoIAAoAAkA4JYwAAp2pqh6AAP731zZDfK9HA9ozU5axONkjog9i/RC9bS7SiTouDZfxpirP7bLSH/gAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.og.bb452a09e2.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

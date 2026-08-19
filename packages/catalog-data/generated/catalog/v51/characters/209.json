@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -21,23 +21,21 @@
       "realm": "真仙后期",
       "realmTier": "真仙境",
       "rawText": "**姓名**：璃杏\n**身份**：真龙族小师姐\n**境界**：真仙后期\n**种族**：妖族（真龙）\n**外貌**：身高164cm，童颜娇软，D罩杯丰盈饱满，反差感十足；莹白如雪长发扎蓬松双马尾，额间生精致赤金龙角，赤红瞳鲜活灵动，身后拖小巧赤金小龙尾，摆动不止。着红粉相间龙纹锦裘，剪裁娇俏贴身，显龙族贵气与少女活泼。\n**能力**：龙炎幻形体，身负真龙血脉，引精纯龙炎布幻阵，真假难辨探敌扰敌；本命仙器传信龙鳞玉，自身龙鳞炼化，千里传音传讯，是圣主传令妖专属法器。\n**性格**：活泼八卦、机灵嘴快，是妖族圣地头号消息通，知晓妖族大小秘闻，机灵懂事不敢惊扰嗜睡的白玖璃。\n**事迹**：整日在圣地乱窜打探消息，围着青木璇唠嗑，替白玖璃传递指令，是妖庭最活跃的传令官。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgB6WHVUnQAAA/qxzawH/10fZ+T2TyBD+CWzMItc5yQD6AU5u0mOx7zNh7+0LNSZAmmtI0mKvjq2k7lRXLWtbL9zgAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.og.1feddac663.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgB6WHVUnQAAA/qxzawH/10fZ+T2TyBD+CWzMItc5yQD6AU5u0mOx7zNh7+0LNSZAmmtI0mKvjq2k7lRXLWtbL9zgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.og.1feddac663.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

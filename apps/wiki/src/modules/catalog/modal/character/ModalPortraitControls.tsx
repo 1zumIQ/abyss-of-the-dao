@@ -35,6 +35,7 @@ type ModalPortraitControlsProps = {
   portraitGroups: PortraitGroups;
   activeIndex: number;
   activeVariant: PortraitVariant;
+  alternateVariants?: readonly ('female' | 'special')[];
   alternateVariant?: 'female' | 'special';
   isMobileViewport?: boolean;
   onIndexChange?: (index: number) => void;
@@ -45,6 +46,7 @@ export function ModalPortraitControls({
   portraitGroups,
   activeIndex,
   activeVariant,
+  alternateVariants,
   alternateVariant,
   isMobileViewport = false,
   onIndexChange,
@@ -54,6 +56,7 @@ export function ModalPortraitControls({
   const tapPreviewTimerRef = useRef<number | null>(null);
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
   const portraits = portraitGroups[activeVariant];
+  const availableAlternateVariants = alternateVariants ?? (alternateVariant ? [alternateVariant] : []);
   const vertical = isMobileViewport && portraits.length > 4;
 
   // An index target is only meaningful for the variant it was set under, so a
@@ -180,16 +183,17 @@ export function ModalPortraitControls({
         onExitComplete={completePreviewExit}
       />
       <div className="c-character-modal__portrait-controls">
-        {alternateVariant ? (
+        {availableAlternateVariants.map((availableAlternateVariant) => (
           <PortraitVariantToggle
+            key={availableAlternateVariant}
             activeVariant={activeVariant}
-            alternateVariant={alternateVariant}
+            alternateVariant={availableAlternateVariant}
             onChange={changeVariant}
             onPreviewVariantChange={previewVariant}
             onTapVariantChange={tapVariant}
             className="c-character-modal__portrait-variant-switch"
           />
-        ) : null}
+        ))}
         {portraits.length > 1 ? (
           <PortraitIndexToggle
             count={portraits.length}

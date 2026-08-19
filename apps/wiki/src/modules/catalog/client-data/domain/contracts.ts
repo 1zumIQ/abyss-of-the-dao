@@ -5,13 +5,14 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
-export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 2 as const;
+export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 3 as const;
 export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
 export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
@@ -97,13 +98,10 @@ export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
-const modalCharacterAssetDataSchema = z.strictObject({
-  sourceVersion: publishedVersionSchema,
-  character: characterRecordSchema,
-  versionsWithCharacter: z.array(publishedVersionSchema).max(
-    PUBLISHED_VERSION_KEYS.length,
-  ),
-}).superRefine((value, context) => {
+function addModalCharacterAvailabilityIssues(
+  value: { sourceVersion: VersionKey; versionsWithCharacter: VersionKey[] },
+  context: z.RefinementCtx,
+): void {
   if (!value.versionsWithCharacter.includes(value.sourceVersion)) {
     context.addIssue({
       code: 'custom',
@@ -118,37 +116,18 @@ const modalCharacterAssetDataSchema = z.strictObject({
       message: 'Modal character availability must be unique',
     });
   }
-});
-// v1 carried generatedAt; it churned every content-addressed revision on any
-// source commit, so the current contract is timestamp-free. Legacy envelopes
-// decode by dropping the field.
-function withoutGeneratedAt<Data extends Record<string, unknown>>(
-  data: Data,
-): Omit<Data, 'generatedAt'> {
-  const { generatedAt, ...rest } = data;
-  void generatedAt;
-  return rest;
 }
-const legacyModalCharacterAssetDataSchema = modalCharacterAssetDataSchema.extend({
-  generatedAt: canonicalIsoTimestampSchema,
-});
-const modalCharacterAssetEnvelopeSchema = createEnvelopeSchema(
-  MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
-  modalCharacterAssetDataSchema,
-);
-const legacyModalCharacterAssetEnvelopeSchema = createEnvelopeSchema(
-  1 as const,
-  legacyModalCharacterAssetDataSchema,
-);
 
-export const modalCharacterAssetCodec = createVersionedEnvelopeCodec({
+const modalCharacterAssetDataSchema = z.strictObject({
+  sourceVersion: publishedVersionSchema,
+  character: characterRecordSchema,
+  versionsWithCharacter: z.array(publishedVersionSchema).max(
+    PUBLISHED_VERSION_KEYS.length,
+  ),
+}).superRefine(addModalCharacterAvailabilityIssues);
+export const modalCharacterAssetCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   dataSchema: modalCharacterAssetDataSchema,
-  persistedSchema: z.union([
-    modalCharacterAssetEnvelopeSchema,
-    legacyModalCharacterAssetEnvelopeSchema,
-  ]),
-  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 const modalCharacterNavigationEntrySchema = z.strictObject({
@@ -178,27 +157,9 @@ const modalLinksAssetDataSchema = z.strictObject({
     ...value.loreEntriesForLinks.flatMap((entry) => [entry.title, ...entry.keys]),
   ], 'links', context);
 });
-// v1 carried generatedAt; see modalCharacterAssetDataSchema for why it is gone.
-const legacyModalLinksAssetDataSchema = modalLinksAssetDataSchema.extend({
-  generatedAt: canonicalIsoTimestampSchema,
-});
-const modalLinksAssetEnvelopeSchema = createEnvelopeSchema(
-  MODAL_LINKS_ASSET_SCHEMA_VERSION,
-  modalLinksAssetDataSchema,
-);
-const legacyModalLinksAssetEnvelopeSchema = createEnvelopeSchema(
-  1 as const,
-  legacyModalLinksAssetDataSchema,
-);
-
-export const modalLinksAssetCodec = createVersionedEnvelopeCodec({
+export const modalLinksAssetCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: MODAL_LINKS_ASSET_SCHEMA_VERSION,
   dataSchema: modalLinksAssetDataSchema,
-  persistedSchema: z.union([
-    modalLinksAssetEnvelopeSchema,
-    legacyModalLinksAssetEnvelopeSchema,
-  ]),
-  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;

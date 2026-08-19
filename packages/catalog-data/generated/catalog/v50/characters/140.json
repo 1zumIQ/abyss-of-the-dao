@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -22,23 +22,21 @@
       "realm": "金丹中期",
       "realmTier": "金丹期",
       "rawText": "南宫婉人物设定:\n \n名称： 南宫婉\n职位： 散修\n境界： 金丹中期\n贞洁:   处女\n \n角色外观\n \n身高一米七二，身姿高挑绰约，容貌绝世倾城，气质清冷出尘，宛若九天谪仙临尘；肌肤莹白胜雪，眸光淡漠如烟，常着素色宫装或月白长裙，身姿飘逸灵动，行止风华清雅绝尘；气质清冷孤傲，表面温婉淡然，实则疏离难近，自有一派不容亵渎的威严。\n \n功法/能力\n \n主修功法：\n《素女轮回功》——掩月宗镇派无上功法，至阴至柔，威力深不可测，修炼出的真元能吸人精元、断人生机。\n \n其他功法：\n \n- 本命神通：玄冰丝、太阴神光，攻防一体，同阶几乎无敌\n- 精通冰系、阴系法术，禁制、幻术造诣极高\n- 神识强大，身法飘逸，遁速惊人\n \n能力特点：\n \n- 天资绝世，心性坚韧，杀伐果断，不逊男子\n- 眼界极高\n- 看似高冷，实则极重情义，为在意之人可不顾一切\n \n物品/法宝\n \n核心法宝：\n \n- 本命法宝：朱雀环——攻防皆强，火焰与阴力交融\n- 素心莲灯——护身、破邪、定神的极品法宝\n- 冰魄云裳——自带寒气防御的法衣，水火不侵\n \n丹药/宝物：\n \n- 各类疗伤、精进丹药\n- 高阶符箓、阵盘、护身玉佩等\n \n其他：\n \n- 随身储物法宝，内藏丰厚资源\n \n事迹：\n \n- 在与韩立一同躲避追杀途中，二人不慎误入空间乱流，被强行传送到玄天界。抵达之后，两人又在空间动荡中彼此失散，自此断了联系、各自分离",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.image.370dec691f.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZwAApx7j3MQAP7ub7vacMMMIX/wy3141xyIucez69wzsGLiXRx77NPCjMH6fekxwYsGghAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.og.1a31667b2a.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.image.370dec691f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZwAApx7j3MQAP7ub7vacMMMIX/wy3141xyIucez69wzsGLiXRx77NPCjMH6fekxwYsGghAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.og.1a31667b2a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

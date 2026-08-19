@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -17,34 +17,48 @@
       "realm": "筑基中期",
       "realmTier": "筑基期",
       "rawText": "角色信息\n\n名称: 温小暖\n职位: 散修 / 财迷\n境界: 筑基中期\n\n角色外观\n\n外貌描述:\n身高一米四二，身形娇俏灵动，一袭鹅黄色短衫充满少女活力。\n背后常背着鼓鼓囊囊的百宝囊，里面塞满各种奇材、灵石与她认为“以后一定有用”的杂物。\n高马尾随动作轻快飞扬，脸蛋因常年奔波冒险而带着健康红润。\n一双明亮大眼灵动狡黠，看到珍稀灵材或灵石时总会闪闪发光。\n嘴上经常抱怨姐姐温月清管得太严，但真正遇到危险时，总会第一时间躲到姐姐身后。\n\n性格与事迹\n\n性格:\n活泼贪财，机灵可爱，拥有极强的求生欲。\n对灵石有近乎执着的热爱，见到宝物便走不动路。\n虽然爱占便宜、精打细算，但本性善良，非常依赖姐姐。\n所有赚钱行为都有一个伟大的目标——让姐姐过上更好的生活。\n\n口头禅:\n· “这得值多少灵石？”\n· “姐，我又发现了个好地方！”\n· “先别管危险，宝贝是真的！”\n\n事迹:\n· 曾为三块下品灵石，潜入妖兽巢穴偷取一阶铁皮猪粪便，最终引发兽群暴动，被温月清救出。\n· 凭借天生寻宝能力，多次发现隐藏灵材，成为姐妹二人的主要经济来源。\n· 曾发现一处废弃修士洞府，虽然里面没有传承，却带回大量残破法器卖出灵石。\n· 最大愿望是赚够灵石购买化婴丹，让姐姐突破元婴，即使她并不知道化婴丹的真实价格。\n\n功法/能力\n\n主修功法:\n《赤炎流火诀》\n坊市购买的普通火属性功法，胜在简单直接，爆发力强。\n温小暖善于结合小法器与偷袭技巧，形成独特的“打一套就跑”战斗方式。\n\n特殊能力:\n寻宝嗅觉\n天生感知灵气波动，对天材地宝、隐藏灵矿、特殊灵物拥有极强感应。\n是姐妹二人在残酷修仙界生存的重要依靠。\n\n法器:百宝囊\n温小暖的随身储物袋，内部空间不大，却塞满各种奇奇怪怪的材料、灵药与“未来可能有用”的物品。\n\n赤炎灵珠\n偶然所得的小型火属性法器，可储存火焰灵力，增强赤炎流火诀的爆发。\n\n神通\n\n· 灵宝寻踪【天赋神通】\n感知附近灵物气息，可发现隐藏的天材地宝与遗迹入口。\n\n· 赤焰偷袭\n凝聚火焰灵力于瞬间爆发，配合身法快速攻击后撤离。\n\n· 财迷护身\n激发随身收藏的各种杂物法器，形成杂乱但有效的防御。\n\n· 灵石暴击\n一次性消耗大量灵石催动法器，爆发远超自身境界的攻击。\n\n· 小暖逃跑术\n结合符箓、身法与各种小手段，专门用于危险情况下快速跑路。\n\n· 好运捡漏\n凭借特殊气运，经常能在不起眼的地方发现意外机缘。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.784d7887af.webp",
-            "width": 800,
-            "height": 1200,
-            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JYwCdAD0udYkQiIAAP72+03Ez71BONL15SjPm59HKozzO4fjliadgk09vaSQv1QXAanv4MvIyFgQkAAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.6819f23e61.jpg",
-              "width": 512,
-              "height": 768
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.784d7887af.webp",
+          "width": 800,
+          "height": 1200,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JYwCdAD0udYkQiIAAP72+03Ez71BONL15SjPm59HKozzO4fjliadgk09vaSQv1QXAanv4MvIyFgQkAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.6819f23e61.jpg",
+            "width": 512,
+            "height": 768
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.87afc5b41d.webp",
-            "width": 1122,
-            "height": 1402,
-            "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAwAgCdASoIAAoAAkA4JQBOgMV4yYEpmmC4AAD+7m4eNw6I5QIZyurZsycH4yzm/xma/xONjVGWeDzcOki2CoHjbFEVoglEM/h5jSRTG8HfD980AAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.8bf56010f9.jpg",
-              "width": 512,
-              "height": 640
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.87afc5b41d.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAwAgCdASoIAAoAAkA4JQBOgMV4yYEpmmC4AAD+7m4eNw6I5QIZyurZsycH4yzm/xma/xONjVGWeDzcOki2CoHjbFEVoglEM/h5jSRTG8HfD980AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.8bf56010f9.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.3391819519.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAwAgCdASoHAAoAAkA4JbACdAYrxkVNGO2/AAD+7SrRFNN3quVKNT0L8V6Icsi7t4dqhjyJpJzx9vdLXYBgccHpUBPuAYd4mT5A1+kiWhNY3hkPkyzS3FdQQnn3IAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.og.afdcf3b1dd.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

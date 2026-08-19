@@ -4,12 +4,10 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
-import {
-  workshopImageEntityNameSchema,
-  workshopImageSchemaV2,
-} from './workshop-images';
+import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/text-contracts';
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
@@ -419,8 +417,8 @@ export type WorkshopTavernEnvironmentV1 = z.infer<
 
 const workshopTavernEntityInventoryFieldsV1 = {
   entryId: boundedIdentifierSchema,
-  displayName: workshopImageEntityNameSchema,
-  images: z.array(workshopImageSchemaV2)
+  displayName: workshopDymodEntityDisplayNameSchemaV1,
+  images: z.array(imageSchemaV2)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 } as const;
 

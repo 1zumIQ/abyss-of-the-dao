@@ -2,13 +2,13 @@ import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
 import { z } from 'zod';
 
+import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
-import {
-  workshopImageEntityNameSchema,
-  workshopImageSchemaV2,
-} from '../workshop-images';
 import { workshopDymodAssetIdSchemaV1 } from './identifiers';
-import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
+import {
+  workshopDymodDisplayLabelSchemaV1,
+  workshopDymodEntityDisplayNameSchemaV1,
+} from './text-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 export { workshopDymodAssetIdSchemaV1 } from './identifiers';
@@ -221,9 +221,9 @@ export const workshopDymodRegexEntrySchemaV1 = z.strictObject({
 });
 
 export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
-  displayName: workshopImageEntityNameSchema,
+  displayName: workshopDymodEntityDisplayNameSchemaV1,
   worldbook: workshopDymodWorldbookEntrySchemaV1,
-  images: z.array(workshopImageSchemaV2),
+  images: z.array(imageSchemaV2),
 });
 
 export const workshopDymodCharacterEntrySchemaV1 =

@@ -3,10 +3,9 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  workshopImageCommentSchema,
-  workshopImageEntityNameSchema,
-  workshopImageNameSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+  imageCommentSchema,
+  imageNameSchema,
+} from '@daoyuan/catalog/images';
 import { z } from 'zod';
 
 import {
@@ -14,6 +13,7 @@ import {
   regexPlacementSchemaV1,
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
+  worldbookEntityDisplayNameSchemaV1,
 } from './entries';
 import { assetPathSchemaV1 } from './manifest';
 import {
@@ -75,17 +75,17 @@ export const draftWorldbookEntrySchemaV1 = z.strictObject({
 });
 
 const draftImageNameInputSchema = z.union([
-  workshopImageNameSchema,
+  imageNameSchema,
   z.literal(''),
 ]);
 
 const draftImageCommentInputSchema = z.union([
-  workshopImageCommentSchema,
+  imageCommentSchema,
   z.literal(''),
 ]);
 
 const draftEntityNameInputSchema = z.union([
-  workshopImageEntityNameSchema,
+  worldbookEntityDisplayNameSchemaV1,
   z.literal(''),
 ]);
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-} from '@daoyuan/catalog/embed/protocol/workshop-images';
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+} from '@daoyuan/catalog/images';
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
@@ -259,19 +259,19 @@ describe('Workshop V1 Worldbook entities', () => {
 
   it('uses the upstream image name and metadata boundaries before publication', () => {
     const entity = {
-      displayName: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
+      displayName: 'c'.repeat(IMAGE_NAME_MAX_LENGTH),
       worldbook: createWorldbookEntry(),
       images: [{
         assetId,
-        theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
-        tags: ['g'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH)],
-        comment: 'm'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH),
+        theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH),
+        tags: ['g'.repeat(IMAGE_NAME_MAX_LENGTH)],
+        comment: 'm'.repeat(IMAGE_COMMENT_MAX_LENGTH),
       }],
     };
     expect(characterEntrySchemaV1.safeParse(entity).success).toBe(true);
     expect(characterEntrySchemaV1.safeParse({
       ...entity,
-      displayName: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      displayName: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
     }).success).toBe(false);
     expect(characterEntrySchemaV1.safeParse({
       ...entity,
@@ -285,7 +285,7 @@ describe('Workshop V1 Worldbook entities', () => {
       ...entity,
       images: [{
         ...entity.images[0],
-        theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+        theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       }],
     }).success).toBe(false);
     expect(characterEntrySchemaV1.safeParse({
@@ -299,7 +299,7 @@ describe('Workshop V1 Worldbook entities', () => {
       ...entity,
       images: [{
         ...entity.images[0],
-        comment: 'm'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH + 1),
+        comment: 'm'.repeat(IMAGE_COMMENT_MAX_LENGTH + 1),
       }],
     }).success).toBe(false);
   });

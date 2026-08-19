@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -19,46 +19,61 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "桃幽:\n    基本信息:\n      姓名: 桃幽\n      职位: 桃花宗宗主\n      境界: 大乘后期\n    外貌:\n      体态: 身高168cm，胸型F，身段丰腴婀娜宛如熟透水蜜桃。肌肤白里透红带桃花幽香。\n      特征: 眼角一抹微红似醉非醉，七分端庄三分妩媚。青丝以桃木簪松松挽起，着绯红色广袖流仙裙绣落英。气质温婉亲和如春风拂面。\n    核心能力:\n      主修: 《落英迷神诀》至高卷《三生情丝典》，红尘真情入道，灵力温和绵长，斩恶念补神魂与情缘。\n      神通: 万丈红尘（桃花领域唤醒真情执念，丧失战意或庇护）；同心结印（燃烧本源强结三生同心契，抵御致命攻击）。\n      伪仙器: 三生姻缘簿。记载因果情缘，推演吉凶，释放情丝劫网困缚破坏真情魔修，无真情则被情火焚烧神魂俱灭。\n    地位与事迹:\n      地位: 最高领袖“桃仙尊”，正道理想红娘与证婚人。\n      事迹: 曾凭借功法化解两位合体期大能死劫促成佳话。极度痛恨合欢宗采补，百年前用姻缘簿将潜入的合欢宗合体长老困在阵中情火焚烧四十九天致死。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.c2060f974e.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JagCdAYtzkzBOA+QAP7gC1Rlt9eIdzDRE4hSmRo0YBM1UXXMunia+I3ESuRGpZq8mItahV6wCKznl/inUUl+1H5V2AAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.41fb320ab3.jpg",
-              "width": 512,
-              "height": 768
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.c2060f974e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JagCdAYtzkzBOA+QAP7gC1Rlt9eIdzDRE4hSmRo0YBM1UXXMunia+I3ESuRGpZq8mItahV6wCKznl/inUUl+1H5V2AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.41fb320ab3.jpg",
+            "width": 512,
+            "height": 768
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.7f730df076.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JagCdAD0Tu08YAAA/cbITg9e+xWPMDaxf0XGWgQNlAz1JXF8aa/r35W/ye8OXFY1hec/3rhsE38ZNI2fOH24k8AAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.658c8ac00a.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.ea37b0ce39.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JagCdAD0r+jgyDrQAP7rwOsVSqcbFsZmiYX/zdiSRw9xs1O0XYaP2pNml0eRho1/q787fzrsoAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.d171d61d11.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.7f730df076.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JagCdAD0Tu08YAAA/cbITg9e+xWPMDaxf0XGWgQNlAz1JXF8aa/r35W/ye8OXFY1hec/3rhsE38ZNI2fOH24k8AAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.658c8ac00a.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.ea37b0ce39.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JagCdAD0r+jgyDrQAP7rwOsVSqcbFsZmiYX/zdiSRw9xs1O0XYaP2pNml0eRho1/q787fzrsoAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.d171d61d11.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.bde6ef3465.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADwAQCdASoHAAoAAkA4JQBOgB6JgLGbogAA/ubGM2/XV+F7vm7NWL7NT/mzZ5ZyxjQ0WZvtGX6mrwLZgJm2ckx+JXjxaLzbDEChzgTu7C3LIeay5v1hqWvgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.og.5f85223664.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

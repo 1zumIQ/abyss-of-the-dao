@@ -1,7 +1,7 @@
 {
   "$schema": 2,
   "$all": {
-    "imageDiscovery": "portraits-json",
+    "imageDiscovery": "images-json",
     "categories": {
       "character": { "label": "人物" },
       "excluded": { "label": "系统指令" },

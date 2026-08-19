@@ -6,9 +6,11 @@ import {
   resolvePortraitRouteState,
 } from './portrait-route-state';
 
-function portrait(url: string) {
+function portrait(url: string, theme = 'default') {
   return {
     url,
+    theme,
+    tags: [],
     width: 800,
     height: 1200,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -32,49 +34,31 @@ const han = {
   realm: '炼气期',
   realmTier: '炼气期',
   rawText: '韩立',
-  portraits: {
-    default: [portrait('han-male.webp')],
-    female: [portrait('han-female.webp')],
-    special: [],
-  },
+  images: [portrait('han-male.webp'), portrait('han-female.webp', 'female')],
 } satisfies CharacterRecord;
 
 const maleWithoutFemale = {
   ...han,
-  portraits: {
-    ...han.portraits,
-    female: [],
-  },
+  images: han.images.filter((image) => image.theme !== 'female'),
 } satisfies CharacterRecord;
 
 const hanWithSpecial = {
   ...maleWithoutFemale,
-  portraits: {
-    ...maleWithoutFemale.portraits,
-    special: [portrait('han-special.webp')],
-  },
+  images: [...maleWithoutFemale.images, portrait('han-special.webp', 'special')],
 } satisfies CharacterRecord;
 
 const femaleCharacter = {
   ...han,
   name: '林若悠',
   gender: '女',
-  portraits: {
-    default: [portrait('lin.webp')],
-    female: [],
-    special: [],
-  },
+  images: [portrait('lin.webp')],
 } satisfies CharacterRecord;
 
 const specialCharacter = {
   ...han,
   name: '苏千媚',
   gender: '女',
-  portraits: {
-    default: [portrait('su-default.webp'), portrait('su-default-2.webp')],
-    female: [],
-    special: [portrait('su-special.webp')],
-  },
+  images: [portrait('su-default.webp'), portrait('su-default-2.webp'), portrait('su-special.webp', 'special')],
 } satisfies CharacterRecord;
 
 describe('portraitRouteState', () => {

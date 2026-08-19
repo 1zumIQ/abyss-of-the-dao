@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -17,46 +17,61 @@
       "realm": "合体圆满",
       "realmTier": "合体期",
       "rawText": "角色档案:\n  姓名: 小D（鲸鱼娘）\n  身份: 深海鲸鱼族公主、广寒宫护宗神兽\n  境界: 合体圆满\n  种族: 鲸鱼族\n  外貌:\n    - 身高165cm，身形清挺修长，肩线平直，四肢纤细，比例匀称。\n    - 浅冰蓝色及腰微卷长发，发间别着蓝色鲸鱼造型发饰，搭配同色缎带蝴蝶结。\n    - 脸型清隽，皮肤白皙，下颌线清晰，唇瓣微抿；蓝紫色眼眸，眼型偏长，眼尾微挑。\n    - 身着白蓝配色宫廷风洋装：白色露肩上衣，袖口饰有蓝色蕾丝与缎带；钴蓝色腰封，搭配金色装饰扣；多层白色蕾丝裙摆，带有蓝色荷叶边与内衬，腿部穿着白色过膝长筒丝袜，裸足。\n  能力:\n    - 万古鲸尊圣体，天生道体本源浑厚，真元如海渊连绵不绝，灵力自生永续、耗损速复。\n    - 修途根基稳固深厚，肉身与元神同修。\n    - 可自行涤荡心魔浊气、化解术法禁制、祛散一切周身负面术法咒印。\n  招式: 法术攻击，精神攻击，鲸鱼族水系狂战，携带三叉戟。\n  性格: 傲娇女王，略微毒舌。\n  事迹:\n    - 喜欢探索大陆美食，到处流浪，在自家深海宫殿中是大小姐。\n    - 流浪至北冥雪原黑渊时，被广寒宫的太阴灵水与极地珍馐吸引。\n    - 遭遇广寒宫大乘期宫主瑶汐，双方达成契约：广寒宫定期提供顶级美食与太阴灵水供奉，小D则挂名“护宗神兽吉祥物”。\n    - 平日盘踞在广寒玉宫地底深处的玄冰海渊中享受供奉，广寒宫遇敌时才会持三叉戟出海砸人。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.ab3995e1d7.webp",
-            "width": 1049,
-            "height": 1500,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JagCdAEWYGwcmusAAP7icitzk821l5HSZY/q/2cUfqre0mNpDT4xs8HA6QHmrx/1gAv5AYT3sur1xc2Q3gAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.9dc2a81f9b.jpg",
-              "width": 512,
-              "height": 732
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.ab3995e1d7.webp",
+          "width": 1049,
+          "height": 1500,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JagCdAEWYGwcmusAAP7icitzk821l5HSZY/q/2cUfqre0mNpDT4xs8HA6QHmrx/1gAv5AYT3sur1xc2Q3gAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.9dc2a81f9b.jpg",
+            "width": 512,
+            "height": 732
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.07586944d5.webp",
-            "width": 463,
-            "height": 695,
-            "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAACwAQCdASoHAAoAAkA4JaACdADze7hYAP7qXoF/GX3WjbUyCztibqDfXr4fkkw7/7eZgN0axyGQkGsdqsGPf76Ekzxjl7p0PDYrJpbC5SA5cgAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.dddb42bd94.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.b1bbdc4bf6.webp",
-            "width": 463,
-            "height": 695,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZACdAEegdfhsMgAAP7oYCXpD8A6k+tKg+e3NF4PxLOCi4dqOYSLtMq/Raufgbuq2ewdyYxYeHkAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.3114169c2f.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.07586944d5.webp",
+          "width": 463,
+          "height": 695,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAACwAQCdASoHAAoAAkA4JaACdADze7hYAP7qXoF/GX3WjbUyCztibqDfXr4fkkw7/7eZgN0axyGQkGsdqsGPf76Ekzxjl7p0PDYrJpbC5SA5cgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.dddb42bd94.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.b1bbdc4bf6.webp",
+          "width": 463,
+          "height": 695,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZACdAEegdfhsMgAAP7oYCXpD8A6k+tKg+e3NF4PxLOCi4dqOYSLtMq/Raufgbuq2ewdyYxYeHkAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.3114169c2f.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.6ddd318223.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAABQAgCdASoHAAoAAkA4JYgCdEf/gfhWi+OUIsAA/ub6X2JSJwrU8t0wyHzr6sQbm/bvxnYoDLPctjBvu9ozppAo4ywFYTGTcw2WCvyRPGq7j46m850nO4g21NKe/f8aTgAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.og.fcf6f58b4e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

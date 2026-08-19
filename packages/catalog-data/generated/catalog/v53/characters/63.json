@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -19,35 +19,48 @@
       "realm": "合体初期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 构军\n职位: 血神宫太上长老\n境界: 合体初期\n\n角色外观\n\n外貌描述:\n一位行将就木的阴鸷老者，身形佝偻，皮肤苍白如尸，周身常萦绕着腐朽血腥之气。\n双眼深陷，却闪烁着历经万古岁月的阴狠与算计，仿佛看尽了无数生死轮回。\n\n性格与事迹\n\n性格:\n阴沉谨慎，老谋深算，极擅隐忍。信奉活得越久，胜算越大，从不轻易暴露真正实力。\n\n事迹:\n· 存活数万年，亲眼见证数代血神更替，是血神宫最古老的存在之一。\n· 曾在多次宗门危机中保全自身与血神宫根基，被称为“不死老鬼”。\n· 虽对现任血神绯月的行事有所不满，却始终保持克制，暗中维持血神宫稳定。\n\n功法/能力\n\n主修功法: 《血河冥典》\n血神宫古老魔功，以自身精血化生血河，可吞噬生命精气，不断壮大自身。\n\n佩器：幽冥血棺\n通天灵宝，以万年血晶与无数亡魂祭炼而成，可储存血气，镇压敌魂，并辅助恢复伤势。\n\n神通\n\n· 血河大阵【领域神通】：化天地为血河领域，腐蚀万物，侵蚀灵力，敌人在其中越久，实力越弱。\n\n· 血海藏身：融入血河之中，气息消失无踪，纵使神识也难以锁定。\n\n· 万血归源：吞噬周围血气恢复自身，甚至可借敌人力量反哺己身。\n\n· 血魂寄生：将自身一缕神魂寄托于血灵之中，即使肉身毁灭也可重生。\n\n· 冥血锁脉：以血道秘法封锁敌人体内灵力，使其修为难以运转。\n\n· 不死血躯：以数万年血道积累强化肉身，拥有极强恢复能力，极难彻底灭杀。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.7f11872283.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0jfhB6AAA/vqNjphofW72nX9cO9BmbIQcyQ79/sWZt+I/FBW+vU2k0OwAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.64d57e5bd2.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.e7715c1aee.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JYwAAp0haLSAAP77H4x89Am75hhTXys4VwgW3El1C9Mzbq7DHRItf4JrTbgA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.0c6b4eeb96.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.7f11872283.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0jfhB6AAA/vqNjphofW72nX9cO9BmbIQcyQ79/sWZt+I/FBW+vU2k0OwAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.64d57e5bd2.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.e7715c1aee.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JYwAAp0haLSAAP77H4x89Am75hhTXys4VwgW3El1C9Mzbq7DHRItf4JrTbgA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.0c6b4eeb96.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.5439d26177.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JQBWACPtyugHZ4AA/vfhDncqjdn/c8bv45QXulFBZ9hvUK/e/ots4I77mAHdVGs5jMxOYfzUWza/OWAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.365e511c96.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

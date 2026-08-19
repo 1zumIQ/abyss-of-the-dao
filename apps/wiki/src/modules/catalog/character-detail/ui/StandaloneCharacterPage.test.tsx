@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
@@ -35,11 +35,11 @@ const han = {
   realm: '炼气期',
   realmTier: '炼气期',
   rawText: '韩立 散修',
-  portraits: {
-    default: [malePortrait],
-    female: [femalePortrait],
-    special: [specialPortrait],
-  },
+  images: [
+    { ...malePortrait, theme: 'default', tags: [] },
+    { ...femalePortrait, theme: 'female', tags: [] },
+    { ...specialPortrait, theme: 'special', tags: [] },
+  ],
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage', () => {
@@ -48,12 +48,15 @@ describe('StandaloneCharacterPage', () => {
     window.localStorage.clear();
   });
 
-  function renderPage() {
-    return render(
-      <UserPreferencesProvider initialVersion="v52">
-        <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
-      </UserPreferencesProvider>,
-    );
+  async function renderPage() {
+    await act(async () => {
+      render(
+        <UserPreferencesProvider initialVersion="v52">
+          <StandaloneCharacterPage character={han} version="v52" navigationCharacters={[han]} />
+        </UserPreferencesProvider>,
+      );
+      await Promise.resolve();
+    });
   }
 
   it('does not SSR the default male image for switchable characters', () => {
@@ -69,7 +72,7 @@ describe('StandaloneCharacterPage', () => {
   it('hydrates portrait=female to the female portrait before rendering a concrete image', async () => {
     window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
@@ -82,7 +85,7 @@ describe('StandaloneCharacterPage', () => {
     window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('female'));
     window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
@@ -94,13 +97,15 @@ describe('StandaloneCharacterPage', () => {
     window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('special'));
     window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
     });
     expect(screen.getByRole('switch', { name: '使用女版立绘' }))
       .toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('switch', { name: '使用特殊立绘' }))
+      .toHaveAttribute('aria-checked', 'true');
   });
 
   it('uses special before female when both global preferences are enabled', async () => {
@@ -110,7 +115,7 @@ describe('StandaloneCharacterPage', () => {
     }));
     window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
@@ -118,7 +123,7 @@ describe('StandaloneCharacterPage', () => {
   });
 
   it('keeps the hero actions ordered as rank badge, applause, then share', async () => {
-    renderPage();
+    await renderPage();
 
     await screen.findByRole('img', { name: '韩立' });
 

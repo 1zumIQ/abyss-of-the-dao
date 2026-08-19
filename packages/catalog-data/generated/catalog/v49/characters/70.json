@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -25,23 +25,21 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 广慧\n  **职位:** 大雷音寺戒律院首座\n  **境界:** 合体后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位身高九尺，肌肉虬结的魁梧僧人。身穿灰色僧袍，也难掩其爆炸性的力量感。\n    - 浓眉环眼，不怒自威。身上有多处与妖魔搏斗留下的狰狞伤疤，是他的功勋章。\n\n  ## 功法/能力\n  **主修功法:** 《不动明王经》 - 佛门护法金刚修炼的无上法门，主张以雷霆手段，显菩萨心肠。\n  **神通:** [金刚怒火] - 将佛门慈悲化为焚尽世间罪恶的怒火，对魔道功法有极强的克制效果。\n\n  ## 宗门地位/事迹\n  **地位:** 大雷音寺的“戒刀”，所有佛门弟子都对他既尊敬又畏惧。\n  **事迹:**\n    - 负责降服为祸一方的妖魔和追捕叛出佛门的僧人，手段刚猛，从不留情。\n    - 曾单人闯入南离火洲，将一个屠戮凡人城池的魔君镇压，并带回大雷音寺下的镇魔塔。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.d408d5927e.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.d408d5927e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

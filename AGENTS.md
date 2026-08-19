@@ -10,7 +10,7 @@
 
 - Before changing workspace, package, route, zone, or deployment boundaries, read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md`. Keep detailed architecture there rather than duplicating it here.
 - Before Next.js work, read the relevant documentation under `node_modules/next/dist/docs/`.
-- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md`. Treat boundary data as `unknown` and decode it with Zod; writers emit only the current version, readers explicitly migrate supported historical versions, and unknown future versions fail closed.
+- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md`. Classify the producer/storage/consumer lifecycle before choosing compatibility: all boundary data is decoded from `unknown` with Zod and writers emit only the current version, but historical readers are required only when old bytes can legitimately reach a new reader through an independent lifecycle. Same-checkout generated artifacts whose complete byte/reference closure is atomically rebuilt stay current-only; older and unknown-future versions fail closed. Preserve historical readers for independently persisted or published state such as browser storage, databases/Redis, Auth/session, rolling deployments, and public/signed protocols.
 - Preserve existing URLs, APIs, auth/session behavior, Redis and generated-data contracts, Widget interfaces, DOM/CSS behavior, and public commands unless the request explicitly changes them.
 
 ## Architecture

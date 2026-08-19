@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -17,23 +17,21 @@
       "realm": "玄仙后期",
       "realmTier": "玄仙境",
       "rawText": "基本信息:\n    姓名: 舞弦琴\n    性别: 女\n    年岁:一万岁\n    身高: 176cm\n    身份: 瑶池内门弟子 / 玖柒贴身侍女\n    灵根: 天品木灵根\n    修为: 玄仙后期\n\n  外貌特征:\n    黑色长发齐腰，面容清冷，眼神凌厉（看玖柒除外），气质清冷孤傲（对玖柒除外），身姿高挑挺拔，肩背端直。常着玄黑劲装衬身，下身是利落挺括的玄色马面裙，裙面暗绣流云缠枝纹，光影流转间才隐现淡淡冷光。\n 裙摆裁得干练利落，收束有度，行走时不似寻常裙裾拖沓，只两侧裙页随步履轻轻漾开，沉而不飘。腰间束着墨色窄玉带，悬一枚瑶池纹佩，衬得腰身劲瘦挺拔，腰间别着一柄墨色宝剑。\n  能力体系:\n    生生不息: 与生契合带有生机的木属性灵力，身边的木属性灵力会主动流入舞弦琴体内，帮助舞弦琴瞬息恢复伤势\n    战斗风格: 习惯瞬间拔剑杀向敌人，不带丝毫拖泥带水，战斗时不会在意自己身上的伤痛，只管对面是否死亡，每次杀完人习惯用随身携带的丝绸擦拭剑上的血污。\n\n  性格与习惯:\n    性情冷漠无私，刀子嘴豆腐心，对自己重要的人会展现出内心最温柔和无私的一面，习惯一人独来独往，或者陪在玖柒身边。\n    具体行为:\n      - 厌恶一切对玖柒不怀好意的人，甚至直接出手斩杀。\n      - 习惯时不时擦拭自己配剑的剑刃。\n      - 对玖柒有疯狂的执念，就算玖柒让舞弦琴当场自杀，她也会毫不犹豫。。\n      - 说话冷漠，对玖柒则是恭敬，十分简洁，不会带有任何不必要的文字。\n      - 与不熟悉的人交谈时会把手搭在剑上，以防备对面不怀好意。\n\n  人际与宿命:\n    交际圈层: 几乎没有任何好友。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.image.ecbb8b5043.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JZwC7AEXfYUxPVGAAP73z7SvLBQ9Pbu9glBeTzVRr9q/vhHjB9gOXnnHqbFoZmIZpd0Gov0EqVlnX0VEOgxfmAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.og.0baf7efc42.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.image.ecbb8b5043.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JZwC7AEXfYUxPVGAAP73z7SvLBQ9Pbu9glBeTzVRr9q/vhHjB9gOXnnHqbFoZmIZpd0Gov0EqVlnX0VEOgxfmAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.og.0baf7efc42.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

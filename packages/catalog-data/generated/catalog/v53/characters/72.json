@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -23,35 +23,48 @@
       "realm": "合体中期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 噬魂\n职位: 万魂殿长老\n境界: 合体中期\n\n角色外观\n\n外貌描述:\n身形干瘦如柴，面容阴鸷，鹰钩鼻，双眼常泛贪婪绿光。\n十指枯瘦如鬼爪，周身萦绕腐朽阴冷的魂力气息，令人心生厌恶。\n\n性格与事迹\n\n性格:\n贪婪阴狠，冷酷无情。痴迷吞噬神魂提升修为，为达目的不择手段，连同门亦防备其暗算。\n\n事迹:\n· 曾以《噬魂大法》吞噬数名正道修士神魂，成为正道修士闻之色变的邪修。\n· 常年猎杀低阶修士，收集残魂炼制魂器，被称为“魂狱恶鬼”。\n· 暗中觊觎圣魂女幽梦的先天通灵之体，妄图吞噬其本源突破境界。\n\n功法/能力\n\n主修功法: 《噬魂大法》\n万魂殿邪道秘术，可吞噬他人神魂增强自身魂力，但容易导致根基不稳，反噬自身。\n\n佩器：聚魂瓶\n先天灵宝，可封禁修士神魂并缓慢炼化，是其捕猎与偷袭的主要手段。\n\n神通\n\n· 魂噬天地【邪魂神通】：强行吞噬敌方神魂，化为自身魂力。\n\n· 百魂炼狱：释放大量怨魂形成魂域，侵蚀敌人神魂。\n\n· 聚魂锁魄：以魂力凝聚锁链，禁锢敌人神魂，使其无法逃脱。\n\n· 鬼影夺魂：化身魂影突袭敌人，直接攻击神魂本源。\n\n· 万魂归瓶：催动聚魂瓶，将范围内残魂与敌方神魂强行吸入其中。\n\n· 魂毒蚀心：释放腐朽魂力，侵蚀敌人心神，使其陷入恐惧与幻觉。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AEfbpvbNFgA/verjfkOeF+7d5i7iATrUb11M3frt0ksB7BEeAggIAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.0e3fda2f5e.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.b017dcd1aa.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEPDzqz4AoAAP76nC7l+3O43u/Zs+OKI/lPlPr3H/EkHEvkIbeBkFfV5AAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.59460b6ceb.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AEfbpvbNFgA/verjfkOeF+7d5i7iATrUb11M3frt0ksB7BEeAggIAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.0e3fda2f5e.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.b017dcd1aa.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEPDzqz4AoAAP76nC7l+3O43u/Zs+OKI/lPlPr3H/EkHEvkIbeBkFfV5AAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.59460b6ceb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.2b1b974f9b.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0rAc+9OAA/t36N/D3beEc/8EqurCWsVY/pP5M8JPYpG3NFvoCNve4p7uEM50Lr1JUFDigqm0EYLM+EAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.166e33fa15.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

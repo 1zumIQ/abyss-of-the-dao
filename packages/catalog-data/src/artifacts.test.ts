@@ -25,6 +25,22 @@ import {
 
 const GENERATED_AT = '2026-07-16T00:00:00.000Z';
 
+function managedImage(url: string, theme: string) {
+  return {
+    url,
+    theme,
+    tags: [],
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 512,
+      height: 768,
+    },
+  };
+}
+
 const character: DatasetCharacterFile['character'] = {
   id: 2,
   name: '林若悠',
@@ -37,22 +53,14 @@ const character: DatasetCharacterFile['character'] = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '人物资料',
-  portraits: {
-    default: [{
-      url: 'https://example.com/lin.webp',
-      width: 1024,
-      height: 1536,
-      blurDataURL: 'data:image/webp;base64,UklGRg==',
-      og: {
-        url: 'https://example.com/lin-og.jpg',
-        width: 512,
-        height: 768,
-      },
-    }],
-    female: [],
-    special: [],
-  },
+  images: [
+    managedImage('https://example.com/lin.webp', 'default'),
+    managedImage('https://example.com/lin-female.webp', 'female'),
+    managedImage('https://example.com/lin-special.webp', 'special'),
+  ],
 };
+const { images: characterImages, ...legacyCharacterBase } = character;
+const legacyPortrait = ({ theme: _theme, tags: _tags, comment: _comment, ...image }: typeof characterImages[number]) => image;
 
 const datasetIndexData: DatasetIndex = {
   sourceVersion: 'v52',
@@ -164,7 +172,6 @@ type ArtifactCase = Readonly<{
   safeDecode: (value: unknown) => { success: boolean };
   legacy: unknown;
   malformed: unknown;
-  acceptsLegacy?: boolean;
   acceptsAdditiveFields?: boolean;
   addUnknownFields?: (current: SchemaEnvelope<number, unknown>) => unknown;
 }>;
@@ -190,24 +197,19 @@ const artifactCases: readonly ArtifactCase[] = [
     decode: (value) => datasetCharacterCodec.decode(value),
     safeDecode: (value) => datasetCharacterCodec.safeDecode(value),
     legacy: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         ...datasetCharacterData,
         character: {
-          ...character,
-          image: 'https://example.com/lin.webp',
-          imageSize: { width: 1024, height: 1536 },
-          imageOg: 'https://example.com/lin-og.jpg',
-          imageOgSize: { width: 512, height: 768 },
-          portraitVariants: {
-            female: {
-              image: 'https://example.com/lin-female.webp',
-            },
+          ...legacyCharacterBase,
+          portraits: {
+            default: [legacyPortrait(characterImages[0]!)],
+            female: [legacyPortrait(characterImages[1]!)],
+            special: [legacyPortrait(characterImages[2]!)],
           },
         },
       },
     },
-    acceptsLegacy: false,
     acceptsAdditiveFields: false,
     malformed: {
       schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
@@ -286,12 +288,8 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
     expect(artifact.decode(current)).toEqual(current);
   });
 
-  it('migrates its legacy representation to the current Envelope', () => {
-    if (artifact.acceptsLegacy === false) {
-      expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
-    } else {
-      expect(artifact.decode(artifact.legacy)).toEqual(artifact.encode());
-    }
+  it('rejects its historical representation', () => {
+    expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
   });
 
   it('strips additive fields while preserving known data', () => {
@@ -318,7 +316,7 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
   });
 });
 
-describe('catalog changelog migrations', () => {
+describe('catalog changelog current-only contract', () => {
   const legacyEntry = {
     version: 'v52' as const,
     label: 'v52',
@@ -349,81 +347,12 @@ describe('catalog changelog migrations', () => {
       imageThumbSize: { width: 320, height: 480 },
     }],
   };
-  const migratedEntry = {
-    version: 'v52',
-    label: 'v52',
-    added: [{
-      name: '林若悠',
-      gender: '女',
-      realm: '玄仙初期',
-      realmTier: '玄仙境',
-      affiliation: '玉灵宫',
-      portrait: {
-        url: 'https://example.com/lin.thumb.webp',
-        width: 240,
-        height: 360,
-      },
-    }],
-    removed: [{ name: '旧人物' }],
-    updated: [{
-      name: '韩立',
-      image: {
-        oldPortrait: {
-          url: 'https://example.com/han.old.thumb.webp',
-        },
-        newPortrait: {
-          url: 'https://example.com/han.new.thumb.webp',
-          width: 320,
-          height: 480,
-        },
-      },
-      settings: [],
-      textUpdatedFields: ['description'],
-      gender: '男',
-      realm: '化神初期',
-      realmTier: '化神期',
-      affiliation: '青元宫',
-      portrait: {
-        url: 'https://example.com/han.new.thumb.webp',
-        width: 320,
-        height: 480,
-      },
-    }],
-  };
-
-  it('migrates v1 arrays while preserving URLs and known dimensions', () => {
-    expect(catalogChangelogCodec.decode([legacyEntry])).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
-  });
-
-  it('keeps accepting additive fields inside historical image sizes', () => {
-    const additiveLegacyEntry = {
-      ...legacyEntry,
-      added: [{
-        ...legacyEntry.added[0],
-        imageThumbSize: {
-          ...legacyEntry.added[0]?.imageThumbSize,
-          additive: true,
-        },
-      }],
-    };
-
-    expect(catalogChangelogCodec.decode([additiveLegacyEntry])).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
-  });
-
-  it('migrates v2 Envelopes without inventing blur placeholders', () => {
-    expect(catalogChangelogCodec.decode({
+  it('rejects both historical changelog representations', () => {
+    expect(catalogChangelogCodec.safeDecode([legacyEntry]).success).toBe(false);
+    expect(catalogChangelogCodec.safeDecode({
       schemaVersion: 2,
       data: { entries: [legacyEntry] },
-    })).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
+    }).success).toBe(false);
   });
 
   it('fails closed for unknown future versions', () => {

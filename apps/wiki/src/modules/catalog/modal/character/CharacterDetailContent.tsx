@@ -96,14 +96,14 @@ type CharacterPortraitMediaProps = Pick<
   | 'openingImage'
   | 'version'
 > & {
-  alternatePortraitVariant?: 'female' | 'special';
+  alternatePortraitVariants: readonly ('female' | 'special')[];
   initialPortraitVariant?: PortraitVariant;
 };
 
 function CharacterPortraitMedia({
   activePortraitIndex,
   activePortraitVariant,
-  alternatePortraitVariant,
+  alternatePortraitVariants,
   character,
   imagePreviewButtonRef,
   initialPortraitVariant,
@@ -161,13 +161,15 @@ function CharacterPortraitMedia({
       .sort((left, right) => left.distance - right.distance);
     for (const { candidate } of sameVariantCandidates.slice(0, 2)) addCandidate(candidate);
 
-    const warmAlternateVariant = effectivePortraitVariant === 'male'
-      ? alternatePortraitVariant
-      : 'male';
-    if (warmAlternateVariant) addCandidate(portraitGroups[warmAlternateVariant][0]);
+    if (effectivePortraitVariant !== 'male') addCandidate(portraitGroups.male[0]);
+    for (const alternateVariant of alternatePortraitVariants) {
+      if (alternateVariant !== effectivePortraitVariant) {
+        addCandidate(portraitGroups[alternateVariant][0]);
+      }
+    }
     return candidates.slice(0, 3);
   }, [
-    alternatePortraitVariant,
+    alternatePortraitVariants,
     effectivePortraitIndex,
     effectivePortraitVariant,
     portrait?.url,
@@ -188,7 +190,7 @@ function CharacterPortraitMedia({
     portraitGroups,
     portraitSelectionKey,
   ]);
-  const showPortraitControls = alternatePortraitVariant !== undefined || portraitAssets.length > 1;
+  const showPortraitControls = alternatePortraitVariants.length > 0 || portraitAssets.length > 1;
   const modalImage = (
     <CrossfadingPortraitImage
       key={`portrait:${version}:${character.id}`}
@@ -235,7 +237,7 @@ function CharacterPortraitMedia({
           portraitGroups={portraitGroups}
           activeIndex={effectivePortraitIndex}
           activeVariant={effectivePortraitVariant}
-          alternateVariant={alternatePortraitVariant}
+          alternateVariants={alternatePortraitVariants}
           isMobileViewport={isMobileViewport}
           onIndexChange={changePortraitIndex}
           onVariantChange={onPortraitVariantChange}
@@ -317,9 +319,10 @@ export function CharacterDetailContent({
     ? shareLanding
     : undefined;
   const showFemalePortraitToggle = hasFemalePortraitVariant(character);
-  const alternatePortraitVariant: 'female' | 'special' | undefined = showFemalePortraitToggle
-    ? 'female'
-    : hasSpecialPortraitVariant(character) ? 'special' : undefined;
+  const alternatePortraitVariants = [
+    ...(showFemalePortraitToggle ? ['female' as const] : []),
+    ...(hasSpecialPortraitVariant(character) ? ['special' as const] : []),
+  ];
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
 
@@ -340,7 +343,7 @@ export function CharacterDetailContent({
       <CharacterPortraitMedia
         activePortraitIndex={activePortraitIndex}
         activePortraitVariant={activePortraitVariant}
-        alternatePortraitVariant={alternatePortraitVariant}
+        alternatePortraitVariants={alternatePortraitVariants}
         character={character}
         imagePreviewButtonRef={imagePreviewButtonRef}
         initialPortraitVariant={activeShareLanding?.portrait}
