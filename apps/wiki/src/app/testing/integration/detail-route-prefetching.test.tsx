@@ -442,11 +442,7 @@ const baseCharacter = {
   realm: '元婴期',
   realmTier: '元婴期',
   rawText: '林若悠',
-  portraits: {
-    default: [],
-    female: [],
-    special: [],
-  },
+  images: [],
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage detail route navigation', () => {

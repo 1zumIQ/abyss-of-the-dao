@@ -69,7 +69,8 @@ function StandaloneCharacterPageContent({
   });
   const isPortraitHydrated = userPreferences?.isPortraitHydrated ?? true;
   const supportsPortraitToggle = hasFemalePortraitVariant(character);
-  const hasAlternatePortrait = supportsPortraitToggle || hasSpecialPortraitVariant(character);
+  const supportsSpecialPortrait = hasSpecialPortraitVariant(character);
+  const hasAlternatePortrait = supportsPortraitToggle || supportsSpecialPortrait;
   const [isPortraitReady, setIsPortraitReady] = useState(!hasAlternatePortrait);
   const [activePortraitVariant, setActivePortraitVariant] = useState<PortraitVariant>('male');
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
@@ -170,6 +171,14 @@ function StandaloneCharacterPageContent({
                   activeVariant={activePortraitVariant}
                   onChange={handlePortraitVariantChange}
                   className="c-character-detail__portrait-switch"
+                />
+              ) : null}
+              {supportsSpecialPortrait ? (
+                <PortraitVariantToggle
+                  activeVariant={activePortraitVariant}
+                  alternateVariant="special"
+                  onChange={handlePortraitVariantChange}
+                  className="c-character-detail__portrait-switch c-character-detail__portrait-switch--special"
                 />
               ) : null}
             </div>

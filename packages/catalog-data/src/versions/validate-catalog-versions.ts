@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
-import { decodePortraitsJson } from '../images/portrait-sources';
+import { decodeImagesJson } from '../images/portrait-sources';
 
 export type CatalogVersionRegistryEntry = {
   key: string;
@@ -57,7 +57,7 @@ const catalogSourceNameSchema = z.object({
     name: z.string(),
   }),
 });
-const imageDiscoverySchema = z.enum(['legacy', 'portraits-json']);
+const imageDiscoverySchema = z.enum(['legacy', 'images-json']);
 const imageDiscoveryBucketSchema = z.object({
   imageDiscovery: imageDiscoverySchema.optional(),
 });
@@ -125,35 +125,35 @@ export function validateImageDiscoveryInputs(
       : imageDiscoveryBucketSchema.safeParse(versionBucket);
     if (parsedBucket && !parsedBucket.success) {
       errors.push(
-        `Catalog image discovery for ${key} must be legacy or portraits-json`,
+        `Catalog image discovery for ${key} must be legacy or images-json`,
       );
       continue;
     }
     const imageDiscovery = parsedBucket?.data.imageDiscovery ?? defaultDiscovery;
     if (imageDiscovery === 'legacy') continue;
 
-    const portraitsPath = path.resolve(
+    const imagesPath = path.resolve(
       projectRoot,
       'data',
       'catalog',
       'versions',
       key,
-      'portraits.json',
+      'images.json',
     );
-    if (!isFile(portraitsPath)) {
-      errors.push(`Missing Catalog portraits snapshot: ${slash(portraitsPath)}`);
+    if (!isFile(imagesPath)) {
+      errors.push(`Missing Catalog images snapshot: ${slash(imagesPath)}`);
       continue;
     }
-    if (isInsideGitWorkTree(projectRoot) && !isGitTracked(projectRoot, portraitsPath)) {
-      errors.push(`Catalog portraits snapshot is not tracked: ${slash(portraitsPath)}`);
+    if (isInsideGitWorkTree(projectRoot) && !isGitTracked(projectRoot, imagesPath)) {
+      errors.push(`Catalog images snapshot is not tracked: ${slash(imagesPath)}`);
     }
     try {
-      decodePortraitsJson(
-        JSON.parse(fs.readFileSync(portraitsPath, 'utf8')) as unknown,
-        slash(path.relative(projectRoot, portraitsPath)),
+      decodeImagesJson(
+        JSON.parse(fs.readFileSync(imagesPath, 'utf8')) as unknown,
+        slash(path.relative(projectRoot, imagesPath)),
       );
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : `Invalid portraits snapshot: ${key}`);
+      errors.push(error instanceof Error ? error.message : `Invalid images snapshot: ${key}`);
     }
   }
   return errors;

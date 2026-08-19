@@ -35,11 +35,11 @@ const han = {
   realm: '炼气期',
   realmTier: '炼气期',
   rawText: '韩立 散修',
-  portraits: {
-    default: [malePortrait],
-    female: [femalePortrait],
-    special: [specialPortrait],
-  },
+  images: [
+    { ...malePortrait, theme: 'default', tags: [] },
+    { ...femalePortrait, theme: 'female', tags: [] },
+    { ...specialPortrait, theme: 'special', tags: [] },
+  ],
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage', () => {
@@ -101,6 +101,8 @@ describe('StandaloneCharacterPage', () => {
     });
     expect(screen.getByRole('switch', { name: '使用女版立绘' }))
       .toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('switch', { name: '使用特殊立绘' }))
+      .toHaveAttribute('aria-checked', 'true');
   });
 
   it('uses special before female when both global preferences are enabled', async () => {

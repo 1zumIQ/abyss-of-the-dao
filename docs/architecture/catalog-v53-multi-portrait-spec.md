@@ -1,6 +1,7 @@
 # Catalog v53 多立绘数据适配规格
 
-> 状态：Draft（设计访谈进行中）
+> 状态：Superseded；当前实现见
+> [`../decisions/2026-08-20-catalog-upstream-image-index.md`](../decisions/2026-08-20-catalog-upstream-image-index.md)
 >
 > 日期：2026-07-28
 >

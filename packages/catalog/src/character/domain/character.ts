@@ -4,8 +4,8 @@ import type {
 } from '@daoyuan/catalog/versioning';
 import {
   REALM_TIERS,
+  type CharacterImage,
   type CharacterImageSize,
-  type CharacterPortraits,
   type CharacterRecord,
   type Gender,
   type PortraitAsset,
@@ -17,7 +17,7 @@ export {
   REALM_TIERS,
   WORLDS,
   type CharacterImageSize,
-  type CharacterPortraits,
+  type CharacterImage,
   type CharacterRecord,
   type Gender,
   type PortraitAsset,
@@ -113,11 +113,11 @@ type CharacterPortraitLike = CharacterPortraitAsset & {
   portraitVariants?: CharacterPortraitVariants;
 };
 type CharacterPrimaryPortraitLike = {
-  portraits?: CharacterPortraits;
+  images?: readonly CharacterImage[];
 };
 type CharacterFemalePortraitLike = {
   gender?: Gender;
-  portraits?: CharacterPortraits;
+  images?: readonly CharacterImage[];
   portraitVariants?: CharacterPortraitVariants;
 };
 
@@ -183,24 +183,24 @@ export function normalizePortraitVariant(value: unknown): PortraitVariant | unde
 export function hasFemalePortraitVariant(character: CharacterFemalePortraitLike): boolean {
   if (character.gender !== '男') return false;
   return Boolean(
-    character.portraits?.female[0]?.url.trim()
+    character.images?.some((image) => image.theme === 'female' && image.url.trim())
     || character.portraitVariants?.female?.image?.trim(),
   );
 }
 
 export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLike): boolean {
-  return Boolean(character.portraits?.special[0]?.url.trim());
+  return Boolean(character.images?.some((image) => image.theme === 'special' && image.url.trim()));
 }
 
 export function characterPortraitAssetsFor(
   character: CharacterPrimaryPortraitLike,
   variant?: PortraitVariant,
 ): PortraitAsset[] {
-  const portraits = character.portraits;
-  if (!portraits) return [];
-  if (variant === 'female') return portraits.female;
-  if (variant === 'special') return portraits.special;
-  return portraits.default;
+  const images = character.images;
+  if (!images) return [];
+  if (variant === 'female') return images.filter((image) => image.theme === 'female');
+  if (variant === 'special') return images.filter((image) => image.theme === 'special');
+  return images.filter((image) => image.theme !== 'female' && image.theme !== 'special');
 }
 
 export function characterPrimaryPortraitFor(
@@ -209,7 +209,7 @@ export function characterPrimaryPortraitFor(
   index = 0,
 ): PortraitAsset | undefined {
   const assets = characterPortraitAssetsFor(character, variant);
-  return assets[index] ?? assets[0] ?? character.portraits?.default[0];
+  return assets[index] ?? assets[0] ?? characterPortraitAssetsFor(character, 'male')[0];
 }
 
 export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {

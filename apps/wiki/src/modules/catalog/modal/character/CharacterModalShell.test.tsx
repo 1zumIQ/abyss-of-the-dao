@@ -67,6 +67,10 @@ function portrait(
   };
 }
 
+function image(asset: ReturnType<typeof portrait>, theme = 'default') {
+  return { ...asset, theme, tags: [] };
+}
+
 const linPortrait = portrait(
   'https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp',
   1000,
@@ -90,11 +94,7 @@ const lin = {
   ability: '空明幻体',
   deeds: '',
   rawText: '相关人物：乔梦玉\n- 功法/能力：空明幻体',
-  portraits: {
-    default: [linPortrait],
-    female: [],
-    special: [],
-  },
+  images: [image(linPortrait)],
 } satisfies CharacterRecord;
 
 const qiaoPortrait = portrait(
@@ -108,11 +108,7 @@ const qiao = {
   name: '乔梦玉',
   aliases: ['阵天宗宗主'],
   rawText: '乔梦玉',
-  portraits: {
-    default: [qiaoPortrait],
-    female: [],
-    special: [],
-  },
+  images: [image(qiaoPortrait)],
 } satisfies CharacterRecord;
 
 const huoPortrait = portrait(
@@ -126,11 +122,7 @@ const huo = {
   name: '璃宫花火',
   aliases: [],
   rawText: '璃宫花火',
-  portraits: {
-    default: [huoPortrait],
-    female: [],
-    special: [],
-  },
+  images: [image(huoPortrait)],
 } satisfies CharacterRecord;
 
 const hanMalePortrait = portrait(
@@ -159,11 +151,7 @@ const han = {
   affiliation: '散修',
   gender: '男',
   rawText: '韩立 散修',
-  portraits: {
-    default: [hanMalePortrait],
-    female: [hanFemalePortrait],
-    special: [hanSpecialPortrait],
-  },
+  images: [image(hanMalePortrait), image(hanFemalePortrait, 'female'), image(hanSpecialPortrait, 'special')],
 } satisfies CharacterRecord;
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -703,11 +691,7 @@ describe('CharacterModalShell', () => {
       ...han,
       id: 73,
       name: '缩略图接管',
-      portraits: {
-        default: [malePortrait],
-        female: [femalePortrait],
-        special: [specialPortrait],
-      },
+      images: [image(malePortrait), image(femalePortrait, 'female'), image(specialPortrait, 'special')],
     } satisfies CharacterRecord;
     const prefetchedImages: PrefetchImage[] = [];
 

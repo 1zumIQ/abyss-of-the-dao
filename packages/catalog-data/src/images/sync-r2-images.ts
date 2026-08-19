@@ -42,13 +42,15 @@ import {
   resolveImageProviderSource,
 } from './image-provider';
 import {
-  applySourcePortraitOverrides,
-  appendSourcePortraitHistory,
-  discoverSourcePortraits,
-  flattenSourcePortraits,
-  resolveSourcePortraitCharacterNames,
-  type SourcePortraitEntry,
+  applySourceImageOverrides,
+  appendSourceImageHistory,
+  discoverSourceImages,
+  flattenSourceImages,
+  projectSourceImagesToPortraits,
+  resolveSourceImageCharacterNames,
+  type SourceImageEntry,
 } from './portrait-sources';
+export type { SourceImageEntry } from './portrait-sources';
 import {
   catalogDataPackageRoot,
   catalogDataPath,
@@ -78,10 +80,9 @@ const SOURCE_DECODE_OPTIONS = Object.freeze({
   sequentialRead: true,
 }) satisfies SharpOptions;
 
-export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 5 as const;
+export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 6 as const;
 export const imageAssetVariantSchema = z.enum(['image', 'og']);
 export type ImageAssetVariant = z.infer<typeof imageAssetVariantSchema>;
-export type SourceImageEntry = SourcePortraitEntry;
 
 const trimmedNonEmptyStringSchema = z.string()
   .transform((value) => value.trim())
@@ -122,18 +123,16 @@ const imageAssetImageVariantRecordSchema = imageAssetVariantRecordSchema.extend(
 export const imageAssetUsageSchema = z.strictObject({
   version: concreteVersionSchema,
   name: trimmedNonEmptyStringSchema,
-  portraitType: portraitTypeSchema,
   index: z.number().int().nonnegative().safe(),
 });
 
 function usageKey(usage: ImageAssetUsage): string {
-  return `${usage.version}\u0000${usage.name}\u0000${usage.portraitType}\u0000${usage.index}`;
+  return `${usage.version}\u0000${usage.name}\u0000${usage.index}`;
 }
 
 function compareUsages(left: ImageAssetUsage, right: ImageAssetUsage): number {
   return left.version.localeCompare(right.version)
     || left.name.localeCompare(right.name)
-    || left.portraitType.localeCompare(right.portraitType)
     || left.index - right.index;
 }
 
@@ -155,6 +154,36 @@ const imageAssetUsagesSchema = z.array(imageAssetUsageSchema)
   })
   .transform((usages) => [...usages].sort(compareUsages));
 
+const legacyImageAssetUsageSchemaV5 = z.strictObject({
+  version: concreteVersionSchema,
+  name: trimmedNonEmptyStringSchema,
+  portraitType: portraitTypeSchema,
+  index: z.number().int().nonnegative().safe(),
+});
+
+type LegacyImageAssetUsageV5 = z.infer<typeof legacyImageAssetUsageSchemaV5>;
+
+function legacyUsageKey(usage: LegacyImageAssetUsageV5): string {
+  return `${usage.version}\u0000${usage.name}\u0000${usage.portraitType}\u0000${usage.index}`;
+}
+
+const legacyImageAssetUsagesSchemaV5 = z.array(legacyImageAssetUsageSchemaV5)
+  .min(1)
+  .superRefine((usages, context) => {
+    const seen = new Set<string>();
+    for (const [index, usage] of usages.entries()) {
+      const key = legacyUsageKey(usage);
+      if (seen.has(key)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: 'Image asset usages must be unique',
+        });
+      }
+      seen.add(key);
+    }
+  });
+
 export const imageAssetManifestEntrySchema = z.strictObject({
   sourceUrl: absoluteHttpUrlSchema,
   sourceHash: sha256Schema,
@@ -164,6 +193,10 @@ export const imageAssetManifestEntrySchema = z.strictObject({
     image: imageAssetImageVariantRecordSchema,
     og: imageAssetVariantRecordSchema,
   }),
+});
+
+const legacyImageAssetManifestEntrySchemaV5 = imageAssetManifestEntrySchema.extend({
+  usages: legacyImageAssetUsagesSchemaV5,
 });
 
 export const imageAssetManifestDataSchema = z.strictObject({
@@ -220,6 +253,17 @@ const currentImageAssetManifestSchema = createEnvelopeSchema(
   imageAssetManifestDataSchema,
 );
 
+const legacyImageAssetManifestDataSchemaV5 = z.strictObject({
+  generatedAt: canonicalTimestampSchema,
+  profileFingerprint: sha256Schema,
+  entries: z.record(z.string(), legacyImageAssetManifestEntrySchemaV5),
+});
+
+const legacyImageAssetManifestSchemaV5 = createEnvelopeSchema(
+  5,
+  legacyImageAssetManifestDataSchemaV5,
+);
+
 export type ImageAssetVariantRecord = z.infer<typeof imageAssetVariantRecordSchema>;
 export type ImageAssetImageVariantRecord = z.infer<typeof imageAssetImageVariantRecordSchema>;
 export type ImageAssetUsage = z.infer<typeof imageAssetUsageSchema>;
@@ -230,11 +274,58 @@ export type ImageAssetManifestEnvelope = SchemaEnvelope<
   ImageAssetManifest
 >;
 
+function migrateImageAssetManifestV5(
+  legacy: z.infer<typeof legacyImageAssetManifestDataSchemaV5>,
+): ImageAssetManifest {
+  const order = new Map<string, number>();
+  const usages = Object.values(legacy.entries)
+    .flatMap((entry) => entry.usages)
+    .sort((left, right) => (
+      left.version.localeCompare(right.version)
+      || left.name.localeCompare(right.name)
+      || ['default', 'female', 'special'].indexOf(left.portraitType)
+        - ['default', 'female', 'special'].indexOf(right.portraitType)
+      || left.index - right.index
+    ));
+  let previousOwner = '';
+  let nextIndex = 0;
+  for (const usage of usages) {
+    const owner = `${usage.version}\u0000${usage.name}`;
+    if (owner !== previousOwner) {
+      previousOwner = owner;
+      nextIndex = 0;
+    }
+    order.set(legacyUsageKey(usage), nextIndex);
+    nextIndex += 1;
+  }
+  return imageAssetManifestDataSchema.parse({
+    ...legacy,
+    entries: Object.fromEntries(Object.entries(legacy.entries).map(([sourceUrl, entry]) => [
+      sourceUrl,
+      {
+        ...entry,
+        usages: entry.usages.map((usage) => {
+          const index = order.get(legacyUsageKey(usage));
+          if (index === undefined) {
+            throw new Error(`Cannot migrate image usage: ${legacyUsageKey(usage)}`);
+          }
+          return { version: usage.version, name: usage.name, index };
+        }),
+      },
+    ])),
+  });
+}
+
 export const imageAssetManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   dataSchema: imageAssetManifestDataSchema,
-  persistedSchema: currentImageAssetManifestSchema,
-  migrate: (persisted) => persisted.data,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    legacyImageAssetManifestSchemaV5,
+    currentImageAssetManifestSchema,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 5
+    ? migrateImageAssetManifestV5(persisted.data)
+    : persisted.data,
 });
 
 export interface ImageAssetUpload {
@@ -648,7 +739,6 @@ export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSour
     const usage: ImageAssetUsage = {
       version: entry.version,
       name: entry.name,
-      portraitType: entry.portraitType,
       index: entry.index,
     };
     const key = usageKey(usage);
@@ -1227,8 +1317,8 @@ function sourcePathForVersion(version: ConcreteVersionKey): string {
   return catalogDataPath('data', 'catalog', 'versions', version, sourceFile);
 }
 
-function portraitsPathForVersion(version: ConcreteVersionKey): string {
-  return catalogDataPath('data', 'catalog', 'versions', version, 'portraits.json');
+function imagesPathForVersion(version: ConcreteVersionKey): string {
+  return catalogDataPath('data', 'catalog', 'versions', version, 'images.json');
 }
 
 function readJson(pathname: string): unknown {
@@ -1259,42 +1349,42 @@ export function readSourceImageEntries(
   const manualOverlays = readOptionalVersionedCharacterOverlay();
   return versions.flatMap((version) => {
     const sourcePath = sourcePathForVersion(version);
-    const portraitsPath = portraitsPathForVersion(version);
+    const imagesPath = imagesPathForVersion(version);
     const source = readJson(sourcePath);
     const extractionConfig = loadExtractionConfig(version);
-    const discoveredPortraits = discoverSourcePortraits({
+    const discoveredImages = discoverSourceImages({
       imageDiscovery: extractionConfig.imageDiscovery,
       source,
       sourceLabel: path.relative(catalogDataPackageRoot, sourcePath),
-      ...(extractionConfig.imageDiscovery === 'portraits-json'
+      ...(extractionConfig.imageDiscovery === 'images-json'
         ? {
-            portraitsJson: readJson(portraitsPath),
-            portraitsLabel: path.relative(catalogDataPackageRoot, portraitsPath),
+            imagesJson: readJson(imagesPath),
+            imagesLabel: path.relative(catalogDataPackageRoot, imagesPath),
           }
         : {}),
     });
-    const portraits = appendSourcePortraitHistory(
-      applySourcePortraitOverrides(
-        discoveredPortraits,
+    const images = appendSourceImageHistory(
+      applySourceImageOverrides(
+        discoveredImages,
         manualOverlays.sourceImages[version],
       ),
       manualOverlays.historyImages[version],
     );
     const characters = buildCharacterData(
       source,
-      portraits,
+      projectSourceImagesToPortraits(images),
       new Date(0),
       resolveCharacterOverlaysForVersion({}, manualOverlays, version),
       version,
       manualOverlays.textReplacements,
       extractionConfig,
     ).characters;
-    return flattenSourcePortraits(
+    return flattenSourceImages(
       version,
-      resolveSourcePortraitCharacterNames(
-        portraits,
+      resolveSourceImageCharacterNames(
+        images,
         characters,
-        `${version} source portraits`,
+        `${version} source images`,
       ),
     );
   });

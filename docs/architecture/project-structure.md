@@ -694,6 +694,11 @@ Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文�
 
 数据一致性验证使用临时 output root 重建并比较忽略 `generatedAt` 的语义哈希。缺少图片尺寸或其它必要输入时离线构建必须失败；网络同步通过独立 operation 执行。
 
+Catalog v53 的版本化图片输入是完整上游 ImageIndex v2 快照
+`packages/catalog-data/data/catalog/versions/v53/images.json`。共享
+`@daoyuan/catalog/images` contract 严格验证 character 与 sect；当前 Catalog 生成管线只投影
+character 图片，sect 仍保留在源快照与共享类型中。普通构建不读取 GitHub 或其它可变远端。
+
 Catalog 图片对象的上传与回收都是独立显式 operation，不进入普通 build 或 Vercel
 deploy。图片同步以精确 origin 识别自有 CDN source，默认先验证公网对象存在；
 `--verify-content` 才核对完整 source、主图与 OG hash。OG 统一从规范无损 WebP

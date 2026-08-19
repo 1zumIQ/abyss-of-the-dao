@@ -45,7 +45,7 @@ type RawEntry = SourceBookEntry;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
-export type ExtractedCharacterRecord = Omit<CharacterRecord, 'portraits'>
+export type ExtractedCharacterRecord = Omit<CharacterRecord, 'images'>
   & CharacterPortraitAsset
   & { portraitVariants?: CharacterPortraitVariants };
 export type ExtractedCharacterData = Omit<CharacterData, 'characters'> & {

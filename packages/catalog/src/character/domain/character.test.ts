@@ -10,9 +10,11 @@ import {
   normalizePortraitVariant,
 } from './index';
 
-function portrait(url: string) {
+function portrait(url: string, theme = 'default') {
   return {
     url,
+    theme,
+    tags: [],
     width: 1024,
     height: 1536,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -92,15 +94,11 @@ describe('character helpers', () => {
   it('selects the first canonical default, female, or special portrait', () => {
     const defaultPortrait = portrait('default.webp');
     const secondDefaultPortrait = portrait('default-2.webp');
-    const femalePortrait = portrait('female.webp');
-    const specialPortrait = portrait('special.webp');
+    const femalePortrait = portrait('female.webp', 'female');
+    const specialPortrait = portrait('special.webp', 'special');
     const character = {
       gender: '男' as const,
-      portraits: {
-        default: [defaultPortrait, secondDefaultPortrait],
-        female: [femalePortrait],
-        special: [specialPortrait],
-      },
+      images: [defaultPortrait, secondDefaultPortrait, femalePortrait, specialPortrait],
     };
 
     expect(characterPrimaryPortraitFor(character)).toBe(defaultPortrait);
@@ -115,32 +113,28 @@ describe('character helpers', () => {
     const defaultPortrait = portrait('default.webp');
 
     expect(characterPrimaryPortraitFor({
-      portraits: { default: [defaultPortrait], female: [], special: [] },
+      images: [defaultPortrait],
     }, 'female')).toBe(defaultPortrait);
     expect(characterPrimaryPortraitFor({
-      portraits: { default: [defaultPortrait], female: [], special: [] },
+      images: [defaultPortrait],
     }, 'special')).toBe(defaultPortrait);
     expect(hasSpecialPortraitVariant({
-      portraits: { default: [defaultPortrait], female: [], special: [] },
+      images: [defaultPortrait],
     })).toBe(false);
     expect(characterPrimaryPortraitFor({}, 'female')).toBeUndefined();
   });
 
   it('detects special portrait variants and resolves special assets', () => {
     const defaultPortrait = portrait('default.webp');
-    const specialPortrait = portrait('special.webp');
+    const specialPortrait = portrait('special.webp', 'special');
     const character = {
       gender: '女' as const,
-      portraits: {
-        default: [defaultPortrait],
-        female: [],
-        special: [specialPortrait],
-      },
+      images: [defaultPortrait, specialPortrait],
     };
 
     expect(hasSpecialPortraitVariant(character)).toBe(true);
     expect(characterPrimaryPortraitFor(character, 'special')).toBe(specialPortrait);
-    expect(hasSpecialPortraitVariant({ portraits: { default: [defaultPortrait], female: [], special: [] } })).toBe(false);
+    expect(hasSpecialPortraitVariant({ images: [defaultPortrait] })).toBe(false);
     expect(hasSpecialPortraitVariant({})).toBe(false);
   });
 
@@ -148,14 +142,10 @@ describe('character helpers', () => {
     const firstPortrait = portrait('default-1.webp');
     const secondPortrait = portrait('default-2.webp');
     const character = {
-      portraits: {
-        default: [firstPortrait, secondPortrait],
-        female: [],
-        special: [portrait('special.webp')],
-      },
+      images: [firstPortrait, secondPortrait, portrait('winter.webp', 'winter'), portrait('special.webp', 'special')],
     };
 
-    expect(characterPortraitAssetsFor(character)).toEqual([firstPortrait, secondPortrait]);
+    expect(characterPortraitAssetsFor(character)).toEqual([firstPortrait, secondPortrait, portrait('winter.webp', 'winter')]);
     expect(characterPortraitAssetsFor(character, 'special')).toHaveLength(1);
     expect(characterPortraitAssetsFor({}, 'male')).toEqual([]);
     expect(characterPrimaryPortraitFor(character, 'male', 1)).toBe(secondPortrait);

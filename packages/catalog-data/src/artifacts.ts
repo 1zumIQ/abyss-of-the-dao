@@ -5,6 +5,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import {
   characterImageSizeSchema,
+  characterRecordV4Schema,
   characterRecordSchema,
 } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
@@ -12,7 +13,7 @@ import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
-export const DATASET_CHARACTER_SCHEMA_VERSION = 4 as const;
+export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;
 export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 2 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 2 as const;
@@ -108,12 +109,41 @@ const currentDatasetCharacterSchema = createEnvelopeSchema(
   DATASET_CHARACTER_SCHEMA_VERSION,
   datasetCharacterDataSchema,
 );
+const legacyDatasetCharacterSchema = createEnvelopeSchema(
+  4,
+  z.object({
+    sourceVersion: concreteVersionSchema,
+    character: characterRecordV4Schema,
+  }),
+);
+
+function migrateCharacterV4(
+  character: z.infer<typeof characterRecordV4Schema>,
+): z.infer<typeof characterRecordSchema> {
+  const { portraits, ...record } = character;
+  return {
+    ...record,
+    images: [
+      ...portraits.default.map((image) => ({ ...image, theme: 'default', tags: [] })),
+      ...portraits.female.map((image) => ({ ...image, theme: 'female', tags: [] })),
+      ...portraits.special.map((image) => ({ ...image, theme: 'special', tags: [] })),
+    ],
+  };
+}
 
 export const datasetCharacterCodec = createVersionedEnvelopeCodec({
   schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
   dataSchema: datasetCharacterDataSchema,
-  persistedSchema: currentDatasetCharacterSchema,
-  migrate: (persisted) => persisted.data,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    legacyDatasetCharacterSchema,
+    currentDatasetCharacterSchema,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 4
+    ? {
+        sourceVersion: persisted.data.sourceVersion,
+        character: migrateCharacterV4(persisted.data.character),
+      }
+    : persisted.data,
 });
 
 const loreCategorySchema = z.enum(LORE_CATEGORIES);

@@ -24,6 +24,10 @@ function portrait(url: string) {
   };
 }
 
+function image(asset: PortraitAsset, theme = 'default') {
+  return { ...asset, theme, tags: [] };
+}
+
 const linPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp');
 const lin = {
   id: 1,
@@ -43,11 +47,7 @@ const lin = {
   ability: '空明幻体',
   deeds: '误入上古穷奇巢穴',
   rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**能力**：空明幻体', '相关人物：乔梦玉'].join('\n'),
-  portraits: {
-    default: [linPortrait],
-    female: [],
-    special: [],
-  },
+  images: [image(linPortrait)],
 } satisfies CharacterRecord;
 
 const qiaoPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/qiao.webp');
@@ -58,11 +58,7 @@ const qiao = {
   aliases: ['阵天宗宗主'],
   affiliation: '阵天宗',
   rawText: '乔梦玉 阵天宗',
-  portraits: {
-    default: [qiaoPortrait],
-    female: [],
-    special: [],
-  },
+  images: [image(qiaoPortrait)],
 } satisfies CharacterRecord;
 
 const hanMalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp');
@@ -75,11 +71,7 @@ const han = {
   affiliation: '散修',
   gender: '男',
   rawText: '韩立 散修',
-  portraits: {
-    default: [hanMalePortrait],
-    female: [hanFemalePortrait],
-    special: [],
-  },
+  images: [image(hanMalePortrait), image(hanFemalePortrait, 'female')],
 } satisfies CharacterRecord;
 
 const suDefaultPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default.webp');
@@ -97,11 +89,7 @@ const su = {
   affiliation: '九尾天狐族',
   gender: '女',
   rawText: '苏千媚 九尾天狐族',
-  portraits: {
-    default: [suDefaultPortrait, suSecondDefaultPortrait],
-    female: [],
-    special: [suSpecialPortrait],
-  },
+  images: [image(suDefaultPortrait), image(suSecondDefaultPortrait, 'winter'), image(suSpecialPortrait, 'special')],
 } satisfies CharacterRecord;
 
 function ActivePortraitHarness({ variant }: { variant: PortraitVariant }) {
@@ -139,11 +127,7 @@ describe('CharacterDetailContent', () => {
       ...lin,
       id: 101,
       name: '接管测试',
-      portraits: {
-        default: [handoffPortrait],
-        female: [],
-        special: [],
-      },
+      images: [image(handoffPortrait)],
     } satisfies CharacterRecord;
     const decodedThumbnailUrl = '/_next/image?url=modal-handoff.webp&w=640&q=75';
 

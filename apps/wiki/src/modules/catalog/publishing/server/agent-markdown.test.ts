@@ -6,9 +6,11 @@ import {
   renderLoreMarkdown,
 } from './agent-markdown';
 
-function portrait(url: string) {
+function image(url: string, theme = 'default') {
   return {
     url,
+    theme,
+    tags: [],
     width: 900,
     height: 1200,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -36,11 +38,7 @@ const baseCharacter: CharacterRecord = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '顾长枫提到境界，已有 [顾长枫](https://author.example/link) 和 `境界`。',
-  portraits: {
-    default: [portrait('https://img.example.com/lin.webp')],
-    female: [],
-    special: [],
-  },
+  images: [image('https://img.example.com/lin.webp')],
 };
 
 const maleCharacterWithFemalePortrait: CharacterRecord = {
@@ -49,11 +47,10 @@ const maleCharacterWithFemalePortrait: CharacterRecord = {
   name: '苏辰',
   aliases: ['万法圣子'],
   gender: '男',
-  portraits: {
-    default: [portrait('https://img.example.com/su-main.webp')],
-    female: [portrait('https://img.example.com/su-female.webp')],
-    special: [],
-  },
+  images: [
+    image('https://img.example.com/su-main.webp'),
+    image('https://img.example.com/su-female.webp', 'female'),
+  ],
 };
 
 const targetCharacter = {
