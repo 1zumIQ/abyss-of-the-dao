@@ -85,7 +85,7 @@ function frozenSource(hash: string, sequence: number) {
     kind: 'draft_private' as const,
     environment: 'preview' as const,
     privateObjectId: `01890d57-02d8-7cc1-98a1-${String(sequence).padStart(12, '0')}`,
-    normalizerVersion: 'sharp-static-webp-v1' as const,
+    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
     blobId: `sha256:${hash}`,
     sha256: hash,
     mimeType: 'image/webp' as const,

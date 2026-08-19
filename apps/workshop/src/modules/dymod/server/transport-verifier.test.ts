@@ -129,7 +129,7 @@ async function createVerifierFixture(
       label: asset.label,
       path: asset.path,
       pathname: new URL(blob.url).pathname.slice(1),
-      normalizerVersion: 'sharp-static-webp-v1' as const,
+      normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
       blurDataURL: 'data:image/webp;base64,AAAA',
       blobId: blob.blobId,
       sha256: blob.sha256,

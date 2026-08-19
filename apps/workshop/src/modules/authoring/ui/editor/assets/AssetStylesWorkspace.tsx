@@ -362,7 +362,6 @@ export function AssetStylesWorkspace({
           file,
           draftId: assets.draftId,
           expectedRevision,
-          purpose: 'asset',
           operation: uploadMode === 'replace'
             ? { kind: 'replace', assetId: replacementAssetId }
             : { kind: 'create', label, path },

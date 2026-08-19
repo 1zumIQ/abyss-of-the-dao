@@ -129,7 +129,7 @@ manifest、ReleaseDocument 或 Registry Index，也不改变资源计数。
 早期前提只排除既有 `assets/cover.webp`。D-022 将前提收紧为清空全部 Draft 图片和
 历史 release。
 
-### D-014：上传用途只存在于 upload intent
+### D-014：上传用途只存在于 upload intent（已由 D-030 取代）
 
 当前流程在 normalize 完成后才在 attach 阶段收到最终资源路径，因此不能依靠
 `assets/cover.webp` 在规范化时选择编码 profile。begin upload 增加并持久化
@@ -262,7 +262,7 @@ Registry generation / publication fail closed。不得静默丢弃该图片并�
 `/workshop-static/_next/image`，并使用 D-018 的 `quality={75}`；不得把
 `unoptimized` 扩散到公开卡片。
 
-### D-028：普通图片不升级 normalizerVersion
+### D-028：普通图片不升级 normalizerVersion（已由 D-030 取代）
 
 普通无损图片继续使用 `sharp-static-webp-v1`，不因增加必填 `blurDataURL` 而升级
 normalizer version。`normalizerVersion` 继续描述主 WebP 规范化 profile，LQIP
@@ -276,6 +276,16 @@ normalizer version。`normalizerVersion` 继续描述主 WebP 规范化 profile�
 基本信息封面控件只呈现固定路径 `assets/cover.webp` 是否存在。未设置显式封面时显示
 “未设置显式封面”，并以一行紧凑文案说明发布时会回退到稳定排序的第一张图片、完全
 无图时回退到标题。
+
+### D-030：图片编码统一，封面语义归固定路径所有
+
+Workshop 上线前直接 rebaseline 图片上传协议和数据库 baseline：所有 managed image
+统一使用无损 WebP `sharp-static-lossless-webp-v2` profile，删除 upload intent 的
+`purpose` 字段、用途校验和 cover 专用 normalizer token。当前上传协议只读取无
+`purpose` 的 V3，不保留 V2 reader 或迁移层。
+
+`assets/cover.webp` 仍是公开目录首选展示图片；这一产品语义继续由资源路径、保留路径
+mutation、submission closure 与 Registry thumbnail 选择共同实现，不进入编码 metadata。
 
 即使 Draft 中已经存在普通图片，该控件也不显示自动首图预览，不把首图包装成已设置的
 封面，也不提供选择入口。公开回退规则与显式封面 mutation 因而保持清晰分离。
@@ -373,8 +383,7 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
 
 ## Consequences so far
 
-- 作者可能需要上传相同原图两次。
-- 封面与普通图片必须在服务端使用可验证的不同规范化 profile。
+- 作者仍通过独立控件上传显式封面，但封面与普通图片使用同一无损规范化 profile。
 - 普通资源 mutation 必须保护 `assets/cover.webp` 保留路径，封面 mutation 则复用
   现有资源 `assetId`、revision CAS 和删除语义。
 - 封面可参与现有内容引用；移除时必须沿用资源删除的原子引用清理和确认交互。
@@ -384,8 +393,8 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
 - 首页目录与发布者页共享同一 `PackageCard` 展示；详情页面不受影响。
 - 上线前由维护者清空全部 Draft 图片和历史 release；应用不承担扫描、迁移、回填或
   历史 LQIP 生成。
-- 上传 intent、ReleaseDocument、publication source、Registry Index、公开列表及
-  consumer 目录投影需要各自按既有 Schema lineage 演进。
+- 上传 intent 不保存编码 purpose；ReleaseDocument 与持久化对象只接受统一的当前
+  normalizer token。
 - Registry Index 只增加一个最终 thumbnail locator；不会因目录封面承载完整 asset
   inventory。
 - 缩略图请求失败不会产生新的服务端状态或恢复工作流。

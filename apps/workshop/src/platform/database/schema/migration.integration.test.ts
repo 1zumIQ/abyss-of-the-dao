@@ -523,7 +523,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
-        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
+        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-lossless-webp-v2',
         1024, 2048, 4096, 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
@@ -941,7 +941,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
-        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
+        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-lossless-webp-v2',
         512, 512, 2048, 'data:image/webp;base64,AAAA'
       );
       begin;
@@ -1001,7 +1001,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${packageRecordId}', 'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${plannedPrivateObjectId}/${plannedSha256}.webp',
         'sha256:${plannedSha256}', '${plannedSha256}', 'image/webp',
-        'sharp-static-webp-v1', 256, 256, 4096, 'data:image/webp;base64,AAAA'
+        'sharp-static-lossless-webp-v2', 256, 256, 4096, 'data:image/webp;base64,AAAA'
       );
     `);
     await database.exec(

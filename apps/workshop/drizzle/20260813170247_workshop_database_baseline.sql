@@ -223,7 +223,6 @@ CREATE TABLE "workshop_image_upload_intents" (
 	"environment" "workshop_blob_environment" NOT NULL,
 	"state" "workshop_image_upload_intent_state" DEFAULT 'reserved' NOT NULL,
 	"quarantine_pathname" text NOT NULL,
-	"purpose" text DEFAULT 'asset' NOT NULL,
 	"declared_byte_length" bigint NOT NULL,
 	"uploaded_byte_length" bigint,
 	"reserved_bytes" bigint NOT NULL,
@@ -268,7 +267,6 @@ CREATE TABLE "workshop_image_upload_intents" (
 	CONSTRAINT "workshop_upload_intents_lease_id_v7" CHECK ("workshop_image_upload_intents"."lease_id" is null or "workshop_image_upload_intents"."lease_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_upload_intents_quarantine_path" CHECK ("workshop_image_upload_intents"."quarantine_pathname"
       = 'quarantine/' || "workshop_image_upload_intents"."upload_intent_id"::text || '/source'),
-	CONSTRAINT "workshop_upload_intents_purpose" CHECK ("workshop_image_upload_intents"."purpose" in ('asset', 'cover')),
 	CONSTRAINT "workshop_upload_intents_declared_bytes_range" CHECK ("workshop_image_upload_intents"."declared_byte_length" between 1
       and 10485760),
 	CONSTRAINT "workshop_upload_intents_uploaded_bytes_range" CHECK ("workshop_image_upload_intents"."uploaded_byte_length" is null
@@ -436,11 +434,7 @@ CREATE TABLE "workshop_private_image_objects" (
       and "workshop_private_image_objects"."blob_url" ~ '^https://'
     )),
 	CONSTRAINT "workshop_private_images_mime" CHECK ("workshop_private_image_objects"."mime_type" = 'image/webp'),
-	CONSTRAINT "workshop_private_images_normalizer_version" CHECK ("workshop_private_image_objects"."normalizer_version" in (
-      'sharp-static-webp-v1',
-      'sharp-static-lossless-webp-v2',
-      'sharp-static-cover-webp-v1'
-    )),
+	CONSTRAINT "workshop_private_images_normalizer_version" CHECK ("workshop_private_image_objects"."normalizer_version" = 'sharp-static-lossless-webp-v2'),
 	CONSTRAINT "workshop_private_images_dimensions" CHECK ("workshop_private_image_objects"."width" between 1 and 4096
       and "workshop_private_image_objects"."height" between 1
         and 4096),
@@ -825,11 +819,7 @@ CREATE TABLE "workshop_blob_cleanup_items" (
         and "workshop_blob_cleanup_items"."asset_id" is not null
         and "workshop_blob_cleanup_items"."blob_id" = 'sha256:' || "workshop_blob_cleanup_items"."sha256"
         and "workshop_blob_cleanup_items"."sha256" is not null
-        and "workshop_blob_cleanup_items"."normalizer_version" in (
-          'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2',
-          'sharp-static-cover-webp-v1'
-        )
+        and "workshop_blob_cleanup_items"."normalizer_version" = 'sharp-static-lossless-webp-v2'
         and "workshop_blob_cleanup_items"."width" > 0
         and "workshop_blob_cleanup_items"."height" > 0
         and "workshop_blob_cleanup_items"."mime_type" = 'image/webp'
@@ -1297,11 +1287,7 @@ CREATE TABLE "workshop_release_publication_objects" (
         and "workshop_release_publication_objects"."blob_id" = 'sha256:' || "workshop_release_publication_objects"."sha256"
         and "workshop_release_publication_objects"."sha256" ~ '^[0-9a-f]{64}$'
         and "workshop_release_publication_objects"."byte_length" between 1 and 9007199254740991
-        and "workshop_release_publication_objects"."normalizer_version" in (
-          'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2',
-          'sharp-static-cover-webp-v1'
-        )
+        and "workshop_release_publication_objects"."normalizer_version" = 'sharp-static-lossless-webp-v2'
         and "workshop_release_publication_objects"."mime_type" = 'image/webp'
         and "workshop_release_publication_objects"."width" > 0
         and "workshop_release_publication_objects"."height" > 0

@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
-  normalizedImageUploadSchemaV2,
-  type AttachedNormalizedImageV2,
-  type BegunImageUploadV2,
+  normalizedImageUploadSchemaV3,
+  type AttachedNormalizedImageV3,
+  type BegunImageUploadV3,
   type CancelledImageUploadV1,
-  type NormalizedImageUploadV2,
+  type NormalizedImageUploadV3,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
 import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
@@ -24,8 +24,8 @@ const environment = Object.freeze({
   PUBLIC_SITE_ORIGIN: publicSiteOrigin,
 });
 
-const begun: BegunImageUploadV2 = {
-  schemaVersion: 2,
+const begun: BegunImageUploadV3 = {
+  schemaVersion: 3,
   data: {
     uploadIntentId,
     serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
@@ -36,12 +36,12 @@ const begun: BegunImageUploadV2 = {
   },
 };
 
-const normalized: NormalizedImageUploadV2 = {
-  schemaVersion: 2,
+const normalized: NormalizedImageUploadV3 = {
+  schemaVersion: 3,
   data: {
     uploadIntentId,
     status: 'ready',
-    normalizerVersion: 'sharp-static-webp-v1',
+    normalizerVersion: 'sharp-static-lossless-webp-v2',
     mimeType: 'image/webp',
     width: 32,
     height: 24,
@@ -50,8 +50,8 @@ const normalized: NormalizedImageUploadV2 = {
   },
 };
 
-const attached: AttachedNormalizedImageV2 = {
-  schemaVersion: 2,
+const attached: AttachedNormalizedImageV3 = {
+  schemaVersion: 3,
   data: {
     draftId,
     assetId: `asset_${privateObjectId}`,
@@ -203,12 +203,11 @@ describe('Workshop asset HTTP handlers', () => {
       environment,
     });
     const command = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
-        purpose: 'asset',
       },
     };
     const request = requestWith(command);
@@ -244,8 +243,8 @@ describe('Workshop asset HTTP handlers', () => {
     expect(withQuery.status).toBe(400);
     expect(beginUpload).toHaveBeenCalledTimes(2);
     expect(beginUpload.mock.calls[1]?.[1]).toEqual({
-      schemaVersion: 2,
-      data: { ...command.data, purpose: 'asset' },
+      schemaVersion: 3,
+      data: command.data,
     });
   });
 
@@ -494,11 +493,11 @@ describe('Workshop asset HTTP handlers', () => {
     const params = Promise.resolve({ uploadIntentId });
 
     const normalizeResponse = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { uploadIntentId },
     }), params);
     expect(normalizeResponse.status).toBe(200);
-    const normalizedBody = normalizedImageUploadSchemaV2.parse(
+    const normalizedBody = normalizedImageUploadSchemaV3.parse(
       await normalizeResponse.json(),
     );
     expect(normalizedBody).toEqual(normalized);
@@ -507,7 +506,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizedBody).not.toHaveProperty('data.previewUrl');
 
     const mismatched = await handlers.attachImage(requestWith({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         uploadIntentId: clientRequestId,
@@ -519,7 +518,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(attachImage).not.toHaveBeenCalled();
 
     const extraParameter = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { uploadIntentId },
     }), Promise.resolve({ uploadIntentId, unexpected: 'value' }));
     expect(extraParameter.status).toBe(404);
@@ -649,12 +648,11 @@ describe('Workshop asset HTTP handlers', () => {
     });
 
     const response = await handlers.beginUpload(requestWith({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
-        purpose: 'asset',
       },
     }));
 
@@ -677,12 +675,11 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
     const request = requestWith({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
-        purpose: 'asset',
       },
     });
 

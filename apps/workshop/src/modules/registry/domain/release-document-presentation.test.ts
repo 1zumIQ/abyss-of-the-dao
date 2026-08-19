@@ -43,7 +43,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       path: `assets/image-${ordinal}.webp`,
       pathname:
         `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`,
-      normalizerVersion: 'sharp-static-webp-v1',
+      normalizerVersion: 'sharp-static-lossless-webp-v2',
       blobId: `sha256:${sha256}`,
       sha256,
       byteLength: 128,

@@ -665,7 +665,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         file,
         draftId: assets.draftId,
         expectedRevision,
-        purpose: 'asset',
         operation: { kind: 'create', label: '条目图片', path },
         onProgress,
       });

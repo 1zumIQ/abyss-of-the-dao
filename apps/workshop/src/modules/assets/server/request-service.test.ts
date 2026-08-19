@@ -79,7 +79,7 @@ function privateStoreWith(
 }
 
 const begunResponse = Object.freeze({
-  schemaVersion: 2 as const,
+  schemaVersion: 3 as const,
   data: Object.freeze({
     uploadIntentId,
     serverChosenUploadPathname: pathname,
@@ -114,8 +114,8 @@ describe('Workshop image asset request cleanup handoffs', () => {
     );
 
     const response = await service.beginUpload(request, {
-      schemaVersion: 2,
-      data: { draftId, clientRequestId, declaredByteLength: 128, purpose: 'asset' },
+      schemaVersion: 3,
+      data: { draftId, clientRequestId, declaredByteLength: 128 },
     }, environment);
 
     expect(response).toEqual(begunResponse);
@@ -173,13 +173,12 @@ describe('Workshop image asset request cleanup handoffs', () => {
     );
 
     const response = await service.beginUpload(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 128,
         declaredMediaType: 'image/png',
-        purpose: 'asset',
       },
     }, environment);
 
@@ -201,7 +200,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     >(async () => {
       events.push('mutated');
       return {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: { draftId, assetId, revision: 2, status: 'attached' },
         gcOutboxId,
       };
@@ -214,7 +213,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     );
 
     const response = await service.attachImage(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         uploadIntentId,
@@ -224,7 +223,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     }, environment);
 
     expect(response).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { draftId, assetId, revision: 2, status: 'attached' },
     });
     expect(response).not.toHaveProperty('gcOutboxId');

@@ -170,6 +170,9 @@ constraints 与表内容冻结，本次不新增 normalizer version；现有 `sh
 降格为 purpose-specific 兼容标识，不能用于推断实际 Provider engine。对象仍以
 SHA-256、尺寸、MIME 与完整解码区分，未知 version 失败关闭。
 
+> 后续 D-030 在 Workshop 上线前 rebaseline 此边界：所有 managed image 统一使用
+> `sharp-static-lossless-webp-v2`，不再保留 purpose-specific token。
+
 ### 4. Cloudflare Workflows 取代 Workflow DevKit
 
 现有两条 durable execution 保持独立：
@@ -308,8 +311,8 @@ Workshop，处理或明确废弃未完成任务，以空 R2 buckets 启动并仅
   private download。
 - Workflows 必须证明 transient retry、fatal failure、duplicate dispatch、lost response、
   recovery、parallel asset batches 与 cleanup status。
-- Images adapter 必须证明静态图片限制、尺寸/像素/bytes 上限、purpose-specific WebP、
-  LQIP、完整 decode、hash 与冻结的 normalizer 兼容标识。
+- Images adapter 必须证明静态图片限制、尺寸/像素/bytes 上限、统一 WebP profile、
+  LQIP、完整 decode、hash 与当前 normalizer 标识。
 - Preview/Production 远端资源、route 与 WAF 验收必须分环境执行；R2 从空 buckets
   验证确定性重建，不执行历史对象复制。
 

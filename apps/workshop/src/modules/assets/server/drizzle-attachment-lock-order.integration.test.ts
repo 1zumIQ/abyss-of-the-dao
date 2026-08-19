@@ -214,7 +214,7 @@ async function seedReadyPrivateImage(input: Readonly<{
       '${input.privateObjectId}', '${input.uploadIntentId}', '${input.ownerProfileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
-      'sha256:${input.sha256}', '${input.sha256}', 'sharp-static-webp-v1',
+      'sha256:${input.sha256}', '${input.sha256}', 'sharp-static-lossless-webp-v2',
       64, 64, ${NORMALIZED_BYTES}, 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
@@ -272,7 +272,7 @@ describe('DLC private image reference lock order', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           uploadIntentId: oldUploadIntentId,
@@ -287,7 +287,7 @@ describe('DLC private image reference lock order', () => {
       admin,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           uploadIntentId: newUploadIntentId,
@@ -404,7 +404,7 @@ describe('DLC private image reference lock order', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           uploadIntentId: oldUploadIntentId,
@@ -437,7 +437,7 @@ describe('DLC private image reference lock order', () => {
       admin,
       withPreliminaryOwnerDrift(transaction, profileId),
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         data: {
           draftId,
           uploadIntentId: newUploadIntentId,

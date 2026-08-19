@@ -26,7 +26,7 @@ const frozen = {
   blobId: `sha256:${sha256}`,
   sha256,
   mimeType: 'image/webp' as const,
-  normalizerVersion: 'sharp-static-webp-v1' as const,
+  normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
   byteLength: 4,
   width: 1,
   height: 1,

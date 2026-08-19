@@ -156,28 +156,19 @@ PackageRelease 才受本文的 cover、LQIP 与 thumbnail 规则约束。
 
 ## 7. 上传与规范化协议
 
-封面 profile 必须在服务端规范化之前确定。图片 upload intent 增加仅属于上传工作流的
-`purpose`：
+所有 managed image 使用同一个无损静态 WebP profile 和
+`sharp-static-lossless-webp-v2` normalizer token。封面不再拥有编码用途：upload
+intent、normalize、attach、Draft asset、submission、`.dymod` manifest 与
+PackageRelease 均不保存 `purpose`。自动旋转、最长边 4096 的禁止放大缩放、静态图片
+限制、metadata 移除、主 WebP 与 LQIP 生成继续由统一规范化边界负责。
 
-- `asset`：使用现有无损静态 WebP profile；
-- `cover`：使用 `quality: 90, effort: 6` 的封面 profile。
+封面身份只由保留路径 `assets/cover.webp` 表达。普通资源 mutation 继续禁止占用或
+替换该路径，封面 mutation 继续复用既有 asset identity、Draft revision CAS 与删除
+语义；图片编码与路径语义不再互相校验。
 
-`purpose` 在 begin upload 时写入 intent，normalize 只读取服务端已保存的值。
-attach 时再次按最终目标校验：
-
-- `cover` intent 只能创建或替换 `assets/cover.webp`；
-- `asset` intent 不能创建或替换 `assets/cover.webp`；
-- 替换操作从 Draft 中解析目标 `assetId` 的当前路径后再校验。
-
-因此不能先把任意图片规范化为封面 profile，再通过普通资源操作挂到其它路径。该用途
-不会进入 Draft asset、submission、`.dymod` manifest 或 PackageRelease；发布对象只
-按现有方式冻结实际 `normalizerVersion`。新的封面规范化版本使用独立、不可变的版本
-字面量，现有无损版本继续使用 `sharp-static-webp-v1`。LQIP 是新版 metadata schema
-的必填字段，不通过升级普通图片 `normalizerVersion` 表达；上线前不存在需要区分的
-旧普通图片记录。
-
-begin、normalize 与 attach 图片上传 command 只接受当前 V2 envelope；当前编辑器也只写 V2。
-Workshop 上线前不保留缺少 `purpose` 的 V1 reader 或迁移，旧版、损坏版与未知未来版本都失败关闭。
+begin、normalize 与 attach 图片上传 command 只接受当前 V3 envelope；当前编辑器也只写 V3。
+Workshop 上线前不保留带 `purpose` 的 V2 reader、旧 normalizer token reader 或迁移，
+旧版、损坏版与未知未来版本都失败关闭。
 cancel 与 preview 等仍以各自当前单版本协议独立演进，不因本次重命名或引入伪历史版本。
 
 ## 8. Registry 与公开投影

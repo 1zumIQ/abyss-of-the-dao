@@ -35,7 +35,7 @@ const request = new Request('https://daoyuan.example/workshop/api/assets/uploads
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
 const begunResponse = Object.freeze({
-  schemaVersion: 2 as const,
+  schemaVersion: 3 as const,
   data: Object.freeze({
     uploadIntentId,
     serverChosenUploadPathname: pathname,
@@ -106,7 +106,7 @@ describe('Workshop image asset request service', () => {
     const attachImage = vi.fn<
       WorkshopImageAssetService<typeof transaction>['attachImage']
     >(async () => ({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { draftId, assetId, revision: 2, status: 'attached' },
       gcOutboxId: null,
     }));
@@ -119,15 +119,14 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
     const beginCommand = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength: 10,
-        purpose: 'asset',
       },
     };
-    const attachCommand = { schemaVersion: 2, data: { expectedRevision: 2 } };
+    const attachCommand = { schemaVersion: 3, data: { expectedRevision: 2 } };
 
     await service.beginUpload(request, beginCommand, environment);
     await service.attachImage(request, attachCommand, environment);
@@ -176,13 +175,12 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength,
         declaredMediaType: 'image/jpeg',
-        purpose: 'asset',
       },
     }, environment)).resolves.toEqual({
       ...response,
@@ -200,7 +198,7 @@ describe('Workshop image asset request service', () => {
       sourceMediaType: 'image/png',
       reservation: {
         response: {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             uploadIntentId,
             serverChosenUploadPathname: pathname,
@@ -235,13 +233,12 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength,
         declaredMediaType: 'image/png',
-        purpose: 'asset',
       },
     }, environment)).rejects.toThrow('presign failed');
     expect(withMutationActor).not.toHaveBeenCalled();
@@ -254,7 +251,7 @@ describe('Workshop image asset request service', () => {
       record: { uploadIntentId },
       reservation: {
         response: {
-          schemaVersion: 2,
+          schemaVersion: 3,
           data: {
             uploadIntentId,
             serverChosenUploadPathname: pathname,
@@ -291,13 +288,12 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength,
         declaredMediaType: 'image/png',
-        purpose: 'asset',
       },
     }, environment)).rejects.toThrow();
     expect(withMutationActor).not.toHaveBeenCalled();
@@ -314,7 +310,7 @@ describe('Workshop image asset request service', () => {
       validUntil: number,
     ) => ({
       response: {
-        schemaVersion: 2 as const,
+        schemaVersion: 3 as const,
         data: {
           uploadIntentId: intentId,
           serverChosenUploadPathname: uploadPathname,
@@ -365,13 +361,12 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength,
         declaredMediaType: 'image/webp',
-        purpose: 'asset',
       },
     }, environment)).resolves.toMatchObject({
       data: {
@@ -630,7 +625,7 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
 
-    await service.normalizeUpload(request, { schemaVersion: 2 }, environment);
+    await service.normalizeUpload(request, { schemaVersion: 3 }, environment);
     await service.getPreview(request, { schemaVersion: 1 }, environment);
 
     expect(order).toEqual([

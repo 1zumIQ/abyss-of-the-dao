@@ -279,7 +279,6 @@ function publicationIssueConditions(
 
 type UploadIssueRow = Readonly<{
   uploadIntentId: string;
-  purpose: string;
   state: string;
   plannedAt: Date;
   updatedAt: Date;
@@ -291,10 +290,9 @@ type UploadIssueRow = Readonly<{
 }>;
 
 function projectUploadIssue(row: UploadIssueRow, now: Date): WorkshopUploadCleanupItemV1 {
-  const purpose = row.purpose === 'cover' ? '封面' : '资源';
   return workshopUploadCleanupItemSchemaV1.parse({
     uploadIntentId: row.uploadIntentId,
-    title: row.packageId ? `${row.packageId} 的${purpose}上传` : `未关联内容包的${purpose}上传`,
+    title: row.packageId ? `${row.packageId} 的图片上传` : '未关联内容包的图片上传',
     packageLabel: row.packageId,
     publisherLabel: row.publisherLabel,
     state: row.state,
@@ -399,7 +397,6 @@ async function queryUploadIssues(
   const plannedAt = uploadPlannedAt();
   const rows = await transaction.select({
     uploadIntentId: workshopImageUploadIntents.uploadIntentId,
-    purpose: workshopImageUploadIntents.purpose,
     state: workshopImageUploadIntents.state,
     plannedAt,
     updatedAt: workshopImageUploadIntents.updatedAt,

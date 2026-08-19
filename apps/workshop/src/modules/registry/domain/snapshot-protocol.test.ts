@@ -728,7 +728,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       path: 'assets/cover.webp',
       pathname:
         `packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/assets/${assetSha256}.webp`,
-      normalizerVersion: 'sharp-static-cover-webp-v1',
+      normalizerVersion: 'sharp-static-lossless-webp-v2',
       blobId: `sha256:${assetSha256}`,
       sha256: assetSha256,
       byteLength: 128,
@@ -741,6 +741,12 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...releaseDocument,
       assets: { [assetId]: asset },
     };
+    expect(() => decodeReleaseDocumentWire({
+      ...documentWithAsset,
+      assets: {
+        [assetId]: { ...asset, normalizerVersion: 'sharp-static-cover-webp-v1' },
+      },
+    })).toThrow();
     const packageWithAsset = {
       ...index.packages[0],
       releases: [{

@@ -8,17 +8,14 @@ import {
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS,
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS,
-  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
-  workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
@@ -250,13 +247,6 @@ export async function normalizeWorkshopImage(
       'Declared source media type must be image/jpeg, image/png, or image/webp',
     );
   }
-  const parsedPurpose = workshopImageUploadPurposeSchema.safeParse(input.purpose);
-  if (!parsedPurpose.success) {
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Image normalization purpose is invalid',
-    );
-  }
 
   if (input.bytes.byteLength <= 0) {
     throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'Source image is empty');
@@ -326,14 +316,11 @@ export async function normalizeWorkshopImage(
     }
     requireSourceDimensions(sourceMetadata.width, sourceMetadata.height);
 
-    const normalizer = parsedPurpose.data === 'cover'
-      ? WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS
-      : WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS;
     let normalized: Awaited<ReturnType<typeof normalizeStaticWebp>>;
     try {
       normalized = await normalizeStaticWebp(
         sourceBytes,
-        normalizer,
+        WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
         SOURCE_DECODE_OPTIONS,
         (pipeline, operation) => runSharpOperation(
           pipeline,
@@ -359,9 +346,7 @@ export async function normalizeWorkshopImage(
     let metadata: NormalizedWorkshopImage['metadata'];
     try {
       metadata = normalizedPrivateImageMetadataSchemaV2.parse({
-        normalizerVersion: parsedPurpose.data === 'cover'
-          ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
-          : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,

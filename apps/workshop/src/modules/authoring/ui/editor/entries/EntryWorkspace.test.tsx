@@ -366,7 +366,6 @@ describe('EntryWorkspace ordering coordination', () => {
       file,
       draftId,
       expectedRevision: 1,
-      purpose: 'asset',
       operation: {
         kind: 'create',
         label: '条目图片',

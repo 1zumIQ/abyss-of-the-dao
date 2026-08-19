@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
   type NormalizedPrivateImageMetadata,
@@ -44,7 +44,6 @@ const claim: NormalizeImageClaim = Object.freeze({
   uploadedByteLength: 1,
   uploadedContentType: 'image/png',
   uploadedEtag: 'source-etag',
-  purpose: 'asset',
   expiresAt: new Date('2030-01-01T00:00:00.000Z'),
   existingObject: null,
 });
@@ -60,7 +59,7 @@ const reservedClaim: ReservedImageClaim = Object.freeze({
 const normalizedBytes = Buffer.from('normalized');
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadata = Object.freeze({
-  normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${normalizedSha256}`,
   sha256: normalizedSha256,
   mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -303,7 +302,7 @@ describe('Workshop image normalization lease fencing', () => {
     );
 
     await expect(service.completeNormalization(claim)).resolves.toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { status: 'ready' },
     });
 

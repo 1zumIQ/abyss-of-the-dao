@@ -180,7 +180,7 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
     object: {
       kind: 'asset' as const,
       assetId,
-      normalizerVersion: 'sharp-static-webp-v1' as const,
+      normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
       blobId: assetBlobId,
       sha256: assetSha,
       mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
@@ -290,7 +290,7 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
     publisherId,
   };
   const normalizedMetadata = {
-    normalizerVersion: 'sharp-static-webp-v1' as const,
+    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
     blobId: assetBlobId,
     sha256: assetSha,
     mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
