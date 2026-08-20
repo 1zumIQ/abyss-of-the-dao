@@ -18,8 +18,10 @@ import {
   getWorkshopPublicationStatusCommandSchemaV1,
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryMutationSchemaV1,
+  workshopPublicationOperationsResponseSchema,
   workshopPublicationStatusResponseSchemaV1,
 } from './contracts';
+import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
   WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
   projectWorkshopPublicationHttpError,
@@ -117,6 +119,32 @@ export function createWorkshopPublicationHttpHandlers(
     }
   }
 
+  async function listPublicationOperations(request: Request): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const query = parseWorkshopPublicationOperationsQuery(request);
+    if (request.method !== 'GET' || !hasNoRequestBody(request) || !query) {
+      return workshopPublicationHttpError('INVALID_REQUEST');
+    }
+
+    try {
+      const operations = await dependencies.getRequestService()
+        .listPublicationOperations(request, query, dependencies.environment);
+      return workshopBrowserJsonResponse(workshopPublicationOperationsResponseSchema, {
+        schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+        data: operations,
+      }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'publication',
+        'list_publication_operations',
+        projectWorkshopPublicationHttpError,
+        request,
+      );
+    }
+  }
+
   async function retryPublication(
     request: Request,
     params: Promise<DynamicParameters>,
@@ -165,5 +193,9 @@ export function createWorkshopPublicationHttpHandlers(
     }
   }
 
-  return Object.freeze({ getPublicationStatus, retryPublication });
+  return Object.freeze({
+    getPublicationStatus,
+    listPublicationOperations,
+    retryPublication,
+  });
 }

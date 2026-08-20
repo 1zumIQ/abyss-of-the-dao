@@ -573,6 +573,7 @@ function createHarness(options: Readonly<{
   const publicationPersistence = {
     readStatementTimestamp: unsupported,
     readStatus: unsupported,
+    listOperations: unsupported,
     prepareWorkflowDispatch: unsupported,
     registerManualRetry: unsupported,
     recordStartFailure: unsupported,

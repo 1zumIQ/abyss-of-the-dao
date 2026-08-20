@@ -112,7 +112,16 @@ describe('Workshop SWR resource keys', () => {
       workshopDataKeys.reviewSubmission('submission'),
     ]);
     expect(workshopDataInvalidations.reviewPublicationRetried('publication'))
-      .toEqual([workshopDataKeys.reviewPublication('publication')]);
+      .toEqual([
+        workshopDataKeys.reviewPublication('publication'),
+        ...(['all', 'dlc', 'mod'] as const).map((packageType) => (
+          workshopDataKeys.reviewPublicationOperations({
+            packageType,
+            cursor: null,
+            limit: 20,
+          })
+        )),
+      ]);
     const publisherQueries = {
       punishments: { cursor: null, limit: 50 },
       releases: { cursor: null, limit: 50 },

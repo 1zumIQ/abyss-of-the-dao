@@ -9,7 +9,7 @@ import {
   submissionContentCodec,
   type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
-import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+import type { NormalizedPrivateImageMetadata } from '@/modules/assets/domain';
 
 import {
   packageReleaseAuthoringSnapshotDataSchemaV1,
@@ -36,7 +36,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   sourceLineage: PublicationSourceLineageV2;
   environment: 'preview' | 'production';
   submissionContent: SubmissionContentDataV1;
-  releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
+  releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadata>>;
 }>): PackageReleaseAuthoringSnapshotDataV1 {
   const {
     releaseId,
@@ -96,7 +96,13 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
         environment,
         releaseId,
         assetId,
-        ...asset,
+        normalizerVersion: asset.normalizerVersion,
+        blobId: asset.blobId,
+        sha256: asset.sha256,
+        mimeType: asset.mimeType,
+        width: asset.width,
+        height: asset.height,
+        byteLength: asset.byteLength,
       }];
     })),
   });

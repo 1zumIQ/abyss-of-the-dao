@@ -73,6 +73,8 @@ function createAdministration(
   return Object.freeze({
     readPublicationStatus: overrides.readPublicationStatus
       ?? (async () => status()),
+    listPublicationOperations: overrides.listPublicationOperations
+      ?? (async () => ({ items: [], nextCursor: null })),
   });
 }
 
@@ -176,6 +178,36 @@ describe('Workshop publication request service', () => {
     }, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(readPublicationStatus).not.toHaveBeenCalled();
     expect(registerManualRetry).not.toHaveBeenCalled();
+  });
+
+  it('limits publication operations to the reviewer package capabilities', async () => {
+    const listPublicationOperations = vi.fn(async () => ({
+      items: [],
+      nextCursor: null,
+    }));
+    const administration = createAdministration({ listPublicationOperations });
+
+    await createService(actor(['moderator']), administration).service
+      .listPublicationOperations(request, {
+        packageType: 'all',
+        cursor: null,
+        limit: 20,
+      });
+    await createService(actor(['admin']), administration).service
+      .listPublicationOperations(request, {
+        packageType: 'all',
+        cursor: null,
+        limit: 20,
+      });
+
+    expect(listPublicationOperations).toHaveBeenNthCalledWith(1, {
+      allowedPackageTypes: ['mod'],
+      query: { packageType: 'all', cursor: null, limit: 20 },
+    });
+    expect(listPublicationOperations).toHaveBeenNthCalledWith(2, {
+      allowedPackageTypes: ['dlc', 'mod'],
+      query: { packageType: 'all', cursor: null, limit: 20 },
+    });
   });
 
   it('authorizes MOD reviewers and projects no execution or Blob internals', async () => {

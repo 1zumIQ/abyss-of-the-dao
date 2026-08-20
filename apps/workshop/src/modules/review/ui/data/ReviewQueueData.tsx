@@ -10,14 +10,19 @@ import {
 import {
   ReviewPage,
   ReviewQueue,
+  PublicationOperations,
 } from '@/modules/review/ui';
 import {
+  PublicationRetry,
   ReviewDataFailure,
   ReviewStaleData,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
-import { useReviewQueue } from './hooks';
+import {
+  useReviewPublicationOperations,
+  useReviewQueue,
+} from './hooks';
 import { reviewQueuePagePath } from '@/modules/review/ui/routes';
 
 export function ReviewQueueData({
@@ -30,11 +35,20 @@ export function ReviewQueueData({
     isLoading,
     mutate,
   } = useReviewQueue(query);
+  const operationsQuery = {
+    packageType: query.data.packageType,
+    cursor: null,
+    limit: 20,
+  } as const;
+  const operations = useReviewPublicationOperations(operationsQuery);
 
-  if (error && (shouldWithdrawWorkshopData(error) || !data)) {
+  const withdrawal = [error, operations.error].find(
+    (candidate) => candidate && shouldWithdrawWorkshopData(candidate),
+  );
+  if (withdrawal) {
     return <ReviewDataFailure
-      error={error}
-      onRetry={mutate}
+      error={withdrawal}
+      onRetry={() => Promise.all([mutate(), operations.mutate()])}
       returnTo={reviewQueuePagePath(query)}
     />;
   }
@@ -51,7 +65,7 @@ export function ReviewQueueData({
 
   return (
     <ReviewPage
-      busy={isLoading}
+      busy={isLoading || operations.isLoading}
       lead="核对作者提交的内容与校验报告,批准后会作为独立任务发布。"
       title="审核队列"
     >
@@ -74,8 +88,35 @@ export function ReviewQueueData({
       ) : (
         <StatePanel
           eyebrow="审核队列"
-          title="正在读取待审核提交…"
-          description="正在加载当前筛选下的审核队列。"
+          title={error ? '暂时无法读取待审核提交' : '正在读取待审核提交…'}
+          description={error
+            ? '发布任务仍可查看；待审核队列可稍后重新读取。'
+            : '正在加载当前筛选下的审核队列。'}
+        />
+      )}
+      {operations.data ? (
+        <ReviewStaleData
+          active={Boolean(operations.error)}
+          onRetry={operations.mutate}
+        >
+          <PublicationOperations
+            operations={operations.data}
+            renderRetry={(operation) => operation.canRetry ? (
+              <PublicationRetry
+                disabled={Boolean(operations.error)}
+                releasePublicationId={operation.releasePublicationId}
+                targetLabel={`${operation.packageId}@${operation.version}`}
+              />
+            ) : null}
+          />
+        </ReviewStaleData>
+      ) : (
+        <StatePanel
+          eyebrow="发布任务"
+          title={operations.error ? '暂时无法读取发布任务' : '正在读取发布任务…'}
+          description={operations.error
+            ? '待审核提交仍可查看；发布任务可稍后重新读取。'
+            : '正在加载需要审核者关注的发布状态。'}
         />
       )}
     </ReviewPage>

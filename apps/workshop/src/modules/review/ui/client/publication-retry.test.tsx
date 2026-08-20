@@ -83,7 +83,7 @@ describe('PublicationRetry command outcome', () => {
     });
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(mocks.mutate).toHaveBeenCalledTimes(2);
+    expect(mocks.mutate).toHaveBeenCalledTimes(8);
     expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
   });
 

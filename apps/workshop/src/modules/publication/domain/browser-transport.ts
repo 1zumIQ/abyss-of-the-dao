@@ -18,6 +18,7 @@ import {
 
 export const WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS = 100;
+export const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
 
 const workshopPublicationFailureSchemaV1 = z.object({
   ...durablePublicationFailureSchemaV1.shape,
@@ -178,6 +179,76 @@ export const workshopPublicationStatusResponseSchemaV1 = createEnvelopeSchema(
   workshopPublicationStatusDataSchemaV1,
 );
 
+export const workshopPublicationOperationsCursorSchema = z.strictObject({
+  updatedAt: z.iso.datetime({ offset: true }),
+  releasePublicationId: releasePublicationIdSchema,
+});
+
+export const workshopPublicationOperationsQuerySchema = z.strictObject({
+  packageType: z.enum(['all', 'dlc', 'mod']).default('all'),
+  cursor: workshopPublicationOperationsCursorSchema.nullable().default(null),
+  limit: z.number().int()
+    .min(1)
+    .max(WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE)
+    .default(20),
+});
+
+const publicationOperationIdentityShape = {
+  releasePublicationId: releasePublicationIdSchema,
+  packageId: publicationPackageIdSchema,
+  packageType: z.enum(['dlc', 'mod']),
+  version: packageVersionSchema,
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+} as const;
+
+export const workshopPublicationOperationSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    ...publicationOperationIdentityShape,
+    status: z.literal('pending'),
+    canRetry: z.literal(true),
+    failure: z.null(),
+  }),
+  z.strictObject({
+    ...publicationOperationIdentityShape,
+    status: z.literal('running'),
+    canRetry: z.boolean(),
+    failure: z.null(),
+  }),
+  z.strictObject({
+    ...publicationOperationIdentityShape,
+    status: z.literal('failed'),
+    canRetry: z.literal(true),
+    failure: workshopPublicationFailureSchemaV1,
+  }),
+]).superRefine((operation, context) => {
+  if (!operation.packageId.startsWith(`${operation.packageType}:`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Publication operation package type must match its package ID',
+    });
+  }
+  if (Date.parse(operation.updatedAt) < Date.parse(operation.createdAt)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['updatedAt'],
+      message: 'Publication operation update cannot predate creation',
+    });
+  }
+});
+
+export const workshopPublicationOperationsDataSchema = z.strictObject({
+  items: z.array(workshopPublicationOperationSchema)
+    .max(WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE),
+  nextCursor: workshopPublicationOperationsCursorSchema.nullable(),
+});
+
+export const workshopPublicationOperationsResponseSchema = createEnvelopeSchema(
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  workshopPublicationOperationsDataSchema,
+);
+
 export const getWorkshopPublicationStatusCommandSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
@@ -200,6 +271,15 @@ export const workshopPublicationRetryMutationSchemaV1 = z.strictObject({
 
 export type WorkshopPublicationStatusDataV1 = z.infer<
   typeof workshopPublicationStatusDataSchemaV1
+>;
+export type WorkshopPublicationOperationsQuery = z.infer<
+  typeof workshopPublicationOperationsQuerySchema
+>;
+export type WorkshopPublicationOperation = z.infer<
+  typeof workshopPublicationOperationSchema
+>;
+export type WorkshopPublicationOperationsData = z.infer<
+  typeof workshopPublicationOperationsDataSchema
 >;
 export type GetWorkshopPublicationStatusCommandV1 = z.infer<
   typeof getWorkshopPublicationStatusCommandSchemaV1

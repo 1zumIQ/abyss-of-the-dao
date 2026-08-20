@@ -21,6 +21,8 @@ import type {
   PublicationObjectLedgerDataV2,
   ReleasePublicationStatus,
   VerifiedPublicationObjectLedgerDataV2,
+  WorkshopPublicationOperationsData,
+  WorkshopPublicationOperationsQuery,
 } from '@/modules/publication/domain';
 
 export type PublicationFence = PublicationExecutionFenceV1;
@@ -58,6 +60,13 @@ export type PublicationStatusRead = Readonly<{
   createdAt: string;
   updatedAt: string;
 }>;
+
+export type PublicationOperationsReadQuery = Readonly<{
+  allowedPackageTypes: readonly ('dlc' | 'mod')[];
+  query: WorkshopPublicationOperationsQuery;
+}>;
+
+export type PublicationOperationsRead = WorkshopPublicationOperationsData;
 
 export type RegisterManualPublicationRetryResult = Readonly<{
   changed: boolean;
@@ -260,6 +269,10 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     releasePublicationId: string,
   ): Promise<PublicationPersistenceResult<PublicationStatusRead>>;
+  listOperations(
+    transaction: Transaction,
+    query: PublicationOperationsReadQuery,
+  ): Promise<PublicationPersistenceResult<PublicationOperationsRead>>;
   prepareWorkflowDispatch(
     transaction: Transaction,
     releasePublicationId: string,

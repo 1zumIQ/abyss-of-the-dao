@@ -5,8 +5,7 @@ import {
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
-  workshopImageBlurDataUrlSchema,
+  normalizedPrivateImageMetadataSchema,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -41,11 +40,10 @@ export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
 export const PUBLICATION_ARTIFACT_CONTENT_TYPE = 'application/octet-stream' as const;
 
 /** V1 has one logical asset per physical blob within a release. */
-export const publicationAssetObjectDescriptorSchemaV1 = z.strictObject({
+export const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
-  ...normalizedPrivateImageMetadataSchemaV1.shape,
-  blurDataURL: workshopImageBlurDataUrlSchema.optional(),
+  ...normalizedPrivateImageMetadataSchema.shape,
 });
 
 export const publicationArtifactObjectDescriptorSchemaV1 = z.strictObject({
@@ -68,7 +66,7 @@ export const publicationArtifactObjectDescriptorSchemaV1 = z.strictObject({
 });
 
 export const publicationObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
-  publicationAssetObjectDescriptorSchemaV1,
+  publicationAssetObjectDescriptorSchema,
   publicationArtifactObjectDescriptorSchemaV1,
 ]);
 
@@ -387,13 +385,6 @@ export const publicationObjectLedgerCurrentDataSchemaV2 =
         message: 'Current publication writers must store artifacts privately',
       });
     }
-    if (ledger.object.kind === 'asset' && ledger.object.blurDataURL === undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['object', 'blurDataURL'],
-        message: 'Current publication assets must freeze a valid blurDataURL',
-      });
-    }
   });
 
 export const publicationObjectLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
@@ -408,8 +399,8 @@ export const publicationObjectLedgerCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export type PublicationAssetObjectDescriptorV1 = z.infer<
-  typeof publicationAssetObjectDescriptorSchemaV1
+export type PublicationAssetObjectDescriptor = z.infer<
+  typeof publicationAssetObjectDescriptorSchema
 >;
 export type PublicationArtifactObjectDescriptorV1 = z.infer<
   typeof publicationArtifactObjectDescriptorSchemaV1

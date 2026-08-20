@@ -7,7 +7,10 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
 
-import { normalizeWorkshopImage } from './image';
+import {
+  normalizeWorkshopImage,
+  verifyNormalizedPublicationImage,
+} from './image';
 
 const sourcePng = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -132,5 +135,28 @@ describe('Cloudflare image normalization', () => {
     })).resolves.toMatchObject({
       metadata: { mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE },
     });
+  });
+});
+
+describe('Cloudflare publication image verification', () => {
+  it('fully verifies bytes against the current normalized metadata contract', async () => {
+    const provider = imagesBinding([normalizedWebp], {
+      format: 'image/webp',
+      fileSize: normalizedWebp.byteLength,
+      width: 8,
+      height: 10,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(normalizedWebp, {
+      normalizerVersion: 'sharp-static-lossless-webp-v2',
+      blobId: 'sha256:43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
+      sha256: '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
+      mimeType: 'image/webp',
+      width: 8,
+      height: 10,
+      byteLength: normalizedWebp.byteLength,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    })).resolves.toBeUndefined();
   });
 });

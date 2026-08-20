@@ -1394,6 +1394,55 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop publication runtime', () => {
+  it('lists only authorized active publication operations with a stable cursor', async () => {
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    const first = await inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ));
+    expect(first).toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          releasePublicationId: ids.publication,
+          packageId,
+          packageType: 'mod',
+          status: 'pending',
+          canRetry: true,
+          failure: null,
+        }],
+      },
+    });
+    if (!first.ok) throw new TypeError('Expected publication operations');
+    const [operation] = first.value.items;
+    if (!operation) throw new TypeError('Expected one publication operation');
+
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: {
+          packageType: 'all',
+          cursor: {
+            updatedAt: operation.updatedAt,
+            releasePublicationId: operation.releasePublicationId,
+          },
+          limit: 1,
+        },
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['dlc'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
+  });
+
   it('takes over an expired dispatch lease and fences duplicate provider runs', async () => {
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const competingClaims = await Promise.all([

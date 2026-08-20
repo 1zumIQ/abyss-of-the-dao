@@ -20,10 +20,15 @@ import {
 import {
   workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
+  workshopPublicationOperationsDataSchema,
+  workshopPublicationOperationsResponseSchema,
+  type WorkshopPublicationOperationsData,
+  type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
 } from '@/modules/publication/domain/browser-transport';
 import {
   reviewPublicationApiPath,
+  reviewPublicationOperationsApiPath,
   reviewQueueApiPath,
   reviewSubmissionDiffApiPath,
   reviewSubmissionApiPath,
@@ -86,4 +91,14 @@ export async function getReviewPublication(
     workshopPublicationStatusResponseSchemaV1,
   );
   return workshopPublicationStatusDataSchemaV1.parse(response.data);
+}
+
+export async function getReviewPublicationOperations(
+  query: WorkshopPublicationOperationsQuery,
+): Promise<WorkshopPublicationOperationsData> {
+  const response = await requestWorkshopData(
+    reviewPublicationOperationsApiPath(query),
+    workshopPublicationOperationsResponseSchema,
+  );
+  return workshopPublicationOperationsDataSchema.parse(response.data);
 }

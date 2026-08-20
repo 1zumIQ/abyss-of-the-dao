@@ -230,6 +230,7 @@ describe('publication asset work', () => {
     const persistence = {
       readStatementTimestamp: unsupported,
       readStatus: unsupported,
+      listOperations: unsupported,
       prepareWorkflowDispatch: unsupported,
       registerManualRetry: unsupported,
       recordStartFailure: unsupported,

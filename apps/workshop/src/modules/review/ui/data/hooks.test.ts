@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { reviewPublicationRefreshInterval } from './hooks';
+import {
+  reviewPublicationOperationsRefreshInterval,
+  reviewPublicationRefreshInterval,
+} from './hooks';
 
 describe('review publication polling', () => {
   it.each(['pending', 'running'] as const)(
@@ -16,4 +19,18 @@ describe('review publication polling', () => {
       expect(reviewPublicationRefreshInterval(status)).toBe(0);
     },
   );
+});
+
+describe('review publication operations polling', () => {
+  it('polls while any operation is active', () => {
+    expect(reviewPublicationOperationsRefreshInterval({
+      items: [{ status: 'failed' }, { status: 'running' }],
+    })).toBe(5_000);
+  });
+
+  it('stops when the list only contains failed operations', () => {
+    expect(reviewPublicationOperationsRefreshInterval({
+      items: [{ status: 'failed' }],
+    })).toBe(0);
+  });
 });

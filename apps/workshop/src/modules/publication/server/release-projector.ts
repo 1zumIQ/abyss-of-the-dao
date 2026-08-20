@@ -135,6 +135,7 @@ export function projectPackageRelease(
         width: object.width,
         height: object.height,
         byteLength: object.byteLength,
+        blurDataURL: object.blurDataURL,
       },
     ]));
     const authoringSnapshot = packageReleaseAuthoringSnapshotCodec.encode(
