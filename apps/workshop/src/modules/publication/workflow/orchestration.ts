@@ -10,7 +10,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -34,7 +33,6 @@ type DurableWorkflowBoundaryCodec<Data> = Readonly<{
 export type PublicationWorkflowSteps = Readonly<{
   fatal(message: string): never;
   registerAttempt(input: unknown): Promise<unknown>;
-  planObjects(input: unknown): Promise<unknown>;
   listAssets(input: unknown): Promise<unknown>;
   publishAsset(input: unknown, objectId: string): Promise<unknown>;
   buildArtifact(input: unknown): Promise<unknown>;
@@ -152,18 +150,6 @@ export async function runReleasePublicationWorkflow(
     generation,
   });
 
-  const plan = decodeDurableWorkflowBoundary(
-    publicationWorkflowPlanStepOutputCodec,
-    await steps.planObjects(claimedStepInput),
-    steps,
-  );
-  if (plan.status === 'failed') {
-    return stopAfterRecordedFailure(input, generation, {
-      owner: 'core',
-      phase: 'plan_objects',
-    }, plan, steps);
-  }
-
   const artifact = decodeDurableWorkflowBoundary(
     publicationWorkflowArtifactStepOutputCodec,
     await steps.buildArtifact(claimedStepInput),
@@ -187,7 +173,7 @@ export async function runReleasePublicationWorkflow(
       phase: 'publish_assets',
     }, assetWork, steps);
   }
-  if (assetWork.value.objectIds.length > plan.value.assetObjectCount) {
+  if (assetWork.value.objectIds.length > artifact.value.assetObjectCount) {
     return steps.fatal('Publication Workflow asset work exceeds its sealed plan');
   }
   for (
@@ -263,8 +249,8 @@ export async function runReleasePublicationWorkflow(
     status: 'succeeded',
     releaseId: publication.releaseId,
     changed: publication.changed,
-    assetObjectCount: plan.value.assetObjectCount,
-    verifiedAssetCount: plan.value.assetObjectCount,
+    assetObjectCount: artifact.value.assetObjectCount,
+    verifiedAssetCount: artifact.value.assetObjectCount,
     artifactSha256: artifact.value.artifactSha256,
     artifactByteLength: artifact.value.byteLength,
   });

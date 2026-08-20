@@ -31,7 +31,6 @@ import {
   publicationWorkflowDispatchPreparationSchema,
   publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowInputDataSchemaV1,
-  publicationWorkflowPlanResultSchema,
   publicationWorkflowRunAddressSchemaV1,
   publicationAttemptIdSchema,
   publicationObjectIdSchema,
@@ -67,11 +66,11 @@ import {
   readVerifiedPublicationSource,
 } from './object-storage';
 import {
-  planPublicationObjects,
+  completePublicationObjectInventory,
+  planPublicationBuild,
   type PublicationIdGenerator,
 } from './planner';
 import type {
-  PublicationArtifactBuildRead,
   PublicationDispatchPreparation,
   PublicationFence,
   PublicationOperationsRead,
@@ -96,7 +95,6 @@ const PUBLICATION_CACHE_CONTROL_MAX_AGE = 365 * 24 * 60 * 60;
 
 const publicationStepAddressSchema = publicationWorkflowInputDataSchemaV1;
 const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
-const publicationPlanResultSchema = publicationWorkflowPlanResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
 
@@ -244,7 +242,6 @@ function phaseForWorkflow(
 ): PublicationExecutionPhase {
   switch (phase) {
     case 'register_attempt': return 'claim';
-    case 'plan_objects': return 'planning';
     case 'publish_assets': return 'asset_copy';
     case 'build_artifact': return 'artifact_build';
   }
@@ -296,15 +293,6 @@ export function createWorkshopPublicationService<Transaction>(
       fence,
       operation,
     });
-  }
-
-  async function readArtifactBuild(
-    fence: PublicationFence,
-  ): Promise<PublicationArtifactBuildRead> {
-    return runFencedOperation(
-      fence,
-      (transaction) => persistence.readArtifactBuild(transaction, fence),
-    );
   }
 
   async function readAssetWork(fence: PublicationFence) {
@@ -429,27 +417,6 @@ export function createWorkshopPublicationService<Transaction>(
       );
     },
 
-    async planObjects(rawFence) {
-      const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const planning = await runFencedOperation(
-        fence,
-        (transaction) => persistence.readPlanning(transaction, fence),
-      );
-      const inventory = planPublicationObjects(planning, generateId);
-      const planned = await runFencedOperation(
-        fence,
-        (transaction) => persistence.planObjects(transaction, {
-          fence,
-          objectInventoryHash: inventory.objectInventoryHash,
-          objects: inventory.objects,
-          plannedAt: now(),
-        }),
-      );
-      return publicationPlanResultSchema.parse({
-        assetObjectCount: planned.objects.filter(({ object }) => object.kind === 'asset').length,
-      });
-    },
-
     async listUnverifiedAssetObjectIds(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
       const work = await readAssetWork(fence);
@@ -467,7 +434,11 @@ export function createWorkshopPublicationService<Transaction>(
 
     async buildAndPublishArtifact(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const read = await readArtifactBuild(fence);
+      const read = await runFencedOperation(
+        fence,
+        (transaction) => persistence.readPlanning(transaction, fence),
+      );
+      const planned = planPublicationBuild(read, generateId);
       const plan = read.buildPlan.data;
       if (plan.environment !== blobPlatform.environment) {
         throw publicationError('PUBLICATION_CONFIGURATION_INVALID', {
@@ -487,49 +458,53 @@ export function createWorkshopPublicationService<Transaction>(
         buildPlan: read.buildPlan,
         submissionContent: read.submissionContent,
         trustedCatalog: read.trustedCatalog,
-        assets: read.assets.map(({ ledger }) => {
+        assets: planned.assets.map(({ object, pathname }) => {
+          if (object.kind !== 'asset') {
+            throw publicationError('PUBLICATION_INPUT_INVALID', {
+              classification: 'source_integrity',
+              retryable: false,
+            });
+          }
           return {
-            assetId: ledger.object.assetId,
+            assetId: object.assetId,
             metadata: {
-              normalizerVersion: ledger.object.normalizerVersion,
-              blobId: ledger.object.blobId,
-              sha256: ledger.object.sha256,
-              mimeType: ledger.object.mimeType,
-              width: ledger.object.width,
-              height: ledger.object.height,
-              byteLength: ledger.object.byteLength,
-              blurDataURL: ledger.object.blurDataURL,
+              normalizerVersion: object.normalizerVersion,
+              blobId: object.blobId,
+              sha256: object.sha256,
+              mimeType: object.mimeType,
+              width: object.width,
+              height: object.height,
+              byteLength: object.byteLength,
+              blurDataURL: object.blurDataURL,
             },
-            pathname: ledger.pathname,
+            pathname,
           };
         }),
         verificationContext,
         ...signing,
       });
-      const frozen = await runFencedOperation(
+      const inventory = completePublicationObjectInventory(read, planned, {
+        sha256: built.artifactSha256,
+        byteLength: built.artifactByteLength,
+      });
+      const sealed = await runFencedOperation(
         fence,
         async (transaction) => {
-          // Re-read after the publication row is locked by renewLease. Another
-          // delivery may have frozen the same deterministic output while this
-          // step was building outside the transaction.
-          const current = unwrap(await persistence.readArtifactBuild(
-            transaction,
-            fence,
-          ));
-          const builtAt = current.existingBuild?.data.builtAt
-            ?? await persistence.readStatementTimestamp(transaction);
-          const build = current.existingBuild ?? encodePublicationBuildWithVerifiedPlan(
+          const builtAt = await persistence.readStatementTimestamp(transaction);
+          const artifact = inventory.objects.find(({ object }) => object.kind === 'artifact');
+          if (!artifact) {
+            return { ok: false, code: 'data_integrity' } as const;
+          }
+          const build = encodePublicationBuildWithVerifiedPlan(
             publicationBuildDataSchemaV1.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
-              attemptId: fence.attemptId,
-              generation: fence.generation,
-              buildPlan: current.buildPlan.envelope,
-              buildPlanHash: current.buildPlan.hash,
+              buildPlan: read.buildPlan.envelope,
+              buildPlanHash: read.buildPlan.hash,
               buildProfileHash: sha256Canonical(plan.buildProfile),
-              objectInventoryHash: current.objectInventoryHash,
-              artifactObjectId: current.artifact.objectId,
-              assetObjectIds: current.assets.map(({ ledger }) => ledger.objectId).sort(),
+              objectInventoryHash: inventory.objectInventoryHash,
+              artifactObjectId: artifact.objectId,
+              assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),
               signedManifest: {
                 manifest: built.manifest,
                 sha256: built.manifestSha256,
@@ -547,24 +522,21 @@ export function createWorkshopPublicationService<Transaction>(
               verification: 'hostile_reader_verified',
               builtAt,
             }),
-            current.buildPlan.envelope,
+            read.buildPlan.envelope,
           );
-          return persistence.freezeBuild(transaction, {
+          return persistence.sealBuild(transaction, {
             fence,
             build,
-            artifactObject: {
-              kind: 'artifact',
-              sha256: built.artifactSha256,
-              byteLength: built.artifactByteLength,
-            },
+            objectInventoryHash: inventory.objectInventoryHash,
+            objects: inventory.objects,
           });
         },
       );
       if (
-        frozen.build.data.artifact.sha256 !== built.artifactSha256
-        || frozen.build.data.artifact.byteLength !== built.artifactByteLength
-        || frozen.build.data.signedManifest.sha256 !== built.manifestSha256
-        || frozen.build.data.signedManifest.byteLength !== built.manifestByteLength
+        sealed.build.data.artifact.sha256 !== built.artifactSha256
+        || sealed.build.data.artifact.byteLength !== built.artifactByteLength
+        || sealed.build.data.signedManifest.sha256 !== built.manifestSha256
+        || sealed.build.data.signedManifest.byteLength !== built.manifestByteLength
       ) {
         throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
           classification: 'artifact_build',
@@ -573,61 +545,64 @@ export function createWorkshopPublicationService<Transaction>(
       }
       await renewFence(fence);
       const artifactPathname = buildReleaseArtifactBlobPathname({
-        packageRecordId: frozen.artifact.owner.packageRecordId,
-        version: frozen.artifact.owner.version,
+        packageRecordId: sealed.artifact.owner.packageRecordId,
+        version: sealed.artifact.owner.version,
       });
-      if (artifactPathname !== frozen.artifact.pathname) {
+      if (artifactPathname !== sealed.artifact.pathname) {
         throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
           classification: 'object_verification',
           retryable: false,
         });
       }
-      const verified = await putImmutablePrivatePublicationObject({
-        store: blobPlatform.privateStore,
-        identity: {
-          pathname: artifactPathname,
-          sha256: built.artifactSha256,
-          byteLength: built.artifactByteLength,
+      if (sealed.artifact.status !== 'verified') {
+        const verified = await putImmutablePrivatePublicationObject({
+          store: blobPlatform.privateStore,
+          identity: {
+            pathname: artifactPathname,
+            sha256: built.artifactSha256,
+            byteLength: built.artifactByteLength,
+            contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+          },
+          body: Buffer.from(built.artifactBytes),
+          cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
+          validate: async (artifactBytes) => {
+            await readDymodArchive(artifactBytes, {
+              expectedSigningKeyId: plan.keyId,
+              expectedArtifactSha256: built.artifactSha256,
+              signatureVerifier: signing.signatureVerifier,
+              verificationContext,
+            });
+          },
+        });
+        const destination = {
+          store: 'private',
+          url: verified.destination.url,
+          etag: verified.destination.etag,
           contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
-        },
-        body: Buffer.from(built.artifactBytes),
-        cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-        validate: async (artifactBytes) => {
-          await readDymodArchive(artifactBytes, {
-            expectedSigningKeyId: plan.keyId,
-            expectedArtifactSha256: built.artifactSha256,
-            signatureVerifier: signing.signatureVerifier,
-            verificationContext,
-          });
-        },
-      });
-      const destination = {
-        store: 'private',
-        url: verified.destination.url,
-        etag: verified.destination.etag,
-        contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
-      } as const;
-      if (frozen.artifact.status === 'planned') {
+        } as const;
+        if (sealed.artifact.status === 'planned') {
+          await runFencedOperation(
+            fence,
+            (transaction) => persistence.recordObjectWritten(transaction, {
+              fence,
+              objectId: sealed.artifact.objectId,
+              destination,
+              writtenAt: now(),
+            }),
+          );
+        }
         await runFencedOperation(
           fence,
-          (transaction) => persistence.recordObjectWritten(transaction, {
+          (transaction) => persistence.recordObjectVerified(transaction, {
             fence,
-            objectId: frozen.artifact.objectId,
+            objectId: sealed.artifact.objectId,
             destination,
-            writtenAt: now(),
+            verifiedAt: now(),
           }),
         );
       }
-      await runFencedOperation(
-        fence,
-        (transaction) => persistence.recordObjectVerified(transaction, {
-          fence,
-          objectId: frozen.artifact.objectId,
-          destination,
-          verifiedAt: now(),
-        }),
-      );
       return publicationArtifactResultSchema.parse({
+        assetObjectCount: sealed.assets.length,
         artifactSha256: built.artifactSha256,
         byteLength: built.artifactByteLength,
       });

@@ -65,7 +65,6 @@ it('reconciles an already-switched Registry pointer as durable success', async (
   await expect(run.status).resolves.toBe('completed');
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
     'build_artifact',
     'publish_assets',
     'publish_assets',

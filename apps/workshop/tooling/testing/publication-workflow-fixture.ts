@@ -37,7 +37,6 @@ export const publicationWorkflowTestRetryableFailure = Object.freeze({
 
 export type PublicationWorkflowTestPhase =
   | 'register_attempt'
-  | 'plan_objects'
   | 'publish_assets'
   | 'build_artifact'
   | 'prepare_registry_publication'
@@ -65,10 +64,6 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
         generation: publicationWorkflowTestGeneration,
       };
     }),
-    planObjects: vi.fn(async () => {
-      order.push('plan_objects');
-      return { assetObjectCount: assetObjectIds.length };
-    }),
     listUnverifiedAssetObjectIds: vi.fn(async () => {
       order.push('publish_assets');
       return { objectIds: [...assetObjectIds] };
@@ -80,6 +75,7 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
     buildAndPublishArtifact: vi.fn(async () => {
       order.push('build_artifact');
       return {
+        assetObjectCount: assetObjectIds.length,
         artifactSha256: publicationWorkflowTestArtifactSha256,
         byteLength: 512,
       };

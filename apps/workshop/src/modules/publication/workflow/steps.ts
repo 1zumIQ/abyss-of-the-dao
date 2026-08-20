@@ -30,8 +30,6 @@ import {
   publicationWorkflowFailureRecordSchemaV2,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
-  publicationWorkflowPlanResultSchema,
   publicationWorkflowPrepareRegistryResultSchema,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryResultSchema,
@@ -51,7 +49,6 @@ import {
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowOperationPhase,
-  type PublicationWorkflowPlanStepOutputEnvelopeV1,
   type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
   type PublicationWorkflowPublishRegistryStepInputDataV1,
   type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
@@ -188,31 +185,6 @@ export async function registerPublicationAttemptStep(
   return publicationWorkflowClaimStepOutputCodec.encode(outcome);
 }
 registerPublicationAttemptStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
-
-export async function planPublicationObjectsStep(
-  ...rawArguments: unknown[]
-): Promise<PublicationWorkflowPlanStepOutputEnvelopeV1> {
-  'use step';
-
-  const claimedInput = parseClaimedStepInput(rawArguments);
-  const address = claimedInput;
-  const runId = parseWorkflowRunId(
-    getWorkflowMetadata().workflowRunId,
-  );
-  const executionFence = fence(claimedInput, runId);
-  const service = getWorkshopPublicationWorkflowStepService();
-  const outcome = await executeOperation(
-    service,
-    'plan_objects',
-    address,
-    runId,
-    executionFence.generation,
-    publicationWorkflowPlanResultSchema,
-    () => service.planObjects(executionFence),
-  );
-  return publicationWorkflowPlanStepOutputCodec.encode(outcome);
-}
-planPublicationObjectsStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function listUnverifiedPublicationAssetsStep(
   ...rawArguments: unknown[]

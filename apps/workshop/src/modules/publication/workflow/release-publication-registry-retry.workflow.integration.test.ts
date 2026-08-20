@@ -54,7 +54,6 @@ it('retries Registry publication within the same durable step identity', async (
   );
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
     'build_artifact',
     'publish_assets',
     'publish_assets',

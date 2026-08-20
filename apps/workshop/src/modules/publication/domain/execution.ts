@@ -97,7 +97,6 @@ export const publicationWorkflowAssetWorkStepInputCodec =
  */
 export const publicationWorkflowFailurePhaseSchema = z.enum([
   'register_attempt',
-  'plan_objects',
   'publish_assets',
   'build_artifact',
 ]);
@@ -295,14 +294,6 @@ export const publicationWorkflowClaimResultSchema = z.discriminatedUnion('status
   }),
 ]);
 
-export const publicationWorkflowPlanResultSchema = z.strictObject({
-  assetObjectCount: z.number()
-    .int()
-    .nonnegative()
-    .max(PUBLICATION_MAX_ASSET_OBJECTS)
-    .safe(),
-});
-
 export const publicationWorkflowAssetResultSchema = z.strictObject({
   verifiedCount: z.number()
     .int()
@@ -327,6 +318,11 @@ export const publicationWorkflowAssetWorkResultSchema = z.strictObject({
 });
 
 export const publicationWorkflowArtifactResultSchema = z.strictObject({
+  assetObjectCount: z.number()
+    .int()
+    .nonnegative()
+    .max(PUBLICATION_MAX_ASSET_OBJECTS)
+    .safe(),
   artifactSha256: publicationArtifactIdentitySchemaV1.shape.sha256,
   byteLength: publicationArtifactIdentitySchemaV1.shape.byteLength,
 });
@@ -409,13 +405,6 @@ export const publicationWorkflowClaimStepOutputEnvelopeSchemaV1 =
 export const publicationWorkflowClaimStepOutputCodec =
   publicationWorkflowClaimStepOutputContract.codec;
 
-const publicationWorkflowPlanStepOutputContract =
-  createPublicationWorkflowStepOutputContract(publicationWorkflowPlanResultSchema);
-export const publicationWorkflowPlanStepOutputEnvelopeSchemaV1 =
-  publicationWorkflowPlanStepOutputContract.envelopeSchema;
-export const publicationWorkflowPlanStepOutputCodec =
-  publicationWorkflowPlanStepOutputContract.codec;
-
 const publicationWorkflowAssetStepOutputContract =
   createPublicationWorkflowStepOutputContract(publicationWorkflowAssetResultSchema);
 export const publicationWorkflowAssetStepOutputEnvelopeSchemaV1 =
@@ -489,7 +478,7 @@ export const publicationWorkflowResultDataSchemaV1 = z.discriminatedUnion('statu
     status: z.literal('succeeded'),
     releaseId: packageReleaseIdSchema,
     changed: z.boolean(),
-    assetObjectCount: publicationWorkflowPlanResultSchema.shape.assetObjectCount,
+    assetObjectCount: publicationWorkflowArtifactResultSchema.shape.assetObjectCount,
     verifiedAssetCount: publicationWorkflowAssetResultSchema.shape.verifiedCount,
     artifactSha256: publicationArtifactIdentitySchemaV1.shape.sha256,
     artifactByteLength: publicationArtifactIdentitySchemaV1.shape.byteLength,
@@ -576,9 +565,6 @@ export type ClassifiedPublicationWorkflowFailure = z.infer<
 export type PublicationWorkflowClaimResult = z.infer<
   typeof publicationWorkflowClaimResultSchema
 >;
-export type PublicationWorkflowPlanResult = z.infer<
-  typeof publicationWorkflowPlanResultSchema
->;
 export type PublicationWorkflowAssetResult = z.infer<
   typeof publicationWorkflowAssetResultSchema
 >;
@@ -602,9 +588,6 @@ export type PublicationWorkflowPublishRegistryResult = z.infer<
 >;
 export type PublicationWorkflowClaimStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowClaimStepOutputEnvelopeSchemaV1
->;
-export type PublicationWorkflowPlanStepOutputEnvelopeV1 = z.infer<
-  typeof publicationWorkflowPlanStepOutputEnvelopeSchemaV1
 >;
 export type PublicationWorkflowAssetStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowAssetStepOutputEnvelopeSchemaV1
@@ -662,7 +645,6 @@ export interface WorkshopPublicationWorkflowStepService {
   registerAndClaimAttempt(
     address: PublicationWorkflowRunAddressV1,
   ): Promise<PublicationWorkflowClaimResult>;
-  planObjects(fence: PublicationWorkflowFence): Promise<PublicationWorkflowPlanResult>;
   listUnverifiedAssetObjectIds(
     fence: PublicationWorkflowFence,
   ): Promise<PublicationWorkflowAssetWorkResult>;

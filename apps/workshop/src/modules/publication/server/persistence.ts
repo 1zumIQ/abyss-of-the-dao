@@ -16,11 +16,11 @@ import type {
   PublicationExecutionFenceV1,
   PublicationExecutionLeaseDataV1,
   PublicationFailureV1,
-  PublicationObjectDescriptorV1,
-  PublicationObjectDestinationV2,
-  PublicationObjectLedgerDataV2,
+  PublicationObjectDescriptor,
+  PublicationObjectDestination,
+  PublicationObjectLedger,
   ReleasePublicationStatus,
-  VerifiedPublicationObjectLedgerDataV2,
+  VerifiedPublicationObjectLedger,
   WorkshopPublicationOperationsData,
   WorkshopPublicationOperationsQuery,
 } from '@/modules/publication/domain';
@@ -137,17 +137,12 @@ export type PublicationPlannedObjectInput = Readonly<{
   objectId: string;
   ordinal: number;
   pathname: ServerOwnedBlobPathname;
-  object: PublicationObjectDescriptorV1;
-}>;
-
-export type PublicationObjectPlanResult = Readonly<{
-  objectInventoryHash: string;
-  objects: readonly PublicationObjectLedgerDataV2[];
+  object: PublicationObjectDescriptor;
 }>;
 
 export type PublicationAssetTask = Readonly<{
-  ledger: PublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
+  ledger: PublicationObjectLedger & Readonly<{
+    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
 }>;
@@ -157,66 +152,48 @@ export type PublicationAssetWorkInventory = Readonly<{
   objectIds: readonly string[];
 }>;
 
-export type PublicationPlannedAsset = Readonly<{
-  ledger: PublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
-  }>;
-  source: PublicationResolvedAssetSource;
-}>;
-
-export type PublicationArtifactBuildRead = Readonly<PublicationFrozenInputsRead & {
-  objectInventoryHash: string;
-  assets: readonly PublicationPlannedAsset[];
-  artifact: PublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }>;
-  }>;
-  existingBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1> | null;
-}>;
-
 export type PublicationObjectWriteRecord = Readonly<{
   fence: PublicationFence;
   objectId: string;
-  destination: PublicationObjectDestinationV2;
+  destination: PublicationObjectDestination;
   writtenAt: string;
 }>;
 
 export type PublicationObjectVerificationRecord = Readonly<{
   fence: PublicationFence;
   objectId: string;
-  destination: PublicationObjectDestinationV2;
+  destination: PublicationObjectDestination;
   verifiedAt: string;
 }>;
 
-export type FreezePublicationBuildRecord = Readonly<{
+export type SealPublicationBuildRecord = Readonly<{
   fence: PublicationFence;
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
-  artifactObject: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
-    sha256: string;
-    byteLength: number;
-  }>;
+  objectInventoryHash: string;
+  objects: readonly PublicationPlannedObjectInput[];
 }>;
 
-export type FrozenPublicationBuildResult = Readonly<{
+export type SealedPublicationBuildResult = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
-  artifact: PublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
-      sha256: string;
-      byteLength: number;
-    }>;
+  artifact: PublicationObjectLedger & Readonly<{
+    object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }>;
   }>;
+  assets: readonly (PublicationObjectLedger & Readonly<{
+    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
+  }>)[];
 }>;
 
 export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  artifact: VerifiedPublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
+  artifact: VerifiedPublicationObjectLedger & Readonly<{
+    object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
       sha256: string;
       byteLength: number;
     }>;
   }>;
-  assets: readonly (VerifiedPublicationObjectLedgerDataV2 & Readonly<{
-    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
+  assets: readonly (VerifiedPublicationObjectLedger & Readonly<{
+    object: Extract<PublicationObjectDescriptor, { kind: 'asset' }>;
   }>)[];
   /** package target ID -> immutable packageRecordId; components are absent. */
   relationPackageRecords: Readonly<Record<string, string>>;
@@ -306,15 +283,10 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     fence: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationPlanningRead>>;
-  planObjects(
+  sealBuild(
     transaction: Transaction,
-    record: Readonly<{
-      fence: PublicationFence;
-      objectInventoryHash: string;
-      objects: readonly PublicationPlannedObjectInput[];
-      plannedAt: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<PublicationObjectPlanResult>>;
+    record: SealPublicationBuildRecord,
+  ): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>>;
   listUnverifiedAssetObjectIds(
     transaction: Transaction,
     fence: PublicationFence,
@@ -327,19 +299,11 @@ export interface WorkshopPublicationPersistence<Transaction> {
   recordObjectWritten(
     transaction: Transaction,
     record: PublicationObjectWriteRecord,
-  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>>;
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedger>>;
   recordObjectVerified(
     transaction: Transaction,
     record: PublicationObjectVerificationRecord,
-  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>>;
-  readArtifactBuild(
-    transaction: Transaction,
-    fence: PublicationFence,
-  ): Promise<PublicationPersistenceResult<PublicationArtifactBuildRead>>;
-  freezeBuild(
-    transaction: Transaction,
-    record: FreezePublicationBuildRecord,
-  ): Promise<PublicationPersistenceResult<FrozenPublicationBuildResult>>;
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedger>>;
   readFinalization(
     transaction: Transaction,
     fence: PublicationFence,
@@ -437,7 +401,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
     record: Readonly<{
       cleanupBatchId: string;
       cleanupItemId: string;
-      destination: PublicationObjectDestinationV2;
+      destination: PublicationObjectDestination;
       updatedAt: string;
     }>,
   ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;

@@ -770,8 +770,8 @@ CREATE TABLE "workshop_blob_cleanup_items" (
 	"download_url" text,
 	"etag" text,
 	"blob_id" text,
-	"sha256" text,
-	"byte_length" bigint,
+	"sha256" text NOT NULL,
+	"byte_length" bigint NOT NULL,
 	"normalizer_version" text,
 	"mime_type" text NOT NULL,
 	"content_type" text,
@@ -809,16 +809,13 @@ CREATE TABLE "workshop_blob_cleanup_items" (
         )))),
 	CONSTRAINT "workshop_blob_cleanup_items_source_identity" CHECK (("workshop_blob_cleanup_items"."ordinal" between 0 and 101
       and "workshop_blob_cleanup_items"."owner_version" ~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-      and ("workshop_blob_cleanup_items"."sha256" is null) = ("workshop_blob_cleanup_items"."byte_length" is null)
-      and ("workshop_blob_cleanup_items"."byte_length" is null
-        or "workshop_blob_cleanup_items"."byte_length" between 1 and 9007199254740991)
-      and ("workshop_blob_cleanup_items"."sha256" is null or "workshop_blob_cleanup_items"."sha256" ~ '^[0-9a-f]{64}$')
+      and "workshop_blob_cleanup_items"."byte_length" between 1 and 9007199254740991
+      and "workshop_blob_cleanup_items"."sha256" ~ '^[0-9a-f]{64}$'
       and ("workshop_blob_cleanup_items"."kind" = 'asset'
         and "workshop_blob_cleanup_items"."build_plan_hash" ~ '^[0-9a-f]{64}$'
         and "workshop_blob_cleanup_items"."object_inventory_hash" ~ '^[0-9a-f]{64}$'
         and "workshop_blob_cleanup_items"."asset_id" is not null
         and "workshop_blob_cleanup_items"."blob_id" = 'sha256:' || "workshop_blob_cleanup_items"."sha256"
-        and "workshop_blob_cleanup_items"."sha256" is not null
         and "workshop_blob_cleanup_items"."normalizer_version" = 'sharp-static-lossless-webp-v2'
         and "workshop_blob_cleanup_items"."width" > 0
         and "workshop_blob_cleanup_items"."height" > 0
@@ -836,7 +833,6 @@ CREATE TABLE "workshop_blob_cleanup_items" (
         and "workshop_blob_cleanup_items"."object_inventory_hash" is null
         and "workshop_blob_cleanup_items"."asset_id" is null
         and "workshop_blob_cleanup_items"."blob_id" is null
-        and "workshop_blob_cleanup_items"."sha256" is not null
         and "workshop_blob_cleanup_items"."normalizer_version" is null
         and "workshop_blob_cleanup_items"."width" is null
         and "workshop_blob_cleanup_items"."height" is null
@@ -1224,8 +1220,8 @@ CREATE TABLE "workshop_release_publication_objects" (
 	"public_origin" text NOT NULL,
 	"pathname" text NOT NULL,
 	"blob_id" text,
-	"sha256" text,
-	"byte_length" bigint,
+	"sha256" text NOT NULL,
+	"byte_length" bigint NOT NULL,
 	"normalizer_version" text,
 	"mime_type" text NOT NULL,
 	"width" integer,
@@ -1303,11 +1299,8 @@ CREATE TABLE "workshop_release_publication_objects" (
         and "workshop_release_publication_objects"."width" is null
         and "workshop_release_publication_objects"."height" is null
         and "workshop_release_publication_objects"."blur_data_url" is null
-        and (
-          ("workshop_release_publication_objects"."sha256" is null and "workshop_release_publication_objects"."byte_length" is null)
-          or ("workshop_release_publication_objects"."sha256" ~ '^[0-9a-f]{64}$'
-            and "workshop_release_publication_objects"."byte_length" between 1 and 9007199254740991)
-        )
+        and "workshop_release_publication_objects"."sha256" ~ '^[0-9a-f]{64}$'
+        and "workshop_release_publication_objects"."byte_length" between 1 and 9007199254740991
       )) is true),
 	CONSTRAINT "workshop_release_publication_objects_provider_identity" CHECK (((
         "workshop_release_publication_objects"."status" = 'planned'

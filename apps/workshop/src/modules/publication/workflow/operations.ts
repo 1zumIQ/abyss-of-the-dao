@@ -17,8 +17,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanResultSchema,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryResultSchema,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryResultSchema,
@@ -37,7 +35,6 @@ import {
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowOperationPhase,
-  type PublicationWorkflowPlanStepOutputEnvelopeV1,
   type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
   type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
   type PublicationWorkflowStepOutcome,
@@ -194,27 +191,6 @@ export async function registerPublicationAttemptOperation(
     () => service.registerAndClaimAttempt({ ...address, workflowRunId }),
   );
   return publicationWorkflowClaimStepOutputCodec.encode(outcome);
-}
-
-export async function planPublicationObjectsOperation(
-  persisted: unknown,
-  context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPlanStepOutputEnvelopeV1> {
-  const input = claimedInput(persisted);
-  const workflowRunId = runId(context.workflowRunId);
-  const executionFence = fence(input, workflowRunId);
-  const service = getWorkshopPublicationWorkflowStepService();
-  const outcome = await executeOperation(
-    service,
-    'plan_objects',
-    input,
-    workflowRunId,
-    executionFence.generation,
-    context.attempt,
-    publicationWorkflowPlanResultSchema,
-    () => service.planObjects(executionFence),
-  );
-  return publicationWorkflowPlanStepOutputCodec.encode(outcome);
 }
 
 export async function listUnverifiedPublicationAssetsOperation(
