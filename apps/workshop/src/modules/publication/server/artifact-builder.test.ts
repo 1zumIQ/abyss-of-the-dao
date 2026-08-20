@@ -1,11 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import {
+  requireWorkshopAuthoringReadmeSize,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+} from '@/modules/authoring/domain';
 import {
   dymodTestSigningKeyId,
 } from '@/modules/dymod/server';
 import { trustedCatalogSnapshotDataSchemaV2 } from '@/modules/resolution/domain';
-import { publicationBuildPlanCodec } from '@/modules/publication/domain';
+import { submissionContentCodec } from '@/modules/validation/domain';
+import {
+  publicationBuildPlanCodec,
+  publicationObjectLedgerDataSchemaV2,
+} from '@/modules/publication/domain';
+import type {
+  WorkshopBlobPlatformPort,
+  WorkshopBlobStorePort,
+} from '@/platform/blob';
+import { buildPrivateImageBlobPathname } from '@/platform/blob';
 import {
   buildPublicationArtifact,
   PublicationArtifactInputError,
@@ -19,9 +32,45 @@ import {
   publicationArtifactTestPayloadBytes as payloadBytes,
   verifiedPublicationArtifactTestBuildPlan as verifiedBuildPlan,
 } from './artifact-test-fixtures';
+import type {
+  PublicationArtifactBuildRead,
+  PublicationFence,
+  WorkshopPublicationPersistence,
+} from './persistence';
+import { createWorkshopPublicationService } from './service';
 
 const fixture = createPublicationArtifactTestFixture;
 const coverOnlyFixture = createCoverOnlyPublicationArtifactTestFixture;
+
+function compiledOverBudgetFixture() {
+  const input = coverOnlyFixture();
+  const reference = '[cover](./assets/cover.webp)';
+  const sourceHeadroomBytes = 64;
+  const readme = `${'x'.repeat(
+    WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES
+      - sourceHeadroomBytes
+      - reference.length,
+  )}${reference}`;
+  const contentData = { ...input.submissionContent.data, readme };
+  const contentEnvelope = submissionContentCodec.encode(contentData);
+  const contentHash = hash(contentEnvelope);
+  return {
+    ...input,
+    buildPlan: verifiedBuildPlan({
+      ...input.buildPlan.data,
+      sourceLineage: {
+        ...input.buildPlan.data.sourceLineage,
+        contentHash,
+      },
+    }),
+    submissionContent: {
+      data: contentData,
+      envelope: contentEnvelope,
+      hash: contentHash,
+      payloadBytes: payloadBytes(contentEnvelope),
+    },
+  };
+}
 
 describe('publication artifact builder', () => {
   it('deterministically compiles, signs, and hostile-reader verifies an artifact', async () => {
@@ -36,13 +85,170 @@ describe('publication artifact builder', () => {
     expect(first.manifest.signature.keyId).toBe(dymodTestSigningKeyId);
   });
 
-  it('builds and hostile-reader verifies a package with only an explicit cover', async () => {
+  it('builds from planned cover metadata and pathname without provider evidence', async () => {
     const built = await buildPublicationArtifact(coverOnlyFixture());
 
     expect(built.manifest.payload.assets[coverAssetId]).toMatchObject({
       path: WORKSHOP_COVER_ASSET_PATH,
       blobId: `sha256:${coverSha256}`,
     });
+  });
+
+  it('rejects source-budget content when canonical URL expansion exceeds compiled limits', async () => {
+    const input = compiledOverBudgetFixture();
+    expect(requireWorkshopAuthoringReadmeSize(input.submissionContent.data.readme))
+      .toBeLessThan(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
+
+    await expect(buildPublicationArtifact(input)).rejects.toEqual(expect.objectContaining({
+      name: 'DymodContentCompilerError',
+      code: 'CONTENT_LIMIT_EXCEEDED',
+    }));
+  });
+
+  it('performs no public or private PUT when the production artifact build exceeds compiled limits', async () => {
+    const input = compiledOverBudgetFixture();
+    const asset = input.assets[0];
+    if (!asset) throw new Error('Expected planned asset fixture');
+    const timestamp = '2026-08-20T00:00:00.000Z';
+    const objectInventoryHash = 'b'.repeat(64);
+    const owner = {
+      packageRecordId: input.buildPlan.data.sourceLineage.packageRecordId,
+      packageId: input.buildPlan.data.sourceLineage.packageId,
+      version: input.buildPlan.data.sourceLineage.version,
+    };
+    const assetLedger = publicationObjectLedgerDataSchemaV2.parse({
+      objectId: '019b1022-8a8e-7a86-96e8-3d458ac37201',
+      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+      ordinal: 1,
+      buildPlanHash: input.buildPlan.hash,
+      objectInventoryHash,
+      owner,
+      environment: 'preview',
+      store: 'public',
+      storeIdentity: input.buildPlan.data.publicStoreIdentity,
+      publicOrigin: input.buildPlan.data.publicOrigin,
+      pathname: asset.pathname,
+      object: { kind: 'asset', assetId: asset.assetId, ...asset.metadata },
+      status: 'planned',
+      destination: null,
+      createdAt: timestamp,
+      writtenAt: null,
+      verifiedAt: null,
+      updatedAt: timestamp,
+    });
+    const artifactLedger = publicationObjectLedgerDataSchemaV2.parse({
+      objectId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
+      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+      ordinal: 0,
+      buildPlanHash: input.buildPlan.hash,
+      objectInventoryHash,
+      owner,
+      environment: 'preview',
+      store: 'private',
+      storeIdentity: 'workshop-preview-blob-private',
+      publicOrigin: input.buildPlan.data.publicOrigin,
+      pathname: `packages/${owner.packageRecordId}/releases/${owner.version}/artifact.dymod`,
+      object: { kind: 'artifact', sha256: null, byteLength: null },
+      status: 'planned',
+      destination: null,
+      createdAt: timestamp,
+      writtenAt: null,
+      verifiedAt: null,
+      updatedAt: timestamp,
+    });
+    if (assetLedger.object.kind !== 'asset' || artifactLedger.object.kind !== 'artifact') {
+      throw new Error('Expected planned publication ledger fixtures');
+    }
+    const plannedAssetLedger: PublicationArtifactBuildRead['assets'][number]['ledger'] = {
+      ...assetLedger,
+      object: assetLedger.object,
+    };
+    const plannedArtifactLedger: PublicationArtifactBuildRead['artifact'] = {
+      ...artifactLedger,
+      object: artifactLedger.object,
+    };
+    const fence: PublicationFence = {
+      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+      attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37203',
+      generation: 1,
+      workflowRunId: 'artifact-prewrite-side-effect-test',
+    };
+    const read: PublicationArtifactBuildRead = {
+      buildPlan: input.buildPlan,
+      submissionContent: input.submissionContent,
+      trustedCatalog: input.trustedCatalog,
+      objectInventoryHash,
+      assets: [{
+        ledger: plannedAssetLedger,
+        source: {
+          assetId: asset.assetId,
+          sourceKind: 'draft_private',
+          environment: 'preview',
+          access: 'private',
+          pathname: buildPrivateImageBlobPathname({
+            packageRecordId: owner.packageRecordId,
+            draftId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
+            privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
+            sha256: asset.metadata.sha256,
+          }),
+          etag: 'source-etag',
+          metadata: asset.metadata,
+        },
+      }],
+      artifact: plannedArtifactLedger,
+      existingBuild: null,
+    };
+    const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
+    const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
+    const unsupported = async (): Promise<never> => {
+      throw new Error('Unexpected publication operation');
+    };
+    const publicStore = {
+      access: 'public',
+      get: unsupported,
+      head: unsupported,
+      put: putPublic,
+      delete: unsupported,
+    } satisfies WorkshopBlobStorePort<'public'>;
+    const privateStore = {
+      access: 'private',
+      get: unsupported,
+      head: unsupported,
+      put: putPrivate,
+      delete: unsupported,
+      issueUploadGrant: unsupported,
+      handleUpload: unsupported,
+    } satisfies WorkshopBlobPlatformPort['privateStore'];
+    const transaction = Object.freeze({ test: 'artifact-prewrite' });
+    const persistence = {
+      renewLease: async () => ({
+        ok: true as const,
+        value: {
+          ...fence,
+          acquiredAt: timestamp,
+          renewedAt: timestamp,
+          expiresAt: '2026-08-20T00:10:00.000Z',
+        },
+      }),
+      readArtifactBuild: async () => ({ ok: true as const, value: read }),
+    } as unknown as WorkshopPublicationPersistence<typeof transaction>;
+    const service = createWorkshopPublicationService({
+      persistence,
+      runTransaction: async (operation) => operation(transaction),
+      blobPlatform: { environment: 'preview', publicStore, privateStore },
+      crypto: {
+        resolve: () => ({
+          manifestSigner: input.manifestSigner,
+          signatureVerifier: input.signatureVerifier,
+        }),
+      },
+    }).stepService;
+
+    await expect(service.buildAndPublishArtifact(fence)).rejects.toEqual(
+      expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
+    );
+    expect(putPublic).not.toHaveBeenCalled();
+    expect(putPrivate).not.toHaveBeenCalled();
   });
 
   it('uses verified raw plan, catalog, and content identities before stripping additions', async () => {

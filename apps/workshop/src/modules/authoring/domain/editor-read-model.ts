@@ -10,11 +10,6 @@ import {
   reviewFeedbackSchemaV1,
   validationFindingSchemaV1,
 } from '@/modules/content/domain';
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
 import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import {
@@ -24,6 +19,11 @@ import {
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
+import {
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+} from './section-size';
 import {
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopDraftIdSchema,
@@ -35,9 +35,9 @@ import {
 
 export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_EDITOR_RELATIONS_MAX_BYTES = 512 * 1024;
-export const WORKSHOP_EDITOR_ENTRY_MAX_BYTES = DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
-export const WORKSHOP_EDITOR_README_MAX_BYTES = DYMOD_MAX_README_BYTES;
-export const WORKSHOP_EDITOR_STYLE_MAX_BYTES = DYMOD_MAX_CSS_FILE_BYTES;
+export const WORKSHOP_EDITOR_ENTRY_MAX_BYTES = WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES;
+export const WORKSHOP_EDITOR_README_MAX_BYTES = WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES;
+export const WORKSHOP_EDITOR_STYLE_MAX_BYTES = WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES;
 export const WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE = 100;
 
 const timestampSchema = z.iso.datetime({ offset: true });

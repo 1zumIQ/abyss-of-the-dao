@@ -16,6 +16,9 @@ import {
   updateDraftRelationsCommandSchemaV1,
   updateDraftStyleCommandSchemaV1,
   convertDraftEntryCommandSchemaV1,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
 } from '@/modules/authoring/domain';
@@ -23,11 +26,6 @@ import type {
   WorkshopAuthoringRequestService,
 } from '@/modules/authoring/server/request-service';
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -52,11 +50,11 @@ import {
 
 export const WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
 export const WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES =
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
 export const WORKSHOP_README_COMMAND_JSON_MAX_BYTES =
-  DYMOD_MAX_README_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
 export const WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES =
-  DYMOD_MAX_CSS_FILE_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;

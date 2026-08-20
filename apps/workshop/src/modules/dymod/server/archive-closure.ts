@@ -3,6 +3,10 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  parseWorkshopDymodReleaseAssetPathnameV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -207,10 +211,28 @@ function assertResourceClosure(
         cause: error,
       });
     }
-    const expectedPath = `/packages/${context.packageRecordId}/releases/${manifest.payload.package.version}/assets/${blob.sha256}.webp`;
+    let pathnameIdentity;
+    try {
+      pathnameIdentity = parseWorkshopDymodReleaseAssetPathnameV1(
+        url.pathname.startsWith('/') ? url.pathname.slice(1) : url.pathname,
+      );
+    } catch {
+      throw new DymodArchiveError(
+        'RESOURCE_CLOSURE_INVALID',
+        'Blob URL does not use a canonical Workshop release asset pathname',
+      );
+    }
+    const expectedPathname = buildWorkshopDymodReleaseAssetPathnameV1({
+      packageRecordId: context.packageRecordId,
+      version: manifest.payload.package.version,
+      sha256: blob.sha256,
+    });
     if (
       url.origin !== publicBlobOrigin
-      || url.pathname !== expectedPath
+      || url.pathname !== `/${expectedPathname}`
+      || pathnameIdentity.packageRecordId !== context.packageRecordId
+      || pathnameIdentity.version !== manifest.payload.package.version
+      || pathnameIdentity.sha256 !== blob.sha256
       || url.search !== ''
       || url.hash !== ''
       || url.username !== ''

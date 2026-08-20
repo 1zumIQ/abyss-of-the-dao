@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   WorkshopAuthoringError,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   createBlankAuthoringDraft,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
@@ -20,11 +23,6 @@ import type {
   WorkshopDatabaseTransaction,
   WorkshopRequestIdentity,
 } from '@/modules/identity/server';
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildPlanCodec,
@@ -1042,12 +1040,12 @@ describe('Drizzle Workshop authoring persistence', () => {
         ...character.content,
         worldbook: {
           ...character.content.worldbook,
-          content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+          content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyBytes),
         },
       },
     };
     expect(workshopAuthoringCanonicalDocumentByteLength(exactCharacter)).toBe(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
     await expect(inTransaction((transaction) => service.updateEntry(actor, transaction, {
       schemaVersion: 1,
@@ -1080,23 +1078,27 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(afterRejectedGrowth.draft.entries[entryId]).toEqual(exactCharacter);
     expect(workshopAuthoringCanonicalDocumentByteLength(
       afterRejectedGrowth.draft.entries[entryId],
-    )).toBe(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
+    )).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
   });
 
   it('rejects oversized full saves and asset rewrites without changing the Draft', async () => {
     await createInitialDraft();
     const readme = exactUtf8Text(
       '![Legacy](assets/legacy.webp)\n\n',
-      DYMOD_MAX_README_BYTES,
+      WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
     );
     const stylePath = 'assets/theme.css';
     const style = `${exactUtf8Text(
       '.hero { background: url("./legacy.webp") }\n/*',
-      DYMOD_MAX_CSS_FILE_BYTES - 2,
+      WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES - 2,
     )}*/`;
     const renamedPath = 'assets/archive_with_a_much_longer_name.webp';
-    expect(workshopAuthoringTextByteLength(readme)).toBe(DYMOD_MAX_README_BYTES);
-    expect(workshopAuthoringTextByteLength(style)).toBe(DYMOD_MAX_CSS_FILE_BYTES);
+    expect(workshopAuthoringTextByteLength(readme)).toBe(
+      WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+    );
+    expect(workshopAuthoringTextByteLength(style)).toBe(
+      WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+    );
     await expect(inTransaction((transaction) => applyDraftUpdate(
       transaction,
       { actor, draftId, expectedRevision: 0 },
@@ -1977,7 +1979,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const loaded = await readDraft();
     const styles = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [
       `assets/quota_${index}.css`,
-      'x'.repeat(DYMOD_MAX_CSS_FILE_BYTES),
+      'x'.repeat(WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES),
     ]));
     await expect(inTransaction((transaction) => service.saveDraft(actor, transaction, {
       schemaVersion: 1,

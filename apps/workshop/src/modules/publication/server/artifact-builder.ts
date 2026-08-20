@@ -34,10 +34,8 @@ import {
 } from '@/modules/validation/domain';
 
 import {
-  publicationEtagSchema,
-  publicationObjectDownloadUrlSchema,
   publicationObjectPathnameSchema,
-  publicationObjectUrlSchema,
+  publicationObjectUrl,
   requireExecutablePublicationBuildPlan,
   releaseAssetPathname,
   type FrozenPublicationPlanV2,
@@ -55,36 +53,21 @@ import { PublicationArtifactInputError } from './artifact-input-error';
 
 const utf8Encoder = new TextEncoder();
 
-export const verifiedPublicationAssetSchema = z.strictObject({
+export const plannedPublicationAssetSchema = z.strictObject({
   assetId: assetIdSchema,
   metadata: normalizedPrivateImageMetadataSchema,
-  destination: z.strictObject({
-    pathname: publicationObjectPathnameSchema,
-    url: publicationObjectUrlSchema,
-    downloadUrl: publicationObjectDownloadUrlSchema,
-    etag: publicationEtagSchema,
-    contentType: z.literal('image/webp'),
-    byteLength: normalizedPrivateImageMetadataSchema.shape.byteLength,
-  }),
-}).superRefine((asset, context) => {
-  if (asset.destination.byteLength !== asset.metadata.byteLength) {
-    context.addIssue({
-      code: 'custom',
-      path: ['destination', 'byteLength'],
-      message: 'Verified destination size must match its normalized image identity',
-    });
-  }
+  pathname: publicationObjectPathnameSchema,
 });
 
-export type VerifiedPublicationAsset = z.infer<
-  typeof verifiedPublicationAssetSchema
+export type PlannedPublicationAsset = z.infer<
+  typeof plannedPublicationAssetSchema
 >;
 
 export type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
-  assets: readonly VerifiedPublicationAsset[];
+  assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContext;
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
@@ -132,7 +115,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlanV2;
   submissionContent: SubmissionContentDataV1;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
-  assets: readonly VerifiedPublicationAsset[];
+  assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV2;
 }> {
   try {
@@ -158,7 +141,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );
-    const assets = z.array(verifiedPublicationAssetSchema).parse(input.assets);
+    const assets = z.array(plannedPublicationAssetSchema).parse(input.assets);
     const lineage = buildPlan.sourceLineage;
     const approvalCatalog = trustedCatalogSnapshotCodec.decode(
       buildPlan.approvalCatalog,
@@ -192,7 +175,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       if (
         asset === undefined
         || !matchesSourceMetadata(submissionContent, assetId, asset.metadata)
-        || asset.destination.pathname !== releaseAssetPathname(
+        || asset.pathname !== releaseAssetPathname(
           lineage.packageRecordId,
           lineage.version,
           asset.metadata.sha256,
@@ -219,9 +202,9 @@ export async function buildPublicationArtifact(
   input: BuildPublicationArtifactInput,
 ): Promise<BuiltPublicationArtifact> {
   const frozen = requireFrozenInputs(input);
-  const verifiedPublicBlobs = frozen.assets.map(({ metadata, destination }) => ({
+  const verifiedPublicBlobs = frozen.assets.map(({ metadata, pathname }) => ({
     blobId: metadata.blobId,
-    url: destination.url,
+    url: publicationObjectUrl(frozen.buildPlan.publicOrigin, pathname),
     sha256: metadata.sha256,
     mimeType: metadata.mimeType,
     width: metadata.width,

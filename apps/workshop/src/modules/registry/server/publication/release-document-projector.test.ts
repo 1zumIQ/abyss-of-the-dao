@@ -1,12 +1,32 @@
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  formatWorkshopManagedEntryMarkerV1,
+  workshopTavernApplyPlanSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  createWorkshopDymodTransportVerifier,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import {
+  projectWorkshopDymodRegexToTavernV1,
+  projectWorkshopDymodWorldbookToTavernV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import type {
+  WorkshopDymodPublicKeyRegistryEnvelopeV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
+import {
+  buildDymodArchive,
+  compileDymodContent,
+  createDymodTestArchiveOptions,
+  dymodTestPublicKeyValue,
+} from '@/modules/dymod/server';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
@@ -95,7 +115,7 @@ function worldbook(id: number, enabled: boolean) {
     extensions: {
       position: 0,
       exclude_recursion: false,
-      display_index: id,
+      display_index: 0,
       probability: 100,
       useProbability: true,
       depth: 4,
@@ -232,8 +252,10 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
       regexOrder: [regexEntryId],
       styleOrder: ['assets/theme.css'],
     },
-    readme: '# Snow Pack\n\nA complete immutable release.',
-    styles: { 'assets/theme.css': '.snow { color: white; }\n' },
+    readme: '# Snow Pack\n\n![Snow](./assets/snow.webp)',
+    styles: {
+      'assets/theme.css': '.snow { background: url("./night.webp"); }\n',
+    },
     assets: {
       [snowAssetId]: {
         label: snow.label,
@@ -350,7 +372,26 @@ const submissionEnvelope = Object.freeze({ schemaVersion: 1, data: content });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 2,
-  data: { cardManifests: [], packages: [] },
+  data: {
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }, {
+        id: 'daoyuan.future.component',
+        required: false,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }],
+    packages: [],
+  },
 });
 const approvalCatalogHash = canonicalIdentity(approvalCatalog).hash;
 const plan: FrozenPublicationPlanV2 = {
@@ -395,81 +436,38 @@ function buildFixture() {
     publicOrigin,
     releaseAssetPathname(ids.packageRecord, version, sha256),
   );
+  const compiled = compileDymodContent({
+    submissionContent: content,
+    verifiedPublicBlobs: [
+      {
+        blobId: `sha256:${snowHash}`,
+        url: assetUrl(snowHash),
+        sha256: snowHash,
+        mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+        width: 64,
+        height: 96,
+        byteLength: 128,
+      },
+      {
+        blobId: `sha256:${nightHash}`,
+        url: assetUrl(nightHash),
+        sha256: nightHash,
+        mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
+        width: 64,
+        height: 96,
+        byteLength: 128,
+      },
+    ],
+  }, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1 });
   const manifest = {
     schemaVersion: 1 as const,
     payload: {
-      package: content.package,
-      dependencies: content.dependencies,
-      conflicts: content.conflicts,
-      entries: {
-        [worldbookEntryId]: {
-          type: 'worldbook' as const,
-          path: `worldbooks/${worldbookEntryId}.json`,
-          defaultEnabled: true,
-        },
-        [characterEntryId]: {
-          type: 'character' as const,
-          path: `characters/${characterEntryId}.json`,
-          defaultEnabled: false,
-        },
-        [regexEntryId]: {
-          type: 'regex' as const,
-          path: `regex/${regexEntryId}.json`,
-          defaultEnabled: false,
-        },
-      },
-      ordering: content.ordering,
-      files: [
-        {
-          path: `worldbooks/${worldbookEntryId}.json`,
-          sha256: '9'.repeat(64),
-          byteLength: 512,
-        },
-        {
-          path: `characters/${characterEntryId}.json`,
-          sha256: 'a'.repeat(64),
-          byteLength: 768,
-        },
-        {
-          path: `regex/${regexEntryId}.json`,
-          sha256: 'b'.repeat(64),
-          byteLength: 256,
-        },
-        { path: 'README.md', sha256: 'c'.repeat(64), byteLength: 48 },
-        { path: 'assets/theme.css', sha256: 'd'.repeat(64), byteLength: 24 },
-      ],
-      assets: {
-        [snowAssetId]: {
-          label: content.assets[snowAssetId]!.label,
-          path: content.assets[snowAssetId]!.path,
-          blobId: `sha256:${snowHash}`,
-        },
-        [nightAssetId]: {
-          label: content.assets[nightAssetId]!.label,
-          path: content.assets[nightAssetId]!.path,
-          blobId: `sha256:${nightHash}`,
-        },
-      },
-      blobs: [
-        {
-          blobId: `sha256:${snowHash}`,
-          url: assetUrl(snowHash),
-          sha256: snowHash,
-          mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
-          width: 64,
-          height: 96,
-          byteLength: 128,
-        },
-        {
-          blobId: `sha256:${nightHash}`,
-          url: assetUrl(nightHash),
-          sha256: nightHash,
-          mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
-          width: 64,
-          height: 96,
-          byteLength: 128,
-        },
-      ],
+      ...compiled.manifestPayloadSource,
+      files: compiled.files.map((file) => ({
+        path: file.path,
+        sha256: createHash('sha256').update(file.bytes).digest('hex'),
+        byteLength: file.bytes.byteLength,
+      })),
     },
     signature: {
       algorithm: 'Ed25519' as const,
@@ -529,7 +527,206 @@ function fixture(): PublicationFinalizationRead {
   });
 }
 
+async function signedProjectionFixture() {
+  const input = fixture();
+  const verifiedPublicBlobs = input.assets.map((asset) => ({
+    blobId: asset.object.blobId,
+    url: asset.destination.url,
+    sha256: asset.object.sha256,
+    mimeType: asset.object.mimeType,
+    width: asset.object.width,
+    height: asset.object.height,
+    byteLength: asset.object.byteLength,
+  }));
+  const compiled = compileDymodContent({
+    submissionContent: input.submissionContent.data,
+    verifiedPublicBlobs,
+  }, { profile: plan.buildProfile.contentCompiler });
+  const built = await buildDymodArchive(compiled, createDymodTestArchiveOptions({
+    keyId: plan.keyId,
+    verificationContext: {
+      schemaVersion: 2,
+      expectedPackage: content.package,
+      packageRecordId: ids.packageRecord,
+      publicBlobOrigin: publicOrigin,
+      trustedCatalog: approvalCatalog.data,
+    },
+  }));
+  const manifestIdentity = canonicalIdentity(built.manifest);
+  const buildData = publicationBuildCodec.currentSchema.shape.data.parse({
+    ...input.build.data,
+    signedManifest: {
+      manifest: built.manifest,
+      sha256: manifestIdentity.hash,
+      byteLength: manifestIdentity.bytes,
+      signature: {
+        algorithm: 'Ed25519',
+        keyId: plan.keyId,
+        trustDomain: 'preview',
+      },
+    },
+    artifact: {
+      sha256: built.artifactSha256,
+      byteLength: built.artifactBytes.byteLength,
+    },
+  });
+  const envelope = publicationBuildCodec.encode(buildData);
+  const projected = projectReleaseDocumentWireV2({
+    ...input,
+    build: {
+      data: buildData,
+      envelope,
+      hash: canonicalIdentity(envelope).hash,
+    },
+    artifact: {
+      ...input.artifact,
+      object: {
+        ...input.artifact.object,
+        sha256: built.artifactSha256,
+        byteLength: built.artifactBytes.byteLength,
+      },
+    },
+  }, workshopRegistryPublicationBusinessPort);
+  const releaseDocumentBytes = new TextEncoder().encode(requireCanonicalJson(projected));
+  const releaseDocumentSha256 = createHash('sha256')
+    .update(releaseDocumentBytes)
+    .digest('hex');
+  const artifact = projected.artifact;
+  const release = {
+    packageId,
+    version,
+    artifact,
+    releaseDocumentSha256,
+  };
+  const packageEntries = [];
+  const worldbookEntries = [];
+  const regexes = [];
+  for (const entryId of [
+    ...projected.ordering.worldbookOrder,
+    ...projected.ordering.regexOrder,
+  ]) {
+    const entry = projected.entries[entryId];
+    if (entry === undefined) throw new Error('Expected projected entry');
+    const marker = formatWorkshopManagedEntryMarkerV1({
+      title: projected.package.displayName,
+      packageType: projected.package.type,
+      packageId,
+      version,
+      artifactSha256Prefix: artifact.sha256.slice(0, 16),
+      entryId,
+    });
+    const identity = { packageId, version, artifactSha256: artifact.sha256, entryId };
+    if (entry.type === 'regex') {
+      packageEntries.push({
+        entryId,
+        kind: 'regex' as const,
+        enabled: entry.defaultEnabled,
+        regexId: entry.content.id,
+      });
+      regexes.push({
+        identity: { ...identity, kind: 'regex' as const },
+        regex: projectWorkshopDymodRegexToTavernV1(
+          entry.content,
+          marker,
+          entry.content.id,
+          entry.defaultEnabled,
+        ),
+      });
+    } else {
+      packageEntries.push({
+        entryId,
+        kind: entry.type,
+        enabled: entry.defaultEnabled,
+        displayName: entry.content.displayName,
+        images: [...entry.content.images],
+      });
+      worldbookEntries.push({
+        identity: { ...identity, kind: entry.type },
+        entry: projectWorkshopDymodWorldbookToTavernV1(
+          entry.content.worldbook,
+          marker,
+          entry.defaultEnabled,
+        ),
+      });
+    }
+  }
+  const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
+    snapshotId: 'snapshot_projected_release_0001',
+    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+    packages: [{ release, entries: packageEntries }],
+    worldbookEntries,
+    regexes,
+    builtinRegexChanges: [],
+    primarySwitches: [],
+  });
+  const keyRegistry: WorkshopDymodPublicKeyRegistryEnvelopeV1 = {
+    schemaVersion: 1,
+    data: {
+      trustDomain: 'preview',
+      keys: {
+        [plan.keyId]: {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: dymodTestPublicKeyValue,
+        },
+      },
+    },
+  };
+  return {
+    verifier: createWorkshopDymodTransportVerifier(keyRegistry),
+    plan: tavernPlan,
+    transfer: {
+      release: { ...release, signingKeyId: plan.keyId },
+      releaseDocumentBytes,
+      artifactBytes: built.artifactBytes,
+    },
+    projected,
+  };
+}
+
 describe('ReleaseDocument publication projector', () => {
+  it('survives the real signed artifact transport boundary after resource compilation', async () => {
+    const exact = await signedProjectionFixture();
+    expect(exact.projected.readme).toContain(`${publicOrigin}/packages/`);
+    expect(exact.projected.styles['assets/theme.css'])
+      .toContain(`${publicOrigin}/packages/`);
+    await expect(exact.verifier.verify({
+      plan: exact.plan,
+      artifacts: [exact.transfer],
+    })).resolves.toBeUndefined();
+
+    const rewrittenDocument = {
+      ...exact.projected,
+      readme: exact.projected.readme?.replace(
+        `${publicOrigin}/packages/`,
+        'https://rewritten.example/packages/',
+      ) ?? null,
+    };
+    const releaseDocumentBytes = new TextEncoder().encode(
+      requireCanonicalJson(rewrittenDocument),
+    );
+    const releaseDocumentSha256 = createHash('sha256')
+      .update(releaseDocumentBytes)
+      .digest('hex');
+    const rewrittenPlan = {
+      ...exact.plan,
+      packages: exact.plan.packages.map((pkg) => ({
+        ...pkg,
+        release: { ...pkg.release, releaseDocumentSha256 },
+      })),
+    };
+    const rewrittenTransfer = {
+      ...exact.transfer,
+      release: { ...exact.transfer.release, releaseDocumentSha256 },
+      releaseDocumentBytes,
+    };
+    await expect(exact.verifier.verify({
+      plan: rewrittenPlan,
+      artifacts: [rewrittenTransfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
     const projected = projectReleaseDocumentWireV2(
@@ -593,8 +790,10 @@ describe('ReleaseDocument publication projector', () => {
         },
       },
       ordering: content.ordering,
-      readme: content.readme,
-      styles: content.styles,
+      readme: `# Snow Pack\n\n![Snow](${snowUrl})\n`,
+      styles: {
+        'assets/theme.css': `.snow { background: url("${nightUrl}"); }\n`,
+      },
       assets: {
         [snowAssetId]: {
           label: 'Snow',
@@ -635,6 +834,38 @@ describe('ReleaseDocument publication projector', () => {
       releaseDocumentWireSchemaV2,
       projected,
     ).canonicalJson);
+  });
+
+  it('rejects a signed file identity that differs from the recompiled output', () => {
+    const input = fixture();
+    const manifest = structuredClone(input.build.data.signedManifest.manifest);
+    const readme = manifest.payload.files.find(({ path }) => path === 'README.md');
+    if (readme === undefined) throw new Error('Expected README fixture');
+    readme.sha256 = 'f'.repeat(64);
+    const manifestIdentity = canonicalIdentity(manifest);
+    const buildData = publicationBuildCodec.currentSchema.shape.data.parse({
+      ...input.build.data,
+      signedManifest: {
+        ...input.build.data.signedManifest,
+        manifest,
+        sha256: manifestIdentity.hash,
+        byteLength: manifestIdentity.bytes,
+      },
+    });
+    const envelope = publicationBuildCodec.encode(buildData);
+    const tampered = {
+      ...input,
+      build: {
+        data: buildData,
+        envelope,
+        hash: canonicalIdentity(envelope).hash,
+      },
+    };
+
+    expect(() => projectReleaseDocumentWireV2(
+      tampered,
+      workshopRegistryPublicationBusinessPort,
+    )).toThrow(RegistryReleaseDocumentProjectionError);
   });
 
   it.each([

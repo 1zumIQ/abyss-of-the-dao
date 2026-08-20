@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
+import {
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WorkshopAuthoringError,
+} from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -946,7 +948,7 @@ describe('Workshop next-version Draft persistence', () => {
       'utf8',
     );
     const replacement = 'x'.repeat(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyContentBytes,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyContentBytes,
     );
     const hostileRelease = createRelease(
       ids.latestRelease,
@@ -960,10 +962,10 @@ describe('Workshop next-version Draft persistence', () => {
     ).data.content.data.entries[entryId];
     if (!decoded) throw new Error('Expected hostile release entry');
     expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
     expect(Buffer.byteLength(requireCanonicalJson(decoded), 'utf8')).toBeGreaterThan(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 
     await database.exec('set session_replication_role = replica');

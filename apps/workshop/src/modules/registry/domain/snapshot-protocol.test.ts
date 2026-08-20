@@ -33,6 +33,7 @@ import {
   registryIndexPathnameSchemaV1,
   registryIndexWireSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
+  releaseDocumentWireSchemaV2,
   registrySnapshotDescriptorWireSchemaV1,
   requireVerifiedRegistryIndex,
   type RegistrySnapshotSignatureVerificationKey,
@@ -296,6 +297,30 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...releaseDocument,
       schemaVersion: 1,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
+  });
+
+  it('rejects an invalid SemVer asset pathname without escaping safe decoding', () => {
+    const assetSha256 = sha('d');
+    const malformed = {
+      ...releaseDocument,
+      assets: {
+        [assetId]: {
+          label: 'Protocol asset',
+          path: 'assets/protocol.webp',
+          pathname: `packages/${packageRecordId}/releases/999999999999999999999.0.0/assets/${assetSha256}.webp`,
+          normalizerVersion: 'sharp-static-lossless-webp-v2',
+          blurDataURL: 'data:image/webp;base64,AAAA',
+          blobId: `sha256:${assetSha256}`,
+          sha256: assetSha256,
+          byteLength: 128,
+          mediaType: 'image/webp',
+          width: 64,
+          height: 64,
+        },
+      },
+    };
+
+    expect(releaseDocumentWireSchemaV2.safeParse(malformed).success).toBe(false);
   });
 
   it('keeps historical canonical identity separate from the migrated current Index', async () => {

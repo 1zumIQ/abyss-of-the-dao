@@ -4,13 +4,11 @@ import {
   createBlankAuthoringDraft,
   createDraftEntry,
   workshopAuthoringCanonicalDocumentByteLength,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   WorkshopAuthoringError,
 } from '@/modules/authoring/domain';
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
 import type {
@@ -63,7 +61,7 @@ function exactWorldbookEntry() {
       ...entry.content,
       worldbook: {
         ...entry.content.worldbook,
-        content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+        content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyBytes),
       },
     },
   };
@@ -457,8 +455,8 @@ describe('Workshop authoring service', () => {
         };
       },
     }));
-    const exactReadme = exactUtf8Bytes(DYMOD_MAX_README_BYTES);
-    const exactStyle = exactUtf8Bytes(DYMOD_MAX_CSS_FILE_BYTES);
+    const exactReadme = exactUtf8Bytes(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
+    const exactStyle = exactUtf8Bytes(WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES);
     const exactEntry = exactWorldbookEntry();
 
     await expect(service.updateReadme(actor, transaction, {

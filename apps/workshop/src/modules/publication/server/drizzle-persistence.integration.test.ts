@@ -1197,8 +1197,8 @@ async function prepareCurrentEligibilityFixture() {
     workflowRunId: fence.workflowRunId,
   });
   await services.stepService.planObjects(fence);
-  await publishPreparedAssets(services, fence);
   await services.stepService.buildAndPublishArtifact(fence);
+  await publishPreparedAssets(services, fence);
   return Object.freeze({ persistence, fence });
 }
 
@@ -1713,6 +1713,48 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(readTask()).resolves.toEqual({ ok: true, value: [] });
   });
 
+  it('keeps the PostgreSQL release asset pathname CHECK in parity with the public builder', async () => {
+    const facts = await seedPublicationAsset();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-pathname-parity',
+    } as const;
+    await sealPublicationAssetLedger(facts, fence);
+    const canonicalPathname = buildReleaseImageBlobPathname({
+      packageRecordId: ids.packageRecord,
+      version: draft.version,
+      sha256: facts.metadata.sha256,
+    });
+    await expect(testDatabase.database.query<{ pathname: string }>(`
+      select pathname
+      from workshop_release_publication_objects
+      where object_id = $1
+    `, [ids.assetObject])).resolves.toMatchObject({
+      rows: [{ pathname: canonicalPathname }],
+    });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      for (const pathname of [
+        canonicalPathname.replace(ids.packageRecord, relationTargetPackageRecordId),
+        canonicalPathname.replace(`/releases/${draft.version}/`, '/releases/9.0.0/'),
+        canonicalPathname.replace(facts.metadata.sha256, 'a'.repeat(64)),
+      ]) {
+        await expect(testDatabase.database.query(`
+          update workshop_release_publication_objects
+          set pathname = $2
+          where object_id = $1
+        `, [ids.assetObject, pathname])).rejects.toThrow(
+          'workshop_release_publication_objects_pathname',
+        );
+      }
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+  });
+
   it('blocks Registry preparation after the MOD owner is banned', async () => {
     const fixture = await prepareCurrentEligibilityFixture();
     await expect(readCurrentEligibility(fixture)).resolves.toEqual({
@@ -1873,8 +1915,8 @@ describe('Drizzle Workshop publication runtime', () => {
       workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
     await services.stepService.planObjects(fence);
-    await publishPreparedAssets(services, fence);
     await services.stepService.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(services, fence);
 
     const release = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
@@ -2037,8 +2079,8 @@ describe('Drizzle Workshop publication runtime', () => {
       workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
     await services.stepService.planObjects(fence);
-    await publishPreparedAssets(services, fence);
     await services.stepService.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(services, fence);
 
     const [{ deleted_at: targetDeletedAt }] = (await testDatabase.database.query<{
       deleted_at: Date;
@@ -2176,8 +2218,8 @@ describe('Drizzle Workshop publication runtime', () => {
       workflowRunId,
     });
     await services.stepService.planObjects(fence);
-    await publishPreparedAssets(services, fence);
     await services.stepService.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(services, fence);
     const release = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
       if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);

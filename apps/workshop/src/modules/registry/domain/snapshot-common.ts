@@ -1,3 +1,7 @@
+import {
+  parseWorkshopDymodReleaseAssetPathnameV1,
+  workshopDymodReleaseAssetPathnameSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
 import { z } from 'zod';
 
 import {
@@ -96,14 +100,9 @@ export const registryArtifactPathnameSchemaV1 = z.string()
     'Artifact locator must use the immutable V1 release pathname',
   );
 
-export const registryAssetPathnameSchemaV1 = z.string()
-  .max(512)
-  .regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/assets\/[0-9a-f]{64}\.webp$/u,
-    'Release asset locator must use the immutable V1 content pathname',
-  );
+export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSchemaV1;
 
-const registryReleaseLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod|assets\/(?<assetSha256>[0-9a-f]{64})\.webp)$/u;
+const registryReleaseNonAssetLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod)$/u;
 
 export type RegistryReleaseLocatorPartsV1 = Readonly<{
   packageRecordId: string;
@@ -115,7 +114,17 @@ export type RegistryReleaseLocatorPartsV1 = Readonly<{
 export function parseRegistryReleaseLocatorPathnameV1(
   pathname: string,
 ): RegistryReleaseLocatorPartsV1 | null {
-  const groups = registryReleaseLocatorPattern.exec(pathname)?.groups;
+  const asset = workshopDymodReleaseAssetPathnameSchemaV1.safeParse(pathname);
+  if (asset.success) {
+    const identity = parseWorkshopDymodReleaseAssetPathnameV1(asset.data);
+    return Object.freeze({
+      packageRecordId: identity.packageRecordId,
+      version: identity.version,
+      resource: `assets/${identity.sha256}.webp`,
+      assetSha256: identity.sha256,
+    });
+  }
+  const groups = registryReleaseNonAssetLocatorPattern.exec(pathname)?.groups;
   if (!groups) return null;
   return Object.freeze({
     packageRecordId: groups.packageRecordId!,

@@ -164,6 +164,18 @@ export async function runReleasePublicationWorkflow(
     }, plan, steps);
   }
 
+  const artifact = decodeDurableWorkflowBoundary(
+    publicationWorkflowArtifactStepOutputCodec,
+    await steps.buildArtifact(claimedStepInput),
+    steps,
+  );
+  if (artifact.status === 'failed') {
+    return stopAfterRecordedFailure(input, generation, {
+      owner: 'core',
+      phase: 'build_artifact',
+    }, artifact, steps);
+  }
+
   const assetWork = decodeDurableWorkflowBoundary(
     publicationWorkflowAssetWorkStepOutputCodec,
     await steps.listAssets(claimedStepInput),
@@ -208,18 +220,6 @@ export async function runReleasePublicationWorkflow(
         phase: 'publish_assets',
       }, failed, steps);
     }
-  }
-
-  const artifact = decodeDurableWorkflowBoundary(
-    publicationWorkflowArtifactStepOutputCodec,
-    await steps.buildArtifact(claimedStepInput),
-    steps,
-  );
-  if (artifact.status === 'failed') {
-    return stopAfterRecordedFailure(input, generation, {
-      owner: 'core',
-      phase: 'build_artifact',
-    }, artifact, steps);
   }
 
   const prepared = decodeDurableWorkflowBoundary(

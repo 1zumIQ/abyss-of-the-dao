@@ -312,12 +312,31 @@ describe('release publication durable orchestration', () => {
     expect(maximumActive).toBe(PUBLICATION_ASSET_WORK_CONCURRENCY);
   });
 
+  it('stops an artifact build failure before any asset or Registry work', async () => {
+    mockArtifactStep.mockResolvedValue(
+      publicationWorkflowArtifactStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Release publication failed safely');
+
+    expect(mockArtifactStep).toHaveBeenCalledOnce();
+    expect(mockAssetWorkStep).not.toHaveBeenCalled();
+    expect(mockAssetsStep).not.toHaveBeenCalled();
+    expect(mockPrepareStep).not.toHaveBeenCalled();
+    expect(mockPublishRegistryStep).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['claim', mockRegisterStep, completedOutcomes.claim, mockPlanStep],
-    ['plan', mockPlanStep, completedOutcomes.plan, mockAssetWorkStep],
+    ['plan', mockPlanStep, completedOutcomes.plan, mockArtifactStep],
+    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockAssetWorkStep],
     ['asset work', mockAssetWorkStep, completedOutcomes.assetWork, mockAssetsStep],
-    ['assets', mockAssetsStep, completedOutcomes.assets, mockArtifactStep],
-    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockPrepareStep],
+    ['assets', mockAssetsStep, completedOutcomes.assets, mockPrepareStep],
     ['prepare', mockPrepareStep, completedOutcomes.prepare, mockPublishRegistryStep],
     ['publish', mockPublishRegistryStep, completedOutcomes.publish, mockRecordFailureStep],
   ] as const)(

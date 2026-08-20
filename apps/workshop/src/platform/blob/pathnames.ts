@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 
@@ -89,7 +90,7 @@ export function buildReleaseImageBlobPathname(
 ): ServerOwnedBlobPathname {
   const { packageRecordId, version, sha256 } = releaseImagePathInputSchema.parse(input);
   return asServerOwnedPathname(
-    `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`,
+    buildWorkshopDymodReleaseAssetPathnameV1({ packageRecordId, version, sha256 }),
   );
 }
 

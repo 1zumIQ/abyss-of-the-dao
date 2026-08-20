@@ -157,8 +157,8 @@ export type PublicationAssetWorkInventory = Readonly<{
   objectIds: readonly string[];
 }>;
 
-export type PublicationVerifiedAsset = Readonly<{
-  ledger: VerifiedPublicationObjectLedgerDataV2 & Readonly<{
+export type PublicationPlannedAsset = Readonly<{
+  ledger: PublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
@@ -166,7 +166,7 @@ export type PublicationVerifiedAsset = Readonly<{
 
 export type PublicationArtifactBuildRead = Readonly<PublicationFrozenInputsRead & {
   objectInventoryHash: string;
-  assets: readonly PublicationVerifiedAsset[];
+  assets: readonly PublicationPlannedAsset[];
   artifact: PublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }>;
   }>;
