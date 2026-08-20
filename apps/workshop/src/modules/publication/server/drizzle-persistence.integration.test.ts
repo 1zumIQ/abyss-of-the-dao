@@ -52,6 +52,7 @@ import {
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import type { PublicationPlannedObjectInput } from './persistence';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationService } from './service';
 
@@ -2375,6 +2376,195 @@ describe('Drizzle Workshop publication runtime', () => {
       retry_attempt_status: 'running',
     }]);
     await expect(readUnpublishedQuotaState()).resolves.toEqual(initialQuota);
+  });
+
+  it('replays a sealed object plan after the artifact identity is frozen', async () => {
+    const facts = await seedPublicationAsset();
+    const services = createServices([
+      ids.assetObject,
+      ids.artifactObject,
+      ids.build,
+      publicationFixtureUuid(0x401),
+      publicationFixtureUuid(0x402),
+    ], {
+      pathname: facts.sourcePathname,
+      bytes: facts.sourceBytes,
+    });
+    const initialFence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-artifact-failed',
+    } as const;
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: initialFence.workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await expect(services.stepService.planObjects(initialFence)).resolves.toEqual({
+      assetObjectCount: 1,
+    });
+    const initialArtifact = await services.stepService.buildAndPublishArtifact(initialFence);
+    const readPersistedIdentity = () => testDatabase.database.query<{
+      object_id: string;
+      ordinal: number;
+      pathname: string;
+      object_inventory_hash: string;
+      artifact_sha256: string;
+      artifact_byte_length: number;
+      build_id: string;
+      build_hash: string;
+    }>(`
+      select object.object_id,
+        object.ordinal,
+        object.pathname,
+        object.object_inventory_hash,
+        object.sha256 artifact_sha256,
+        object.byte_length::int artifact_byte_length,
+        build.build_id,
+        build.build_hash
+      from workshop_release_publication_objects object
+      inner join workshop_publication_builds build
+        on build.artifact_object_id = object.object_id
+      where object.release_publication_id = $1
+        and object.kind = 'artifact'
+    `, [ids.publication]);
+    const initialIdentity = await readPersistedIdentity();
+    await services.stepService.recordExecutionFailure({
+      address: initialFence,
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication integration failure after artifact verification',
+      },
+    });
+    await expect(inTransaction((transaction) => (
+      services.administrationMutationService.registerManualRetry({
+        actor,
+        transaction,
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      })
+    ))).resolves.toMatchObject({
+      changed: true,
+      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+    });
+
+    const retryFence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      generation: 2,
+      workflowRunId: 'publication-integration-artifact-retry',
+    } as const;
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      workflowRunId: retryFence.workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 2 });
+    await expect(services.stepService.planObjects(retryFence)).resolves.toEqual({
+      assetObjectCount: 1,
+    });
+    const retriedArtifact = await services.stepService.buildAndPublishArtifact(retryFence);
+    expect(retriedArtifact).toEqual(initialArtifact);
+    await expect(readPersistedIdentity()).resolves.toEqual(initialIdentity);
+  });
+
+  it('rejects drifted sealed object-plan replay candidates', async () => {
+    const facts = await seedPublicationAsset();
+    const services = createServices([
+      ids.assetObject,
+      ids.artifactObject,
+      ids.build,
+    ], {
+      pathname: facts.sourcePathname,
+      bytes: facts.sourceBytes,
+    });
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-plan-replay-drift',
+    } as const;
+    await services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: fence.workflowRunId,
+    });
+    await services.stepService.planObjects(fence);
+    await services.stepService.buildAndPublishArtifact(fence);
+    const current = await inTransaction((transaction) => (
+      persistence.readArtifactBuild(transaction, fence)
+    ));
+    if (!current.ok) throw new Error(`Artifact build read failed: ${current.code}`);
+
+    const plannedObjects: PublicationPlannedObjectInput[] = [
+      ...current.value.assets.map(({ ledger }) => ({
+        objectId: ledger.objectId,
+        ordinal: ledger.ordinal,
+        pathname: buildReleaseImageBlobPathname({
+          packageRecordId: ledger.owner.packageRecordId,
+          version: ledger.owner.version,
+          sha256: ledger.object.sha256,
+        }),
+        object: ledger.object,
+      })),
+      {
+        objectId: current.value.artifact.objectId,
+        ordinal: current.value.artifact.ordinal,
+        pathname: buildReleaseArtifactBlobPathname({
+          packageRecordId: current.value.artifact.owner.packageRecordId,
+          version: current.value.artifact.owner.version,
+        }),
+        object: { kind: 'artifact' as const, sha256: null, byteLength: null },
+      },
+    ].sort((left, right) => left.ordinal - right.ordinal);
+    const replay = (objects: readonly PublicationPlannedObjectInput[]) => inTransaction(
+      (transaction) => persistence.planObjects(transaction, {
+        fence,
+        objectInventoryHash: current.value.objectInventoryHash,
+        objects,
+        plannedAt: '2026-07-19T01:00:00.000Z',
+      }),
+    );
+    const assetIndex = plannedObjects.findIndex(({ object }) => object.kind === 'asset');
+    const artifactIndex = plannedObjects.findIndex(({ object }) => object.kind === 'artifact');
+    const asset = plannedObjects[assetIndex]!;
+    const artifact = plannedObjects[artifactIndex]!;
+    if (asset.object.kind !== 'asset' || artifact.object.kind !== 'artifact') {
+      throw new TypeError('Expected planned asset and artifact fixtures');
+    }
+    const withReplacement = (
+      index: number,
+      replacement: PublicationPlannedObjectInput,
+    ): readonly PublicationPlannedObjectInput[] => plannedObjects.map(
+      (object, objectIndex) => objectIndex === index ? replacement : object,
+    );
+
+    await expect(replay(withReplacement(assetIndex, {
+      ...asset,
+      object: { ...asset.object, blurDataURL: 'data:image/webp;base64,AA==' },
+    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+    await expect(replay(withReplacement(artifactIndex, {
+      ...artifact,
+      pathname: buildReleaseArtifactBlobPathname({
+        packageRecordId: ids.packageRecord,
+        version: '1.0.1',
+      }),
+    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+    await expect(replay(withReplacement(artifactIndex, {
+      ...artifact,
+      object: {
+        kind: 'artifact',
+        sha256: current.value.artifact.object.sha256,
+        byteLength: null,
+      },
+    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+    await expect(replay(withReplacement(artifactIndex, {
+      ...artifact,
+      object: current.value.artifact.object,
+    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
   });
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {

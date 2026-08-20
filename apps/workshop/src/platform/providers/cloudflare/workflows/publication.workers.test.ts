@@ -61,21 +61,21 @@ it('executes the publication step sequence', async () => {
   expect(harness.stepNames()).toEqual([
     'register publication attempt',
     'plan publication objects',
+    'build publication artifact',
     'list publication assets',
     ...publicationWorkflowTestAssetObjectIds.map(
       (objectId) => `publish asset ${objectId}`,
     ),
-    'build publication artifact',
     'prepare registry publication',
     'publish registry snapshot',
   ]);
   expect(order).toEqual([
     'register_attempt',
     'plan_objects',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
     'build_artifact',
+    'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'prepare_registry_publication',
     'publish_registry_snapshot',
   ]);

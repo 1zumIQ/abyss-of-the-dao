@@ -335,9 +335,25 @@ function samePlannedObject(
     object: PublicationObjectLedgerDataV2['object'];
   }>,
 ): boolean {
-  return existing.ordinal === planned.ordinal
-    && existing.pathname === planned.pathname
-    && canonicalEqual(existing.object, planned.object);
+  if (
+    existing.ordinal !== planned.ordinal
+    || existing.pathname !== planned.pathname
+    || existing.object.kind !== planned.object.kind
+  ) return false;
+
+  if (planned.object.kind === 'asset') {
+    return existing.object.kind === 'asset'
+      && canonicalEqual(existing.object, planned.object);
+  }
+
+  // Artifact bytes are intentionally unknown when the inventory is sealed.
+  // A later build refines this same ledger row with its hash and byte length;
+  // that refinement is not a new object plan. Only the planner's placeholder
+  // is valid as a replay candidate, while the decoded persisted ledger already
+  // guarantees that its artifact identity is either absent or fully frozen.
+  return existing.object.kind === 'artifact'
+    && planned.object.sha256 === null
+    && planned.object.byteLength === null;
 }
 
 export async function planObjects(

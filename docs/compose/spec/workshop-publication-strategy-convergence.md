@@ -1,6 +1,6 @@
 ---
 feature: workshop-publication-strategy-convergence
-status: completed
+status: in-progress
 updated: 2026-08-20
 branch: dev-cf
 commits: 6b89ef36c..6b89ef36c
@@ -184,6 +184,22 @@ continue to derive and check its own trust conclusion from signed or persisted i
   unchanged except where they consume the converged pathname primitive.
 - No remote Preview/Production state is changed and no publication retry is triggered by this workflow.
 
+## [S7] Sealed object-plan replay across attempts
+
+- A sealed object plan is the publication-owned immutable inventory. Manual retry must reuse that
+  inventory rather than treating a later artifact identity freeze as a different plan.
+- Asset descriptors are fully known at planning time and remain exact. The artifact descriptor is
+  deliberately planned with `sha256` and `byteLength` unset; artifact construction later refines those
+  two fields on the same ledger row without changing its planned ordinal, pathname, kind, or inventory
+  hash.
+- Object-plan replay compares the persisted ledger through this plan-time projection. It accepts an
+  unfrozen or fully frozen artifact identity, rejects partial artifact identity and any candidate plan
+  that tries to predeclare artifact bytes, and keeps all pathname, asset metadata, object count, and
+  inventory-hash checks fail closed.
+- A service-level regression covers a verified artifact followed by a later retryable failure, manual
+  retry, sealed-plan replay, and immutable artifact replay. This is current lifecycle correctness, not
+  a legacy schema reader or compatibility path.
+
 ## Tasks
 
 - [x] T1: Establish failing representation and side-effect regressions — acceptance: production-shaped
@@ -210,3 +226,10 @@ continue to derive and check its own trust conclusion from signed or persisted i
   confirms spec compliance, correctness, and codebase consistency with no unresolved critical finding,
   and this document records the reviewed commit range and final evidence (covers: S2, S3, S4, S5;
   depends: T5)
+- [ ] T7: Make sealed object-plan replay aware of artifact identity refinement — acceptance: after a
+  verified artifact and later retryable failure, a manual retry reuses the sealed plan and artifact;
+  asset or pathname drift, partial artifact identity, and predeclared artifact bytes still fail closed
+  (covers: S7)
+- [ ] T8: Verify and independently review retry convergence — acceptance: the focused publication
+  persistence/service regressions, affected typecheck and lint pass, and a fresh reviewer reports no
+  unresolved critical finding (covers: S7; depends: T7)
