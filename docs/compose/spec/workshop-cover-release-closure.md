@@ -1,6 +1,6 @@
 ---
 feature: workshop-cover-release-closure
-status: delivered
+status: in-progress
 updated: 2026-08-20
 branch: dev-cf
 commits: 337ec056bf7378be605d54d694bbfddf4dc0505f..68e4cce2ce752d3820042aa5276e1197355febd4
@@ -80,6 +80,10 @@ Scripts/Tavern transport verifier 还会在安装前误报 `WORKSHOP_DYMOD_VERIF
 - 回归测试必须在真实 publication artifact builder 边界证明 cover-only Submission 能完成 compile、
   sign、ZIP build 与 hostile readback，并证明封面 ReleaseDocument 与 apply plan 能通过真实 transport
   verifier；不能用纯 compiler 成功或 manifest 文本断言代替生产边界。
+- deterministic archive builder 必须在 Node 与真实 workerd Web Streams 语义下生成同一受 hostile
+  reader 接受的归档。归档所有者显式提供受 artifact byte limit 约束的有限 buffered-entry stream，
+  不依赖 zip.js 仅在 Node 接受的无限队列默认值；Cloudflare runtime 回归必须实际执行 workerd，
+  不能用 Node 中的 Cloudflare entrypoint double 代替。
 
 ## [S3] Out of Scope
 
@@ -94,3 +98,5 @@ Scripts/Tavern transport verifier 还会在安装前误报 `WORKSHOP_DYMOD_VERIF
 - [x] T6: 收敛 package release root 领域策略并接入四个信任边界 — acceptance: validation、compiler、reader、transport verifier 共享 `@daoyuan/catalog` 的唯一策略；封面完整构建与安装前验证成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
 - [x] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；cover-only artifact、ReleaseDocument 与 apply plan 越过 transport verifier；相关 package/Workshop typecheck、lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
 - [x] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，无未解决 critical finding（covers: S2; depends: T7）
+- [ ] T9: 修复 deterministic archive builder 的 workerd Web Streams 契约 — acceptance: cover publication artifact 在当前 Cloudflare compatibility date 的真实 workerd 中完成 ZIP build、签名和 hostile readback，Node 归档身份保持不变（covers: S2）
+- [ ] T10: 建立真实 workerd 回归并完成独立复审 — acceptance: 自动化回归能够在修复前复现无限队列整数转换失败、修复后通过；聚焦测试、Workshop typecheck/lint 与 Cloudflare build 通过，reviewer 无 unresolved critical finding（covers: S2; depends: T9）

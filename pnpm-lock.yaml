@@ -252,6 +252,9 @@ catalogs:
     mdast-util-definitions:
       specifier: ^6.0.0
       version: 6.0.0
+    miniflare:
+      specifier: 4.20260722.1
+      version: 4.20260722.1
     next:
       specifier: 16.2.12
       version: 16.2.12
@@ -1139,6 +1142,9 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1
+      miniflare:
+        specifier: 'catalog:'
+        version: 4.20260722.1
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.0
