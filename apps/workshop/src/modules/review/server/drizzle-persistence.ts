@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  normalizedPrivateImageMetadataSchema,
+  sameNormalizedPrivateImageMetadata,
+} from '@/modules/assets/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   hasWorkshopReviewCapability,
@@ -1092,10 +1096,12 @@ async function readSubmissionAsset(
       assetId: workshopPackageReleaseAssets.assetId,
       blobId: workshopReleasePublicationObjects.blobId,
       sha256: workshopReleasePublicationObjects.sha256,
+      normalizerVersion: workshopReleasePublicationObjects.normalizerVersion,
       mimeType: workshopReleasePublicationObjects.mimeType,
       width: workshopReleasePublicationObjects.width,
       height: workshopReleasePublicationObjects.height,
       byteLength: workshopReleasePublicationObjects.byteLength,
+      blurDataURL: workshopReleasePublicationObjects.blurDataUrl,
       storeIdentity: workshopReleasePublicationObjects.storeIdentity,
       pathname: workshopReleasePublicationObjects.pathname,
       url: workshopReleasePublicationObjects.url,
@@ -1141,9 +1147,11 @@ async function readSubmissionAsset(
       !releaseAsset
       || !releaseAsset.blobId
       || !releaseAsset.sha256
+      || !releaseAsset.normalizerVersion
       || releaseAsset.width === null
       || releaseAsset.height === null
       || releaseAsset.byteLength === null
+      || releaseAsset.blurDataURL === null
       || releaseAsset.url === null
       || releaseAsset.downloadUrl === null
       || releaseAsset.etag === null
@@ -1185,9 +1193,11 @@ async function readSubmissionAsset(
         ...releaseAsset,
         blobId: releaseAsset.blobId,
         sha256: releaseAsset.sha256,
+        normalizerVersion: releaseAsset.normalizerVersion,
         width: releaseAsset.width,
         height: releaseAsset.height,
         byteLength: releaseAsset.byteLength,
+        blurDataURL: releaseAsset.blurDataURL,
         url: releaseAsset.url,
         downloadUrl: releaseAsset.downloadUrl,
         etag: releaseAsset.etag,
@@ -1216,6 +1226,7 @@ async function readSubmissionAsset(
     width: workshopPrivateImageObjects.width,
     height: workshopPrivateImageObjects.height,
     byteLength: workshopPrivateImageObjects.byteLength,
+    blurDataURL: workshopPrivateImageObjects.blurDataUrl,
     etag: workshopPrivateImageObjects.etag,
   }).from(workshopSubmissionPrivateImageReferences).innerJoin(
     workshopPrivateImageObjects,
@@ -1230,6 +1241,16 @@ async function readSubmissionAsset(
   if (!storage || storage.etag === null || storage.packageRecordId === null) {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');
   }
+  const storageMetadata = normalizedPrivateImageMetadataSchema.safeParse({
+    normalizerVersion: storage.normalizerVersion,
+    blobId: storage.blobId,
+    sha256: storage.sha256,
+    mimeType: storage.mimeType,
+    width: storage.width,
+    height: storage.height,
+    byteLength: storage.byteLength,
+    blurDataURL: storage.blurDataURL,
+  });
   const expectedPathname = buildPrivateImageBlobPathname({
     packageRecordId: context.submission.packageRecordId,
     draftId: context.submission.draftId,
@@ -1243,13 +1264,8 @@ async function readSubmissionAsset(
     || storage.state !== 'active'
     || storage.pathname !== expectedPathname
     || storage.referenceBlobId !== source.blobId
-    || storage.blobId !== source.blobId
-    || storage.sha256 !== source.sha256
-    || storage.mimeType !== source.mimeType
-    || storage.normalizerVersion !== source.normalizerVersion
-    || storage.width !== source.width
-    || storage.height !== source.height
-    || storage.byteLength !== source.byteLength
+    || !storageMetadata.success
+    || !sameNormalizedPrivateImageMetadata(source, storageMetadata.data)
   ) {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');
   }

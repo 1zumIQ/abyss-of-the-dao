@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@/modules/assets/domain';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
@@ -15,6 +16,7 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
+  packageReleasePrivateDataSchemaV3,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
@@ -180,7 +182,7 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
     object: {
       kind: 'asset' as const,
       assetId,
-      normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: assetBlobId,
       sha256: assetSha,
       mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
@@ -290,7 +292,7 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
     publisherId,
   };
   const normalizedMetadata = {
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
     blobId: assetBlobId,
     sha256: assetSha,
     mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
@@ -299,8 +301,6 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
     byteLength: 128,
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
-  const { blurDataURL, ...submissionSourceMetadata } = normalizedMetadata;
-  void blurDataURL;
   const content = submissionContentCodec.encode({
     package: packageIdentity,
     summary: 'A snow package',
@@ -329,7 +329,7 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
           environment: 'preview',
           releaseId: ids.release,
           assetId,
-          ...submissionSourceMetadata,
+          ...normalizedMetadata,
         },
       },
     },
@@ -986,13 +986,14 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 2,
-      data: { ...release, relations: [] },
+    expect(packageReleasePrivateDataSchemaV3.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
+      ...release,
+      relations: [],
     }).success).toBe(false);
-    expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 2,
-      data: { ...release, assets: [...release.assets, release.assets[0]] },
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
+      ...release,
+      assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
   });
 
@@ -1002,9 +1003,24 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 2,
-      data: { ...release, authoringSnapshot: snapshot },
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
+      ...release,
+      authoringSnapshot: snapshot,
+    }).success).toBe(false);
+  });
+
+  it('rejects current image metadata and private artifact drift', () => {
+    const release = releaseFixture();
+    const asset = release.assets[0];
+    expect(asset).toBeDefined();
+
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
+      ...release,
+      assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
+    }).success).toBe(false);
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
+      ...release,
+      artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);
   });
 });

@@ -311,7 +311,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
       '${privateObjectId}', '${privateUploadIntentId}', '${profileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${'f'.repeat(64)}.webp',
-      '${assetBlobId}', '${'f'.repeat(64)}', 'sharp-static-lossless-webp-v2', 64, 64, 4096
+      '${assetBlobId}', '${'f'.repeat(64)}', 'static-lossless-webp-v3', 64, 64, 4096
       , 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
@@ -541,7 +541,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'asset', $6, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $7, $8, $9,
-          12345, 'sharp-static-lossless-webp-v2', 'image/webp', 640, 960,
+          12345, 'static-lossless-webp-v3', 'image/webp', 640, 960,
           'data:image/webp;base64,AAAA',
           $10::workshop_publication_object_status,
           case when $10 = 'written' then $11 else null end,
@@ -2619,7 +2619,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         pathname,
         blob_id: cleanupAssetBlobId,
         sha256: cleanupAssetSha256,
-        normalizer_version: 'sharp-static-lossless-webp-v2',
+        normalizer_version: 'static-lossless-webp-v3',
         mime_type: 'image/webp',
         width: 640,
         height: 960,
@@ -2716,7 +2716,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         '${imageObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${imageObjectId}/${sha256}.webp',
-        'sha256:${sha256}', '${sha256}', 'sharp-static-lossless-webp-v2', 64, 64, 4096
+        'sha256:${sha256}', '${sha256}', 'static-lossless-webp-v3', 64, 64, 4096
         , 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage

@@ -321,17 +321,23 @@ async function publicationAssetFacts() {
       background: { r: 90, g: 140, b: 210, alpha: 1 },
     },
   }).webp({ lossless: true }).toBuffer();
+  const blurBytes = await sharp(sourceBytes).resize({
+    width: 10,
+    height: 10,
+    fit: 'inside',
+    withoutEnlargement: true,
+  }).webp({ quality: 70 }).toBuffer();
   const sha256 = createHash('sha256').update(sourceBytes).digest('hex');
   const blobId = `sha256:${sha256}`;
   const metadata = {
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     blobId,
     sha256,
     mimeType: 'image/webp' as const,
     width: 64,
     height: 64,
     byteLength: sourceBytes.byteLength,
-    blurDataURL: 'data:image/webp;base64,AAAA',
+    blurDataURL: `data:image/webp;base64,${blurBytes.toString('base64')}`,
   };
   const frozenMetadata = {
     normalizerVersion: metadata.normalizerVersion,
@@ -341,6 +347,7 @@ async function publicationAssetFacts() {
     width: metadata.width,
     height: metadata.height,
     byteLength: metadata.byteLength,
+    blurDataURL: metadata.blurDataURL,
   };
   const assetDraft = authoringDraftDataSchemaV1.parse({
     ...draft,
@@ -1375,6 +1382,18 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     if (!first.ok) throw new TypeError('Expected publication operations');
+    const firstDetail = await inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ));
+    expect(firstDetail).toMatchObject({
+      ok: true,
+      value: {
+        status: first.value.items[0]?.status,
+        executable: first.value.items[0]?.canRetry,
+        updatedAt: first.value.items[0]?.updatedAt,
+      },
+    });
     await expect(inTransaction((transaction) => publication.recordStartFailure(
       transaction,
       {
@@ -1389,13 +1408,14 @@ describe('Drizzle Workshop publication runtime', () => {
         failedAt: '2026-08-20T01:00:00.000Z',
       },
     ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
-    await expect(inTransaction((transaction) => publication.listOperations(
+    const startFailed = await inTransaction((transaction) => publication.listOperations(
       transaction,
       {
         allowedPackageTypes: ['mod'],
         query: { packageType: 'all', cursor: null, limit: 1 },
       },
-    ))).resolves.toMatchObject({
+    ));
+    expect(startFailed).toMatchObject({
       ok: true,
       value: {
         items: [{
@@ -1403,6 +1423,18 @@ describe('Drizzle Workshop publication runtime', () => {
           latestAttemptId: ids.initialAttempt,
           failure: { code: 'PUBLICATION_WORKFLOW_START_FAILED' },
         }],
+      },
+    });
+    if (!startFailed.ok) throw new TypeError('Expected failed publication operation');
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: startFailed.value.items[0]?.status,
+        executable: startFailed.value.items[0]?.canRetry,
+        updatedAt: startFailed.value.items[0]?.updatedAt,
       },
     });
     await expect(inTransaction((transaction) => publication.registerManualRetry(
@@ -1433,6 +1465,17 @@ describe('Drizzle Workshop publication runtime', () => {
     if (!retried.ok) throw new TypeError('Expected retried publication operation');
     const [operation] = retried.value.items;
     if (!operation) throw new TypeError('Expected one publication operation');
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: operation.status,
+        executable: operation.canRetry,
+        updatedAt: operation.updatedAt,
+      },
+    });
 
     await expect(inTransaction((transaction) => publication.listOperations(
       transaction,
@@ -1465,13 +1508,14 @@ describe('Drizzle Workshop publication runtime', () => {
         workflowRunId: 'publication-operation-list-running',
       },
     ))).resolves.toMatchObject({ ok: true, value: { status: 'acquired' } });
-    await expect(inTransaction((transaction) => publication.listOperations(
+    const running = await inTransaction((transaction) => publication.listOperations(
       transaction,
       {
         allowedPackageTypes: ['mod'],
         query: { packageType: 'all', cursor: null, limit: 1 },
       },
-    ))).resolves.toMatchObject({
+    ));
+    expect(running).toMatchObject({
       ok: true,
       value: {
         items: [{
@@ -1481,6 +1525,18 @@ describe('Drizzle Workshop publication runtime', () => {
         }],
       },
     });
+    if (!running.ok) throw new TypeError('Expected running publication operation');
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: running.value.items[0]?.status,
+        executable: running.value.items[0]?.canRetry,
+        updatedAt: running.value.items[0]?.updatedAt,
+      },
+    });
     await expect(inTransaction((transaction) => publication.listOperations(
       transaction,
       {
@@ -1488,6 +1544,39 @@ describe('Drizzle Workshop publication runtime', () => {
         query: { packageType: 'all', cursor: null, limit: 1 },
       },
     ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
+  });
+
+  it('fails list and detail closed when the aggregate fences another attempt', async () => {
+    const services = createServices();
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: 'publication-integration-invalid-review-fence',
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set active_attempt_id = $2
+        where release_publication_id = $1
+      `, [ids.publication, ids.retryAttempt]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
   it('takes over an expired dispatch lease and fences duplicate provider runs', async () => {
@@ -2689,6 +2778,7 @@ describe('Drizzle Workshop publication runtime', () => {
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {
     const services = createServices();
+    const publication = createDrizzleWorkshopPublicationPersistence();
     const workflowRunId = 'publication-integration-run-expired';
     const oldFence = {
       releasePublicationId: ids.publication,
@@ -2731,12 +2821,29 @@ describe('Drizzle Workshop publication runtime', () => {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
 
-    await expect(
-      services.administrationService.readPublicationStatus(ids.publication),
-    ).resolves.toMatchObject({
+    const expiredDetail = await services.administrationService.readPublicationStatus(
+      ids.publication,
+    );
+    expect(expiredDetail).toMatchObject({
       status: 'running',
       executable: true,
       attempts: [{ status: 'running', generation: 1, workflowRunId }],
+    });
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: expiredDetail.status,
+          canRetry: expiredDetail.executable,
+          updatedAt: expiredDetail.updatedAt,
+        }],
+      },
     });
 
     await expect(inTransaction(async (transaction) => (
@@ -2754,7 +2861,7 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(
       services.administrationService.readPublicationStatus(ids.publication),
     ).resolves.toMatchObject({
-      status: 'failed',
+      status: 'pending',
       executable: true,
       attempts: [
         {

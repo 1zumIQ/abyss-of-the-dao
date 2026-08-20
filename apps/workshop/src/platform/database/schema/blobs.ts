@@ -447,7 +447,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   check('workshop_private_images_mime', sql`${table.mimeType} = 'image/webp'`),
   check(
     'workshop_private_images_normalizer_version',
-    sql`${table.normalizerVersion} = 'sharp-static-lossless-webp-v2'`,
+    sql`${table.normalizerVersion} = 'static-lossless-webp-v3'`,
   ),
   check(
     'workshop_private_images_dimensions',

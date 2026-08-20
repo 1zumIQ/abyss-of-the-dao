@@ -166,13 +166,14 @@ function createRelease(
               environment: 'preview',
               releaseId,
               assetId,
-              normalizerVersion: 'sharp-static-lossless-webp-v2',
+              normalizerVersion: 'static-lossless-webp-v3',
               blobId: assetBlobId,
               sha256: assetSha256,
               mimeType: 'image/webp',
               width: 640,
               height: 960,
               byteLength: 12_345,
+              blurDataURL: 'data:image/webp;base64,AAAA',
             },
           },
         }
@@ -259,7 +260,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       ) values (
         $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
         'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
-        12345, 'sharp-static-lossless-webp-v2', 'image/webp', 640, 960,
+        12345, 'static-lossless-webp-v3', 'image/webp', 640, 960,
         'data:image/webp;base64,AAAA', 'verified',
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
@@ -383,7 +384,7 @@ async function seedActivePrivateImage(): Promise<void> {
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/mixed.webp', $6, $7, 'image/webp',
-        'sharp-static-lossless-webp-v2', 128, 128, 4096,
+        'static-lossless-webp-v3', 128, 128, 4096,
         'data:image/webp;base64,AAAA', 'private-etag',
         statement_timestamp()
       )

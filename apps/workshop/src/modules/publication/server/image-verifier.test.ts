@@ -37,7 +37,7 @@ async function fixture(): Promise<Readonly<{
       width: 4,
       height: 3,
       byteLength: bytes.byteLength,
-      blurDataURL: 'data:image/webp;base64,AAAA',
+      blurDataURL: `data:image/webp;base64,${bytes.toString('base64')}`,
     },
   };
 }
@@ -60,6 +60,7 @@ describe('publication image verifier', () => {
   });
 
   it('rejects corrupt bytes even when their hash metadata is self-consistent', async () => {
+    const image = await fixture();
     const corrupt = Buffer.from('not a webp');
     const sha256 = createHash('sha256').update(corrupt).digest('hex');
     await expect(verifyNormalizedPublicationImage(corrupt, {
@@ -70,6 +71,14 @@ describe('publication image verifier', () => {
       width: 1,
       height: 1,
       byteLength: corrupt.byteLength,
+      blurDataURL: image.metadata.blurDataURL,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects corrupt LQIP bytes in otherwise current metadata', async () => {
+    const image = await fixture();
+    await expect(verifyNormalizedPublicationImage(image.bytes, {
+      ...image.metadata,
       blurDataURL: 'data:image/webp;base64,AAAA',
     })).rejects.toBeInstanceOf(PublicationImageVerificationError);
   });

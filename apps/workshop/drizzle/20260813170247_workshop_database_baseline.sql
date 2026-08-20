@@ -434,7 +434,7 @@ CREATE TABLE "workshop_private_image_objects" (
       and "workshop_private_image_objects"."blob_url" ~ '^https://'
     )),
 	CONSTRAINT "workshop_private_images_mime" CHECK ("workshop_private_image_objects"."mime_type" = 'image/webp'),
-	CONSTRAINT "workshop_private_images_normalizer_version" CHECK ("workshop_private_image_objects"."normalizer_version" = 'sharp-static-lossless-webp-v2'),
+	CONSTRAINT "workshop_private_images_normalizer_version" CHECK ("workshop_private_image_objects"."normalizer_version" = 'static-lossless-webp-v3'),
 	CONSTRAINT "workshop_private_images_dimensions" CHECK ("workshop_private_image_objects"."width" between 1 and 4096
       and "workshop_private_image_objects"."height" between 1
         and 4096),
@@ -809,7 +809,7 @@ CREATE TABLE "workshop_blob_cleanup_items" (
         and "workshop_blob_cleanup_items"."object_inventory_hash" ~ '^[0-9a-f]{64}$'
         and "workshop_blob_cleanup_items"."asset_id" is not null
         and "workshop_blob_cleanup_items"."blob_id" = 'sha256:' || "workshop_blob_cleanup_items"."sha256"
-        and "workshop_blob_cleanup_items"."normalizer_version" = 'sharp-static-lossless-webp-v2'
+        and "workshop_blob_cleanup_items"."normalizer_version" = 'static-lossless-webp-v3'
         and "workshop_blob_cleanup_items"."width" > 0
         and "workshop_blob_cleanup_items"."height" > 0
         and "workshop_blob_cleanup_items"."mime_type" = 'image/webp'
@@ -1269,7 +1269,7 @@ CREATE TABLE "workshop_release_publication_objects" (
         and "workshop_release_publication_objects"."blob_id" = 'sha256:' || "workshop_release_publication_objects"."sha256"
         and "workshop_release_publication_objects"."sha256" ~ '^[0-9a-f]{64}$'
         and "workshop_release_publication_objects"."byte_length" between 1 and 9007199254740991
-        and "workshop_release_publication_objects"."normalizer_version" = 'sharp-static-lossless-webp-v2'
+        and "workshop_release_publication_objects"."normalizer_version" = 'static-lossless-webp-v3'
         and "workshop_release_publication_objects"."mime_type" = 'image/webp'
         and "workshop_release_publication_objects"."width" > 0
         and "workshop_release_publication_objects"."height" > 0

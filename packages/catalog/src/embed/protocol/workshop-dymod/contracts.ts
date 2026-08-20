@@ -35,6 +35,7 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   trustedPublicKeys: 32,
   releaseDocumentBytes: 12 * 1024 * 1024,
   imageCount: 100,
+  imageMaxEdge: 4_096,
   imageBytes: 8 * 1024 * 1024,
   releaseImageBytes: 100 * 1024 * 1024,
 } as const);
@@ -285,8 +286,8 @@ const manifestBlobSchema = z.strictObject({
   url: z.url().startsWith('https://'),
   sha256: sha256Schema,
   mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().max(4_096).safe(),
-  height: z.number().int().positive().max(4_096).safe(),
+  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
+  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
   byteLength: z.number().int().positive()
     .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
 });
@@ -387,7 +388,7 @@ const releaseAssetSchema = z.strictObject({
     /^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/u,
   ),
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
-  normalizerVersion: z.literal('sharp-static-lossless-webp-v2'),
+  normalizerVersion: z.literal('static-lossless-webp-v3'),
   blurDataURL: z.string().max(2_048).regex(
     /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
   ),
@@ -396,8 +397,8 @@ const releaseAssetSchema = z.strictObject({
   byteLength: z.number().int().positive()
     .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
   mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(4_096).safe(),
-  height: z.number().int().positive().max(4_096).safe(),
+  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
+  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
 }).superRefine((asset, context) => {
   if (asset.blobId !== `sha256:${asset.sha256}`) {
     context.addIssue({

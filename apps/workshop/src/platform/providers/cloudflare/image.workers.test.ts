@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
 
@@ -104,6 +105,16 @@ describe('Cloudflare image normalization', () => {
     expect(provider.info).toHaveBeenCalledOnce();
     expect(provider.input).toHaveBeenCalledTimes(2);
     expect(provider.output).toHaveBeenCalledTimes(2);
+    expect(provider.output).toHaveBeenNthCalledWith(1, {
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality: 100,
+      anim: false,
+    });
+    expect(provider.output).toHaveBeenNthCalledWith(2, {
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality: 70,
+      anim: false,
+    });
   });
 
   it('fails closed when the provider returns animated WebP bytes', async () => {
@@ -140,7 +151,7 @@ describe('Cloudflare image normalization', () => {
 
 describe('Cloudflare publication image verification', () => {
   it('fully verifies bytes against the current normalized metadata contract', async () => {
-    const provider = imagesBinding([normalizedWebp], {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp], {
       format: 'image/webp',
       fileSize: normalizedWebp.byteLength,
       width: 8,
@@ -149,14 +160,17 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(normalizedWebp, {
-      normalizerVersion: 'sharp-static-lossless-webp-v2',
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: 'sha256:43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
       sha256: '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
       mimeType: 'image/webp',
       width: 8,
       height: 10,
       byteLength: normalizedWebp.byteLength,
-      blurDataURL: 'data:image/webp;base64,AAAA',
+      blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
     })).resolves.toBeUndefined();
+    expect(provider.info).toHaveBeenCalledTimes(2);
+    expect(provider.input).toHaveBeenCalledTimes(2);
+    expect(provider.output).toHaveBeenCalledTimes(2);
   });
 });

@@ -865,6 +865,7 @@ export function createDrizzleWorkshopValidationPersistence(
         width: workshopPrivateImageObjects.width,
         height: workshopPrivateImageObjects.height,
         byteLength: workshopPrivateImageObjects.byteLength,
+        blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
         quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
       }).from(workshopDraftPrivateImageReferences).innerJoin(
         workshopPrivateImageObjects,
@@ -917,6 +918,7 @@ export function createDrizzleWorkshopValidationPersistence(
           width: reference.width,
           height: reference.height,
           byteLength: reference.byteLength,
+          blurDataURL: reference.blurDataUrl,
         };
       }
       if (

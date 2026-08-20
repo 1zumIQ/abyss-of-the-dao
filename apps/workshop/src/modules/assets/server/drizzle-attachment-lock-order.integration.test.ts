@@ -214,7 +214,7 @@ async function seedReadyPrivateImage(input: Readonly<{
       '${input.privateObjectId}', '${input.uploadIntentId}', '${input.ownerProfileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
-      'sha256:${input.sha256}', '${input.sha256}', 'sharp-static-lossless-webp-v2',
+      'sha256:${input.sha256}', '${input.sha256}', 'static-lossless-webp-v3',
       64, 64, ${NORMALIZED_BYTES}, 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage

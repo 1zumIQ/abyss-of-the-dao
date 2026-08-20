@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchema,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -53,7 +53,7 @@ export const validationRuleTargetSchema = z.enum([
 ]);
 
 const blobEnvironmentSchema = z.enum(['preview', 'production']);
-const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
+const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchema.shape;
 
 const privateAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),

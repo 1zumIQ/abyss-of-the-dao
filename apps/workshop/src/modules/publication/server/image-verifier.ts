@@ -6,16 +6,64 @@ import sharp from 'sharp';
 
 import {
   normalizedPrivateImageMetadataSchema,
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 
 export { PublicationImageVerificationError } from './image-verifier-error';
 import { PublicationImageVerificationError } from './image-verifier-error';
+const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
+const LQIP_MAX_BYTES = Math.floor(
+  (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
+);
+
 function fail(cause?: unknown): never {
   throw new PublicationImageVerificationError(
     cause === undefined ? undefined : { cause },
   );
+}
+
+async function fullyDecodeStaticWebp(
+  source: Buffer,
+  maxEdge: number,
+): Promise<Readonly<{ width: number; height: number }>> {
+  const metadata = await sharp(source, {
+    animated: true,
+    failOn: 'warning',
+    limitInputPixels: maxEdge ** 2,
+    sequentialRead: true,
+  }).metadata();
+  if (
+    metadata.format !== 'webp'
+    || (metadata.pages ?? 1) !== 1
+    || metadata.width === undefined
+    || metadata.height === undefined
+    || metadata.width > maxEdge
+    || metadata.height > maxEdge
+    || metadata.orientation !== undefined
+    || metadata.exif !== undefined
+    || metadata.icc !== undefined
+    || metadata.iptc !== undefined
+    || metadata.xmp !== undefined
+  ) {
+    fail();
+  }
+
+  const decoded = await sharp(source, {
+    animated: false,
+    failOn: 'warning',
+    limitInputPixels: maxEdge ** 2,
+    sequentialRead: true,
+  }).raw().toBuffer({ resolveWithObject: true });
+  if (
+    decoded.info.width !== metadata.width
+    || decoded.info.height !== metadata.height
+  ) {
+    fail();
+  }
+  return Object.freeze({ width: metadata.width, height: metadata.height });
 }
 
 /**
@@ -38,40 +86,25 @@ export async function verifyNormalizedPublicationImage(
 
   const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   try {
-    const metadata = await sharp(source, {
-      animated: true,
-      failOn: 'warning',
-      limitInputPixels: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE ** 2,
-      sequentialRead: true,
-    }).metadata();
+    const metadata = await fullyDecodeStaticWebp(
+      source,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+    );
     if (
-      metadata.format !== 'webp'
-      || (metadata.pages ?? 1) !== 1
-      || metadata.width !== expected.width
+      metadata.width !== expected.width
       || metadata.height !== expected.height
-      || metadata.orientation !== undefined
-      || metadata.exif !== undefined
-      || metadata.icc !== undefined
-      || metadata.iptc !== undefined
-      || metadata.xmp !== undefined
     ) {
       fail();
     }
 
-    // A metadata header read is insufficient: force libvips to decode every
-    // pixel so truncated or corrupt input cannot be copied into a release.
-    const decoded = await sharp(source, {
-      animated: false,
-      failOn: 'warning',
-      limitInputPixels: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE ** 2,
-      sequentialRead: true,
-    }).raw().toBuffer({ resolveWithObject: true });
-    if (
-      decoded.info.width !== expected.width
-      || decoded.info.height !== expected.height
-    ) {
+    const lqip = Buffer.from(
+      expected.blurDataURL.slice(WEBP_DATA_URL_PREFIX.length),
+      'base64',
+    );
+    if (lqip.byteLength <= 0 || lqip.byteLength > LQIP_MAX_BYTES) {
       fail();
     }
+    await fullyDecodeStaticWebp(lqip, WORKSHOP_IMAGE_LQIP_MAX_EDGE);
   } catch (error) {
     if (error instanceof PublicationImageVerificationError) throw error;
     fail(error);

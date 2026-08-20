@@ -1,90 +1,14 @@
 ---
 feature: workshop-publication-strategy-convergence
-status: delivered
-updated: 2026-08-20
+status: in-progress
+updated: 2026-08-21
 branch: dev-cf
-commits: 47ec6617f..7839188dd
+commits:
 ---
 
 # Workshop Publication Strategy Convergence
 
 ## Report
-
-Completed on 2026-08-20 without deployment, Registry publication, database mutation, R2 writes, or
-publication retry.
-
-### Delivery
-
-- `compileDymodContent` now owns the structured published entries, README, styles, archive files, and
-  manifest source. `requireSignedCompiledDymodContent` recompiles frozen inputs and closes the complete
-  manifest source plus every signed file path, SHA-256, and byte length before Registry projection.
-- ReleaseDocument publication and Registry README reads consume that verified compiler result. A real
-  RFC 8032 signed ZIP produced from relative README/CSS references, projected through the production
-  ReleaseDocument projector, is accepted by the real Scripts/Tavern transport verifier; a document-only
-  rewritten URL remains rejected after its outer document hash is recomputed.
-- Authoring now owns explicit source-representation budgets while Dymod retains compiled/archive
-  budgets. Both workflow adapters build, sign, and hostile-verify the artifact immediately after the
-  object plan and before public asset work. Artifact compilation uses sealed asset pathname/metadata and
-  the frozen public origin, without provider ETags or verified-public-object preconditions.
-- The public release asset pathname is owned by the explicit
-  `@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname` V1 protocol export. Publication,
-  Blob, Workshop hostile verification, Catalog ReleaseDocument, and Registry asset parsing reuse its
-  schema/builder/parser. Registry linkage, hostile URL/resource checks, and the PostgreSQL CHECK remain
-  independent trust boundaries.
-- Independent review found and then verified the repair of one blocker: the pathname schema originally
-  accepted an oversized numeric SemVer that the parser rejected. Schema and parser now reuse one total
-  identity decoder, and hostile `safeParse` boundaries reject the input without escaping an exception.
-- Sealed object-plan replay now treats the artifact hash/length frozen by a successful build as a
-  refinement of the original artifact placeholder, not as a new plan. Manual retry reuses the exact
-  artifact ledger, build, inventory, pathname, hash, and length while asset/pathname drift and partial
-  or predeclared artifact candidates remain rejected.
-
-### Failing-first evidence
-
-- The production-shaped projector regression initially exposed relative README/CSS source in the
-  ReleaseDocument instead of the compiler's immutable URLs.
-- The workflow ordering regression initially observed asset work after an artifact build failure.
-- The new Catalog pathname test initially failed because no shared protocol module existed.
-- The first real signed transport fixture additionally exposed two invalid test assumptions—an absent
-  conflict target and a Tavern-inexpressible Worldbook display index—which were corrected in the frozen
-  fixture rather than by weakening production verification.
-- The retry regression failed at `plan_objects` after the first artifact build, reproducing the reported
-  `PUBLICATION_OBJECT_IDENTITY_CONFLICT`: the old comparison treated the planned null/null artifact
-  placeholder and its later fully frozen ledger identity as different plans.
-
-### Fresh verification
-
-- Catalog pathname protocol: 13/13 tests passed.
-- Workshop focused compiler, archive, transport, publication, persistence, Registry projector/service,
-  and snapshot suites: 161/161 tests passed before final review; the post-review pathname fix reran the
-  affected snapshot/projector/transport set at 63/63.
-- Publication Workflow runtime integrations: 4/4 passed. Scripts Tavern controller: 21/21 passed.
-- Catalog, Workshop, and Scripts typechecks passed. Full package lint for all three passed.
-- Module boundaries passed for 3,410 production sources.
-- The root Cloudflare build passed after the final review fix: 5/5 Turbo build tasks successful.
-- Final `git diff --check` passed. Independent re-review reported no remaining Critical, High, Medium, or
-  Low findings.
-- The final pre-commit affected suite passed 42/42 Turbo tasks: Workshop unit/integration 3,726/3,726,
-  durable Workflow 8/8, Cloudflare Worker 16/16, affected typechecks/lints, and module boundaries for
-  3,410 production sources. The retry-specific persistence suite passed 16/16, including exact frozen
-  identity replay and four drifted-candidate failures.
-
-### Residual boundary
-
-Existing durable retry/recovery tests and persisted-build replay logic were reviewed and remain valid.
-The previously optional service-level sequence “verified artifact, later failure, new manual attempt,
-artifact replay” is now covered with a real asset and exact persisted identity checks. Real-host Preview
-acceptance still requires a separately authorized deployment and publication retry.
-
-### Journey log
-
-1. The reported conflict occurred before Blob I/O: `plan_objects` was replaying a sealed database plan.
-2. The first build legitimately refined the artifact ledger from null/null to a complete hash and length;
-   strict whole-descriptor equality made every later manual attempt look corrupt.
-3. Independent review required persistence-level proof that retry reused the exact artifact ledger/build,
-   not merely that both build calls returned successfully.
-4. The full commit hook exposed one stale Cloudflare Worker expectation for the old asset-before-artifact
-   order; the test now enforces the artifact-first public-side-effect boundary used by production.
 
 ## [S1] Problem
 
@@ -221,6 +145,104 @@ continue to derive and check its own trust conclusion from signed or persisted i
   retry, sealed-plan replay, and immutable artifact replay. This is current lifecycle correctness, not
   a legacy schema reader or compatibility path.
 
+## [S8] Remaining strategy ownership splits
+
+The current audit found five additional places where one domain policy is represented independently at
+multiple publication stages:
+
+1. The image profile token names Sharp even on the Cloudflare provider path, and the semantic profile,
+   provider parameters, persisted metadata, and returned-byte checks are not expressed as one current
+   contract.
+2. Reviewer operations and publication detail project different notions of current publication status.
+3. Frozen Validation and Submission image identity omits `blurDataURL`, while Publication later reads the
+   current database value and publishes it.
+4. Workshop's archive build profile repeats the wire limits already owned by the shared Catalog Dymod
+   protocol.
+5. Current PackageRelease V3 validates itself by deleting current fields, fabricating a historical public
+   artifact, and delegating through obsolete V2 and V1 models.
+
+These are ownership defects. Hostile readers, provider readback, database constraints, and execution
+fencing remain independent trust boundaries and must not be replaced with trust in an earlier stage.
+
+## [S9] One current image normalization and metadata identity
+
+- The Assets domain owns one provider-neutral current profile identifier and its semantic contract:
+  auto-orientation, scale-down without enlargement, static lossless WebP output, metadata removal,
+  canonical edge and byte bounds, and a bounded static WebP LQIP. The profile identifier must not name a
+  provider implementation.
+- Sharp continues to request its native lossless WebP mode. Cloudflare Images continues to request
+  WebP `quality: 100`, which Cloudflare's current official Images documentation defines as lossless, and
+  `anim: false`. Provider adapters map the shared semantic profile to their own API and independently
+  validate the returned bytes; no fictitious Cloudflare `lossless` option is introduced.
+- The Cloudflare adapter verifies the actual LQIP bytes before embedding them. The shared publication
+  verifier decodes and validates the frozen LQIP as bounded, static WebP rather than accepting only a
+  syntactically valid data URL. Main-image hash, length, format, dimensions, staticity, and metadata
+  checks remain independent.
+- Validation and Submission asset sources use the complete current normalized metadata schema, including
+  `blurDataURL`. Private and inherited source projections select it, canonical snapshot and Submission
+  hashes bind it, and Review, artifact construction, and Publication planning compare the complete
+  metadata identity through one exact helper rather than `Omit<..., 'blurDataURL'>` variants.
+- The private-image PostgreSQL update guard includes `blur_data_url` in immutable normalized metadata.
+  Current profile literals and generated migration metadata are rebaselined locally as one pre-launch
+  schema; no optional field, dual token, historical reader, or compatibility wrapper is added.
+
+## [S10] One reviewer-visible publication state projection
+
+- Aggregate publication state remains the execution/fencing fact and latest attempt state remains the
+  attempt lifecycle fact. Neither row is mutated merely to satisfy UI display semantics.
+- A pure Publication domain projector owns reviewer-visible `status` and `canRetry` from aggregate
+  status, latest attempt identity/status, active attempt identity, and database-clock lease expiry.
+  Operations list and publication detail both call it.
+- A succeeded aggregate with its terminal attempt projects `succeeded` and cannot retry. An exactly
+  fenced running aggregate projects `running` and can retry only after lease expiry. Other legal
+  non-terminal windows project the latest pending or failed attempt and remain retryable. Impossible
+  aggregate/attempt/fence combinations fail closed as data-integrity errors.
+- Reviewer-visible `updatedAt` is the maximum of publication and latest-attempt activity timestamps in
+  both reads. Attempt history keeps its chronological presentation, and failure evidence is decoded only
+  from the latest failed attempt. HTTP/browser schemas and UI components remain unchanged.
+
+## [S11] Shared Dymod wire limits
+
+- `@daoyuan/catalog`'s Workshop Dymod protocol remains the sole numeric owner of artifact, archive entry,
+  manifest, entry document, README, CSS, payload, total uncompressed, path byte, and public release-image
+  count/byte/edge limits used across delivery units.
+- Workshop build-profile and normalized release-image exports become direct aliases of the shared
+  protocol values so existing owning modules retain clear names without retaining a second literal
+  policy. Workshop continues to own ZIP construction metadata, build-profile validation, image
+  normalization implementation, and entry-path classification.
+- Compiler, archive builder/reader, Registry projection, and Scripts transport verification continue to
+  enforce the limits at their distinct trusted or hostile boundaries. The change does not generalize
+  unrelated Catalog limits or move Workshop runtime implementation into the shared package.
+
+## [S12] Direct current PackageRelease closure
+
+- PackageRelease remains a Workshop-only pre-launch, current-only Envelope V3. Its data schema directly
+  declares the current private artifact, complete current asset metadata, build, authoring snapshot,
+  relations, entries, and publication fields, then runs one current closure refinement.
+- The refinement checks the real private artifact against its build and environment and checks public
+  image destinations against the frozen plan, manifest, authoring identity, and object inventory. It
+  does not synthesize a public artifact URL or remove `blurDataURL` to satisfy historical schemas.
+- Dead PackageRelease V1 public-data and V2 private-data models, their issue-forwarding adapters, and
+  unused exported types are removed after whole-repository consumer proof. This does not remove signed
+  Dymod Manifest V1, ReleaseDocument V2, or shared Scripts/Tavern readers, which have independent
+  lifecycles.
+- Current tests must enter the V3 refinement rather than fail earlier on a stale Envelope version, and
+  prove relation, source binding, asset uniqueness/current metadata, and private artifact drift are all
+  rejected at the current model.
+
+## [S13] Amendment verification and operational boundary
+
+- Failing-first evidence covers the two legal reviewer-status disagreement windows and `blurDataURL`
+  identity drift. Current PackageRelease tests are corrected so they exercise the intended V3 closure.
+- Focused verification covers Catalog protocol behavior, Workshop Dymod/Publication/Validation/Review
+  behavior, Cloudflare Images binding behavior, database rebaseline/current-lineage checks, affected
+  typecheck and lint, module boundaries, and both local Cloudflare and Vercel builds because the change
+  crosses provider and delivery-unit boundaries.
+- This workflow performs no Preview or Production database rebaseline, R2 mutation, Registry rebuild or
+  publication, publication retry, deployment, Scripts release, push, or other remote write. Those actions
+  require separate authorization and must preserve the complete old-byte reference closure during any
+  later operational cutover.
+
 ## Tasks
 
 - [x] T1: Establish failing representation and side-effect regressions — acceptance: production-shaped
@@ -254,3 +276,30 @@ continue to derive and check its own trust conclusion from signed or persisted i
 - [x] T8: Verify and independently review retry convergence — acceptance: the focused publication
   persistence/service regressions, affected typecheck and lint pass, and a fresh reviewer reports no
   unresolved critical finding (covers: S7; depends: T7)
+- [ ] T9: Establish amendment regressions — acceptance: lifecycle tests reproduce start-failure and
+  manual-retry list/detail disagreement; frozen image tests prove a changed `blurDataURL` changes
+  Submission identity or fails later source matching; current PackageRelease drift cases reach V3
+  closure checks (covers: S8, S9, S10, S12)
+- [ ] T10: Converge the current image profile and complete metadata identity — acceptance: both providers
+  consume one provider-neutral profile, returned main/LQIP bytes meet its verified contract, Validation
+  and Submission freeze complete metadata, all later source matches use one exact identity, and the
+  private-image database guard rejects blur drift (covers: S9; depends: T9)
+- [ ] T11: Converge reviewer-visible publication state — acceptance: list and detail use one pure state
+  projector and agree on status, retryability, and activity time after start failure, retry registration,
+  live/expired running, and terminal success while illegal fence combinations fail closed (covers: S10;
+  depends: T9)
+- [ ] T12: Make Catalog the sole Dymod wire-limit owner — acceptance: Workshop build-profile and public
+  release-image values are direct aliases of the shared Catalog protocol limits and existing producer
+  and hostile-consumer boundary behavior remains passing without a duplicate numeric policy (covers: S11)
+- [ ] T13: Replace historical PackageRelease validation adapters with one current closure — acceptance:
+  V3 directly validates private artifact and complete current assets, obsolete V1/V2 PackageRelease
+  models have no remaining consumers, and real current drift regressions fail for their intended
+  invariant (covers: S12; depends: T9, T10, T12)
+- [ ] T14: Run fresh local cross-boundary verification — acceptance: focused tests, database contract
+  checks, Catalog/Workshop/Scripts affected typecheck and lint, module boundaries, and local Cloudflare
+  and Vercel builds complete with recorded results and no remote write (covers: S13; depends: T10, T11,
+  T12, T13)
+- [ ] T15: Complete independent review and amendment delivery record — acceptance: a fresh reviewer
+  separately confirms spec compliance, correctness, and codebase consistency with no unresolved critical
+  finding, and this document records the reviewed range and final evidence (covers: S9, S10, S11, S12,
+  S13; depends: T14)

@@ -26,10 +26,11 @@ const frozen = {
   blobId: `sha256:${sha256}`,
   sha256,
   mimeType: 'image/webp' as const,
-  normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+  normalizerVersion: 'static-lossless-webp-v3' as const,
   byteLength: 4,
   width: 1,
   height: 1,
+  blurDataURL: 'data:image/webp;base64,AAAA',
 };
 const pathname = buildReleaseImageBlobPathname({
   packageRecordId: reviewTestIds.packageRecordId,
@@ -44,10 +45,12 @@ const persisted: PersistedPackageReleaseAssetIdentity = {
   assetId: assetId.slice('asset_'.length),
   blobId: frozen.blobId,
   sha256: frozen.sha256,
+  normalizerVersion: frozen.normalizerVersion,
   mimeType: frozen.mimeType,
   width: frozen.width,
   height: frozen.height,
   byteLength: frozen.byteLength,
+  blurDataURL: frozen.blurDataURL,
   storeIdentity: 'workshop-preview-blob-public',
   pathname,
   url,
@@ -88,6 +91,7 @@ describe('inherited PackageRelease review asset source', () => {
   it.each([
     ['release ID', { releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37802' }],
     ['blob identity', { sha256: 'f'.repeat(64) }],
+    ['blur metadata', { blurDataURL: 'data:image/webp;base64,AAAB' }],
     ['store identity', { storeIdentity: 'workshop-blob-public' }],
     ['provider pathname', { pathname: `${pathname}-other` }],
     ['provider URL', { url: 'https://other.example.test/asset.webp' }],

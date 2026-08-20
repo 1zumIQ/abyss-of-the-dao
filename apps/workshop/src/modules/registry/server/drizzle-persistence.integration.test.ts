@@ -445,7 +445,7 @@ beforeEach(async () => {
         $1, $2, 0, $3, $4, $5, '2.0.0', 'asset', $6,
         'preview', 'public', 'workshop-preview-blob-public',
         'https://public.example', $7, $8, $9, 128,
-        'sharp-static-lossless-webp-v2', 'image/webp', 64, 64,
+        'static-lossless-webp-v3', 'image/webp', 64, 64,
         'data:image/webp;base64,AAAA', 'verified', $10, $11,
         'asset-etag', 'image/webp', $12, 1, 'registry-fixture',
         statement_timestamp(), statement_timestamp()
