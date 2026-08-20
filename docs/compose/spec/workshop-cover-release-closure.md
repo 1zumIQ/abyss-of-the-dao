@@ -1,14 +1,51 @@
 ---
 feature: workshop-cover-release-closure
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: dev-cf
-commits:
+commits: 4f72361386bef6d7d33a1a2636469d5e1490bc40..77ee4d215f4fc670e607349b06c5baf74a5496e8
 ---
 
 # Workshop Cover Release Closure
 
 ## Report
+
+### What shipped
+
+- 将 `assets/cover.webp` 的 package release-root 策略收敛到共享的
+  `@daoyuan/catalog` Workshop Dymod protocol；Workshop assets domain 只保留共享常量别名。
+- validation resource analyzer、content compiler、Workshop hostile archive reader 与
+  Scripts/Tavern transport verifier 统一用该策略初始化各自的资源根集合，同时继续独立解析和验证
+  各自信任边界中的资源闭包。
+- 增加 cover-only publication artifact 完整构建回归及签名 artifact、ReleaseDocument、apply plan
+  通过真实 transport verifier 的跨交付回归；普通未引用 asset 仍失败关闭。
+
+### Verification
+
+- PASS：失败 publication `01a01b67-013f-76ee-8995-d5ffd14f6461` 冻结输入只读重放完整 artifact
+  build（6046 bytes、2 files、1 asset）。
+- PASS：Workshop 聚焦 5 files / 72 tests；Catalog 29 files / 174 tests；Scripts 45 files /
+  407 tests。
+- PASS：Catalog、Scripts、Workshop typecheck/lint；Workshop 覆盖 default、Cloudflare、test 与
+  Workers test 四份 TypeScript 配置。
+- PASS：Cloudflare full build 5/5；module boundaries 3406 production sources。
+- PASS：最终 pre-commit affected suite；Workshop 488 files / 3713 tests、Workflow 8/8、Workers
+  16/16。
+- PASS：独立 reviewer 分别确认 spec compliance、correctness 与 codebase consistency；无 unresolved
+  critical finding。
+
+### Journey
+
+1. 先前修复只让 validation rule 与 Submission projection 共享 cover root，却把“发布闭包已修复”
+   误判为端到端结论。
+2. 失败冻结输入的 compiler 重放暴露 `ASSET_CLOSURE_INVALID`；完整 artifact 回归继续在 hostile
+   reader 暴露 `RESOURCE_CLOSURE_INVALID`，证明不能只测纯 compiler。
+3. 首轮独立审查又发现 Scripts/Tavern transport verifier 是第四个生产闭包边界；只修 Workshop
+   会把故障从发布阶段推迟到用户安装阶段。
+4. 最终只共享窄的 package release-root 分类策略，四个边界仍各自重算内容引用、验证签名与身份，
+   避免了并行策略，也没有抽象成通用 closure framework。
+5. 真实冻结输入、完整 artifact、ReleaseDocument/apply-plan transport、跨 workspace build/test 和
+   复审共同关闭了发布到安装前验证的完整链路。
 
 ## [S1] Problem
 
@@ -53,7 +90,7 @@ Scripts/Tavern transport verifier 还会在安装前误报 `WORKSHOP_DYMOD_VERIF
 
 ## Tasks
 
-- [ ] T5: 建立 cover-only publication artifact 完整失败回归 — acceptance: 修复前真实 builder 在 hostile readback 以资源闭包错误失败，测试覆盖 compile、sign、ZIP 与 reader 而非纯函数或 fixture 文本（covers: S2）
-- [ ] T6: 收敛 package release root 领域策略并接入四个信任边界 — acceptance: validation、compiler、reader、transport verifier 共享 `@daoyuan/catalog` 的唯一策略；封面完整构建与安装前验证成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
-- [ ] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；cover-only artifact、ReleaseDocument 与 apply plan 越过 transport verifier；相关 package/Workshop typecheck、lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
-- [ ] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，无未解决 critical finding（covers: S2; depends: T7）
+- [x] T5: 建立 cover-only publication artifact 完整失败回归 — acceptance: 修复前真实 builder 在 hostile readback 以资源闭包错误失败，测试覆盖 compile、sign、ZIP 与 reader 而非纯函数或 fixture 文本（covers: S2）
+- [x] T6: 收敛 package release root 领域策略并接入四个信任边界 — acceptance: validation、compiler、reader、transport verifier 共享 `@daoyuan/catalog` 的唯一策略；封面完整构建与安装前验证成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
+- [x] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；cover-only artifact、ReleaseDocument 与 apply plan 越过 transport verifier；相关 package/Workshop typecheck、lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
+- [x] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，无未解决 critical finding（covers: S2; depends: T7）
