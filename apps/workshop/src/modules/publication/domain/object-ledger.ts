@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchema,
+  type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -402,6 +403,21 @@ export const publicationObjectLedgerCodec = createVersionedEnvelopeCodec({
 export type PublicationAssetObjectDescriptor = z.infer<
   typeof publicationAssetObjectDescriptorSchema
 >;
+
+export function publicationAssetImageMetadata(
+  descriptor: PublicationAssetObjectDescriptor,
+): NormalizedPrivateImageMetadata {
+  return normalizedPrivateImageMetadataSchema.parse({
+    normalizerVersion: descriptor.normalizerVersion,
+    blobId: descriptor.blobId,
+    sha256: descriptor.sha256,
+    mimeType: descriptor.mimeType,
+    width: descriptor.width,
+    height: descriptor.height,
+    byteLength: descriptor.byteLength,
+    blurDataURL: descriptor.blurDataURL,
+  });
+}
 export type PublicationArtifactObjectDescriptorV1 = z.infer<
   typeof publicationArtifactObjectDescriptorSchemaV1
 >;

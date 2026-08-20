@@ -61,23 +61,6 @@ import {
 
 const STATUS_ATTEMPT_LIMIT = 100;
 
-function operationCursorCondition(
-  cursor: PublicationOperationsReadQuery['query']['cursor'],
-) {
-  if (cursor === null) return undefined;
-  const updatedAt = sql`${cursor.updatedAt}::timestamptz`;
-  return or(
-    lt(workshopReleasePublications.updatedAt, updatedAt),
-    and(
-      eq(workshopReleasePublications.updatedAt, updatedAt),
-      lt(
-        workshopReleasePublications.releasePublicationId,
-        cursor.releasePublicationId,
-      ),
-    ),
-  );
-}
-
 export async function listOperations(
   transaction: WorkshopDatabaseTransaction,
   input: PublicationOperationsReadQuery,
@@ -93,6 +76,7 @@ export async function listOperations(
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
     status: workshopPublicationAttempts.status,
+    updatedAt: workshopPublicationAttempts.updatedAt,
     failureEnvelope: workshopPublicationAttempts.failureEnvelope,
     failureHash: workshopPublicationAttempts.failureHash,
   }).from(workshopPublicationAttempts).orderBy(
@@ -100,13 +84,32 @@ export async function listOperations(
     desc(workshopPublicationAttempts.createdAt),
     desc(workshopPublicationAttempts.attemptId),
   ).as('workshop_publication_operations_latest_attempt');
+  const operationUpdatedAt = sql`greatest(
+    ${workshopReleasePublications.updatedAt},
+    ${latestAttempt.updatedAt}
+  )`;
+  const cursorUpdatedAt = input.query.cursor === null
+    ? null
+    : sql`${input.query.cursor.updatedAt}::timestamptz`;
+  const cursorCondition = input.query.cursor === null || cursorUpdatedAt === null
+    ? undefined
+    : or(
+        lt(operationUpdatedAt, cursorUpdatedAt),
+        and(
+          eq(operationUpdatedAt, cursorUpdatedAt),
+          lt(
+            workshopReleasePublications.releasePublicationId,
+            input.query.cursor.releasePublicationId,
+          ),
+        ),
+      );
 
   const rows = await transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
     version: workshopReleasePublications.version,
-    status: workshopReleasePublications.status,
+    status: latestAttempt.status,
     leaseExpired: sql<boolean>`${workshopReleasePublications.leaseExpiresAt}
       is not null and ${workshopReleasePublications.leaseExpiresAt}
       <= statement_timestamp()`,
@@ -115,7 +118,7 @@ export async function listOperations(
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
     updatedAt: sql<string>`to_char(
-      ${workshopReleasePublications.updatedAt} at time zone 'UTC',
+      ${operationUpdatedAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
     latestAttemptId: latestAttempt.attemptId,
@@ -132,19 +135,16 @@ export async function listOperations(
       workshopReleasePublications.releasePublicationId,
     ),
   ).where(and(
-    inArray(workshopReleasePublications.status, ['pending', 'running', 'failed']),
+    inArray(latestAttempt.status, ['pending', 'running', 'failed']),
     inArray(workshopPackages.type, requestedTypes),
-    operationCursorCondition(input.query.cursor),
+    cursorCondition,
   )).orderBy(
-    desc(workshopReleasePublications.updatedAt),
+    desc(operationUpdatedAt),
     desc(workshopReleasePublications.releasePublicationId),
   ).limit(input.query.limit + 1);
 
   try {
     const items = rows.slice(0, input.query.limit).map((row) => {
-      if (row.latestAttemptStatus !== row.status) {
-        throw new TypeError('Publication operation attempt status is inconsistent');
-      }
       const failure = row.status === 'failed'
         ? decodePersistedPublicationFailure(
             row.failureEnvelope,
@@ -159,6 +159,7 @@ export async function listOperations(
       }
       return workshopPublicationOperationSchema.parse({
         releasePublicationId: row.releasePublicationId,
+        latestAttemptId: row.latestAttemptId,
         packageId: row.packageId,
         packageType: row.packageType,
         version: row.version,
@@ -477,6 +478,10 @@ export async function recordStartFailure(
     status: 'failed',
     failureEnvelope: envelope,
     failureHash,
+    nextDispatchAt: null,
+    dispatchLeaseToken: null,
+    dispatchLeaseExpiresAt: null,
+    dispatchUpdatedAt: sql`statement_timestamp()`,
     finishedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(

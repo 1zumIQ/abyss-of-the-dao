@@ -41,14 +41,27 @@ beforeEach(() => {
 });
 
 describe('PublicationRetry command outcome', () => {
-  function renderRetry() {
+  function renderRetry(onProjectionRefresh?: () => Promise<void>) {
     return render(
       <PublicationRetry
         releasePublicationId={releasePublicationId}
+        onProjectionRefresh={onProjectionRefresh}
         targetLabel={targetLabel}
       />,
     );
   }
+
+  it('refreshes the exact containing operations page after registration', async () => {
+    const onProjectionRefresh = vi.fn(async () => undefined);
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    renderRetry(onProjectionRefresh);
+
+    confirmRetry();
+
+    await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
+    expect(mocks.mutate).toHaveBeenCalledTimes(4);
+  });
 
   function confirmRetry() {
     fireEvent.click(screen.getByRole('button', { name: '重试发布' }));

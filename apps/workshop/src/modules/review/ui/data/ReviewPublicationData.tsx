@@ -50,6 +50,7 @@ export function ReviewPublicationData({
             {data.canRetry ? (
               <PublicationRetry
                 disabled={Boolean(error)}
+                key={data.attempts.at(-1)?.attemptId ?? 'unattempted'}
                 releasePublicationId={data.releasePublicationId}
                 targetLabel={`${data.packageId}@${
                   data.version

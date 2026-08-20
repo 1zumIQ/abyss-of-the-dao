@@ -33,12 +33,14 @@ const retryResponseSchema = z.object({
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
+  onProjectionRefresh?: () => void | Promise<unknown>;
   releasePublicationId: string;
   targetLabel: string;
 }>;
 
 export function PublicationRetry({
   disabled = false,
+  onProjectionRefresh,
   releasePublicationId,
   targetLabel,
 }: PublicationRetryProps) {
@@ -57,6 +59,14 @@ export function PublicationRetry({
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
     if (disabled && confirmationOpen) setConfirmationOpen(false);
+  }
+
+  function refreshPublicationProjections(): Promise<unknown[]> {
+    return Promise.all([
+      ...workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+        .map((key) => mutate(key)),
+      ...(onProjectionRefresh ? [onProjectionRefresh()] : []),
+    ]);
   }
 
   async function retry(): Promise<void> {
@@ -103,10 +113,7 @@ export function PublicationRetry({
     setCommitted(true);
     setMessage(committedMessage);
     setRefreshing(true);
-    const refresh = await refreshReviewProjection(() => Promise.all(
-      workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
-        .map((key) => mutate(key)),
-    ));
+    const refresh = await refreshReviewProjection(refreshPublicationProjections);
     setRefreshing(false);
     submissionPending.current = false;
     if (refresh.status === 'failed') {
@@ -120,10 +127,7 @@ export function PublicationRetry({
   async function refreshCommittedPublication(): Promise<void> {
     if (refreshing || !committed) return;
     setRefreshing(true);
-    const refresh = await refreshReviewProjection(() => Promise.all(
-      workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
-        .map((key) => mutate(key)),
-    ));
+    const refresh = await refreshReviewProjection(refreshPublicationProjections);
     setRefreshing(false);
     if (refresh.status === 'failed') {
       setRefreshFailed(true);

@@ -7,6 +7,7 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
+import { publicationAssetImageMetadata } from '@/modules/publication/domain';
 
 import {
   PublicationImageVerificationError,
@@ -88,5 +89,20 @@ describe('publication image verifier', () => {
     } as NormalizedPrivateImageMetadata)).rejects.toBeInstanceOf(
       PublicationImageVerificationError,
     );
+  });
+
+  it('projects a frozen descriptor to the exact current image contract', async () => {
+    const image = await fixture();
+    const metadata = publicationAssetImageMetadata({
+      kind: 'asset',
+      assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a01',
+      ...image.metadata,
+    });
+
+    expect(metadata).toEqual(image.metadata);
+    expect(metadata).not.toHaveProperty('kind');
+    expect(metadata).not.toHaveProperty('assetId');
+    await expect(verifyNormalizedPublicationImage(image.bytes, metadata))
+      .resolves.toBeUndefined();
   });
 });

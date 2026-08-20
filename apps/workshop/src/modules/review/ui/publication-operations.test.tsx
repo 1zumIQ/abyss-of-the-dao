@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PublicationOperations } from './publication-operations';
 
@@ -11,6 +11,7 @@ describe('PublicationOperations', () => {
       operations={{
         items: [{
           releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a01',
+          latestAttemptId: '01890d57-02d8-7cc1-98a1-123456789a02',
           packageId: 'mod:pub_current.example',
           packageType: 'mod',
           version: '1.0.0',
@@ -27,6 +28,9 @@ describe('PublicationOperations', () => {
         }],
         nextCursor: null,
       }}
+      hasPreviousPage={false}
+      onNextPage={null}
+      onPreviousPage={() => undefined}
       renderRetry={() => <button type="button">重试发布</button>}
     />);
 
@@ -39,5 +43,22 @@ describe('PublicationOperations', () => {
       '/workshop/review/publications/01890d57-02d8-7cc1-98a1-123456789a01',
     );
     expect(screen.getByRole('button', { name: '重试发布' })).toBeEnabled();
+  });
+
+  it('provides bounded forward and backward navigation', () => {
+    const onNextPage = vi.fn();
+    const onPreviousPage = vi.fn();
+    render(<PublicationOperations
+      hasPreviousPage
+      onNextPage={onNextPage}
+      onPreviousPage={onPreviousPage}
+      operations={{ items: [], nextCursor: null }}
+      renderRetry={() => null}
+    />);
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    expect(onNextPage).toHaveBeenCalledOnce();
+    expect(onPreviousPage).toHaveBeenCalledOnce();
   });
 });

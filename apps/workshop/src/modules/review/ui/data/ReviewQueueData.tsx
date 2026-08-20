@@ -1,9 +1,12 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   listReviewQueueQuerySchemaV1,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
+import type { WorkshopPublicationOperationsQuery } from '@/modules/publication/domain';
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
@@ -29,6 +32,16 @@ export function ReviewQueueData({
   query: rawQuery,
 }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
   const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
+  return <ReviewQueueDataPage key={query.data.packageType} query={query} />;
+}
+
+function ReviewQueueDataPage({
+  query,
+}: Readonly<{ query: ListReviewQueueQueryV1 }>) {
+  const [operationCursors, setOperationCursors] = useState<
+    WorkshopPublicationOperationsQuery['cursor'][]
+  >([null]);
+  const operationCursor = operationCursors.at(-1) ?? null;
   const {
     data,
     error,
@@ -37,7 +50,7 @@ export function ReviewQueueData({
   } = useReviewQueue(query);
   const operationsQuery = {
     packageType: query.data.packageType,
-    cursor: null,
+    cursor: operationCursor,
     limit: 20,
   } as const;
   const operations = useReviewPublicationOperations(operationsQuery);
@@ -100,10 +113,22 @@ export function ReviewQueueData({
           onRetry={operations.mutate}
         >
           <PublicationOperations
+            hasPreviousPage={operationCursors.length > 1}
+            onNextPage={operations.data.nextCursor ? () => {
+              setOperationCursors((current) => [
+                ...current,
+                operations.data!.nextCursor,
+              ]);
+            } : null}
+            onPreviousPage={() => {
+              setOperationCursors((current) => current.slice(0, -1));
+            }}
             operations={operations.data}
             renderRetry={(operation) => operation.canRetry ? (
               <PublicationRetry
                 disabled={Boolean(operations.error)}
+                key={operation.latestAttemptId}
+                onProjectionRefresh={operations.mutate}
                 releasePublicationId={operation.releasePublicationId}
                 targetLabel={`${operation.packageId}@${operation.version}`}
               />
