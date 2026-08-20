@@ -5,6 +5,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
+  findWorkshopCoverAssetId,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -414,7 +415,10 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   assertOrdering(content);
 
   const { assetsById, assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
-  const referencedAssetIds = new Set<string>();
+  const coverAssetId = findWorkshopCoverAssetId(content.assets);
+  const referencedAssetIds = new Set(
+    coverAssetId === undefined ? [] : [coverAssetId],
+  );
   const files: CompiledDymodContentFile[] = [];
   const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};
 

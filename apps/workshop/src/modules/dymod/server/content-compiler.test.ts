@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
@@ -570,6 +571,35 @@ describe('dymod content compiler', () => {
         publicBlob(unusedHash, 3),
       ],
     })).toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+  });
+
+  it('treats the canonical package cover as a release resource root', () => {
+    const content = createContent();
+    const source = frozenSource(unusedHash, 3);
+    const result = compileDymodContent({
+      submissionContent: {
+        ...content,
+        assets: {
+          ...content.assets,
+          [unusedAssetId]: {
+            label: 'Package cover',
+            path: WORKSHOP_COVER_ASSET_PATH,
+            blobId: source.blobId,
+            source,
+          },
+        },
+      },
+      verifiedPublicBlobs: [
+        publicBlob(nightHash, 2),
+        publicBlob(snowHash, 1),
+        publicBlob(unusedHash, 3),
+      ],
+    });
+
+    expect(result.manifestPayloadSource.assets[unusedAssetId]).toMatchObject({
+      path: WORKSHOP_COVER_ASSET_PATH,
+      blobId: source.blobId,
+    });
   });
 
   it('enforces the shared deterministic archive build profile before ZIP assembly', () => {
