@@ -1,9 +1,9 @@
 ---
 feature: workshop-cover-release-closure
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: dev-cf
-commits: 337ec056bf7378be605d54d694bbfddf4dc0505f..68e4cce2ce752d3820042aa5276e1197355febd4
+commits: 2d7432ddc..487f3b1ad
 ---
 
 # Workshop Cover Release Closure
@@ -19,6 +19,12 @@ commits: 337ec056bf7378be605d54d694bbfddf4dc0505f..68e4cce2ce752d3820042aa5276e1
   各自信任边界中的资源闭包。
 - 增加 cover-only publication artifact 完整构建回归及签名 artifact、ReleaseDocument、apply plan
   通过真实 transport verifier 的跨交付回归；普通未引用 asset 仍失败关闭。
+- 修复 zip.js buffered entry 在 workerd 中创建无限 Web Streams 队列导致的整数转换失败；归档所有者
+  现在提供由 artifact byte limit 约束的有限 stream，并把归档写入异常归类为不可重试的 artifact
+  build failure，而不是未知基础设施故障。
+- Node 与真实 workerd 共享同一个 cover-only publication fixture，并都通过生产
+  `buildPublicationArtifact` 执行 compiler、签名、ZIP 与 hostile readback，防止底层 ZIP 回归与发布
+  回归分叉。
 
 ### Verification
 
@@ -29,7 +35,9 @@ commits: 337ec056bf7378be605d54d694bbfddf4dc0505f..68e4cce2ce752d3820042aa5276e1
 - PASS：Catalog、Scripts、Workshop typecheck/lint；Workshop 覆盖 default、Cloudflare、test 与
   Workers test 四份 TypeScript 配置。
 - PASS：Cloudflare full build 5/5；module boundaries 3406 production sources。
-- PASS：最终 pre-commit affected suite；Workshop 488 files / 3713 tests、Workflow 8/8、Workers
+- PASS：当前 Cloudflare compatibility date 下的真实 Miniflare/workerd cover publication artifact
+  与 Node 生成相同 artifact hash 和 byte length。
+- PASS：最终 pre-commit affected suite；Workshop 489 files / 3714 tests、Workflow 8/8、Workers
   16/16。
 - PASS：独立 reviewer 分别确认 spec compliance、correctness 与 codebase consistency；无 unresolved
   critical finding。
@@ -46,6 +54,10 @@ commits: 337ec056bf7378be605d54d694bbfddf4dc0505f..68e4cce2ce752d3820042aa5276e1
    避免了并行策略，也没有抽象成通用 closure framework。
 5. 真实冻结输入、完整 artifact、ReleaseDocument/apply-plan transport、跨 workspace build/test 和
    复审共同关闭了发布到安装前验证的完整链路。
+6. 本地 Workflow 随后的重复 `retry_build_artifact` 暴露了另一个独立故障：zip.js 默认使用
+   `highWaterMark: Infinity` 缓冲 archive entry，Node 接受而 workerd 拒绝。真实 workerd 探针将它
+   定位到 ZIP writer；修复归档所有者的 stream 契约后，再用共享 cover-only publication fixture
+   走完整生产 builder，避免只证明底层 ZIP 而漏掉发布路径。
 
 ## [S1] Problem
 
@@ -98,5 +110,5 @@ Scripts/Tavern transport verifier 还会在安装前误报 `WORKSHOP_DYMOD_VERIF
 - [x] T6: 收敛 package release root 领域策略并接入四个信任边界 — acceptance: validation、compiler、reader、transport verifier 共享 `@daoyuan/catalog` 的唯一策略；封面完整构建与安装前验证成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
 - [x] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；cover-only artifact、ReleaseDocument 与 apply plan 越过 transport verifier；相关 package/Workshop typecheck、lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
 - [x] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，无未解决 critical finding（covers: S2; depends: T7）
-- [ ] T9: 修复 deterministic archive builder 的 workerd Web Streams 契约 — acceptance: cover publication artifact 在当前 Cloudflare compatibility date 的真实 workerd 中完成 ZIP build、签名和 hostile readback，Node 归档身份保持不变（covers: S2）
-- [ ] T10: 建立真实 workerd 回归并完成独立复审 — acceptance: 自动化回归能够在修复前复现无限队列整数转换失败、修复后通过；聚焦测试、Workshop typecheck/lint 与 Cloudflare build 通过，reviewer 无 unresolved critical finding（covers: S2; depends: T9）
+- [x] T9: 修复 deterministic archive builder 的 workerd Web Streams 契约 — acceptance: cover publication artifact 在当前 Cloudflare compatibility date 的真实 workerd 中完成 ZIP build、签名和 hostile readback，Node 归档身份保持不变（covers: S2）
+- [x] T10: 建立真实 workerd 回归并完成独立复审 — acceptance: 自动化回归能够在修复前复现无限队列整数转换失败、修复后通过；聚焦测试、Workshop typecheck/lint 与 Cloudflare build 通过，reviewer 无 unresolved critical finding（covers: S2; depends: T9）
