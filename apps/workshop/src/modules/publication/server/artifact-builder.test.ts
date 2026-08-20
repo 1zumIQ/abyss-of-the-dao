@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
@@ -39,6 +40,8 @@ const payloadBytes = (value: unknown) => Buffer.byteLength(
   requireCanonicalJson(value),
   'utf8',
 );
+const coverAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ab8';
+const coverSha256 = '4'.repeat(64);
 
 function verifiedBuildPlan(data: FrozenPublicationPlanV2) {
   const envelope = publicationBuildPlanCodec.encode(data);
@@ -126,6 +129,69 @@ function fixture() {
   };
 }
 
+function coverOnlyFixture() {
+  const input = fixture();
+  const source = {
+    kind: 'draft_private' as const,
+    environment: 'preview' as const,
+    privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    blobId: `sha256:${coverSha256}` as const,
+    sha256: coverSha256,
+    mimeType: 'image/webp' as const,
+    width: 64,
+    height: 64,
+    byteLength: 128,
+  };
+  const submissionContent = verifiedSubmissionContent({
+    ...input.submissionContent.data,
+    assets: {
+      [coverAssetId]: {
+        label: 'Package cover',
+        path: WORKSHOP_COVER_ASSET_PATH,
+        blobId: source.blobId,
+        source,
+      },
+    },
+  });
+  const pathname = `packages/${dymodTestPackageRecordId}/releases/${
+    input.submissionContent.data.package.version
+  }/assets/${coverSha256}.webp`;
+  const url = `${input.buildPlan.data.publicOrigin}/${pathname}`;
+  return {
+    ...input,
+    buildPlan: verifiedBuildPlan({
+      ...input.buildPlan.data,
+      sourceLineage: {
+        ...input.buildPlan.data.sourceLineage,
+        contentHash: submissionContent.hash,
+      },
+    }),
+    submissionContent,
+    assets: [{
+      assetId: coverAssetId,
+      metadata: {
+        normalizerVersion: source.normalizerVersion,
+        blobId: source.blobId,
+        sha256: source.sha256,
+        mimeType: source.mimeType,
+        width: source.width,
+        height: source.height,
+        byteLength: source.byteLength,
+        blurDataURL: 'data:image/webp;base64,AAAA',
+      },
+      destination: {
+        pathname,
+        url,
+        downloadUrl: `${url}?download=1`,
+        etag: 'cover-etag',
+        contentType: 'image/webp' as const,
+        byteLength: source.byteLength,
+      },
+    }],
+  };
+}
+
 describe('publication artifact builder', () => {
   it('deterministically compiles, signs, and hostile-reader verifies an artifact', async () => {
     const input = fixture();
@@ -137,6 +203,15 @@ describe('publication artifact builder', () => {
     expect(first.artifactByteLength).toBe(first.artifactBytes.byteLength);
     expect(first.manifestSha256).toMatch(/^[0-9a-f]{64}$/u);
     expect(first.manifest.signature.keyId).toBe(dymodTestSigningKeyId);
+  });
+
+  it('builds and hostile-reader verifies a package with only an explicit cover', async () => {
+    const built = await buildPublicationArtifact(coverOnlyFixture());
+
+    expect(built.manifest.payload.assets[coverAssetId]).toMatchObject({
+      path: WORKSHOP_COVER_ASSET_PATH,
+      blobId: `sha256:${coverSha256}`,
+    });
   });
 
   it('uses verified raw plan, catalog, and content identities before stripping additions', async () => {
