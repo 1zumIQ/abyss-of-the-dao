@@ -16,7 +16,6 @@ import {
   normalizeImageUploadCommandCodec,
   normalizeImageUploadCommandSchemaV3,
   normalizedImageUploadSchemaV3,
-  normalizedPrivateImageMetadataSchemaV1,
   normalizedPrivateImageMetadataSchemaV2,
   privateImagePreviewMetadataSchemaV1,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
@@ -424,7 +423,7 @@ describe('Workshop image protocol', () => {
   it('binds internal blob identity to normalized bytes metadata', () => {
     const sha256 = 'a'.repeat(64);
     for (const normalizerVersion of WORKSHOP_IMAGE_NORMALIZER_VERSIONS) {
-      expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+      expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
         normalizerVersion,
         blobId: `sha256:${sha256}`,
         sha256,
@@ -432,13 +431,14 @@ describe('Workshop image protocol', () => {
         width: 1,
         height: 1,
         byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        blurDataURL: 'data:image/webp;base64,AAAA',
       }).success).toBe(true);
     }
     for (const removedNormalizerVersion of [
       'sharp-static-webp-v1',
       'sharp-static-cover-webp-v1',
     ]) {
-      expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+      expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
         normalizerVersion: removedNormalizerVersion,
         blobId: `sha256:${sha256}`,
         sha256,
@@ -446,9 +446,10 @@ describe('Workshop image protocol', () => {
         width: 1,
         height: 1,
         byteLength: 1,
+        blurDataURL: 'data:image/webp;base64,AAAA',
       }).success).toBe(false);
     }
-    expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+    expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
       normalizerVersion: 'sharp-static-future-webp-v3',
       blobId: `sha256:${sha256}`,
       sha256,
@@ -456,8 +457,9 @@ describe('Workshop image protocol', () => {
       width: 1,
       height: 1,
       byteLength: 1,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     }).success).toBe(false);
-    expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+    expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
       normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${'b'.repeat(64)}`,
       sha256,
@@ -465,6 +467,7 @@ describe('Workshop image protocol', () => {
       width: 1,
       height: 1,
       byteLength: 1,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     }).success).toBe(false);
   });
 

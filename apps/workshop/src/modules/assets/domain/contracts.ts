@@ -1,4 +1,8 @@
-import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
+  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_DYMOD_LIMITS,
+  workshopDymodImageNormalizerVersionSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import {
   createEnvelopeSchema,
@@ -36,10 +40,10 @@ export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
 
 export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
-  'static-lossless-webp-v3',
+  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
 ] as const;
 export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
-  'static-lossless-webp-v3' as const;
+  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION;
 export const WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE = 'image/webp' as const;
 export const WORKSHOP_COVER_ASSET_PATH = WORKSHOP_DYMOD_COVER_ASSET_PATH;
 
@@ -131,9 +135,8 @@ export const workshopSourceImageMetadataSchema =
     }
   });
 
-export const workshopImageNormalizerVersionSchema = z.enum(
-  WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
-);
+export const workshopImageNormalizerVersionSchema =
+  workshopDymodImageNormalizerVersionSchemaV1;
 export const workshopImageBlurDataUrlSchema = z.string()
   .max(WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH)
   .regex(
@@ -334,24 +337,6 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
-  normalizerVersion: workshopImageNormalizerVersionSchema,
-  blobId: blobIdSchema,
-  sha256: sha256Schema,
-  mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-  byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
-}).superRefine((metadata, context) => {
-  if (metadata.blobId !== `sha256:${metadata.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'blobId must be derived from the normalized image SHA-256',
-    });
-  }
-});
-
 export const normalizedPrivateImageMetadataSchemaV2 = z.strictObject({
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
@@ -436,9 +421,6 @@ export type NormalizedImageUploadV3 = z.infer<typeof normalizedImageUploadSchema
 export type AttachedNormalizedImageV3 = z.infer<typeof attachedNormalizedImageSchemaV3>;
 export type PrivateImagePreviewMetadataV1 = z.infer<
   typeof privateImagePreviewMetadataSchemaV1
->;
-export type NormalizedPrivateImageMetadataV1 = z.infer<
-  typeof normalizedPrivateImageMetadataSchemaV1
 >;
 export type NormalizedPrivateImageMetadataV2 = z.infer<
   typeof normalizedPrivateImageMetadataSchemaV2

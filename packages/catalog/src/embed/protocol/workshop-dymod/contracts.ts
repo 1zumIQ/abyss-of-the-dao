@@ -21,6 +21,11 @@ export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_SIGNATURE_CONTEXT =
   'daoyuan.workshop.dymod' as const;
+export const WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION =
+  'static-lossless-webp-v3' as const;
+export const workshopDymodImageNormalizerVersionSchemaV1 = z.literal(
+  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
+);
 
 export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   artifactBytes: 16 * 1024 * 1024,
@@ -388,7 +393,7 @@ const releaseAssetSchema = z.strictObject({
     /^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/u,
   ),
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
-  normalizerVersion: z.literal('static-lossless-webp-v3'),
+  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
   blurDataURL: z.string().max(2_048).regex(
     /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
   ),
