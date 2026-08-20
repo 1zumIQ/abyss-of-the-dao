@@ -1,14 +1,27 @@
 ---
 feature: publication-verification-and-review-operations
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: dev-cf
 commits:
+  - 28094728b fix(workshop): repair publication recovery
+  - a9652b261 fix(workshop): close publication recovery gaps
+  - cfe10c617 fix(workshop): reset retry after new attempt
 ---
 
 # Publication Verification and Review Operations
 
 ## Report
+
+已交付 current-only 的发布图片校验与审核恢复链路。发布服务、默认/Vercel provider 和 Cloudflare provider 现在共同严格消费完整的当前 `NormalizedPrivateImageMetadata`；发布 planning、写入以及 public Blob 写后读回均由 ledger owner 精确投影当前二进制身份，不再把 ledger 描述符误交给元数据 schema，也不再经过 V1 schema、V1 类型、fallback 或降级读取。合法的 `blurDataURL` 因此不会再被误判为图片完整性失败，而摘要、尺寸、容器、完整解码或未知字段漂移仍然失败关闭。
+
+审核工作台新增了 reviewer-only 发布任务数据面和 private API。publication owner 以 latest attempt 投影 `pending`、`running`、`failed` 当前状态，以 `greatest(publication.updatedAt, latestAttempt.updatedAt)` 和 publication ID 形成稳定有界 cursor；成功任务退出操作列表。MOD/DLC 权限在 capability 和 SQL 两层一致执行，安全失败证据继续经过持久化 envelope hash 校验。工作台支持前后分页、运行中任务五秒轮询、失败任务静止展示、详情导航及人工重试；队列与发布任务的普通读取失败相互隔离，撤回型错误仍撤回整个页面。
+
+重试刷新覆盖独立发布详情、三个第一页筛选 key 和实际承载任务的当前分页 key。工作台、独立发布详情和审核提交详情中的重试组件都由 latest attempt ID 驱动生命周期；新的 attempt 出现后不会保留上一轮已经 committed 的禁用状态。集成验证还发现并修正了 Workflow 启动失败路径未清除派发时间和 lease 栅栏的问题，使失败 attempt 符合数据库约束并可继续人工恢复。
+
+验证结果：聚焦回归、publication 数据库集成、审核 API/UI 和轮询测试通过；Workshop lint 与全部 TypeScript 配置通过；Workshop `488` 个测试文件、`3710` 个测试通过；Workflow `8/8`、Workers `16/16` 通过；Cloudflare build 通过；affected monorepo `42/42` 任务和 `3405` 个生产源码模块边界检查通过。独立 reviewer 对 `d357cc515..cfe10c617` 复审并重跑聚焦测试与 typecheck，最终没有 critical、high、medium、low 或其他阻断 finding。
+
+本次没有部署、修改 preview 数据库/R2、重试或清理既有远端 publication，也没有执行真实登录浏览器验收；现存失败任务需要在代码部署后由有权限审核者显式重试。
 
 ## [S1] Problem
 
@@ -48,8 +61,8 @@ Workshop 发布服务的 provider 适配器没有共享同一个当前图片元�
 
 ## Tasks
 
-- [ ] T1: 将发布图片校验端口及 Cloudflare/default provider 收敛到当前规范化图片元数据契约，并先建立回归失败 — acceptance: 带 `blurDataURL` 的当前元数据在两个 provider 完成实际校验；缺字段、未知字段及二进制漂移失败关闭；生产发布路径不再引用 V1 图片元数据类型或 schema (covers: S2/D1, S2/D3)
-- [ ] T2: 在 publication owner 中实现审核操作列表的当前查询契约、稳定 cursor 与状态投影 — acceptance: 查询只返回 `pending`/`running`/`failed`，按更新时间与 ID 稳定倒序，类型权限和 cursor 边界由集成测试证明 (covers: S2/D2, S2/D3)
-- [ ] T3: 暴露 reviewer-only publication 列表 API，并接入审核工作台独立数据面 — acceptance: 审核者可从工作台发现失败 publication、读取安全失败信息、打开详情并看见重试入口；列表错误不遮蔽待审核提交，撤回型错误仍撤回页面 (covers: S2/D2, S2/D3; depends: T2)
-- [ ] T4: 让 publication retry 同时刷新单条详情和操作列表，并完成轮询策略 — acceptance: 重试登记后工作台列表读取最新状态；有运行中任务时五秒刷新，仅失败任务时不自动轮询 (covers: S2/D2; depends: T3)
-- [ ] T5: 运行聚焦测试、Workshop typecheck/lint、模块边界与 Cloudflare build，并完成独立评审 — acceptance: 所有相关检查通过且 reviewer 对 spec compliance、correctness、codebase consistency 无 critical finding (covers: S2/D1, S2/D2, S2/D3; depends: T1, T2, T3, T4)
+- [x] T1: 将发布图片校验端口及 Cloudflare/default provider 收敛到当前规范化图片元数据契约，并先建立回归失败 — acceptance: 带 `blurDataURL` 的当前元数据在两个 provider 完成实际校验；缺字段、未知字段及二进制漂移失败关闭；生产发布路径不再引用 V1 图片元数据类型或 schema (covers: S2/D1, S2/D3)
+- [x] T2: 在 publication owner 中实现审核操作列表的当前查询契约、稳定 cursor 与状态投影 — acceptance: 查询只返回 `pending`/`running`/`failed`，按更新时间与 ID 稳定倒序，类型权限和 cursor 边界由集成测试证明 (covers: S2/D2, S2/D3)
+- [x] T3: 暴露 reviewer-only publication 列表 API，并接入审核工作台独立数据面 — acceptance: 审核者可从工作台发现失败 publication、读取安全失败信息、打开详情并看见重试入口；列表错误不遮蔽待审核提交，撤回型错误仍撤回页面 (covers: S2/D2, S2/D3; depends: T2)
+- [x] T4: 让 publication retry 同时刷新单条详情和操作列表，并完成轮询策略 — acceptance: 重试登记后工作台列表读取最新状态；有运行中任务时五秒刷新，仅失败任务时不自动轮询 (covers: S2/D2; depends: T3)
+- [x] T5: 运行聚焦测试、Workshop typecheck/lint、模块边界与 Cloudflare build，并完成独立评审 — acceptance: 所有相关检查通过且 reviewer 对 spec compliance、correctness、codebase consistency 无 critical finding (covers: S2/D1, S2/D2, S2/D3; depends: T1, T2, T3, T4)
