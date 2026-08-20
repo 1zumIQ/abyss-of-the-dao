@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 
-import { findWorkshopCoverAssetId } from '@/modules/assets/domain';
 import {
   ResourcePathError,
   resolvePackageResourceReference,
@@ -44,8 +44,11 @@ export function analyzeSnapshotResourceReferences(
   const assetsByPath = new Map(Object.entries(snapshot.draft.data.assets).map(
     ([assetId, asset]) => [asset.path, assetId],
   ));
-  const coverAssetId = findWorkshopCoverAssetId(snapshot.draft.data.assets);
-  if (coverAssetId !== undefined) referencedAssetIds.add(coverAssetId);
+  for (const assetId of workshopDymodPackageReleaseRootAssetIds(
+    snapshot.draft.data.assets,
+  )) {
+    referencedAssetIds.add(assetId);
+  }
   let complete = true;
   let truncated = false;
 

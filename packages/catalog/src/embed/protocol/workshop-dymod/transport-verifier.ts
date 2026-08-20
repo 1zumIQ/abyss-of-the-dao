@@ -38,6 +38,7 @@ import {
   projectWorkshopDymodWorldbookToTavernV1,
 } from './tavern-projector';
 import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from './release-root-policy';
 import {
   inspectWorkshopCssResources,
   inspectWorkshopMarkdownResources,
@@ -525,7 +526,9 @@ function assertResourceClosure(
     assetIdByUrl.set(blob.url, assetId);
   }
 
-  const referenced = new Set<string>();
+  const referenced = new Set(
+    workshopDymodPackageReleaseRootAssetIds(document.assets),
+  );
   for (const entry of Object.values(document.entries)) {
     if (entry.type === 'regex') continue;
     for (const image of entry.content.images) {

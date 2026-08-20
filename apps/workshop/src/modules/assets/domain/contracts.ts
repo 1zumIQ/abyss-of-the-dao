@@ -2,6 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import { z } from 'zod';
 
 import {
@@ -35,15 +36,7 @@ export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
 export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
   'sharp-static-lossless-webp-v2' as const;
 export const WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE = 'image/webp' as const;
-export const WORKSHOP_COVER_ASSET_PATH = 'assets/cover.webp' as const;
-
-export function findWorkshopCoverAssetId(
-  assets: Readonly<Record<string, Readonly<{ path: string }>>>,
-): string | undefined {
-  return Object.entries(assets).find(
-    ([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH,
-  )?.[0];
-}
+export const WORKSHOP_COVER_ASSET_PATH = WORKSHOP_DYMOD_COVER_ASSET_PATH;
 
 const WORKSHOP_IMAGE_RESIZE_OPTIONS = Object.freeze({
   width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,

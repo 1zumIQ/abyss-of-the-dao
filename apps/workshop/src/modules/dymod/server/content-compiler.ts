@@ -1,11 +1,11 @@
 import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  findWorkshopCoverAssetId,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -415,9 +415,8 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   assertOrdering(content);
 
   const { assetsById, assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
-  const coverAssetId = findWorkshopCoverAssetId(content.assets);
   const referencedAssetIds = new Set(
-    coverAssetId === undefined ? [] : [coverAssetId],
+    workshopDymodPackageReleaseRootAssetIds(content.assets),
   );
   const files: CompiledDymodContentFile[] = [];
   const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};

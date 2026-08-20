@@ -3,11 +3,11 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  findWorkshopCoverAssetId,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -225,9 +225,8 @@ function assertResourceClosure(
     assetIdByUrl.set(url.href, assetId);
   }
 
-  const coverAssetId = findWorkshopCoverAssetId(manifest.payload.assets);
   const referencedAssetIds = new Set(
-    coverAssetId === undefined ? [] : [coverAssetId],
+    workshopDymodPackageReleaseRootAssetIds(manifest.payload.assets),
   );
   for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
     if (index.type === 'regex') continue;
