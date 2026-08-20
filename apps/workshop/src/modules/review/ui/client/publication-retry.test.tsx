@@ -63,6 +63,32 @@ describe('PublicationRetry command outcome', () => {
     expect(mocks.mutate).toHaveBeenCalledTimes(4);
   });
 
+  it('allows another retry when a refreshed projection exposes a new attempt', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    const view = render(
+      <PublicationRetry
+        key={ids[0]}
+        releasePublicationId={releasePublicationId}
+        targetLabel={targetLabel}
+      />,
+    );
+
+    confirmRetry();
+    expect(await screen.findByRole('button', {
+      name: '发布重试已登记',
+    })).toBeDisabled();
+
+    view.rerender(
+      <PublicationRetry
+        key={ids[1]}
+        releasePublicationId={releasePublicationId}
+        targetLabel={targetLabel}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '重试发布' })).toBeEnabled();
+  });
+
   function confirmRetry() {
     fireEvent.click(screen.getByRole('button', { name: '重试发布' }));
     fireEvent.click(screen.getByRole('button', { name: '确认重试发布' }));
