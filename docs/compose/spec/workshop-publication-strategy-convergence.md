@@ -1,9 +1,9 @@
 ---
 feature: workshop-publication-strategy-convergence
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: dev-cf
-commits: 6b89ef36c..6b89ef36c
+commits: 47ec6617f..7839188dd
 ---
 
 # Workshop Publication Strategy Convergence
@@ -34,6 +34,10 @@ publication retry.
 - Independent review found and then verified the repair of one blocker: the pathname schema originally
   accepted an oversized numeric SemVer that the parser rejected. Schema and parser now reuse one total
   identity decoder, and hostile `safeParse` boundaries reject the input without escaping an exception.
+- Sealed object-plan replay now treats the artifact hash/length frozen by a successful build as a
+  refinement of the original artifact placeholder, not as a new plan. Manual retry reuses the exact
+  artifact ledger, build, inventory, pathname, hash, and length while asset/pathname drift and partial
+  or predeclared artifact candidates remain rejected.
 
 ### Failing-first evidence
 
@@ -44,6 +48,9 @@ publication retry.
 - The first real signed transport fixture additionally exposed two invalid test assumptions—an absent
   conflict target and a Tavern-inexpressible Worldbook display index—which were corrected in the frozen
   fixture rather than by weakening production verification.
+- The retry regression failed at `plan_objects` after the first artifact build, reproducing the reported
+  `PUBLICATION_OBJECT_IDENTITY_CONFLICT`: the old comparison treated the planned null/null artifact
+  placeholder and its later fully frozen ledger identity as different plans.
 
 ### Fresh verification
 
@@ -57,13 +64,27 @@ publication retry.
 - The root Cloudflare build passed after the final review fix: 5/5 Turbo build tasks successful.
 - Final `git diff --check` passed. Independent re-review reported no remaining Critical, High, Medium, or
   Low findings.
+- The final pre-commit affected suite passed 42/42 Turbo tasks: Workshop unit/integration 3,726/3,726,
+  durable Workflow 8/8, Cloudflare Worker 16/16, affected typechecks/lints, and module boundaries for
+  3,410 production sources. The retry-specific persistence suite passed 16/16, including exact frozen
+  identity replay and four drifted-candidate failures.
 
 ### Residual boundary
 
 Existing durable retry/recovery tests and persisted-build replay logic were reviewed and remain valid.
-A future optional hardening test could exercise the complete service-level sequence “verified artifact,
-later failure, new manual attempt, artifact replay, final success”; no code defect was found in that path,
-so it was not added to this feature.
+The previously optional service-level sequence “verified artifact, later failure, new manual attempt,
+artifact replay” is now covered with a real asset and exact persisted identity checks. Real-host Preview
+acceptance still requires a separately authorized deployment and publication retry.
+
+### Journey log
+
+1. The reported conflict occurred before Blob I/O: `plan_objects` was replaying a sealed database plan.
+2. The first build legitimately refined the artifact ledger from null/null to a complete hash and length;
+   strict whole-descriptor equality made every later manual attempt look corrupt.
+3. Independent review required persistence-level proof that retry reused the exact artifact ledger/build,
+   not merely that both build calls returned successfully.
+4. The full commit hook exposed one stale Cloudflare Worker expectation for the old asset-before-artifact
+   order; the test now enforces the artifact-first public-side-effect boundary used by production.
 
 ## [S1] Problem
 
@@ -226,10 +247,10 @@ continue to derive and check its own trust conclusion from signed or persisted i
   confirms spec compliance, correctness, and codebase consistency with no unresolved critical finding,
   and this document records the reviewed commit range and final evidence (covers: S2, S3, S4, S5;
   depends: T5)
-- [ ] T7: Make sealed object-plan replay aware of artifact identity refinement — acceptance: after a
+- [x] T7: Make sealed object-plan replay aware of artifact identity refinement — acceptance: after a
   verified artifact and later retryable failure, a manual retry reuses the sealed plan and artifact;
   asset or pathname drift, partial artifact identity, and predeclared artifact bytes still fail closed
   (covers: S7)
-- [ ] T8: Verify and independently review retry convergence — acceptance: the focused publication
+- [x] T8: Verify and independently review retry convergence — acceptance: the focused publication
   persistence/service regressions, affected typecheck and lint pass, and a fresh reviewer reports no
   unresolved critical finding (covers: S7; depends: T7)
