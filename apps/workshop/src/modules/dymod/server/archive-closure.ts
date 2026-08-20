@@ -7,6 +7,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
+  findWorkshopCoverAssetId,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
@@ -224,7 +225,10 @@ function assertResourceClosure(
     assetIdByUrl.set(url.href, assetId);
   }
 
-  const referencedAssetIds = new Set<string>();
+  const coverAssetId = findWorkshopCoverAssetId(manifest.payload.assets);
+  const referencedAssetIds = new Set(
+    coverAssetId === undefined ? [] : [coverAssetId],
+  );
   for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
     if (index.type === 'regex') continue;
     const document = entryDocuments[entryId];
@@ -298,7 +302,7 @@ function assertResourceClosure(
   ) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
-      'Every declared asset must be used by Character, README, or CSS content',
+      'Every declared asset must be a package release root or used by Character, README, or CSS content',
     );
   }
 }
