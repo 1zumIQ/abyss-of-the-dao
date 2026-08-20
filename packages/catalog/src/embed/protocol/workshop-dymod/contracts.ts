@@ -43,6 +43,7 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   imageMaxEdge: 4_096,
   imageBytes: 8 * 1024 * 1024,
   releaseImageBytes: 100 * 1024 * 1024,
+  imageBlurDataURLChars: 2_048,
 } as const);
 
 const normalizedTextSchema = wellFormedUnicodeTextSchema
@@ -394,7 +395,7 @@ const releaseAssetSchema = z.strictObject({
   ),
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
-  blurDataURL: z.string().max(2_048).regex(
+  blurDataURL: z.string().max(WORKSHOP_DYMOD_LIMITS.imageBlurDataURLChars).regex(
     /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
   ),
   blobId: blobIdSchema,
