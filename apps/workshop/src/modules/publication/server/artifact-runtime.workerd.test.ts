@@ -4,8 +4,8 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { buildDymodArchive } from './archive-builder';
-import { createDymodTestBuild } from './archive-test-fixtures';
+import { buildPublicationArtifact } from './artifact-builder';
+import { createCoverOnlyPublicationArtifactTestFixture } from './artifact-test-fixtures';
 
 const compatibilityDate = '2026-07-29';
 let miniflare: Miniflare;
@@ -35,14 +35,14 @@ beforeAll(async () => {
     }],
     stdin: {
       contents: [
-        "import { buildDymodArchive } from './archive-builder';",
-        "import { createDymodTestBuild } from './archive-test-fixtures';",
+        "import { buildPublicationArtifact } from './artifact-builder';",
+        "import { createCoverOnlyPublicationArtifactTestFixture } from './artifact-test-fixtures';",
         'const worker = {',
         '  async fetch() {',
-        '    const fixture = createDymodTestBuild({ assetCount: 1 });',
-        '    const built = await buildDymodArchive(fixture.input, fixture.options);',
+        '    const fixture = createCoverOnlyPublicationArtifactTestFixture();',
+        '    const built = await buildPublicationArtifact(fixture);',
         '    return Response.json({',
-        '      artifactByteLength: built.artifactBytes.byteLength,',
+        '      artifactByteLength: built.artifactByteLength,',
         '      artifactSha256: built.artifactSha256,',
         '    });',
         '  },',
@@ -51,7 +51,7 @@ beforeAll(async () => {
       ].join('\n'),
       loader: 'ts',
       resolveDir: fileURLToPath(new URL('.', import.meta.url)),
-      sourcefile: 'archive-workerd-entry.ts',
+      sourcefile: 'publication-artifact-workerd-entry.ts',
     },
     tsconfig: fileURLToPath(
       new URL('../../../../tsconfig.cloudflare.json', import.meta.url),
@@ -59,13 +59,15 @@ beforeAll(async () => {
     write: false,
   });
   const output = bundled.outputFiles[0];
-  if (output === undefined) throw new TypeError('Workerd artifact test bundle is empty');
+  if (output === undefined) {
+    throw new TypeError('Workerd publication artifact test bundle is empty');
+  }
   miniflare = new Miniflare({
     compatibilityDate,
     compatibilityFlags: ['nodejs_compat'],
     modules: [{
       type: 'ESModule',
-      path: 'dymod-archive-workerd-entry.mjs',
+      path: 'publication-artifact-workerd-entry.mjs',
       contents: output.text,
     }],
   });
@@ -75,15 +77,15 @@ afterAll(async () => {
   await miniflare?.dispose();
 });
 
-describe('Dymod archive runtime portability', () => {
-  it('builds the same hostile-reader-verified artifact in Node and workerd', async () => {
-    const fixture = createDymodTestBuild({ assetCount: 1 });
-    const nodeArtifact = await buildDymodArchive(fixture.input, fixture.options);
+describe('publication artifact runtime portability', () => {
+  it('builds the same cover artifact in Node and workerd', async () => {
+    const fixture = createCoverOnlyPublicationArtifactTestFixture();
+    const nodeArtifact = await buildPublicationArtifact(fixture);
     const response = await miniflare.dispatchFetch('http://workshop.test/');
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      artifactByteLength: nodeArtifact.artifactBytes.byteLength,
+      artifactByteLength: nodeArtifact.artifactByteLength,
       artifactSha256: nodeArtifact.artifactSha256,
     });
   });
