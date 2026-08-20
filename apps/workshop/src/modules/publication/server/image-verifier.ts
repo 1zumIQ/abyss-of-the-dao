@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 
 import {
+  assertWorkshopWebpContainer,
   normalizedPrivateImageMetadataSchema,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
@@ -90,6 +91,7 @@ export async function verifyNormalizedPublicationImage(
       source,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
     );
+    assertWorkshopWebpContainer(source, { lossless: true });
     if (
       metadata.width !== expected.width
       || metadata.height !== expected.height
@@ -104,6 +106,7 @@ export async function verifyNormalizedPublicationImage(
     if (lqip.byteLength <= 0 || lqip.byteLength > LQIP_MAX_BYTES) {
       fail();
     }
+    assertWorkshopWebpContainer(lqip, { lossless: false });
     await fullyDecodeStaticWebp(lqip, WORKSHOP_IMAGE_LQIP_MAX_EDGE);
   } catch (error) {
     if (error instanceof PublicationImageVerificationError) throw error;

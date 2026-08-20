@@ -12,24 +12,14 @@ export type ReviewerVisiblePublicationStateFacts = Readonly<{
   activeAttemptId: string | null;
   activeWorkflowRunId: string | null;
   leaseExpired: boolean | null;
-  publicationUpdatedAt: string;
+  activityUpdatedAt: string;
   latestAttempt: Readonly<{
     attemptId: string;
     status: ReleasePublicationStatus;
     generation: number | null;
     workflowRunId: string | null;
-    updatedAt: string;
   }>;
 }>;
-
-function latestActivity(publicationUpdatedAt: string, attemptUpdatedAt: string): string {
-  const publicationTime = Date.parse(publicationUpdatedAt);
-  const attemptTime = Date.parse(attemptUpdatedAt);
-  if (!Number.isFinite(publicationTime) || !Number.isFinite(attemptTime)) {
-    throw new TypeError('Publication activity timestamps are invalid');
-  }
-  return publicationTime >= attemptTime ? publicationUpdatedAt : attemptUpdatedAt;
-}
 
 /**
  * Projects the reviewer-facing lifecycle without changing the aggregate's
@@ -39,10 +29,7 @@ function latestActivity(publicationUpdatedAt: string, attemptUpdatedAt: string):
 export function projectReviewerVisiblePublicationState(
   facts: ReviewerVisiblePublicationStateFacts,
 ): ReviewerVisiblePublicationState {
-  const updatedAt = latestActivity(
-    facts.publicationUpdatedAt,
-    facts.latestAttempt.updatedAt,
-  );
+  const updatedAt = facts.activityUpdatedAt;
   const hasActiveFence = facts.activeAttemptId !== null
     || facts.activeWorkflowRunId !== null
     || facts.leaseExpired !== null;
