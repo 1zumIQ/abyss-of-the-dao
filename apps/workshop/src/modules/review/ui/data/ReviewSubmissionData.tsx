@@ -232,6 +232,7 @@ function ReviewSubmissionSections({
               {publication.canRetry ? (
                 <PublicationRetry
                   disabled={mutationsDisabled}
+                  key={publication.attempts.at(-1)?.attemptId ?? 'unattempted'}
                   releasePublicationId={publication.releasePublicationId}
                   targetLabel={`${publication.packageId}@${
                     publication.version
