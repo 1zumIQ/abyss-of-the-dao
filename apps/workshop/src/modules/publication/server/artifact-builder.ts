@@ -6,8 +6,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
-  type NormalizedPrivateImageMetadataV1,
+  normalizedPrivateImageMetadataSchema,
+  type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import { assetIdSchema } from '@/modules/content/domain';
 import {
@@ -55,16 +55,16 @@ import { PublicationArtifactInputError } from './artifact-input-error';
 
 const utf8Encoder = new TextEncoder();
 
-export const verifiedPublicationAssetSchemaV1 = z.strictObject({
+export const verifiedPublicationAssetSchema = z.strictObject({
   assetId: assetIdSchema,
-  metadata: normalizedPrivateImageMetadataSchemaV1,
+  metadata: normalizedPrivateImageMetadataSchema,
   destination: z.strictObject({
     pathname: publicationObjectPathnameSchema,
     url: publicationObjectUrlSchema,
     downloadUrl: publicationObjectDownloadUrlSchema,
     etag: publicationEtagSchema,
     contentType: z.literal('image/webp'),
-    byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
+    byteLength: normalizedPrivateImageMetadataSchema.shape.byteLength,
   }),
 }).superRefine((asset, context) => {
   if (asset.destination.byteLength !== asset.metadata.byteLength) {
@@ -76,15 +76,15 @@ export const verifiedPublicationAssetSchemaV1 = z.strictObject({
   }
 });
 
-export type VerifiedPublicationAssetV1 = z.infer<
-  typeof verifiedPublicationAssetSchemaV1
+export type VerifiedPublicationAsset = z.infer<
+  typeof verifiedPublicationAssetSchema
 >;
 
 export type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
-  assets: readonly VerifiedPublicationAssetV1[];
+  assets: readonly VerifiedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContext;
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
@@ -112,28 +112,27 @@ function sameHash(left: string, right: string): boolean {
   }
 }
 
-function sourceMetadata(
+function matchesSourceMetadata(
   content: SubmissionContentDataV1,
   assetId: string,
-): NormalizedPrivateImageMetadataV1 | null {
+  metadata: NormalizedPrivateImageMetadata,
+): boolean {
   const source = content.assets[assetId]?.source;
-  if (source === undefined) return null;
-  return normalizedPrivateImageMetadataSchemaV1.parse({
-    normalizerVersion: source.normalizerVersion,
-    blobId: source.blobId,
-    sha256: source.sha256,
-    mimeType: source.mimeType,
-    width: source.width,
-    height: source.height,
-    byteLength: source.byteLength,
-  });
+  return source !== undefined
+    && metadata.normalizerVersion === source.normalizerVersion
+    && metadata.blobId === source.blobId
+    && metadata.sha256 === source.sha256
+    && metadata.mimeType === source.mimeType
+    && metadata.width === source.width
+    && metadata.height === source.height
+    && metadata.byteLength === source.byteLength;
 }
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlanV2;
   submissionContent: SubmissionContentDataV1;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
-  assets: readonly VerifiedPublicationAssetV1[];
+  assets: readonly VerifiedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV2;
 }> {
   try {
@@ -159,7 +158,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );
-    const assets = z.array(verifiedPublicationAssetSchemaV1).parse(input.assets);
+    const assets = z.array(verifiedPublicationAssetSchema).parse(input.assets);
     const lineage = buildPlan.sourceLineage;
     const approvalCatalog = trustedCatalogSnapshotCodec.decode(
       buildPlan.approvalCatalog,
@@ -190,11 +189,9 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     }
     for (const assetId of contentAssetIds) {
       const asset = assetById.get(assetId);
-      const expectedMetadata = sourceMetadata(submissionContent, assetId);
       if (
         asset === undefined
-        || expectedMetadata === null
-        || requireCanonicalJson(asset.metadata) !== requireCanonicalJson(expectedMetadata)
+        || !matchesSourceMetadata(submissionContent, assetId, asset.metadata)
         || asset.destination.pathname !== releaseAssetPathname(
           lineage.packageRecordId,
           lineage.version,

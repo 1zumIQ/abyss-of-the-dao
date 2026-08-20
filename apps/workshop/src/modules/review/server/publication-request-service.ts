@@ -23,10 +23,13 @@ import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
   workshopPublicationRetryMutationSchemaV1,
+  workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type GetWorkshopPublicationStatusInputV1,
   type RetryWorkshopPublicationInputV1,
   type WorkshopPublicationStatusDataV1,
+  type WorkshopPublicationOperationsData,
+  type WorkshopPublicationOperationsQuery,
 } from '@/modules/publication/domain';
 import { publicationError } from '@/modules/publication/server/publication-error';
 
@@ -71,10 +74,21 @@ export type WorkshopPublicationRequestService = Readonly<{
     input: RetryWorkshopPublicationInputV1,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof workshopPublicationRetryMutationSchemaV1>>;
+  listPublicationOperations: (
+    request: Request,
+    query: WorkshopPublicationOperationsQuery,
+    environment?: WorkshopEnvironment,
+  ) => Promise<WorkshopPublicationOperationsData>;
 }>;
 
 export type WorkshopPublicationAdministrationPort = Readonly<{
   readPublicationStatus: (releasePublicationId: string) => Promise<unknown>;
+  listPublicationOperations: (
+    query: Readonly<{
+      allowedPackageTypes: readonly ('dlc' | 'mod')[];
+      query: WorkshopPublicationOperationsQuery;
+    }>,
+  ) => Promise<unknown>;
 }>;
 
 export type WorkshopPublicationAdministrationMutationPort<Transaction> = Readonly<{
@@ -114,6 +128,15 @@ function requirePublicationReviewCapability(
     classification: 'publication_terminated',
     retryable: false,
   });
+}
+
+function publicationOperationPackageTypes(
+  actor: WorkshopActor,
+): readonly ('dlc' | 'mod')[] {
+  return Object.freeze([
+    ...(hasWorkshopReviewCapability(actor, 'dlc') ? ['dlc' as const] : []),
+    ...(hasWorkshopReviewCapability(actor, 'mod') ? ['mod' as const] : []),
+  ]);
 }
 
 function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatusDataV1 {
@@ -164,6 +187,17 @@ export function createWorkshopPublicationRequestService<Transaction>(
   }
 
   return Object.freeze({
+    async listPublicationOperations(request, query, environment) {
+      const actor = await options.identity.readActor(request, environment);
+      if (!actor) throw authenticationRequired();
+      requireWorkshopCapability(actor, 'review_mod');
+      return workshopPublicationOperationsDataSchema.parse(
+        await options.administration.listPublicationOperations({
+          allowedPackageTypes: publicationOperationPackageTypes(actor),
+          query,
+        }),
+      );
+    },
     async getPublicationStatus(request, input, environment) {
       return (await authorizeAndRead(
         request,

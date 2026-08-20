@@ -73,6 +73,8 @@ import type {
   PublicationArtifactBuildRead,
   PublicationDispatchPreparation,
   PublicationFence,
+  PublicationOperationsRead,
+  PublicationOperationsReadQuery,
   PublicationPersistenceFailureCode,
   PublicationPersistenceResult,
   PublicationStatusRead,
@@ -115,6 +117,9 @@ export type PublicationCryptoPort = Readonly<{
 
 export type WorkshopPublicationAdministrationService = Readonly<{
   readPublicationStatus(releasePublicationId: string): Promise<PublicationStatusRead>;
+  listPublicationOperations(
+    query: PublicationOperationsReadQuery,
+  ): Promise<PublicationOperationsRead>;
 }>;
 
 export type WorkshopPublicationAdministrationMutationService<Transaction> = Readonly<{
@@ -502,6 +507,7 @@ export function createWorkshopPublicationService<Transaction>(
               width: ledger.object.width,
               height: ledger.object.height,
               byteLength: ledger.object.byteLength,
+              blurDataURL: ledger.object.blurDataURL,
             },
             destination: {
               pathname: ledger.pathname,
@@ -701,6 +707,12 @@ export function createWorkshopPublicationService<Transaction>(
       return unwrap(await runTransaction((transaction) => persistence.readStatus(
         transaction,
         releasePublicationId,
+      )));
+    },
+    async listPublicationOperations(query) {
+      return unwrap(await runTransaction((transaction) => persistence.listOperations(
+        transaction,
+        query,
       )));
     },
   });

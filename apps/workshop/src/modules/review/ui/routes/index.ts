@@ -11,6 +11,10 @@ import {
 import {
   releasePublicationIdSchema,
 } from '@/modules/publication/domain/release-publication';
+import {
+  workshopPublicationOperationsQuerySchema,
+  type WorkshopPublicationOperationsQuery,
+} from '@/modules/publication/domain/browser-transport';
 
 function base64UrlUtf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -191,4 +195,17 @@ export function reviewPublicationApiPath(
       releasePublicationIdSchema.parse(releasePublicationId),
     )
   }`;
+}
+
+export function reviewPublicationOperationsApiPath(
+  rawQuery: WorkshopPublicationOperationsQuery,
+): string {
+  const query = workshopPublicationOperationsQuerySchema.parse(rawQuery);
+  const search = new URLSearchParams();
+  if (query.packageType !== 'all') search.set('packageType', query.packageType);
+  if (query.cursor) {
+    search.set('cursor', base64UrlUtf8(requireCanonicalJson(query.cursor)));
+  }
+  if (query.limit !== 20) search.set('limit', String(query.limit));
+  return withSearch('/workshop/api/review/publications', search);
 }

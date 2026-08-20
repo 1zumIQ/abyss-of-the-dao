@@ -7,6 +7,8 @@ import {
   eq,
   inArray,
   isNull,
+  lt,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -14,10 +16,12 @@ import {
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
   publicationFailureCodec,
+  workshopPublicationOperationSchema,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleases,
+  workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
   workshopReleasePublicationLineage,
@@ -28,13 +32,18 @@ import type {
   ClaimPublicationAttemptResult,
   PublicationDispatchPreparation,
   PublicationFence,
+  PublicationOperationsRead,
+  PublicationOperationsReadQuery,
   PublicationPersistenceResult,
   PublicationStatusRead,
   RecordPublicationFailureRecord,
   RegisterManualPublicationRetryRecord,
   RegisterManualPublicationRetryResult,
 } from '../persistence';
-import { decodePersistedPublicationBuildPlan } from '../canonical';
+import {
+  decodePersistedPublicationBuildPlan,
+  decodePersistedPublicationFailure,
+} from '../canonical';
 import {
   canonicalEqual,
   canonicalHash,
@@ -51,6 +60,129 @@ import {
 } from './shared';
 
 const STATUS_ATTEMPT_LIMIT = 100;
+
+function operationCursorCondition(
+  cursor: PublicationOperationsReadQuery['query']['cursor'],
+) {
+  if (cursor === null) return undefined;
+  const updatedAt = sql`${cursor.updatedAt}::timestamptz`;
+  return or(
+    lt(workshopReleasePublications.updatedAt, updatedAt),
+    and(
+      eq(workshopReleasePublications.updatedAt, updatedAt),
+      lt(
+        workshopReleasePublications.releasePublicationId,
+        cursor.releasePublicationId,
+      ),
+    ),
+  );
+}
+
+export async function listOperations(
+  transaction: WorkshopDatabaseTransaction,
+  input: PublicationOperationsReadQuery,
+): Promise<PublicationPersistenceResult<PublicationOperationsRead>> {
+  const requestedTypes = input.query.packageType === 'all'
+    ? input.allowedPackageTypes
+    : input.allowedPackageTypes.filter((type) => type === input.query.packageType);
+  if (requestedTypes.length === 0) return failure('not_found');
+
+  const latestAttempt = transaction.selectDistinctOn([
+    workshopPublicationAttempts.releasePublicationId,
+  ], {
+    releasePublicationId: workshopPublicationAttempts.releasePublicationId,
+    attemptId: workshopPublicationAttempts.attemptId,
+    status: workshopPublicationAttempts.status,
+    failureEnvelope: workshopPublicationAttempts.failureEnvelope,
+    failureHash: workshopPublicationAttempts.failureHash,
+  }).from(workshopPublicationAttempts).orderBy(
+    workshopPublicationAttempts.releasePublicationId,
+    desc(workshopPublicationAttempts.createdAt),
+    desc(workshopPublicationAttempts.attemptId),
+  ).as('workshop_publication_operations_latest_attempt');
+
+  const rows = await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    version: workshopReleasePublications.version,
+    status: workshopReleasePublications.status,
+    leaseExpired: sql<boolean>`${workshopReleasePublications.leaseExpiresAt}
+      is not null and ${workshopReleasePublications.leaseExpiresAt}
+      <= statement_timestamp()`,
+    createdAt: sql<string>`to_char(
+      ${workshopReleasePublications.createdAt} at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    )`,
+    updatedAt: sql<string>`to_char(
+      ${workshopReleasePublications.updatedAt} at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    )`,
+    latestAttemptId: latestAttempt.attemptId,
+    latestAttemptStatus: latestAttempt.status,
+    failureEnvelope: latestAttempt.failureEnvelope,
+    failureHash: latestAttempt.failureHash,
+  }).from(workshopReleasePublications).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopReleasePublications.packageRecordId),
+  ).innerJoin(
+    latestAttempt,
+    eq(
+      latestAttempt.releasePublicationId,
+      workshopReleasePublications.releasePublicationId,
+    ),
+  ).where(and(
+    inArray(workshopReleasePublications.status, ['pending', 'running', 'failed']),
+    inArray(workshopPackages.type, requestedTypes),
+    operationCursorCondition(input.query.cursor),
+  )).orderBy(
+    desc(workshopReleasePublications.updatedAt),
+    desc(workshopReleasePublications.releasePublicationId),
+  ).limit(input.query.limit + 1);
+
+  try {
+    const items = rows.slice(0, input.query.limit).map((row) => {
+      if (row.latestAttemptStatus !== row.status) {
+        throw new TypeError('Publication operation attempt status is inconsistent');
+      }
+      const failure = row.status === 'failed'
+        ? decodePersistedPublicationFailure(
+            row.failureEnvelope,
+            row.failureHash ?? '',
+          ).data
+        : null;
+      if (
+        row.status !== 'failed'
+        && (row.failureEnvelope !== null || row.failureHash !== null)
+      ) {
+        throw new TypeError('Active publication operation cannot expose a failure');
+      }
+      return workshopPublicationOperationSchema.parse({
+        releasePublicationId: row.releasePublicationId,
+        packageId: row.packageId,
+        packageType: row.packageType,
+        version: row.version,
+        status: row.status,
+        canRetry: row.status !== 'running' || row.leaseExpired,
+        failure,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      });
+    });
+    const last = items.at(-1);
+    return success({
+      items,
+      nextCursor: rows.length > input.query.limit && last
+        ? {
+            updatedAt: last.updatedAt,
+            releasePublicationId: last.releasePublicationId,
+          }
+        : null,
+    });
+  } catch {
+    return failure('data_integrity');
+  }
+}
 
 function dispatchPreparation(
   publication: PublicationRow,

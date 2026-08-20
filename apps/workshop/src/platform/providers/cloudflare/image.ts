@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers';
 import { WEBP } from 'image-size/types/webp';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchema,
   normalizedPrivateImageMetadataSchemaV2,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
@@ -19,7 +19,7 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type NormalizedPrivateImageMetadataV1,
+  type NormalizedPrivateImageMetadata,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import {
@@ -447,9 +447,9 @@ function verificationFailure(cause?: unknown): never {
 
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
-  rawExpected: NormalizedPrivateImageMetadataV1,
+  rawExpected: NormalizedPrivateImageMetadata,
 ): Promise<void> {
-  const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
+  const expected = normalizedPrivateImageMetadataSchema.safeParse(rawExpected);
   if (!expected.success) verificationFailure(expected.error);
   if (
     bytes.byteLength !== expected.data.byteLength

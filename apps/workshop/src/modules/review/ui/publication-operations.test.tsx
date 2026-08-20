@@ -1,0 +1,43 @@
+/** @vitest-environment jsdom */
+
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { PublicationOperations } from './publication-operations';
+
+describe('PublicationOperations', () => {
+  it('exposes a failed publication, its safe evidence, detail, and retry action', () => {
+    render(<PublicationOperations
+      operations={{
+        items: [{
+          releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a01',
+          packageId: 'mod:pub_current.example',
+          packageType: 'mod',
+          version: '1.0.0',
+          status: 'failed',
+          canRetry: true,
+          failure: {
+            code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED',
+            safeMessage: 'A frozen publication image failed integrity verification',
+            classification: 'source_integrity',
+            retryable: false,
+          },
+          createdAt: '2026-08-20T01:00:00.000Z',
+          updatedAt: '2026-08-20T01:02:00.000Z',
+        }],
+        nextCursor: null,
+      }}
+      renderRetry={() => <button type="button">重试发布</button>}
+    />);
+
+    expect(screen.getByRole('region', { name: '发布任务' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'A frozen publication image failed integrity verification',
+    );
+    expect(screen.getByRole('link', { name: '查看详情' })).toHaveAttribute(
+      'href',
+      '/workshop/review/publications/01890d57-02d8-7cc1-98a1-123456789a01',
+    );
+    expect(screen.getByRole('button', { name: '重试发布' })).toBeEnabled();
+  });
+});

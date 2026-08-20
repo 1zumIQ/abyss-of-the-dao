@@ -5,7 +5,7 @@ import sharp from 'sharp';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  type NormalizedPrivateImageMetadataV1,
+  type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 
 import {
@@ -15,7 +15,7 @@ import {
 
 async function fixture(): Promise<Readonly<{
   bytes: Buffer;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
 }>> {
   const bytes = await sharp({
     create: {
@@ -36,6 +36,7 @@ async function fixture(): Promise<Readonly<{
       width: 4,
       height: 3,
       byteLength: bytes.byteLength,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
   };
 }
@@ -68,6 +69,24 @@ describe('publication image verifier', () => {
       width: 1,
       height: 1,
       byteLength: corrupt.byteLength,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects metadata outside the current normalized image contract', async () => {
+    const image = await fixture();
+    const historicalMetadata: Record<string, unknown> = { ...image.metadata };
+    Reflect.deleteProperty(historicalMetadata, 'blurDataURL');
+    await expect(verifyNormalizedPublicationImage(
+      image.bytes,
+      historicalMetadata as NormalizedPrivateImageMetadata,
+    )).rejects.toBeInstanceOf(PublicationImageVerificationError);
+
+    await expect(verifyNormalizedPublicationImage(image.bytes, {
+      ...image.metadata,
+      legacyField: true,
+    } as NormalizedPrivateImageMetadata)).rejects.toBeInstanceOf(
+      PublicationImageVerificationError,
+    );
   });
 });

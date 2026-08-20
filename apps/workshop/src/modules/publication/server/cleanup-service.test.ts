@@ -118,6 +118,7 @@ function pendingItem(
       width: 1,
       height: 1,
       byteLength: bytes.byteLength,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
     destination: null,
     attemptCount: 0,

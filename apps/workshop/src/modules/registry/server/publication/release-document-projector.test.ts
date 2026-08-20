@@ -739,7 +739,7 @@ describe('ReleaseDocument publication projector', () => {
       return {
         ...input,
         assets: [{ ...first, object }, ...input.assets.slice(1)],
-      } as PublicationFinalizationRead;
+      } as unknown as PublicationFinalizationRead;
     }],
     ['asset LQIP media type', (input: PublicationFinalizationRead) => {
       const first = input.assets[0]!;

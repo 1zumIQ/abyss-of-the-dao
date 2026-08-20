@@ -81,6 +81,8 @@ function createService(
   return Object.freeze({
     getPublicationStatus: overrides.getPublicationStatus
       ?? (async () => pendingStatus()),
+    listPublicationOperations: overrides.listPublicationOperations
+      ?? (async () => ({ items: [], nextCursor: null })),
     retryPublication: overrides.retryPublication
       ?? (async () => ({ value: pendingStatus(), changed: true })),
   });
@@ -155,6 +157,47 @@ describe('Workshop publication HTTP handlers', () => {
     });
     await expectExactJsonResponse(response, expected);
     expect(JSON.stringify(expected)).not.toContain('profileId');
+  });
+
+  it('returns the reviewer publication operations projection with strict filters', async () => {
+    const listPublicationOperations = vi.fn<
+      WorkshopPublicationRouteService['listPublicationOperations']
+    >(async () => ({ items: [], nextCursor: null }));
+    const handlers = createWorkshopPublicationHttpHandlers({
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+      getRequestService: () => createService({ listPublicationOperations }),
+    });
+
+    const response = await handlers.listPublicationOperations(new Request(
+      'https://daoyuan.example/workshop/api/review/publications?packageType=mod&limit=10',
+    ));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(listPublicationOperations).toHaveBeenCalledWith(
+      expect.any(Request),
+      { packageType: 'mod', cursor: null, limit: 10 },
+      expect.objectContaining({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }),
+    );
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: { items: [], nextCursor: null },
+    });
+  });
+
+  it('rejects malformed publication operation filters before resolving services', async () => {
+    const getRequestService = vi.fn(() => createService());
+    const handlers = createWorkshopPublicationHttpHandlers({
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+      getRequestService,
+    });
+
+    const response = await handlers.listPublicationOperations(new Request(
+      'https://daoyuan.example/workshop/api/review/publications?limit=51',
+    ));
+
+    expect(response.status).toBe(400);
+    expect(getRequestService).not.toHaveBeenCalled();
   });
 
   it('checks retry configuration before params, bodies, or lazy services', async () => {

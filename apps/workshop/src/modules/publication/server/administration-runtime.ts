@@ -5,7 +5,10 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
-import { readStatus } from './drizzle-persistence/attempt-lifecycle';
+import {
+  listOperations,
+  readStatus,
+} from './drizzle-persistence/attempt-lifecycle';
 import {
   publicationError,
 } from './publication-error';
@@ -41,6 +44,18 @@ export function createWorkshopPublicationAdministrationRuntime(
         (database) => database.transaction(
           (transaction: WorkshopDatabaseTransaction) => (
             readStatus(transaction, releasePublicationId)
+          ),
+        ),
+        environment,
+      );
+      if (!result.ok) throw readFailure(result.code);
+      return result.value;
+    },
+    async listPublicationOperations(query) {
+      const result = await withWorkshopDb(
+        (database) => database.transaction(
+          (transaction: WorkshopDatabaseTransaction) => (
+            listOperations(transaction, query)
           ),
         ),
         environment,

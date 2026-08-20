@@ -11,9 +11,11 @@ import {
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV1,
 } from '@/modules/review/domain';
+import type { WorkshopPublicationOperationsQuery } from '@/modules/publication/domain';
 
 import {
   getReviewPublication,
+  getReviewPublicationOperations,
   getReviewQueue,
   getReviewSubmission,
   getReviewSubmissionDiff,
@@ -25,6 +27,29 @@ export function reviewPublicationRefreshInterval(
   status: 'pending' | 'running' | 'failed' | 'succeeded' | undefined,
 ): number {
   return status === 'pending' || status === 'running' ? 5_000 : 0;
+}
+
+export function reviewPublicationOperationsRefreshInterval(
+  operations: Readonly<{ items: readonly Readonly<{ status: string }>[] }> | undefined,
+): number {
+  return operations?.items.some(
+    (operation) => operation.status === 'pending' || operation.status === 'running',
+  ) ? 5_000 : 0;
+}
+
+export function useReviewPublicationOperations(
+  query: WorkshopPublicationOperationsQuery,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getReviewPublicationOperations>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.reviewPublicationOperations(query),
+    () => getReviewPublicationOperations(query),
+    {
+      refreshInterval: reviewPublicationOperationsRefreshInterval,
+    },
+  );
 }
 
 export function useReviewQueue(query: ListReviewQueueQueryV1) {

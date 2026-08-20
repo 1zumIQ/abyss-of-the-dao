@@ -7,5 +7,6 @@ export * from './review-claim-visibility';
 export * from './review-queue';
 export * from './review-notice';
 export * from './review-page';
+export * from './publication-operations';
 export * from './review-section-link';
 export * from '@/modules/review/ui/routes';

@@ -9,6 +9,12 @@ type ReviewQueueIdentity = Readonly<{
   }>;
 }>;
 
+type ReviewPublicationOperationsIdentity = Readonly<{
+  packageType: 'all' | 'dlc' | 'mod';
+  cursor: Readonly<{ updatedAt: string; releasePublicationId: string }> | null;
+  limit: number;
+}>;
+
 type ReviewSectionIdentity =
   | Readonly<{
       kind: 'relations' | 'entries' | 'styles' | 'assets' | 'validation' | 'feedback';
@@ -120,6 +126,17 @@ export const workshopDataKeys = Object.freeze({
   ),
   reviewPublication: (releasePublicationId: string) => (
     ['workshop-data', 'review', 'publication', releasePublicationId] as const
+  ),
+  reviewPublicationOperations: (query: ReviewPublicationOperationsIdentity) => (
+    [
+      'workshop-data',
+      'review',
+      'publication-operations',
+      query.packageType,
+      query.cursor?.updatedAt ?? null,
+      query.cursor?.releasePublicationId ?? null,
+      query.limit,
+    ] as const
   ),
   administrationPublishers: (query: PublisherListIdentity) => (
     [
@@ -276,7 +293,16 @@ export const workshopDataInvalidations = Object.freeze({
     [workshopDataKeys.reviewSubmission(submissionId)] as const
   ),
   reviewPublicationRetried: (releasePublicationId: string) => (
-    [workshopDataKeys.reviewPublication(releasePublicationId)] as const
+    [
+      workshopDataKeys.reviewPublication(releasePublicationId),
+      ...(['all', 'dlc', 'mod'] as const).map((packageType) => (
+        workshopDataKeys.reviewPublicationOperations({
+          packageType,
+          cursor: null,
+          limit: 20,
+        })
+      )),
+    ] as const
   ),
   administrationPublisherChanged: (
     ...input: Parameters<typeof workshopDataKeys.administrationPublisherDetail>

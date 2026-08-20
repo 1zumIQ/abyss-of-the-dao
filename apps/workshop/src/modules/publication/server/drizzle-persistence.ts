@@ -5,6 +5,7 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import type { WorkshopPublicationPersistence } from './persistence';
 import {
   claimAttempt,
+  listOperations,
   prepareWorkflowDispatch,
   readStatus,
   recordStartFailure,
@@ -39,6 +40,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     readStatementTimestamp,
     readStatus,
+    listOperations,
     prepareWorkflowDispatch,
     registerManualRetry,
     recordStartFailure,

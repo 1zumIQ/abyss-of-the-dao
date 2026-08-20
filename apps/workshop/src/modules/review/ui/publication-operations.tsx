@@ -1,0 +1,77 @@
+import type { ReactNode } from 'react';
+
+import type { WorkshopPublicationOperationsData } from '@/modules/publication/domain';
+import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
+
+import { ReviewBadge as Badge } from './display/ReviewBadge';
+import { formatAbsoluteTime, formatRelativeTime } from './display/format';
+import { ReviewNavigationLink } from './review-navigation-link';
+
+const statusPresentation = Object.freeze({
+  pending: { label: '等待发布', variant: 'outline' },
+  running: { label: '发布中', variant: 'secondary' },
+  failed: { label: '发布失败', variant: 'destructive' },
+} as const);
+
+export function PublicationOperations({
+  operations,
+  renderRetry,
+}: Readonly<{
+  operations: WorkshopPublicationOperationsData;
+  renderRetry: (operation: WorkshopPublicationOperationsData['items'][number]) => ReactNode;
+}>) {
+  return (
+    <section aria-label="发布任务" className="c-panel c-review-section">
+      <div className="c-panel__head c-review-section__head">
+        <div>
+          <h2 className="c-panel__title">发布任务</h2>
+          <p className="c-panel__meta">等待、运行中及失败的发布会保留在这里。</p>
+        </div>
+      </div>
+      <div className="c-panel__body">
+        {operations.items.length === 0 ? (
+          <p className="c-review-empty">当前没有需要关注的发布任务。</p>
+        ) : (
+          <ul className="c-rowlist">
+            {operations.items.map((operation) => {
+              const presentation = statusPresentation[operation.status];
+              return (
+                <li className="c-rowlist__row" key={operation.releasePublicationId}>
+                  <div className="c-review-row__main">
+                    <div className="c-review-row__title">
+                      <h3 className="c-review-row__name">
+                        {operation.packageId}@{operation.version}
+                      </h3>
+                      <Badge variant={presentation.variant}>{presentation.label}</Badge>
+                    </div>
+                    <p className="c-review-row__id c-mono c-truncate">
+                      {operation.releasePublicationId}
+                    </p>
+                    <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt)}>
+                      更新于 {formatRelativeTime(operation.updatedAt)}
+                    </p>
+                    {operation.failure ? (
+                      <div className="c-review-failure" role="alert">
+                        <strong>{operation.failure.safeMessage}</strong>
+                        <code className="c-mono">{operation.failure.code}</code>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="c-review-row__actions">
+                    <ReviewNavigationLink
+                      className="c-button c-button--outline"
+                      href={reviewPublicationPagePath(operation.releasePublicationId)}
+                    >
+                      查看详情
+                    </ReviewNavigationLink>
+                    {renderRetry(operation)}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
