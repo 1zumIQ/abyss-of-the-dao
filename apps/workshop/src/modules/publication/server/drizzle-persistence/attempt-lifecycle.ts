@@ -124,18 +124,14 @@ export async function listOperations(
       ${workshopReleasePublications.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
-    publicationUpdatedAt: sql<string>`to_char(
-      ${workshopReleasePublications.updatedAt} at time zone 'UTC',
+    activityUpdatedAt: sql<string>`to_char(
+      ${operationUpdatedAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
     latestAttemptId: latestAttempt.attemptId,
     latestAttemptStatus: latestAttempt.status,
     latestAttemptGeneration: latestAttempt.generation,
     latestAttemptWorkflowRunId: latestAttempt.workflowRunId,
-    latestAttemptUpdatedAt: sql<string>`to_char(
-      ${latestAttempt.updatedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
     failureEnvelope: latestAttempt.failureEnvelope,
     failureHash: latestAttempt.failureHash,
   }).from(workshopReleasePublications).innerJoin(
@@ -167,13 +163,12 @@ export async function listOperations(
         activeAttemptId: row.activeAttemptId,
         activeWorkflowRunId: row.activeWorkflowRunId,
         leaseExpired: row.leaseExpired,
-        publicationUpdatedAt: row.publicationUpdatedAt,
+        activityUpdatedAt: row.activityUpdatedAt,
         latestAttempt: {
           attemptId: row.latestAttemptId,
           status: row.latestAttemptStatus,
           generation: row.latestAttemptGeneration,
           workflowRunId: row.latestAttemptWorkflowRunId,
-          updatedAt: row.latestAttemptUpdatedAt,
         },
       });
       const failure = projection.status === 'failed'
@@ -271,19 +266,18 @@ export async function readStatus(
           when ${workshopReleasePublications.leaseExpiresAt} is null then null
           else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
         end`,
-        publicationUpdatedAt: sql<string>`to_char(
-          ${workshopReleasePublications.updatedAt} at time zone 'UTC',
+        activityUpdatedAt: sql<string>`to_char(
+          greatest(
+            ${workshopReleasePublications.updatedAt},
+            (
+              select attempt.updated_at
+              from workshop_publication_attempts attempt
+              where attempt.release_publication_id = ${releasePublicationId}
+              order by attempt.created_at desc, attempt.attempt_id desc
+              limit 1
+            )
+          ) at time zone 'UTC',
           'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-        )`,
-        latestAttemptUpdatedAt: sql<string | null>`(
-          select to_char(
-            attempt.updated_at at time zone 'UTC',
-            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-          )
-          from workshop_publication_attempts attempt
-          where attempt.release_publication_id = ${releasePublicationId}
-          order by attempt.created_at desc, attempt.attempt_id desc
-          limit 1
         )`,
       }).from(workshopReleasePublications).where(eq(
         workshopReleasePublications.releasePublicationId,
@@ -294,7 +288,7 @@ export async function readStatus(
     if (!latestAttemptRow) {
       throw new TypeError('Publication has no lifecycle attempt');
     }
-    if (!leaseState?.latestAttemptUpdatedAt) {
+    if (!leaseState?.activityUpdatedAt) {
       throw new TypeError('Publication has no latest attempt activity');
     }
     const projection = projectReviewerVisiblePublicationState({
@@ -303,13 +297,12 @@ export async function readStatus(
       activeAttemptId: publication.activeAttemptId,
       activeWorkflowRunId: publication.activeWorkflowRunId,
       leaseExpired: leaseState?.expired ?? null,
-      publicationUpdatedAt: leaseState.publicationUpdatedAt,
+      activityUpdatedAt: leaseState.activityUpdatedAt,
       latestAttempt: {
         attemptId: latestAttemptRow.attemptId,
         status: latestAttemptRow.status,
         generation: latestAttemptRow.generation,
         workflowRunId: latestAttemptRow.workflowRunId,
-        updatedAt: leaseState.latestAttemptUpdatedAt,
       },
     });
     const attempts = Object.freeze([...attemptRows].reverse().map(mapAttempt));

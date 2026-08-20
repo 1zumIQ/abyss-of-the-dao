@@ -25,7 +25,7 @@ async function fixture(): Promise<Readonly<{
       channels: 4,
       background: { r: 32, g: 64, b: 96, alpha: 0.5 },
     },
-  }).webp({ quality: 90 }).toBuffer();
+  }).webp({ lossless: true }).toBuffer();
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   return {
     bytes,
@@ -72,6 +72,18 @@ describe('publication image verifier', () => {
       height: 1,
       byteLength: corrupt.byteLength,
       blurDataURL: image.metadata.blurDataURL,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects a fully decodable lossy WebP under the lossless profile', async () => {
+    const image = await fixture();
+    const lossy = await sharp(image.bytes).webp({ quality: 90 }).toBuffer();
+    const sha256 = createHash('sha256').update(lossy).digest('hex');
+    await expect(verifyNormalizedPublicationImage(lossy, {
+      ...image.metadata,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      byteLength: lossy.byteLength,
     })).rejects.toBeInstanceOf(PublicationImageVerificationError);
   });
 

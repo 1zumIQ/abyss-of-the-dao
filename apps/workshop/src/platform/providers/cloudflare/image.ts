@@ -6,6 +6,7 @@ import { env } from 'cloudflare:workers';
 import { WEBP } from 'image-size/types/webp';
 
 import {
+  assertWorkshopWebpContainer,
   normalizedPrivateImageMetadataSchema,
   normalizedPrivateImageMetadataSchemaV2,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
@@ -152,7 +153,10 @@ function inspectWebpChunks(
   return Object.freeze({ animated, metadata });
 }
 
-function inspectNormalizedWebp(bytes: Uint8Array): Readonly<{
+function inspectNormalizedWebp(
+  bytes: Uint8Array,
+  options: Readonly<{ lossless: boolean }>,
+): Readonly<{
   width: number;
   height: number;
 }> {
@@ -163,10 +167,7 @@ function inspectNormalizedWebp(bytes: Uint8Array): Readonly<{
     ) {
       throw new TypeError('Normalized output is not WebP');
     }
-    const chunks = inspectWebpChunks(bytes, { requireExactContainer: true });
-    if (chunks.animated || chunks.metadata) {
-      throw new TypeError('Normalized output contains forbidden WebP chunks');
-    }
+    assertWorkshopWebpContainer(bytes, options);
     const dimensions = WEBP.calculate(bytes);
     if (
       !Number.isSafeInteger(dimensions.width)
@@ -413,7 +414,7 @@ export async function normalizeWorkshopImage(
   }
   assertBudget(budget);
 
-  const normalizedInfo = inspectNormalizedWebp(normalized);
+  const normalizedInfo = inspectNormalizedWebp(normalized, { lossless: true });
   const [lqip, digest] = await Promise.all([
     transform(
       normalized,
@@ -425,7 +426,7 @@ export async function normalizeWorkshopImage(
     sha256(normalized),
   ]);
   assertBudget(budget);
-  const lqipInfo = inspectNormalizedWebp(lqip);
+  const lqipInfo = inspectNormalizedWebp(lqip, { lossless: false });
   if (
     lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
     || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
@@ -435,6 +436,23 @@ export async function normalizeWorkshopImage(
       'Normalized image LQIP dimensions are invalid',
     );
   }
+  try {
+    await Promise.all([
+      verifyProviderDecode(
+        normalized,
+        normalizedInfo,
+        WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      ),
+      verifyProviderDecode(lqip, lqipInfo, LQIP_MAX_BYTES),
+    ]);
+  } catch (error) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Image provider returned undecodable normalized bytes',
+      { cause: error },
+    );
+  }
+  assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
     normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
@@ -476,7 +494,7 @@ async function verifyProviderDecode(
     info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
     || info.width !== expected.width
     || info.height !== expected.height
-  ) verificationFailure();
+  ) throw new TypeError('Provider decode metadata does not match');
 
   // Force a complete provider decode; info alone may only inspect headers.
   const decoded = await env.IMAGES.input(imageStream(bytes)).output({
@@ -485,7 +503,7 @@ async function verifyProviderDecode(
     anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
   });
   if (decoded.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-    verificationFailure();
+    throw new TypeError('Provider decode returned an unexpected media type');
   }
   await boundedBytes(decoded.image(), maximumSize);
 }
@@ -505,12 +523,11 @@ export async function verifyNormalizedPublicationImage(
     if (signatureMediaType(bytes) !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
       verificationFailure();
     }
-    const chunks = inspectWebpChunks(bytes);
-    if (chunks.animated || chunks.metadata) verificationFailure();
+    assertWorkshopWebpContainer(bytes, { lossless: true });
     await verifyProviderDecode(bytes, expected.data, WORKSHOP_RAW_IMAGE_MAX_BYTES);
 
     const lqipBytes = decodeBlurDataURL(expected.data.blurDataURL);
-    const lqipInfo = inspectNormalizedWebp(lqipBytes);
+    const lqipInfo = inspectNormalizedWebp(lqipBytes, { lossless: false });
     if (
       lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
       || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge

@@ -1445,6 +1445,34 @@ describe('Drizzle Workshop publication runtime', () => {
         initiatedByProfileId: ids.profile,
       },
     ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    let exactActivityUpdatedAt: string | null = null;
+    try {
+      const activity = await testDatabase.database.query<{ updated_at: string }>(`
+        with timestamp_base as (
+          select date_trunc('milliseconds', statement_timestamp()) as value
+        ), publication_activity as (
+          update workshop_release_publications
+          set updated_at = timestamp_base.value + interval '100 microseconds'
+          from timestamp_base
+          where release_publication_id = $1
+        )
+        update workshop_publication_attempts
+        set updated_at = timestamp_base.value + interval '900 microseconds'
+        from timestamp_base
+        where attempt_id = $2
+        returning to_char(
+          updated_at at time zone 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        ) as updated_at
+      `, [ids.publication, ids.retryAttempt]);
+      exactActivityUpdatedAt = activity.rows[0]?.updated_at ?? null;
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    if (!exactActivityUpdatedAt) {
+      throw new TypeError('Expected exact activity timestamp');
+    }
     const retried = await inTransaction((transaction) => publication.listOperations(
       transaction,
       {
@@ -1459,6 +1487,7 @@ describe('Drizzle Workshop publication runtime', () => {
           status: 'pending',
           latestAttemptId: ids.retryAttempt,
           failure: null,
+          updatedAt: exactActivityUpdatedAt,
         }],
       },
     });

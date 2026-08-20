@@ -407,14 +407,13 @@ describe('publication execution contracts', () => {
 
 describe('reviewer-visible publication state', () => {
   const attemptId = input.attemptId;
-  const publicationUpdatedAt = '2026-08-20T00:00:00.000Z';
-  const attemptUpdatedAt = '2026-08-20T00:01:00.000Z';
+  const activityUpdatedAt = '2026-08-20T00:01:00.000900Z';
   const inactiveFacts = {
     leaseGeneration: 0,
     activeAttemptId: null,
     activeWorkflowRunId: null,
     leaseExpired: null,
-    publicationUpdatedAt,
+    activityUpdatedAt,
   } as const;
 
   it.each([
@@ -433,9 +432,8 @@ describe('reviewer-visible publication state', () => {
           status: attemptStatus,
           generation: null,
           workflowRunId: null,
-          updatedAt: attemptUpdatedAt,
         },
-      })).toEqual({ status, canRetry: true, updatedAt: attemptUpdatedAt });
+      })).toEqual({ status, canRetry: true, updatedAt: activityUpdatedAt });
     },
   );
 
@@ -452,15 +450,14 @@ describe('reviewer-visible publication state', () => {
       activeAttemptId: attemptId,
       activeWorkflowRunId: workflowRunId,
       leaseExpired,
-      publicationUpdatedAt,
+      activityUpdatedAt,
       latestAttempt: {
         attemptId,
         status: 'running',
         generation: 3,
         workflowRunId,
-        updatedAt: attemptUpdatedAt,
       },
-    })).toEqual({ status: 'running', canRetry, updatedAt: attemptUpdatedAt });
+    })).toEqual({ status: 'running', canRetry, updatedAt: activityUpdatedAt });
   });
 
   it('projects terminal success and fails closed on an impossible fence', () => {
@@ -472,9 +469,8 @@ describe('reviewer-visible publication state', () => {
         status: 'succeeded',
         generation: 1,
         workflowRunId,
-        updatedAt: attemptUpdatedAt,
       },
-    })).toEqual({ status: 'succeeded', canRetry: false, updatedAt: attemptUpdatedAt });
+    })).toEqual({ status: 'succeeded', canRetry: false, updatedAt: activityUpdatedAt });
 
     expect(() => projectReviewerVisiblePublicationState({
       aggregateStatus: 'running',
@@ -482,13 +478,12 @@ describe('reviewer-visible publication state', () => {
       activeAttemptId: attemptId,
       activeWorkflowRunId: workflowRunId,
       leaseExpired: false,
-      publicationUpdatedAt,
+      activityUpdatedAt,
       latestAttempt: {
         attemptId,
         status: 'running',
         generation: 1,
         workflowRunId,
-        updatedAt: attemptUpdatedAt,
       },
     })).toThrow(/fence/u);
   });
