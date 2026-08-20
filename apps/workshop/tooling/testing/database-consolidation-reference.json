@@ -78,11 +78,11 @@
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
-        "sha256": "9b68e7601513e4a4622316ff638cc3729c95de1bfb6ce1e07c737a4734d13c30"
+        "sha256": "ccacecbde20ef33211107bb7cca3e9bb944784b23c148156f34cf09d3bf0a669"
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "801cfedd34060f08cba62afa711cc6ea806c6287706078c30fc042b37fa0ab39"
+        "sha256": "6536153b9923bc1df4cf8d2a81a204c3415b2e3454627580ddf2aa1536b7f2ee"
       }
     ],
     "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
@@ -105,30 +105,30 @@
       },
       "columns": {
         "count": 577,
-        "sha256": "15e419101b77539edc32ce81b97247262a03704e28012de69d229370f6fe9ebc"
+        "sha256": "7be3158490717f9c845837149fe1a330ebaf4674b4e8fd1cf15b55c069a6c1e2"
       },
       "constraints": {
-        "count": 482,
-        "sha256": "afaf862f9a4a3f27d7619dc05a6a773c840cb5ce3eb06ce9902583d1ac5d4235"
+        "count": 481,
+        "sha256": "45aeb165df3a3c787cf1a209695a4d12808fe1ccc51fc2f66381f34f1c7bd89f"
       },
       "indexes": {
         "count": 208,
         "sha256": "0847b401d6303b3b9cd508088dd9b8b54e1a88a1109288b456eb1ac36685f3ca"
       },
       "functions": {
-        "count": 88,
-        "sha256": "c154738aa39da92d5a6bd237d6128276ed54957bfb138eeac378a22c6d512381"
+        "count": 87,
+        "sha256": "187b8837afa7eeadaf0d29c282d9169899cd29a5bc523028a0f4c322f99b2261"
       },
       "triggers": {
-        "count": 101,
-        "sha256": "e374ff1bbe3da92aff50a5a632bb5b0a7bcd2f8b2f92b4d655cdb643bc765efd"
+        "count": 100,
+        "sha256": "13516c69931bc501f6d665cfa0f2bf43efcb52315489c3d1e6623297e44d0a9e"
       },
       "defaultPrivileges": {
         "count": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "0a278fb2052daa6ba8dcc07554e6e6731cf36a0a799322ab6bc8e454fc4a41ff",
+    "catalogManifestSha256": "62c906aeaedeac5914e3ef687f2c14055e2d8a6a277bbd760f6c22cb7aa7979c",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -372,11 +372,11 @@
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"sha256\"]",
-        "sha256": "9cade7b3fa43210940f4862ce82a7fb7f19dd8c6d61af491b80211e7ad960384"
+        "sha256": "4d7998846318a91c05b0fe0938e0fdfe3a11c5f9a3b0b6ae35bc4b26a1bedb44"
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"byte_length\"]",
-        "sha256": "8e7123b386746a7990575b5bcb18388e74f39c7dcba17a3ebbb2d39e974f427e"
+        "sha256": "d4ff045cbcf83606f274d92208ac6b0894693cdb37cb87ba6a3bc786f2b208e9"
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"normalizer_version\"]",
@@ -1828,11 +1828,11 @@
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"sha256\"]",
-        "sha256": "13f989d35bc30a8010cfca35320e554c812eea71e84d3f2c34d63061c1f335e9"
+        "sha256": "528233289393658f4adcaa6b8cf32fd4f086cd5471e0772ccf5a82e8dc1f0041"
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"byte_length\"]",
-        "sha256": "c7647a3138575b89e667e328cac02d7eedb247a20fd57839d8a7e567af59d13e"
+        "sha256": "6ce313a12cba23a0807ae95aaed351ddc363a5b388b910a2b930195d03784d8f"
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"normalizer_version\"]",
@@ -2993,14 +2993,6 @@
         "owningInvariant": "immutable registry snapshots, publication requests, and canonical head"
       },
       {
-        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
-        "sha256": "256de829ba3c58745670e6050a7372434f31d62b8da7d9a0e602d6ba6154e457",
-        "tableName": "workshop_release_publication_objects",
-        "triggerName": "workshop_release_publication_artifact_build_validate_commit",
-        "callsFunction": "workshop_validate_artifact_build_commit",
-        "owningInvariant": "release publication lineage, immutable evidence, and worker fencing"
-      },
-      {
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_guard\"]",
         "sha256": "e828c2c61d990235bb959b0d954ec140cc740f960fdd6d1779de5f9854d9356a",
         "tableName": "workshop_release_publication_objects",
@@ -3251,8 +3243,8 @@
     ]
   },
   "reviewedDifferences": {
-    "count": 682,
-    "sha256": "19eb3c8df7299f14d78621b1b72bc9a349cff663fc5de4c6ac0c89b74b220270",
+    "count": 686,
+    "sha256": "dae443771a8762813cdb6c53c9dd314535e9901f6fad56ab02382ed17d10857e",
     "entries": [
       {
         "category": "enums",
@@ -3498,7 +3490,7 @@
         "key": "[\"workshop_blob_cleanup_items\",\"byte_length\"]",
         "kind": "changed",
         "referenceSha256": "cc0d339207298b6132548edf69f8b32937ab2053616fcf2a48f175ea2049d2c5",
-        "candidateSha256": "8e7123b386746a7990575b5bcb18388e74f39c7dcba17a3ebbb2d39e974f427e"
+        "candidateSha256": "d4ff045cbcf83606f274d92208ac6b0894693cdb37cb87ba6a3bc786f2b208e9"
       },
       {
         "category": "columns",
@@ -3645,7 +3637,7 @@
         "key": "[\"workshop_blob_cleanup_items\",\"sha256\"]",
         "kind": "changed",
         "referenceSha256": "bde477dbefe2524fd8a64c39ae47767ee4f1bc7a1fdc3f2986ba19f055e9ad85",
-        "candidateSha256": "9cade7b3fa43210940f4862ce82a7fb7f19dd8c6d61af491b80211e7ad960384"
+        "candidateSha256": "4d7998846318a91c05b0fe0938e0fdfe3a11c5f9a3b0b6ae35bc4b26a1bedb44"
       },
       {
         "category": "columns",
@@ -4876,7 +4868,7 @@
         "key": "[\"workshop_release_publication_objects\",\"byte_length\"]",
         "kind": "changed",
         "referenceSha256": "d93417d115caf7b6e61f760028217375ec5c0dc06b07151129c73d3352fe0df8",
-        "candidateSha256": "c7647a3138575b89e667e328cac02d7eedb247a20fd57839d8a7e567af59d13e"
+        "candidateSha256": "6ce313a12cba23a0807ae95aaed351ddc363a5b388b910a2b930195d03784d8f"
       },
       {
         "category": "columns",
@@ -4987,7 +4979,7 @@
         "key": "[\"workshop_release_publication_objects\",\"sha256\"]",
         "kind": "changed",
         "referenceSha256": "ebd3660f53330b5430865a478947d7725b8726f99d79e18bde3c6f707e8e7b16",
-        "candidateSha256": "13f989d35bc30a8010cfca35320e554c812eea71e84d3f2c34d63061c1f335e9"
+        "candidateSha256": "528233289393658f4adcaa6b8cf32fd4f086cd5471e0772ccf5a82e8dc1f0041"
       },
       {
         "category": "columns",
@@ -5966,7 +5958,7 @@
         "key": "[\"workshop_blob_cleanup_items\",\"workshop_blob_cleanup_items_source_identity\"]",
         "kind": "changed",
         "referenceSha256": "cb8e7dd73c3aa9597bbbe0de1617334919fabf41eb0f148896ec60ff937fb971",
-        "candidateSha256": "274d16ada304d26de7a361caf46d4ca7fcd586e052d955dd2715aa10d24fac16"
+        "candidateSha256": "9a67389ad780affb79d5d916a0653c06a036ec8d15d57d365eb581d3e13cf8ec"
       },
       {
         "category": "constraints",
@@ -6370,6 +6362,12 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
+        "kind": "removed",
+        "referenceSha256": "6b7db91a61bd9ec6f3e64bb1f8cf8af03cdc4a039359b16f8b93ac859937d940"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_asset_fk\"]",
         "kind": "changed",
         "referenceSha256": "5a585e34e5f18471223602159b776c82f600eb4aeed32e7365690aec3c1ffe6b",
@@ -6380,7 +6378,7 @@
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_descriptor\"]",
         "kind": "changed",
         "referenceSha256": "0833b79ca85a506ab2e1b742bb1a3f3b190fe174558c700b3f1247841ac52654",
-        "candidateSha256": "5b5c4c1f5a401e06d37bee46390eda1d7821281a6e9a122244d8ca461cde4609"
+        "candidateSha256": "77da68e85de6d07274269858b3d1f1ee72816173075279d9f501f1ec0bc5c425"
       },
       {
         "category": "constraints",
@@ -7284,6 +7282,13 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_guard_publication_build\",\"\"]",
+        "kind": "changed",
+        "referenceSha256": "2371b1e57d2599ff7e92550b5b5c272167f02b97e61d2c3699fa4d8dd11a8148",
+        "candidateSha256": "8832a6597619a4a5ff99f245d09c6450cca9db9963e85e7fd67583755bb21c3a"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_guard_registry_head\",\"\"]",
         "kind": "changed",
         "referenceSha256": "448cf5a542af910d07bd5bb7fd31ce0cabf5c214c5df0cf51b591499aca5ff7f",
@@ -7315,7 +7320,7 @@
         "key": "[\"workshop_guard_release_publication_object\",\"\"]",
         "kind": "changed",
         "referenceSha256": "1e3d9ab22772dfca37fd66b8bc2460b9f077ea6096cf0b4e0d1a9788400db93f",
-        "candidateSha256": "311e7943b4ced920f3e0a1a751f1e051a7f7395ee4dda5edac605fab8913eb4a"
+        "candidateSha256": "19572e7abf1ba54c175e66714291f117f29b1a92a7f00338945ff2e2e1512584"
       },
       {
         "category": "functions",
@@ -7423,6 +7428,12 @@
         "key": "[\"workshop_sync_unpublished_private_image_usage\",\"\"]",
         "kind": "added",
         "candidateSha256": "d479528320aee7650e9a7a16b571fc28e7f514551cd60a59ead72b943c12147d"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_artifact_build_commit\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "fbdd64502be2aa53448fd85af0a392e218cb4170d78a7b6fda48d1f70ae7b461"
       },
       {
         "category": "functions",
@@ -7591,6 +7602,12 @@
         "kind": "changed",
         "referenceSha256": "1c09ae7a80540ae2f457d20aac95275dc8c0c760e5ee120f3bfd2f4ca295d9e7",
         "candidateSha256": "52377815331741b019f0cd8d1ff0e49c0c8fde0e336ec0c87fb041a627d0b90f"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
+        "kind": "removed",
+        "referenceSha256": "256de829ba3c58745670e6050a7372434f31d62b8da7d9a0e602d6ba6154e457"
       },
       {
         "category": "triggers",

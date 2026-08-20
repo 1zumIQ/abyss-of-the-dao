@@ -1,7 +1,3 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -31,196 +27,39 @@ import {
   publicationObjectUrl,
   publicationObjectUrlSchema,
   publicationPublicOriginSchema,
-  publicationPublicStoreIdentitySchema,
   publicationStoreIdentityForEnvironment,
   publicationStoreIdentitySchema,
   publicationStoreSchema,
-  publicStoreIdentityForEnvironment,
   releaseArtifactPathname,
   releaseAssetPathname,
 } from './shared';
 
-export const PublicationObjectLedgerSchemaVersion = 2 as const;
 export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
 export const PUBLICATION_ARTIFACT_CONTENT_TYPE = 'application/octet-stream' as const;
 
-/** V1 has one logical asset per physical blob within a release. */
+/** One logical asset maps to one physical Blob within a release. */
 export const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
   ...normalizedPrivateImageMetadataSchema.shape,
 });
 
-export const publicationArtifactObjectDescriptorSchemaV1 = z.strictObject({
+export const publicationArtifactObjectDescriptorSchema = z.strictObject({
   kind: z.literal('artifact'),
-  sha256: sha256Schema.nullable(),
+  sha256: sha256Schema,
   byteLength: z.number()
     .int()
     .positive()
     .max(DYMOD_MAX_ARTIFACT_BYTES)
-    .safe()
-    .nullable(),
-}).superRefine((artifact, context) => {
-  if ((artifact.sha256 === null) !== (artifact.byteLength === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['sha256'],
-      message: 'Artifact hash and byte length must be frozen together',
-    });
-  }
+    .safe(),
 });
 
-export const publicationObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
+export const publicationObjectDescriptorSchema = z.discriminatedUnion('kind', [
   publicationAssetObjectDescriptorSchema,
-  publicationArtifactObjectDescriptorSchemaV1,
+  publicationArtifactObjectDescriptorSchema,
 ]);
 
-export const publicationObjectDestinationSchemaV1 = z.strictObject({
-  url: publicationObjectUrlSchema,
-  downloadUrl: publicationObjectDownloadUrlSchema,
-  etag: publicationEtagSchema,
-  contentType: z.enum([
-    PUBLICATION_ASSET_CONTENT_TYPE,
-    PUBLICATION_ARTIFACT_CONTENT_TYPE,
-  ]),
-}).superRefine((destination, context) => {
-  if (!publicationDownloadUrlMatchesObjectUrl(destination.url, destination.downloadUrl)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['downloadUrl'],
-      message: 'Publication download URL must identify the same immutable public object',
-    });
-  }
-});
-
-const publicationObjectIdentityShapeV1 = {
-  objectId: publicationObjectIdSchema,
-  releasePublicationId: releasePublicationIdSchema,
-  ordinal: z.number().int().nonnegative().max(PUBLICATION_MAX_OBJECTS - 1).safe(),
-  buildPlanHash: sha256Schema,
-  objectInventoryHash: sha256Schema,
-  owner: publicationObjectOwnerSchemaV1,
-  environment: publicationEnvironmentSchema,
-  publicStoreIdentity: publicationPublicStoreIdentitySchema,
-  publicOrigin: publicationPublicOriginSchema,
-  pathname: publicationObjectPathnameSchema,
-  object: publicationObjectDescriptorSchemaV1,
-  createdAt: z.iso.datetime({ offset: true }),
-  updatedAt: z.iso.datetime({ offset: true }),
-} as const;
-
-export const publicationObjectLedgerDataSchemaV1 = z.discriminatedUnion('status', [
-  z.object({
-    ...publicationObjectIdentityShapeV1,
-    status: z.literal('planned'),
-    destination: z.null(),
-    writtenAt: z.null(),
-    verifiedAt: z.null(),
-  }),
-  z.object({
-    ...publicationObjectIdentityShapeV1,
-    status: z.literal('written'),
-    destination: publicationObjectDestinationSchemaV1,
-    writtenAt: z.iso.datetime({ offset: true }),
-    verifiedAt: z.null(),
-  }),
-  z.object({
-    ...publicationObjectIdentityShapeV1,
-    status: z.literal('verified'),
-    destination: publicationObjectDestinationSchemaV1,
-    writtenAt: z.iso.datetime({ offset: true }),
-    verifiedAt: z.iso.datetime({ offset: true }),
-  }),
-]).superRefine((ledger, context) => {
-  const expectedPathname = ledger.object.kind === 'artifact'
-    ? releaseArtifactPathname(ledger.owner.packageRecordId, ledger.owner.version)
-    : releaseAssetPathname(
-        ledger.owner.packageRecordId,
-        ledger.owner.version,
-        ledger.object.sha256,
-      );
-  if (ledger.pathname !== expectedPathname) {
-    context.addIssue({
-      code: 'custom',
-      path: ['pathname'],
-      message: 'Publication object pathname must derive from its immutable content identity',
-    });
-  }
-  if (ledger.publicStoreIdentity !== publicStoreIdentityForEnvironment(ledger.environment)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['publicStoreIdentity'],
-      message: 'Publication object Store must match its deployment environment',
-    });
-  }
-  if (
-    ledger.status !== 'planned'
-    && ledger.object.kind === 'artifact'
-    && (ledger.object.sha256 === null || ledger.object.byteLength === null)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['object'],
-      message: 'Artifact content identity must be frozen before it is written',
-    });
-  }
-
-  if (ledger.destination !== null) {
-    const expectedUrl = publicationObjectUrl(ledger.publicOrigin, ledger.pathname);
-    if (ledger.destination.url !== expectedUrl) {
-      context.addIssue({
-        code: 'custom',
-        path: ['destination', 'url'],
-        message: 'Publication object URL must derive from the frozen origin and pathname',
-      });
-    }
-    const expectedContentType = ledger.object.kind === 'asset'
-      ? PUBLICATION_ASSET_CONTENT_TYPE
-      : PUBLICATION_ARTIFACT_CONTENT_TYPE;
-    if (ledger.destination.contentType !== expectedContentType) {
-      context.addIssue({
-        code: 'custom',
-        path: ['destination', 'contentType'],
-        message: 'Publication object MIME type must match its immutable object kind',
-      });
-    }
-  }
-
-  const createdAt = Date.parse(ledger.createdAt);
-  const updatedAt = Date.parse(ledger.updatedAt);
-  const writtenAt = ledger.writtenAt === null ? null : Date.parse(ledger.writtenAt);
-  const verifiedAt = ledger.verifiedAt === null ? null : Date.parse(ledger.verifiedAt);
-  if (updatedAt < createdAt) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Publication object update time cannot precede creation',
-    });
-  }
-  if (writtenAt !== null && writtenAt < createdAt) {
-    context.addIssue({
-      code: 'custom',
-      path: ['writtenAt'],
-      message: 'Publication object write time cannot precede creation',
-    });
-  }
-  if (verifiedAt !== null && verifiedAt < (writtenAt ?? createdAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['verifiedAt'],
-      message: 'Publication object verification cannot precede its write',
-    });
-  }
-  if (updatedAt < (verifiedAt ?? writtenAt ?? createdAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['updatedAt'],
-      message: 'Publication object update time must include its latest state transition',
-    });
-  }
-});
-
-export const publicationPublicObjectDestinationSchemaV2 = z.strictObject({
+export const publicationPublicObjectDestinationSchema = z.strictObject({
   store: z.literal('public'),
   url: publicationObjectUrlSchema,
   downloadUrl: publicationObjectDownloadUrlSchema,
@@ -239,7 +78,7 @@ export const publicationPublicObjectDestinationSchemaV2 = z.strictObject({
   }
 });
 
-export const publicationPrivateObjectDestinationSchemaV2 = z.strictObject({
+export const publicationPrivateObjectDestinationSchema = z.strictObject({
   store: z.literal('private'),
   /** Provider object metadata only; this is not a signed read capability. */
   url: publicationObjectUrlSchema,
@@ -247,12 +86,12 @@ export const publicationPrivateObjectDestinationSchemaV2 = z.strictObject({
   contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
 });
 
-export const publicationObjectDestinationSchemaV2 = z.discriminatedUnion('store', [
-  publicationPublicObjectDestinationSchemaV2,
-  publicationPrivateObjectDestinationSchemaV2,
+export const publicationObjectDestinationSchema = z.discriminatedUnion('store', [
+  publicationPublicObjectDestinationSchema,
+  publicationPrivateObjectDestinationSchema,
 ]);
 
-const publicationObjectIdentityShapeV2 = {
+const publicationObjectIdentityShape = {
   objectId: publicationObjectIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   ordinal: z.number().int().nonnegative().max(PUBLICATION_MAX_OBJECTS - 1).safe(),
@@ -264,30 +103,30 @@ const publicationObjectIdentityShapeV2 = {
   storeIdentity: publicationStoreIdentitySchema,
   publicOrigin: publicationPublicOriginSchema,
   pathname: publicationObjectPathnameSchema,
-  object: publicationObjectDescriptorSchemaV1,
+  object: publicationObjectDescriptorSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 } as const;
 
-export const publicationObjectLedgerDataSchemaV2 = z.discriminatedUnion('status', [
+export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   z.object({
-    ...publicationObjectIdentityShapeV2,
+    ...publicationObjectIdentityShape,
     status: z.literal('planned'),
     destination: z.null(),
     writtenAt: z.null(),
     verifiedAt: z.null(),
   }),
   z.object({
-    ...publicationObjectIdentityShapeV2,
+    ...publicationObjectIdentityShape,
     status: z.literal('written'),
-    destination: publicationObjectDestinationSchemaV2,
+    destination: publicationObjectDestinationSchema,
     writtenAt: z.iso.datetime({ offset: true }),
     verifiedAt: z.null(),
   }),
   z.object({
-    ...publicationObjectIdentityShapeV2,
+    ...publicationObjectIdentityShape,
     status: z.literal('verified'),
-    destination: publicationObjectDestinationSchemaV2,
+    destination: publicationObjectDestinationSchema,
     writtenAt: z.iso.datetime({ offset: true }),
     verifiedAt: z.iso.datetime({ offset: true }),
   }),
@@ -322,15 +161,11 @@ export const publicationObjectLedgerDataSchemaV2 = z.discriminatedUnion('status'
       message: 'Publication object Store must match its kind and deployment environment',
     });
   }
-  if (
-    ledger.status !== 'planned'
-    && ledger.object.kind === 'artifact'
-    && (ledger.object.sha256 === null || ledger.object.byteLength === null)
-  ) {
+  if (ledger.object.kind === 'artifact' && ledger.store !== 'private') {
     context.addIssue({
       code: 'custom',
-      path: ['object'],
-      message: 'Artifact content identity must be frozen before it is written',
+      path: ['store'],
+      message: 'Publication artifacts must use the private Store',
     });
   }
   if (ledger.destination !== null) {
@@ -384,29 +219,6 @@ export const publicationObjectLedgerDataSchemaV2 = z.discriminatedUnion('status'
   }
 });
 
-export const publicationObjectLedgerCurrentDataSchemaV2 =
-  publicationObjectLedgerDataSchemaV2.superRefine((ledger, context) => {
-    if (ledger.object.kind === 'artifact' && ledger.store !== 'private') {
-      context.addIssue({
-        code: 'custom',
-        path: ['store'],
-        message: 'Current publication writers must store artifacts privately',
-      });
-    }
-  });
-
-export const publicationObjectLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
-  PublicationObjectLedgerSchemaVersion,
-  publicationObjectLedgerCurrentDataSchemaV2,
-);
-
-export const publicationObjectLedgerCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PublicationObjectLedgerSchemaVersion,
-  dataSchema: publicationObjectLedgerCurrentDataSchemaV2,
-  persistedSchema: publicationObjectLedgerEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
 export type PublicationAssetObjectDescriptor = z.infer<
   typeof publicationAssetObjectDescriptorSchema
 >;
@@ -425,22 +237,19 @@ export function publicationAssetImageMetadata(
     blurDataURL: descriptor.blurDataURL,
   });
 }
-export type PublicationArtifactObjectDescriptorV1 = z.infer<
-  typeof publicationArtifactObjectDescriptorSchemaV1
+export type PublicationArtifactObjectDescriptor = z.infer<
+  typeof publicationArtifactObjectDescriptorSchema
 >;
-export type PublicationObjectDescriptorV1 = z.infer<
-  typeof publicationObjectDescriptorSchemaV1
+export type PublicationObjectDescriptor = z.infer<
+  typeof publicationObjectDescriptorSchema
 >;
-export type PublicationObjectDestinationV1 = z.infer<
-  typeof publicationObjectDestinationSchemaV1
+export type PublicationObjectDestination = z.infer<
+  typeof publicationObjectDestinationSchema
 >;
-export type PublicationObjectDestinationV2 = z.infer<
-  typeof publicationObjectDestinationSchemaV2
+export type PublicationObjectLedger = z.infer<
+  typeof publicationObjectLedgerSchema
 >;
-export type PublicationObjectLedgerDataV2 = z.infer<
-  typeof publicationObjectLedgerDataSchemaV2
->;
-export type VerifiedPublicationObjectLedgerDataV2 = Extract<
-  PublicationObjectLedgerDataV2,
+export type VerifiedPublicationObjectLedger = Extract<
+  PublicationObjectLedger,
   { status: 'verified' }
 >;

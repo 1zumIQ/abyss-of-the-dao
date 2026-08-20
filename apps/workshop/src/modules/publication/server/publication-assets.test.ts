@@ -246,7 +246,7 @@ describe('publication asset work', () => {
         },
       }),
       readPlanning: unsupported,
-      planObjects: unsupported,
+      sealBuild: unsupported,
       listUnverifiedAssetObjectIds: async () => ({
         ok: true as const,
         value: { assetObjectCount: 1, objectIds: verified ? [] : [objectId] },
@@ -254,8 +254,6 @@ describe('publication asset work', () => {
       listAssetTasks,
       recordObjectWritten,
       recordObjectVerified,
-      readArtifactBuild: unsupported,
-      freezeBuild: unsupported,
       readFinalization: unsupported,
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,

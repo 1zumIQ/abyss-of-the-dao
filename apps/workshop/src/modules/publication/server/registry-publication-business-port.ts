@@ -5,7 +5,7 @@ import {
   publicationFailureDataSchemaV1,
   packageReleaseAuthoringSnapshotDataSchemaV1,
   privateStoreIdentityForEnvironment,
-  publicationObjectLedgerDataSchemaV2,
+  publicationObjectLedgerSchema,
   publicationWorkflowRecoveredRegistryResultSchema,
   publicationWorkflowFailureRecordSchemaV2,
   publicationWorkflowPublishRegistryResultSchema,
@@ -45,7 +45,7 @@ export const workshopRegistryPublicationBusinessPort = Object.freeze({
     ).data;
   },
   parseObjectLedger(input: unknown) {
-    return publicationObjectLedgerDataSchemaV2.parse(input);
+    return publicationObjectLedgerSchema.parse(input);
   },
   privateStoreIdentityForEnvironment,
   classifyFinalizationFailure(error: unknown) {

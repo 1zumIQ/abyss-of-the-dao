@@ -25,6 +25,7 @@ import type {
 } from '@/modules/identity/server';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
+  publicationBuildCodec,
   publicationBuildPlanCodec,
 } from '@/modules/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
@@ -470,6 +471,8 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const workflowRunId = 'wrun-hard-delete-1';
   const cleanupAssetSha256 = 'a'.repeat(64);
   const cleanupAssetBlobId = `sha256:${cleanupAssetSha256}`;
+  const artifactSha256 = 'c'.repeat(64);
+  const artifactByteLength = 1_024;
   const pathname = objectFixture.startsWith('asset_')
     ? `packages/${packageRecordId}/releases/1.0.0/assets/${cleanupAssetSha256}.webp`
     : `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`;
@@ -565,16 +568,80 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         workflowRunId,
       ]);
     } else if (objectFixture === 'artifact') {
+      const manifest = {
+        schemaVersion: 1 as const,
+        payload: {
+          package: {
+            type: 'mod' as const,
+            id: packageId,
+            name: `${publisherId}.snow`,
+            version: '1.0.0',
+            displayName: 'Snow',
+            publisherId,
+          },
+          dependencies: { 'daoyuan.core': '^5.2.0' },
+          conflicts: {},
+          entries: {
+            [entryId]: {
+              type: 'worldbook' as const,
+              path: `worldbooks/${entryId}.json`,
+              defaultEnabled: true,
+            },
+          },
+          ordering: {
+            worldbookOrder: [entryId],
+            regexOrder: [],
+            styleOrder: [],
+          },
+          files: [{
+            path: `worldbooks/${entryId}.json`,
+            sha256: 'e'.repeat(64),
+            byteLength: 128,
+          }],
+          assets: {},
+          blobs: [],
+        },
+        signature: {
+          algorithm: 'Ed25519' as const,
+          keyId: 'preview-key',
+          value: 'A'.repeat(86),
+        },
+      };
+      const manifestJson = requireCanonicalJson(manifest);
+      const buildEnvelope = publicationBuildCodec.encode({
+        buildId: publicationBuildId,
+        releasePublicationId,
+        buildPlan: publicationInput,
+        buildPlanHash,
+        buildProfileHash: canonicalHash(PUBLICATION_BUILD_PROFILE_V1),
+        objectInventoryHash,
+        artifactObjectId: publicationObjectId,
+        assetObjectIds: [],
+        signedManifest: {
+          manifest,
+          sha256: canonicalHash(manifest),
+          byteLength: Buffer.byteLength(manifestJson, 'utf8'),
+          signature: {
+            algorithm: 'Ed25519',
+            keyId: 'preview-key',
+            trustDomain: 'preview',
+          },
+        },
+        artifact: { sha256: artifactSha256, byteLength: artifactByteLength },
+        verification: 'hostile_reader_verified',
+        builtAt: '2026-07-19T00:01:00.000Z',
+      });
       await database.query(`
         insert into workshop_release_publication_objects (
           object_id, release_publication_id, ordinal, build_plan_hash,
           object_inventory_hash, package_record_id, version, kind,
-          environment, store_identity, public_origin, pathname, mime_type, status,
+          environment, store, store_identity, public_origin, pathname,
+          sha256, byte_length, mime_type, status,
           updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'artifact', 'preview',
-          'workshop-preview-blob-public', 'https://public.example', $6,
-          'application/vnd.daoyuan.dymod+zip', 'planned', $7, 1, $8
+          'private', 'workshop-preview-blob-private', 'https://public.example', $6,
+          $7, $8, 'application/octet-stream', 'planned', $9, 1, $10
         )
       `, [
         publicationObjectId,
@@ -583,6 +650,8 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         objectInventoryHash,
         packageRecordId,
         pathname,
+        artifactSha256,
+        artifactByteLength,
         publicationAttemptId,
         workflowRunId,
       ]);
@@ -591,25 +660,12 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           build_id, release_publication_id, planned_release_id, attempt_id,
           generation, workflow_run_id, artifact_object_id, build_plan_hash,
           build_profile_hash, object_inventory_hash, build_envelope, build_hash,
-          built_at
+          built_at, created_at
         ) values (
           $1::uuid, $2::uuid, $3::uuid, $4::uuid, 1, $5::text, $6::uuid,
           $7::text, $8::text, $9::text,
-          jsonb_build_object(
-            'schemaVersion', 1,
-            'data', jsonb_build_object(
-              'buildId', $1::text,
-              'releasePublicationId', $2::text,
-              'attemptId', $4::text,
-              'generation', 1,
-              'buildPlanHash', $7::text,
-              'buildProfileHash', $8::text,
-              'objectInventoryHash', $9::text,
-              'artifactObjectId', $6::text,
-              'builtAt', statement_timestamp()
-            )
-          ),
-          $10::text, statement_timestamp()
+          $10::jsonb, $11::text, '2026-07-19T00:01:00.000Z',
+          '2026-07-19T00:01:00.000Z'
         )
       `, [
         publicationBuildId,
@@ -619,9 +675,10 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         workflowRunId,
         publicationObjectId,
         buildPlanHash,
-        '7'.repeat(64),
+        canonicalHash(PUBLICATION_BUILD_PROFILE_V1),
         objectInventoryHash,
-        'b'.repeat(64),
+        JSON.stringify(buildEnvelope),
+        canonicalHash(buildEnvelope),
       ]);
     }
   } finally {
@@ -2442,7 +2499,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         owner_package_id: packageId,
         owner_version: '1.0.0',
         environment: 'preview',
-        store_identity: 'workshop-preview-blob-public',
+        store_identity: 'workshop-preview-blob-private',
         public_origin: 'https://public.example',
         pathname,
         url: null,

@@ -52,7 +52,6 @@ import {
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
-import type { PublicationPlannedObjectInput } from './persistence';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationService } from './service';
 
@@ -515,6 +514,7 @@ function createBlobPlatform(
     pathname: string;
     bytes: Buffer;
   }>,
+  onPrivatePut?: () => void,
 ): WorkshopBlobPlatformPort {
   const publicObjects = new Map<string, PublicStoredObject>();
   const privateObjects = new Map<string, PrivateStoredObject>();
@@ -584,6 +584,7 @@ function createBlobPlatform(
       return privateObjects.get(pathname)?.metadata ?? null;
     },
     async put(input) {
+      onPrivatePut?.();
       const bytes = bodyBytes(input.body);
       const url = `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${input.pathname}`;
       const metadata = Object.freeze({
@@ -965,7 +966,7 @@ async function sealPublicationAssetLedger(
         'image/webp', $14, $15, $16, 'planned', $17, $18, $19
       ), (
         $20, $2, 1, $3, $4, $5, $6, 'artifact', null, 'preview',
-        'private', 'workshop-preview-blob-private', $8, $21, null, null, null,
+        'private', 'workshop-preview-blob-private', $8, $21, null, $22, $23,
         null, 'application/octet-stream', null, null, null, 'planned',
         $17, $18, $19
       )
@@ -998,6 +999,8 @@ async function sealPublicationAssetLedger(
         packageRecordId: ids.packageRecord,
         version: draft.version,
       }),
+      'e'.repeat(64),
+      1,
     ]);
   } finally {
     await database.exec('set session_replication_role = origin');
@@ -1112,6 +1115,7 @@ async function seedPackageRelationPublication(): Promise<void> {
 function createServices(
   generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
+  onPrivatePut?: () => void,
 ) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
@@ -1128,7 +1132,7 @@ function createServices(
   return createWorkshopPublicationService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),
     runTransaction: inTransaction,
-    blobPlatform: createBlobPlatform(privateSource),
+    blobPlatform: createBlobPlatform(privateSource, onPrivatePut),
     crypto: { resolve: () => ({ manifestSigner, signatureVerifier }) },
     generateId: () => {
       const id = generatedIds.shift();
@@ -1197,7 +1201,6 @@ async function prepareCurrentEligibilityFixture() {
     attemptId: ids.initialAttempt,
     workflowRunId: fence.workflowRunId,
   });
-  await services.stepService.planObjects(fence);
   await services.stepService.buildAndPublishArtifact(fence);
   await publishPreparedAssets(services, fence);
   return Object.freeze({ persistence, fence });
@@ -1915,7 +1918,6 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
-    await services.stepService.planObjects(fence);
     await services.stepService.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -2079,7 +2081,6 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
-    await services.stepService.planObjects(fence);
     await services.stepService.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
 
@@ -2218,7 +2219,6 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId,
     });
-    await services.stepService.planObjects(fence);
     await services.stepService.buildAndPublishArtifact(fence);
     await publishPreparedAssets(services, fence);
     const release = await inTransaction(async (transaction) => {
@@ -2378,17 +2378,21 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(readUnpublishedQuotaState()).resolves.toEqual(initialQuota);
   });
 
-  it('replays a sealed object plan after the artifact identity is frozen', async () => {
+  it('reuses the first complete build and object identity on a later manual retry', async () => {
     const facts = await seedPublicationAsset();
+    let privatePutCount = 0;
     const services = createServices([
       ids.assetObject,
       ids.artifactObject,
       ids.build,
       publicationFixtureUuid(0x401),
       publicationFixtureUuid(0x402),
+      publicationFixtureUuid(0x403),
     ], {
       pathname: facts.sourcePathname,
       bytes: facts.sourceBytes,
+    }, () => {
+      privatePutCount += 1;
     });
     const initialFence = {
       releasePublicationId: ids.publication,
@@ -2401,10 +2405,8 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId: initialFence.workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
-    await expect(services.stepService.planObjects(initialFence)).resolves.toEqual({
-      assetObjectCount: 1,
-    });
     const initialArtifact = await services.stepService.buildAndPublishArtifact(initialFence);
+    expect(privatePutCount).toBe(1);
     const readPersistedIdentity = () => testDatabase.database.query<{
       object_id: string;
       ordinal: number;
@@ -2462,17 +2464,15 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.retryAttempt,
       workflowRunId: retryFence.workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 2 });
-    await expect(services.stepService.planObjects(retryFence)).resolves.toEqual({
-      assetObjectCount: 1,
-    });
     const retriedArtifact = await services.stepService.buildAndPublishArtifact(retryFence);
     expect(retriedArtifact).toEqual(initialArtifact);
+    expect(privatePutCount).toBe(1);
     await expect(readPersistedIdentity()).resolves.toEqual(initialIdentity);
   });
 
-  it('rejects drifted sealed object-plan replay candidates', async () => {
+  it('rejects a complete build replay whose immutable artifact identity drifts', async () => {
     const facts = await seedPublicationAsset();
-    const services = createServices([
+    const initialServices = createServices([
       ids.assetObject,
       ids.artifactObject,
       ids.build,
@@ -2480,91 +2480,35 @@ describe('Drizzle Workshop publication runtime', () => {
       pathname: facts.sourcePathname,
       bytes: facts.sourceBytes,
     });
-    const persistence = createDrizzleWorkshopPublicationPersistence();
     const fence = {
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
       generation: 1,
       workflowRunId: 'publication-integration-plan-replay-drift',
     } as const;
-    await services.stepService.registerAndClaimAttempt({
+    await initialServices.stepService.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
       workflowRunId: fence.workflowRunId,
     });
-    await services.stepService.planObjects(fence);
-    await services.stepService.buildAndPublishArtifact(fence);
-    const current = await inTransaction((transaction) => (
-      persistence.readArtifactBuild(transaction, fence)
-    ));
-    if (!current.ok) throw new Error(`Artifact build read failed: ${current.code}`);
+    await initialServices.stepService.buildAndPublishArtifact(fence);
 
-    const plannedObjects: PublicationPlannedObjectInput[] = [
-      ...current.value.assets.map(({ ledger }) => ({
-        objectId: ledger.objectId,
-        ordinal: ledger.ordinal,
-        pathname: buildReleaseImageBlobPathname({
-          packageRecordId: ledger.owner.packageRecordId,
-          version: ledger.owner.version,
-          sha256: ledger.object.sha256,
-        }),
-        object: ledger.object,
-      })),
-      {
-        objectId: current.value.artifact.objectId,
-        ordinal: current.value.artifact.ordinal,
-        pathname: buildReleaseArtifactBlobPathname({
-          packageRecordId: current.value.artifact.owner.packageRecordId,
-          version: current.value.artifact.owner.version,
-        }),
-        object: { kind: 'artifact' as const, sha256: null, byteLength: null },
-      },
-    ].sort((left, right) => left.ordinal - right.ordinal);
-    const replay = (objects: readonly PublicationPlannedObjectInput[]) => inTransaction(
-      (transaction) => persistence.planObjects(transaction, {
-        fence,
-        objectInventoryHash: current.value.objectInventoryHash,
-        objects,
-        plannedAt: '2026-07-19T01:00:00.000Z',
-      }),
-    );
-    const assetIndex = plannedObjects.findIndex(({ object }) => object.kind === 'asset');
-    const artifactIndex = plannedObjects.findIndex(({ object }) => object.kind === 'artifact');
-    const asset = plannedObjects[assetIndex]!;
-    const artifact = plannedObjects[artifactIndex]!;
-    if (asset.object.kind !== 'asset' || artifact.object.kind !== 'artifact') {
-      throw new TypeError('Expected planned asset and artifact fixtures');
-    }
-    const withReplacement = (
-      index: number,
-      replacement: PublicationPlannedObjectInput,
-    ): readonly PublicationPlannedObjectInput[] => plannedObjects.map(
-      (object, objectIndex) => objectIndex === index ? replacement : object,
-    );
-
-    await expect(replay(withReplacement(assetIndex, {
-      ...asset,
-      object: { ...asset.object, blurDataURL: 'data:image/webp;base64,AA==' },
-    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
-    await expect(replay(withReplacement(artifactIndex, {
-      ...artifact,
-      pathname: buildReleaseArtifactBlobPathname({
-        packageRecordId: ids.packageRecord,
-        version: '1.0.1',
-      }),
-    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
-    await expect(replay(withReplacement(artifactIndex, {
-      ...artifact,
-      object: {
-        kind: 'artifact',
-        sha256: current.value.artifact.object.sha256,
-        byteLength: null,
-      },
-    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
-    await expect(replay(withReplacement(artifactIndex, {
-      ...artifact,
-      object: current.value.artifact.object,
-    }))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+    // A separately resolved signer produces different immutable artifact bytes.
+    // The already sealed publication must reject the complete replay before PUT.
+    const driftedServices = createServices([
+      publicationFixtureUuid(0x410),
+      publicationFixtureUuid(0x411),
+      publicationFixtureUuid(0x412),
+    ], {
+      pathname: facts.sourcePathname,
+      bytes: facts.sourceBytes,
+    });
+    await expect(
+      driftedServices.stepService.buildAndPublishArtifact(fence),
+    ).rejects.toMatchObject({
+      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
+      failure: { retryable: false },
+    });
   });
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {
@@ -2665,7 +2609,7 @@ describe('Drizzle Workshop publication runtime', () => {
       workflowRunId: retryWorkflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 2 });
 
-    await expect(services.stepService.planObjects(oldFence)).rejects.toMatchObject({
+    await expect(services.stepService.buildAndPublishArtifact(oldFence)).rejects.toMatchObject({
       code: 'PUBLICATION_FENCE_LOST',
     });
 

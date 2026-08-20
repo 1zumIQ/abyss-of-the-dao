@@ -861,13 +861,8 @@ async function lockReleaseFinalizationContext(
       || !canonicalEqual(plan.envelope, buildWire.data.buildPlan)
       || build.data.buildPlanHash !== publication.inputHash
       || publication.plannedReleaseId !== release.releaseId
-      || build.data.attemptId !== record.fence.attemptId
-      || build.data.generation !== record.fence.generation
       || attempt.generation !== record.fence.generation
       || attempt.workflowRunId !== record.fence.workflowRunId
-      || persistedBuildRow.attemptId !== record.fence.attemptId
-      || persistedBuildRow.generation !== record.fence.generation
-      || persistedBuildRow.workflowRunId !== record.fence.workflowRunId
     ) return failure('data_integrity');
   } catch {
     return failure('data_integrity');

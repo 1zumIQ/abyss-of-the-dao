@@ -12,7 +12,6 @@ import { trustedCatalogSnapshotDataSchemaV2 } from '@/modules/resolution/domain'
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
   publicationBuildPlanCodec,
-  publicationObjectLedgerDataSchemaV2,
 } from '@/modules/publication/domain';
 import type {
   WorkshopBlobPlatformPort,
@@ -33,8 +32,8 @@ import {
   verifiedPublicationArtifactTestBuildPlan as verifiedBuildPlan,
 } from './artifact-test-fixtures';
 import type {
-  PublicationArtifactBuildRead,
   PublicationFence,
+  PublicationPlanningRead,
   WorkshopPublicationPersistence,
 } from './persistence';
 import { createWorkshopPublicationService } from './service';
@@ -110,62 +109,10 @@ describe('publication artifact builder', () => {
     const asset = input.assets[0];
     if (!asset) throw new Error('Expected planned asset fixture');
     const timestamp = '2026-08-20T00:00:00.000Z';
-    const objectInventoryHash = 'b'.repeat(64);
     const owner = {
       packageRecordId: input.buildPlan.data.sourceLineage.packageRecordId,
       packageId: input.buildPlan.data.sourceLineage.packageId,
       version: input.buildPlan.data.sourceLineage.version,
-    };
-    const assetLedger = publicationObjectLedgerDataSchemaV2.parse({
-      objectId: '019b1022-8a8e-7a86-96e8-3d458ac37201',
-      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
-      ordinal: 1,
-      buildPlanHash: input.buildPlan.hash,
-      objectInventoryHash,
-      owner,
-      environment: 'preview',
-      store: 'public',
-      storeIdentity: input.buildPlan.data.publicStoreIdentity,
-      publicOrigin: input.buildPlan.data.publicOrigin,
-      pathname: asset.pathname,
-      object: { kind: 'asset', assetId: asset.assetId, ...asset.metadata },
-      status: 'planned',
-      destination: null,
-      createdAt: timestamp,
-      writtenAt: null,
-      verifiedAt: null,
-      updatedAt: timestamp,
-    });
-    const artifactLedger = publicationObjectLedgerDataSchemaV2.parse({
-      objectId: '019b1022-8a8e-7a86-96e8-3d458ac37202',
-      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
-      ordinal: 0,
-      buildPlanHash: input.buildPlan.hash,
-      objectInventoryHash,
-      owner,
-      environment: 'preview',
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      publicOrigin: input.buildPlan.data.publicOrigin,
-      pathname: `packages/${owner.packageRecordId}/releases/${owner.version}/artifact.dymod`,
-      object: { kind: 'artifact', sha256: null, byteLength: null },
-      status: 'planned',
-      destination: null,
-      createdAt: timestamp,
-      writtenAt: null,
-      verifiedAt: null,
-      updatedAt: timestamp,
-    });
-    if (assetLedger.object.kind !== 'asset' || artifactLedger.object.kind !== 'artifact') {
-      throw new Error('Expected planned publication ledger fixtures');
-    }
-    const plannedAssetLedger: PublicationArtifactBuildRead['assets'][number]['ledger'] = {
-      ...assetLedger,
-      object: assetLedger.object,
-    };
-    const plannedArtifactLedger: PublicationArtifactBuildRead['artifact'] = {
-      ...artifactLedger,
-      object: artifactLedger.object,
     };
     const fence: PublicationFence = {
       releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
@@ -173,30 +120,24 @@ describe('publication artifact builder', () => {
       generation: 1,
       workflowRunId: 'artifact-prewrite-side-effect-test',
     };
-    const read: PublicationArtifactBuildRead = {
+    const read: PublicationPlanningRead = {
       buildPlan: input.buildPlan,
       submissionContent: input.submissionContent,
       trustedCatalog: input.trustedCatalog,
-      objectInventoryHash,
       assets: [{
-        ledger: plannedAssetLedger,
-        source: {
-          assetId: asset.assetId,
-          sourceKind: 'draft_private',
-          environment: 'preview',
-          access: 'private',
-          pathname: buildPrivateImageBlobPathname({
-            packageRecordId: owner.packageRecordId,
-            draftId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
-            privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
-            sha256: asset.metadata.sha256,
-          }),
-          etag: 'source-etag',
-          metadata: asset.metadata,
-        },
+        assetId: asset.assetId,
+        sourceKind: 'draft_private',
+        environment: 'preview',
+        access: 'private',
+        pathname: buildPrivateImageBlobPathname({
+          packageRecordId: owner.packageRecordId,
+          draftId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
+          privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
+          sha256: asset.metadata.sha256,
+        }),
+        etag: 'source-etag',
+        metadata: asset.metadata,
       }],
-      artifact: plannedArtifactLedger,
-      existingBuild: null,
     };
     const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
     const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
@@ -230,7 +171,7 @@ describe('publication artifact builder', () => {
           expiresAt: '2026-08-20T00:10:00.000Z',
         },
       }),
-      readArtifactBuild: async () => ({ ok: true as const, value: read }),
+      readPlanning: async () => ({ ok: true as const, value: read }),
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
     const service = createWorkshopPublicationService({
       persistence,

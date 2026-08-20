@@ -32,7 +32,7 @@ import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-  publicationObjectLedgerDataSchemaV2,
+  publicationObjectLedgerSchema,
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
@@ -281,7 +281,7 @@ function verifiedAssetLedger(
 ): PublicationFinalizationRead['assets'][number] {
   const pathname = releaseAssetPathname(ids.packageRecord, version, sha256);
   const url = publicationObjectUrl(publicOrigin, pathname);
-  const parsed = publicationObjectLedgerDataSchemaV2.parse({
+  const parsed = publicationObjectLedgerSchema.parse({
     objectId,
     releasePublicationId: ids.releasePublication,
     ordinal,
@@ -327,7 +327,7 @@ function verifiedAssetLedger(
 function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
   const pathname = releaseArtifactPathname(ids.packageRecord, version);
   const url = `https://private-workshop-store.example/${pathname}`;
-  const parsed = publicationObjectLedgerDataSchemaV2.parse({
+  const parsed = publicationObjectLedgerSchema.parse({
     objectId: ids.artifactObject,
     releasePublicationId: ids.releasePublication,
     ordinal: 2,
@@ -359,8 +359,6 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
   if (
     parsed.status !== 'verified'
     || parsed.object.kind !== 'artifact'
-    || parsed.object.sha256 === null
-    || parsed.object.byteLength === null
   ) {
     throw new Error('Expected a verified artifact fixture');
   }

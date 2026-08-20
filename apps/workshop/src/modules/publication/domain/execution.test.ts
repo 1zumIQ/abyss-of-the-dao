@@ -12,7 +12,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -118,7 +117,7 @@ describe('publication execution contracts', () => {
     const encoded = publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
-      phase: { owner: 'core', phase: 'plan_objects' },
+      phase: { owner: 'core', phase: 'build_artifact' },
       failure: safeFailure,
     });
     expect(publicationWorkflowFailureStepInputCodec.decode({
@@ -247,10 +246,6 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { status: 'acquired', generation },
     });
-    expectCurrentOnlyStepOutputContract(publicationWorkflowPlanStepOutputCodec, {
-      status: 'completed',
-      value: { assetObjectCount: 2 },
-    });
     expectCurrentOnlyStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
       status: 'completed',
       value: { verifiedCount: 2 },
@@ -268,7 +263,7 @@ describe('publication execution contracts', () => {
     })).toThrow();
     expectCurrentOnlyStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
       status: 'completed',
-      value: { artifactSha256: 'a'.repeat(64), byteLength: 512 },
+      value: { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 },
     });
     const fence = {
       ...input,

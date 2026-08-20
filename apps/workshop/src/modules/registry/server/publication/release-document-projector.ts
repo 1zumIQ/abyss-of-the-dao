@@ -6,8 +6,8 @@ import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import type {
   PackageReleasePrivateDataV3,
   PublicationBuildDataV1,
-  PublicationObjectLedgerDataV2,
-  VerifiedPublicationObjectLedgerDataV2,
+  PublicationObjectLedger,
+  VerifiedPublicationObjectLedger,
 } from '@/modules/publication/domain';
 import type {
   PublicationFinalizationRead,
@@ -27,7 +27,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     payloadBytes: number;
   }>;
   parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV1;
-  parseObjectLedger(input: unknown): PublicationObjectLedgerDataV2;
+  parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
   ): string;
@@ -64,8 +64,6 @@ function parseVerifiedArtifact(
     || ledger.object.kind !== 'artifact'
     || ledger.store !== 'private'
     || ledger.destination?.store !== 'private'
-    || ledger.object.sha256 === null
-    || ledger.object.byteLength === null
   ) {
     return fail();
   }
@@ -128,7 +126,7 @@ function requireFrozenPublicationFacts(
   const assets = Object.freeze(
     read.assets.map((asset) => parseVerifiedAsset(asset, publication)),
   );
-  const ledgers: readonly VerifiedPublicationObjectLedgerDataV2[] = [
+  const ledgers: readonly VerifiedPublicationObjectLedger[] = [
     ...assets,
     artifact,
   ];

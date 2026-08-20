@@ -10,7 +10,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -43,10 +42,6 @@ const completedOutcomes = Object.freeze({
     status: 'completed' as const,
     value: Object.freeze({ status: 'acquired' as const, generation }),
   }),
-  plan: Object.freeze({
-    status: 'completed' as const,
-    value: Object.freeze({ assetObjectCount: 2 }),
-  }),
   assetWork: Object.freeze({
     status: 'completed' as const,
     value: Object.freeze({ objectIds: [...assetObjectIds] }),
@@ -57,7 +52,7 @@ const completedOutcomes = Object.freeze({
   }),
   artifact: Object.freeze({
     status: 'completed' as const,
-    value: Object.freeze({ artifactSha256, byteLength: 512 }),
+    value: Object.freeze({ assetObjectCount: 2, artifactSha256, byteLength: 512 }),
   }),
   prepare: Object.freeze({
     status: 'completed' as const,
@@ -82,15 +77,11 @@ const {
   mockAssetsStep,
   mockPrepareStep,
   mockPublishRegistryStep,
-  mockPlanStep,
   mockRecordFailureStep,
   mockRegisterStep,
   mockReportTerminalFailureStep,
 } = vi.hoisted(() => ({
   mockRegisterStep: vi.fn(
-    async (..._arguments: unknown[]): Promise<unknown> => undefined,
-  ),
-  mockPlanStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
   mockAssetWorkStep: vi.fn(
@@ -122,7 +113,6 @@ vi.mock('workflow', () => ({
 
 vi.mock('./steps', () => ({
   registerPublicationAttemptStep: mockRegisterStep,
-  planPublicationObjectsStep: mockPlanStep,
   listUnverifiedPublicationAssetsStep: mockAssetWorkStep,
   publishPublicationAssetStep: mockAssetsStep,
   buildPublicationArtifactStep: mockArtifactStep,
@@ -155,9 +145,6 @@ function setCurrentStepOutputs(): void {
   mockRegisterStep.mockResolvedValue(
     publicationWorkflowClaimStepOutputCodec.encode(completedOutcomes.claim),
   );
-  mockPlanStep.mockResolvedValue(
-    publicationWorkflowPlanStepOutputCodec.encode(completedOutcomes.plan),
-  );
   mockAssetWorkStep.mockResolvedValue(
     publicationWorkflowAssetWorkStepOutputCodec.encode(
       completedOutcomes.assetWork,
@@ -183,7 +170,6 @@ function setCurrentStepOutputs(): void {
 beforeEach(() => {
   for (const step of [
     mockRegisterStep,
-    mockPlanStep,
     mockAssetWorkStep,
     mockAssetsStep,
     mockArtifactStep,
@@ -200,9 +186,6 @@ describe('release publication durable orchestration', () => {
   it('decodes additive resumed outputs and writes current single-argument inputs/results', async () => {
     mockRegisterStep.mockResolvedValue(withResumeAdditions(
       publicationWorkflowClaimStepOutputCodec.encode(completedOutcomes.claim),
-    ));
-    mockPlanStep.mockResolvedValue(withResumeAdditions(
-      publicationWorkflowPlanStepOutputCodec.encode(completedOutcomes.plan),
     ));
     mockAssetWorkStep.mockResolvedValue(withResumeAdditions(
       publicationWorkflowAssetWorkStepOutputCodec.encode(
@@ -245,7 +228,6 @@ describe('release publication durable orchestration', () => {
       generation,
     });
     for (const step of [
-      mockPlanStep,
       mockAssetWorkStep,
       mockArtifactStep,
       mockPrepareStep,
@@ -280,9 +262,13 @@ describe('release publication durable orchestration', () => {
     );
     let active = 0;
     let maximumActive = 0;
-    mockPlanStep.mockResolvedValue(publicationWorkflowPlanStepOutputCodec.encode({
+    mockArtifactStep.mockResolvedValue(publicationWorkflowArtifactStepOutputCodec.encode({
       status: 'completed',
-      value: { assetObjectCount: boundedObjectIds.length },
+      value: {
+        assetObjectCount: boundedObjectIds.length,
+        artifactSha256,
+        byteLength: 512,
+      },
     }));
     mockAssetWorkStep.mockResolvedValue(
       publicationWorkflowAssetWorkStepOutputCodec.encode({
@@ -332,8 +318,7 @@ describe('release publication durable orchestration', () => {
   });
 
   it.each([
-    ['claim', mockRegisterStep, completedOutcomes.claim, mockPlanStep],
-    ['plan', mockPlanStep, completedOutcomes.plan, mockArtifactStep],
+    ['claim', mockRegisterStep, completedOutcomes.claim, mockArtifactStep],
     ['artifact', mockArtifactStep, completedOutcomes.artifact, mockAssetWorkStep],
     ['asset work', mockAssetWorkStep, completedOutcomes.assetWork, mockAssetsStep],
     ['assets', mockAssetsStep, completedOutcomes.assets, mockPrepareStep],
@@ -355,11 +340,11 @@ describe('release publication durable orchestration', () => {
   );
 
   it('rejects a malformed resumed value before the next step', async () => {
-    mockPlanStep.mockResolvedValue({
+    mockArtifactStep.mockResolvedValue({
       schemaVersion: 1,
       data: {
         status: 'completed',
-        value: { assetObjectCount: 'two' },
+        value: { assetObjectCount: 'two', artifactSha256, byteLength: 512 },
       },
     });
 
@@ -371,7 +356,7 @@ describe('release publication durable orchestration', () => {
   });
 
   it('records a decoded core failure through current envelopes', async () => {
-    mockPlanStep.mockResolvedValue(publicationWorkflowPlanStepOutputCodec.encode({
+    mockArtifactStep.mockResolvedValue(publicationWorkflowArtifactStepOutputCodec.encode({
       status: 'failed',
       failure: safeFailure,
     }));
@@ -383,7 +368,7 @@ describe('release publication durable orchestration', () => {
       publicationWorkflowFailureStepInputCodec.encode({
         ...input,
         generation,
-        phase: { owner: 'core', phase: 'plan_objects' },
+        phase: { owner: 'core', phase: 'build_artifact' },
         failure: safeFailure,
       }),
     );
@@ -519,7 +504,7 @@ describe('release publication durable orchestration', () => {
   });
 
   it('does not persist a malformed failed outcome', async () => {
-    mockPlanStep.mockResolvedValue({
+    mockArtifactStep.mockResolvedValue({
       schemaVersion: 1,
       data: {
         status: 'failed',

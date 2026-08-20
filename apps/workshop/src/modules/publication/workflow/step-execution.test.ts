@@ -34,7 +34,7 @@ describe('publication Workflow step execution policy', () => {
     const service = classifier();
     const result = await executePublicationWorkflowOperation({
       service,
-      phase: 'plan_objects',
+      phase: 'build_artifact',
       valueSchema: z.strictObject({ assetObjectCount: z.number().int() }),
       operation: async () => ({ assetObjectCount: 2 }),
       attempt: 1,
