@@ -9,6 +9,7 @@ import {
 import {
   createWorkshopDymodTransportVerifier,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import {
   projectWorkshopDymodWorldbookToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
@@ -69,17 +70,24 @@ type VerifierFixture = Readonly<{
 async function createVerifierFixture(
   assetCount = 0,
   kind: 'worldbook' | 'character' = 'worldbook',
+  assetUsage: 'content' | 'package-cover' = 'content',
 ): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
-  const imageAssetIds = Object.keys(
+  const sourceAssets = Object.fromEntries(Object.entries(
     source.input.manifestPayloadSource.assets,
-  );
+  ).map(([assetId, asset], index) => [assetId, {
+    ...asset,
+    path: assetUsage === 'package-cover' && index === 0
+      ? WORKSHOP_DYMOD_COVER_ASSET_PATH
+      : asset.path,
+  }]));
+  const imageAssetIds = Object.keys(sourceAssets);
   const blobs = new Map(source.input.manifestPayloadSource.blobs.map((blob) => [
     blob.blobId,
     blob,
   ]));
-  const images = imageAssetIds.map((assetId, index) => {
-    const asset = source.input.manifestPayloadSource.assets[assetId];
+  const images = assetUsage === 'package-cover' ? [] : imageAssetIds.map((assetId, index) => {
+    const asset = sourceAssets[assetId];
     const blob = asset === undefined ? undefined : blobs.get(asset.blobId);
     if (!blob) throw new TypeError('Fixture image Blob is unavailable');
     return {
@@ -100,6 +108,7 @@ async function createVerifierFixture(
   const buildInput = {
     manifestPayloadSource: {
       ...source.input.manifestPayloadSource,
+      assets: sourceAssets,
       entries: {
         [dymodTestEntryId]: {
           type: kind,
@@ -111,6 +120,7 @@ async function createVerifierFixture(
     files: [
       ...source.input.files.filter(({ path }) => (
         !path.startsWith('worldbooks/') && !path.startsWith('characters/')
+        && (assetUsage !== 'package-cover' || path !== 'README.md')
       )),
       { path: entryPath, bytes: canonicalBytes(entityContent) },
     ],
@@ -122,7 +132,7 @@ async function createVerifierFixture(
     mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
   };
   const assets = Object.fromEntries(Object.entries(
-    source.input.manifestPayloadSource.assets,
+    buildInput.manifestPayloadSource.assets,
   ).map(([assetId, asset]) => {
     const blob = blobs.get(asset.blobId);
     if (!blob) throw new TypeError('Fixture asset Blob is unavailable');
@@ -250,12 +260,14 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let fixture: VerifierFixture;
   let assetFixture: VerifierFixture;
   let characterFixture: VerifierFixture;
+  let coverFixture: VerifierFixture;
 
   beforeAll(async () => {
-    [fixture, assetFixture, characterFixture] = await Promise.all([
+    [fixture, assetFixture, characterFixture, coverFixture] = await Promise.all([
       createVerifierFixture(),
       createVerifierFixture(1),
       createVerifierFixture(2, 'character'),
+      createVerifierFixture(1, 'worldbook', 'package-cover'),
     ]);
   });
 
@@ -271,6 +283,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     await expect(createWorkshopDymodTransportVerifier(registry()).verify({
       plan: assetFixture.plan,
       artifacts: [assetFixture.transfer],
+    })).resolves.toBeUndefined();
+  });
+
+  it('accepts a signed package whose only image is its explicit cover', async () => {
+    await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+      plan: coverFixture.plan,
+      artifacts: [coverFixture.transfer],
     })).resolves.toBeUndefined();
   });
 

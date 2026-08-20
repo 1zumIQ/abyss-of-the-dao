@@ -20,25 +20,29 @@ Character/Worldbook 图片、README 图片和 CSS 图片引用作为 release 资
 首次修复只让 validation resource analysis 的规则与 Submission projection 共享上述根引用。发布端的
 content compiler 与 `.dymod` hostile reader 仍各自从空集合重新计算 Character/Worldbook、README
 和 CSS 引用，因此合法封面先在 `build_artifact` 被 compiler 误报为 `ASSET_CLOSURE_INVALID`；只修
-compiler 后，reader 仍会把同一封面误报为 `RESOURCE_CLOSURE_INVALID`。三个信任边界需要保持独立
-解析与验证，但不能各自重新定义哪些 asset 是 package release root。
+compiler 后，reader 仍会把同一封面误报为 `RESOURCE_CLOSURE_INVALID`；只修 Workshop 发布链路后，
+Scripts/Tavern transport verifier 还会在安装前误报 `WORKSHOP_DYMOD_VERIFICATION_FAILED`。四个信任
+边界需要保持独立解析与验证，但不能各自重新定义哪些 asset 是 package release root。
 
 ## [S2] Design
 
-- assets domain 是 package release root 策略的唯一所有者。它根据既有规范路径
+- `@daoyuan/catalog` Workshop Dymod protocol 是跨 Workshop 与 Scripts 的 package release root 策略
+  唯一所有者。它根据既有规范路径
   `assets/cover.webp` 从任意 asset record 找到显式封面身份；不增加通用策略框架、`coverAssetId`
   字段或第二份封面标记。
-- validation resource analyzer、content compiler 与 hostile archive reader 都必须用同一个领域策略
-  初始化各自的 root asset set。三者继续独立解析各自信任边界中的引用：validation/compiler 处理
-  source asset ID 与相对路径，reader 只信任签名 manifest、archive 文件和编译后的 immutable URL；
-  不跨边界传递或信任 compiler 的中间引用集合。
+- validation resource analyzer、content compiler、hostile archive reader 与 Scripts/Tavern transport
+  verifier 都必须用同一个领域策略初始化各自的 root asset set。四者继续独立解析各自信任边界中的
+  引用：validation/compiler 处理 source asset ID 与相对路径，reader 只信任签名 manifest、archive
+  文件和编译后的 immutable URL，transport verifier 只信任已验证 artifact、ReleaseDocument 与 apply
+  plan；不跨边界传递或信任 compiler 的中间引用集合。
 - 显式封面与其它已引用图片使用同一后续契约：进入图片数量和去重字节限制、archive 重复 Blob
   闭包检查及不可变 Submission content，能够完成 deterministic compile、签名、hostile readback，
   并继续由发布端现有缩略图选择逻辑优先使用。
 - 非封面 managed image 的闭包语义保持不变：只有被条目、README 或 CSS 引用才会保留；真正未
   引用的普通图片仍产生 `asset_unused` 并从 Submission 排除，compiler/reader 也继续失败关闭。
 - 回归测试必须在真实 publication artifact builder 边界证明 cover-only Submission 能完成 compile、
-  sign、ZIP build 与 hostile readback；不能用纯 compiler 成功或 manifest fixture 代替完整链路。
+  sign、ZIP build 与 hostile readback，并证明封面 ReleaseDocument 与 apply plan 能通过真实 transport
+  verifier；不能用纯 compiler 成功或 manifest 文本断言代替生产边界。
 
 ## [S3] Out of Scope
 
@@ -50,6 +54,6 @@ compiler 后，reader 仍会把同一封面误报为 `RESOURCE_CLOSURE_INVALID`�
 ## Tasks
 
 - [ ] T5: 建立 cover-only publication artifact 完整失败回归 — acceptance: 修复前真实 builder 在 hostile readback 以资源闭包错误失败，测试覆盖 compile、sign、ZIP 与 reader 而非纯函数或 fixture 文本（covers: S2）
-- [ ] T6: 收敛 package release root 领域策略并接入三个信任边界 — acceptance: validation、compiler、reader 共享唯一封面身份策略；封面完整构建成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
-- [ ] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；聚焦测试、Workshop typecheck/lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
+- [ ] T6: 收敛 package release root 领域策略并接入四个信任边界 — acceptance: validation、compiler、reader、transport verifier 共享 `@daoyuan/catalog` 的唯一策略；封面完整构建与安装前验证成功，普通未引用图片仍失败关闭（covers: S2; depends: T5）
+- [ ] T7: 重放失败 publication 的冻结输入并完成静态与构建验证 — acceptance: `01a01b67-013f-76ee-8995-d5ffd14f6461` 的只读冻结输入越过完整 artifact build；cover-only artifact、ReleaseDocument 与 apply plan 越过 transport verifier；相关 package/Workshop typecheck、lint、Cloudflare build 与模块边界通过（covers: S2; depends: T6）
 - [ ] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，无未解决 critical finding（covers: S2; depends: T7）

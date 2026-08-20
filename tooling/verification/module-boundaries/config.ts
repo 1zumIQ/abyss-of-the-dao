@@ -3706,6 +3706,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.workflow', to: 'workshop.validation.domain' },
   { from: 'workshop.validation.workflow', to: 'workshop.validation.server' },
   { from: 'workshop.assets.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.assets.domain', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.assets.server', to: 'workshop.assets.domain' },
   { from: 'workshop.assets.server', to: 'workshop.authoring.server' },
   { from: 'workshop.assets.server', to: 'workshop.blob' },
