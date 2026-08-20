@@ -54,6 +54,12 @@ export type StaticWebpNormalizerProfile = Readonly<{
   webp: Readonly<WebpOptions>;
 }>;
 
+export type StaticWebpNormalizationProfile = Readonly<{
+  image: StaticWebpNormalizerProfile;
+  lqip: StaticWebpNormalizerProfile;
+  blurDataURLMaxLength: number;
+}>;
+
 export type SharpOperationRunner = <Result>(
   pipeline: Sharp,
   operation: () => Promise<Result>,
@@ -84,7 +90,7 @@ export function inspectStaticImage(
 
 export async function normalizeStaticWebp(
   sourceBytes: Uint8Array,
-  profile: StaticWebpNormalizerProfile,
+  profile: StaticWebpNormalizationProfile,
   decodeOptions: SharpOptions,
   run: SharpOperationRunner = runDirectly,
 ): Promise<NormalizedStaticWebp> {
@@ -95,8 +101,8 @@ export async function normalizeStaticWebp(
   }).autoOrient();
 
   const imagePipeline = oriented.clone()
-    .resize(profile.resize)
-    .webp(profile.webp);
+    .resize(profile.image.resize)
+    .webp(profile.image.webp);
   const image = await run(
     imagePipeline,
     () => imagePipeline.toBuffer({ resolveWithObject: true }),
@@ -110,8 +116,8 @@ export async function normalizeStaticWebp(
   }
 
   const lqipPipeline = oriented.clone()
-    .resize(IMAGE_LQIP_PROFILE.resize)
-    .webp(IMAGE_LQIP_PROFILE.webp);
+    .resize(profile.lqip.resize)
+    .webp(profile.lqip.webp);
   const lqip = await run(
     lqipPipeline,
     () => lqipPipeline.toBuffer({ resolveWithObject: true }),
@@ -120,15 +126,15 @@ export async function normalizeStaticWebp(
     lqip.info.format !== 'webp'
     || lqip.info.width === undefined
     || lqip.info.height === undefined
-    || lqip.info.width > IMAGE_LQIP_MAX_EDGE
-    || lqip.info.height > IMAGE_LQIP_MAX_EDGE
+    || lqip.info.width > profile.lqip.resize.width
+    || lqip.info.height > profile.lqip.resize.height
   ) {
     throw new Error('Image normalization did not produce a valid WebP LQIP');
   }
 
   const bytes = Buffer.from(image.data);
   const blurDataURL = `data:image/webp;base64,${lqip.data.toString('base64')}`;
-  if (blurDataURL.length > IMAGE_BLUR_DATA_URL_MAX_LENGTH) {
+  if (blurDataURL.length > profile.blurDataURLMaxLength) {
     throw new Error('Image normalization produced an oversized WebP LQIP');
   }
 
