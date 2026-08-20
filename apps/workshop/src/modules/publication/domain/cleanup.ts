@@ -414,7 +414,9 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
     });
   }
   if (
-    (item.object.kind !== 'artifact' && item.store !== 'public')
+    (item.object.kind === 'artifact'
+      ? item.store !== 'private'
+      : item.store !== 'public')
     || item.storeIdentity !== publicationStoreIdentityForEnvironment(
       item.environment,
       item.store,

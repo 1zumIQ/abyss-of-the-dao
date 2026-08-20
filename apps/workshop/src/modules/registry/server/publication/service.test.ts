@@ -579,6 +579,7 @@ function createHarness(options: Readonly<{
     claimAttempt: unsupported,
     renewLease: unsupported,
     readPlanning: unsupported,
+    readSealedBuild: unsupported,
     sealBuild: unsupported,
     listUnverifiedAssetObjectIds: unsupported,
     listAssetTasks: unsupported,

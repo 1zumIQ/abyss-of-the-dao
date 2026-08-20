@@ -207,10 +207,10 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
         updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
         written_at, verified_at
       ) values (
-        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'public',
-        'workshop-preview-blob-public', 'https://preview.example', $7, $8, 1024,
-        'application/vnd.daoyuan.dymod+zip', 'verified', $9, $10,
-        'artifact-etag', 'application/vnd.daoyuan.dymod+zip', $11, 1,
+        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
+        'workshop-preview-blob-private', 'https://preview.example', $7, $8, 1024,
+        'application/vnd.daoyuan.dymod+zip', 'verified', $9, null,
+        'artifact-etag', 'application/vnd.daoyuan.dymod+zip', $10, 1,
         'authority-fixture-workflow', statement_timestamp(), statement_timestamp()
       )
     `, [
@@ -222,8 +222,7 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       version,
       artifactPathname,
       artifactSha256,
-      `https://preview.example/${artifactPathname}`,
-      `https://preview.example/${artifactPathname}?download=1`,
+      `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${artifactPathname}`,
       ids.approval,
     ]);
     await testDatabase.database.query(`

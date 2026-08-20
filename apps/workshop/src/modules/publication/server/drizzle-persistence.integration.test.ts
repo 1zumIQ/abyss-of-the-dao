@@ -19,7 +19,9 @@ import {
   PUBLICATION_BUILD_PROFILE_V1,
   frozenPublicationPlanDataSchemaV2,
   publicationBuildPlanCodec,
+  publicationObjectPathnameSchema,
   publicationObjectUrl,
+  type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleRegistryPublicationPersistence } from '@/modules/registry/server';
@@ -39,6 +41,7 @@ import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
+  type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
   type WorkshopBlobStorePort,
@@ -52,6 +55,8 @@ import {
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import { publicationCanonicalIdentity } from './canonical';
+import type { SealPublicationBuildRecord } from './persistence';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationService } from './service';
 
@@ -941,70 +946,14 @@ async function sealPublicationAssetLedger(
     workflowRunId: string;
   }>,
 ): Promise<void> {
-  const database = testDatabase.database;
-  const objectInventoryHash = 'f'.repeat(64);
-  await database.exec('set session_replication_role = replica');
-  try {
-    await database.query(`
-      update workshop_release_publications
-      set object_plan_count = 2,
-        object_plan_hash = $2,
-        object_plan_sealed_at = statement_timestamp()
-      where release_publication_id = $1
-    `, [ids.publication, objectInventoryHash]);
-    await database.query(`
-      insert into workshop_release_publication_objects (
-        object_id, release_publication_id, ordinal, build_plan_hash,
-        object_inventory_hash, package_record_id, version, kind,
-        asset_id, environment, store, store_identity, public_origin, pathname,
-        blob_id, sha256, byte_length, normalizer_version, mime_type, width,
-        height, blur_data_url, status, updated_by_attempt_id,
-        updated_by_generation, updated_by_workflow_run_id
-      ) values (
-        $1, $2, 0, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
-        'workshop-preview-blob-public', $8, $9, $10, $11, $12, $13,
-        'image/webp', $14, $15, $16, 'planned', $17, $18, $19
-      ), (
-        $20, $2, 1, $3, $4, $5, $6, 'artifact', null, 'preview',
-        'private', 'workshop-preview-blob-private', $8, $21, null, $22, $23,
-        null, 'application/octet-stream', null, null, null, 'planned',
-        $17, $18, $19
-      )
-    `, [
-      ids.assetObject,
-      ids.publication,
-      facts.buildPlanHash,
-      objectInventoryHash,
-      ids.packageRecord,
-      draft.version,
-      ids.asset,
-      publicOrigin,
-      buildReleaseImageBlobPathname({
-        packageRecordId: ids.packageRecord,
-        version: draft.version,
-        sha256: facts.metadata.sha256,
-      }),
-      facts.metadata.blobId,
-      facts.metadata.sha256,
-      facts.metadata.byteLength,
-      facts.metadata.normalizerVersion,
-      facts.metadata.width,
-      facts.metadata.height,
-      facts.metadata.blurDataURL,
-      fence.attemptId,
-      fence.generation,
-      fence.workflowRunId,
-      ids.artifactObject,
-      buildReleaseArtifactBlobPathname({
-        packageRecordId: ids.packageRecord,
-        version: draft.version,
-      }),
-      'e'.repeat(64),
-      1,
-    ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  const services = createServices(
+    [ids.assetObject, ids.artifactObject, ids.build],
+    { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+  );
+  await services.stepService.buildAndPublishArtifact({
+    releasePublicationId: ids.publication,
+    ...fence,
+  });
 }
 
 async function seedRelationTargetRelease(
@@ -1116,6 +1065,7 @@ function createServices(
   generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
   onPrivatePut?: () => void,
+  onCryptoResolve?: () => void,
 ) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
@@ -1133,7 +1083,10 @@ function createServices(
     persistence: createDrizzleWorkshopPublicationPersistence(),
     runTransaction: inTransaction,
     blobPlatform: createBlobPlatform(privateSource, onPrivatePut),
-    crypto: { resolve: () => ({ manifestSigner, signatureVerifier }) },
+    crypto: { resolve: () => {
+      onCryptoResolve?.();
+      return { manifestSigner, signatureVerifier };
+    } },
     generateId: () => {
       const id = generatedIds.shift();
       if (!id) throw new Error('Publication integration ID sequence exhausted');
@@ -1725,6 +1678,11 @@ describe('Drizzle Workshop publication runtime', () => {
       generation: 1,
       workflowRunId: 'publication-pathname-parity',
     } as const;
+    await expect(createServices().stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: fence.workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
     await sealPublicationAssetLedger(facts, fence);
     const canonicalPathname = buildReleaseImageBlobPathname({
       packageRecordId: ids.packageRecord,
@@ -2381,6 +2339,7 @@ describe('Drizzle Workshop publication runtime', () => {
   it('reuses the first complete build and object identity on a later manual retry', async () => {
     const facts = await seedPublicationAsset();
     let privatePutCount = 0;
+    let cryptoResolveCount = 0;
     const services = createServices([
       ids.assetObject,
       ids.artifactObject,
@@ -2393,6 +2352,8 @@ describe('Drizzle Workshop publication runtime', () => {
       bytes: facts.sourceBytes,
     }, () => {
       privatePutCount += 1;
+    }, () => {
+      cryptoResolveCount += 1;
     });
     const initialFence = {
       releasePublicationId: ids.publication,
@@ -2407,6 +2368,7 @@ describe('Drizzle Workshop publication runtime', () => {
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
     const initialArtifact = await services.stepService.buildAndPublishArtifact(initialFence);
     expect(privatePutCount).toBe(1);
+    expect(cryptoResolveCount).toBe(1);
     const readPersistedIdentity = () => testDatabase.database.query<{
       object_id: string;
       ordinal: number;
@@ -2467,10 +2429,11 @@ describe('Drizzle Workshop publication runtime', () => {
     const retriedArtifact = await services.stepService.buildAndPublishArtifact(retryFence);
     expect(retriedArtifact).toEqual(initialArtifact);
     expect(privatePutCount).toBe(1);
+    expect(cryptoResolveCount).toBe(1);
     await expect(readPersistedIdentity()).resolves.toEqual(initialIdentity);
   });
 
-  it('rejects a complete build replay whose immutable artifact identity drifts', async () => {
+  it('rejects every canonical dimension of a drifted complete build replay', async () => {
     const facts = await seedPublicationAsset();
     const initialServices = createServices([
       ids.assetObject,
@@ -2493,22 +2456,235 @@ describe('Drizzle Workshop publication runtime', () => {
     });
     await initialServices.stepService.buildAndPublishArtifact(fence);
 
-    // A separately resolved signer produces different immutable artifact bytes.
-    // The already sealed publication must reject the complete replay before PUT.
-    const driftedServices = createServices([
-      publicationFixtureUuid(0x410),
-      publicationFixtureUuid(0x411),
-      publicationFixtureUuid(0x412),
-    ], {
-      pathname: facts.sourcePathname,
-      bytes: facts.sourceBytes,
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const state = await inTransaction((transaction) => (
+      persistence.readSealedBuild(transaction, fence)
+    ));
+    if (!state.ok || state.value === null) throw new Error('Expected sealed build');
+    const objects = [...state.value.assets, state.value.artifact]
+      .sort((left, right) => left.ordinal - right.ordinal)
+      .map(({ objectId, ordinal, pathname, object }) => ({
+        objectId,
+        ordinal,
+        pathname: publicationObjectPathnameSchema.parse(pathname) as ServerOwnedBlobPathname,
+        object,
+      }));
+    const candidate = {
+      fence,
+      build: state.value.build,
+      objectInventoryHash: state.value.build.data.objectInventoryHash,
+      objects,
+    };
+    const assetIndex = objects.findIndex(({ object }) => object.kind === 'asset');
+    const artifactIndex = objects.findIndex(({ object }) => object.kind === 'artifact');
+    if (assetIndex < 0 || artifactIndex < 0) throw new Error('Expected complete inventory');
+    const assetObject = objects[assetIndex]!.object;
+    const artifactObject = objects[artifactIndex]!.object;
+    if (assetObject.kind !== 'asset' || artifactObject.kind !== 'artifact') {
+      throw new Error('Expected typed complete inventory');
+    }
+    const withObject = (index: number, object: PublicationObjectDescriptor) => (
+      objects.map((entry, entryIndex) => entryIndex === index ? { ...entry, object } : entry)
+    );
+    const driftedManifest = {
+      ...state.value.build.data.signedManifest.manifest,
+      signature: {
+        ...state.value.build.data.signedManifest.manifest.signature,
+        value: `${'B'.repeat(85)}A`,
+      },
+    };
+    const driftedManifestIdentity = publicationCanonicalIdentity(driftedManifest);
+    const buildWithDriftedSignedOutput = {
+      ...state.value.build.data,
+      signedManifest: {
+        ...state.value.build.data.signedManifest,
+        manifest: driftedManifest,
+        sha256: driftedManifestIdentity.sha256,
+        byteLength: driftedManifestIdentity.payloadBytes,
+      },
+    };
+    const persistedBuildEnvelope = state.value.build.envelope as {
+      schemaVersion: number;
+      data: Record<string, unknown>;
+    };
+    const buildEnvelope = {
+      ...persistedBuildEnvelope,
+      data: {
+        ...persistedBuildEnvelope.data,
+        signedManifest: buildWithDriftedSignedOutput.signedManifest,
+      },
+    };
+    const buildIdentity = publicationCanonicalIdentity(buildEnvelope);
+    const driftedBuild = {
+      data: buildWithDriftedSignedOutput,
+      envelope: buildEnvelope,
+      hash: buildIdentity.sha256,
+    };
+    const variants: SealPublicationBuildRecord[] = [
+      {
+        ...candidate,
+        objects: withObject(assetIndex, {
+          ...assetObject,
+          width: assetObject.width + 1,
+        }),
+      },
+      {
+        ...candidate,
+        objects: withObject(artifactIndex, {
+          ...artifactObject,
+          sha256: 'f'.repeat(64),
+        }),
+      },
+      {
+        ...candidate,
+        objects: objects.map((entry, index) => index === assetIndex
+          ? { ...entry, pathname: `${entry.pathname}.drift` as typeof entry.pathname }
+          : entry),
+      },
+      { ...candidate, objects: objects.slice(0, -1) },
+      { ...candidate, objectInventoryHash: 'e'.repeat(64) },
+      { ...candidate, build: driftedBuild },
+    ];
+    for (const variant of variants) {
+      await expect(inTransaction((transaction) => (
+        persistence.sealBuild(transaction, variant)
+      ))).resolves.toEqual({ ok: false, code: 'object_conflict' });
+    }
+
+    const assetIdDriftEnvelope = {
+      ...persistedBuildEnvelope,
+      data: {
+        ...persistedBuildEnvelope.data,
+        assetObjectIds: [
+          ...state.value.build.data.assetObjectIds,
+          publicationFixtureUuid(0x413),
+        ].sort(),
+      },
+    };
+    const assetIdDriftIdentity = publicationCanonicalIdentity(assetIdDriftEnvelope);
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_builds
+        set build_envelope = $2::jsonb, build_hash = $3
+        where release_publication_id = $1
+      `, [
+        ids.publication,
+        JSON.stringify(assetIdDriftEnvelope),
+        assetIdDriftIdentity.sha256,
+      ]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(inTransaction((transaction) => (
+      persistence.readSealedBuild(transaction, fence)
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
+  it('rejects partial object, build, and seal transactions at the database boundary', async () => {
+    const services = createServices();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-atomic-seal-negative',
+    } as const;
+    await services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: fence.workflowRunId,
     });
-    await expect(
-      driftedServices.stepService.buildAndPublishArtifact(fence),
-    ).rejects.toMatchObject({
-      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
-      failure: { retryable: false },
-    });
+    const database = testDatabase.database;
+    const inventoryHash = 'd'.repeat(64);
+    const artifactSha256 = 'e'.repeat(64);
+    const insertArtifact = () => database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, environment,
+        store, store_identity, public_origin, pathname, sha256, byte_length,
+        mime_type, status, updated_by_attempt_id, updated_by_generation,
+        updated_by_workflow_run_id
+      ) values (
+        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
+        'workshop-preview-blob-private', $7, $8, $9, 1024,
+        'application/octet-stream', 'planned', $10, 1, $11
+      )
+    `, [
+      ids.artifactObject,
+      ids.publication,
+      buildPlanHash,
+      inventoryHash,
+      ids.packageRecord,
+      draft.version,
+      publicOrigin,
+      buildReleaseArtifactBlobPathname({
+        packageRecordId: ids.packageRecord,
+        version: draft.version,
+      }),
+      artifactSha256,
+      ids.initialAttempt,
+      fence.workflowRunId,
+    ]);
+    const rollback = async () => {
+      await database.exec('rollback').catch(() => undefined);
+    };
+
+    await database.exec('begin');
+    await insertArtifact();
+    await expect(database.exec('commit')).rejects.toThrow(/sealed atomically/u);
+    await rollback();
+
+    await database.exec('begin');
+    await insertArtifact();
+    const builtAt = '2026-08-20T00:00:00.000Z';
+    const buildEnvelope = {
+      schemaVersion: 1,
+      data: {
+        buildId: ids.build,
+        releasePublicationId: ids.publication,
+        buildPlanHash,
+        buildProfileHash: 'c'.repeat(64),
+        objectInventoryHash: inventoryHash,
+        artifactObjectId: ids.artifactObject,
+        assetObjectIds: [],
+        artifact: { sha256: artifactSha256, byteLength: 1024 },
+        builtAt,
+      },
+    };
+    await database.query(`
+      insert into workshop_publication_builds (
+        build_id, release_publication_id, planned_release_id, attempt_id,
+        generation, workflow_run_id, artifact_object_id, build_plan_hash,
+        build_profile_hash, object_inventory_hash, build_envelope, build_hash,
+        built_at, created_at
+      ) values ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10::jsonb,
+        $11, $12, $12)
+    `, [
+      ids.build,
+      ids.publication,
+      ids.plannedRelease,
+      ids.initialAttempt,
+      fence.workflowRunId,
+      ids.artifactObject,
+      buildPlanHash,
+      'c'.repeat(64),
+      inventoryHash,
+      JSON.stringify(buildEnvelope),
+      'b'.repeat(64),
+      builtAt,
+    ]);
+    await expect(database.exec('commit')).rejects.toThrow(/sealed atomically/u);
+    await rollback();
+
+    await database.exec('begin');
+    await insertArtifact();
+    await expect(database.query(`
+      update workshop_release_publications
+      set object_plan_count = 1, object_plan_hash = $2,
+        object_plan_sealed_at = statement_timestamp()
+      where release_publication_id = $1
+    `, [ids.publication, inventoryHash])).rejects.toThrow(/complete build/u);
+    await rollback();
   });
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {

@@ -795,18 +795,11 @@ CREATE TABLE "workshop_blob_cleanup_items" (
   or ("workshop_blob_cleanup_items"."environment" = 'preview' and "workshop_blob_cleanup_items"."store_identity" = 'workshop-preview-blob-public')
 ))
       or ("workshop_blob_cleanup_items"."kind" = 'artifact'
+        and "workshop_blob_cleanup_items"."store" = 'private'
         and (
-          ("workshop_blob_cleanup_items"."store" = 'public'
-            and (
-  ("workshop_blob_cleanup_items"."environment" = 'production' and "workshop_blob_cleanup_items"."store_identity" = 'workshop-blob-public')
-  or ("workshop_blob_cleanup_items"."environment" = 'preview' and "workshop_blob_cleanup_items"."store_identity" = 'workshop-preview-blob-public')
-))
-          or ("workshop_blob_cleanup_items"."store" = 'private'
-            and (
   ("workshop_blob_cleanup_items"."environment" = 'production' and "workshop_blob_cleanup_items"."store_identity" = 'workshop-blob-private')
   or ("workshop_blob_cleanup_items"."environment" = 'preview' and "workshop_blob_cleanup_items"."store_identity" = 'workshop-preview-blob-private')
-))
-        )))),
+)))),
 	CONSTRAINT "workshop_blob_cleanup_items_source_identity" CHECK (("workshop_blob_cleanup_items"."ordinal" between 0 and 101
       and "workshop_blob_cleanup_items"."owner_version" ~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
       and "workshop_blob_cleanup_items"."byte_length" between 1 and 9007199254740991
@@ -1255,18 +1248,11 @@ CREATE TABLE "workshop_release_publication_objects" (
 )
       ) or (
         "workshop_release_publication_objects"."kind" = 'artifact'
+        and "workshop_release_publication_objects"."store" = 'private'
         and (
-          ("workshop_release_publication_objects"."store" = 'public'
-            and (
-  ("workshop_release_publication_objects"."environment" = 'production' and "workshop_release_publication_objects"."store_identity" = 'workshop-blob-public')
-  or ("workshop_release_publication_objects"."environment" = 'preview' and "workshop_release_publication_objects"."store_identity" = 'workshop-preview-blob-public')
-))
-          or ("workshop_release_publication_objects"."store" = 'private'
-            and (
   ("workshop_release_publication_objects"."environment" = 'production' and "workshop_release_publication_objects"."store_identity" = 'workshop-blob-private')
   or ("workshop_release_publication_objects"."environment" = 'preview' and "workshop_release_publication_objects"."store_identity" = 'workshop-preview-blob-private')
-))
-        )
+)
       )) is true),
 	CONSTRAINT "workshop_release_publication_objects_pathname" CHECK ((octet_length("workshop_release_publication_objects"."pathname") between 1 and 512
         and "workshop_release_publication_objects"."pathname" = 'packages/' || "workshop_release_publication_objects"."package_record_id"::text

@@ -183,6 +183,8 @@ export type SealedPublicationBuildResult = Readonly<{
   }>)[];
 }>;
 
+export type PublicationBuildState = SealedPublicationBuildResult | null;
+
 export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
@@ -283,6 +285,11 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     fence: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationPlanningRead>>;
+  /** Returns the immutable build when it has already been sealed. */
+  readSealedBuild(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationBuildState>>;
   sealBuild(
     transaction: Transaction,
     record: SealPublicationBuildRecord,

@@ -6,6 +6,7 @@ import {
   publicationError,
 } from './errors';
 import { PublicationObjectStorageError } from './object-storage';
+import { PublicationPlanningError } from './planner';
 
 describe('publication failure boundary', () => {
   it('persists only a stable safe publication error', () => {
@@ -81,6 +82,18 @@ describe('publication failure boundary', () => {
       classification: 'object_verification',
       retryable: false,
       safeMessage: 'A publication object failed immutable identity verification',
+    });
+  });
+
+  it('classifies deterministic planning failures as non-retryable content failures', () => {
+    expect(classifyPublicationFailure(
+      'artifact_build',
+      new PublicationPlanningError(),
+    ).failure).toEqual({
+      code: 'PUBLICATION_CONTENT_BUILD_FAILED',
+      classification: 'content_build',
+      retryable: false,
+      safeMessage: 'Publication content could not be compiled safely',
     });
   });
 });

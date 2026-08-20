@@ -66,7 +66,6 @@ export const publicationPublicObjectDestinationSchema = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.enum([
     PUBLICATION_ASSET_CONTENT_TYPE,
-    PUBLICATION_ARTIFACT_CONTENT_TYPE,
   ]),
 }).superRefine((destination, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(destination.url, destination.downloadUrl)) {
@@ -146,7 +145,7 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
     });
   }
   const storeMatchesObject = ledger.object.kind === 'artifact'
-    ? ledger.store === 'public' || ledger.store === 'private'
+    ? ledger.store === 'private'
     : ledger.store === 'public';
   if (
     !storeMatchesObject
@@ -159,13 +158,6 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
       code: 'custom',
       path: ['store'],
       message: 'Publication object Store must match its kind and deployment environment',
-    });
-  }
-  if (ledger.object.kind === 'artifact' && ledger.store !== 'private') {
-    context.addIssue({
-      code: 'custom',
-      path: ['store'],
-      message: 'Publication artifacts must use the private Store',
     });
   }
   if (ledger.destination !== null) {

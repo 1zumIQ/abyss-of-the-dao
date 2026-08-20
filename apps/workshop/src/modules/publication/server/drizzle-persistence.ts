@@ -14,6 +14,7 @@ import {
   renewLease,
 } from './drizzle-persistence/attempt-lifecycle';
 import {
+  readSealedBuild,
   sealBuild,
 } from './drizzle-persistence/artifact-build';
 import {
@@ -46,6 +47,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     claimAttempt,
     renewLease,
     readPlanning,
+    readSealedBuild,
     sealBuild,
     listUnverifiedAssetObjectIds,
     listAssetTasks,

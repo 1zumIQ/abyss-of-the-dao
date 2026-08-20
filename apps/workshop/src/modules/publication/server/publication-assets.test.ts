@@ -246,6 +246,7 @@ describe('publication asset work', () => {
         },
       }),
       readPlanning: unsupported,
+      readSealedBuild: unsupported,
       sealBuild: unsupported,
       listUnverifiedAssetObjectIds: async () => ({
         ok: true as const,

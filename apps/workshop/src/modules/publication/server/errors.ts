@@ -24,6 +24,7 @@ import { PublicationAuthoringSnapshotError } from './authoring-snapshot';
 import { PublicationArtifactInputError } from './artifact-input-error';
 import { PublicationImageVerificationError } from './image-verifier-error';
 import { PublicationObjectStorageError } from './object-storage';
+import { PublicationPlanningError } from './planner';
 import {
   WorkshopPublicationError,
 } from './publication-error';
@@ -126,6 +127,7 @@ export function classifyPublicationFailure(
     error instanceof DymodContentCompilerError
     || error instanceof PublicationAuthoringSnapshotError
     || error instanceof PublicationArtifactInputError
+    || error instanceof PublicationPlanningError
   ) {
     return Object.freeze({
       failure: safeFailure(
