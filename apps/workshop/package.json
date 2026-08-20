@@ -282,6 +282,7 @@
     "fast-check": "catalog:",
     "jose": "catalog:",
     "jsdom": "catalog:",
+    "miniflare": "catalog:",
     "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
