@@ -37,6 +37,7 @@ import {
   registryAssetPathnameSchemaV1,
   registryByteLengthSchema,
   registryRelationMapSchemaV1,
+  parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
   createLosslessCanonicalWireSchema,
@@ -109,7 +110,10 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
       message: 'ReleaseDocument asset Blob ID must match its SHA-256',
     });
   }
-  if (!asset.pathname.endsWith(`/assets/${asset.sha256}.webp`)) {
+  if (
+    parseRegistryReleaseLocatorPathnameV1(asset.pathname)?.assetSha256
+      !== asset.sha256
+  ) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

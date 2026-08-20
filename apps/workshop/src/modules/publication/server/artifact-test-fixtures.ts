@@ -167,7 +167,6 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
   const pathname = `packages/${dymodTestPackageRecordId}/releases/${
     input.submissionContent.data.package.version
   }/assets/${publicationArtifactTestCoverSha256}.webp`;
-  const url = `${input.buildPlan.data.publicOrigin}/${pathname}`;
   return {
     ...input,
     buildPlan: verifiedPublicationArtifactTestBuildPlan({
@@ -190,14 +189,7 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
         byteLength: source.byteLength,
         blurDataURL: 'data:image/webp;base64,AAAA',
       },
-      destination: {
-        pathname,
-        url,
-        downloadUrl: `${url}?download=1`,
-        etag: 'cover-etag',
-        contentType: 'image/webp' as const,
-        byteLength: source.byteLength,
-      },
+      pathname,
     }],
   };
 }

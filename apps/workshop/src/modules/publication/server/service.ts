@@ -488,16 +488,6 @@ export function createWorkshopPublicationService<Transaction>(
         submissionContent: read.submissionContent,
         trustedCatalog: read.trustedCatalog,
         assets: read.assets.map(({ ledger }) => {
-          const destination = ledger.destination;
-          if (
-            destination === null
-            || destination.contentType !== PUBLICATION_ASSET_CONTENT_TYPE
-          ) {
-            throw publicationError('PUBLICATION_OBJECT_IDENTITY_INCOMPLETE', {
-              classification: 'object_verification',
-              retryable: false,
-            });
-          }
           return {
             assetId: ledger.object.assetId,
             metadata: {
@@ -510,14 +500,7 @@ export function createWorkshopPublicationService<Transaction>(
               byteLength: ledger.object.byteLength,
               blurDataURL: ledger.object.blurDataURL,
             },
-            destination: {
-              pathname: ledger.pathname,
-              url: destination.url,
-              downloadUrl: destination.downloadUrl,
-              etag: destination.etag,
-              contentType: PUBLICATION_ASSET_CONTENT_TYPE,
-              byteLength: ledger.object.byteLength,
-            },
+            pathname: ledger.pathname,
           };
         }),
         verificationContext,

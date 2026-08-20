@@ -2,7 +2,7 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { projectPublishedWorldbookEntityV1 } from '@/modules/content/domain';
+import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import type {
   PackageReleasePrivateDataV3,
   PublicationBuildDataV1,
@@ -219,27 +219,20 @@ export function projectReleaseDocumentWireV2(
       frozen.build.data.builtAt,
     );
     const content = release.authoringSnapshot.data.content.data;
-    const entriesById = new Map(release.entries.map((entry) => [entry.entryId, entry]));
     const assetsById = new Map(release.assets.map((asset) => [asset.assetId, asset]));
-
-    const entries = Object.fromEntries(Object.entries(content.entries).map(
-      ([entryId, entry]) => {
-        const releaseEntry = entriesById.get(entryId);
-        if (releaseEntry === undefined || releaseEntry.kind !== entry.type) return fail();
-        const projectedContent = entry.type === 'regex'
-          ? entry.content
-          : projectPublishedWorldbookEntityV1(entry.content, (assetId) => {
-            const releaseAsset = assetsById.get(assetId);
-            if (releaseAsset === undefined) return fail();
-            return releaseAsset.url;
-          }).content;
-        return [entryId, {
-          type: entry.type,
-          defaultEnabled: releaseEntry.defaultEnabled,
-          content: projectedContent,
-        }];
-      },
-    ));
+    const compiled = requireSignedCompiledDymodContent({
+      submissionContent: frozen.submissionContent.data,
+      verifiedPublicBlobs: release.assets.map((asset) => ({
+        blobId: asset.blobId,
+        url: asset.url,
+        sha256: asset.sha256,
+        mimeType: asset.mimeType,
+        width: asset.width,
+        height: asset.height,
+        byteLength: asset.byteLength,
+      })),
+    }, frozen.build.data.buildPlan.data.buildProfile.contentCompiler,
+    frozen.build.data.signedManifest.manifest);
     const assets = Object.fromEntries(Object.entries(content.assets).map(
       ([assetId, contentAsset]) => {
         const releaseAsset = assetsById.get(assetId);
@@ -271,10 +264,10 @@ export function projectReleaseDocumentWireV2(
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,
-      entries,
+      entries: compiled.entries,
       ordering: content.ordering,
-      readme: content.readme,
-      styles: content.styles,
+      readme: compiled.readme,
+      styles: compiled.styles,
       assets,
     });
   } catch (error) {

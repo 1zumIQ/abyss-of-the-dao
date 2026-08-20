@@ -20,7 +20,7 @@ import type {
   PublicationArtifactBuildRead,
   PublicationFence,
   PublicationPersistenceResult,
-  PublicationVerifiedAsset,
+  PublicationPlannedAsset,
   VerifiedPublicationEnvelope,
 } from '../persistence';
 import {
@@ -81,8 +81,7 @@ export async function readArtifactBuild(
     const artifact = ledgers.find(({ object }) => object.kind === 'artifact');
     const assetLedgers = ledgers.filter((ledger): ledger is typeof ledger & {
       object: Extract<PublicationObjectLedgerDataV2['object'], { kind: 'asset' }>;
-      status: 'verified';
-    } => ledger.object.kind === 'asset' && ledger.status === 'verified');
+    } => ledger.object.kind === 'asset');
     if (
       !artifact
       || artifact.object.kind !== 'artifact'
@@ -93,10 +92,10 @@ export async function readArtifactBuild(
       source.assetId,
       source,
     ]));
-    const assets: PublicationVerifiedAsset[] = assetLedgers.map((ledger) => {
+    const assets: PublicationPlannedAsset[] = assetLedgers.map((ledger) => {
       const source = sourceByAssetId.get(ledger.object.assetId);
       if (!source || !sameMetadata(source.metadata, ledger.object)) {
-        throw new TypeError('Verified publication asset source is inconsistent');
+        throw new TypeError('Planned publication asset source is inconsistent');
       }
       return Object.freeze({ ledger, source });
     });

@@ -159,6 +159,18 @@ export async function releasePublicationWorkflow(
     }, plan);
   }
 
+  const persistedArtifact: unknown = await buildPublicationArtifactStep(claimedStepInput);
+  const artifact = decodeDurableWorkflowBoundary(
+    publicationWorkflowArtifactStepOutputCodec,
+    persistedArtifact,
+  );
+  if (artifact.status === 'failed') {
+    return stopAfterRecordedFailure(input, generation, {
+      owner: 'core',
+      phase: 'build_artifact',
+    }, artifact);
+  }
+
   const persistedAssetWork: unknown = await listUnverifiedPublicationAssetsStep(
     claimedStepInput,
   );
@@ -206,18 +218,6 @@ export async function releasePublicationWorkflow(
         phase: 'publish_assets',
       }, failed);
     }
-  }
-
-  const persistedArtifact: unknown = await buildPublicationArtifactStep(claimedStepInput);
-  const artifact = decodeDurableWorkflowBoundary(
-    publicationWorkflowArtifactStepOutputCodec,
-    persistedArtifact,
-  );
-  if (artifact.status === 'failed') {
-    return stopAfterRecordedFailure(input, generation, {
-      owner: 'core',
-      phase: 'build_artifact',
-    }, artifact);
   }
 
   const persistedPrepared: unknown = await prepareRegistryPublicationStep(

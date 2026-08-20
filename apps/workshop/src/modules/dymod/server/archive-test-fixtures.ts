@@ -32,6 +32,11 @@ export const dymodTestSigningKeyId = 'rfc8032-test-v1';
 const RFC_8032_SEED_HEX = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
 const RFC_8032_PUBLIC_HEX = 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a';
 
+export const dymodTestPublicKeyValue = Buffer.from(
+  RFC_8032_PUBLIC_HEX,
+  'hex',
+).toString('base64url');
+
 const utf8Encoder = new TextEncoder();
 
 export function createDymodTestPackage(): PackageIdentityV1 {
@@ -104,7 +109,7 @@ function blobHash(index: number): string {
   return index.toString(16).padStart(64, '0');
 }
 
-function createRfc8032SignerAndVerifier() {
+function createRfc8032SignerAndVerifier(keyId: string) {
   const privateJwk: JsonWebKey = {
     kty: 'OKP',
     crv: 'Ed25519',
@@ -116,17 +121,30 @@ function createRfc8032SignerAndVerifier() {
   return {
     signer: createEd25519DymodManifestSigner({
       trustDomain: 'preview',
-      keyId: dymodTestSigningKeyId,
+      keyId,
       privateKey,
     }),
     verifier: createEd25519DymodManifestVerifier({
       trustDomain: 'preview',
-      keyIds: Object.freeze([dymodTestSigningKeyId]),
-      getPublicKey(keyId: string) {
-        return keyId === dymodTestSigningKeyId ? publicKey : undefined;
+      keyIds: Object.freeze([keyId]),
+      getPublicKey(candidateKeyId: string) {
+        return candidateKeyId === keyId ? publicKey : undefined;
       },
     }),
   };
+}
+
+export function createDymodTestArchiveOptions(input: Readonly<{
+  keyId: string;
+  verificationContext: DymodArchiveVerificationContextV2;
+}>): BuildDymodArchiveOptions {
+  const signing = createRfc8032SignerAndVerifier(input.keyId);
+  return Object.freeze({
+    manifestSigner: signing.signer,
+    signatureVerifier: signing.verifier,
+    expectedSigningKeyId: input.keyId,
+    verificationContext: input.verificationContext,
+  });
 }
 
 export function createDymodTestBuild(
@@ -196,7 +214,7 @@ export function createDymodTestBuild(
     assets,
     blobs,
   };
-  const signing = createRfc8032SignerAndVerifier();
+  const signing = createRfc8032SignerAndVerifier(dymodTestSigningKeyId);
   return {
     input: { manifestPayloadSource, files },
     packageIdentity,

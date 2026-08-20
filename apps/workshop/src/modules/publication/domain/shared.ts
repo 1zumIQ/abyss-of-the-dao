@@ -2,6 +2,10 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import {
+  buildWorkshopDymodReleaseAssetPathnameV1,
+  workshopDymodReleaseAssetPathnameSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
 import { z } from 'zod';
 
 import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@/modules/assets/domain';
@@ -10,7 +14,6 @@ import {
   modPackageSchemaV1,
   normalizedTextSchema,
   packageVersionSchema,
-  sha256Schema,
 } from '@/modules/content/domain';
 import {
   packageReleaseEnvironmentSchema,
@@ -136,13 +139,17 @@ export const PUBLICATION_OBJECT_URL_MAX_BYTES = 2_048;
 const utf8Encoder = new TextEncoder();
 const uuidV7Pattern = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const releaseVersionPattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
-const releaseObjectPathnamePattern = new RegExp(
-  `^packages/${uuidV7Pattern}/releases/${releaseVersionPattern}/(?:artifact\\.dymod|assets/[0-9a-f]{64}\\.webp)$`,
+const releaseArtifactPathnamePattern = new RegExp(
+  `^packages/${uuidV7Pattern}/releases/${releaseVersionPattern}/artifact\\.dymod$`,
   'u',
 );
 
 export const publicationObjectPathnameSchema = z.string()
-  .regex(releaseObjectPathnamePattern)
+  .refine(
+    (value) => releaseArtifactPathnamePattern.test(value)
+      || workshopDymodReleaseAssetPathnameSchemaV1.safeParse(value).success,
+    'Publication object pathname must identify an immutable release object',
+  )
   .refine(
     (value) => utf8Encoder.encode(value).byteLength <= PUBLICATION_OBJECT_PATHNAME_MAX_BYTES,
     `Publication object pathname must not exceed ${PUBLICATION_OBJECT_PATHNAME_MAX_BYTES} UTF-8 bytes`,
@@ -240,9 +247,11 @@ export function releaseAssetPathname(
   version: string,
   sha256: string,
 ): string {
-  return publicationObjectPathnameSchema.parse(
-    `${releaseObjectPrefix(packageRecordId, version)}/assets/${sha256Schema.parse(sha256)}.webp`,
-  );
+  return publicationObjectPathnameSchema.parse(buildWorkshopDymodReleaseAssetPathnameV1({
+    packageRecordId,
+    version,
+    sha256,
+  }));
 }
 
 export function publicationObjectUrl(origin: string, pathname: string): string {

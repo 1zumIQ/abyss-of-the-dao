@@ -9,8 +9,8 @@ import {
   createBlankAuthoringDraft,
   createDraftEntry,
   projectRejectedSubmissionToAuthoringDraft,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from '@/modules/authoring/domain';
-import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
@@ -745,16 +745,16 @@ describe('rejected submission authoring revision persistence', () => {
       'utf8',
     );
     const entryContent = 'x'.repeat(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyContentBytes,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyContentBytes,
     );
     const envelope = await seedRejectedSubmission({ entryContent });
     const exactEntry = envelope.data.entries[entryId];
     if (!exactEntry) throw new Error('Expected exact submission entry');
     expect(Buffer.byteLength(requireCanonicalJson(exactEntry.content), 'utf8')).toBe(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
     expect(Buffer.byteLength(requireCanonicalJson(exactEntry), 'utf8')).toBeGreaterThan(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 
     await expect(createRevision()).resolves.toEqual({
