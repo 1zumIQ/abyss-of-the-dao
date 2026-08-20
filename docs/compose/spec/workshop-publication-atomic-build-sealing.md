@@ -1,14 +1,56 @@
 ---
 feature: workshop-publication-atomic-build-sealing
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: dev-cf
 commits:
+  - 999d717ac83a5635415925c1956fa0237110db70
+  - bbdb579a6a7db79e878ce3b0c26df2a8a326e770
+  - 9b3f74126ec32e9eb8ac6e047d6487e33b762fd7
 ---
 
 # Workshop Publication Atomic Build Sealing
 
 ## Report
+
+Delivered a current-only publication model in which the production artifact is built and hostile-reader
+verified before the complete object inventory and build are sealed in one fenced transaction. Artifact
+objects now enter persistence with a complete SHA-256/byte-length identity and always use the private
+store; the old nullable placeholder, identity-refinement lifecycle, legacy planning phase, public-artifact
+branch, and associated compatibility semantics have been removed from domain, cleanup, persistence,
+database, and test fixtures.
+
+Manual retry now reads the sealed build first. A verified artifact returns its durable identity before
+planning, signing-key resolution, compilation, or private Blob access; an incomplete artifact delivery may
+reconstruct bytes only when the complete manifest/artifact replay exactly matches the frozen build. The
+shared sealed-build closure validates publication/build/object hashes, artifact identity, asset object IDs,
+and every ledger row. PostgreSQL immediate and deferred constraints independently reject objects-only,
+objects-plus-build-without-seal, and objects-plus-seal-without-build transactions. Planning inconsistency is
+reported as a stable non-retryable content-build failure rather than retryable infrastructure failure.
+
+Verification evidence:
+
+- Failing-first domain regression: the former schema accepted a nullable artifact descriptor; the current
+  contract rejects it.
+- Focused publication/Registry verification: 6 files, 62 tests passed before final convergence; the final
+  publication persistence suite passed 17/17 including manual retry, six independent replay-drift
+  dimensions, corrupted sealed-build readback, and three partial-transaction failures.
+- Workshop unit suite: 489 files, 3,727 tests passed.
+- Durable Workflow suite: 8 files, 8 tests passed; Cloudflare Worker suite: 6 files, 16 tests passed.
+- Workshop typecheck passed all four TypeScript configurations; Workshop lint passed with zero warnings.
+- Database generation reported no schema changes, migration contract remained exactly two migrations, and
+  PostgreSQL 17 current/replica/PGlite parity passed with zero differences and idempotent second apply.
+- Module boundaries passed for 3,410 production sources. The affected monorepo pre-commit suite passed all
+  42 tasks. The Cloudflare build passed its five stages during implementation verification.
+- Independent review examined the effective implementation range
+  `e4f3ece689e6143cbb8485dd6ed76cea51476d45..9b3f74126ec32e9eb8ac6e047d6487e33b762fd7`.
+  Three review rounds drove closure of retry, database, store-policy, classification, and verification gaps;
+  the final round reported no remaining Critical, High, Medium, or Low finding.
+
+No deployment, remote database/R2 mutation, rebaseline, Registry publication, or publication retry was
+performed. Because the Workshop-only baseline changed in place, each environment must deploy this code and
+then use its separately authorized fixed-target database rebaseline before serving Workshop traffic. R2
+does not require wholesale rebaseline.
 
 ## [S1] Problem
 
@@ -115,24 +157,24 @@ or an old-row backfill.
 
 ## Tasks
 
-- [ ] T1: Establish current-only failing regressions — acceptance: focused domain/persistence tests expose
+- [x] T1: Establish current-only failing regressions — acceptance: focused domain/persistence tests expose
   nullable artifact identity and the separate plan/freeze lifecycle, while the real manual-retry journey is
   captured at the service boundary without weakening drift failures (covers: S1, S2, S6)
-- [ ] T2: Replace placeholder planning with complete build input and object identity — acceptance: the pure
+- [x] T2: Replace placeholder planning with complete build input and object identity — acceptance: the pure
   planner derives assets/pathnames for the production builder, the final inventory is created only after
   artifact construction, and no current domain type/schema/codec accepts a missing artifact hash or length
   (covers: S2, S3; depends: T1)
-- [ ] T3: Atomically seal the complete inventory and build — acceptance: one fenced persistence operation
+- [x] T3: Atomically seal the complete inventory and build — acceptance: one fenced persistence operation
   inserts or exactly replays the complete plan/build, never updates content identity in place, and rejects
   descriptor, pathname, count, inventory, or signed-build drift (covers: S2, S3, S4, S5; depends: T2)
-- [ ] T4: Converge Workflow, retry, cleanup, and database consumers — acceptance: Workflow uses the
+- [x] T4: Converge Workflow, retry, cleanup, and database consumers — acceptance: Workflow uses the
   build-and-seal result before any Blob PUT, later attempts reuse persisted identities and resume incomplete
   delivery, all Workshop consumers use the current contract, and database constraints admit no placeholder
   artifact rows (covers: S3, S4, S5; depends: T3)
-- [ ] T5: Run fresh cross-boundary verification — acceptance: focused regressions, Workshop unit/integration,
+- [x] T5: Run fresh cross-boundary verification — acceptance: focused regressions, Workshop unit/integration,
   Workflow/Worker checks, typecheck, lint, module boundaries, schema parity, and Cloudflare build pass with
   observed command evidence, with any unrelated baseline failure explicitly identified (covers: S6;
   depends: T4)
-- [ ] T6: Complete independent review and delivery record — acceptance: a fresh reviewer separately confirms
+- [x] T6: Complete independent review and delivery record — acceptance: a fresh reviewer separately confirms
   spec compliance, correctness, and codebase consistency with no unresolved critical finding, and this
   document records the reviewed range and final evidence (covers: S2, S3, S4, S5, S6; depends: T5)
