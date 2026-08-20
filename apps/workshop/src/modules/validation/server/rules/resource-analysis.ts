@@ -2,7 +2,7 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { findWorkshopCoverAssetId } from '@/modules/assets/domain';
 import {
   ResourcePathError,
   resolvePackageResourceReference,
@@ -44,7 +44,7 @@ export function analyzeSnapshotResourceReferences(
   const assetsByPath = new Map(Object.entries(snapshot.draft.data.assets).map(
     ([assetId, asset]) => [asset.path, assetId],
   ));
-  const coverAssetId = assetsByPath.get(WORKSHOP_COVER_ASSET_PATH);
+  const coverAssetId = findWorkshopCoverAssetId(snapshot.draft.data.assets);
   if (coverAssetId !== undefined) referencedAssetIds.add(coverAssetId);
   let complete = true;
   let truncated = false;
