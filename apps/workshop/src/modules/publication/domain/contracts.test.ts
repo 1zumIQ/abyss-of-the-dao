@@ -678,6 +678,13 @@ describe('publication object ledger', () => {
       pathname: artifactPathname,
       object: { kind: 'artifact', sha256: null, byteLength: null },
     }).success).toBe(false);
+    expect(publicationObjectLedgerSchema.safeParse({
+      ...assetObject('planned'),
+      objectId: ids.artifactObject,
+      ordinal: 1,
+      pathname: artifactPathname,
+      object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
+    }).success).toBe(false);
   });
 
   it('accepts a private provider URL that namespaces the artifact below its bucket', () => {
@@ -849,6 +856,16 @@ describe('publication cleanup handoff', () => {
       schemaVersion: 3,
       data: pendingItem,
     }).success).toBe(true);
+    expect(blobCleanupItemCodec.currentSchema.safeParse({
+      schemaVersion: 3,
+      data: {
+        ...pendingItem,
+        sourceObjectId: ids.artifactObject,
+        ordinal: 1,
+        pathname: releaseArtifactPathname(ids.packageRecord, version),
+        object: { kind: 'artifact', sha256: hashes.artifact, byteLength: 4_096 },
+      },
+    }).success).toBe(false);
     expect(blobCleanupItemCodec.safeDecode({
       schemaVersion: 2,
       data: pendingItem,

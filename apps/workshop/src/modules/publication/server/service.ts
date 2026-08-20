@@ -434,6 +434,17 @@ export function createWorkshopPublicationService<Transaction>(
 
     async buildAndPublishArtifact(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
+      const existing = await runFencedOperation(
+        fence,
+        (transaction) => persistence.readSealedBuild(transaction, fence),
+      );
+      if (existing?.artifact.status === 'verified') {
+        return publicationArtifactResultSchema.parse({
+          assetObjectCount: existing.assets.length,
+          artifactSha256: existing.build.data.artifact.sha256,
+          byteLength: existing.build.data.artifact.byteLength,
+        });
+      }
       const read = await runFencedOperation(
         fence,
         (transaction) => persistence.readPlanning(transaction, fence),

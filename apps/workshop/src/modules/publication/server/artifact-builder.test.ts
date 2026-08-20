@@ -71,6 +71,33 @@ function compiledOverBudgetFixture() {
   };
 }
 
+function prewritePlanningRead(
+  input: ReturnType<typeof coverOnlyFixture>,
+): PublicationPlanningRead {
+  const asset = input.assets[0];
+  if (!asset) throw new Error('Expected planned asset fixture');
+  const owner = input.buildPlan.data.sourceLineage;
+  return {
+    buildPlan: input.buildPlan,
+    submissionContent: input.submissionContent,
+    trustedCatalog: input.trustedCatalog,
+    assets: [{
+      assetId: asset.assetId,
+      sourceKind: 'draft_private',
+      environment: 'preview',
+      access: 'private',
+      pathname: buildPrivateImageBlobPathname({
+        packageRecordId: owner.packageRecordId,
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37204',
+        privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
+        sha256: asset.metadata.sha256,
+      }),
+      etag: 'source-etag',
+      metadata: asset.metadata,
+    }],
+  };
+}
+
 describe('publication artifact builder', () => {
   it('deterministically compiles, signs, and hostile-reader verifies an artifact', async () => {
     const input = fixture();
@@ -171,6 +198,7 @@ describe('publication artifact builder', () => {
           expiresAt: '2026-08-20T00:10:00.000Z',
         },
       }),
+      readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
     const service = createWorkshopPublicationService({
@@ -188,6 +216,67 @@ describe('publication artifact builder', () => {
     await expect(service.buildAndPublishArtifact(fence)).rejects.toEqual(
       expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
     );
+    expect(putPublic).not.toHaveBeenCalled();
+    expect(putPrivate).not.toHaveBeenCalled();
+  });
+
+  it('performs no Blob PUT when the complete build cannot be sealed', async () => {
+    const input = coverOnlyFixture();
+    const read = prewritePlanningRead(input);
+    const timestamp = '2026-08-20T00:00:00.000Z';
+    const fence: PublicationFence = {
+      releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+      attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37213',
+      generation: 1,
+      workflowRunId: 'artifact-seal-side-effect-test',
+    };
+    const putPublic = vi.fn<WorkshopBlobStorePort<'public'>['put']>();
+    const putPrivate = vi.fn<WorkshopBlobStorePort<'private'>['put']>();
+    const unsupported = async (): Promise<never> => {
+      throw new Error('Unexpected publication operation');
+    };
+    const persistence = {
+      renewLease: async () => ({
+        ok: true as const,
+        value: {
+          ...fence,
+          acquiredAt: timestamp,
+          renewedAt: timestamp,
+          expiresAt: '2026-08-20T00:10:00.000Z',
+        },
+      }),
+      readSealedBuild: async () => ({ ok: true as const, value: null }),
+      readPlanning: async () => ({ ok: true as const, value: read }),
+      readStatementTimestamp: async () => timestamp,
+      sealBuild: async () => ({ ok: false as const, code: 'object_conflict' as const }),
+    } as unknown as WorkshopPublicationPersistence<Readonly<{ test: string }>>;
+    const service = createWorkshopPublicationService({
+      persistence,
+      runTransaction: async (operation) => operation({ test: 'artifact-seal' }),
+      blobPlatform: {
+        environment: 'preview',
+        publicStore: {
+          access: 'public', get: unsupported, head: unsupported,
+          put: putPublic, delete: unsupported,
+        },
+        privateStore: {
+          access: 'private', get: unsupported, head: unsupported,
+          put: putPrivate, delete: unsupported,
+          issueUploadGrant: unsupported, handleUpload: unsupported,
+        },
+      },
+      crypto: {
+        resolve: () => ({
+          manifestSigner: input.manifestSigner,
+          signatureVerifier: input.signatureVerifier,
+        }),
+      },
+    }).stepService;
+
+    await expect(service.buildAndPublishArtifact(fence)).rejects.toMatchObject({
+      code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
+      failure: { retryable: false },
+    });
     expect(putPublic).not.toHaveBeenCalled();
     expect(putPrivate).not.toHaveBeenCalled();
   });

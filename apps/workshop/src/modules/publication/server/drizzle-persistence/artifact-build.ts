@@ -19,6 +19,7 @@ import {
 import { decodePersistedPublicationBuild } from '../canonical';
 import type {
   PublicationPersistenceResult,
+  PublicationBuildState,
   SealPublicationBuildRecord,
   SealedPublicationBuildResult,
   VerifiedPublicationEnvelope,
@@ -34,6 +35,44 @@ import {
   mapObject,
   success,
 } from './shared';
+
+/** Reads the current immutable build without regenerating its signed bytes. */
+export async function readSealedBuild(
+  transaction: WorkshopDatabaseTransaction,
+  fence: SealPublicationBuildRecord['fence'],
+): Promise<PublicationPersistenceResult<PublicationBuildState>> {
+  const publication = await lockPublication(transaction, fence.releasePublicationId);
+  if (!publication) return failure('not_found');
+  if (!exactFence(publication, fence) || !await hasLiveFence(transaction, fence)) {
+    return failure('fence_lost');
+  }
+  if (publication.objectPlanSealedAt === null) return success(null);
+
+  try {
+    const [buildRow] = await transaction.select().from(
+      workshopPublicationBuilds,
+    ).where(eq(
+      workshopPublicationBuilds.releasePublicationId,
+      publication.releasePublicationId,
+    )).for('update');
+    const rows = await transaction.select().from(
+      workshopReleasePublicationObjectLineage,
+    ).where(eq(
+      workshopReleasePublicationObjectLineage.releasePublicationId,
+      publication.releasePublicationId,
+    )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+    if (!buildRow || rows.length !== publication.objectPlanCount) {
+      return failure('data_integrity');
+    }
+    const result = sealedResult(publication,
+      decodeBuildEnvelope(buildRow),
+      Object.freeze(rows.map(mapObject)),
+    );
+    return result ? success(result) : failure('data_integrity');
+  } catch {
+    return failure('data_integrity');
+  }
+}
 
 export function decodeBuildEnvelope(
   row: typeof workshopPublicationBuilds.$inferSelect,
@@ -64,7 +103,15 @@ function samePlanEntry(
     && canonicalEqual(existing.object, candidate.object);
 }
 
+type PublicationSealIdentity = Readonly<{
+  releasePublicationId: string;
+  inputHash: string;
+  objectPlanCount: number | null;
+  objectPlanHash: string | null;
+}>;
+
 function sealedResult(
+  publication: PublicationSealIdentity,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   objects: readonly PublicationObjectLedger[],
 ): SealedPublicationBuildResult | null {
@@ -72,7 +119,24 @@ function sealedResult(
   const assets = objects.filter((object): object is typeof object & {
     object: Extract<PublicationObjectLedger['object'], { kind: 'asset' }>;
   } => object.object.kind === 'asset');
-  if (!artifact || artifact.object.kind !== 'artifact') return null;
+  const assetObjectIds = assets.map(({ objectId }) => objectId).sort();
+  if (
+    !artifact
+    || artifact.object.kind !== 'artifact'
+    || publication.objectPlanCount !== objects.length
+    || publication.objectPlanHash !== build.data.objectInventoryHash
+    || publication.inputHash !== build.data.buildPlanHash
+    || build.data.releasePublicationId !== publication.releasePublicationId
+    || build.data.artifactObjectId !== artifact.objectId
+    || build.data.artifact.sha256 !== artifact.object.sha256
+    || build.data.artifact.byteLength !== artifact.object.byteLength
+    || !canonicalEqual(build.data.assetObjectIds, assetObjectIds)
+    || objects.some((object) => (
+      object.releasePublicationId !== publication.releasePublicationId
+      || object.buildPlanHash !== publication.inputHash
+      || object.objectInventoryHash !== publication.objectPlanHash
+    ))
+  ) return null;
   return Object.freeze({
     build,
     artifact: artifact as SealedPublicationBuildResult['artifact'],
@@ -153,7 +217,7 @@ export async function sealBuild(
           builtAt: existingBuild.data.builtAt,
         })
       ) return failure('object_conflict');
-      const result = sealedResult(existingBuild, objects);
+      const result = sealedResult(publication, existingBuild, objects);
       return result ? success(result) : failure('data_integrity');
     } catch {
       return failure('data_integrity');
@@ -253,7 +317,11 @@ export async function sealBuild(
       workshopReleasePublicationObjectLineage.releasePublicationId,
       publication.releasePublicationId,
     )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
-    const result = sealedResult(record.build, Object.freeze(rows.map(mapObject)));
+    const result = sealedResult({
+      ...publication,
+      objectPlanCount: record.objects.length,
+      objectPlanHash: record.objectInventoryHash,
+    }, record.build, Object.freeze(rows.map(mapObject)));
     return result ? success(result) : failure('data_integrity');
   } catch {
     return failure('data_integrity');

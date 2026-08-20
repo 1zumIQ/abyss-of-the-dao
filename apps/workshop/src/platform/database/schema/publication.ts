@@ -489,12 +489,8 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${publicationStoreCheck(table.environment, table.storeIdentity)}
       ) or (
         ${table.kind} = 'artifact'
-        and (
-          (${table.store} = 'public'
-            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
-          or (${table.store} = 'private'
-            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
-        )
+        and ${table.store} = 'private'
+        and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)}
       )) is true`,
     ),
     check(
@@ -1183,12 +1179,8 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         and ${table.store} = 'public'
         and ${publicationStoreCheck(table.environment, table.storeIdentity)})
       or (${table.kind} = 'artifact'
-        and (
-          (${table.store} = 'public'
-            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
-          or (${table.store} = 'private'
-            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
-        )))`,
+        and ${table.store} = 'private'
+        and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)}))`,
   ),
   check(
     'workshop_blob_cleanup_items_source_identity',
