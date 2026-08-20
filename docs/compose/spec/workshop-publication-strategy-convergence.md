@@ -1,14 +1,40 @@
 ---
 feature: workshop-publication-strategy-convergence
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: dev-cf
 commits:
+  - b593486f3a776c5bf0bc7ff758098fb7a9e45762
+  - e518ac684
+  - a0f39d3e0
+  - 0897e35c8
+  - e4bac1539
 ---
 
 # Workshop Publication Strategy Convergence
 
 ## Report
+
+- **Built:** converged the Workshop publication pipeline onto shared owners for image wire identity
+  and budgets, complete frozen image metadata, reviewer-visible publication state, Dymod limits, and
+  current PackageRelease closure. Provider adapters retain independent byte verification, while
+  shared or persisted protocols no longer duplicate the governing policy.
+- **Verified:** focused Catalog, Catalog Data, Workshop, Scripts, Workflow, Workers, Validation,
+  Review, Publication, PackageRelease, migration, database-lineage, lint, typecheck, and module-boundary
+  checks passed. The full pre-commit gate completed all 42 tasks, including Workshop's 489 files / 3741
+  tests, Workflow's 8 tests, Workers' 18 tests, Catalog's 187 tests, and the 3412-source module-boundary
+  check. Local `build:cloudflare` and `build:vercel` also passed; the first Vercel build attempt hit a
+  transient Google Fonts fetch failure and passed unchanged on retry.
+- **Reviewed:** independent read-only review of
+  `e56180ed78d9c533abebfc348a6b310316d222f2..e4bac1539` found no remaining actionable correctness,
+  ownership, or meaningful test gap. Review findings during delivery drove full WebP decode/VP8L
+  enforcement, PostgreSQL microsecond-preserving activity projection, removal of duplicate image
+  tokens and dead metadata models, caller-injected LQIP policy, and one shared wire-visible LQIP cap.
+- **Boundary:** no deployment, push, publication retry, Registry publication or rebuild, Scripts
+  release, database rebaseline, R2 mutation, or other remote write was performed. Real Cloudflare
+  Images conformance remains a deployment-time operational acceptance boundary; any later remote
+  Workshop rebaseline must cut over the complete database/R2/Registry/signed-byte reference closure
+  under separate authorization.
 
 ## [S1] Problem
 
@@ -166,10 +192,13 @@ fencing remain independent trust boundaries and must not be replaced with trust 
 
 ## [S9] One current image normalization and metadata identity
 
-- The Assets domain owns one provider-neutral current profile identifier and its semantic contract:
-  auto-orientation, scale-down without enlargement, static lossless WebP output, metadata removal,
-  canonical edge and byte bounds, and a bounded static WebP LQIP. The profile identifier must not name a
-  provider implementation.
+- The shared Catalog Dymod protocol owns the cross-delivery-unit profile token, wire-visible image and
+  `blurDataURL` limits, and wire schema. The Assets domain aliases that protocol identity and owns the
+  provider-neutral Workshop normalization semantics: auto-orientation, scale-down without enlargement,
+  static lossless WebP output, metadata removal, bounded dimensions/bytes, and a bounded static WebP
+  LQIP. The profile token does not name a provider implementation. Catalog Data retains its independent,
+  caller-injected normalization and LQIP profile because it is not part of the Workshop Dymod wire
+  protocol.
 - Sharp continues to request its native lossless WebP mode. Cloudflare Images continues to request
   WebP `quality: 100`, which Cloudflare's current official Images documentation defines as lossless, and
   `anim: false`. Provider adapters map the shared semantic profile to their own API and independently
@@ -205,7 +234,7 @@ fencing remain independent trust boundaries and must not be replaced with trust 
 
 - `@daoyuan/catalog`'s Workshop Dymod protocol remains the sole numeric owner of artifact, archive entry,
   manifest, entry document, README, CSS, payload, total uncompressed, path byte, and public release-image
-  count/byte/edge limits used across delivery units.
+  count/byte/edge/`blurDataURL` limits used across delivery units.
 - Workshop build-profile and normalized release-image exports become direct aliases of the shared
   protocol values so existing owning modules retain clear names without retaining a second literal
   policy. Workshop continues to own ZIP construction metadata, build-profile validation, image
@@ -276,30 +305,30 @@ fencing remain independent trust boundaries and must not be replaced with trust 
 - [x] T8: Verify and independently review retry convergence — acceptance: the focused publication
   persistence/service regressions, affected typecheck and lint pass, and a fresh reviewer reports no
   unresolved critical finding (covers: S7; depends: T7)
-- [ ] T9: Establish amendment regressions — acceptance: lifecycle tests reproduce start-failure and
+- [x] T9: Establish amendment regressions — acceptance: lifecycle tests reproduce start-failure and
   manual-retry list/detail disagreement; frozen image tests prove a changed `blurDataURL` changes
   Submission identity or fails later source matching; current PackageRelease drift cases reach V3
   closure checks (covers: S8, S9, S10, S12)
-- [ ] T10: Converge the current image profile and complete metadata identity — acceptance: both providers
+- [x] T10: Converge the current image profile and complete metadata identity — acceptance: both providers
   consume one provider-neutral profile, returned main/LQIP bytes meet its verified contract, Validation
   and Submission freeze complete metadata, all later source matches use one exact identity, and the
   private-image database guard rejects blur drift (covers: S9; depends: T9)
-- [ ] T11: Converge reviewer-visible publication state — acceptance: list and detail use one pure state
+- [x] T11: Converge reviewer-visible publication state — acceptance: list and detail use one pure state
   projector and agree on status, retryability, and activity time after start failure, retry registration,
   live/expired running, and terminal success while illegal fence combinations fail closed (covers: S10;
   depends: T9)
-- [ ] T12: Make Catalog the sole Dymod wire-limit owner — acceptance: Workshop build-profile and public
+- [x] T12: Make Catalog the sole Dymod wire-limit owner — acceptance: Workshop build-profile and public
   release-image values are direct aliases of the shared Catalog protocol limits and existing producer
   and hostile-consumer boundary behavior remains passing without a duplicate numeric policy (covers: S11)
-- [ ] T13: Replace historical PackageRelease validation adapters with one current closure — acceptance:
+- [x] T13: Replace historical PackageRelease validation adapters with one current closure — acceptance:
   V3 directly validates private artifact and complete current assets, obsolete V1/V2 PackageRelease
   models have no remaining consumers, and real current drift regressions fail for their intended
   invariant (covers: S12; depends: T9, T10, T12)
-- [ ] T14: Run fresh local cross-boundary verification — acceptance: focused tests, database contract
+- [x] T14: Run fresh local cross-boundary verification — acceptance: focused tests, database contract
   checks, Catalog/Workshop/Scripts affected typecheck and lint, module boundaries, and local Cloudflare
   and Vercel builds complete with recorded results and no remote write (covers: S13; depends: T10, T11,
   T12, T13)
-- [ ] T15: Complete independent review and amendment delivery record — acceptance: a fresh reviewer
+- [x] T15: Complete independent review and amendment delivery record — acceptance: a fresh reviewer
   separately confirms spec compliance, correctness, and codebase consistency with no unresolved critical
   finding, and this document records the reviewed range and final evidence (covers: S9, S10, S11, S12,
   S13; depends: T14)
