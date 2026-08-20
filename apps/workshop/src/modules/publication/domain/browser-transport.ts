@@ -195,6 +195,7 @@ export const workshopPublicationOperationsQuerySchema = z.strictObject({
 
 const publicationOperationIdentityShape = {
   releasePublicationId: releasePublicationIdSchema,
+  latestAttemptId: publicationAttemptIdSchema,
   packageId: publicationPackageIdSchema,
   packageType: z.enum(['dlc', 'mod']),
   version: packageVersionSchema,

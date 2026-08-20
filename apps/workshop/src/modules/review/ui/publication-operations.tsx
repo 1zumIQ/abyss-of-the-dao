@@ -15,9 +15,15 @@ const statusPresentation = Object.freeze({
 
 export function PublicationOperations({
   operations,
+  hasPreviousPage,
+  onNextPage,
+  onPreviousPage,
   renderRetry,
 }: Readonly<{
   operations: WorkshopPublicationOperationsData;
+  hasPreviousPage: boolean;
+  onNextPage: (() => void) | null;
+  onPreviousPage: () => void;
   renderRetry: (operation: WorkshopPublicationOperationsData['items'][number]) => ReactNode;
 }>) {
   return (
@@ -71,6 +77,28 @@ export function PublicationOperations({
             })}
           </ul>
         )}
+        {hasPreviousPage || onNextPage ? (
+          <nav aria-label="发布任务分页" className="c-review-pagination">
+            {hasPreviousPage ? (
+              <button
+                className="c-button c-button--outline"
+                onClick={onPreviousPage}
+                type="button"
+              >
+                上一页
+              </button>
+            ) : null}
+            {onNextPage ? (
+              <button
+                className="c-button c-button--outline"
+                onClick={onNextPage}
+                type="button"
+              >
+                下一页
+              </button>
+            ) : null}
+          </nav>
+        ) : null}
       </div>
     </section>
   );

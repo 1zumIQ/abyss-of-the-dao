@@ -36,6 +36,7 @@ import {
   publicationAttemptIdSchema,
   publicationObjectIdSchema,
   publicationObjectUrl,
+  publicationAssetImageMetadata,
   type FrozenPublicationPlanV2,
   type PublicationBuildDataV1,
   type PublicationWorkflowDispatchPreparation,
@@ -382,7 +383,7 @@ export function createWorkshopPublicationService<Transaction>(
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
       validate: (readback) => verifyNormalizedPublicationImage(
         readback,
-        task.ledger.object,
+        publicationAssetImageMetadata(task.ledger.object),
       ),
     });
     const destination = {

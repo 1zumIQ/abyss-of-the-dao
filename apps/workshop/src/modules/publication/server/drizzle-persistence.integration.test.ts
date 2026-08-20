@@ -1408,6 +1408,7 @@ describe('Drizzle Workshop publication runtime', () => {
       value: {
         items: [{
           releasePublicationId: ids.publication,
+          latestAttemptId: ids.initialAttempt,
           packageId,
           packageType: 'mod',
           status: 'pending',
@@ -1417,7 +1418,63 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     if (!first.ok) throw new TypeError('Expected publication operations');
-    const [operation] = first.value.items;
+    await expect(inTransaction((transaction) => publication.recordStartFailure(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.initialAttempt,
+        failure: {
+          code: 'PUBLICATION_WORKFLOW_START_FAILED',
+          classification: 'workflow_start',
+          retryable: true,
+          safeMessage: 'Publication workflow could not start',
+        },
+        failedAt: '2026-08-20T01:00:00.000Z',
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'failed',
+          latestAttemptId: ids.initialAttempt,
+          failure: { code: 'PUBLICATION_WORKFLOW_START_FAILED' },
+        }],
+      },
+    });
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+    const retried = await inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ));
+    expect(retried).toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'pending',
+          latestAttemptId: ids.retryAttempt,
+          failure: null,
+        }],
+      },
+    });
+    if (!retried.ok) throw new TypeError('Expected retried publication operation');
+    const [operation] = retried.value.items;
     if (!operation) throw new TypeError('Expected one publication operation');
 
     await expect(inTransaction((transaction) => publication.listOperations(
@@ -1434,6 +1491,39 @@ describe('Drizzle Workshop publication runtime', () => {
         },
       },
     ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
+    await expect(inTransaction((transaction) => publication.recordWorkflowStarted(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        workflowRunId: 'publication-operation-list-running',
+        recordedAt: '2026-08-20T01:01:00.000Z',
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+    await expect(inTransaction((transaction) => publication.claimAttempt(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        workflowRunId: 'publication-operation-list-running',
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { status: 'acquired' } });
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'running',
+          latestAttemptId: ids.retryAttempt,
+          canRetry: false,
+        }],
+      },
+    });
     await expect(inTransaction((transaction) => publication.listOperations(
       transaction,
       {
@@ -1921,6 +2011,13 @@ describe('Drizzle Workshop publication runtime', () => {
       ok: true,
       value: { releaseId: ids.plannedRelease, changed: false },
     });
+    await expect(inTransaction((transaction) => persistence.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 20 },
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { items: [] } });
   });
 
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
