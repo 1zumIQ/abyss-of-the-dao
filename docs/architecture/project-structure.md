@@ -225,6 +225,12 @@ Workshop 的 Turbo workspace build 使用
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
+Workshop Blob 的纯 URL 身份策略由 browser-safe 的 `@/platform/blob/url-policy` 显式入口拥有；
+它不依赖 Provider SDK、环境变量或 I/O。Publication 持久化契约与 Blob server adapter 必须共享
+该入口来判断 public exact pathname 和 private provider namespace suffix，不能在领域 schema 与
+storage readback 中分别实现 URL/pathname 规则。其余 Blob pathname 生成、端口与 Provider runtime
+仍保持 server-only，Publication domain 不获得 Blob I/O 能力。
+
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
 直接 Workshop origin 不继承 Wiki 域名的 `__Host-` Cookie，且不得为调试降低该属性。

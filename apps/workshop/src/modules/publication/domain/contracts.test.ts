@@ -687,6 +687,44 @@ describe('publication object ledger', () => {
     }).success).toBe(true);
   });
 
+  it('accepts a private provider URL that namespaces the artifact below its bucket', () => {
+    const pathname = releaseArtifactPathname(ids.packageRecord, version);
+    const artifact = {
+      ...assetObject(),
+      objectId: ids.artifactObject,
+      ordinal: 1,
+      store: 'private',
+      storeIdentity: 'workshop-preview-blob-private',
+      pathname,
+      object: {
+        kind: 'artifact',
+        sha256: hashes.artifact,
+        byteLength: 4_096,
+      },
+      destination: {
+        store: 'private',
+        url: `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${pathname}`,
+        etag: 'etag-preview-artifact-1',
+        contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      },
+    };
+
+    expect(publicationObjectLedgerCodec.currentSchema.safeParse({
+      schemaVersion: 2,
+      data: artifact,
+    }).success).toBe(true);
+    expect(publicationObjectLedgerCodec.currentSchema.safeParse({
+      schemaVersion: 2,
+      data: {
+        ...artifact,
+        destination: {
+          ...artifact.destination,
+          url: `${artifact.destination.url}.conflict`,
+        },
+      },
+    }).success).toBe(false);
+  });
+
   it('rejects wrong download URLs, MIME types, and incomplete written artifacts', () => {
     const verified = assetObject();
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({

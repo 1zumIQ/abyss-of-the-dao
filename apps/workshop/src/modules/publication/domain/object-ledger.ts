@@ -13,6 +13,10 @@ import {
   sha256Schema,
 } from '@/modules/content/domain';
 import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
+import {
+  isCanonicalWorkshopObjectUrl,
+  isCanonicalWorkshopPrivateObjectUrl,
+} from '@/platform/blob/url-policy';
 
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -333,16 +337,19 @@ export const publicationObjectLedgerDataSchemaV2 = z.discriminatedUnion('status'
     const expectedContentType = ledger.object.kind === 'asset'
       ? PUBLICATION_ASSET_CONTENT_TYPE
       : PUBLICATION_ARTIFACT_CONTENT_TYPE;
-    let destinationPathname = '';
-    try {
-      destinationPathname = new URL(ledger.destination.url).pathname;
-    } catch {
-      // The URL schema reports the primary issue.
-    }
+    const destinationMatchesPathname = ledger.destination.store === 'private'
+      ? isCanonicalWorkshopPrivateObjectUrl(
+          ledger.destination.url,
+          ledger.pathname,
+        )
+      : isCanonicalWorkshopObjectUrl(
+          ledger.destination.url,
+          ledger.pathname,
+        );
     if (
       ledger.destination.store !== ledger.store
       || ledger.destination.contentType !== expectedContentType
-      || destinationPathname !== `/${ledger.pathname}`
+      || !destinationMatchesPathname
       || (
         ledger.destination.store === 'public'
         && ledger.destination.url !== publicationObjectUrl(

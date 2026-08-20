@@ -584,7 +584,7 @@ function createBlobPlatform(
     },
     async put(input) {
       const bytes = bodyBytes(input.body);
-      const url = `https://private.example/${input.pathname}`;
+      const url = `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${input.pathname}`;
       const metadata = Object.freeze({
         pathname: input.pathname,
         url,
