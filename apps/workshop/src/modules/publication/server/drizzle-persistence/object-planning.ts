@@ -10,6 +10,7 @@ import {
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
+  sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
@@ -60,7 +61,7 @@ import {
 } from './shared';
 
 function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][string]) {
-  return {
+  return normalizedPrivateImageMetadataSchemaV2.parse({
     normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
@@ -68,27 +69,14 @@ function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][str
     width: source.width,
     height: source.height,
     byteLength: source.byteLength,
-  } satisfies Omit<NormalizedPrivateImageMetadata, 'blurDataURL'>;
+    blurDataURL: source.blurDataURL,
+  });
 }
 export function sameMetadata(
-  expected: Omit<NormalizedPrivateImageMetadata, 'blurDataURL'>,
-  actual: Readonly<{
-    normalizerVersion: string;
-    blobId: string;
-    sha256: string;
-    mimeType: string;
-    width: number;
-    height: number;
-    byteLength: number;
-  }>,
+  expected: NormalizedPrivateImageMetadata,
+  actual: NormalizedPrivateImageMetadata,
 ): boolean {
-  return expected.normalizerVersion === actual.normalizerVersion
-    && expected.blobId === actual.blobId
-    && expected.sha256 === actual.sha256
-    && expected.mimeType === actual.mimeType
-    && expected.width === actual.width
-    && expected.height === actual.height
-    && expected.byteLength === actual.byteLength;
+  return sameNormalizedPrivateImageMetadata(expected, actual);
 }
 
 function currentMetadata(
@@ -162,7 +150,7 @@ async function resolveFrozenAssetSource(
       || row.state !== 'active'
       || row.etag === null
       || row.environment !== frozen.environment
-      || !sameMetadata(metadata, row)
+      || !sameMetadata(metadata, currentMetadata(row))
     ) return null;
     return Object.freeze({
       assetId,
@@ -218,7 +206,7 @@ async function resolveFrozenAssetSource(
     || row.byteLength === null
     || row.blurDataUrl === null
   ) return null;
-  const current = {
+  const current = currentMetadata({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,
@@ -227,7 +215,7 @@ async function resolveFrozenAssetSource(
     height: row.height,
     byteLength: row.byteLength,
     blurDataUrl: row.blurDataUrl,
-  };
+  });
   if (!sameMetadata(metadata, current)) return null;
   return Object.freeze({
     assetId,
@@ -236,7 +224,7 @@ async function resolveFrozenAssetSource(
     access: 'public',
     pathname: row.pathname as ServerOwnedBlobPathname,
     etag: row.etag,
-    metadata: currentMetadata(current),
+    metadata: current,
   });
 }
 

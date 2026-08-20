@@ -1252,6 +1252,7 @@ BEGIN
 		OR NEW.width IS DISTINCT FROM OLD.width
 		OR NEW.height IS DISTINCT FROM OLD.height
 		OR NEW.byte_length IS DISTINCT FROM OLD.byte_length
+		OR NEW.blur_data_url IS DISTINCT FROM OLD.blur_data_url
 		OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
 		RAISE EXCEPTION 'Workshop private image identity and normalized metadata are immutable'
 			USING ERRCODE = '23514';

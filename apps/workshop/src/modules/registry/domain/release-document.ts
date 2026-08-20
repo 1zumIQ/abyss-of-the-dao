@@ -95,7 +95,7 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
     .refine((value) => value === value.trim(), 'Asset label must be canonical'),
   path: assetPathSchemaV1,
   pathname: registryAssetPathnameSchemaV1,
-  normalizerVersion: z.literal('sharp-static-lossless-webp-v2'),
+  normalizerVersion: z.literal('static-lossless-webp-v3'),
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),

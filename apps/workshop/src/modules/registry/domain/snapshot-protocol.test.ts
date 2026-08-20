@@ -308,7 +308,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           label: 'Protocol asset',
           path: 'assets/protocol.webp',
           pathname: `packages/${packageRecordId}/releases/999999999999999999999.0.0/assets/${assetSha256}.webp`,
-          normalizerVersion: 'sharp-static-lossless-webp-v2',
+          normalizerVersion: 'static-lossless-webp-v3',
           blurDataURL: 'data:image/webp;base64,AAAA',
           blobId: `sha256:${assetSha256}`,
           sha256: assetSha256,
@@ -753,7 +753,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       path: 'assets/cover.webp',
       pathname:
         `packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/assets/${assetSha256}.webp`,
-      normalizerVersion: 'sharp-static-lossless-webp-v2',
+      normalizerVersion: 'static-lossless-webp-v3',
       blobId: `sha256:${assetSha256}`,
       sha256: assetSha256,
       byteLength: 128,

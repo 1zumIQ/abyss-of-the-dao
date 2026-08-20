@@ -106,8 +106,8 @@ migrate 收敛为恒等或删除。所有变更是一个原子本地变更，不
 ### D3：Publication 域历史 envelope 接受面与 `legacy_public`
 
 - `release.ts`：删除 V1/V2 envelope 接受分支、`access: 'legacy_public'` 迁移（:159-167、
-  :608-625 的 union 与 migrate）；保留被 :517,:561 superRefine 复用的
-  `packageReleaseDataSchemaV1` 数据基座与当前私有 V3 data schema；
+  :608-625 的 union 与 migrate）；当前私有 V3 data schema 直接验证自身闭包，不再借用
+  V1/V2 数据模型或构造当前模型中不存在的公开 artifact locator；
 - `object-ledger.ts`：删除 envelope V1 接受面与 `migratePublicationObjectLedgerV1`
   （:414-438）；保留被 `.shape` spread 复用的 data schema；:386-390 自述保留历史公开
   ledger 的注释随分支一并删除；

@@ -516,7 +516,7 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.blobId} = 'sha256:' || ${table.sha256}
         and ${sha256Check(table.sha256)}
         and ${jsSafePositiveIntegerCheck(table.byteLength)}
-        and ${table.normalizerVersion} = 'sharp-static-lossless-webp-v2'
+        and ${table.normalizerVersion} = 'static-lossless-webp-v3'
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
@@ -1193,7 +1193,7 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         and ${sha256Check(table.objectInventoryHash)}
         and ${table.assetId} is not null
         and ${table.blobId} = 'sha256:' || ${table.sha256}
-        and ${table.normalizerVersion} = 'sharp-static-lossless-webp-v2'
+        and ${table.normalizerVersion} = 'static-lossless-webp-v3'
         and ${table.width} > 0
         and ${table.height} > 0
         and ${table.mimeType} = 'image/webp'

@@ -120,6 +120,23 @@ describe('publication artifact builder', () => {
     });
   });
 
+  it('rejects planned blur metadata that drifted from the frozen Submission', async () => {
+    const input = coverOnlyFixture();
+    const asset = input.assets[0];
+    if (!asset) throw new Error('Expected planned asset fixture');
+
+    await expect(buildPublicationArtifact({
+      ...input,
+      assets: [{
+        ...asset,
+        metadata: {
+          ...asset.metadata,
+          blurDataURL: 'data:image/webp;base64,AAAB',
+        },
+      }],
+    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+  });
+
   it('rejects source-budget content when canonical URL expansion exceeds compiled limits', async () => {
     const input = compiledOverBudgetFixture();
     expect(requireWorkshopAuthoringReadmeSize(input.submissionContent.data.readme))

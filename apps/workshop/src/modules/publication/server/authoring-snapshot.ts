@@ -103,6 +103,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
         width: asset.width,
         height: asset.height,
         byteLength: asset.byteLength,
+        blurDataURL: asset.blurDataURL,
       }];
     })),
   });

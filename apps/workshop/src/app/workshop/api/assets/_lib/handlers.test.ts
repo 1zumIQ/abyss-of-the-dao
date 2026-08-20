@@ -41,7 +41,7 @@ const normalized: NormalizedImageUploadV3 = {
   data: {
     uploadIntentId,
     status: 'ready',
-    normalizerVersion: 'sharp-static-lossless-webp-v2',
+    normalizerVersion: 'static-lossless-webp-v3',
     mimeType: 'image/webp',
     width: 32,
     height: 24,

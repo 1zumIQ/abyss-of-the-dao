@@ -136,10 +136,11 @@ export function reviewPrivateAssetSource(options: Readonly<{
     blobId: `sha256:${sha256}`,
     sha256,
     mimeType: 'image/webp',
-    normalizerVersion: 'sharp-static-lossless-webp-v2',
+    normalizerVersion: 'static-lossless-webp-v3',
     width: 64,
     height: 64,
     byteLength: options.byteLength ?? 4_096,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
 }
 

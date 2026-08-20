@@ -157,7 +157,7 @@ PackageRelease 才受本文的 cover、LQIP 与 thumbnail 规则约束。
 ## 7. 上传与规范化协议
 
 所有 managed image 使用同一个无损静态 WebP profile 和
-`sharp-static-lossless-webp-v2` normalizer token。封面不再拥有编码用途：upload
+`static-lossless-webp-v3` normalizer token。封面不再拥有编码用途：upload
 intent、normalize、attach、Draft asset、submission、`.dymod` manifest 与
 PackageRelease 均不保存 `purpose`。自动旋转、最长边 4096 的禁止放大缩放、静态图片
 限制、metadata 移除、主 WebP 与 LQIP 生成继续由统一规范化边界负责。

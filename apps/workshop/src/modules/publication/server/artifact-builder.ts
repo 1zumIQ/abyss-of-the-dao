@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchema,
+  sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import { assetIdSchema } from '@/modules/content/domain';
@@ -102,13 +103,7 @@ function matchesSourceMetadata(
 ): boolean {
   const source = content.assets[assetId]?.source;
   return source !== undefined
-    && metadata.normalizerVersion === source.normalizerVersion
-    && metadata.blobId === source.blobId
-    && metadata.sha256 === source.sha256
-    && metadata.mimeType === source.mimeType
-    && metadata.width === source.width
-    && metadata.height === source.height
-    && metadata.byteLength === source.byteLength;
+    && sameNormalizedPrivateImageMetadata(metadata, source);
 }
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
