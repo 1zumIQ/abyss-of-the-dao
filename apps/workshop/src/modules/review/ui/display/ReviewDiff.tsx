@@ -3,8 +3,8 @@
 import type { Route } from 'next';
 
 import type { PackageIdentityV1 } from '@/modules/content/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { ReviewNavigationLink } from '../review-navigation-link';
+import { TextDiffScopeHint } from '../text-diff-scope-hint';
 
 import { StructuredData } from './StructuredData';
 import { ReviewBadge as Badge } from './ReviewBadge';
@@ -640,9 +640,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
           <div className="c-review-subsection__head">
             <div className="c-review-subsection__title">
               <h3 id="diff-text-title">README 与样式差异</h3>
-              <WorkshopHelpHint label="README 与样式差异">
-                <p>差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。</p>
-              </WorkshopHelpHint>
+              <TextDiffScopeHint label="README 与样式差异" />
             </div>
             <Badge variant="outline">
               {textVisibility.visibleCount} / {textVisibility.totalCount}

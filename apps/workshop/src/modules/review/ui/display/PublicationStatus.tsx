@@ -96,7 +96,7 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
             <>
               {publication.attemptCount > publication.attempts.length ? (
                 <p className="c-review-note">
-                  当前展示最近 {publication.attempts.length} 次尝试;数据库共记录{' '}
+                  当前展示最近 {publication.attempts.length} 次尝试;共记录{' '}
                   {publication.attemptCount} 次。
                 </p>
               ) : null}

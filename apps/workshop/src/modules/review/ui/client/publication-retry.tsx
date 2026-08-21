@@ -103,13 +103,13 @@ export function PublicationRetry({
           ? '当前状态不允许重试'
           : presentWorkshopMutationFailure(
               outcome.error,
-              '发布重试未登记，请重新读取状态',
+              '发布重试未登记，请刷新状态后重试',
             ),
       );
       return;
     }
 
-    const committedMessage = '重试已登记；发布任务将在持久化状态上继续执行。';
+    const committedMessage = '重试已登记；发布任务将从当前进度继续执行。';
     setCommitted(true);
     setMessage(committedMessage);
     setRefreshing(true);
