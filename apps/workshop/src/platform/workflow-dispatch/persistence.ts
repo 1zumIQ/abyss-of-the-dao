@@ -283,12 +283,22 @@ async function failPublication(
   if (claim.work.kind !== 'publication') return false;
   const dispatchFailure = encodedDispatchFailure(failure);
   const executionFailure = publicationFailureCodec.encode(
-    publicationFailureDataSchemaV1.parse({
-      code: 'PUBLICATION_WORKFLOW_START_FAILED',
-      classification: 'workflow_start',
-      retryable: false,
-      safeMessage: 'Publication Workflow configuration is invalid',
-    }),
+    publicationFailureDataSchemaV1.parse(
+      failure.code === 'development_publication_unsupported'
+        ? {
+            code: 'PUBLICATION_DEVELOPMENT_WORKFLOW_UNSUPPORTED',
+            classification: 'workflow_start',
+            retryable: true,
+            safeMessage:
+              'Start publication from the deployed Preview Workshop; Development does not run publication Workflows',
+          }
+        : {
+            code: 'PUBLICATION_WORKFLOW_START_FAILED',
+            classification: 'workflow_start',
+            retryable: false,
+            safeMessage: 'Publication Workflow configuration is invalid',
+          },
+    ),
   );
   const [updated] = await transaction.update(workshopPublicationAttempts).set({
     status: 'failed',

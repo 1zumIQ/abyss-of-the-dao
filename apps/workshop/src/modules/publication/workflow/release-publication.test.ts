@@ -119,7 +119,7 @@ vi.mock('./steps', () => ({
   prepareRegistryPublicationStep: mockPrepareStep,
   publishRegistrySnapshotStep: mockPublishRegistryStep,
   recordPublicationExecutionFailureStep: mockRecordFailureStep,
-  reportPublicationWorkflowTerminalFailureStep: mockReportTerminalFailureStep,
+  reportPublicationWorkflowFailureStep: mockReportTerminalFailureStep,
 }));
 
 let releasePublicationWorkflow: typeof import(
@@ -335,7 +335,10 @@ describe('release publication durable orchestration', () => {
       expect(nextStep).not.toHaveBeenCalled();
       expect(mockRecordFailureStep).not.toHaveBeenCalled();
       expect(mockReportTerminalFailureStep)
-        .toHaveBeenCalledExactlyOnceWith({ kind: 'UnknownFailure' });
+        .toHaveBeenCalledExactlyOnceWith({
+          kind: 'PublicationWorkflowRuntimeError',
+          code: 'PUBLICATION_WORKFLOW_RUNTIME_FAILED',
+        });
     },
   );
 

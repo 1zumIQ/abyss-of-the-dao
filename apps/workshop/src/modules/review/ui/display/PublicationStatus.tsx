@@ -3,6 +3,11 @@ import type { ReactNode } from 'react';
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type { WorkshopPublicationStatusDataV1 } from '@/modules/publication/domain/browser-transport';
+import {
+  getPublicationExecutionAttention,
+  getPublicationStatusPresentation,
+  PublicationFailureNotice,
+} from './PublicationFailureNotice';
 import { formatWorkshopDate } from './format';
 
 export interface PublicationStatusProps {
@@ -10,30 +15,12 @@ export interface PublicationStatusProps {
   children?: ReactNode;
 }
 
-const statusPresentation = {
-  pending: { label: '等待发布', variant: 'outline' },
-  running: { label: '发布中', variant: 'secondary' },
-  failed: { label: '发布失败', variant: 'destructive' },
-  succeeded: { label: '发布成功', variant: 'secondary' },
-} as const;
-
-const failureClassificationLabels = Object.freeze({
-  workflow_start: '工作流启动',
-  configuration: '发布配置',
-  source_integrity: '来源内容完整性',
-  content_build: '内容构建',
-  artifact_build: '发布物构建',
-  signing: '签名',
-  object_write: '对象写入',
-  object_verification: '对象复验',
-  finalization: '最终确认',
-  publication_terminated: '发布已终止',
-  cleanup: '清理',
-  infrastructure: '基础设施',
-});
-
 export function PublicationStatus({ publication, children }: PublicationStatusProps) {
-  const presentation = statusPresentation[publication.status];
+  const executionAttention = getPublicationExecutionAttention(publication);
+  const presentation = getPublicationStatusPresentation(
+    publication.status,
+    executionAttention,
+  );
 
   return (
     <section
@@ -85,6 +72,10 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
 
         {children}
 
+        {executionAttention ? (
+          <PublicationFailureNotice failure={executionAttention} />
+        ) : null}
+
         <div className="c-review-subsection">
           <div className="c-review-subsection__head">
             <h3>尝试历史</h3>
@@ -102,7 +93,10 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
               ) : null}
               <ol className="c-review-attempts">
                 {publication.attempts.map((attempt) => {
-                  const attemptPresentation = statusPresentation[attempt.status];
+                  const attemptPresentation = getPublicationStatusPresentation(
+                    attempt.status,
+                    attempt.status === 'running' ? executionAttention : null,
+                  );
                   return (
                     <li className="c-review-attempt" key={attempt.attemptId}>
                       <div className="c-review-attempt__marker" aria-hidden="true">
@@ -152,16 +146,7 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
                           ) : null}
                         </dl>
                         {attempt.failure ? (
-                          <div className="c-review-failure">
-                            <strong>{attempt.failure.safeMessage}</strong>
-                            <span className="c-review-failure__meta">
-                              <code className="c-mono">{attempt.failure.code}</code>
-                              {' · '}
-                              {failureClassificationLabels[attempt.failure.classification]}
-                              {' · '}
-                              {attempt.failure.retryable ? '可重试' : '不可重试'}
-                            </span>
-                          </div>
+                          <PublicationFailureNotice failure={attempt.failure} />
                         ) : null}
                       </div>
                     </li>

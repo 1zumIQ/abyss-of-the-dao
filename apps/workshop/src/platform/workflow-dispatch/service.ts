@@ -37,11 +37,20 @@ export type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
 ) => Promise<Result>;
 
 export type CreateWorkshopWorkflowDispatchServiceOptions<Transaction> = Readonly<{
+  environment?: string;
   persistence: WorkshopWorkflowDispatchPersistence<Transaction>;
   provider: WorkshopWorkflowDispatchProvider;
   runTransaction: WorkshopWorkflowDispatchTransactionRunner<Transaction>;
   now?: () => Date;
 }>;
+
+function developmentPublicationUnsupportedFailure(): WorkshopWorkflowDispatchFailure {
+  return workshopWorkflowDispatchFailureDataSchemaV1.parse({
+    code: 'development_publication_unsupported',
+    classification: 'terminal_environment',
+    retryable: false,
+  });
+}
 
 function transientProviderFailure(): WorkshopWorkflowDispatchFailure {
   return workshopWorkflowDispatchFailureDataSchemaV1.parse({
@@ -142,6 +151,17 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
+      if (
+        claim.work.kind === 'publication'
+        && options.environment === 'development'
+      ) {
+        await settleTerminalFailure(
+          claim,
+          developmentPublicationUnsupportedFailure(),
+        );
+        return Object.freeze({ claimed: true, acknowledged: false });
+      }
+
       let started: Readonly<{ workflowRunId: string }>;
       try {
         started = await withTimeout(options.provider.start(claim.work));
@@ -184,6 +204,7 @@ export function createRuntimeWorkshopWorkflowDispatchService(
     environment,
   );
   return createWorkshopWorkflowDispatchService({
+    environment: environment.DAOYUAN_ENVIRONMENT,
     persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
     provider,
     runTransaction,

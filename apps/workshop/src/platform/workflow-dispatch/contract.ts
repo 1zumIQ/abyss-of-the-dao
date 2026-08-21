@@ -9,11 +9,13 @@ import { z } from 'zod';
 export const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
 
 export const workshopWorkflowDispatchFailureCodeSchema = z.enum([
+  'development_publication_unsupported',
   'provider_temporarily_unavailable',
   'provider_contract_invalid',
 ]);
 
 export const workshopWorkflowDispatchFailureClassificationSchema = z.enum([
+  'terminal_environment',
   'transient_provider',
   'terminal_contract',
 ]);
