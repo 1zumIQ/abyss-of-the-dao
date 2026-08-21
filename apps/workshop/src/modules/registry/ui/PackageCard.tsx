@@ -20,6 +20,10 @@ export interface PackageCardProps {
   showPublisher?: boolean;
 }
 
+/**
+ * 横向紧凑卡片:左侧封面条纹,右侧依次为标题行(含行内版本号)、
+ * 两行摘要与单行元信息;不展示 packageId,点击标题外区域同样进入详情。
+ */
 export function PackageCard({
   item,
   action,
@@ -27,7 +31,7 @@ export function PackageCard({
 }: PackageCardProps) {
   return (
     <article className="c-pub-card">
-      <div className="c-pub-card-media">
+      <div className="c-pub-card__media">
         <PackageCardMedia
           packageId={item.packageId}
           thumbnail={item.thumbnail}
@@ -35,27 +39,23 @@ export function PackageCard({
         />
       </div>
       <div className="c-pub-card__body">
-        <div className="c-pub-card__meta">
-          <PackageTypeBadge type={item.type} />
-          <span className="c-pub-card__version">v{item.latestRelease.version}</span>
-        </div>
         <h2 className="c-pub-card__title">
           <Link href={packagePageRoute(item.packageId)}>
             {item.latestRelease.displayName}
-          </Link>
+          </Link>{' '}
+          <span className="c-pub-card__version">v{item.latestRelease.version}</span>
         </h2>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
-        {action ? <div className="c-pub-card__actions">{action}</div> : null}
-        <footer
-          className={showPublisher
-            ? 'c-pub-card__footer'
-            : 'c-pub-card__footer c-pub-card__footer--end'}
-        >
-          {showPublisher ? <PublisherIdentity publisher={item.publisher} /> : null}
+        <div className="c-pub-card__meta">
+          <PackageTypeBadge type={item.type} />
+          {showPublisher ? (
+            <PublisherIdentity publisher={item.publisher} variant="compact" />
+          ) : null}
           <time dateTime={item.latestRelease.publishedAt}>
             {formatPublishedDate(item.latestRelease.publishedAt)}
           </time>
-        </footer>
+        </div>
+        {action ? <div className="c-pub-card__actions">{action}</div> : null}
       </div>
     </article>
   );

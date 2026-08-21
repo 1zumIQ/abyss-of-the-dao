@@ -11,11 +11,8 @@ const PLACEHOLDER_PALETTES = Object.freeze([
 ] as const);
 
 export const PACKAGE_CARD_IMAGE_SIZES = [
-  '(min-width: 64rem) '
-    + 'calc((min(76rem, 100vw - 2 * clamp(1rem, 3vw, 2rem)) - 2rem) / 3),',
-  '(min-width: 40rem) '
-    + 'calc((100vw - 2 * clamp(1rem, 3vw, 2rem) - 1rem) / 2),',
-  'calc(100vw - 2 * clamp(1rem, 3vw, 2rem))',
+  '(min-width: 40rem) 9rem,',
+  '26vw',
 ].join(' ');
 
 function paletteForPackage(packageId: string) {
@@ -44,7 +41,7 @@ function TitlePlaceholder({
   return (
     <svg
       aria-hidden="true"
-      className="c-pub-card-media__placeholder"
+      className="c-pub-card__media-placeholder"
       focusable="false"
       preserveAspectRatio="xMidYMid slice"
       viewBox="0 0 1600 900"
@@ -93,7 +90,7 @@ export function PackageCardMedia({
       <Image
         alt=""
         blurDataURL={thumbnail.blurDataURL}
-        className="c-pub-card-media__image"
+        className="c-pub-card__media-image"
         fill
         key={thumbnail.url}
         onError={(event) => {
