@@ -262,7 +262,7 @@ async function readExactRelease(
     artifactUrl: sql<string>`${workshopReleasePublicationObjects.url}`,
     artifactDownloadUrl: sql<string>`${workshopReleasePublicationObjects.downloadUrl}`,
     artifactSha256: sql<string>`${workshopReleasePublicationObjects.sha256}`,
-    artifactByteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`,
+    artifactByteLength: workshopReleasePublicationObjects.byteLength,
     artifactContentType: sql<string>`${workshopReleasePublicationObjects.contentType}`,
   }).from(workshopPackageReleases).innerJoin(
     workshopPackages,
