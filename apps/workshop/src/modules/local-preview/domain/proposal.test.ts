@@ -21,7 +21,7 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalResolutionStateV1,
   type LocalPreviewProposalSnapshotV1,
-  type LocalPreviewResolverPortV1,
+  type LocalPreviewResolverPortV2,
 } from './proposal';
 import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
@@ -298,14 +298,18 @@ function selection(releaseValue: LocalPreviewExactReleaseV1) {
 
 function resolvedPorts(
   packages: readonly LocalPreviewExactReleaseV1[],
+  components: readonly Readonly<{ componentId: string; version: string }>[] = [
+    { componentId: 'daoyuan.core', version: '5.2.0' },
+  ],
 ): Readonly<{
-  resolver: LocalPreviewResolverPortV1;
+  resolver: LocalPreviewResolverPortV2;
   releaseDefaults: Parameters<typeof executeLocalPreviewProposalActionV1>[1]['releaseDefaults'];
 }> {
   return {
     resolver: {
       resolve: vi.fn(async () => ({
         status: 'resolved' as const,
+        components: [...components],
         packages: packages.map(selection),
         diagnosticCodes: [],
       })),
@@ -321,8 +325,13 @@ function resolvedPorts(
 
 describe('local preview proposal state', () => {
   it('resolves a v5.3 entry change with a required zero-member structural core', async () => {
-    const resolve = vi.fn(async () => ({
+    const resolve = vi.fn(async (
+      request: Parameters<LocalPreviewResolverPortV2['resolve']>[0],
+    ) => ({
       status: 'resolved' as const,
+      components: request.components
+        .filter((component) => component.mode === 'fixed' && component.enabled === true)
+        .map(({ componentId, version }) => ({ componentId, version })),
       packages: [],
       diagnosticCodes: [],
     }));
@@ -345,10 +354,12 @@ describe('local preview proposal state', () => {
       components: [{
         componentId: 'daoyuan.core',
         version: '5.3.0',
+        mode: 'fixed',
         enabled: true,
       }, {
         componentId: PEACH_COMPONENT_ID,
         version: '5.3.0',
+        mode: 'fixed',
         enabled: true,
       }],
     }));
@@ -646,9 +657,74 @@ describe('local preview proposal state', () => {
     });
   });
 
+  it('atomically commits a resolver-selected implementation with its package', async () => {
+    const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
+    const target = release();
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const legacyId = 'daoyuan.regex.legacy_character_injection';
+    const after = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'install-with-workshop-implementation',
+      action: { kind: 'select-exact-release', release: target },
+      ...resolvedPorts([target], [
+        { componentId: 'daoyuan.core', version: '5.2.0' },
+        { componentId: workshopId, version: '5.2.0' },
+      ]),
+    });
+
+    expect(after.components.find(({ id }) => id === legacyId)).toMatchObject({
+      enabled: false,
+      implementation: { selection: 'alternative' },
+    });
+    const workshop = after.components.find(({ id }) => id === workshopId);
+    expect(workshop).toMatchObject({
+      enabled: true,
+      implementation: { selection: 'selected' },
+    });
+    expect(workshop?.entries.map(({ enabled }) => enabled)).toEqual([
+      false, true, false, true, false, true, false, true,
+    ]);
+    expect(after.packages).toEqual([
+      expect.objectContaining({ id: PACKAGE_ID, version: '2.0.0', provenance: 'user' }),
+    ]);
+    expect(after.undoStack).toHaveLength(1);
+
+    const undone = undoLocalPreviewProposalActionV1(after);
+    expect(undone.components).toEqual(before.components);
+    expect(undone.packages).toEqual(before.packages);
+    expect(undone.undoStack).toEqual([]);
+  });
+
+  it('rejects a resolver result that selects both implementation peers', async () => {
+    const state = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
+    await expect(executeLocalPreviewProposalActionV1(state, {
+      actionId: 'reject-both-implementations',
+      action: { kind: 'repair' },
+      resolver: {
+        resolve: async () => ({
+          status: 'resolved' as const,
+          components: [
+            { componentId: 'daoyuan.core', version: '5.2.0' },
+            {
+              componentId: 'daoyuan.regex.legacy_character_injection',
+              version: '5.2.0',
+            },
+            {
+              componentId: 'daoyuan.regex.workshop_character_injection',
+              version: '5.2.0',
+            },
+          ],
+          packages: [],
+          diagnosticCodes: [],
+        }),
+      },
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    })).rejects.toMatchObject({ code: 'RESOLUTION_RESULT_INVALID' });
+    expect(state.undoStack).toEqual([]);
+  });
+
   it('keeps an unsatisfiable direct removal as a hard exclusion with no partial result', async () => {
     const before = createLocalPreviewProposalStateV1(actual());
-    const resolver: LocalPreviewResolverPortV1 = {
+    const resolver: LocalPreviewResolverPortV2 = {
       resolve: vi.fn(async () => ({
         status: 'unsatisfiable' as const,
         packages: [],
@@ -760,6 +836,7 @@ describe('local preview proposal state', () => {
         resolver: {
           resolve: async () => ({
             status: 'resolved',
+            components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
             packages: [selection(target)],
             diagnosticCodes: [],
           }),
@@ -789,7 +866,7 @@ describe('local preview proposal state', () => {
       {
         actionId: 'preselect',
         action: { kind: 'select-exact-release', release: release() },
-        ...resolvedPorts([release()]),
+        ...resolvedPorts([release()], []),
       },
     );
     const firstCard = selectLocalPreviewActualStateV1(selected, actual());
@@ -865,9 +942,10 @@ describe('local preview proposal state', () => {
   it('sends only stable public facts through the resolver port', async () => {
     const exactRelease = release({ version: '1.0.0', artifactSha256: HASH_A });
     const resolve = vi.fn(async (
-      _request: Parameters<LocalPreviewResolverPortV1['resolve']>[0],
+      _request: Parameters<LocalPreviewResolverPortV2['resolve']>[0],
     ) => ({
       status: 'resolved' as const,
+      components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
       packages: [selection(exactRelease)],
       diagnosticCodes: [],
     }));

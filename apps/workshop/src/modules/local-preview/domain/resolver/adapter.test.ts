@@ -17,8 +17,8 @@ import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-m
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
-import type { LocalPreviewResolutionRequestV1 } from '../proposal';
-import { createLocalPreviewResolverV1 } from './adapter';
+import type { LocalPreviewResolutionRequestV2 } from '../proposal';
+import { createLocalPreviewResolverV2 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
@@ -134,15 +134,16 @@ function request(options: Readonly<{
   hardExclusions?: readonly string[];
   withCard?: boolean;
   componentEnabled?: boolean | null;
-}>): LocalPreviewResolutionRequestV1 {
+}>): LocalPreviewResolutionRequestV2 {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     actionId: 'resolve-test',
     sessionRevision: 1,
     operation: 'reconcile',
     components: options.withCard === false ? [] : [{
       componentId: CORE_ID,
       version: '5.2.0',
+      mode: 'fixed',
       enabled: options.componentEnabled === undefined
         ? true
         : options.componentEnabled,
@@ -170,11 +171,32 @@ function release(
 function resolver(packages: readonly PackageFixture[], options: Readonly<{
   isCancelled?: () => boolean;
 }> = {}) {
-  return createLocalPreviewResolverV1({
+  return createLocalPreviewResolverV2({
     registryIndex: pinnedIndex(packages),
     kernel: kernel(),
     isCancelled: options.isCancelled,
   });
+}
+
+function resolvedKernel(
+  selections: readonly Readonly<{ nodeId: string; versionId: number }>[],
+) {
+  return {
+    solve: async () => ({
+      schemaVersion: 1 as const,
+      status: 'resolved' as const,
+      selections,
+      metrics: {
+        solverIterations: 1,
+        decisions: 1,
+        dependencyLookups: 1,
+        prioritizations: 1,
+        maxConflictCount: 0,
+        elapsedMs: 0,
+      },
+    }),
+    memoryByteLength: () => 0,
+  };
 }
 
 describe('local PubGrub resolver adapter', () => {
@@ -194,26 +216,119 @@ describe('local PubGrub resolver adapter', () => {
         packages: [],
       },
     }) as unknown as VerifiedPinnedRegistryIndexV1;
-    const subject = createLocalPreviewResolverV1({
+    const subject = createLocalPreviewResolverV2({
       registryIndex,
       kernel: kernel(),
     });
 
     await expect(subject.resolve({
-      schemaVersion: 1,
+      schemaVersion: 2,
       actionId: 'resolve-v53-components',
       sessionRevision: 1,
       operation: 'reconcile',
-      components: manifest.components.map((component) => ({
-        componentId: component.id,
-        version: manifest.coreVersion,
-        enabled: component.id !== (
+      components: manifest.components.map((component) => {
+        const isImplementation = component.id === (
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy
+        ) || component.id === (
           WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
-        ),
-      })),
+        );
+        return isImplementation
+          ? {
+              componentId: component.id,
+              version: manifest.coreVersion,
+              mode: 'implementation-choice' as const,
+            }
+          : {
+              componentId: component.id,
+              version: manifest.coreVersion,
+              mode: 'fixed' as const,
+              enabled: true,
+            };
+      }),
       packages: [],
       hardExclusions: [],
     })).resolves.toMatchObject({ status: 'resolved' });
+  });
+
+  it('selects a conflicting Regex implementation required by a package', async () => {
+    const manifest = await loadPublishedCardManifest('5.3.0');
+    const packageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.brave_kira';
+    const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
+    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+    const registryIndex = deepFreezeLocalPreviewValue({
+      sourceSchemaVersion: 2,
+      identity: {
+        bytes: new Uint8Array([0x7b]),
+        byteLength: 1,
+        sha256: '1'.repeat(64),
+        canonicalJson: '{}',
+      },
+      current: {
+        schemaVersion: 2,
+        cardManifests: [manifest],
+        packages: [{
+          packageId,
+          type: 'mod',
+          availability: 'available',
+          publisher: null,
+          releases: [{
+            version: '1.0.0',
+            availability: 'available',
+            artifact: { sha256: 'b'.repeat(64) },
+            dependencies: { [workshopId]: '^5.3.0' },
+            conflicts: {},
+          }],
+        }],
+      },
+    }) as unknown as VerifiedPinnedRegistryIndexV1;
+    const subject = createLocalPreviewResolverV2({
+      registryIndex,
+      kernel: kernel(),
+    });
+
+    const result = await subject.resolve({
+      schemaVersion: 2,
+      actionId: 'install-package-with-workshop-implementation',
+      sessionRevision: 1,
+      operation: 'reconcile',
+      components: manifest.components.map((component) => {
+        const isImplementation = component.id === legacyId || component.id === workshopId;
+        return isImplementation
+          ? {
+              componentId: component.id,
+              version: manifest.coreVersion,
+              mode: 'implementation-choice' as const,
+            }
+          : {
+              componentId: component.id,
+              version: manifest.coreVersion,
+              mode: 'fixed' as const,
+              enabled: true,
+            };
+      }),
+      packages: [{
+        packageId,
+        installedPreference: null,
+        proposedVersion: '1.0.0',
+        hardPin: null,
+        enabled: true,
+        provenance: 'user',
+      }],
+      hardExclusions: [],
+    });
+
+    expect(result).toMatchObject({
+      status: 'resolved',
+      components: expect.arrayContaining([
+        { componentId: workshopId, version: '5.3.0' },
+      ]),
+      packages: [expect.objectContaining({ packageId, version: '1.0.0' })],
+    });
+    expect(result).not.toMatchObject({
+      components: expect.arrayContaining([
+        { componentId: legacyId, version: '5.3.0' },
+      ]),
+    });
   });
 
   it('keeps genuinely unknown component participation out of resolution', async () => {
@@ -247,6 +362,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result.result).toEqual({
       status: 'resolved',
+      components: [{ componentId: CORE_ID, version: '5.2.0' }],
       packages: [{
         packageId: A_ID,
         packageType: 'dlc',
@@ -436,7 +552,7 @@ describe('local PubGrub resolver adapter', () => {
       reason: 'cancelled',
     });
 
-    const invalid = createLocalPreviewResolverV1({
+    const invalid = createLocalPreviewResolverV2({
       registryIndex: pinnedIndex(packages),
       kernel: {
         solve: async () => ({ status: 'future-result' }),
@@ -445,6 +561,54 @@ describe('local PubGrub resolver adapter', () => {
     });
     const failure = await invalid.resolve(request({
       packages: [{ packageId: A_ID }],
+    })).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(LocalPreviewSolverFailureError);
+    expect(failure).toMatchObject({ stage: 'output-validation' });
+  });
+
+  it.each([
+    ['dependency range', [
+      {
+        packageId: A_ID,
+        releases: [release('1.0.0', {
+          [CORE_ID]: '^5.2.0',
+          [B_ID]: '^2.0.0',
+        })],
+      },
+      {
+        packageId: B_ID,
+        releases: [release('1.0.0'), release('2.0.0')],
+      },
+    ]],
+    ['declared conflict', [
+      {
+        packageId: A_ID,
+        releases: [release(
+          '1.0.0',
+          { [CORE_ID]: '^5.2.0' },
+          { [B_ID]: '^1.0.0' },
+        )],
+      },
+      {
+        packageId: B_ID,
+        releases: [release('1.0.0')],
+      },
+    ]],
+  ] as const)('rejects a kernel assignment that violates a %s', async (
+    _constraint,
+    packages,
+  ) => {
+    const subject = createLocalPreviewResolverV2({
+      registryIndex: pinnedIndex(packages),
+      kernel: resolvedKernel([
+        { nodeId: CORE_ID, versionId: 1 },
+        { nodeId: A_ID, versionId: 1 },
+        { nodeId: B_ID, versionId: 1 },
+      ]),
+    });
+
+    const failure = await subject.resolve(request({
+      packages: [{ packageId: A_ID }, { packageId: B_ID }],
     })).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(LocalPreviewSolverFailureError);
     expect(failure).toMatchObject({ stage: 'output-validation' });
@@ -493,7 +657,7 @@ describe('local PubGrub resolver adapter', () => {
       releases: [release('1.0.0')],
     }));
     const solverInputs: unknown[] = [];
-    const subject = createLocalPreviewResolverV1({
+    const subject = createLocalPreviewResolverV2({
       registryIndex: pinnedIndex([
         { packageId: A_ID, releases: [release('1.0.0')] },
         ...unrelated,

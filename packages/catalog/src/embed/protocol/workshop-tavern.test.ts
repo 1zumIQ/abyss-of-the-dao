@@ -13,6 +13,7 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
+  workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernPlanPackageSchemaV1,
   workshopTavernSnapshotSchemaV1,
@@ -477,6 +478,29 @@ describe('Workshop Tavern protocol codecs', () => {
         }],
       }],
     }).success).toBe(false);
+    const historicalCapture = {
+      ...currentInstallation,
+      packages: [{
+        ...currentInstallation.packages[0],
+        entries: currentInstallation.packages[0].entries.map((entry) => ({
+          ...entry,
+          displayName: null,
+          images: null,
+        })),
+      }],
+    };
+    expect(workshopTavernCapturedInstallationSummarySchemaV1.parse(
+      historicalCapture,
+    )).toEqual(historicalCapture);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: historicalCapture,
+      worldbookEntries: [],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    }).success).toBe(true);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
       entries: [{

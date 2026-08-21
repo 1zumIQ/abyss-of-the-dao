@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   WorkshopTavernApplyPlanError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
+import {
+  WorkshopPrivateArtifactReadError,
+} from '@/modules/local-preview/client/private-artifact-fetch';
 
 import { classifyWorkshopPreviewFailure } from './workshop-preview-failure-policy';
 
@@ -37,5 +40,18 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       code: 'check-engine-failed',
       category: 'internal',
     });
+  });
+
+  it('does not misreport a private artifact failure as an engine failure', () => {
+    const result = classifyWorkshopPreviewFailure(
+      new WorkshopPrivateArtifactReadError(),
+    );
+
+    expect(result.ui).toMatchObject({
+      target: 'action',
+      error: { code: 'artifact-unavailable', category: 'registry' },
+    });
+    expect(result.ui?.error.message).not.toContain('自动检查引擎');
+    expect(result.report).toBeNull();
   });
 });

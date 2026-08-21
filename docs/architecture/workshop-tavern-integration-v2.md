@@ -1189,8 +1189,8 @@ D-012a 已固定副世界书/ledger 与首次绑定的末尾提交点。在不�
 - Index 中每个 PackageRelease 以 `packageId + exact version` 定位，并分别
   提供完整 `artifact.sha256` 与 `releaseDocument.sha256`。
 
-ledger 当前唯一 writer/reader 使用 `schemaVersion: 2`，持久化这些稳定身份、已确认的
-`planHash`，以及已验签 Worldbook/Character 的 exact Image：
+ledger 当前 writer 使用 `schemaVersion: 3`，持久化这些稳定身份、已确认的 `planHash`，以及
+已验签 Worldbook/Character 的 exact Image：
 
 ```text
 registry: { trustDomain, generation, indexSha256 }
@@ -1220,8 +1220,12 @@ artifact/ReleaseDocument 的 byte length 继续由提交方案和固定 Index �
 内容。package 数组顺序就是 resolver 的最终 `loadOrder`，不再增加独立 order
 字段。
 
-Workshop 尚未上线，旧 ledger 不迁移；schemaVersion 1、旧 `imageAssets`、图片 `assetId` 和
-未知未来版本全部失败关闭。只有一次经用户确认且成功的当前 apply 才能写出当前 ledger。
+ledger 已进入 Tavern 独立持久化生命周期，不适用 Workshop 内部 current-only 重基线。reader
+严格读取正式 writer 曾产生的 schemaVersion 1、带 `imageAssets`/图片 `assetId` 的历史 v2、
+canonical exact Image v2 与当前 v3；前两者缺失的 Worldbook/Character 元数据在当前内存和
+capture snapshot 中显式归一为 `null`，保留 package/entry ownership 并强制重新下载、验签，
+不得伪造成空图片或未安装。只有一次经用户确认且成功的当前 apply 才能以 exact Image 写出 v3；
+只读 capture 不回写，未知未来版本失败关闭。
 
 ### 8.25 D-014a：角色级 Regex ownership
 

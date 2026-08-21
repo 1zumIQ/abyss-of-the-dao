@@ -471,6 +471,8 @@ export async function readWorkshopTavernRuntimeEntities(
       inventory === undefined
       || inventory.kind === 'regex'
       || inventory.kind !== identity.kind
+      || inventory.displayName === null
+      || inventory.images === null
     ) {
       throw new TypeError('Workshop entity image inventory is unavailable');
     }

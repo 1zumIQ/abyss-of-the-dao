@@ -48,6 +48,9 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@/modules/local-preview/client';
 import {
+  WorkshopTavernBridgeActionError,
+} from '@/modules/local-preview/client/tavern-bridge';
+import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -281,17 +284,21 @@ function TavernApplyProbe() {
         type="button"
         onClick={() => {
           void (async () => {
-            const imported = await preview.actions.importTavernSnapshot({
-              snapshotId: 'snapshot-test',
-              snapshotBytes: new Uint8Array([1]),
-            });
-            if (!imported) return setOutcome('import-failed');
-            const prepared = await preview.actions.prepareTavernApply();
-            if (!prepared) return setOutcome('prepare-failed');
-            const applied = await preview.actions.applyTavernPrepared(
-              prepared.previewId,
-            );
-            setOutcome(applied ? 'applied' : 'apply-failed');
+            try {
+              const imported = await preview.actions.importTavernSnapshot({
+                snapshotId: 'snapshot-test',
+                snapshotBytes: new Uint8Array([1]),
+              });
+              if (!imported) return setOutcome('import-failed');
+              const prepared = await preview.actions.prepareTavernApply();
+              if (!prepared) return setOutcome('prepare-failed');
+              const applied = await preview.actions.applyTavernPrepared(
+                prepared.previewId,
+              );
+              setOutcome(applied ? 'applied' : 'apply-failed');
+            } catch {
+              setOutcome('rejected');
+            }
           })();
         }}
       >
@@ -1078,6 +1085,33 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
     });
     expect(acceptCurrentState).toHaveBeenCalledOnce();
+  });
+
+  it('leaves known Tavern prepare failures to the picker presentation owner', async () => {
+    resetTavernBridgeTestClient();
+    tavernBridge.client.prepareApply.mockRejectedValueOnce(
+      new WorkshopTavernBridgeActionError(
+        'ownership-ambiguous',
+        false,
+        { stage: 'action-input', field: 'plan' },
+      ),
+    );
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('rejected');
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('preserves history when Tavern apply fails', async () => {

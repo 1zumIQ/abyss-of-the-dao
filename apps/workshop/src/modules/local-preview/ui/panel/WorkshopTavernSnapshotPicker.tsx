@@ -17,6 +17,9 @@ import {
 import {
   presentWorkshopTavernActionError,
 } from '@/modules/local-preview/client/tavern-action-error';
+import {
+  isLocalPreviewVerdictApplicableV1,
+} from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
@@ -161,8 +164,7 @@ export function WorkshopTavernSnapshotPicker({
   ) : null;
 
   const canPrepare = state.status === 'ready'
-    && preview.state.analysis.status === 'verdict'
-    && preview.state.analysis.verdict === 'valid'
+    && isLocalPreviewVerdictApplicableV1(preview.state.analysis)
     && preparedPreview === null;
 
   const previewAction = canPrepare ? (

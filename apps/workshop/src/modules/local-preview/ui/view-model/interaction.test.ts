@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -13,6 +14,10 @@ import { createLocalPreviewInteractionProjectionV1 } from './interaction';
 const PACKAGE_ID = 'dlc:daoyuan.interaction-test';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const LEGACY_COMPONENT_ID = 'daoyuan.regex.legacy_character_injection';
+const WORKSHOP_COMPONENT_ID = 'daoyuan.regex.workshop_character_injection';
+const LEGACY_REGEX_ENTRY_ID = 'daoyuan.regex.pool_1';
+const WORKSHOP_REGEX_ENTRY_ID = 'daoyuan.regex.pool_1.workshop';
 
 function actual(
   availability: 'available' | 'withdrawn' = 'available',
@@ -134,6 +139,87 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
   };
 }
 
+function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
+  const component = (
+    id: string,
+    role: 'source' | 'generated',
+    selected: boolean,
+  ) => ({
+    kind: 'component' as const,
+    id,
+    version: '5.3.0',
+    required: false,
+    enabled: selected,
+    implementation: {
+      sourceComponentId: LEGACY_COMPONENT_ID,
+      generatedComponentId: WORKSHOP_COMPONENT_ID,
+      role,
+      selection: selected ? 'selected' as const : 'alternative' as const,
+      applicable: true,
+    },
+    entries: [{
+      entryId: role === 'source'
+        ? LEGACY_REGEX_ENTRY_ID
+        : WORKSHOP_REGEX_ENTRY_ID,
+      kind: 'regex' as const,
+      enabled: true,
+      defaultEnabled: true,
+      bindingStatus: selected ? 'exact' as const : 'alternative' as const,
+      implementationPeerEntryId: role === 'source'
+        ? WORKSHOP_REGEX_ENTRY_ID
+        : LEGACY_REGEX_ENTRY_ID,
+      diagnostics: [],
+    }],
+    diagnostics: [],
+  });
+  return {
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    cardContext: 'exact',
+    coreVersion: '5.3.0',
+    cardManifestHash: `sha256:${'c'.repeat(64)}`,
+    closureStatus: 'complete',
+    components: [
+      component(LEGACY_COMPONENT_ID, 'source', true),
+      component(WORKSHOP_COMPONENT_ID, 'generated', false),
+    ],
+    packages: [],
+    diagnostics: [],
+  };
+}
+
+function componentGraph(
+  ownerId: string,
+  enabled: Readonly<{ actual: boolean | null; proposed: boolean | null }>,
+): LocalPreviewGraphViewModelV1 {
+  return {
+    ...graph(),
+    nodes: [{
+      ...graph().nodes[0]!,
+      nodeId: `component:${ownerId}`,
+      kind: 'component',
+      ownerId,
+      packageType: null,
+      title: 'Workshop 角色池注入',
+      versions: { actual: '5.3.0', proposed: '5.3.0' },
+      enabled,
+      activity: {
+        actual: enabled.actual === null
+          ? 'unverified'
+          : enabled.actual ? 'active' : 'inactive',
+        proposed: enabled.proposed === null
+          ? 'unverified'
+          : enabled.proposed ? 'active' : 'inactive',
+      },
+      availability: { actual: null, proposed: null },
+      change: enabled.actual === enabled.proposed
+        ? 'preserved'
+        : 'settings-changed',
+      statusLabels: ['已调整'],
+      accessibleText: 'Workshop 角色池注入，已调整',
+    }],
+  };
+}
+
 describe('local preview interaction projection', () => {
   it('projects bounded switch and content capabilities without raw bodies', () => {
     const projection = createLocalPreviewInteractionProjectionV1({
@@ -214,6 +300,91 @@ describe('local preview interaction projection', () => {
         editable: false,
         canResetSwitchDefault: false,
         content: { canRestoreOriginal: false },
+      }],
+    });
+  });
+
+  it('projects a verified implementation alternative as an exact planned replacement', () => {
+    const state = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(actualWithVerifiedAlternative()),
+      {
+        actionId: 'select-workshop-implementation',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'component', id: WORKSHOP_COMPONENT_ID },
+          enabled: true,
+        },
+      },
+    );
+
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state,
+      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
+        actual: false,
+        proposed: true,
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      contentStatus: 'alternative',
+      entries: [{
+        content: {
+          installedStatus: 'alternative',
+          nextStatus: 'exact',
+          changedFromInstalled: true,
+        },
+        accessibleText: expect.stringMatching(
+          /当前使用另一实现.*调整后与原版一致/u,
+        ),
+      }],
+    });
+  });
+
+  it('keeps genuinely unknown component content unverified', () => {
+    const unknownActual: LocalPreviewActualStateV1 = {
+      ...actualWithVerifiedAlternative(),
+      components: [{
+        kind: 'component',
+        id: WORKSHOP_COMPONENT_ID,
+        version: '5.3.0',
+        required: false,
+        enabled: null,
+        implementation: null,
+        entries: [{
+          entryId: WORKSHOP_REGEX_ENTRY_ID,
+          kind: 'regex',
+          enabled: null,
+          defaultEnabled: true,
+          bindingStatus: 'ambiguous',
+          diagnostics: [{
+            code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+            effect: 'warning',
+          }],
+        }],
+        diagnostics: [],
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(unknownActual),
+      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
+        actual: null,
+        proposed: null,
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      contentStatus: 'unverified',
+      entries: [{
+        content: {
+          installedStatus: 'unverified',
+          nextStatus: 'unverified',
+          changedFromInstalled: false,
+        },
+        accessibleText: expect.stringContaining('内容无法确认'),
       }],
     });
   });

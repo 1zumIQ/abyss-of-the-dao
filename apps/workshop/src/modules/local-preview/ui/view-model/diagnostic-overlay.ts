@@ -11,7 +11,7 @@ import {
   uniqueSortedViewModelText,
 } from './shared';
 
-export type LocalPreviewMinimumConflictSetV1 = Readonly<{
+export type LocalPreviewDiagnosticEvidenceV1 = Readonly<{
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
   nodeIds: readonly string[];
   edgeIds: readonly string[];
@@ -97,7 +97,8 @@ export type LocalPreviewDiagnosticGraphV1 = Readonly<{
 export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   graph: LocalPreviewDiagnosticGraphV1;
   verdict: LocalPreviewVerdictResultV1;
-  minimumConflict?: LocalPreviewMinimumConflictSetV1 | null;
+  diagnosticEvidence?: LocalPreviewDiagnosticEvidenceV1 | null;
+  minimumConflict?: LocalPreviewDiagnosticEvidenceV1 | null;
 }>;
 
 type DiagnosticPresentation = Readonly<{
@@ -232,6 +233,42 @@ export const localPreviewDiagnosticPresentationV1 = {
     severity: 'blocked',
     title: '无法确认已撤回的版本',
     description: '这个版本不能加入新的调整。',
+  },
+  TAVERN_HOST_INCOMPATIBLE: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '当前 Tavern 无法安全读取',
+    description: '请更新 Tavern 与所需插件后重新读取角色。',
+  },
+  TAVERN_INSTALLATION_DRIFT: {
+    category: 'content',
+    severity: 'blocked',
+    title: 'Workshop 安装内容已变化',
+    description: '本地条目与安装记录不一致；本次不会覆盖这些内容。',
+  },
+  TAVERN_ORPHAN_BINDING_MARKER: {
+    category: 'matching',
+    severity: 'warning',
+    title: '发现未绑定的 Workshop 记录',
+    description: '它不属于当前角色，本次不会修改。',
+  },
+  TAVERN_OWNERSHIP_AMBIGUOUS: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '无法确认 Workshop 本地安装',
+    description: '检测到重复、损坏或不兼容的 ownership 记录；本次不会写入 Tavern。',
+  },
+  TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
+    category: 'coverage',
+    severity: 'blocked',
+    title: '主世界书读取不完整',
+    description: '无法形成完整预览；请在 Tavern 中检查当前角色后重试。',
+  },
+  TAVERN_RESOURCE_LIMIT_EXCEEDED: {
+    category: 'coverage',
+    severity: 'blocked',
+    title: '当前角色内容超出安全检查范围',
+    description: '本次不会继续解析或写入 Tavern。',
   },
   TAVERN_EXTENSION_MISSING: {
     category: 'environment',
@@ -372,7 +409,7 @@ export const localPreviewDiagnosticPresentationV1 = {
 
 function validReferences(
   graph: LocalPreviewDiagnosticGraphV1,
-  minimumConflict: LocalPreviewMinimumConflictSetV1,
+  evidence: LocalPreviewDiagnosticEvidenceV1,
 ): Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
@@ -382,10 +419,10 @@ function validReferences(
   const edges = new Set(graph.edges.map(({ edgeId }) => edgeId));
   const unresolved = new Set(graph.unresolvedRelations.map(({ relationId }) => relationId));
   return {
-    nodeIds: uniqueSortedViewModelText(minimumConflict.nodeIds.filter((id) => nodes.has(id))),
-    edgeIds: uniqueSortedViewModelText(minimumConflict.edgeIds.filter((id) => edges.has(id))),
+    nodeIds: uniqueSortedViewModelText(evidence.nodeIds.filter((id) => nodes.has(id))),
+    edgeIds: uniqueSortedViewModelText(evidence.edgeIds.filter((id) => edges.has(id))),
     unresolvedRelationIds: uniqueSortedViewModelText(
-      (minimumConflict.unresolvedRelationIds ?? []).filter((id) => unresolved.has(id)),
+      (evidence.unresolvedRelationIds ?? []).filter((id) => unresolved.has(id)),
     ),
   };
 }
@@ -525,34 +562,55 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     'diagnostics',
     new Set([
       ...input.verdict.diagnosticCodes,
+      ...(input.diagnosticEvidence?.diagnosticCodes ?? []),
       ...(input.minimumConflict?.diagnosticCodes ?? []),
     ]).size,
   );
-  if (input.minimumConflict) {
+  for (const evidence of [input.diagnosticEvidence, input.minimumConflict]) {
+    if (!evidence) continue;
     assertLocalPreviewViewModelProfileV1(
       'minimumConflictNodeIds',
-      input.minimumConflict.nodeIds.length,
+      evidence.nodeIds.length,
     );
     assertLocalPreviewViewModelProfileV1(
       'minimumConflictEdgeIds',
-      input.minimumConflict.edgeIds.length,
+      evidence.edgeIds.length,
     );
     assertLocalPreviewViewModelProfileV1(
       'minimumConflictUnresolvedRelationIds',
-      input.minimumConflict.unresolvedRelationIds?.length ?? 0,
+      evidence.unresolvedRelationIds?.length ?? 0,
     );
   }
-  const explicit = input.minimumConflict
+  const diagnosticEvidence = input.diagnosticEvidence
+    ? validReferences(input.graph, input.diagnosticEvidence)
+    : null;
+  const explicitConflict = input.minimumConflict
     ? validReferences(input.graph, input.minimumConflict)
     : null;
-  const explicitCodes = new Set(input.minimumConflict?.diagnosticCodes ?? []);
+  const diagnosticEvidenceCodes = new Set(
+    input.diagnosticEvidence?.diagnosticCodes ?? [],
+  );
+  const conflictEvidenceCodes = new Set(input.minimumConflict?.diagnosticCodes ?? []);
   const diagnosticCodes = uniqueSortedViewModelText([
     ...input.verdict.diagnosticCodes,
+    ...(input.diagnosticEvidence?.diagnosticCodes ?? []),
     ...(input.minimumConflict?.diagnosticCodes ?? []),
   ]) as readonly LocalPreviewVerdictDiagnosticCode[];
   const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
     const presentation = localPreviewDiagnosticPresentationV1[code];
-    const references = referencesForCode(input.graph, code, explicitCodes, explicit);
+    const usesConflictEvidence = conflictEvidenceCodes.has(code);
+    const explicitCodes = usesConflictEvidence
+      ? conflictEvidenceCodes
+      : diagnosticEvidenceCodes;
+    const explicit = usesConflictEvidence
+      ? explicitConflict
+      : diagnosticEvidenceCodes.has(code) ? diagnosticEvidence : null;
+    const references = referencesForCode(
+      input.graph,
+      code,
+      explicitCodes,
+      explicit,
+    );
     return {
       code,
       ...presentation,
@@ -564,15 +622,15 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     || compareViewModelText(left.code, right.code)
   ));
   const derived = derivedConflictReferences(input.graph);
-  const conflictReferences = explicit ?? derived;
-  const hasConflict = conflictReferences.edgeIds.length > 0
-    || (explicit !== null && explicitCodes.has('DEPENDENCY_CONFLICT'))
-    || (explicit !== null && explicitCodes.has('DECLARED_CONFLICT'));
+  const conflictReferences = explicitConflict ?? derived;
+  const hasConflict = derived.edgeIds.length > 0
+    || conflictEvidenceCodes.has('DEPENDENCY_CONFLICT')
+    || conflictEvidenceCodes.has('DECLARED_CONFLICT');
   const state = overlayState(input.verdict, hasConflict);
   const [title, description] = overlayCopy(input.verdict, state, items.length);
   const minimumConflict = hasConflict
     ? {
-        explicit: explicit !== null,
+        explicit: explicitConflict !== null,
         ...conflictReferences,
       }
     : null;
