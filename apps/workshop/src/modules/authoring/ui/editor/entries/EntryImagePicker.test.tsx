@@ -33,7 +33,12 @@ function asset(
     width: 768,
     height: 1024,
     byteLength: 12_345,
-    previewTarget: { kind: 'draft_asset', draftId, assetId },
+    previewTarget: {
+      kind: 'draft_asset',
+      draftId,
+      assetId,
+      contentVersion: 'c'.repeat(64),
+    },
   };
 }
 
@@ -57,7 +62,6 @@ function Harness() {
       ariaLabel="实体图片"
       assets={assets}
       disabled={false}
-      draftId={draftId}
       id="entity-image"
       onChange={setValue}
       value={value}
@@ -111,7 +115,6 @@ describe('EntryImagePicker accessibility', () => {
         ariaLabel="实体图片"
         assets={assets}
         disabled={false}
-        draftId={draftId}
         id="entity-image"
         onChange={onChange}
         onQuickUpload={onQuickUpload}
@@ -156,7 +159,6 @@ describe('EntryImagePicker accessibility', () => {
           ariaLabel="实体图片"
           assets={assets}
           disabled={false}
-          draftId={draftId}
           id="entity-image"
           onChange={onChange}
           onQuickUpload={() => Promise.resolve(alphaId)}
@@ -184,7 +186,6 @@ describe('EntryImagePicker accessibility', () => {
           ariaLabel="实体图片"
           assets={assets}
           disabled={false}
-          draftId={draftId}
           id="entity-image"
           onChange={vi.fn()}
           onQuickUpload={() => Promise.reject(new Error('upload unavailable'))}

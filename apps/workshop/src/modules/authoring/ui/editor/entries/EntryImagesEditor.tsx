@@ -25,7 +25,6 @@ type DraftSourceImage = EntityContent['images'][number];
 interface EntryImagesEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   disabled: boolean;
-  draftId: string;
   idPrefix: string;
   images: EntityContent['images'];
   onChange: (images: EntityContent['images']) => void;
@@ -50,7 +49,6 @@ function withoutEmptyComment(
 export function EntryImagesEditor({
   assets,
   disabled,
-  draftId,
   idPrefix,
   images,
   onChange,
@@ -146,7 +144,6 @@ export function EntryImagesEditor({
                     id={`${idPrefix}-image-${index}-assetId`}
                     labelledBy={`${idPrefix}-image-${index}-assetId-label`}
                     ariaLabel={`图片 ${index + 1} 资源`}
-                    draftId={draftId}
                     assets={assets}
                     value={image.assetId}
                     disabled={disabled}

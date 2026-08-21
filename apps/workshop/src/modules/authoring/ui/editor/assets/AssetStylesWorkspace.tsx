@@ -74,7 +74,7 @@ const STYLE_ORDER_FLUSH_DELAY_MS = 800;
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
 function assetPreviewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
-  return draftAssetPreviewPath(asset.previewTarget.draftId, asset.previewTarget.assetId);
+  return draftAssetPreviewPath(asset.previewTarget);
 }
 
 function assetSourceBadge(source: WorkshopAuthoringAssetDescriptorV1['source']): string {

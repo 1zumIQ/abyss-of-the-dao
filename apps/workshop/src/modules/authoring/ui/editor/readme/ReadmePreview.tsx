@@ -66,10 +66,7 @@ export function ReadmePreview({
         // Authenticated media should bypass Next's server-side image optimizer.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={draftAssetPreviewPath(
-            asset.previewTarget.draftId,
-            asset.previewTarget.assetId,
-          )}
+          src={draftAssetPreviewPath(asset.previewTarget)}
           alt={alt ?? ''}
           width={asset.width}
           height={asset.height}

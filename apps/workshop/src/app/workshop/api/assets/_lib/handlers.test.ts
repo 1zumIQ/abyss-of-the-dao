@@ -545,8 +545,12 @@ describe('Workshop asset HTTP handlers', () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe(
+      'private, max-age=31536000, immutable',
+    );
     expect(response.headers.get('content-type')).toBe('image/webp');
     expect(response.headers.get('content-length')).toBe(String(bytes.byteLength));
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('etag')).toBe('"preview-etag"');
     expect(response.headers.get('location')).toBeNull();
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([...bytes]);
@@ -618,7 +622,11 @@ describe('Workshop asset HTTP handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('cache-control')).toBe(
+      'private, max-age=31536000, immutable',
+    );
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     expect(response.headers.get('content-type')).toBe('image/webp');

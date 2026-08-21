@@ -710,6 +710,7 @@ describe('Workshop authoring private read models', () => {
         kind: 'draft_asset',
         draftId: ids.activeDraft,
         assetId: coverAssetId,
+        contentVersion: '9'.repeat(64),
       });
 
     await replaceActiveDraftAssets({
@@ -734,6 +735,7 @@ describe('Workshop authoring private read models', () => {
         kind: 'draft_asset',
         draftId: ids.activeDraft,
         assetId: fallbackAssetId,
+        contentVersion: '7'.repeat(64),
       });
 
     await replaceActiveDraftAssets({});
@@ -1201,7 +1203,12 @@ describe('Workshop authoring private read models', () => {
         width: 64,
         height: 96,
         byteLength: 4096,
-        previewTarget: { kind: 'draft_asset', draftId: ids.activeDraft, assetId },
+        previewTarget: {
+          kind: 'draft_asset',
+          draftId: ids.activeDraft,
+          assetId,
+          contentVersion: assetSha256,
+        },
       }],
     });
     const serializedAssets = JSON.stringify(assets);

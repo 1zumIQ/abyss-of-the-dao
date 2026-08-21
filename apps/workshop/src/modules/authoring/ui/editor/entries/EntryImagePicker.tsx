@@ -24,7 +24,6 @@ export interface EntryImagePickerProps {
   ariaLabel: string;
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   disabled: boolean;
-  draftId: string;
   id: string;
   labelledBy?: string;
   onChange: (assetId: string | null) => void;
@@ -39,7 +38,6 @@ export function EntryImagePicker({
   ariaLabel,
   assets,
   disabled,
-  draftId,
   id,
   labelledBy,
   onChange,
@@ -136,7 +134,7 @@ export function EntryImagePicker({
             {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
             <img
               className="c-entries-picker__thumb"
-              src={draftAssetPreviewPath(draftId, selected.assetId)}
+              src={draftAssetPreviewPath(selected.previewTarget)}
               alt=""
               loading="lazy"
             />
@@ -226,7 +224,7 @@ export function EntryImagePicker({
                   {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
                   <img
                     className="c-entries-picker__option-thumb"
-                    src={draftAssetPreviewPath(draftId, asset.assetId)}
+                    src={draftAssetPreviewPath(asset.previewTarget)}
                     alt=""
                     loading="lazy"
                   />
