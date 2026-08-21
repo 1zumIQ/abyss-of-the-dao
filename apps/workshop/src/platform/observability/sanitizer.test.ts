@@ -57,6 +57,7 @@ describe('Workshop failure sanitizer', () => {
           kind: 'WorkshopBlobProtocolError',
           code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
           classification: 'policy',
+          providerStatus: 503,
         },
       },
     );
@@ -71,6 +72,7 @@ describe('Workshop failure sanitizer', () => {
         kind: 'WorkshopBlobProtocolError',
         code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
         classification: 'policy',
+        providerStatus: 503,
       },
     });
     expect(sanitizedWorkshopFailureSchema.safeParse({
@@ -93,6 +95,13 @@ describe('Workshop failure sanitizer', () => {
         },
       },
     )).toBeNull();
+  });
+
+  it('rejects an invalid downstream provider status', () => {
+    expect(normalizeSanitizedWorkshopError({
+      kind: 'WorkshopProviderError',
+      providerStatus: 99,
+    })).toBeNull();
   });
 
   it('enforces the cause depth before recursive schema parsing', () => {

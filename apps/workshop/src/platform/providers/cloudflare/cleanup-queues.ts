@@ -3,10 +3,17 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopCleanupOutboxTopic } from '@/modules/cleanup/domain';
+import type { SanitizedWorkshopError } from '@/platform/observability';
 
 type CleanupQueueSendOptions = Readonly<{
   delaySeconds?: number;
 }>;
+
+export function projectWorkshopCleanupQueueFailure(
+  _error: unknown,
+): SanitizedWorkshopError {
+  return Object.freeze({ kind: 'UnknownFailure' });
+}
 
 function requireQueueBinding(
   queue: Queue<unknown> | undefined,
