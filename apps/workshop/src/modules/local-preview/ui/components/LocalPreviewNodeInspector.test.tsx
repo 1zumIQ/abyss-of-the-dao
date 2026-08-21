@@ -351,4 +351,39 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText('已安装')).not.toBeInTheDocument();
     expect(screen.queryByText('原版默认')).not.toBeInTheDocument();
   });
+
+  it('presents a verified alternative as the current implementation content', () => {
+    const baseNode = node();
+    const alternativeNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      kind: 'component',
+      nodeId: `component:${PACKAGE_ID}`,
+      packageType: null,
+      contentStatus: 'alternative',
+      entries: baseNode.entries.map((entry) => ({
+        ...entry,
+        content: {
+          ...entry.content,
+          installedStatus: 'alternative',
+          nextStatus: 'exact',
+          changedFromInstalled: true,
+          detailAvailable: false,
+          canRestoreOriginal: false,
+        },
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={alternativeNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByText('当前使用另一实现 → 与原版一致'))
+      .toBeInTheDocument();
+    expect(screen.queryByText('内容无法确认')).not.toBeInTheDocument();
+  });
 });

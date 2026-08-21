@@ -24,6 +24,7 @@ const TARGET_ID = 'dlc:daoyuan.history_target';
 const MISSING_ID = 'dlc:daoyuan.history_missing';
 const LEGACY_INJECTION_ID = 'daoyuan.regex.legacy_character_injection';
 const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
+const CHARACTER_MOD_ID = 'mod:daoyuan.character_dependency';
 
 function actualPackage(id: string) {
   return {
@@ -124,7 +125,9 @@ function index(): VerifiedPinnedRegistryIndexV1 {
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
-function characterIndex(): VerifiedPinnedRegistryIndexV1 {
+function characterIndex(
+  characterModConflicts: Readonly<Record<string, string>> = {},
+): VerifiedPinnedRegistryIndexV1 {
   return deepFreezeLocalPreviewValue({
     sourceSchemaVersion: 2,
     identity: {
@@ -154,7 +157,19 @@ function characterIndex(): VerifiedPinnedRegistryIndexV1 {
           conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
         }],
       }],
-      packages: [],
+      packages: [{
+        packageId: CHARACTER_MOD_ID,
+        type: 'mod',
+        availability: 'available',
+        publisher: null,
+        releases: [{
+          version: '1.0.0',
+          availability: 'available',
+          artifact: { sha256: 'd'.repeat(64) },
+          dependencies: { [WORKSHOP_INJECTION_ID]: '^5.3.0' },
+          conflicts: characterModConflicts,
+        }],
+      }],
     },
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
@@ -186,6 +201,192 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.diff).toMatchObject({
       groups: [],
       summary: { hasChanges: false },
+    });
+  });
+
+  it('keeps disabled dependency evidence blocked without inventing a conflict', () => {
+    const actual = characterActual();
+    const initial = createLocalPreviewProposalStateV1(actual);
+    const proposalState = deepFreezeLocalPreviewValue({
+      ...initial,
+      packages: [{
+        kind: 'package' as const,
+        id: CHARACTER_MOD_ID,
+        packageType: 'mod' as const,
+        version: '1.0.0',
+        artifactSha256: 'd'.repeat(64),
+        availability: 'available' as const,
+        enabled: true,
+        entries: [],
+        provenance: 'user' as const,
+      }],
+      resolution: {
+        status: 'unsatisfiable' as const,
+        diagnosticCodes: [
+          'DEPENDENCY_UNSATISFIABLE' as const,
+          'DISABLED_DEPENDENCY_REQUIRED' as const,
+        ],
+        incompleteReason: null,
+        reasons: [{
+          schemaVersion: 1 as const,
+          kind: 'dependency' as const,
+          sourceNodeId: CHARACTER_MOD_ID,
+          sourceVersions: ['1.0.0'],
+          targetNodeId: WORKSHOP_INJECTION_ID,
+          ranges: ['^5.3.0'],
+          allowedVersions: [],
+        }],
+      },
+    });
+
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual,
+      proposalState,
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+    const dependencyEdge = projection.graph.edges.find((edge) => (
+      edge.kind === 'dependency'
+      && edge.sourceNodeId === `package:${CHARACTER_MOD_ID}`
+      && edge.targetNodeId === `component:${WORKSHOP_INJECTION_ID}`
+    ));
+
+    expect(projection.kind).toBe('resolved');
+    expect(projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+    });
+    expect(projection.overlay).toMatchObject({
+      state: 'blocked',
+      minimumConflict: null,
+    });
+    expect(dependencyEdge).toBeDefined();
+    expect(projection.overlay.items.find(({ code }) => (
+      code === 'DISABLED_DEPENDENCY_REQUIRED'
+    ))?.edgeIds).toContain(dependencyEdge?.edgeId);
+    expect(projection.overlay.highlightedEdgeIds).toContain(dependencyEdge?.edgeId);
+  });
+
+  it('keeps conflict highlights inside the conflict reason subset', () => {
+    const actual = characterActual();
+    const initial = createLocalPreviewProposalStateV1(actual);
+    const proposalState = deepFreezeLocalPreviewValue({
+      ...initial,
+      packages: [{
+        kind: 'package' as const,
+        id: CHARACTER_MOD_ID,
+        packageType: 'mod' as const,
+        version: '1.0.0',
+        artifactSha256: 'd'.repeat(64),
+        availability: 'available' as const,
+        enabled: true,
+        entries: [],
+        provenance: 'user' as const,
+      }],
+      resolution: {
+        status: 'unsatisfiable' as const,
+        diagnosticCodes: [
+          'DEPENDENCY_CONFLICT' as const,
+          'DEPENDENCY_UNSATISFIABLE' as const,
+          'DISABLED_DEPENDENCY_REQUIRED' as const,
+        ],
+        incompleteReason: null,
+        reasons: [{
+          schemaVersion: 1 as const,
+          kind: 'dependency' as const,
+          sourceNodeId: CHARACTER_MOD_ID,
+          sourceVersions: ['1.0.0'],
+          targetNodeId: WORKSHOP_INJECTION_ID,
+          ranges: ['^5.3.0'],
+          allowedVersions: [],
+        }, {
+          schemaVersion: 1 as const,
+          kind: 'conflict' as const,
+          sourceNodeId: CHARACTER_MOD_ID,
+          sourceVersion: '1.0.0',
+          targetNodeId: LEGACY_INJECTION_ID,
+          range: '^5.3.0',
+          targetVersions: ['5.3.0'],
+        }],
+      },
+    });
+
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex({ [LEGACY_INJECTION_ID]: '^5.3.0' }),
+      actual,
+      proposalState,
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+    const dependencyEdge = projection.graph.edges.find((edge) => (
+      edge.kind === 'dependency'
+      && edge.sourceNodeId === `package:${CHARACTER_MOD_ID}`
+      && edge.targetNodeId === `component:${WORKSHOP_INJECTION_ID}`
+    ));
+    const conflictEdge = projection.graph.edges.find((edge) => (
+      edge.kind === 'conflict'
+      && new Set([edge.sourceNodeId, edge.targetNodeId]).has(
+        `package:${CHARACTER_MOD_ID}`,
+      )
+      && new Set([edge.sourceNodeId, edge.targetNodeId]).has(
+        `component:${LEGACY_INJECTION_ID}`,
+      )
+    ));
+    const conflictItem = projection.overlay.items.find(({ code }) => (
+      code === 'DEPENDENCY_CONFLICT'
+    ));
+
+    expect(dependencyEdge).toBeDefined();
+    expect(conflictEdge).toBeDefined();
+    expect(conflictItem?.edgeIds).toEqual([conflictEdge?.edgeId]);
+    expect(conflictItem?.edgeIds).not.toContain(dependencyEdge?.edgeId);
+    expect(projection.overlay.minimumConflict?.edgeIds)
+      .toEqual([conflictEdge?.edgeId]);
+  });
+
+  it('blocks apply when the Tavern controller cannot prove local ownership', () => {
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      diagnostics: [{
+        code: 'TAVERN_OWNERSHIP_AMBIGUOUS' as const,
+        effect: 'blocking' as const,
+      }],
+    }) as LocalPreviewActualStateV1;
+
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+    });
+    expect(projection.overlay).toMatchObject({
+      state: 'blocked',
+      minimumConflict: null,
+    });
+    expect(projection.overlay.items.find(({ code }) => (
+      code === 'TAVERN_OWNERSHIP_AMBIGUOUS'
+    ))).toMatchObject({
+      severity: 'blocked',
+      title: '无法确认 Workshop 本地安装',
     });
   });
 

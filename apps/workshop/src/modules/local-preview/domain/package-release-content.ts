@@ -1,4 +1,8 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import {
+  projectWorkshopDymodRegexObservableV1,
+  projectWorkshopDymodWorldbookObservableV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { z } from 'zod';
 
 import {
@@ -23,6 +27,9 @@ import type {
 import type { LocalJsonObject, LocalJsonValue } from './bounded-json';
 import type { LocalSnapshotV1 } from './local-snapshot';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
+import {
+  projectWorkshopTavernObservableToCompatibilityContentV1,
+} from './tavern-content-compatibility';
 
 const worldbookControlledKeys = [
   'keys',
@@ -437,6 +444,30 @@ function controlledContent(
       });
 }
 
+function controlledTavernContent(
+  kind: ReleaseDocumentEntryV1['type'],
+  source: WorldbookEntryV1 | RegexEntryV1,
+): LocalPreviewPackageControlledContentV1 {
+  const observable = kind === 'regex'
+    ? projectWorkshopDymodRegexObservableV1(source)
+    : projectWorkshopDymodWorldbookObservableV1(source);
+  const compatibility = projectWorkshopTavernObservableToCompatibilityContentV1(
+    observable,
+  );
+  if (kind === 'regex') {
+    const parsed = regexEntrySchemaV1.parse({
+      ...(source as RegexEntryV1),
+      ...compatibility,
+    });
+    return Object.freeze({ kind, value: controlledRegexContent(parsed) });
+  }
+  const parsed = worldbookEntrySchemaV1.parse({
+    ...(source as WorldbookEntryV1),
+    ...compatibility,
+  });
+  return Object.freeze({ kind, value: controlledWorldbookContent(parsed) });
+}
+
 /** Selects only release-controlled fields, recursively dropping local extras. */
 function projectControlledFields(raw: unknown, blueprint: unknown): unknown {
   if (!isRecord(blueprint)) return raw;
@@ -560,7 +591,9 @@ function createEntryState(
   definition: ReleaseDocumentEntryV1,
 ): LocalPreviewPackageContentEntryStateV1 {
   const source = originalSource(definition);
-  const original = controlledContent(definition.type, source);
+  const original = snapshot.format === 'workshop-tavern-snapshot'
+    ? controlledTavernContent(definition.type, source)
+    : controlledContent(definition.type, source);
   const located = locateSource(snapshot, claims, entryId, definition.type);
   if (located === null) {
     const unavailable = Object.freeze({

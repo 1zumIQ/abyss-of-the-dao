@@ -19,6 +19,9 @@ import {
   type LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
 import {
+  isLocalPreviewVerdictApplicableV1,
+} from '@/modules/local-preview/domain/verdict';
+import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
   projectLocalPreviewPackageContentEntryDetailV1,
@@ -54,8 +57,8 @@ import {
   type HydratedReleaseDocumentClosureV1,
 } from '@/modules/local-preview/domain/release-document-closure';
 import {
-  createLocalPreviewResolverV1,
-  type LocalPreviewResolverV1,
+  createLocalPreviewResolverV2,
+  type LocalPreviewResolverV2,
 } from '@/modules/local-preview/domain/resolver/adapter';
 import {
   LocalPreviewSolverFailureError,
@@ -253,7 +256,7 @@ export class WorkshopPreviewWorkerRuntime {
   #sessionEpoch = 0;
   #expiryTimer: unknown = null;
   #registry: RegistryState | null = null;
-  #resolver: LocalPreviewResolverV1 | null = null;
+  #resolver: LocalPreviewResolverV2 | null = null;
   #registryAttempted = false;
   #snapshot: LocalSnapshotV1 | null = null;
   #hasImportedCard = false;
@@ -442,7 +445,7 @@ export class WorkshopPreviewWorkerRuntime {
 
     try {
       const verdict = this.#createProjection().graph.verdict;
-      if (verdict.status !== 'verdict' || verdict.verdict !== 'valid') {
+      if (!isLocalPreviewVerdictApplicableV1(verdict)) {
         this.#emitTavernApply({
           source: request.source,
           type: 'error',
@@ -753,14 +756,14 @@ export class WorkshopPreviewWorkerRuntime {
     if (this.#registry !== null) throw new RegistryAcceptanceError();
     this.#registryAttempted = true;
     let accepted;
-    let resolver: LocalPreviewResolverV1;
+    let resolver: LocalPreviewResolverV2;
     try {
       accepted = await this.#acceptRegistrySnapshotBytes({
         descriptorBytes: request.descriptorBytes,
         indexBytes: request.indexBytes,
         observedAtEpochMilliseconds: this.#now(),
       });
-      resolver = createLocalPreviewResolverV1({
+      resolver = createLocalPreviewResolverV2({
         registryIndex: accepted.index,
         kernel: this.#resolverKernel,
         isCancelled: () => this.#disposed || this.#readOnly,
@@ -1516,7 +1519,7 @@ export class WorkshopPreviewWorkerRuntime {
     return this.#registry;
   }
 
-  #requireResolver(): LocalPreviewResolverV1 {
+  #requireResolver(): LocalPreviewResolverV2 {
     if (!this.#resolver) throw new RegistryNotReadyError();
     return this.#resolver;
   }

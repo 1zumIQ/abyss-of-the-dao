@@ -13,6 +13,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import { dymodKeyIdSchema, packageVersionSchema } from '@/modules/content/domain';
 import {
   REGISTRY_ARTIFACT_MEDIA_TYPE,
+  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
   registryArtifactIdentitySchemaV1,
   registryArtifactPathnameSchemaV1,
   type RegistryArtifactIdentityV1,
@@ -22,8 +23,6 @@ const privatePublicationStoreIdentitySchema = z.enum([
   'workshop-blob-private',
   'workshop-preview-blob-private',
 ]);
-const PRIVATE_ARTIFACT_STORAGE_CONTENT_TYPE =
-  'application/octet-stream' as const;
 const publicationEtagReadSchema = z.string()
   .min(1)
   .max(1_024)
@@ -124,7 +123,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     row.artifactStore !== 'private'
     || row.artifactStoreIdentity !== expectedStoreIdentity
     || row.artifactPathname !== expectedPathname
-    || row.artifactContentType !== PRIVATE_ARTIFACT_STORAGE_CONTENT_TYPE
+    || row.artifactContentType !== REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE
     || row.ledgerStore !== 'private'
     || row.ledgerStoreIdentity !== row.artifactStoreIdentity
     || row.ledgerPathname !== row.artifactPathname

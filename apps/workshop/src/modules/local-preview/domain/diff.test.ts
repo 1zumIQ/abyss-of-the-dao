@@ -101,6 +101,7 @@ describe('local preview unified diff', () => {
         resolver: {
           resolve: async () => ({
             status: 'resolved',
+            components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
             packages: [target, dependency].map(({ entries: _entries, ...selection }) => (
               selection
             )),

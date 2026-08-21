@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
+  type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -313,9 +314,24 @@ function installationWithEntityName(
   };
 }
 
+function installationWithUnknownEntityMetadata(
+  kind: 'worldbook' | 'character',
+): WorkshopTavernCapturedInstallationSummaryV1 {
+  const installation = installationWithEntityName(kind, CHARACTER_DISPLAY_NAME);
+  return {
+    ...installation,
+    packages: installation.packages.map((pkg) => ({
+      ...pkg,
+      entries: pkg.entries.map((entry) => entry.kind === 'regex'
+        ? entry
+        : { ...entry, displayName: null, images: null }),
+    })),
+  };
+}
+
 function fixture(
   applicable = true,
-  installation: WorkshopTavernInstallationSummaryV1 | null = null,
+  installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
   selection: 'unrecognized' | 'source' | 'generated' = 'unrecognized',
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
@@ -519,6 +535,7 @@ function actionPorts() {
     resolver: {
       resolve: async () => ({
         status: 'resolved' as const,
+        components: [],
         packages: [],
         diagnosticCodes: [],
       }),
@@ -721,22 +738,65 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   });
 
   it.each([
-    ['Character', 'character', null, 1],
-    ['Character', 'character', 'Stale Character', 1],
-    ['Character', 'character', CHARACTER_DISPLAY_NAME, 0],
-    ['Worldbook', 'worldbook', null, 1],
-    ['Worldbook', 'worldbook', 'Stale Worldbook', 1],
-    ['Worldbook', 'worldbook', CHARACTER_DISPLAY_NAME, 0],
+    {
+      label: 'Character is not installed',
+      kind: 'character',
+      installation: null,
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Character metadata is historical',
+      kind: 'character',
+      installation: installationWithUnknownEntityMetadata('character'),
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Character name changed',
+      kind: 'character',
+      installation: installationWithEntityName('character', 'Stale Character'),
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Character metadata is exact',
+      kind: 'character',
+      installation: installationWithEntityName(
+        'character',
+        CHARACTER_DISPLAY_NAME,
+      ),
+      expectedTransfers: 0,
+    },
+    {
+      label: 'Worldbook is not installed',
+      kind: 'worldbook',
+      installation: null,
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Worldbook metadata is historical',
+      kind: 'worldbook',
+      installation: installationWithUnknownEntityMetadata('worldbook'),
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Worldbook name changed',
+      kind: 'worldbook',
+      installation: installationWithEntityName('worldbook', 'Stale Worldbook'),
+      expectedTransfers: 1,
+    },
+    {
+      label: 'Worldbook metadata is exact',
+      kind: 'worldbook',
+      installation: installationWithEntityName(
+        'worldbook',
+        CHARACTER_DISPLAY_NAME,
+      ),
+      expectedTransfers: 0,
+    },
   ] as const)(
-    'requires a verified transfer when the installed %s name is %s',
-    async (_label, kind, installedDisplayName, expectedTransfers) => {
+    'requires a verified transfer when $label',
+    async ({ kind, installation, expectedTransfers }) => {
       const release = entityReleaseFixture(kind);
-      const input = fixture(
-        true,
-        installedDisplayName === null
-          ? null
-          : installationWithEntityName(kind, installedDisplayName),
-      );
+      const input = fixture(true, installation);
       const withTarget = await executeLocalPreviewProposalActionV1(
         createLocalPreviewProposalStateV1(input.actual),
         {
@@ -755,6 +815,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         resolver: {
           resolve: async () => ({
             status: 'resolved' as const,
+            components: [],
             packages: [{
               packageId: CHARACTER_PACKAGE_ID,
               packageType: 'dlc' as const,

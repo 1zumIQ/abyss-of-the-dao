@@ -93,6 +93,7 @@ function contentStatusLabel(
   status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
 ): string {
   if (status === 'exact') return '与原版一致';
+  if (status === 'alternative') return '当前使用另一实现';
   if (status === 'modified') return '本地内容已修改';
   if (status === 'unverified-withdrawn') return '已撤回，无法确认内容';
   if (status === 'pending-verification') return '内容检查中';
@@ -130,7 +131,14 @@ function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly EntryFact[]
       value: enabledLabel(originalDefault),
     });
   }
-  if (entry.content.nextStatus !== 'exact') {
+  if (entry.content.installedStatus !== entry.content.nextStatus) {
+    facts.push({
+      label: '内容',
+      value: `${contentStatusLabel(entry.content.installedStatus)} → ${
+        contentStatusLabel(entry.content.nextStatus)
+      }`,
+    });
+  } else if (entry.content.nextStatus !== 'exact') {
     facts.push({
       label: '内容',
       value: contentStatusLabel(entry.content.nextStatus),
