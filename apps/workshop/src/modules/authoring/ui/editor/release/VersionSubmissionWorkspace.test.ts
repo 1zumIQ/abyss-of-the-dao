@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { AuthoringValidationView } from '../authoring-validation-state';
 import {
   releasePipelineSteps,
+} from './VersionSubmissionWorkspace';
+import {
   validationPollDelay,
   VALIDATION_POLL_INITIAL_DELAY_MS,
   VALIDATION_POLL_MAX_DELAY_MS,
-} from './VersionSubmissionWorkspace';
+} from '../data/validation-polling';
 
 function completedValidation(overrides?: Partial<AuthoringValidationView>): AuthoringValidationView {
   return {

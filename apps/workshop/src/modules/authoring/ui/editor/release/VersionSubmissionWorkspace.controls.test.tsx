@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
@@ -198,6 +199,10 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
 }
 
 describe('VersionSubmissionWorkspace release controls', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('keeps the release actions enabled for an editable draft', () => {
     renderWorkspace();
 
@@ -336,6 +341,28 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     expect(screen.getByText('已排队')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
+  });
+
+  it('locks both release actions while a validation run is queued or running', () => {
+    for (const status of ['queued', 'running'] as const) {
+      renderWorkspace(editorModel({
+        validation: readModelRun({ status, canSubmit: false }),
+      }));
+
+      expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+
+      cleanup();
+    }
+  });
+
+  it('re-enables the release actions once the run completes without submitting', async () => {
+    api.getValidationFindings.mockResolvedValue(findingsPage([]));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
+
+    expect(await screen.findByText('校验通过')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
   });
 
   it('renders no findings section when a completed report has no issues', async () => {

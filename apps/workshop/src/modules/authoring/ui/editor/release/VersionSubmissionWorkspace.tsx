@@ -3,7 +3,7 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import type {
@@ -43,17 +43,10 @@ import {
 } from '../data/projection-state';
 import {
   useDraftDiffProjection,
-  useValidationRunPolling,
 } from '../data/release-data';
-export {
-  VALIDATION_POLL_BACKOFF_FACTOR,
-  VALIDATION_POLL_INITIAL_DELAY_MS,
-  VALIDATION_POLL_MAX_DELAY_MS,
-  VALIDATION_POLL_MAX_ERRORS,
-  validationPollDelay,
-} from '../data/validation-polling';
 import {
   isAuthoringValidationCurrent,
+  isAuthoringValidationRunActive,
   isAuthoringValidationStale,
   type AuthoringValidationView,
 } from '../authoring-validation-state';
@@ -209,10 +202,7 @@ function releaseDashboardStage(
   workflowStatus: WorkshopAuthoringEditorReadModelV1['workflowStatus'],
   validation: AuthoringValidationView | null,
 ): WorkshopAuthoringDashboardStageV1 {
-  if (
-    validation?.purpose === 'draft_gate'
-    && (validation.status === 'queued' || validation.status === 'running')
-  ) {
+  if (isAuthoringValidationRunActive(validation)) {
     return 'validating';
   }
   return workflowStatus;
@@ -310,7 +300,6 @@ export function VersionSubmissionWorkspace({
   );
   const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
   const validationState = useAuthoringValidation();
-  const { replaceValidationRun } = validationState;
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEditorShell(initialEditor.draft.draftId);
@@ -333,31 +322,12 @@ export function VersionSubmissionWorkspace({
   const [pending, setPending] = useState<'validation' | 'submit' | 'delete' | 'next' | null>(null);
   const [notice, setNotice] = useState<ReleaseNotice | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const pollingRunId = validationState.validation?.purpose === 'draft_gate'
-    && (
-      validationState.validation.status === 'queued'
-      || validationState.validation.status === 'running'
-    )
-    ? validationState.validation.validationRunId
-    : null;
-  const validationPoll = useValidationRunPolling(
-    editor.draft.draftId,
-    pollingRunId,
-  );
-  useEffect(() => {
-    if (validationPoll.data) replaceValidationRun(validationPoll.data);
-  }, [replaceValidationRun, validationPoll.data]);
   const diffState = useDraftDiffProjection(
     editor.draft.draftId,
     projectionRevision,
   );
   const projectionSafe = projectionRevision !== null;
-  const pollFailure = validationPoll.stopped
-    ? presentWorkshopAuthoringFailure(
-        validationPoll.error,
-        '无法刷新校验状态',
-      )
-    : null;
+  const pollFailure = validationState.pollFailure;
 
   function revalidateAuthoringDashboard() {
     for (const key of workshopDataInvalidations.authoringPackageChanged()) {
@@ -448,7 +418,9 @@ export function VersionSubmissionWorkspace({
   }
 
   const submitReady = canSubmitValidation(validationState.validation, currentRevision);
-  const releaseLocked = editor.draft.frozen || pending !== null;
+  const releaseLocked = editor.draft.frozen
+    || pending !== null
+    || isAuthoringValidationRunActive(validationState.validation);
   const isValidationStale = isAuthoringValidationStale(validationState.validation, currentRevision);
   const hasFindings = validationState.findings.length > 0;
   const findingsError = validationState.loadError;
@@ -641,9 +613,7 @@ export function VersionSubmissionWorkspace({
                     <span>连续多次无法刷新校验状态：{pollFailure}</span>
                     <button
                       className="c-release-validation__retry"
-                      onClick={() => {
-                        validationPoll.retry();
-                      }}
+                      onClick={validationState.retryPoll}
                       type="button"
                     >
                       重试
