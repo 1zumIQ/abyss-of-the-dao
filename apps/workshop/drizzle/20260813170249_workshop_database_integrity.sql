@@ -3453,6 +3453,10 @@ BEGIN
 			USING ERRCODE = '23514';
 	END IF;
 	IF OLD.status = NEW.status THEN
+		IF NEW.completed_at IS DISTINCT FROM OLD.completed_at THEN
+			RAISE EXCEPTION 'Workshop terminal workflow completion time is immutable'
+				USING ERRCODE = '23514';
+		END IF;
 		RETURN NEW;
 	END IF;
 	IF NOT (

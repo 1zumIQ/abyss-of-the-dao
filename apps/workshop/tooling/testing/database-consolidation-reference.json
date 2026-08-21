@@ -82,7 +82,7 @@
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "b8900633405256ff69be5bd615e8896f7e9fe273c0b2c43b4c2b1a6cdc3743b9"
+        "sha256": "b4faac75190f89204767a964ccde0d7e2ffcdfce2c451b3f467c13af0d4585da"
       }
     ],
     "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
@@ -117,7 +117,7 @@
       },
       "functions": {
         "count": 88,
-        "sha256": "62fdd95988dc39025a7d34d4cf7471c99c80493a4ca19fcdbbe1154e98e48a4d"
+        "sha256": "da5577ac11085edb46b3cc99185f1a586f2ecc161ee4b655b17a0a61ac2c4c9f"
       },
       "triggers": {
         "count": 103,
@@ -128,7 +128,7 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "07087c96c6b34b262dbb5ec08b1e7e9e3171418f60b38e9016829389342f6993",
+    "catalogManifestSha256": "4b7e185244e6fcfc98fe0a1c9d6bcc4eff4bc7438bbe2ed94da80b78acb0007a",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -3268,7 +3268,7 @@
   },
   "reviewedDifferences": {
     "count": 695,
-    "sha256": "7ab8be3d0c482406e6069d1d7a6ba9f835edcce1b1be4b4dae5a647742d22666",
+    "sha256": "45a79b0899ce4c1158d5047c628d49010a28ac4445e12a7dbcd50766ad048128",
     "entries": [
       {
         "category": "enums",
@@ -7444,7 +7444,7 @@
         "key": "[\"workshop_guard_work_item_transition\",\"\"]",
         "kind": "changed",
         "referenceSha256": "e29028fde8cd93f36d439aa2e3c158b5427970c510651b529883d990479cdc8e",
-        "candidateSha256": "2add4efdf76b417b3d516738c1e594cac86d484a9d197805f1f5041f60a9b19d"
+        "candidateSha256": "f73b31d308195a07f5bcb5002e17cb937182bd6b618e5a2c4f4f62fe3c44bd90"
       },
       {
         "category": "functions",
