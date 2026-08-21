@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
@@ -199,10 +199,6 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
 }
 
 describe('VersionSubmissionWorkspace release controls', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
   it('keeps the release actions enabled for an editable draft', () => {
     renderWorkspace();
 

@@ -270,9 +270,10 @@ describe('Authoring validation run polling', () => {
     expect(api.getValidationRun).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
 
-    // The retry lands 2.25s after the failure; keep the tab hidden through it.
-    // A dropped retry would stall polling forever (SWR's interval skips while
-    // the cache holds an error), so the retry must be rescheduled instead.
+    // SWR schedules the first retry 2.25s after the failure (retryCount
+    // starts at 1). Keep the tab hidden through it: a dropped retry would
+    // stall polling forever (SWR's interval skips while the cache holds an
+    // error), so the retry must be rescheduled instead.
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'hidden',
