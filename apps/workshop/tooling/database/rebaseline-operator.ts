@@ -629,17 +629,6 @@ WHERE datname = current_database()
   AND pid <> pg_backend_pid()
   AND backend_type = 'client backend'
 `));
-  const tableNames = await readTableNames(session);
-  if (tableNames.length > 0) {
-    const database = await readWorkshopRebaselineDatabaseEvidence(
-      session,
-      tableNames,
-      input.target.environment,
-    );
-    if (database.nonTerminalWorkCount !== 0) {
-      fail('DATABASE_HAS_NONTERMINAL_WORK');
-    }
-  }
   const cloudflare = await readWorkshopRebaselineCloudflareEvidence(
     input.contract,
     {

@@ -262,7 +262,7 @@ describe('Workshop rebaseline contract', () => {
     ]);
   });
 
-  it('requires no active work and a complete fixed-bucket inventory', () => {
+  it('blocks active executors but permits database work discarded by reset', () => {
     const input = gateInput();
     const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
       database: {
@@ -283,7 +283,6 @@ describe('Workshop rebaseline contract', () => {
 
     expect(result.blockers).toEqual([
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
-      'DATABASE_HAS_NONTERMINAL_WORK',
       'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
       'DATABASE_HAS_OPEN_TRANSACTIONS',
       'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',

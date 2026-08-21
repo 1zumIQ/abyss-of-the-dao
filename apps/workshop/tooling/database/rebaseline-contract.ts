@@ -434,11 +434,6 @@ export function evaluateWorkshopRebaselineGates(
     );
     pushIf(
       blockers,
-      input.database.nonTerminalWorkCount !== 0,
-      'DATABASE_HAS_NONTERMINAL_WORK',
-    );
-    pushIf(
-      blockers,
       input.cloudflare.activeWorkflowCount !== 0,
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
     );
