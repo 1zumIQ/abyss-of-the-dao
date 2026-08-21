@@ -5,6 +5,9 @@ import { useMemo } from 'react';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import {
+  workshopDirectoryPath,
+} from '@/modules/registry/domain/presentation';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
   ConsumerPackageWithoutInstallableReleaseView,
@@ -47,6 +50,10 @@ export function ConsumerPackagePage({
     );
   }
   const release = page.detail.latestRelease;
+  const back = {
+    fallbackHref: workshopDirectoryPath({ query: null, type: 'all' }),
+    label: '返回目录',
+  } as const;
   const actions = release === null ? (
     <UnavailablePackageAction
       packageId={page.detail.packageId}
@@ -74,6 +81,7 @@ export function ConsumerPackagePage({
       {release === null ? (
         <ConsumerPackageWithoutInstallableReleaseView
           actions={actions}
+          back={back}
           packageId={page.detail.packageId}
           type={page.detail.type}
           publisher={page.detail.publisher}
@@ -82,6 +90,7 @@ export function ConsumerPackagePage({
       ) : (
         <ConsumerReleaseView
           actions={actions}
+          back={back}
           release={release}
           history={page.history}
           isLatest
