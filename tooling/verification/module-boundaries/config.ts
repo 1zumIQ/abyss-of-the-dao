@@ -2403,13 +2403,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
-    id: 'workshop.registry.server-ui',
-    sourceRoot: 'apps/workshop/src/modules/registry/server-ui',
-    entryFile: 'apps/workshop/src/modules/registry/server-ui/index.ts',
-    importPath: '@/modules/registry/server-ui',
-    runtimeKind: 'server',
-  },
-  {
     id: 'workshop.resolution.domain',
     sourceRoot: 'apps/workshop/src/modules/resolution/domain',
     entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
@@ -3092,6 +3085,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/browser',
     entryFile: 'apps/workshop/src/platform/browser/timers.ts',
     importPath: '@/platform/browser/timers',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.session-history',
+    sourceRoot: 'apps/workshop/src/platform/browser/session-history.ts',
+    entryFile: 'apps/workshop/src/platform/browser/session-history.ts',
+    importPath: '@/platform/browser/session-history',
     runtimeKind: 'browser-safe',
   },
   {
@@ -3793,6 +3793,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'workshop.review.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.review.ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.review.ui.client' },
+  { from: 'workshop.authoring.ui', to: 'workshop.session-history' },
   { from: 'workshop.authoring.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.validation.domain' },
@@ -4026,8 +4027,14 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui', to: 'workshop.registry.ui.client' },
   { from: 'workshop.registry.ui', to: 'workshop.image.client' },
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
+  {
+    from: 'workshop.registry.ui.client',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.content.domain' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.session-history' },
   { from: 'workshop.registry.ui.client', to: 'workshop.shell.ui' },
   {
     from: 'workshop.registry.ui.client',
@@ -4044,9 +4051,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'workshop.shell.static-ui' },
   { from: 'workshop.registry.session', to: 'workshop.registry.client' },
   { from: 'workshop.registry.session', to: 'workshop.shell.ui' },
-  { from: 'workshop.registry.server-ui', to: 'workshop.registry.domain' },
-  { from: 'workshop.registry.server-ui', to: 'workshop.registry.ui' },
-  { from: 'workshop.registry.server-ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.resolution.server', to: 'workshop.database.schema' },
   {
     from: 'workshop.resolution.server',
