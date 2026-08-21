@@ -2756,6 +2756,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'workshop.blob.url-policy',
+    sourceRoot: 'apps/workshop/src/platform/blob/url-policy',
+    entryFile: 'apps/workshop/src/platform/blob/url-policy/index.ts',
+    importPath: '@/platform/blob/url-policy',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.blob.server',
     sourceRoot: 'apps/workshop/src/platform/blob/server',
     entryFile: 'apps/workshop/src/platform/blob/server/index.ts',
@@ -3787,6 +3794,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.image.client' },
   { from: 'workshop.authoring.ui', to: 'workshop.image.components' },
+  { from: 'workshop.blob', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.blob.server', to: 'workshop.blob' },
   { from: 'workshop.content.server', to: 'workshop.content.domain' },
   {
@@ -3941,8 +3949,13 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.moderation.server', to: 'workshop.identity.server' },
   { from: 'workshop.moderation.server', to: 'workshop.moderation.domain' },
   { from: 'workshop.publication.domain', to: 'workshop.assets.domain' },
+  {
+    from: 'workshop.publication.domain',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.publication.domain', to: 'workshop.content.domain' },
   { from: 'workshop.publication.domain', to: 'workshop.dymod.domain' },
+  { from: 'workshop.publication.domain', to: 'workshop.blob.url-policy' },
   { from: 'workshop.publication.domain', to: 'workshop.resolution.domain' },
   { from: 'workshop.publication.domain', to: 'workshop.validation.domain' },
   { from: 'workshop.publication.server', to: 'shared-auth.session-config' },
@@ -4125,6 +4138,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.assets.server', to: 'workshop.providers.server' },
   { from: 'workshop.authoring.server', to: 'workshop.blob' },
   { from: 'workshop.authoring.ui', to: 'workshop.providers.client' },
+  { from: 'workshop.blob', to: 'workshop.blob.url-policy' },
   { from: 'workshop.blob.server', to: 'workshop.blob.client' },
   { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.database.server', to: 'workshop.providers.server' },

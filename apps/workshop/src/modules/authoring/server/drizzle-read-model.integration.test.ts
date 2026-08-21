@@ -354,10 +354,11 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
         blobId: coverBlobId,
         sha256: coverSha256,
         mimeType: 'image/webp',
-        normalizerVersion: 'sharp-static-lossless-webp-v2',
+        normalizerVersion: 'static-lossless-webp-v3',
         width: 1_600,
         height: 900,
         byteLength: 4_096,
+        blurDataURL: 'data:image/webp;base64,AAAA',
       },
     },
   });
@@ -709,6 +710,7 @@ describe('Workshop authoring private read models', () => {
         kind: 'draft_asset',
         draftId: ids.activeDraft,
         assetId: coverAssetId,
+        contentVersion: '9'.repeat(64),
       });
 
     await replaceActiveDraftAssets({
@@ -733,6 +735,7 @@ describe('Workshop authoring private read models', () => {
         kind: 'draft_asset',
         draftId: ids.activeDraft,
         assetId: fallbackAssetId,
+        contentVersion: '7'.repeat(64),
       });
 
     await replaceActiveDraftAssets({});
@@ -1043,10 +1046,11 @@ describe('Workshop authoring private read models', () => {
           blobId: assetBlobId,
           sha256: assetSha256,
           mimeType: 'image/webp',
-          normalizerVersion: 'sharp-static-lossless-webp-v2',
+          normalizerVersion: 'static-lossless-webp-v3',
           width: 64,
           height: 96,
           byteLength: 4096,
+          blurDataURL: 'data:image/webp;base64,AAAA',
         },
       },
       catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
@@ -1088,7 +1092,7 @@ describe('Workshop authoring private read models', () => {
           blur_data_url, etag, reference_count, mutable_reference_count
         ) values (
           $1, $2, $3, $4, 'preview', 'active', $5, $6, $7, $8,
-          'image/webp', 'sharp-static-lossless-webp-v2', 64, 96, 4096,
+          'image/webp', 'static-lossless-webp-v3', 64, 96, 4096,
           'data:image/webp;base64,AAAA', 'private-etag', 1, 1
         )
       `, [
@@ -1199,7 +1203,12 @@ describe('Workshop authoring private read models', () => {
         width: 64,
         height: 96,
         byteLength: 4096,
-        previewTarget: { kind: 'draft_asset', draftId: ids.activeDraft, assetId },
+        previewTarget: {
+          kind: 'draft_asset',
+          draftId: ids.activeDraft,
+          assetId,
+          contentVersion: assetSha256,
+        },
       }],
     });
     const serializedAssets = JSON.stringify(assets);

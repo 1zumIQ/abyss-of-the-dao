@@ -491,8 +491,8 @@ function assertResourceClosure(
     || totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
     || assets.some(([, asset]) => (
       asset.byteLength > WORKSHOP_DYMOD_LIMITS.imageBytes
-      || asset.width > 4_096
-      || asset.height > 4_096
+      || asset.width > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
+      || asset.height > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
     ))
   ) {
     fail();

@@ -19,7 +19,6 @@ import { publicationBuildPlanEnvelopeSchemaV2 } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
-  publicationAttemptIdSchema,
   publicationBuildIdSchema,
   publicationObjectIdSchema,
 } from './shared';
@@ -45,8 +44,6 @@ export const publicationArtifactIdentitySchemaV1 = z.strictObject({
 export const publicationBuildDataSchemaV1 = z.object({
   buildId: publicationBuildIdSchema,
   releasePublicationId: releasePublicationIdSchema,
-  attemptId: publicationAttemptIdSchema,
-  generation: z.number().int().positive().safe(),
   buildPlan: publicationBuildPlanEnvelopeSchemaV2,
   buildPlanHash: sha256Schema,
   buildProfileHash: sha256Schema,

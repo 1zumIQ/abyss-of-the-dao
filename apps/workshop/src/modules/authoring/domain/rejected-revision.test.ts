@@ -77,13 +77,14 @@ function frozenAssetSource(
 ) {
   const metadata = {
     environment: 'preview' as const,
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     blobId: `sha256:${sha256}`,
     sha256,
     mimeType: 'image/webp' as const,
     width: 640,
     height: 960,
     byteLength: 12_345,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
   return kind === 'draft_private'
     ? { kind, privateObjectId: PRIVATE_OBJECT_ID, ...metadata }

@@ -8,8 +8,8 @@ import { z } from 'zod';
 import {
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-  normalizedPrivateImageMetadataSchemaV1,
   normalizedPrivateImageMetadataSchemaV2,
+  sameNormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -62,7 +62,6 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseSchemaVersionV2 = 2 as const;
 export const PackageReleaseSchemaVersion = 3 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
@@ -121,7 +120,7 @@ export const packageReleaseEntrySchemaV1 = z.strictObject({
   }
 });
 
-const packageReleaseObjectIdentityShapeV1 = {
+const packageReleasePublicObjectIdentityShapeV3 = {
   objectId: publicationObjectIdSchema,
   publicStoreIdentity: publicationPublicStoreIdentitySchema,
   pathname: publicationObjectPathnameSchema,
@@ -130,22 +129,7 @@ const packageReleaseObjectIdentityShapeV1 = {
   etag: publicationEtagSchema,
 } as const;
 
-export const packageReleaseArtifactMetadataSchemaV1 = z.strictObject({
-  ...packageReleaseObjectIdentityShapeV1,
-  contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
-  sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
-}).superRefine((artifact, context) => {
-  if (!publicationDownloadUrlMatchesObjectUrl(artifact.url, artifact.downloadUrl)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['downloadUrl'],
-      message: 'Artifact download URL must identify the same immutable public object',
-    });
-  }
-});
-
-export const packageReleasePrivateArtifactMetadataSchemaV2 = z.strictObject({
+const packageReleasePrivateArtifactMetadataSchemaV3 = z.strictObject({
   access: z.literal('private'),
   objectId: publicationObjectIdSchema,
   storeIdentity: publicationPrivateStoreIdentitySchema,
@@ -156,25 +140,8 @@ export const packageReleasePrivateArtifactMetadataSchemaV2 = z.strictObject({
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });
 
-export const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
-  ...packageReleaseObjectIdentityShapeV1,
-  assetId: assetIdSchema,
-  label: labelSchema,
-  virtualPath: assetPathSchemaV1,
-  contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
-  ...normalizedPrivateImageMetadataSchemaV1.shape,
-}).superRefine((asset, context) => {
-  if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['downloadUrl'],
-      message: 'Asset download URL must identify the same immutable public object',
-    });
-  }
-});
-
-export const packageReleaseAssetMetadataSchemaV2 = z.strictObject({
-  ...packageReleaseObjectIdentityShapeV1,
+const packageReleaseAssetMetadataSchemaV3 = z.strictObject({
+  ...packageReleasePublicObjectIdentityShapeV3,
   assetId: assetIdSchema,
   label: labelSchema,
   virtualPath: assetPathSchemaV1,
@@ -217,7 +184,7 @@ function expectedEntryOrdinal(
     : ordering.worldbookOrder.indexOf(entryId);
 }
 
-export const packageReleaseDataSchemaV1 = z.object({
+export const packageReleasePrivateDataSchemaV3 = z.object({
   releaseId: packageReleaseIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   sourceLineage: publicationSourceLineageSchemaV2,
@@ -227,8 +194,8 @@ export const packageReleaseDataSchemaV1 = z.object({
   authoringSnapshotHash: sha256Schema,
   relations: z.array(packageReleaseRelationSchemaV1),
   entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
-  artifact: packageReleaseArtifactMetadataSchemaV1,
-  assets: z.array(packageReleaseAssetMetadataSchemaV1)
+  artifact: packageReleasePrivateArtifactMetadataSchemaV3,
+  assets: z.array(packageReleaseAssetMetadataSchemaV3)
     .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
   publishedAt: z.iso.datetime({ offset: true }),
 }).superRefine((release, context) => {
@@ -295,23 +262,19 @@ export const packageReleaseDataSchemaV1 = z.object({
     lineage.packageRecordId,
     lineage.version,
   );
-  const expectedArtifactUrl = publicationObjectUrl(plan.publicOrigin, expectedArtifactPathname);
   if (
     release.artifact.objectId !== build.artifactObjectId
-    || release.artifact.pathname !== expectedArtifactPathname
-    || release.artifact.url !== expectedArtifactUrl
-    || !publicationDownloadUrlMatchesObjectUrl(
-      expectedArtifactUrl,
-      release.artifact.downloadUrl,
+    || release.artifact.storeIdentity !== privateStoreIdentityForEnvironment(
+      release.environment,
     )
-    || release.artifact.publicStoreIdentity !== plan.publicStoreIdentity
+    || release.artifact.pathname !== expectedArtifactPathname
     || release.artifact.sha256 !== build.artifact.sha256
     || release.artifact.byteLength !== build.artifact.byteLength
   ) {
     context.addIssue({
       code: 'custom',
       path: ['artifact'],
-      message: 'PackageRelease artifact must match its verified build and frozen destination',
+      message: 'Private PackageRelease artifact must match its verified build and environment',
     });
   }
 
@@ -434,12 +397,7 @@ export const packageReleaseDataSchemaV1 = z.object({
       || asset.label !== authoringAsset.label
       || asset.virtualPath !== authoringAsset.path
       || asset.blobId !== authoringAsset.blobId
-      || authoringSource.normalizerVersion !== asset.normalizerVersion
-      || authoringSource.sha256 !== asset.sha256
-      || authoringSource.mimeType !== asset.mimeType
-      || authoringSource.width !== asset.width
-      || authoringSource.height !== asset.height
-      || authoringSource.byteLength !== asset.byteLength
+      || !sameNormalizedPrivateImageMetadata(authoringSource, asset)
       || asset.label !== manifestAsset.label
       || asset.virtualPath !== manifestAsset.path
       || asset.blobId !== manifestAsset.blobId
@@ -469,7 +427,7 @@ export const packageReleaseDataSchemaV1 = z.object({
       context.addIssue({
         code: 'custom',
         path: ['assets', index],
-        message: 'V1 release assets must map one-to-one to unique blobs and public objects',
+        message: 'PackageRelease assets must map one-to-one to unique blobs and public objects',
       });
     }
     seenBlobIds.add(asset.blobId);
@@ -485,77 +443,6 @@ export const packageReleaseDataSchemaV1 = z.object({
       message: 'PackageRelease cannot be published before its verified build',
     });
   }
-});
-
-function addForwardedIssues(
-  result: z.ZodSafeParseResult<unknown>,
-  context: z.RefinementCtx,
-  omitArtifactIssues = false,
-): void {
-  if (result.success) return;
-  for (const issue of result.error.issues) {
-    if (omitArtifactIssues && issue.path[0] === 'artifact') continue;
-    context.addIssue({
-      code: 'custom',
-      path: issue.path,
-      message: issue.message,
-    });
-  }
-}
-
-export const packageReleasePrivateDataSchemaV2 = z.object({
-  ...packageReleaseDataSchemaV1.shape,
-  artifact: packageReleasePrivateArtifactMetadataSchemaV2,
-}).superRefine((release, context) => {
-  const plan = release.build.data.buildPlan.data;
-  const expectedPathname = releaseArtifactPathname(
-    release.sourceLineage.packageRecordId,
-    release.sourceLineage.version,
-  );
-  if (
-    release.artifact.objectId !== release.build.data.artifactObjectId
-    || release.artifact.storeIdentity !== privateStoreIdentityForEnvironment(
-      release.environment,
-    )
-    || release.artifact.pathname !== expectedPathname
-    || release.artifact.sha256 !== release.build.data.artifact.sha256
-    || release.artifact.byteLength !== release.build.data.artifact.byteLength
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['artifact'],
-      message: 'Private PackageRelease artifact must match its verified build and environment',
-    });
-  }
-
-  // Reuse the established release closure checks while replacing only the V1
-  // public artifact locator that those historical checks expect.
-  const legacyUrl = publicationObjectUrl(plan.publicOrigin, expectedPathname);
-  addForwardedIssues(packageReleaseDataSchemaV1.safeParse({
-    ...release,
-    artifact: {
-      objectId: release.artifact.objectId,
-      publicStoreIdentity: plan.publicStoreIdentity,
-      pathname: expectedPathname,
-      url: legacyUrl,
-      downloadUrl: `${legacyUrl}?download=1`,
-      etag: release.artifact.etag,
-      contentType: release.artifact.contentType,
-      sha256: release.artifact.sha256,
-      byteLength: release.artifact.byteLength,
-    },
-  }), context, true);
-});
-
-export const packageReleasePrivateDataSchemaV3 = z.object({
-  ...packageReleasePrivateDataSchemaV2.shape,
-  assets: z.array(packageReleaseAssetMetadataSchemaV2)
-    .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
-}).superRefine((release, context) => {
-  addForwardedIssues(packageReleasePrivateDataSchemaV2.safeParse({
-    ...release,
-    assets: release.assets.map(({ blurDataURL: _blurDataURL, ...asset }) => asset),
-  }), context);
 });
 
 export const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(
@@ -574,20 +461,6 @@ export type PackageReleaseRelationV1 = z.infer<
   typeof packageReleaseRelationSchemaV1
 >;
 export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;
-export type PackageReleaseArtifactMetadataV1 = z.infer<
-  typeof packageReleaseArtifactMetadataSchemaV1
->;
-export type PackageReleaseAssetMetadataV1 = z.infer<
-  typeof packageReleaseAssetMetadataSchemaV1
->;
-export type PackageReleaseAssetMetadataV2 = z.infer<
-  typeof packageReleaseAssetMetadataSchemaV2
->;
-export type PackageReleaseDataV1 = z.infer<typeof packageReleaseDataSchemaV1>;
-export type PackageReleasePrivateDataV2 = z.infer<
-  typeof packageReleasePrivateDataSchemaV2
->;
 export type PackageReleasePrivateDataV3 = z.infer<
   typeof packageReleasePrivateDataSchemaV3
 >;
-export type PackageReleaseDataV3 = PackageReleasePrivateDataV3;

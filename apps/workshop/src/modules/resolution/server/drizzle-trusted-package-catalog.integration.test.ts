@@ -15,7 +15,7 @@ import {
   publicationBuildPlanCodec,
   releaseArtifactPathname,
   type FrozenPublicationPlanV2,
-  type PackageReleasePrivateDataV2,
+  type PackageReleasePrivateDataV3,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -109,7 +109,7 @@ function createRelease(input: Readonly<{
   packageRecordId: string;
   slug: string;
   version: string;
-}>): PackageReleasePrivateDataV2 {
+}>): PackageReleasePrivateDataV3 {
   const id = (offset: number) => uuid(input.sequence * 32 + offset);
   const resolvedPackageId = packageId(input.slug);
   const entryUuid = id(11);
@@ -223,8 +223,6 @@ function createRelease(input: Readonly<{
   const build = publicationBuildCodec.encode({
     buildId: id(9),
     releasePublicationId,
-    attemptId: id(10),
-    generation: 1,
     buildPlan,
     buildPlanHash: canonicalHash(buildPlan),
     buildProfileHash: '6'.repeat(64),
@@ -296,10 +294,10 @@ function createRelease(input: Readonly<{
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-let availableRelease: PackageReleasePrivateDataV2;
-let deletedRelease: PackageReleasePrivateDataV2;
+let availableRelease: PackageReleasePrivateDataV3;
+let deletedRelease: PackageReleasePrivateDataV3;
 
-async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void> {
+async function insertRelease(release: PackageReleasePrivateDataV3): Promise<void> {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const manifest = build.signedManifest;
@@ -332,8 +330,8 @@ async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void
     release.artifact.contentType,
     `https://private-workshop-store.example/${release.artifact.pathname}`,
     release.artifact.etag,
-    build.attemptId,
-    build.generation,
+    lineage.approvalDecisionId,
+    1,
     `trusted-catalog-fixture:${release.releaseId}`,
     builtAt,
   ]);
@@ -350,8 +348,8 @@ async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void
     build.buildId,
     release.releasePublicationId,
     release.releaseId,
-    build.attemptId,
-    build.generation,
+    lineage.approvalDecisionId,
+    1,
     `trusted-catalog-fixture:${release.releaseId}`,
     release.artifact.objectId,
     build.buildPlanHash,

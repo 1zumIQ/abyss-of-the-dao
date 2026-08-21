@@ -167,7 +167,7 @@ function assetTask(): PublicationAssetTask {
       object: {
         kind: 'asset',
         assetId,
-        normalizerVersion: 'sharp-static-lossless-webp-v2',
+        normalizerVersion: 'static-lossless-webp-v3',
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: 'image/webp',
@@ -191,7 +191,7 @@ function assetTask(): PublicationAssetTask {
       pathname: sourcePathname,
       etag: 'source-etag',
       metadata: {
-        normalizerVersion: 'sharp-static-lossless-webp-v2',
+        normalizerVersion: 'static-lossless-webp-v3',
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: 'image/webp',
@@ -246,7 +246,8 @@ describe('publication asset work', () => {
         },
       }),
       readPlanning: unsupported,
-      planObjects: unsupported,
+      readSealedBuild: unsupported,
+      sealBuild: unsupported,
       listUnverifiedAssetObjectIds: async () => ({
         ok: true as const,
         value: { assetObjectCount: 1, objectIds: verified ? [] : [objectId] },
@@ -254,8 +255,6 @@ describe('publication asset work', () => {
       listAssetTasks,
       recordObjectWritten,
       recordObjectVerified,
-      readArtifactBuild: unsupported,
-      freezeBuild: unsupported,
       readFinalization: unsupported,
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,

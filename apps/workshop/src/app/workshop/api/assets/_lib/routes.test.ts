@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as privatePreviewRoute from '../private/[privateObjectId]/route';
-import * as draftAssetPreviewRoute from '../../drafts/[draftId]/assets/[assetId]/preview/route';
+import * as contentVersionedDraftAssetPreviewRoute from '../../drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route';
 import * as uploadCompletedRoute from '../../internal/blob/upload-completed/route';
 import * as attachRoute from '../upload-intents/[uploadIntentId]/attach/route';
 import * as normalizeRoute from '../upload-intents/[uploadIntentId]/normalize/route';
@@ -27,10 +27,10 @@ describe('Workshop asset Route Handler wiring', () => {
       privatePreviewRoute.GET,
     ],
     [
-      'Draft asset preview',
-      draftAssetPreviewRoute.runtime,
-      draftAssetPreviewRoute.dynamic,
-      draftAssetPreviewRoute.GET,
+      'content-versioned Draft asset preview',
+      contentVersionedDraftAssetPreviewRoute.runtime,
+      contentVersionedDraftAssetPreviewRoute.dynamic,
+      contentVersionedDraftAssetPreviewRoute.GET,
     ],
   ] as const)('keeps %s on the dynamic Node runtime', (_name, runtime, dynamic, handler) => {
     expect(runtime).toBe('nodejs');

@@ -6,6 +6,10 @@ import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
 import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import {
+  parseWorkshopDymodReleaseAssetPathnameV1,
+  workshopDymodReleaseAssetPathnameSchemaV1,
+} from './release-asset-pathname';
+import {
   workshopDymodDisplayLabelSchemaV1,
   workshopDymodEntityDisplayNameSchemaV1,
 } from './text-contracts';
@@ -17,6 +21,11 @@ export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_SIGNATURE_CONTEXT =
   'daoyuan.workshop.dymod' as const;
+export const WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION =
+  'static-lossless-webp-v3' as const;
+export const workshopDymodImageNormalizerVersionSchemaV1 = z.literal(
+  WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
+);
 
 export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   artifactBytes: 16 * 1024 * 1024,
@@ -31,8 +40,10 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   trustedPublicKeys: 32,
   releaseDocumentBytes: 12 * 1024 * 1024,
   imageCount: 100,
+  imageMaxEdge: 4_096,
   imageBytes: 8 * 1024 * 1024,
   releaseImageBytes: 100 * 1024 * 1024,
+  imageBlurDataURLChars: 2_048,
 } as const);
 
 const normalizedTextSchema = wellFormedUnicodeTextSchema
@@ -281,8 +292,8 @@ const manifestBlobSchema = z.strictObject({
   url: z.url().startsWith('https://'),
   sha256: sha256Schema,
   mimeType: z.literal('image/webp'),
-  width: z.number().int().positive().max(4_096).safe(),
-  height: z.number().int().positive().max(4_096).safe(),
+  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
+  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
   byteLength: z.number().int().positive()
     .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
 });
@@ -382,11 +393,9 @@ const releaseAssetSchema = z.strictObject({
   path: z.string().max(240).regex(
     /^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/u,
   ),
-  pathname: z.string().max(512).regex(
-    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\/assets\/[0-9a-f]{64}\.webp$/u,
-  ),
-  normalizerVersion: z.literal('sharp-static-lossless-webp-v2'),
-  blurDataURL: z.string().max(2_048).regex(
+  pathname: workshopDymodReleaseAssetPathnameSchemaV1,
+  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
+  blurDataURL: z.string().max(WORKSHOP_DYMOD_LIMITS.imageBlurDataURLChars).regex(
     /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
   ),
   blobId: blobIdSchema,
@@ -394,8 +403,8 @@ const releaseAssetSchema = z.strictObject({
   byteLength: z.number().int().positive()
     .max(WORKSHOP_DYMOD_LIMITS.imageBytes).safe(),
   mediaType: z.literal('image/webp'),
-  width: z.number().int().positive().max(4_096).safe(),
-  height: z.number().int().positive().max(4_096).safe(),
+  width: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
+  height: z.number().int().positive().max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe(),
 }).superRefine((asset, context) => {
   if (asset.blobId !== `sha256:${asset.sha256}`) {
     context.addIssue({
@@ -404,7 +413,7 @@ const releaseAssetSchema = z.strictObject({
       message: 'Release asset Blob ID must match its SHA-256',
     });
   }
-  if (!asset.pathname.endsWith(`/assets/${asset.sha256}.webp`)) {
+  if (parseWorkshopDymodReleaseAssetPathnameV1(asset.pathname).sha256 !== asset.sha256) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],
@@ -463,6 +472,16 @@ export const workshopReleaseDocumentSchemaV2 = z.strictObject({
         code: 'custom',
         path: ['conflicts', target],
         message: 'A relation cannot be both dependency and conflict',
+      });
+    }
+  }
+  for (const [assetId, asset] of Object.entries(document.assets)) {
+    const pathname = parseWorkshopDymodReleaseAssetPathnameV1(asset.pathname);
+    if (pathname.version !== document.package.version) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assets', assetId, 'pathname'],
+        message: 'Release asset pathname version must match its package version',
       });
     }
   }

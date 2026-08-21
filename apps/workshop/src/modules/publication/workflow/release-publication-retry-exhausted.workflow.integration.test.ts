@@ -26,12 +26,12 @@ afterEach(() => {
 });
 
 it('records safe failure after the initial attempt and three retries', async () => {
-  const transientError = new Error('persistent planning failure');
+  const transientError = new Error('persistent artifact build failure');
   const runtimeAttempts: number[] = [];
   const { service, registryService, order } = installPublicationWorkflowTestContext();
-  service.planObjects.mockImplementation(async () => {
+  service.buildAndPublishArtifact.mockImplementation(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('plan_objects');
+    order.push('build_artifact');
     throw transientError;
   });
   const { failure, run, started } = await withExpectedWorkflowRuntimeError(
@@ -54,7 +54,7 @@ it('records safe failure after the initial attempt and three retries', async () 
   expect(WorkflowRunFailedError.is(failure)).toBe(true);
   await expect(run.status).resolves.toBe('failed');
 
-  expect(service.planObjects).toHaveBeenCalledTimes(4);
+  expect(service.buildAndPublishArtifact).toHaveBeenCalledTimes(4);
   expect(runtimeAttempts).toEqual([1, 2, 3, 4]);
   expect(service.classifyFailure).toHaveBeenCalledTimes(4);
   expect(service.recordExecutionFailure).toHaveBeenCalledOnce();
@@ -68,15 +68,14 @@ it('records safe failure after the initial attempt and three retries', async () 
   });
   expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
   expect(service.publishAsset).not.toHaveBeenCalled();
-  expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
   expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
-    'plan_objects',
-    'plan_objects',
-    'plan_objects',
+    'build_artifact',
+    'build_artifact',
+    'build_artifact',
+    'build_artifact',
     'record_execution_failure',
   ]);
 });

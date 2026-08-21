@@ -6,11 +6,15 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 
+export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+} satisfies Readonly<Record<string, string>>);
+
 export const WORKSHOP_API_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
   ...createWorkshopProviderCacheHeaders('no-store'),
-  'X-Content-Type-Options': 'nosniff',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  ...WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
 } satisfies Readonly<Record<string, string>>);
 
 export const WORKSHOP_API_JSON_MAX_BYTES = 64 * 1024;

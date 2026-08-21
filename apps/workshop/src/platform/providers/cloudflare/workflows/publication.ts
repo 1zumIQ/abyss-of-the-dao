@@ -17,7 +17,6 @@ import {
 import {
   buildPublicationArtifactOperation,
   listUnverifiedPublicationAssetsOperation,
-  planPublicationObjectsOperation,
   prepareRegistryPublicationOperation,
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
@@ -37,7 +36,6 @@ import { reportWorkshopFailure } from '@/platform/observability/server';
 type PublicationOperationResult =
   | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>
   | Awaited<ReturnType<typeof listUnverifiedPublicationAssetsOperation>>
-  | Awaited<ReturnType<typeof planPublicationObjectsOperation>>
   | Awaited<ReturnType<typeof prepareRegistryPublicationOperation>>
   | Awaited<ReturnType<typeof publishPublicationAssetOperation>>
   | Awaited<ReturnType<typeof publishRegistrySnapshotOperation>>
@@ -105,11 +103,6 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           'register publication attempt',
           input,
           registerPublicationAttemptOperation,
-        ),
-        planObjects: (input) => run(
-          'plan publication objects',
-          input,
-          planPublicationObjectsOperation,
         ),
         listAssets: (input) => run(
           'list publication assets',

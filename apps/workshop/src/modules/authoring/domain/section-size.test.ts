@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
-
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
 } from './section-size';
@@ -41,20 +38,28 @@ function createWorldbookEntry() {
 
 describe('Workshop authoring section size limits', () => {
   it('accepts the exact README UTF-8 limit and rejects one additional ASCII byte', () => {
-    const exact = 'x'.repeat(DYMOD_MAX_README_BYTES);
+    const exact = 'x'.repeat(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
 
-    expect(workshopAuthoringTextByteLength(exact)).toBe(DYMOD_MAX_README_BYTES);
-    expect(requireWorkshopAuthoringReadmeSize(exact)).toBe(DYMOD_MAX_README_BYTES);
+    expect(workshopAuthoringTextByteLength(exact)).toBe(
+      WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+    );
+    expect(requireWorkshopAuthoringReadmeSize(exact)).toBe(
+      WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+    );
     expect(() => requireWorkshopAuthoringReadmeSize(`${exact}x`)).toThrow(
       expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
     );
   });
 
   it('counts multibyte CSS content as UTF-8 and preserves the exact boundary', () => {
-    const exact = exactUtf8Bytes(DYMOD_MAX_CSS_FILE_BYTES);
+    const exact = exactUtf8Bytes(WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES);
 
-    expect(workshopAuthoringTextByteLength(exact)).toBe(DYMOD_MAX_CSS_FILE_BYTES);
-    expect(requireWorkshopAuthoringStyleSize(exact)).toBe(DYMOD_MAX_CSS_FILE_BYTES);
+    expect(workshopAuthoringTextByteLength(exact)).toBe(
+      WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+    );
+    expect(requireWorkshopAuthoringStyleSize(exact)).toBe(
+      WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+    );
     expect(() => requireWorkshopAuthoringStyleSize(`${exact}x`)).toThrow(
       expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
     );
@@ -79,12 +84,12 @@ describe('Workshop authoring section size limits', () => {
         ...entry.content,
         worldbook: {
           ...entry.content.worldbook,
-          content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+          content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyBytes),
         },
       },
     };
     expect(requireWorkshopAuthoringEntrySize(exact)).toBe(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
     expect(() => requireWorkshopAuthoringEntrySize({
       ...exact,

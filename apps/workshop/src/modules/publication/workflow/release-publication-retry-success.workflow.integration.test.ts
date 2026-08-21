@@ -21,18 +21,18 @@ afterEach(() => {
 });
 
 it('retries a retryable step with a new runtime attempt and continues', async () => {
-  const transientError = new Error('temporary planning failure');
+  const transientError = new Error('temporary artifact build failure');
   const runtimeAttempts: number[] = [];
   const { service, order } = installPublicationWorkflowTestContext();
-  service.planObjects.mockImplementationOnce(async () => {
+  service.buildAndPublishArtifact.mockImplementationOnce(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('plan_objects');
+    order.push('build_artifact');
     throw transientError;
   });
-  service.planObjects.mockImplementationOnce(async () => {
+  service.buildAndPublishArtifact.mockImplementationOnce(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('plan_objects');
-    return { assetObjectCount: 2 };
+    order.push('build_artifact');
+    return { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 };
   });
   const started = await start(releasePublicationWorkflow, [
     publicationWorkflowInputCodec.encode(publicationWorkflowTestInput),
@@ -44,11 +44,11 @@ it('retries a retryable step with a new runtime attempt and continues', async ()
     data: { status: 'succeeded' },
   });
   await expect(run.status).resolves.toBe('completed');
-  expect(service.planObjects).toHaveBeenCalledTimes(2);
+  expect(service.buildAndPublishArtifact).toHaveBeenCalledTimes(2);
   expect(runtimeAttempts).toEqual([1, 2]);
   expect(service.classifyFailure).toHaveBeenCalledOnce();
   expect(service.classifyFailure).toHaveBeenCalledWith(
-    'plan_objects',
+    'build_artifact',
     transientError,
   );
   expect(service.classifyFailure).toHaveReturnedWith(
@@ -56,12 +56,11 @@ it('retries a retryable step with a new runtime attempt and continues', async ()
   );
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
-    'plan_objects',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
     'build_artifact',
+    'build_artifact',
+    'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'prepare_registry_publication',
     'publish_registry_snapshot',
   ]);

@@ -9,10 +9,10 @@ import { z } from 'zod';
 import {
   publicationAttemptDataSchemaV1,
   publicationExecutionLeaseDataSchemaV1,
-  publicationObjectLedgerDataSchemaV2,
+  publicationObjectLedgerSchema,
   requireExecutablePublicationBuildPlan,
   type PublicationAttemptDataV1,
-  type PublicationObjectLedgerDataV2,
+  type PublicationObjectLedger,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -175,8 +175,6 @@ function objectDescriptor(row: ObjectRow) {
   if (
     row.assetId === null
     || row.blobId === null
-    || row.sha256 === null
-    || row.byteLength === null
     || row.width === null
     || row.height === null
     || row.blurDataUrl === null
@@ -197,8 +195,8 @@ function objectDescriptor(row: ObjectRow) {
   };
 }
 
-export function mapObject(row: ObjectRow): PublicationObjectLedgerDataV2 {
-  return publicationObjectLedgerDataSchemaV2.parse({
+export function mapObject(row: ObjectRow): PublicationObjectLedger {
+  return publicationObjectLedgerSchema.parse({
     objectId: row.objectId,
     releasePublicationId: row.releasePublicationId,
     ordinal: row.ordinal,

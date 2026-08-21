@@ -36,6 +36,7 @@ import {
   parseWorkshopJson,
   type ParsedWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
+import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
@@ -75,6 +76,14 @@ export type WorkshopAssetHttpErrorCode = z.infer<
 >;
 
 export const WORKSHOP_ASSET_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
+
+// Private image previews address immutable normalized bytes, and Draft asset
+// preview URLs carry the asset blobId as a content version, so both are safe
+// to cache in the session-gated browser while CDN caching stays disabled.
+export const WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS = Object.freeze({
+  'Cache-Control': 'private, max-age=31536000, immutable',
+  ...createWorkshopProviderCacheHeaders('no-store'),
+} satisfies Readonly<Record<string, string>>);
 
 const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Object.freeze({
   UPLOAD_INTENT_NOT_FOUND: 'The requested image upload does not exist',

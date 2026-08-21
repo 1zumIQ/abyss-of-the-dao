@@ -9,7 +9,7 @@ import { sha256Schema } from '@/modules/content/domain';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
-  publicationObjectDescriptorSchemaV1,
+  publicationObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -279,7 +279,7 @@ export const registryReleaseDocumentCleanupObjectSchemaV2 = z.strictObject({
 });
 
 export const blobCleanupObjectDescriptorSchemaV2 = z.discriminatedUnion('kind', [
-  ...publicationObjectDescriptorSchemaV1.options,
+  ...publicationObjectDescriptorSchema.options,
   registryReleaseDocumentCleanupObjectSchemaV2,
 ]);
 
@@ -414,7 +414,9 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
     });
   }
   if (
-    (item.object.kind !== 'artifact' && item.store !== 'public')
+    (item.object.kind === 'artifact'
+      ? item.store !== 'private'
+      : item.store !== 'public')
     || item.storeIdentity !== publicationStoreIdentityForEnvironment(
       item.environment,
       item.store,
@@ -437,7 +439,6 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
       item.destination.store !== item.store
       || actualUrl.pathname !== `/${item.pathname}`
       || item.destination.contentType !== expectedContentType
-      || (item.object.kind === 'artifact' && item.object.sha256 === null)
       || (
         item.destination.store === 'public'
         && !publicationDownloadUrlMatchesObjectUrl(
@@ -455,10 +456,7 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
   }
   if (
     item.status === 'deleting'
-    && (
-      item.destination === null
-      || (item.object.kind === 'artifact' && item.object.sha256 === null)
-    )
+    && item.destination === null
   ) {
     context.addIssue({
       code: 'custom',

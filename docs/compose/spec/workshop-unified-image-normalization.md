@@ -60,7 +60,7 @@ dual-version codecs, migration adapters or remote data mutation in this delivery
 ### One image normalization profile
 
 All Workshop managed images, including `assets/cover.webp`, use one current
-`sharp-static-lossless-webp-v2` profile. The profile preserves the existing source
+`static-lossless-webp-v3` profile. The profile preserves the existing source
 signature and full-decode validation, static-image restriction, EXIF orientation,
 inside resize to a maximum 4096-pixel edge without enlargement, metadata removal,
 bounded WebP output, SHA-256 content identity and bounded WebP LQIP generation.
@@ -128,7 +128,7 @@ layers.
 
 ## Tasks
 
-- [x] T1: Rebaseline image contracts and database schema to one purpose-free current profile — acceptance: current upload commands contain no purpose, upload intents have no purpose column or integrity trigger, and current metadata/ReleaseDocument validation accepts `sharp-static-lossless-webp-v2` while rejecting removed profile tokens (covers: S2)
+- [x] T1: Rebaseline image contracts and database schema to one purpose-free current profile — acceptance: current upload commands contain no purpose, upload intents have no purpose column or integrity trigger, and current metadata/ReleaseDocument validation accepts `static-lossless-webp-v3` while rejecting removed profile tokens (covers: S2)
 - [x] T2: Converge every normalization and upload caller on the shared lossless pipeline — acceptance: cover and ordinary uploads reach the same normalization input/profile; both provider implementations emit the unified token, and no production upload, recovery or administration path reads an encoding purpose (covers: S2; depends: T1)
 - [x] T3: Preserve path-owned cover behavior and regressions — acceptance: the dedicated control still creates or replaces `assets/cover.webp`, reserved-path mutation rules remain enforced, the canonical cover remains in submission closure, and publication still prefers it over fallback images (covers: S2; depends: T2)
 - [x] T4: Verify the rebaselined delivery — acceptance: focused contract/normalizer/service/database/publication tests, Workshop database checks, typecheck and lint pass, with broader checks added only where the changed boundaries require them (covers: S1, S2; depends: T1, T2, T3)

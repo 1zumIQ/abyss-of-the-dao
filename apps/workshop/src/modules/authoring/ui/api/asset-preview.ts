@@ -1,10 +1,13 @@
 'use client';
 
+import type { WorkshopDraftAssetPreviewTargetV1 } from '@/modules/authoring/domain';
 import { draftPath, encoded } from './request';
 
 export function draftAssetPreviewPath(
-  draftId: string,
-  assetId: string,
+  target: WorkshopDraftAssetPreviewTargetV1,
 ): string {
-  return draftPath(draftId, `/assets/${encoded(assetId)}/preview`);
+  return draftPath(
+    target.draftId,
+    `/assets/${encoded(target.assetId)}/preview/${encoded(target.contentVersion)}`,
+  );
 }

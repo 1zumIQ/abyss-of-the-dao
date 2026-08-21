@@ -280,7 +280,7 @@ normalizer version。`normalizerVersion` 继续描述主 WebP 规范化 profile�
 ### D-030：图片编码统一，封面语义归固定路径所有
 
 Workshop 上线前直接 rebaseline 图片上传协议和数据库 baseline：所有 managed image
-统一使用无损 WebP `sharp-static-lossless-webp-v2` profile，删除 upload intent 的
+统一使用无损 WebP `static-lossless-webp-v3` profile，删除 upload intent 的
 `purpose` 字段、用途校验和 cover 专用 normalizer token。当前上传协议只读取无
 `purpose` 的 V3，不保留 V2 reader 或迁移层。
 

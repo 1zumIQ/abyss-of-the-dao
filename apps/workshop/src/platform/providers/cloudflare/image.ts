@@ -6,8 +6,10 @@ import { env } from 'cloudflare:workers';
 import { WEBP } from 'image-size/types/webp';
 
 import {
+  assertWorkshopWebpContainer,
   normalizedPrivateImageMetadataSchema,
   normalizedPrivateImageMetadataSchemaV2,
+  WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
@@ -35,6 +37,8 @@ import {
 } from '@/modules/publication/server/image-verifier-error';
 
 const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
+// Cloudflare Images defines WebP quality 100 as lossless output.
+const CLOUDFLARE_LOSSLESS_WEBP_QUALITY = 100;
 const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
 );
@@ -149,7 +153,10 @@ function inspectWebpChunks(
   return Object.freeze({ animated, metadata });
 }
 
-function inspectNormalizedWebp(bytes: Uint8Array): Readonly<{
+function inspectNormalizedWebp(
+  bytes: Uint8Array,
+  options: Readonly<{ lossless: boolean }>,
+): Readonly<{
   width: number;
   height: number;
 }> {
@@ -160,10 +167,7 @@ function inspectNormalizedWebp(bytes: Uint8Array): Readonly<{
     ) {
       throw new TypeError('Normalized output is not WebP');
     }
-    const chunks = inspectWebpChunks(bytes, { requireExactContainer: true });
-    if (chunks.animated || chunks.metadata) {
-      throw new TypeError('Normalized output contains forbidden WebP chunks');
-    }
+    assertWorkshopWebpContainer(bytes, options);
     const dimensions = WEBP.calculate(bytes);
     if (
       !Number.isSafeInteger(dimensions.width)
@@ -315,7 +319,7 @@ async function transform(
     .output({
       format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       quality,
-      anim: false,
+      anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
     });
   if (output.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
     throw new WorkshopImageError(
@@ -397,7 +401,7 @@ export async function normalizeWorkshopImage(
       input.bytes,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-      100,
+      CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
       WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
   } catch (error) {
@@ -410,7 +414,7 @@ export async function normalizeWorkshopImage(
   }
   assertBudget(budget);
 
-  const normalizedInfo = inspectNormalizedWebp(normalized);
+  const normalizedInfo = inspectNormalizedWebp(normalized, { lossless: true });
   const [lqip, digest] = await Promise.all([
     transform(
       normalized,
@@ -421,6 +425,33 @@ export async function normalizeWorkshopImage(
     ),
     sha256(normalized),
   ]);
+  assertBudget(budget);
+  const lqipInfo = inspectNormalizedWebp(lqip, { lossless: false });
+  if (
+    lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
+    || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
+  ) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Normalized image LQIP dimensions are invalid',
+    );
+  }
+  try {
+    await Promise.all([
+      verifyProviderDecode(
+        normalized,
+        normalizedInfo,
+        WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      ),
+      verifyProviderDecode(lqip, lqipInfo, LQIP_MAX_BYTES),
+    ]);
+  } catch (error) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Image provider returned undecodable normalized bytes',
+      { cause: error },
+    );
+  }
   assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
@@ -445,6 +476,38 @@ function verificationFailure(cause?: unknown): never {
   );
 }
 
+function decodeBlurDataURL(value: string): Uint8Array {
+  const bytes = Buffer.from(value.slice(WEBP_DATA_URL_PREFIX.length), 'base64');
+  if (bytes.byteLength <= 0 || bytes.byteLength > LQIP_MAX_BYTES) {
+    verificationFailure();
+  }
+  return bytes;
+}
+
+async function verifyProviderDecode(
+  bytes: Uint8Array,
+  expected: Readonly<{ width: number; height: number }>,
+  maximumSize: number,
+): Promise<void> {
+  const info = requireRasterInfo(await env.IMAGES.info(imageStream(bytes)));
+  if (
+    info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+    || info.width !== expected.width
+    || info.height !== expected.height
+  ) throw new TypeError('Provider decode metadata does not match');
+
+  // Force a complete provider decode; info alone may only inspect headers.
+  const decoded = await env.IMAGES.input(imageStream(bytes)).output({
+    format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+    quality: CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
+    anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
+  });
+  if (decoded.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
+    throw new TypeError('Provider decode returned an unexpected media type');
+  }
+  await boundedBytes(decoded.image(), maximumSize);
+}
+
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadata,
@@ -460,27 +523,16 @@ export async function verifyNormalizedPublicationImage(
     if (signatureMediaType(bytes) !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
       verificationFailure();
     }
-    const chunks = inspectWebpChunks(bytes);
-    if (chunks.animated || chunks.metadata) verificationFailure();
-    const info = requireRasterInfo(
-      await env.IMAGES.info(imageStream(bytes)),
-    );
-    if (
-      info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-      || info.width !== expected.data.width
-      || info.height !== expected.data.height
-    ) verificationFailure();
+    assertWorkshopWebpContainer(bytes, { lossless: true });
+    await verifyProviderDecode(bytes, expected.data, WORKSHOP_RAW_IMAGE_MAX_BYTES);
 
-    // Force a complete provider decode; info alone may only inspect headers.
-    const decoded = await env.IMAGES.input(imageStream(bytes)).output({
-      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      quality: 100,
-      anim: false,
-    });
-    if (decoded.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-      verificationFailure();
-    }
-    await boundedBytes(decoded.image(), WORKSHOP_RAW_IMAGE_MAX_BYTES);
+    const lqipBytes = decodeBlurDataURL(expected.data.blurDataURL);
+    const lqipInfo = inspectNormalizedWebp(lqipBytes, { lossless: false });
+    if (
+      lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
+      || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
+    ) verificationFailure();
+    await verifyProviderDecode(lqipBytes, lqipInfo, LQIP_MAX_BYTES);
   } catch (error) {
     if (error instanceof PublicationImageVerificationError) throw error;
     verificationFailure(error);

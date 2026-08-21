@@ -16,6 +16,7 @@ import {
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
+  encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
 } from './canonical';
@@ -24,10 +25,54 @@ import { encodeValidatedSnapshotSubmissionCandidate } from './submission-project
 import {
   createValidValidationDraft,
   createValidValidationSnapshot,
+  privateAssetSource,
   validationTestIds,
 } from './test-fixtures';
 
 describe('validation snapshot submission normalization', () => {
+  it('freezes blur metadata into the canonical Submission identity', () => {
+    const draft = createValidValidationDraft();
+    const source = privateAssetSource();
+    const withAsset = {
+      ...draft,
+      assets: {
+        [validationTestIds.assetId]: {
+          label: 'Cover',
+          path: 'assets/cover.webp',
+          blobId: source.blobId,
+          source: {
+            kind: 'draft_private' as const,
+            privateObjectId: validationTestIds.privateObjectId,
+            blobId: source.blobId,
+          },
+        },
+      },
+    };
+    const first = projectValidationSnapshotToSubmissionContent(
+      createValidValidationSnapshot({
+        draft: withAsset,
+        assetSources: { [validationTestIds.assetId]: source },
+      }),
+    );
+    const changedSource = privateAssetSource({
+      blurDataURL: 'data:image/webp;base64,AAAB',
+    });
+    const second = projectValidationSnapshotToSubmissionContent(
+      createValidValidationSnapshot({
+        draft: withAsset,
+        assetSources: { [validationTestIds.assetId]: changedSource },
+      }),
+    );
+
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(true);
+    if (!first.success || !second.success) return;
+    expect(first.data.assets[validationTestIds.assetId]?.source.blurDataURL)
+      .toBe(source.blurDataURL);
+    expect(encodeSubmissionContent(first.data).contentHash)
+      .not.toBe(encodeSubmissionContent(second.data).contentHash);
+  });
+
   it('shares one strict projection with PackageRelease authoring snapshots', () => {
     const snapshot = createValidValidationSnapshot();
 

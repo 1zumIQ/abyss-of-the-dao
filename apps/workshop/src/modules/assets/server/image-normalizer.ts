@@ -8,6 +8,8 @@ import {
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -320,7 +322,11 @@ export async function normalizeWorkshopImage(
     try {
       normalized = await normalizeStaticWebp(
         sourceBytes,
-        WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
+        {
+          image: WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
+          lqip: WORKSHOP_IMAGE_LQIP_OPTIONS,
+          blurDataURLMaxLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+        },
         SOURCE_DECODE_OPTIONS,
         (pipeline, operation) => runSharpOperation(
           pipeline,

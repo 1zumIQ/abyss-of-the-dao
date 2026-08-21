@@ -70,6 +70,7 @@ export async function loadInheritedReleaseValidationProjection(
     width: workshopPackageReleaseAssetLineage.width,
     height: workshopPackageReleaseAssetLineage.height,
     byteLength: workshopPackageReleaseAssetLineage.byteLength,
+    blurDataURL: workshopPackageReleaseAssetLineage.blurDataUrl,
   }).from(workshopPackageReleaseAssetLineage).where(and(
     eq(workshopPackageReleaseAssetLineage.releaseId, input.baseReleaseId),
     eq(workshopPackageReleaseAssetLineage.packageRecordId, input.packageRecordId),

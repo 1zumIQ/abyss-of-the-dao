@@ -361,9 +361,6 @@ function contentIdentity(item: BlobCleanupItemDataV3): Readonly<{
   byteLength: number;
   contentType: string;
 }> {
-  if (item.object.sha256 === null || item.object.byteLength === null) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
   return Object.freeze({
     sha256: item.object.sha256,
     byteLength: item.object.byteLength,

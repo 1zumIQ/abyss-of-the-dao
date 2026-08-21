@@ -35,10 +35,7 @@ function DashboardPackageThumbnail({
     <ThumbnailImage
       className="c-dashboard-row__cover-image"
       source={{
-        url: draftAssetPreviewPath(
-          item.thumbnailPreview.draftId,
-          item.thumbnailPreview.assetId,
-        ),
+        url: draftAssetPreviewPath(item.thumbnailPreview),
       }}
       alt=""
       fill

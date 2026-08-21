@@ -37,6 +37,7 @@ import {
   registryAssetPathnameSchemaV1,
   registryByteLengthSchema,
   registryRelationMapSchemaV1,
+  parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
   createLosslessCanonicalWireSchema,
@@ -94,7 +95,6 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
     .refine((value) => value === value.trim(), 'Asset label must be canonical'),
   path: assetPathSchemaV1,
   pathname: registryAssetPathnameSchemaV1,
-  normalizerVersion: z.literal('sharp-static-lossless-webp-v2'),
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
@@ -109,7 +109,10 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
       message: 'ReleaseDocument asset Blob ID must match its SHA-256',
     });
   }
-  if (!asset.pathname.endsWith(`/assets/${asset.sha256}.webp`)) {
+  if (
+    parseRegistryReleaseLocatorPathnameV1(asset.pathname)?.assetSha256
+      !== asset.sha256
+  ) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

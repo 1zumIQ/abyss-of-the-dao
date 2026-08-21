@@ -58,7 +58,6 @@ const approvalDecisionId = '019b1022-8a8e-7a86-96e8-3d458ac39006';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac39007';
 const snapshotId = '019b1022-8a8e-7a86-96e8-3d458ac39008';
 const validationRunId = '019b1022-8a8e-7a86-96e8-3d458ac39009';
-const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac3900a';
 const buildId = '019b1022-8a8e-7a86-96e8-3d458ac3900b';
 const artifactObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3900c';
 const origin = 'https://workshop-assets.example';
@@ -257,8 +256,6 @@ function exactReleaseFixture(
   const buildEnvelope = publicationBuildCodec.encode({
     buildId,
     releasePublicationId,
-    attemptId,
-    generation: 1,
     buildPlan,
     buildPlanHash: publicationCanonicalIdentity(buildPlan).sha256,
     buildProfileHash: publicationCanonicalIdentity(buildPlan.data.buildProfile).sha256,

@@ -24,6 +24,7 @@ import { PublicationAuthoringSnapshotError } from './authoring-snapshot';
 import { PublicationArtifactInputError } from './artifact-input-error';
 import { PublicationImageVerificationError } from './image-verifier-error';
 import { PublicationObjectStorageError } from './object-storage';
+import { PublicationPlanningError } from './planner';
 import {
   WorkshopPublicationError,
 } from './publication-error';
@@ -37,7 +38,6 @@ export {
 export type PublicationExecutionPhase =
   | 'workflow_start'
   | 'claim'
-  | 'planning'
   | 'asset_copy'
   | 'artifact_build'
   | 'artifact_write'
@@ -59,9 +59,7 @@ function classificationForPhase(
     case 'artifact_write': return 'object_write';
     case 'finalization': return 'finalization';
     case 'cleanup': return 'cleanup';
-    case 'claim':
-    case 'planning':
-      return 'infrastructure';
+    case 'claim': return 'infrastructure';
   }
 }
 
@@ -129,6 +127,7 @@ export function classifyPublicationFailure(
     error instanceof DymodContentCompilerError
     || error instanceof PublicationAuthoringSnapshotError
     || error instanceof PublicationArtifactInputError
+    || error instanceof PublicationPlanningError
   ) {
     return Object.freeze({
       failure: safeFailure(

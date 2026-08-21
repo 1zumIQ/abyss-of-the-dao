@@ -113,7 +113,7 @@ function pendingItem(
       assetId: ids.asset,
       blobId: `sha256:${sha256}`,
       sha256,
-      normalizerVersion: 'sharp-static-lossless-webp-v2',
+      normalizerVersion: 'static-lossless-webp-v3',
       mimeType: 'image/webp',
       width: 1,
       height: 1,

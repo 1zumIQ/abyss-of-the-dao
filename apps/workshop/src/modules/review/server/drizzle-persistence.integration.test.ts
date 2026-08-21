@@ -402,10 +402,11 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     blobId: assetBlobId,
     sha256: assetSha256,
     mimeType: 'image/webp' as const,
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     width: 64,
     height: 64,
     byteLength: 4_096,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
   const inheritedSnapshot = validationSnapshotDataSchemaV1.parse({
     ...snapshot,
@@ -565,7 +566,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'asset', $7,
         'preview', 'public', $8, $9, $10, $11, $12, 4096,
-        'sharp-static-lossless-webp-v2', 'image/webp', 64, 64,
+        'static-lossless-webp-v3', 'image/webp', 64, 64,
         'data:image/webp;base64,AAAA', 'verified', $13, $14, 'snow-etag',
         'image/webp', $15, 1, 'review-inherited-fixture',
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',

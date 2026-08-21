@@ -204,6 +204,12 @@ describe('monorepo operational safety', () => {
   });
 
   it('uses local Wiki configuration for standalone Cloudflare development', () => {
+    // TODO(script-text-overpin): the assertions below pin convenience-script
+    // text (env-file names, alias chains), not security or persisted
+    // contracts. Keep only the security rails in this file (CDN writes gated
+    // behind release:script:*, privileged DB ops out of build/dev,
+    // deploymentEnabled dev-only) and drop the exact-string pins here and in
+    // 'selects one Wiki build provider at each supported entry point'.
     const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
     const command = wikiPackage.scripts?.['dev:cloudflare'] ?? '';
 

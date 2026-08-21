@@ -1252,6 +1252,7 @@ BEGIN
 		OR NEW.width IS DISTINCT FROM OLD.width
 		OR NEW.height IS DISTINCT FROM OLD.height
 		OR NEW.byte_length IS DISTINCT FROM OLD.byte_length
+		OR NEW.blur_data_url IS DISTINCT FROM OLD.blur_data_url
 		OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
 		RAISE EXCEPTION 'Workshop private image identity and normalized metadata are immutable'
 			USING ERRCODE = '23514';
@@ -1777,7 +1778,7 @@ BEGIN
 			USING ERRCODE = '23514';
 	END IF;
 	SELECT status, active_attempt_id, active_workflow_run_id, lease_generation,
-		lease_expires_at, planned_release_id, input_hash, object_plan_hash
+		lease_expires_at, planned_release_id, input_hash, object_plan_sealed_at
 	INTO publication_row
 	FROM workshop_release_publications
 	WHERE release_publication_id = NEW.release_publication_id
@@ -1795,7 +1796,7 @@ BEGIN
 		OR publication_row.lease_expires_at <= statement_timestamp()
 		OR publication_row.planned_release_id IS DISTINCT FROM NEW.planned_release_id
 		OR publication_row.input_hash IS DISTINCT FROM NEW.build_plan_hash
-		OR publication_row.object_plan_hash IS DISTINCT FROM NEW.object_inventory_hash
+		OR publication_row.object_plan_sealed_at IS NOT NULL
 		OR artifact_row.kind IS DISTINCT FROM 'artifact'
 		OR artifact_row.status IS DISTINCT FROM 'planned'
 		OR artifact_row.sha256 IS NULL
@@ -1812,9 +1813,6 @@ BEGIN
 	IF NEW.build_envelope #>> '{data,buildId}' IS DISTINCT FROM NEW.build_id::text
 		OR NEW.build_envelope #>> '{data,releasePublicationId}'
 			IS DISTINCT FROM NEW.release_publication_id::text
-		OR NEW.build_envelope #>> '{data,attemptId}' IS DISTINCT FROM NEW.attempt_id::text
-		OR (NEW.build_envelope #>> '{data,generation}')::bigint
-			IS DISTINCT FROM NEW.generation
 		OR NEW.build_envelope #>> '{data,buildPlanHash}' IS DISTINCT FROM NEW.build_plan_hash
 		OR NEW.build_envelope #>> '{data,buildProfileHash}' IS DISTINCT FROM NEW.build_profile_hash
 		OR NEW.build_envelope #>> '{data,objectInventoryHash}'
@@ -1824,6 +1822,49 @@ BEGIN
 		OR (NEW.build_envelope #>> '{data,builtAt}')::timestamp with time zone
 			IS DISTINCT FROM NEW.built_at THEN
 		RAISE EXCEPTION 'Workshop publication build envelope does not match its relational identity'
+			USING ERRCODE = '23514';
+	END IF;
+	RETURN NEW;
+END;
+$function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_validate_publication_build_seal_commit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+	publication_row record;
+	object_count integer;
+	build_count integer;
+BEGIN
+	SELECT object_plan_count, object_plan_hash, object_plan_sealed_at, input_hash
+	INTO publication_row
+	FROM workshop_release_publications
+	WHERE release_publication_id = NEW.release_publication_id;
+	IF NOT FOUND THEN RETURN NEW; END IF;
+	SELECT count(*)::integer INTO object_count
+	FROM workshop_release_publication_objects
+	WHERE release_publication_id = NEW.release_publication_id;
+	SELECT count(*)::integer INTO build_count
+	FROM workshop_publication_builds AS build
+	WHERE build.release_publication_id = NEW.release_publication_id
+		AND build.build_plan_hash = publication_row.input_hash
+		AND build.object_inventory_hash = publication_row.object_plan_hash
+		AND build.build_envelope #> '{data,assetObjectIds}' = (
+			SELECT coalesce(jsonb_agg(object_id::text ORDER BY object_id), '[]'::jsonb)
+			FROM workshop_release_publication_objects
+			WHERE release_publication_id = NEW.release_publication_id
+				AND kind = 'asset'
+		);
+	IF publication_row.object_plan_sealed_at IS NULL THEN
+		IF object_count <> 0 OR build_count <> 0 THEN
+			RAISE EXCEPTION 'Workshop publication objects and build must be sealed atomically'
+				USING ERRCODE = '23514';
+		END IF;
+	ELSIF object_count IS DISTINCT FROM publication_row.object_plan_count
+		OR build_count IS DISTINCT FROM 1 THEN
+		RAISE EXCEPTION 'Workshop publication seal must close one complete build and ledger'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
@@ -2303,6 +2344,7 @@ DECLARE
 	planned_status_count integer;
 	asset_count integer;
 	artifact_count integer;
+	matching_build_count integer;
 	plan_hash_count integer;
 	minimum_ordinal integer;
 	maximum_ordinal integer;
@@ -2377,6 +2419,29 @@ BEGIN
 			OR asset_count > 100
 			OR artifact_count IS DISTINCT FROM 1 THEN
 			RAISE EXCEPTION 'Workshop publication object plan must seal its complete ledger'
+				USING ERRCODE = '23514';
+		END IF;
+		SELECT count(*)::integer
+		INTO matching_build_count
+		FROM workshop_publication_builds AS build
+		JOIN workshop_release_publication_objects AS artifact
+			ON artifact.release_publication_id = build.release_publication_id
+			AND artifact.object_id = build.artifact_object_id
+		WHERE build.release_publication_id = NEW.release_publication_id
+			AND build.build_plan_hash = NEW.input_hash
+			AND build.object_inventory_hash = NEW.object_plan_hash
+			AND artifact.kind = 'artifact'
+			AND artifact.sha256 = build.build_envelope #>> '{data,artifact,sha256}'
+			AND artifact.byte_length =
+				(build.build_envelope #>> '{data,artifact,byteLength}')::bigint
+			AND build.build_envelope #> '{data,assetObjectIds}' = (
+				SELECT coalesce(jsonb_agg(object_id::text ORDER BY object_id), '[]'::jsonb)
+				FROM workshop_release_publication_objects
+				WHERE release_publication_id = NEW.release_publication_id
+					AND kind = 'asset'
+			);
+		IF matching_build_count IS DISTINCT FROM 1 THEN
+			RAISE EXCEPTION 'Workshop publication must seal one complete build with its ledger'
 				USING ERRCODE = '23514';
 		END IF;
 	ELSIF OLD.object_plan_sealed_at IS NULL AND NEW.object_plan_sealed_at IS NULL AND (
@@ -2505,25 +2570,20 @@ BEGIN
 		OR NEW.public_origin IS DISTINCT FROM OLD.public_origin
 		OR NEW.pathname IS DISTINCT FROM OLD.pathname
 		OR NEW.blob_id IS DISTINCT FROM OLD.blob_id
+		OR NEW.sha256 IS DISTINCT FROM OLD.sha256
+		OR NEW.byte_length IS DISTINCT FROM OLD.byte_length
+		OR NEW.normalizer_version IS DISTINCT FROM OLD.normalizer_version
 		OR NEW.mime_type IS DISTINCT FROM OLD.mime_type
 		OR NEW.width IS DISTINCT FROM OLD.width
 		OR NEW.height IS DISTINCT FROM OLD.height
+		OR NEW.blur_data_url IS DISTINCT FROM OLD.blur_data_url
 		OR NEW.created_at IS DISTINCT FROM OLD.created_at
 		OR NEW.updated_at < OLD.updated_at THEN
 		RAISE EXCEPTION 'Workshop publication object plan identity is immutable'
 			USING ERRCODE = '23514';
 	END IF;
-	IF OLD.status = 'planned' AND NEW.status = 'planned' THEN
-		IF OLD.kind IS DISTINCT FROM 'artifact'
-			OR OLD.sha256 IS NOT NULL OR OLD.byte_length IS NOT NULL
-			OR NEW.sha256 IS NULL OR NEW.byte_length IS NULL
-			OR NEW.url IS NOT NULL OR NEW.written_at IS NOT NULL THEN
-			RAISE EXCEPTION 'Only artifact identity may freeze while planned'
-				USING ERRCODE = '23514';
-		END IF;
-	ELSIF OLD.status = 'planned' AND NEW.status = 'written' THEN
+	IF OLD.status = 'planned' AND NEW.status = 'written' THEN
 		IF publication_row.object_plan_sealed_at IS NULL
-			OR OLD.sha256 IS NULL OR OLD.byte_length IS NULL
 			OR NEW.sha256 IS DISTINCT FROM OLD.sha256
 			OR NEW.byte_length IS DISTINCT FROM OLD.byte_length THEN
 			RAISE EXCEPTION 'Workshop object content identity must be frozen before write'
@@ -3948,37 +4008,6 @@ BEGIN
 			RAISE EXCEPTION 'Workshop private image changed during quota allocation'
 				USING ERRCODE = '23514';
 		END IF;
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_validate_artifact_build_commit()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	build_row record;
-BEGIN
-	IF OLD.kind IS DISTINCT FROM 'artifact'
-		OR OLD.status IS DISTINCT FROM 'planned'
-		OR NEW.status IS DISTINCT FROM 'planned'
-		OR OLD.sha256 IS NOT NULL
-		OR NEW.sha256 IS NULL THEN
-		RETURN NEW;
-	END IF;
-	SELECT build_id, build_envelope INTO build_row
-	FROM workshop_publication_builds
-	WHERE release_publication_id = NEW.release_publication_id
-		AND artifact_object_id = NEW.object_id;
-	IF NOT FOUND
-		OR build_row.build_envelope #>> '{data,artifact,sha256}'
-			IS DISTINCT FROM NEW.sha256
-		OR (build_row.build_envelope #>> '{data,artifact,byteLength}')::bigint
-			IS DISTINCT FROM NEW.byte_length THEN
-		RAISE EXCEPTION 'Workshop artifact identity must freeze atomically with its durable build'
-			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
 END;
@@ -5790,6 +5819,8 @@ CREATE CONSTRAINT TRIGGER workshop_publication_attempts_validate_commit AFTER IN
 --> statement-breakpoint
 CREATE TRIGGER workshop_publication_builds_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_publication_builds FOR EACH ROW EXECUTE FUNCTION workshop_guard_publication_build();
 --> statement-breakpoint
+CREATE CONSTRAINT TRIGGER workshop_publication_builds_validate_seal_commit AFTER INSERT ON workshop_publication_builds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
+--> statement-breakpoint
 CREATE TRIGGER workshop_publisher_profiles_identity_immutable BEFORE DELETE OR UPDATE ON workshop_publisher_profiles FOR EACH ROW EXECUTE FUNCTION workshop_guard_profile_identity();
 --> statement-breakpoint
 CREATE TRIGGER workshop_publisher_profiles_public_projection_guard BEFORE INSERT OR UPDATE ON workshop_publisher_profiles FOR EACH ROW EXECUTE FUNCTION workshop_guard_profile_public_projection();
@@ -5808,11 +5839,13 @@ CREATE TRIGGER workshop_registry_snapshots_cleanup_delete_guard BEFORE DELETE ON
 --> statement-breakpoint
 CREATE TRIGGER workshop_registry_snapshots_write_guard BEFORE INSERT OR UPDATE ON workshop_registry_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_guard_registry_snapshot();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_release_publication_artifact_build_validate_commit AFTER UPDATE ON workshop_release_publication_objects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_artifact_build_commit();
---> statement-breakpoint
 CREATE TRIGGER workshop_release_publication_objects_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_release_publication_objects FOR EACH ROW EXECUTE FUNCTION workshop_guard_release_publication_object();
 --> statement-breakpoint
+CREATE CONSTRAINT TRIGGER workshop_release_publication_objects_validate_seal_commit AFTER INSERT ON workshop_release_publication_objects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
+--> statement-breakpoint
 CREATE TRIGGER workshop_release_publications_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_release_publications FOR EACH ROW EXECUTE FUNCTION workshop_guard_release_publication();
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER workshop_release_publications_validate_build_seal_commit AFTER UPDATE OF object_plan_sealed_at ON workshop_release_publications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_release_publications_validate_state_commit AFTER UPDATE ON workshop_release_publications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_release_publication_state_commit();
 --> statement-breakpoint

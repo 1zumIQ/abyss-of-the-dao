@@ -170,7 +170,7 @@ upload、publication、download 与 maintenance flow 必须在 local Workers run
 - Images 对 WebP 丢弃 metadata 并应用源图 orientation；adapter 仍校验输出 MIME、
   dimensions、8 MiB cap、SHA-256、完整可解码性与 bounded blur Data URL。
 - Neon schema、check constraints 与 writer/reader 只接受统一的
-  `sharp-static-lossless-webp-v2` token，上传 intent 不保存图片编码 purpose。该 token
+  `static-lossless-webp-v3` token，上传 intent 不保存图片编码 purpose。该 token
   不能据此推断 Provider engine；不同 Provider 的实际 bytes 由 SHA-256 identity
   区分，未知未来版本失败关闭。
 - 低保真本地 Images 实现只用于不持久化输出的快速单元反馈；会写远程 Preview R2 的

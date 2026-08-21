@@ -14,13 +14,12 @@ import {
   renewLease,
 } from './drizzle-persistence/attempt-lifecycle';
 import {
-  freezeBuild,
-  readArtifactBuild,
+  readSealedBuild,
+  sealBuild,
 } from './drizzle-persistence/artifact-build';
 import {
   listAssetTasks,
   listUnverifiedAssetObjectIds,
-  planObjects,
   readPlanning,
   recordObjectVerified,
   recordObjectWritten,
@@ -48,13 +47,12 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     claimAttempt,
     renewLease,
     readPlanning,
-    planObjects,
+    readSealedBuild,
+    sealBuild,
     listUnverifiedAssetObjectIds,
     listAssetTasks,
     recordObjectWritten,
     recordObjectVerified,
-    readArtifactBuild,
-    freezeBuild,
     readFinalization,
     lockCurrentEligibility,
     lockFinalization,
