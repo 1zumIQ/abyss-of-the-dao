@@ -121,12 +121,18 @@ channel/session 与 `MessageChannel`；旧 v1-v4、flat 输入、未知未来 En
 capability、解码失败、`messageerror` 或 deadline 未闭环均失败关闭，只暴露固定的
 `controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。
 
-Workshop authoring、submission、`.dymod`、ReleaseDocument、Tavern apply plan 与 durable
-ledger 中的 Worldbook Image 也按未上线规则原子重基线为一个当前契约。普通 Worldbook 与
-Character 共享实体结构；source image 只在编译边界把 package `assetId` 解析为 canonical URL，
-此后的所有边界直接传递上游 `images.schema.json` 的 `{ url, theme, tags, comment? }`。当前 reader
-不读取 portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument/ledger 版本，未知和
-旧输入失败关闭；这项例外不授权远端数据库、R2、Registry 或既有 Tavern ledger 的本地交付清理。
+Workshop authoring、submission、`.dymod`、ReleaseDocument 与 Tavern apply plan 按未上线规则
+原子重基线为一个当前契约。普通 Worldbook 与 Character 共享实体结构；source image 只在编译
+边界把 package `assetId` 解析为 canonical URL，此后的当前边界直接传递上游
+`images.schema.json` 的 `{ url, theme, tags, comment? }`。这些 current-only reader 不读取
+portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument。
+
+Tavern durable ledger 不属于该 current-only 例外。当前 writer 只写 schema v3 的 exact Image；
+reader 严格接受曾由正式 writer 落盘的 v1、两种历史 v2 wire shape 与当前 v3，并归一化为完整
+package/entry ownership。历史 Worldbook/Character 缺失的展示或图片元数据显式为 `null`，通过
+session snapshot 保留身份但禁止 artifact reuse；只有后续用户确认且成功的 apply 才以已验证
+ReleaseDocument/artifact 写回 v3。未知未来版本继续失败关闭。这项历史读取不授权远端数据库、
+R2、Registry 或既有 Tavern ledger 的交付清理。
 
 当前 Catalog Search Index 由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与

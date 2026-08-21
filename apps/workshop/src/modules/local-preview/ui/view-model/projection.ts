@@ -24,7 +24,7 @@ import {
 } from './contracts';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewMinimumConflictSetV1,
+  type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
 import {
   createLocalPreviewGraphViewModelV1,
@@ -390,17 +390,15 @@ function reasonNodeIds(reason: LocalPreviewResolutionReasonV1): readonly string[
   return [reasonNodeId(reason.nodeId)];
 }
 
-function minimumConflictForState(
-  state: LocalPreviewProposalStateV1,
+function evidenceForReasons(
+  reasons: readonly LocalPreviewResolutionReasonV1[],
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   graph: LocalPreviewGraphViewModelV1,
-): LocalPreviewMinimumConflictSetV1 | null {
-  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
-    return null;
-  }
-  const nodeIds = new Set(state.resolution.reasons.flatMap(reasonNodeIds));
+): LocalPreviewDiagnosticEvidenceV1 {
+  const nodeIds = new Set(reasons.flatMap(reasonNodeIds));
   const edgeIds = new Set<string>();
   const unresolvedRelationIds = new Set<string>();
-  for (const reason of state.resolution.reasons) {
+  for (const reason of reasons) {
     if (reason.kind !== 'dependency' && reason.kind !== 'conflict') continue;
     const source = reasonNodeId(reason.sourceNodeId);
     const target = reasonNodeId(reason.targetNodeId);
@@ -425,11 +423,45 @@ function minimumConflictForState(
     }
   }
   return Object.freeze({
-    diagnosticCodes: state.resolution.diagnosticCodes as readonly LocalPreviewVerdictDiagnosticCode[],
+    diagnosticCodes,
     nodeIds: uniqueSortedViewModelText(nodeIds),
     edgeIds: uniqueSortedViewModelText(edgeIds),
     unresolvedRelationIds: uniqueSortedViewModelText(unresolvedRelationIds),
   });
+}
+
+function resolutionEvidenceForState(
+  state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewGraphViewModelV1,
+): LocalPreviewDiagnosticEvidenceV1 | null {
+  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
+    return null;
+  }
+  return evidenceForReasons(
+    state.resolution.reasons,
+    state.resolution.diagnosticCodes as readonly LocalPreviewVerdictDiagnosticCode[],
+    graph,
+  );
+}
+
+function minimumConflictForState(
+  state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewGraphViewModelV1,
+): LocalPreviewDiagnosticEvidenceV1 | null {
+  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
+    return null;
+  }
+  const conflictReasons = state.resolution.reasons.filter((reason) => (
+    reason.kind === 'conflict'
+  ));
+  if (conflictReasons.length === 0) return null;
+  return evidenceForReasons(
+    conflictReasons,
+    state.resolution.diagnosticCodes.filter((code) => (
+      code === 'DEPENDENCY_CONFLICT'
+    )) as readonly LocalPreviewVerdictDiagnosticCode[],
+    graph,
+  );
 }
 
 function assembleProjection(
@@ -447,6 +479,7 @@ function assembleProjection(
     registryIndex,
     packageContent,
   });
+  const diagnosticEvidence = resolutionEvidenceForState(state, graph);
   const minimumConflict = minimumConflictForState(state, graph);
   const projection = localPreviewProjectionSchemaV1.parse({
     kind,
@@ -460,6 +493,7 @@ function assembleProjection(
     overlay: createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict,
+      diagnosticEvidence,
       minimumConflict,
     }),
   });

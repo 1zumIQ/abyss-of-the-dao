@@ -6,8 +6,6 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFailureDiagnosticV1,
-  type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
@@ -17,6 +15,10 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
+
+import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+
+export { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
@@ -83,24 +85,6 @@ export type WorkshopTavernApplyResultV1 = Readonly<{
   snapshotId: string;
   partial: false;
 }>;
-
-export class WorkshopTavernBridgeActionError extends Error {
-  readonly code = 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED' as const;
-
-  constructor(
-    readonly controllerCode:
-      | Extract<
-        WorkshopTavernHostMessage,
-        { type: 'failure' }
-      >['code']
-      | 'apply-outcome-unknown',
-    readonly partial: boolean,
-    readonly diagnostic?: WorkshopTavernFailureDiagnosticV1,
-  ) {
-    super('Workshop Tavern controller action failed');
-    this.name = 'WorkshopTavernBridgeActionError';
-  }
-}
 
 type WorkshopTavernWindowPort = Pick<
   Window,

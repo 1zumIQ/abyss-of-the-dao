@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   artifactDownloadCapabilityResponseCodec,
+  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 
@@ -138,7 +139,7 @@ describe('Workshop private artifact client', () => {
       );
       return response(
         data.artifactBytes,
-        'application/vnd.daoyuan.dymod+zip',
+        REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
       );
     });
     const fetchCapability = vi.fn(async (
@@ -243,7 +244,7 @@ describe('Workshop private artifact client', () => {
       .mockResolvedValueOnce(response(data.capabilityBytes, 'application/json'))
       .mockResolvedValueOnce(response(
         new Uint8Array([9, 8, 7, 0]),
-        'application/vnd.daoyuan.dymod+zip',
+        REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
       ));
     const client = createWorkshopPrivateArtifactClient({
       origin,
@@ -266,7 +267,7 @@ describe('Workshop private artifact client', () => {
     const artifactResponse = controlledBodyResponse({
       cancel: () => hungCancel,
       contentLength: data.artifactBytes.byteLength,
-      contentType: 'application/vnd.daoyuan.dymod+zip',
+      contentType: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
       firstRead: hungRead.promise,
     });
     const fetch = vi.fn(async () => artifactResponse.response);
@@ -382,7 +383,7 @@ describe('Workshop private artifact client', () => {
         deferred<ReadableStreamReadResult<Uint8Array>>();
       const artifactResponse = controlledBodyResponse({
         contentLength: data.artifactBytes.byteLength,
-        contentType: 'application/vnd.daoyuan.dymod+zip',
+        contentType: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
         firstRead: hungRead.promise,
       });
       const fetch = vi.fn(async () => artifactResponse.response);

@@ -14,6 +14,10 @@ import { registryArtifactIdentitySchemaV1 } from './snapshot-common';
 
 export const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
 
+/** Private R2 objects stay opaque; integrity and logical media type come from the capability. */
+export const REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE =
+  'application/octet-stream' as const;
+
 export const artifactDownloadCapabilityUrlSchemaV1 = z.url()
   .max(4_096)
   .superRefine((value, context) => {

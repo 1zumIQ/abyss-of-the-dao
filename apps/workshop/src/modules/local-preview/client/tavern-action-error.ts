@@ -4,7 +4,7 @@ import type {
   WorkshopTavernFailureDiagnosticV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { WorkshopTavernBridgeActionError } from './tavern-bridge';
+import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
 export type WorkshopTavernAction =
   | 'capture'

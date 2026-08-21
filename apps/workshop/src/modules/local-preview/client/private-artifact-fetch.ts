@@ -10,11 +10,15 @@ import {
 import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
 import {
   artifactDownloadCapabilityResponseCodec,
+  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 
+import { WorkshopPrivateArtifactReadError } from './workshop-preview-errors';
+
+export { WorkshopPrivateArtifactReadError } from './workshop-preview-errors';
+
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
-const DYMOD_MEDIA_TYPE = 'application/vnd.daoyuan.dymod+zip';
 const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 30_000;
 
 export type WorkshopArtifactCapabilityFetch = (
@@ -34,15 +38,6 @@ export type WorkshopPrivateArtifactClient = Readonly<{
     signal?: AbortSignal;
   }>): Promise<WorkshopTavernArtifactTransferV1>;
 }>;
-
-export class WorkshopPrivateArtifactReadError extends Error {
-  readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
-
-  constructor() {
-    super('Workshop artifact could not be read');
-    this.name = 'WorkshopPrivateArtifactReadError';
-  }
-}
 
 function exactOrigin(value: string): string {
   try {
@@ -378,7 +373,9 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
               referrerPolicy: 'no-referrer',
               cache: 'no-store',
               signal,
-              headers: { Accept: DYMOD_MEDIA_TYPE },
+              headers: {
+                Accept: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+              },
             }),
           ),
           signal,
@@ -388,7 +385,8 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           || artifactResponse.status !== 200
           || artifactResponse.redirected
           || artifactResponse.type === 'opaqueredirect'
-          || mediaType(artifactResponse) !== DYMOD_MEDIA_TYPE
+          || mediaType(artifactResponse)
+            !== REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE
         ) {
           cancelBodyBestEffort(artifactResponse.body);
           throw new WorkshopPrivateArtifactReadError();

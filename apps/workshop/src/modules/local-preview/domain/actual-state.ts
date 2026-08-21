@@ -42,6 +42,12 @@ export const localPreviewActualDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_KIND_MISMATCH',
   'PACKAGE_RELEASE_ENTRY_ENABLED_INVALID',
   'PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED',
+  'TAVERN_HOST_INCOMPATIBLE',
+  'TAVERN_INSTALLATION_DRIFT',
+  'TAVERN_ORPHAN_BINDING_MARKER',
+  'TAVERN_OWNERSHIP_AMBIGUOUS',
+  'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
+  'TAVERN_RESOURCE_LIMIT_EXCEEDED',
   'TAVERN_EXTENSION_MISSING',
   'TAVERN_EXTENSION_DISABLED',
   'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
@@ -157,6 +163,12 @@ const actualDiagnosticEffects = {
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'blocking',
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'blocking',
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'no-verdict',
+  TAVERN_HOST_INCOMPATIBLE: 'blocking',
+  TAVERN_INSTALLATION_DRIFT: 'blocking',
+  TAVERN_ORPHAN_BINDING_MARKER: 'warning',
+  TAVERN_OWNERSHIP_AMBIGUOUS: 'blocking',
+  TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: 'blocking',
+  TAVERN_RESOURCE_LIMIT_EXCEEDED: 'blocking',
   TAVERN_EXTENSION_MISSING: 'blocking',
   TAVERN_EXTENSION_DISABLED: 'blocking',
   TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'blocking',
@@ -551,6 +563,26 @@ function closureStatus(
   return 'complete';
 }
 
+const tavernCaptureDiagnosticCode = {
+  'host-incompatible': 'TAVERN_HOST_INCOMPATIBLE',
+  'installation-drift': 'TAVERN_INSTALLATION_DRIFT',
+  'orphan-binding-marker': 'TAVERN_ORPHAN_BINDING_MARKER',
+  'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
+  'primary-worldbook-unreadable': 'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
+  'resource-limit-exceeded': 'TAVERN_RESOURCE_LIMIT_EXCEEDED',
+} as const satisfies Readonly<Record<
+  NonNullable<LocalSnapshotV1['tavern']>['diagnostics'][number]['code'],
+  LocalPreviewActualDiagnosticCode
+>>;
+
+function tavernCaptureDiagnosticCodes(
+  snapshot: LocalSnapshotV1,
+): readonly LocalPreviewActualDiagnosticCode[] {
+  return Object.freeze((snapshot.tavern?.diagnostics ?? []).map(
+    ({ code }) => tavernCaptureDiagnosticCode[code],
+  ));
+}
+
 function tavernEnvironmentDiagnosticCodes(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticCode[] {
@@ -616,6 +648,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     ...packageProjection.packages.flatMap(({ diagnostics }) => (
       diagnostics.map(({ code }) => code)
     )),
+    ...tavernCaptureDiagnosticCodes(input.snapshot),
     ...tavernEnvironmentDiagnosticCodes(input.snapshot),
   ];
   const result: LocalPreviewActualStateV1 = {

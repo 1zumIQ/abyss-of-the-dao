@@ -411,6 +411,35 @@ describe('local preview actual state', () => {
     expect(JSON.stringify(actual)).not.toContain('private');
   });
 
+  it('turns controller ownership findings into blocking actual diagnostics', () => {
+    const capturedSnapshot = Object.freeze({
+      ...snapshot(),
+      format: 'workshop-tavern-snapshot' as const,
+      coverage: COMPLETE_COVERAGE,
+      tavern: Object.freeze({
+        snapshotId: 'snapshot_0123456789',
+        installation: null,
+        diagnostics: Object.freeze([Object.freeze({
+          code: 'ownership-ambiguous' as const,
+        })]),
+        worldbookSources: Object.freeze([]),
+        regexSources: Object.freeze([]),
+      }),
+    }) as LocalSnapshotV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: capturedSnapshot,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_OWNERSHIP_AMBIGUOUS',
+      effect: 'blocking',
+    });
+  });
+
   it('propagates a missing Tavern observable hash without claiming content changed', () => {
     const baseline = exactBinding();
     const binding = Object.freeze({

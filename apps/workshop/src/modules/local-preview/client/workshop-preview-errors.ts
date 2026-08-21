@@ -1,6 +1,11 @@
 'use client';
 
 import type {
+  WorkshopTavernFailureDiagnosticV1,
+  WorkshopTavernHostMessage,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+
+import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopPreviewWorkerFailure,
   WorkshopTavernApplyWorkerResponseV1,
@@ -82,6 +87,33 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
   constructor() {
     super('Workshop preview session has ended');
     this.name = 'WorkshopPreviewSessionTerminatedError';
+  }
+}
+
+export class WorkshopPrivateArtifactReadError extends Error {
+  readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
+
+  constructor() {
+    super('Workshop artifact could not be read');
+    this.name = 'WorkshopPrivateArtifactReadError';
+  }
+}
+
+export class WorkshopTavernBridgeActionError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED' as const;
+
+  constructor(
+    readonly controllerCode:
+      | Extract<
+        WorkshopTavernHostMessage,
+        { type: 'failure' }
+      >['code']
+      | 'apply-outcome-unknown',
+    readonly partial: boolean,
+    readonly diagnostic?: WorkshopTavernFailureDiagnosticV1,
+  ) {
+    super('Workshop Tavern controller action failed');
+    this.name = 'WorkshopTavernBridgeActionError';
   }
 }
 

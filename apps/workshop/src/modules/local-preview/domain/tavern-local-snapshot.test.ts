@@ -143,6 +143,18 @@ describe('Workshop Tavern local snapshot projection', () => {
     expect(JSON.stringify(local.raw)).not.toContain('source_0123456789');
   });
 
+  it('preserves safe controller diagnostics outside the compatibility body', () => {
+    const local = createLocalSnapshotFromWorkshopTavern({
+      ...snapshot(),
+      diagnostics: [{ code: 'ownership-ambiguous' as const }],
+    });
+
+    expect(local.tavern?.diagnostics).toEqual([{
+      code: 'ownership-ambiguous',
+    }]);
+    expect(JSON.stringify(local.raw)).not.toContain('ownership-ambiguous');
+  });
+
   it('fails closed on arbitrary snapshot fields', () => {
     expect(() => createLocalSnapshotFromWorkshopTavern({
       ...snapshot(),

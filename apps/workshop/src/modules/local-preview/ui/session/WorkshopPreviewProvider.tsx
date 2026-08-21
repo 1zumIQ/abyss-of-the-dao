@@ -29,6 +29,9 @@ import type {
   WorkshopTavernPreparedApplyV1,
   WorkshopTavernCapturedSnapshotV1,
 } from '@/modules/local-preview/client/tavern-bridge';
+import {
+  WorkshopTavernBridgeActionError,
+} from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
@@ -984,6 +987,7 @@ class WorkshopPreviewReactStore {
       if (bridge) {
         void bridge.cancelPrepared().catch(() => undefined);
       }
+      if (error instanceof WorkshopTavernBridgeActionError) throw error;
       this.#handleFailure(error, 'prepare_tavern_apply', generation);
       return null;
     } finally {
