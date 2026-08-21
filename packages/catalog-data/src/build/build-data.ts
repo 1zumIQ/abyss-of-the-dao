@@ -91,15 +91,60 @@ import {
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const monorepoRoot = path.resolve(packageRoot, '../..');
-const outputRoot = process.env.DATASET_OUTPUT_ROOT
-  ? path.resolve(process.env.DATASET_OUTPUT_ROOT)
-  : packageRoot;
 const manualOverlayPath = path.join(packageRoot, 'data/catalog/character-overrides.json');
 const imageAssetManifestPath = path.join(packageRoot, 'data/catalog/image-assets.json');
 const extractionSettingPath = path.join(packageRoot, 'data/catalog/extraction-settings.json');
 const searchPinyinDictionaryPath = path.join(
   packageRoot,
   'data/catalog/search-pinyin-dictionary.json',
+);
+
+/** Artifact destinations for one build run; tests pass an isolated output root. */
+type BuildPaths = Readonly<{
+  datasetManifest(): string;
+  datasetIndexManifest(): string;
+  datasetIndex(version: ConcreteVersionKey): string;
+  datasetCharacter(version: ConcreteVersionKey, id: number): string;
+  loreIndex(version: ConcreteVersionKey): string;
+  loreFile(version: ConcreteVersionKey, id: number): string;
+  fortuneIndex(version: ConcreteVersionKey): string;
+  termSummary(version: ConcreteVersionKey): string;
+  searchArtifact(version: ConcreteVersionKey, filename: string): string;
+  searchRevisions(): string;
+  searchManifestModule(): string;
+  applauseRegistry(): string;
+  generatedCatalogRoot(): string;
+  publicDataRoot(): string;
+}>;
+
+function createBuildPaths(outputRoot: string): BuildPaths {
+  const inGenerated = (...segments: string[]) => (
+    path.join(outputRoot, 'generated', ...segments)
+  );
+  const inCatalog = (...segments: string[]) => inGenerated('catalog', ...segments);
+
+  return {
+    datasetManifest: () => inCatalog('manifest.ts'),
+    datasetIndexManifest: () => inCatalog('index-manifest.ts'),
+    datasetIndex: (version) => inCatalog(version, 'index.json'),
+    datasetCharacter: (version, id) => inCatalog(version, 'characters', `${id}.json`),
+    loreIndex: (version) => inCatalog(version, 'lore', 'index.json'),
+    loreFile: (version, id) => inCatalog(version, 'lore', `${id}.json`),
+    fortuneIndex: (version) => inCatalog(version, 'fortunes', 'index.json'),
+    termSummary: (version) => inCatalog(version, 'term-summaries.json'),
+    searchArtifact: (version, filename) => inCatalog(version, 'search', filename),
+    searchRevisions: () => inCatalog('search-revisions.ts'),
+    searchManifestModule: () => inCatalog('search-manifest.mjs'),
+    applauseRegistry: () => inGenerated('public', 'applause-character-registry.json'),
+    generatedCatalogRoot: () => inCatalog(),
+    publicDataRoot: () => inGenerated('public', 'data'),
+  };
+}
+
+const defaultPaths = createBuildPaths(
+  process.env.DATASET_OUTPUT_ROOT
+    ? path.resolve(process.env.DATASET_OUTPUT_ROOT)
+    : packageRoot,
 );
 
 type CatalogArtifactData = Omit<ExtractedCharacterData, 'characters'> & {
@@ -112,54 +157,54 @@ export function getSourcePathForVersion(version: ConcreteVersionKey): string {
 }
 
 export function getDatasetManifestOutputPath(): string {
-  return path.join(outputRoot, 'generated', 'catalog', 'manifest.ts');
+  return defaultPaths.datasetManifest();
 }
 
 export function getDatasetIndexManifestOutputPath(): string {
-  return path.join(outputRoot, 'generated', 'catalog', 'index-manifest.ts');
+  return defaultPaths.datasetIndexManifest();
 }
 
 export function getDatasetIndexOutputPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'index.json');
+  return defaultPaths.datasetIndex(version);
 }
 
 export function getDatasetCharacterOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'characters', `${id}.json`);
+  return defaultPaths.datasetCharacter(version, id);
 }
 
 export function getDatasetLoreIndexOutputPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'lore', 'index.json');
+  return defaultPaths.loreIndex(version);
 }
 
 export function getDatasetLoreOutputPathForVersion(version: ConcreteVersionKey, id: number): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'lore', `${id}.json`);
+  return defaultPaths.loreFile(version, id);
 }
 
 export function getDatasetFortuneOutputPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'fortunes', 'index.json');
+  return defaultPaths.fortuneIndex(version);
 }
 
 export function getTermSummaryOutputPathForVersion(version: ConcreteVersionKey): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'term-summaries.json');
+  return defaultPaths.termSummary(version);
 }
 
 export function getCatalogSearchOutputPath(
   version: ConcreteVersionKey,
   filename: string,
 ): string {
-  return path.join(outputRoot, 'generated', 'catalog', version, 'search', filename);
+  return defaultPaths.searchArtifact(version, filename);
 }
 
 export function getCatalogSearchRevisionOutputPath(): string {
-  return path.join(outputRoot, 'generated', 'catalog', 'search-revisions.ts');
+  return defaultPaths.searchRevisions();
 }
 
 export function getCatalogSearchManifestOutputPath(): string {
-  return path.join(outputRoot, 'generated', 'catalog', 'search-manifest.mjs');
+  return defaultPaths.searchManifestModule();
 }
 
 export function getApplauseCharacterRegistryOutputPath(): string {
-  return path.join(outputRoot, 'generated', 'public', 'applause-character-registry.json');
+  return defaultPaths.applauseRegistry();
 }
 
 function readJson(pathname: string): unknown {
@@ -287,8 +332,8 @@ function writeCanonicalJsonFile(outputPath: string, value: string): void {
   fs.writeFileSync(outputPath, value, 'utf8');
 }
 
-function removePublicDataArtifacts() {
-  fs.rmSync(path.join(outputRoot, 'generated', 'public', 'data'), { recursive: true, force: true });
+function removePublicDataArtifacts(paths: BuildPaths) {
+  fs.rmSync(paths.publicDataRoot(), { recursive: true, force: true });
 }
 
 function manifestUsageKey(
@@ -443,7 +488,7 @@ function toCatalogArtifactCharacter({
   };
 }
 
-function writeDataset(version: ConcreteVersionKey, data: CatalogArtifactData) {
+function writeDataset(paths: BuildPaths, version: ConcreteVersionKey, data: CatalogArtifactData) {
   const index = {
     sourceVersion: version,
     generatedAt: data.generatedAt,
@@ -455,18 +500,18 @@ function writeDataset(version: ConcreteVersionKey, data: CatalogArtifactData) {
       realmTier,
     })),
   } satisfies DatasetIndex;
-  writeJsonFile(getDatasetIndexOutputPathForVersion(version), datasetIndexCodec.encode(index));
+  writeJsonFile(paths.datasetIndex(version), datasetIndexCodec.encode(index));
 
   for (const character of data.characters) {
-    writeJsonFile(getDatasetCharacterOutputPathForVersion(version, character.id), datasetCharacterCodec.encode({
+    writeJsonFile(paths.datasetCharacter(version, character.id), datasetCharacterCodec.encode({
       sourceVersion: version,
       character,
     }));
   }
 }
 
-function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
-  writeJsonFile(getDatasetLoreIndexOutputPathForVersion(version), datasetLoreIndexCodec.encode({
+function writeLoreDataset(paths: BuildPaths, version: ConcreteVersionKey, data: LoreData) {
+  writeJsonFile(paths.loreIndex(version), datasetLoreIndexCodec.encode({
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
@@ -480,15 +525,15 @@ function writeLoreDataset(version: ConcreteVersionKey, data: LoreData) {
   }));
 
   for (const entry of data.entries) {
-    writeJsonFile(getDatasetLoreOutputPathForVersion(version, entry.id), datasetLoreFileCodec.encode({
+    writeJsonFile(paths.loreFile(version, entry.id), datasetLoreFileCodec.encode({
       sourceVersion: version,
       entry,
     }));
   }
 }
 
-function writeFortuneDataset(version: ConcreteVersionKey, data: FortuneData) {
-  writeJsonFile(getDatasetFortuneOutputPathForVersion(version), datasetFortuneIndexCodec.encode({
+function writeFortuneDataset(paths: BuildPaths, version: ConcreteVersionKey, data: FortuneData) {
+  writeJsonFile(paths.fortuneIndex(version), datasetFortuneIndexCodec.encode({
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
@@ -498,36 +543,39 @@ function writeFortuneDataset(version: ConcreteVersionKey, data: FortuneData) {
 }
 
 function writeCatalogSearchArtifacts(
+  paths: BuildPaths,
   version: ConcreteVersionKey,
   artifacts: CatalogSearchVersionArtifacts,
 ): void {
   writeCanonicalJsonFile(
-    getCatalogSearchOutputPath(version, 'manifest.json'),
+    paths.searchArtifact(version, 'manifest.json'),
     artifacts.manifestPayload.bytes,
   );
   for (const scope of ['characters', 'lore', 'fortunes'] as const) {
     writeCanonicalJsonFile(
-      getCatalogSearchOutputPath(version, `${scope}.orama.json`),
+      paths.searchArtifact(version, `${scope}.orama.json`),
       artifacts.scopes[scope].orama.bytes,
     );
     writeCanonicalJsonFile(
-      getCatalogSearchOutputPath(version, `${scope}.legacy.json`),
+      paths.searchArtifact(version, `${scope}.legacy.json`),
       artifacts.scopes[scope].legacy.bytes,
     );
   }
 }
 
 function writeTermSummaryArtifact(
+  paths: BuildPaths,
   version: ConcreteVersionKey,
   file: TermSummaryFile,
 ): void {
   writeJsonFile(
-    getTermSummaryOutputPathForVersion(version),
+    paths.termSummary(version),
     encodeTermSummaryFile(file),
   );
 }
 
 function writeCatalogSearchGeneratedModules(
+  paths: BuildPaths,
   artifacts: Record<ConcreteVersionKey, CatalogSearchVersionArtifacts>,
 ): void {
   const revisionLines = [
@@ -541,7 +589,7 @@ function writeCatalogSearchGeneratedModules(
     '};',
     '',
   ];
-  const revisionOutputPath = getCatalogSearchRevisionOutputPath();
+  const revisionOutputPath = paths.searchRevisions();
   fs.mkdirSync(path.dirname(revisionOutputPath), { recursive: true });
   fs.writeFileSync(revisionOutputPath, revisionLines.join('\n'), 'utf8');
 
@@ -570,7 +618,7 @@ function writeCatalogSearchGeneratedModules(
     manifestLines.push('  },');
   }
   manifestLines.push('};', '');
-  const manifestOutputPath = getCatalogSearchManifestOutputPath();
+  const manifestOutputPath = paths.searchManifestModule();
   fs.mkdirSync(path.dirname(manifestOutputPath), { recursive: true });
   fs.writeFileSync(manifestOutputPath, manifestLines.join('\n'), 'utf8');
   fs.writeFileSync(
@@ -616,6 +664,7 @@ export function buildApplauseFeaturedTopDatasetFingerprint(
 }
 
 function writeDatasetIndexManifest(
+  paths: BuildPaths,
   datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
 ) {
   const fingerprint = buildApplauseFeaturedTopDatasetFingerprint(datasets);
@@ -633,12 +682,13 @@ function writeDatasetIndexManifest(
     '',
   ];
 
-  const outputPath = getDatasetIndexManifestOutputPath();
+  const outputPath = paths.datasetIndexManifest();
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, lines.join('\n'), 'utf8');
 }
 
 function writeDatasetManifest(
+  paths: BuildPaths,
   datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
   loreDatasets: Record<ConcreteVersionKey, LoreData>,
 ) {
@@ -704,12 +754,12 @@ function writeDatasetManifest(
     '',
   );
 
-  const outputPath = getDatasetManifestOutputPath();
+  const outputPath = paths.datasetManifest();
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
 }
 
-function logDataSummary(version: ConcreteVersionKey, data: CatalogArtifactData, overlays: CharacterOverlayMap) {
+function logDataSummary(paths: BuildPaths, version: ConcreteVersionKey, data: CatalogArtifactData, overlays: CharacterOverlayMap) {
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
   const missingImage = data.characters
@@ -732,27 +782,27 @@ function logDataSummary(version: ConcreteVersionKey, data: CatalogArtifactData, 
   console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
   console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
   console.log(`[data:${version}] missing image size (${missingImageSize.length}): ${missingImageSize.join('、') || 'none'}`);
-  console.log(`[dataset:${version}] wrote ${path.relative(monorepoRoot, getDatasetIndexOutputPathForVersion(version))}`);
+  console.log(`[dataset:${version}] wrote ${path.relative(monorepoRoot, paths.datasetIndex(version))}`);
 }
 
-function logLoreSummary(version: ConcreteVersionKey, data: LoreData) {
+function logLoreSummary(paths: BuildPaths, version: ConcreteVersionKey, data: LoreData) {
   const byCategory = Object.entries(data.stats.byCategory)
     .filter(([, count]) => count > 0)
     .map(([category, count]) => `${category}:${count}`)
     .join('、');
   console.log(`[lore:${version}] entries: ${data.stats.loreCount}`);
   console.log(`[lore:${version}] by category: ${byCategory || 'none'}`);
-  console.log(`[lore:${version}] wrote ${path.relative(monorepoRoot, getDatasetLoreIndexOutputPathForVersion(version))}`);
+  console.log(`[lore:${version}] wrote ${path.relative(monorepoRoot, paths.loreIndex(version))}`);
 }
 
-function logFortuneSummary(version: ConcreteVersionKey, data: FortuneData) {
+function logFortuneSummary(paths: BuildPaths, version: ConcreteVersionKey, data: FortuneData) {
   const byCategory = Object.entries(data.stats.byCategory)
     .filter(([, count]) => count > 0)
     .map(([category, count]) => `${category}:${count}`)
     .join('、');
   console.log(`[fortunes:${version}] entries: ${data.stats.fortuneCount}`);
   console.log(`[fortunes:${version}] by category: ${byCategory || 'none'}`);
-  console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, getDatasetFortuneOutputPathForVersion(version))}`);
+  console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, paths.fortuneIndex(version))}`);
 }
 
 function changelogPortraitFor(character: CharacterRecord): CatalogChangelogPortrait {
@@ -877,10 +927,10 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
   return changelog;
 }
 
-function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
+function writeChangelog(paths: BuildPaths, datasets: Record<ConcreteVersionKey, CharacterData>) {
   const changelog = buildChangelog(datasets);
 
-  const outputPath = path.join(outputRoot, 'generated', 'catalog', 'changelog.json');
+  const outputPath = path.join(paths.generatedCatalogRoot(), 'changelog.json');
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(
     outputPath,
@@ -890,7 +940,15 @@ function writeChangelog(datasets: Record<ConcreteVersionKey, CharacterData>) {
   console.log(`[changelog] wrote ${path.relative(monorepoRoot, outputPath)}`);
 }
 
-async function main() {
+export type BuildCatalogDataOptions = Readonly<{
+  /** Artifact destination root; defaults to DATASET_OUTPUT_ROOT or the package. */
+  outputRoot?: string;
+}>;
+
+export async function buildCatalogData(options?: BuildCatalogDataOptions) {
+  const paths = options?.outputRoot === undefined
+    ? defaultPaths
+    : createBuildPaths(path.resolve(options.outputRoot));
   const sources = Object.fromEntries(
     REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
   ) as Record<ConcreteVersionKey, unknown>;
@@ -1006,7 +1064,7 @@ async function main() {
   const publishedApplauseCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
     datasets[version].characters.map(({ id }) => id)
   )));
-  const applauseCharacterRegistryOutputPath = getApplauseCharacterRegistryOutputPath();
+  const applauseCharacterRegistryOutputPath = paths.applauseRegistry();
   writeJsonFile(
     applauseCharacterRegistryOutputPath,
     publicApplauseCharacterRegistryCodec.encode(
@@ -1014,32 +1072,32 @@ async function main() {
     ),
   );
   console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
-  removePublicDataArtifacts();
+  removePublicDataArtifacts(paths);
 
-  const generatedCatalogRoot = path.join(outputRoot, 'generated', 'catalog');
+  const generatedCatalogRoot = paths.generatedCatalogRoot();
   fs.rmSync(generatedCatalogRoot, { recursive: true, force: true });
 
   for (const version of REGISTERED_VERSION_KEYS) {
     const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
     const data = datasets[version];
-    writeDataset(version, data);
-    logDataSummary(version, data, overlays);
-    writeLoreDataset(version, loreDatasets[version]);
-    logLoreSummary(version, loreDatasets[version]);
-    writeFortuneDataset(version, fortuneDatasets[version]);
-    logFortuneSummary(version, fortuneDatasets[version]);
-    writeTermSummaryArtifact(version, termSummaryFiles[version]);
-    writeCatalogSearchArtifacts(version, searchArtifacts[version]);
+    writeDataset(paths, version, data);
+    logDataSummary(paths, version, data, overlays);
+    writeLoreDataset(paths, version, loreDatasets[version]);
+    logLoreSummary(paths, version, loreDatasets[version]);
+    writeFortuneDataset(paths, version, fortuneDatasets[version]);
+    logFortuneSummary(paths, version, fortuneDatasets[version]);
+    writeTermSummaryArtifact(paths, version, termSummaryFiles[version]);
+    writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
   }
 
-  writeDatasetIndexManifest(datasets);
-  writeDatasetManifest(datasets, loreDatasets);
-  writeCatalogSearchGeneratedModules(searchArtifacts);
-  writeChangelog(datasets);
+  writeDatasetIndexManifest(paths, datasets);
+  writeDatasetManifest(paths, datasets, loreDatasets);
+  writeCatalogSearchGeneratedModules(paths, searchArtifacts);
+  writeChangelog(paths, datasets);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
+  void buildCatalogData().catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });
