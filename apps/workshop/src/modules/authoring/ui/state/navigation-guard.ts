@@ -1,16 +1,27 @@
+import {
+  sessionHistoryMarker,
+  sessionHistoryMarkersEqual,
+  sessionHistoryTraversalDelta,
+  withSessionHistoryMarker,
+  type SessionHistoryMarker,
+} from '@/platform/browser/session-history';
+
 import type { DraftCoordinatorSnapshot } from './draft-mutation-coordinator';
 
 export type DraftNavigationBlockReason = 'dirty' | 'saving' | 'conflict';
 
-const DRAFT_HISTORY_STATE_KEY = '__daoyuanWorkshopDraftHistory';
-
-export type DraftHistoryMarker = Readonly<{
-  sessionId: string;
-  position: number;
-}>;
+// 会话历史 marker 的纯函数部分已下沉到 platform/browser/session-history,
+// 供公开区返回链接等非 authoring 消费者复用;此处保留既有导出名称。
+export {
+  sessionHistoryMarker as draftHistoryMarker,
+  sessionHistoryMarkersEqual as draftHistoryMarkersEqual,
+  sessionHistoryTraversalDelta as draftHistoryTraversalDelta,
+  withSessionHistoryMarker as withDraftHistoryMarker,
+  type SessionHistoryMarker as DraftHistoryMarker,
+};
 
 export type WorkshopHistoryTracker = {
-  current: DraftHistoryMarker | null;
+  current: SessionHistoryMarker | null;
 };
 
 const WORKSHOP_HISTORY_TRACKER_KEY = '__daoyuanWorkshopHistoryTrackerV1' as const;
@@ -19,56 +30,7 @@ type TrackedWindow = Window & {
   [WORKSHOP_HISTORY_TRACKER_KEY]?: WorkshopHistoryTracker;
 };
 
-export function draftHistoryMarker(state: unknown): DraftHistoryMarker | null {
-  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
-  const value = (state as Record<string, unknown>)[DRAFT_HISTORY_STATE_KEY];
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Partial<DraftHistoryMarker>;
-  if (
-    typeof candidate.sessionId !== 'string'
-    || candidate.sessionId.length === 0
-    || !Number.isSafeInteger(candidate.position)
-    || (candidate.position as number) < 0
-  ) return null;
-  return {
-    sessionId: candidate.sessionId,
-    position: candidate.position as number,
-  };
-}
-
-export function withDraftHistoryMarker(
-  state: unknown,
-  marker: DraftHistoryMarker,
-): unknown {
-  // History accepts arbitrary structured-cloneable values. Only augment object
-  // states (including Next's __NA/router tree) so instrumentation never changes
-  // the native meaning of null, primitive, or array state.
-  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
-  return {
-    ...(state as Record<string, unknown>),
-    [DRAFT_HISTORY_STATE_KEY]: marker,
-  };
-}
-
-export function draftHistoryMarkersEqual(
-  left: DraftHistoryMarker | null,
-  right: DraftHistoryMarker | null,
-): boolean {
-  return left !== null
-    && right !== null
-    && left.sessionId === right.sessionId
-    && left.position === right.position;
-}
-
-export function draftHistoryTraversalDelta(
-  origin: DraftHistoryMarker | null,
-  destination: DraftHistoryMarker | null,
-): number | null {
-  if (!origin || !destination || origin.sessionId !== destination.sessionId) return null;
-  return destination.position - origin.position;
-}
-
-function newHistoryMarker(browser: Window): DraftHistoryMarker {
+function newHistoryMarker(browser: Window): SessionHistoryMarker {
   const randomId = typeof browser.crypto.randomUUID === 'function'
     ? browser.crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -89,14 +51,14 @@ export function installWorkshopHistoryTracker(browser: Window): WorkshopHistoryT
   const originalPushState = history.pushState;
   const originalReplaceState = history.replaceState;
   const tracker: WorkshopHistoryTracker = {
-    current: draftHistoryMarker(history.state),
+    current: sessionHistoryMarker(history.state),
   };
   trackedWindow[WORKSHOP_HISTORY_TRACKER_KEY] = tracker;
 
   if (!tracker.current) {
     const marker = newHistoryMarker(browser);
-    const state = withDraftHistoryMarker(history.state, marker);
-    if (draftHistoryMarker(state)) {
+    const state = withSessionHistoryMarker(history.state, marker);
+    if (sessionHistoryMarker(state)) {
       originalReplaceState.call(history, state, '', browser.location.href);
       tracker.current = marker;
     }
@@ -106,18 +68,18 @@ export function installWorkshopHistoryTracker(browser: Window): WorkshopHistoryT
     const marker = tracker.current
       ? { ...tracker.current, position: tracker.current.position + 1 }
       : newHistoryMarker(browser);
-    const nextState = withDraftHistoryMarker(state, marker);
+    const nextState = withSessionHistoryMarker(state, marker);
     originalPushState.call(history, nextState, unused, url);
-    tracker.current = draftHistoryMarker(nextState);
+    tracker.current = sessionHistoryMarker(nextState);
   };
   history.replaceState = (state, unused, url) => {
-    const marker = tracker.current ?? draftHistoryMarker(state) ?? newHistoryMarker(browser);
-    const nextState = withDraftHistoryMarker(state, marker);
+    const marker = tracker.current ?? sessionHistoryMarker(state) ?? newHistoryMarker(browser);
+    const nextState = withSessionHistoryMarker(state, marker);
     originalReplaceState.call(history, nextState, unused, url);
-    tracker.current = draftHistoryMarker(nextState);
+    tracker.current = sessionHistoryMarker(nextState);
   };
   browser.addEventListener('popstate', (event) => {
-    tracker.current = draftHistoryMarker(event.state);
+    tracker.current = sessionHistoryMarker(event.state);
   });
   return tracker;
 }
