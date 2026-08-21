@@ -27,22 +27,10 @@ function paletteForPackage(packageId: string) {
   return PLACEHOLDER_PALETTES[(hash >>> 0) % PLACEHOLDER_PALETTES.length];
 }
 
-function titleLines(title: string): readonly string[] {
-  const characters = Array.from(title);
-  const charactersPerLine = 18;
-  if (characters.length <= charactersPerLine) return [title];
-  const first = characters.slice(0, charactersPerLine).join('');
-  const secondCharacters = characters.slice(
-    charactersPerLine,
-    charactersPerLine * 2,
-  );
-  const truncated = characters.length > charactersPerLine * 2;
-  return [
-    first,
-    `${secondCharacters.join('')}${truncated ? '…' : ''}`,
-  ];
-}
-
+/**
+ * 无缩略图时的装饰占位:仅保留几何底纹与首字母 monogram,
+ * 完整标题由卡片正文的 h2 呈现,不再在媒体区重复一次。
+ */
 function TitlePlaceholder({
   packageId,
   title,
@@ -51,8 +39,7 @@ function TitlePlaceholder({
   title: string;
 }>) {
   const palette = paletteForPackage(packageId);
-  const lines = titleLines(title);
-  const firstLineY = lines.length === 1 ? 470 : 420;
+  const monogram = Array.from(title)[0] ?? '';
 
   return (
     <svg
@@ -72,24 +59,17 @@ function TitlePlaceholder({
         strokeWidth="4"
       />
       <text
+        dominantBaseline="central"
         fill={palette.text}
         fontFamily="ui-serif, Georgia, serif"
-        fontSize="88"
+        fontSize="320"
         fontWeight="600"
-        letterSpacing="2"
+        opacity="0.9"
         textAnchor="middle"
         x="800"
-        y={firstLineY}
+        y="450"
       >
-        {lines.map((line, index) => (
-          <tspan
-            dy={index === 0 ? 0 : 116}
-            key={`${index}:${line}`}
-            x="800"
-          >
-            {line}
-          </tspan>
-        ))}
+        {monogram}
       </text>
     </svg>
   );

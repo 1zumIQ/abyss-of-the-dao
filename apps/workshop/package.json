@@ -213,6 +213,7 @@
     "@sentry/core": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@sentry/nextjs": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
     "@uiw/react-codemirror": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",

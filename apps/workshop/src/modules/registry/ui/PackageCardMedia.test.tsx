@@ -67,18 +67,20 @@ describe('PackageCardMedia', () => {
     expect(view.container.querySelector('svg')).not.toBeNull();
   });
 
-  it('renders only two bounded title lines when no release image exists', () => {
+  it('renders a decorative placeholder without repeating the title text', () => {
+    const title = '一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十';
     const view = render(
       <PackageCardMedia
         packageId="dlc:daoyuan.title_only"
         thumbnail={null}
-        title="一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"
+        title={title}
       />,
     );
-    const lines = [...view.container.querySelectorAll('tspan')];
 
     expect(view.queryByTestId('mock-image')).toBeNull();
-    expect(lines).toHaveLength(2);
-    expect(lines[1]?.textContent).toMatch(/…$/u);
+    const placeholder = view.container.querySelector('svg');
+    expect(placeholder).not.toBeNull();
+    // 完整标题由卡片正文标题呈现,占位图只保留首字母 monogram。
+    expect(placeholder?.textContent).toBe('一');
   });
 });

@@ -6,7 +6,6 @@ import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
 import { DirectoryPagination } from '@/modules/registry/ui/DirectoryPagination';
-import { PackageDirectory } from '@/modules/registry/ui/PackageDirectory';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
@@ -14,6 +13,7 @@ import { PageIntro } from '@/modules/shell/static-ui';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
+import { VirtualizedPackageDirectory } from './VirtualizedPackageDirectory';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
@@ -38,7 +38,7 @@ export function ConsumerDirectoryPage({
   } = useDirectoryQueryState();
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
-    query: packageListQueryCodec.encode({ ...query, limit: 30 }),
+    query: packageListQueryCodec.encode({ ...query, limit: 60 }),
   }), [query]);
   const routeKey = workshopDirectoryPath(query);
   const pinned = usePinnedDirectoryProjection({
@@ -71,12 +71,13 @@ export function ConsumerDirectoryPage({
 
   return (
     <div
-      className="l-container l-stack l-stack--lg"
+      className="l-container l-stack"
       data-registry-source={pinned.source}
       onClickCapture={paginationFocus.onClickCapture}
     >
       <DirectoryMobileChrome />
       <PageIntro
+        compact
         landing
         title="公开目录"
         description="浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。"
@@ -100,7 +101,7 @@ export function ConsumerDirectoryPage({
           </h2>
           <span className="c-pub-list-head__count">{result.items.length} 项</span>
         </div>
-        <PackageDirectory
+        <VirtualizedPackageDirectory
           items={result.items}
           hasActiveFilters={hasActiveFilters}
           renderAction={(item) => (

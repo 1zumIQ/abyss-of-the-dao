@@ -13,9 +13,18 @@ import { PublisherIdentity } from './PublisherIdentity';
 export interface PackageCardProps {
   item: PublicPackageListItemV2;
   action?: ReactNode;
+  /**
+   * 目录页卡片显示发布者署名;发布者详情页顶部已有作者身份,
+   * 传 false 避免每张卡片重复同一署名。
+   */
+  showPublisher?: boolean;
 }
 
-export function PackageCard({ item, action }: PackageCardProps) {
+export function PackageCard({
+  item,
+  action,
+  showPublisher = true,
+}: PackageCardProps) {
   return (
     <article className="c-pub-card">
       <div className="c-pub-card-media">
@@ -36,10 +45,13 @@ export function PackageCard({ item, action }: PackageCardProps) {
           </Link>
         </h2>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
-        <code className="c-pub-card__id c-truncate">{item.packageId}</code>
         {action ? <div className="c-pub-card__actions">{action}</div> : null}
-        <footer className="c-pub-card__footer">
-          <PublisherIdentity publisher={item.publisher} />
+        <footer
+          className={showPublisher
+            ? 'c-pub-card__footer'
+            : 'c-pub-card__footer c-pub-card__footer--end'}
+        >
+          {showPublisher ? <PublisherIdentity publisher={item.publisher} /> : null}
           <time dateTime={item.latestRelease.publishedAt}>
             {formatPublishedDate(item.latestRelease.publishedAt)}
           </time>

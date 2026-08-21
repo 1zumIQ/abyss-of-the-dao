@@ -40,7 +40,7 @@ function ConsumerPublisherPageContent({
     publisherId,
     query: publisherPackageListQueryCodec.encode({
       cursor,
-      limit: 30,
+      limit: 60,
       query: null,
     }),
   }), [cursor, publisherId]);

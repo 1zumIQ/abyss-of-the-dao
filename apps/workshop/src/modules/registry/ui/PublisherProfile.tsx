@@ -4,10 +4,9 @@ import type {
   PublicPackageListItemV2,
   PublicPublisherDetailV1,
 } from '@/modules/registry/domain/contracts';
-import { PageIntro } from '@/modules/shell/static-ui';
+import { publisherInitial } from '@/modules/registry/domain/presentation';
 
 import { PackageDirectory } from './PackageDirectory';
-import { PublisherIdentity } from './PublisherIdentity';
 import { PublisherPagination } from './PublisherPagination';
 
 export interface PublisherProfileProps<
@@ -28,15 +27,17 @@ export function PublisherProfile<
   renderPackageAction,
 }: PublisherProfileProps<Item>) {
   return (
-    <div className="l-container l-stack l-stack--lg">
-      <PageIntro
-        title={publisher.currentDisplayName}
-        description="该作者在创意工坊公开发布的作品。"
-      />
-      <section className="c-panel c-pub-profile" aria-label="发布者资料">
-        <PublisherIdentity publisher={publisher} linked={false} />
-        <code className="c-pub-profile__id">{publisher.publisherId}</code>
-      </section>
+    <div className="l-container l-stack">
+      {/* 页头即作者身份条:名称与 ID 只出现一次,不再叠加大留白 PageIntro。 */}
+      <header className="c-panel c-pub-profile">
+        <span className="c-pub-profile__avatar" aria-hidden="true">
+          {publisherInitial(publisher.currentDisplayName)}
+        </span>
+        <div className="c-pub-profile__text">
+          <h1 className="c-pub-profile__name">{publisher.currentDisplayName}</h1>
+          <code className="c-pub-profile__id">{publisher.publisherId}</code>
+        </div>
+      </header>
       <section className="l-stack" aria-labelledby="publisher-packages-title">
         <div className="c-pub-list-head">
           <h2 id="publisher-packages-title" tabIndex={-1}>公开作品</h2>
@@ -46,6 +47,7 @@ export function PublisherProfile<
           items={packages}
           emptyTitle="该作者还没有公开发布的作品"
           emptyDescription="通过审核并完成发布的版本会出现在这里。"
+          showPublisher={false}
           renderAction={renderPackageAction}
         />
         <PublisherPagination
