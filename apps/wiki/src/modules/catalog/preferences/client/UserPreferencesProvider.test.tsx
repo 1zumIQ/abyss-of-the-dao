@@ -7,6 +7,7 @@ import {
   useUserPreferences,
 } from './UserPreferencesProvider';
 import {
+  IMAGE_PREFERENCES_STORAGE_KEY,
   PORTRAIT_STORAGE_KEY,
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
@@ -20,10 +21,12 @@ function Probe() {
     favoriteList,
     defaultVersion,
     portraitPreferences,
+    imagePreferences,
     isFavoriteListHydrated,
     toggleFavorite,
     setDefaultVersion,
     setPortraitPreference,
+    setImagePreference,
   } = useUserPreferences();
   const activePortraitPreferences = [
     portraitPreferences.female ? 'female' : '',
@@ -35,12 +38,14 @@ function Probe() {
       <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
       <p data-testid="portrait">{activePortraitPreferences}</p>
+      <p data-testid="image-nai">{String(imagePreferences.nai)}</p>
       <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
       <button type="button" onClick={() => setPortraitPreference('female', true)}>enable female</button>
       <button type="button" onClick={() => setPortraitPreference('special', true)}>enable special</button>
       <button type="button" onClick={() => setPortraitPreference('female', false)}>disable female</button>
+      <button type="button" onClick={() => setImagePreference('nai', true)}>enable nai</button>
     </div>
   );
 }
@@ -211,6 +216,38 @@ describe('UserPreferencesProvider', () => {
       expect(screen.getByTestId('portrait')).toHaveTextContent('special');
       expect(document.cookie).toContain('default-portrait=special');
     });
+  });
+
+  it('defaults image preferences off and persists nai toggles as a v1 envelope', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    expect(screen.getByTestId('image-nai')).toHaveTextContent('false');
+    await user.click(screen.getByRole('button', { name: 'enable nai' }));
+    await waitFor(() => expect(screen.getByTestId('image-nai')).toHaveTextContent('true'));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(IMAGE_PREFERENCES_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: { nai: true },
+      });
+    });
+  });
+
+  it('fails closed to disabled image preferences on unrecognized stored values', async () => {
+    window.localStorage.setItem(IMAGE_PREFERENCES_STORAGE_KEY, JSON.stringify('nai'));
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('image-nai')).toHaveTextContent('false'));
   });
 
   it('synchronizes version preference to cookies', async () => {

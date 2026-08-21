@@ -5,6 +5,7 @@ import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog
 export const FAVORITES_STORAGE_KEY = 'daoyuan_character_gallery_favorites';
 export const VERSION_STORAGE_KEY = 'daoyuan_character_gallery_version';
 export const PORTRAIT_STORAGE_KEY = 'daoyuan_character_gallery_portrait';
+export const IMAGE_PREFERENCES_STORAGE_KEY = 'daoyuan_character_gallery_image';
 export const DEFAULT_VERSION_COOKIE_NAME = 'default-version';
 export const DEFAULT_PORTRAIT_COOKIE_NAME = 'default-portrait';
 
@@ -23,6 +24,16 @@ export type PortraitCapabilities = Readonly<{
 export const DEFAULT_PORTRAIT_PREFERENCES: PortraitPreferences = {
   female: false,
   special: false,
+};
+
+export type ImagePreferences = Readonly<{
+  nai: boolean;
+}>;
+
+export type ImagePreferenceKey = keyof ImagePreferences;
+
+export const DEFAULT_IMAGE_PREFERENCES: ImagePreferences = {
+  nai: false,
 };
 
 export function sanitizeFavoriteList(value: unknown): string[] {

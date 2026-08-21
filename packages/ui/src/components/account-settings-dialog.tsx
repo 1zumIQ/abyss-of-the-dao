@@ -27,6 +27,13 @@ export type AccountSettingsIdentity = Readonly<{
   secondaryLabel: string;
 }>;
 
+export type AccountSettingsSection = Readonly<{
+  id: string;
+  label: ReactNode;
+  icon?: ReactNode;
+  content: ReactNode;
+}>;
+
 export type AccountSettingsDialogClassNames = Readonly<{
   closeButton?: string;
   content?: string;
@@ -53,6 +60,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   logoutPending?: boolean;
   onLogout(): void;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
+  sections?: readonly AccountSettingsSection[];
   title?: ReactNode;
   sectionLabel?: ReactNode;
   connectedLabel?: ReactNode;
@@ -137,6 +145,7 @@ export function AccountSettingsDialog({
   logoutPending = false,
   onLogout,
   onCloseAutoFocus,
+  sections,
   title = '设置',
   sectionLabel = '账户',
   connectedLabel = '已连接',
@@ -148,6 +157,9 @@ export function AccountSettingsDialog({
   classNames,
 }: AccountSettingsDialogProps) {
   const accountTitleId = useId();
+  const [activeSectionId, setActiveSectionId] = useState('account');
+  const activeSection = sections?.find((section) => section.id === activeSectionId);
+  const hasNavigableSections = Boolean(sections?.length);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -163,14 +175,46 @@ export function AccountSettingsDialog({
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label="设置分区">
-            <span
-              className="c-settings-dialog__navigation-item is-active"
-              aria-current="page"
-            >
-              <UserRound aria-hidden="true" />
-              {sectionLabel}
-            </span>
+            {hasNavigableSections ? (
+              <button
+                type="button"
+                className={cn('c-settings-dialog__navigation-item', !activeSection && 'is-active')}
+                aria-current={activeSection ? undefined : 'page'}
+                onClick={() => setActiveSectionId('account')}
+              >
+                <UserRound aria-hidden="true" />
+                {sectionLabel}
+              </button>
+            ) : (
+              <span
+                className="c-settings-dialog__navigation-item is-active"
+                aria-current="page"
+              >
+                <UserRound aria-hidden="true" />
+                {sectionLabel}
+              </span>
+            )}
+            {sections?.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className={cn(
+                  'c-settings-dialog__navigation-item',
+                  activeSection?.id === section.id && 'is-active',
+                )}
+                aria-current={activeSection?.id === section.id ? 'page' : undefined}
+                onClick={() => setActiveSectionId(section.id)}
+              >
+                {section.icon}
+                {section.label}
+              </button>
+            ))}
           </nav>
+          {activeSection ? (
+            <section className="c-settings-dialog__section">
+              {activeSection.content}
+            </section>
+          ) : (
           <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
             <div className="c-settings-dialog__section-heading">
               <div className="c-settings-dialog__section-title">
@@ -224,6 +268,7 @@ export function AccountSettingsDialog({
             {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
             {errorAction}
           </section>
+          )}
         </div>
       </DialogContent>
     </Dialog>

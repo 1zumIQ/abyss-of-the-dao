@@ -5,10 +5,12 @@ import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import { mergeImportedFavoriteLists } from '@/modules/catalog/preferences/migration';
 import {
+  DEFAULT_IMAGE_PREFERENCES,
   DEFAULT_PORTRAIT_PREFERENCES,
   DEFAULT_VERSION_COOKIE_NAME,
   DEFAULT_PORTRAIT_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
+  IMAGE_PREFERENCES_STORAGE_KEY,
   PORTRAIT_STORAGE_KEY,
   VERSION_STORAGE_KEY,
   buildDefaultVersionCookie,
@@ -20,8 +22,11 @@ import {
   encodeFavoriteListPreference,
   encodeVersionPreference,
   favoriteListStorageCodec,
+  imagePreferencesStorageCodec,
   portraitStorageCodec,
   type AlternatePortraitVariant,
+  type ImagePreferenceKey,
+  type ImagePreferences,
   type PortraitPreferences,
   type PreferenceStorageCodec,
   versionStorageCodec,
@@ -47,11 +52,14 @@ type UserPreferencesContextValue = {
   favoriteList: string[];
   defaultVersion: VersionKey;
   portraitPreferences: PortraitPreferences;
+  imagePreferences: ImagePreferences;
   isFavoriteListHydrated: boolean;
   isPortraitHydrated: boolean;
+  isImageHydrated: boolean;
   isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
   setPortraitPreference: (variant: AlternatePortraitVariant, enabled: boolean) => void;
+  setImagePreference: (key: ImagePreferenceKey, enabled: boolean) => void;
   toggleFavorite: (name: string) => void;
   mergeImportedPreferences: (preferences: ImportedPreferences) => ImportedPreferencesResult;
 };
@@ -125,10 +133,16 @@ export function UserPreferencesProvider({
     DEFAULT_PORTRAIT_PREFERENCES,
     portraitStorageCodec,
   );
+  const [storedImagePreferences, setStoredImagePreferences, isImageHydrated] = useLocalStorageState(
+    IMAGE_PREFERENCES_STORAGE_KEY,
+    DEFAULT_IMAGE_PREFERENCES,
+    imagePreferencesStorageCodec,
+  );
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
   const portraitPreferences = storedPortrait;
+  const imagePreferences = storedImagePreferences;
 
   useEffect(() => {
     if (!hasSameStringItems(storedFavoriteList, favoriteList)) {
@@ -160,6 +174,17 @@ export function UserPreferencesProvider({
         : { ...previous, [variant]: enabled }
     ));
   }, [setStoredPortrait]);
+
+  const setImagePreference = useCallback((
+    key: ImagePreferenceKey,
+    enabled: boolean,
+  ) => {
+    setStoredImagePreferences((previous) => (
+      previous[key] === enabled
+        ? previous
+        : { ...previous, [key]: enabled }
+    ));
+  }, [setStoredImagePreferences]);
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -228,11 +253,14 @@ export function UserPreferencesProvider({
     favoriteList,
     defaultVersion,
     portraitPreferences,
+    imagePreferences,
     isFavoriteListHydrated,
     isPortraitHydrated,
+    isImageHydrated,
     isVersionHydrated,
     setDefaultVersion: setStoredVersion,
     setPortraitPreference,
+    setImagePreference,
     toggleFavorite(name: string) {
       setStoredFavoriteList(favoriteNames.has(name)
         ? favoriteList.filter((item) => item !== name)
@@ -243,11 +271,14 @@ export function UserPreferencesProvider({
     defaultVersion,
     favoriteList,
     favoriteNames,
+    imagePreferences,
     isFavoriteListHydrated,
+    isImageHydrated,
     isPortraitHydrated,
     isVersionHydrated,
     mergeImportedPreferences,
     portraitPreferences,
+    setImagePreference,
     setPortraitPreference,
     setStoredFavoriteList,
     setStoredVersion,
