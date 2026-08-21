@@ -11,6 +11,8 @@ export interface PackageDirectoryProps<
   hasActiveFilters?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** 发布者详情页传 false:卡片不再重复页面顶部已有的作者署名。 */
+  showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
 }
 
@@ -21,6 +23,7 @@ export function PackageDirectory<
   hasActiveFilters = false,
   emptyTitle = '公开目录还没有内容',
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
+  showPublisher = true,
   renderAction,
 }: PackageDirectoryProps<Item>) {
   if (items.length === 0) {
@@ -45,6 +48,7 @@ export function PackageDirectory<
           action={renderAction?.(item)}
           item={item}
           key={item.packageId}
+          showPublisher={showPublisher}
         />
       ))}
     </section>

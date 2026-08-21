@@ -127,6 +127,10 @@
   padding-block: clamp(var(--space-6), 4vw, var(--space-10)) var(--space-6);
 }
 
+.c-page-head--compact {
+  padding-block: clamp(var(--space-4), 2.5vw, var(--space-6)) var(--space-4);
+}
+
 .c-page-head__copy {
   display: grid;
   max-width: 46rem;

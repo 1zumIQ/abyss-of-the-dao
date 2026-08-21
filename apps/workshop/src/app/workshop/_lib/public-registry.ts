@@ -52,7 +52,7 @@ export const loadPublicPackageDirectory = cache(async (
         query,
         type,
         cursor,
-        limit: 30,
+        limit: 60,
       }),
     )),
   );
@@ -88,7 +88,7 @@ export const loadPublicPublisher = cache(async (
     consumerPublisherPageEnvelopeSchemaV2,
     consumerPublisherPageCodec.encode(await registry.getConsumerPublisherPage(
       publisherId,
-      publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 30 }),
+      publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 60 }),
     )),
   );
 });

@@ -5,6 +5,8 @@ import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -393,7 +395,7 @@ describe('consumer directory Registry takeover', () => {
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the directory filters as a client-side search form', () => {
+  it('keeps the directory filters as a client-side search form', async () => {
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     renderPage(
       <ConsumerDirectoryPage
@@ -402,6 +404,9 @@ describe('consumer directory Registry takeover', () => {
         )}
       />,
     );
+    // The window virtualizer enables itself through queueMicrotask; settle
+    // that deferred update inside act before asserting.
+    await flushPendingUpdates();
 
     const search = screen.getByRole('search');
     expect(search).not.toHaveAttribute('action');
