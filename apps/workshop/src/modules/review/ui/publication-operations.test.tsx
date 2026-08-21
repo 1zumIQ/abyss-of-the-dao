@@ -6,6 +6,35 @@ import { describe, expect, it, vi } from 'vitest';
 import { PublicationOperations } from './publication-operations';
 
 describe('PublicationOperations', () => {
+  it('distinguishes an expired execution lease from ordinary running work', () => {
+    render(<PublicationOperations
+      operations={{
+        items: [{
+          releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a01',
+          latestAttemptId: '01890d57-02d8-7cc1-98a1-123456789a02',
+          packageId: 'mod:pub_current.example',
+          packageType: 'mod',
+          version: '1.0.0',
+          status: 'running',
+          canRetry: true,
+          failure: null,
+          createdAt: '2026-08-20T01:00:00.000Z',
+          updatedAt: '2026-08-20T01:02:00.000Z',
+        }],
+        nextCursor: null,
+      }}
+      hasPreviousPage={false}
+      onNextPage={null}
+      onPreviousPage={() => undefined}
+      renderRetry={() => <button type="button">重试发布</button>}
+    />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'PUBLICATION_EXECUTION_LEASE_EXPIRED',
+    );
+    expect(screen.getByText('等待重试')).toBeInTheDocument();
+  });
+
   it('exposes a failed publication, its safe evidence, detail, and retry action', () => {
     render(<PublicationOperations
       operations={{

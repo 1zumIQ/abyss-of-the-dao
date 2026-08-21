@@ -15,6 +15,10 @@ import {
 } from '@/platform/observability';
 
 const terminalProjections = new WeakMap<object, SanitizedWorkshopError>();
+const runtimeProjection = Object.freeze({
+  kind: 'PublicationWorkflowRuntimeError',
+  code: 'PUBLICATION_WORKFLOW_RUNTIME_FAILED',
+});
 
 export class PublicationWorkflowTerminalError extends Error {
   readonly code: string;
@@ -42,22 +46,22 @@ export class PublicationWorkflowTerminalError extends Error {
   }
 }
 
-export function projectPublicationWorkflowTerminalError(
+export function projectPublicationWorkflowError(
   error: unknown,
 ): SanitizedWorkshopError {
   if (typeof error !== 'object' || error === null) {
-    return Object.freeze({ kind: 'UnknownFailure' });
+    return runtimeProjection;
   }
   try {
     const projection = terminalProjections.get(error);
-    if (projection === undefined) return Object.freeze({ kind: 'UnknownFailure' });
+    if (projection === undefined) return runtimeProjection;
     const code = publicationFailureCodeSchema.safeParse(projection.code);
     const classification = publicationFailureClassificationSchema.safeParse(
       projection.classification,
     );
     const phase = publicationWorkflowOperationPhaseSchema.safeParse(projection.phase);
     if (!code.success || !classification.success || !phase.success) {
-      return Object.freeze({ kind: 'UnknownFailure' });
+      return runtimeProjection;
     }
     return Object.freeze({
       kind: 'PublicationWorkflowTerminalError',
@@ -67,6 +71,6 @@ export function projectPublicationWorkflowTerminalError(
       retryable: projection.retryable === true,
     });
   } catch {
-    return Object.freeze({ kind: 'UnknownFailure' });
+    return runtimeProjection;
   }
 }

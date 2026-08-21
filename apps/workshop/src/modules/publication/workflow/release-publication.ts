@@ -25,7 +25,7 @@ import {
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
 import { markWorkshopErrorReported } from '@/platform/observability';
-import { projectPublicationWorkflowTerminalError } from './terminal-error';
+import { projectPublicationWorkflowError } from './terminal-error';
 import {
   buildPublicationArtifactStep,
   listUnverifiedPublicationAssetsStep,
@@ -34,7 +34,7 @@ import {
   publishRegistrySnapshotStep,
   recordPublicationExecutionFailureStep,
   registerPublicationAttemptStep,
-  reportPublicationWorkflowTerminalFailureStep,
+  reportPublicationWorkflowFailureStep,
 } from './steps';
 import {
   PublicationWorkflowTerminalError,
@@ -256,8 +256,8 @@ export async function releasePublicationWorkflow(
   });
   } catch (error) {
     try {
-      const reported = await reportPublicationWorkflowTerminalFailureStep(
-        projectPublicationWorkflowTerminalError(error),
+      const reported = await reportPublicationWorkflowFailureStep(
+        projectPublicationWorkflowError(error),
       );
       if (reported) markWorkshopErrorReported(error, 'error');
     } catch {
