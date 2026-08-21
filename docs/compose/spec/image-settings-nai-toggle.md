@@ -3,7 +3,7 @@ feature: image-settings-nai-toggle
 status: delivered
 updated: 2026-08-21
 branch: preview-cf
-commits: 7e09db344..working-tree # 交付时尚未提交，改动全部在工作区
+commits: 7e09db344..d7099f066
 ---
 
 # Image Settings — NAI Tags Toggle
