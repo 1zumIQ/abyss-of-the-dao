@@ -135,7 +135,7 @@ export function PackageCoverControl({
           {cover ? (
             <ThumbnailImage
               source={{
-                url: draftAssetPreviewPath(initial.draftId, cover.assetId),
+                url: draftAssetPreviewPath(cover.previewTarget),
                 width: cover.width,
                 height: cover.height,
               }}

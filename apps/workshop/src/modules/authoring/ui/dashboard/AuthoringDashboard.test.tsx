@@ -183,7 +183,12 @@ describe('AuthoringDashboard', () => {
         dashboard={{
           ...createUnprovisionedAuthoringDashboard(),
           packages: [dashboardPackage({
-            thumbnailPreview: { kind: 'draft_asset', draftId, assetId },
+            thumbnailPreview: {
+              kind: 'draft_asset',
+              draftId,
+              assetId,
+              contentVersion: 'f'.repeat(64),
+            },
           })],
         }}
       />,
@@ -191,7 +196,7 @@ describe('AuthoringDashboard', () => {
 
     expect(screen.getByTestId('dashboard-thumbnail')).toHaveAttribute(
       'data-source',
-      `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+      `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${'f'.repeat(64)}`,
     );
     expect(mockedImage.props).toMatchObject({
       alt: '',

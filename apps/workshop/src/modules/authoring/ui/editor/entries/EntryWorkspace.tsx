@@ -302,7 +302,6 @@ function EntryEditor({
           <EntryImagesEditor
             assets={assets}
             disabled={!editable}
-            draftId={initial.draftId}
             idPrefix={idPrefix}
             images={entry.content.images}
             onQuickUpload={onUploadImage}

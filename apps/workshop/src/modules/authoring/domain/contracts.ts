@@ -2,6 +2,7 @@ import {
   AuthoringDraftSchemaVersion,
   assetIdSchema,
   authoringDraftDataSchemaV1,
+  blobIdSchema,
   packageTitleInputSchema,
   packageTitleSchema,
   packageVersionSchema,
@@ -15,10 +16,18 @@ export const WorkshopAuthoringCommandSchemaVersion = 1 as const;
 export const workshopDraftIdSchema = z.uuidv7();
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
+
+const WORKSHOP_BLOB_ID_PREFIX = 'sha256:' as const;
+
+export function workshopDraftAssetContentVersion(blobId: z.infer<typeof blobIdSchema>): string {
+  return blobId.slice(WORKSHOP_BLOB_ID_PREFIX.length);
+}
+
 export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
   kind: z.literal('draft_asset'),
   draftId: workshopDraftIdSchema,
   assetId: assetIdSchema,
+  contentVersion: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
 export const workshopWorkItemStatusSchema = z.enum([

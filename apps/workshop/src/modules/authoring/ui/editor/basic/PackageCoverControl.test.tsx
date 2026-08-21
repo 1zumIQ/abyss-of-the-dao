@@ -23,8 +23,12 @@ vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
 }));
 vi.mock('../../api/asset-preview', () => ({
-  draftAssetPreviewPath: (draftId: string, assetId: string) => (
-    `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`
+  draftAssetPreviewPath: (target: {
+    draftId: string;
+    assetId: string;
+    contentVersion: string;
+  }) => (
+    `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
   ),
 }));
 vi.mock('../../api/image-upload', () => ({
@@ -112,6 +116,7 @@ vi.mock('../../components/confirm-dialog', () => ({
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const assetId = 'asset_018f0000-0000-7000-8000-000000000002';
+const contentVersion = 'a'.repeat(64);
 
 function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
   return {
@@ -127,7 +132,7 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
           width: 1_600,
           height: 900,
           byteLength: 4_096,
-          previewTarget: { kind: 'draft_asset', draftId, assetId },
+          previewTarget: { kind: 'draft_asset', draftId, assetId, contentVersion },
         }]
       : [],
   };
@@ -181,7 +186,7 @@ describe('PackageCoverControl', () => {
     expect(screen.getByTestId('image')).toBeTruthy();
     expect(mockedImage.props).toMatchObject({
       source: {
-        url: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+        url: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview/${contentVersion}`,
         width: 1_600,
         height: 900,
       },

@@ -22,13 +22,17 @@ import type {
 } from '@/modules/assets/server/request-service';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { hasNoRequestBody } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
+  hasNoRequestBody,
+} from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@/platform/observability';
 import { reportWorkshopHttpFailure } from '@/platform/observability';
 
 import {
   WORKSHOP_ASSET_NO_STORE_HEADERS,
+  WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopAssetJson,
   projectWorkshopAssetError,
@@ -119,7 +123,8 @@ const draftAssetParametersSchema = z.strictObject({
 });
 
 const PRIVATE_PREVIEW_HEADERS = Object.freeze({
-  ...WORKSHOP_ASSET_NO_STORE_HEADERS,
+  ...WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
+  ...WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
