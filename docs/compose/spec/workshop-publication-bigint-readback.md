@@ -1,12 +1,68 @@
 ---
 feature: workshop-publication-bigint-readback
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: dev-cf
-commits:
+commits: 7e09db344cf9f16680f8c57dd62d12ce7d519881..df51e7e8268c01f3de94c715d1f6a043a6979949
 ---
 
 # Workshop Publication Bigint Readback
+
+## Report
+
+**What was built** — Package Release artifact/asset `byteLength` 现在在数据库列边界复用
+`bigint(..., { mode: 'number' })` 的 Drizzle runtime decoder；Registry exact-release 直接选择源列。
+严格 frozen-fact replay 因此继续比较 number contract，不再把 `node-postgres` 的 `int8` 字符串误判为
+内容漂移，也没有引入全局 parser、业务强转、历史 reader、双写或 schema/migration 变化。
+
+Registry claim 的首次领取、接管、same-token resume 与 renew 统一复用数据库时钟 horizon。正常刷新为
+`statement_timestamp() + leaseSeconds`；旧 expiry 只保留 `+1 microsecond` 的严格递增 floor，以满足现有
+transition trigger，绝不再累计整个 10 分钟租期。reviewer status/operations、browser contract、详情 UI
+与 manual retry mutation 同时检查 Publication execution lease 和关联 Registry request lease：阻塞时返回
+数据库生成的 `retryAvailableAt` 并隐藏操作，绕过页面也失败关闭；幂等 replay、claim fencing、post-CAS
+recovery 与失败协调的原子终态路径保持不变。
+
+已评审 artifact 部署到 Cloudflare Preview Worker
+`4a183d6e-3457-465e-ab5f-009c01548664`。只对 publication
+`01a0235e-661b-76ba-9863-03659d604d07` 登记一次人工 retry；attempt
+`01a023bd-7c7d-702b-b462-b3fd50c9b45f` 和 Workflow instance
+`publication-01a023bd-7c7d-702b-b462-b3fd50c9b45f` 在 4 秒内成功，并沿既有 post-CAS 路径恢复
+generation 2。publication、authoring workflow、Package Release、Registry request/snapshot/head 均进入
+终态成功，所有 claim/lease 清空；没有直接更新 Neon/R2 ledger、伪造终态或执行 rebaseline。
+
+**Verification** — bigint driver-value regression 先证明旧 raw SQL projection 返回字符串，再证明 artifact
+和 asset 都返回 number；bounded-lease integration 在旧实现观察到约 `3659.997s` 的累计 horizon，修复后
+same-token resume/renew 始终不超过一个 60 秒测试窗口。定向 92/92、publication database integration
+19/19、Workshop unit 492 files / 3772 tests、Workflow 8/8、Cloudflare Worker 18/18、Workshop typecheck
+四套配置与 lint 全部通过。数据库 current-lineage 与 PostgreSQL 17.10 current-lineage 通过且 catalog hash
+保持 `4b7e185244e6fcfc98fe0a1c9d6bcc4eff4bc7438bbe2ed94da80b78acb0007a`；Cloudflare build、Preview
+deploy dry-run、`git diff --check`、完整 pre-commit 42/42 tasks 与 3414 个 production source 模块边界通过。
+全新独立 reviewer 对完整两提交范围审查为 no findings。
+
+真实 Preview 验收证明 Workflow 控制面为 `Completed / Success`，最后步骤
+`publish registry snapshot-1` 返回 `recovery: recovered`。数据库 head、published snapshot 与公开 signed
+pointer 都是 generation 2，index SHA-256 均为
+`84550403b13719a7526a0fd7f5b7704241681f634e2259e807845e7e5289e760`；公开目录能打开
+`mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79.brave_kira@1.0.0` 并读取 README、1 个世界书条目和
+2 个图片资源。Preview 私有 R2 artifact 为 6424 bytes，SHA-256
+`16031dd9df88d7d142b3f4c7e6b8b15083f71680598935b882624e995d1fc2af`，归档完整性通过。18:10 的
+`10 */2 * * *` maintenance 使用新 Worker 执行约 5.1 秒，`outcome: ok`、无 exception；事后 Registry
+没有 pending/running/failed request，原 incident 未复现。Preview Wiki 根入口与 Workshop health 同时正常；
+未操作 Production，未 push。
+
+**Journey log**
+
+1. 原失败不是 Registry CAS 本身，而是 `node-postgres` 把 PostgreSQL `bigint` 读为字符串；裸
+   `sql<number>` 只有 TypeScript 标注，没有 runtime decoder，导致 generation 2 外部 pointer 已提交后
+   最终事务把相等的字节长度误判为不同。
+2. 旧续租 SQL 使用 `greatest(now, oldExpiry) + lease`；正常阶段与四次 failure-record retry 每次都叠加
+   10 分钟。回归在旧实现直接测得约一小时的剩余 horizon，修复把整个表达式收敛到一个数据库时钟窗口。
+3. same-token expiry 必须严格增加以满足既有数据库 transition trigger，因此采用 `oldExpiry + 1µs` 作为
+   只在极密集刷新时生效的单调 floor；它不会储存新的完整租期，也不削弱不同 token 的到期接管 fencing。
+4. 部署后页面与数据库时钟共同证明旧 Registry lease 已自然到期，才提交固定目标的一次人工 retry；恢复
+   复用了原 request、ready snapshot 与已切换 pointer，没有再次发布对象或创建并行 reconciliation。
+5. 最终验收跨越 Worker、Workflow、Neon、signed pointer/index、私有 R2 artifact、公开 package 页面和
+   下一次真实 Cron；所有 owner 已收敛到同一 generation 2 终态，不需要为未发布 Workshop 保留迁移债。
 
 ## [S1] Incident and root cause
 
@@ -107,8 +163,8 @@ maintenance 不再因本次断裂状态失败。任何不匹配都停止，不�
 - [x] T8: 重新完成本地验证 — acceptance: 新旧定向回归、publication/Registry integration、Workshop
   typecheck/lint、database current-lineage/PG17、Workflow/Worker tests 与 Cloudflare build 通过
   (covers: S3, S4, S5; depends: T7)
-- [ ] T4: 完成独立审查 — acceptance: reviewer 对实现、driver regression、strict replay 与 recovery
+- [x] T4: 完成独立审查 — acceptance: reviewer 对实现、driver regression、strict replay 与 recovery
   boundary、bounded lease 与 retry gate 无未解决 finding (covers: S2, S3, S4, S5; depends: T8)
-- [ ] T5: 部署并恢复固定 Preview publication — acceptance: 仅 Preview 部署已评审 artifact；固定 publication
+- [x] T5: 部署并恢复固定 Preview publication — acceptance: 仅 Preview 部署已评审 artifact；固定 publication
   产生一个成功 retry，数据库所有终态、Registry generation 2 head/request/snapshot、公开 pointer 与包版本
   readback 一致，且 maintenance 不再报告本次断裂 (covers: S3, S4, S5, S6; depends: T4)
