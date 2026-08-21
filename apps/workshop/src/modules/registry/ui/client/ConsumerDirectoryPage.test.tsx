@@ -14,6 +14,9 @@ import {
   consumerPublisherPageCodec,
   type ConsumerDirectoryPageV2,
 } from '@/modules/registry/domain';
+import type {
+  ConsumerReleaseContentV1,
+} from '@/modules/registry/domain/release-document-presentation';
 import {
   WorkshopPreviewConsumerDirectoryPage as ConsumerDirectoryPage,
   WorkshopPreviewConsumerExactReleasePage as ConsumerExactReleasePage,
@@ -29,6 +32,10 @@ const mockedPreview = vi.hoisted(() => ({
 }));
 const mockedRegistry = vi.hoisted(() => ({
   query: vi.fn(),
+  releaseContent: {
+    open: vi.fn(),
+    query: vi.fn(),
+  },
   retry: vi.fn(),
   value: {} as Record<string, unknown>,
 }));
@@ -231,6 +238,24 @@ const yankedExactProjection = consumerExactReleasePageCodec.encode({
   },
 });
 
+// 详情页的版本内容展示在挂载后自动读取 overview;空内容(无 README、
+// 清单全为 0)不会渲染任何展示章节,避免干扰页面级断言。
+const emptyReleaseContent: ConsumerReleaseContentV1 = {
+  packageId: detailPackageId,
+  version: '2.0.0',
+  availability: 'available',
+  readme: {
+    preview: null,
+    totalByteLength: 0,
+    truncated: false,
+    allowedImageUrls: [],
+  },
+  entries: { items: [], totalCount: 0, truncated: false },
+  assets: { items: [], totalCount: 0, truncated: false },
+  styles: { items: [], totalCount: 0, truncated: false },
+  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+};
+
 describe('consumer directory Registry takeover', () => {
   beforeEach(() => {
     mockedNavigation.pathname = '/workshop';
@@ -239,10 +264,14 @@ describe('consumer directory Registry takeover', () => {
     mockedPreview.setPackageIntent.mockResolvedValue(true);
     mockedRegistry.retry.mockReset();
     mockedRegistry.retry.mockResolvedValue(true);
+    mockedRegistry.releaseContent.open.mockReset();
+    mockedRegistry.releaseContent.open.mockResolvedValue(emptyReleaseContent);
+    mockedRegistry.releaseContent.query.mockReset();
     mockedRegistry.value = {
       consumerRegistry: { query: mockedRegistry.query },
       failureReason: null,
       readOnly: false,
+      releaseContent: mockedRegistry.releaseContent,
       retry: mockedRegistry.retry,
       status: 'ready',
     };
@@ -265,8 +294,8 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Beta' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Beta/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('发布保障')).not.toBeInTheDocument();
     expect(screen.queryByText('Ed25519 签名')).not.toBeInTheDocument();
 
@@ -277,8 +306,8 @@ describe('consumer directory Registry takeover', () => {
       });
     });
 
-    expect(screen.getByRole('heading', { name: 'Beta' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Alpha' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Alpha/ })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'v2.0.0' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'v1.0.0' })).not.toBeInTheDocument();
   });
@@ -307,7 +336,7 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Registry Pinned' }))
+      expect(screen.getByRole('heading', { name: /^Registry Pinned/ }))
         .toBeInTheDocument();
     });
 
@@ -323,9 +352,9 @@ describe('consumer directory Registry takeover', () => {
 
     expect(screen.getByText('正在查找这个内容。'))
       .toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Registry Pinned' }))
+    expect(screen.queryByRole('heading', { name: /^Registry Pinned/ }))
       .not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+    expect(screen.queryByRole('heading', { name: /^Server Next/ }))
       .not.toBeInTheDocument();
 
     await waitFor(() => {
@@ -341,7 +370,7 @@ describe('consumer directory Registry takeover', () => {
       '暂时无法确认公开目录状态。请稍后重试，无需刷新页面。',
     ))
       .toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+    expect(screen.queryByRole('heading', { name: /^Server Next/ }))
       .not.toBeInTheDocument();
 
     mockedRegistry.query.mockResolvedValueOnce({
@@ -356,7 +385,7 @@ describe('consumer directory Registry takeover', () => {
 
     expect(mockedRegistry.retry).toHaveBeenCalledOnce();
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Retry Recovered' }))
+      expect(screen.getByRole('heading', { name: /^Retry Recovered/ }))
         .toBeInTheDocument();
     });
   });
@@ -379,8 +408,8 @@ describe('consumer directory Registry takeover', () => {
       expect(screen.getByRole('button', { name: '重试公开目录' }))
         .toBeEnabled();
     });
-    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '加入预览' }))
       .toHaveLength(2);
     expect(screen.getAllByRole('button', { name: '加入预览' })[0])
@@ -636,7 +665,7 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByRole('heading', { name: 'Registry Beta' }))
+    expect(screen.getByRole('heading', { name: /^Registry Beta/ }))
       .toBeInTheDocument();
 
     await act(async () => {
@@ -647,9 +676,9 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByRole('heading', { name: 'Registry Beta' }))
+    expect(screen.getByRole('heading', { name: /^Registry Beta/ }))
       .toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Late Alpha' }))
+    expect(screen.queryByRole('heading', { name: /Late Alpha/ }))
       .not.toBeInTheDocument();
   });
 
