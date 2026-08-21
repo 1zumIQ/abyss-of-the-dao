@@ -2443,6 +2443,48 @@ describe('Drizzle Workshop publication runtime', () => {
       workflow_completed_after_release: true,
       publication_updated_after_release: true,
     }]);
+    for (const replacement of [
+      'release.published_at - interval \'1 second\'',
+      'attempt.finished_at + interval \'1 second\'',
+    ]) {
+      await expect(testDatabase.database.query(`
+        update workshop_package_version_workflows workflow
+        set completed_at = ${replacement}
+        from workshop_release_publications publication
+        inner join workshop_package_releases release
+          on release.release_publication_id = publication.release_publication_id
+        inner join workshop_publication_attempts attempt
+          on attempt.release_publication_id = publication.release_publication_id
+          and attempt.attempt_id = $2
+        where workflow.work_item_id = $3
+          and publication.release_publication_id = $1
+      `, [ids.publication, ids.retryAttempt, ids.workItem])).rejects.toMatchObject({
+        code: '23514',
+      });
+    }
+    const preserved = await testDatabase.database.query<{
+      workflow_completed_after_release: boolean;
+      workflow_completed_before_attempt: boolean;
+    }>(`
+      select workflow.completed_at > release.published_at
+          workflow_completed_after_release,
+        workflow.completed_at < attempt.finished_at
+          workflow_completed_before_attempt
+      from workshop_package_version_workflows workflow
+      inner join workshop_release_publications publication
+        on publication.submission_id = $4
+      inner join workshop_package_releases release
+        on release.release_publication_id = publication.release_publication_id
+      inner join workshop_publication_attempts attempt
+        on attempt.release_publication_id = publication.release_publication_id
+        and attempt.attempt_id = $2
+      where workflow.work_item_id = $3
+        and publication.release_publication_id = $1
+    `, [ids.publication, ids.retryAttempt, ids.workItem, ids.submission]);
+    expect(preserved.rows).toEqual([{
+      workflow_completed_after_release: true,
+      workflow_completed_before_attempt: true,
+    }]);
   });
 
   it('keeps workflow lifecycle atomic across failure and manual retry', async () => {
