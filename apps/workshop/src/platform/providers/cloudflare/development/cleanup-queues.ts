@@ -51,47 +51,50 @@ type DevelopmentQueueConfiguration = z.output<
   typeof developmentQueueConfigurationSchema
 >;
 
-const developmentQueueErrorCodeSchema = z.enum([
-  'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID',
-  'QUEUE_INVENTORY_REQUEST_FAILED',
-  'QUEUE_INVENTORY_RESPONSE_INVALID',
-  'QUEUE_INVENTORY_UNAVAILABLE',
-  'QUEUE_PUSH_FORBIDDEN',
-  'QUEUE_PUSH_REQUEST_FAILED',
-  'QUEUE_PUSH_RESPONSE_INVALID',
-]);
-const developmentQueueErrorPhaseSchema = z.enum([
-  'configuration',
-  'inventory',
-  'push',
-]);
-type DevelopmentQueueErrorCode = z.infer<
-  typeof developmentQueueErrorCodeSchema
->;
-type DevelopmentQueueErrorPhase = z.infer<
-  typeof developmentQueueErrorPhaseSchema
->;
+const developmentQueueErrorMessages = Object.freeze({
+  DEVELOPMENT_QUEUE_CONFIGURATION_INVALID:
+    'Cloudflare development Queue configuration is invalid',
+  QUEUE_INVENTORY_REQUEST_FAILED: 'Cloudflare Queue API request failed',
+  QUEUE_INVENTORY_RESPONSE_INVALID:
+    'Cloudflare development Queue inventory is invalid',
+  QUEUE_INVENTORY_UNAVAILABLE: 'Cloudflare development Queue is unavailable',
+  QUEUE_PUSH_FORBIDDEN: 'Cloudflare Queue API request failed',
+  QUEUE_PUSH_REQUEST_FAILED: 'Cloudflare Queue API request failed',
+  QUEUE_PUSH_RESPONSE_INVALID:
+    'Cloudflare development Queue response is invalid',
+} as const);
+type DevelopmentQueueErrorCode = keyof typeof developmentQueueErrorMessages;
+type DevelopmentQueueErrorPhase = 'configuration' | 'inventory' | 'push';
 
+const unknownCleanupQueueFailure = Object.freeze({
+  kind: 'UnknownFailure',
+} satisfies SanitizedWorkshopError);
 const developmentQueueErrorIdentities = new WeakSet<object>();
+const developmentQueueErrorProjections = new WeakMap<
+  object,
+  SanitizedWorkshopError
+>();
 
 class WorkshopDevelopmentCleanupQueueError extends Error {
   constructor(
-    readonly code: DevelopmentQueueErrorCode,
-    readonly phase: DevelopmentQueueErrorPhase,
-    readonly providerStatus?: number,
+    code: DevelopmentQueueErrorCode,
+    phase: DevelopmentQueueErrorPhase,
+    providerStatus?: number,
     message?: string,
   ) {
-    super(message ?? (code === 'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID'
-      ? 'Cloudflare development Queue configuration is invalid'
-      : code === 'QUEUE_INVENTORY_RESPONSE_INVALID'
-        ? 'Cloudflare development Queue inventory is invalid'
-        : code === 'QUEUE_INVENTORY_UNAVAILABLE'
-          ? 'Cloudflare development Queue is unavailable'
-          : code === 'QUEUE_PUSH_RESPONSE_INVALID'
-            ? 'Cloudflare development Queue response is invalid'
-            : 'Cloudflare Queue API request failed'));
+    super(message ?? developmentQueueErrorMessages[code]);
     this.name = 'WorkshopDevelopmentCleanupQueueError';
     developmentQueueErrorIdentities.add(this);
+    const projection = sanitizedWorkshopErrorSchema.safeParse({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code,
+      phase,
+      ...(providerStatus === undefined ? {} : { providerStatus }),
+    });
+    developmentQueueErrorProjections.set(
+      this,
+      projection.success ? Object.freeze(projection.data) : unknownCleanupQueueFailure,
+    );
   }
 }
 
@@ -112,30 +115,19 @@ function developmentQueueError(
 export function projectWorkshopCleanupQueueFailure(
   error: unknown,
 ): SanitizedWorkshopError {
-  if (
-    typeof error !== 'object'
-    || error === null
-    || !developmentQueueErrorIdentities.has(error)
-  ) {
-    return Object.freeze({ kind: 'UnknownFailure' });
+  try {
+    if (
+      typeof error !== 'object'
+      || error === null
+      || !developmentQueueErrorIdentities.has(error)
+    ) {
+      return unknownCleanupQueueFailure;
+    }
+    return developmentQueueErrorProjections.get(error)
+      ?? unknownCleanupQueueFailure;
+  } catch {
+    return unknownCleanupQueueFailure;
   }
-  const candidate = error as WorkshopDevelopmentCleanupQueueError;
-  const code = developmentQueueErrorCodeSchema.safeParse(candidate.code);
-  const phase = developmentQueueErrorPhaseSchema.safeParse(candidate.phase);
-  if (!code.success || !phase.success) {
-    return Object.freeze({ kind: 'UnknownFailure' });
-  }
-  const parsed = sanitizedWorkshopErrorSchema.safeParse({
-    kind: 'WorkshopDevelopmentCleanupQueueError',
-    code: code.data,
-    phase: phase.data,
-    ...(candidate.providerStatus === undefined
-      ? {}
-      : { providerStatus: candidate.providerStatus }),
-  });
-  return parsed.success
-    ? Object.freeze(parsed.data)
-    : Object.freeze({ kind: 'UnknownFailure' });
 }
 
 function developmentQueueConfiguration(): DevelopmentQueueConfiguration {
@@ -242,6 +234,7 @@ async function findPreviewQueueId(
     throw developmentQueueError(
       'QUEUE_INVENTORY_UNAVAILABLE',
       'inventory',
+      response.providerStatus,
     );
   }
   return matches[0]!.queue_id;

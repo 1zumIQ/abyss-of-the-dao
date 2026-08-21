@@ -25,7 +25,8 @@ reconciliation 的唯一 capture owner。provider 导出与 transport 同一条�
 publisher 在现有 `reportWorkshopFailure` 调用中传入 projector 结果，不在 provider 中重复上报，也不
 改变发送、删除或 retry 控制流。
 
-Development provider 的错误使用私有 `WeakSet` identity，projector 只读取经过真实性验证的固定字段。
+Development provider 的错误使用私有 `WeakSet` identity，并在构造时把通过 schema 的固定诊断
+snapshot 冻结到私有 `WeakMap`；projector 只读取这个 snapshot，不重新信任 Error 的公开属性。
 稳定投影至少区分：
 
 - Development Queue 配置无效；
