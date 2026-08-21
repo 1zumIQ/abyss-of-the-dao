@@ -10,6 +10,7 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  NAI_IMAGE_THEME,
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
@@ -247,7 +248,7 @@ function CharacterModalShellContent({
     isMobileModalViewport,
     getModalViewportServerSnapshot,
   );
-  const { favoriteNames, toggleFavorite, portraitPreferences } = useUserPreferences();
+  const { favoriteNames, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
@@ -264,10 +265,19 @@ function CharacterModalShellContent({
       fallbackShouldShare: fallbackPortraitShouldShare,
     })
   ));
-  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, 0);
+  const portrait = characterPrimaryPortraitFor(
+    character,
+    portraitState.activeVariant,
+    0,
+    { includeNai: imagePreferences.nai },
+  );
   const sharePortraitVariant = portraitState.explicitVariant;
   const startPortraitThumbnailPrefetch = useEffectEvent(() => (
-    prefetchCharacterPortraitThumbnails(character.images)
+    prefetchCharacterPortraitThumbnails(
+      imagePreferences.nai
+        ? character.images
+        : character.images.filter((image) => image.theme !== NAI_IMAGE_THEME),
+    )
   ));
   useEffect(() => {
     return startPortraitThumbnailPrefetch();
@@ -1273,6 +1283,7 @@ function CharacterModalShellContent({
               />
             )}
             isMobileViewport={isMobileViewport}
+            includeNaiPortraits={imagePreferences.nai}
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}

@@ -19,6 +19,7 @@
 @import "../modules/catalog/applause/ui/applause.css";
 @import "../modules/catalog/applause/ui/rankings-board.css";
 @import "../modules/catalog/preferences/ui/favorites.css";
+@import "../modules/catalog/preferences/ui/image-settings.css";
 @import "../modules/catalog/gallery/ui/loading.css";
 @import "../shared/ui/loading-skeleton.css";
 @import "../modules/catalog/gallery/ui/loading-context.css";
