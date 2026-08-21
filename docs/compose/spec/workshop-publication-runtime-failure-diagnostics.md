@@ -1,14 +1,52 @@
 ---
 feature: workshop-publication-runtime-failure-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: codex/fix-workshop-publication-diagnostics
-commits: bc2e2fe02cf96e05264cd27a449c68ab1d12e9c8..HEAD
+commits: bc2e2fe02cf96e05264cd27a449c68ab1d12e9c8..d481ff22c4b8dcda1f87618ec8d3fbc4b2b65c2b
 ---
 
 # Workshop Publication Runtime Failure Diagnostics
 
 ## Report
+
+**What was built** — Workshop publication dispatch 现在把 Development 与部署环境的执行所有权明确
+分开：当 `DAOYUAN_ENVIRONMENT=development` 时，publication 在调用 provider 前由现有 dispatch
+persistence 原子结束为 `PUBLICATION_DEVELOPMENT_WORKFLOW_UNSUPPORTED`，不会创建本地模拟
+Workflow，也不会留下自动 dispatch 循环；该 attempt 仍允许操作者从已部署 Preview Workshop 人工
+重试。Development validation、Preview publication 与 Production publication 保持原有 provider start
+和 acknowledgement 行为。
+
+publication Workflow owner 现在将已完成领域失败持久化的 authentic terminal error 投影为
+`PublicationWorkflowTerminalError`，将领域终态路径之外的 runtime/adapter escape 投影为固定、无
+敏感信息的 `PublicationWorkflowRuntimeError / PUBLICATION_WORKFLOW_RUNTIME_FAILED`。审核详情和任务
+列表复用同一个 failure presentation；`running && canRetry` 明确显示“等待重试”和
+`PUBLICATION_EXECUTION_LEASE_EXPIRED`，不再伪装成普通“发布中”，也不伪造数据库 failure。
+
+**Verification** — 测试先证明旧行为失败，再完成修复。Workshop 最终单元套件为 491 文件、
+3763/3763 测试；Workflow 8/8、Cloudflare Workers 18/18。新增 PGlite 集成测试证明 Development
+publication 不调用 provider、原子持久化独立失败并保持人工重试；表驱动 service 测试证明 Preview 与
+Production publication 仍启动并 acknowledge provider run。Workshop 四套 TypeScript、完整 ESLint、
+3414 个 production source 模块边界和根 Cloudflare 5/5 build 通过；两次实现提交钩子均为 42/42
+affected tasks。
+
+真实本地审核页只读验证了当前卡住记录：详情与列表均呈现“等待重试”、alert、
+`PUBLICATION_EXECUTION_LEASE_EXPIRED · 基础设施 · 可重试`，尝试 ID 和时间仍完整。首次独立审查提出
+一个 Medium 测试缺口（缺少 Preview/Production publication 正向边界），补齐后复核为 No findings。
+全程未点击重试、未修改 Preview Neon/R2/Registry/Workflow、未部署、未 push。
+
+**Journey log**
+
+1. 用户给出的 ID 是 attempt ID，不是 release publication ID；只读数据库追踪到三个对象均 verified、
+   Registry generation 2 snapshot 已 ready，但 current pointer 与最终事务尚未完成。
+2. publication 与 attempt 的执行租约已过期，Local Explorer 只剩不可用业务 ID 描述的 `Unknown`
+   orphan；这证明本地模拟 Workflow 已丢失，而远端持久 ledger 仍停在 running。
+3. 根因不是普通 publication 领域失败：正常失败会先记录 attempt failure，再抛 authentic terminal
+   error；本次异常逃出了该路径，所以旧日志只能得到 `UnknownFailure`，页面也没有 failure 可显示。
+4. `canRetry` 已是数据库时钟证明执行租约过期的浏览器契约；直接复用这一事实即可呈现 runtime
+   attention，不需要新增 API、定时器、UA 分支或后台 reconciliation。
+5. 当前记录的真正恢复仍需代码部署后从 Preview Workshop 人工重试，由 Registry owner 对 ready
+   snapshot 做 pointer reconciliation 与最终事务；本次本地交付没有扩张到该远端写操作。
 
 ## [S1] Problem
 
@@ -84,15 +122,15 @@ Registry 从 ready snapshot 执行 pointer reconciliation 与最终事务；本�
 
 ## Tasks
 
-- [ ] T1: 收敛 Development publication dispatch 边界 — acceptance: Development publication 在 provider
+- [x] T1: 收敛 Development publication dispatch 边界 — acceptance: Development publication 在 provider
   前结束为 `PUBLICATION_DEVELOPMENT_WORKFLOW_UNSUPPORTED` 且允许从已部署环境人工重试，provider
   未调用；validation 与 deployed publication 保持现有启动行为 (covers: S2, S5)
-- [ ] T2: 区分 Workflow terminal 与 runtime failure 日志 — acceptance: authentic terminal error 保留
+- [x] T2: 区分 Workflow terminal 与 runtime failure 日志 — acceptance: authentic terminal error 保留
   既有分类，owner boundary 的其它异常稳定投影为无敏感信息的
   `PUBLICATION_WORKFLOW_RUNTIME_FAILED`，其它 observability owner 不受影响 (covers: S4, S5)
-- [ ] T3: 复用操作者可见的 failure presentation — acceptance: 详情页和任务列表把
+- [x] T3: 复用操作者可见的 failure presentation — acceptance: 详情页和任务列表把
   `running && canRetry` 显示为执行租约已过期并提供稳定 code，持久化 failed attempt 仍显示真实
   failure，两者视觉与语义可区分 (covers: S1, S3, S5; depends: T1)
-- [ ] T4: 完成定向与静态验证 — acceptance: 相关 dispatch、workflow、UI 回归测试以及 Workshop
+- [x] T4: 完成定向与静态验证 — acceptance: 相关 dispatch、workflow、UI 回归测试以及 Workshop
   typecheck/lint、模块边界和 Cloudflare build 通过，且未执行任何远端写入 (covers: S5, S6;
   depends: T1, T2, T3)
