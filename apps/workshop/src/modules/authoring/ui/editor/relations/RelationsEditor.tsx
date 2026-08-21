@@ -295,14 +295,14 @@ export function RelationsEditor({
     ? null
     : previewState.error instanceof WorkshopDataError
       && previewState.error.status === 422
-      ? '草稿仍有未完成字段；补全后会使用真实 Registry 重新解析。'
+      ? '草稿仍有未完成字段；补全后会重新生成解析预览。'
       : previewState.error
         ? presentWorkshopAuthoringFailure(
             previewState.error,
             '暂时无法生成依赖解析预览。',
           )
         : previewState.isLoading
-          ? '正在使用真实 Registry 生成解析预览…'
+          ? '正在生成依赖解析预览…'
           : null;
   const value = controller.snapshot.value;
   const [addingKind, setAddingKind] = useState<RelationKind | null>(null);

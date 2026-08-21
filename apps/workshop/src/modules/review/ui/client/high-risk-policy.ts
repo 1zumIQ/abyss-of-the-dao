@@ -29,7 +29,7 @@ export function publicationRetryConfirmationPolicy(
     title: '登记新的发布重试？',
     confirmLabel: '确认重试发布',
     targetLabel,
-    consequence: '系统会基于已持久化的发布状态创建一次新的执行尝试，可能重复外部读取与构建成本',
-    irreversibility: '重试登记后不能撤销或删除这次 attempt',
+    consequence: '系统会基于当前发布进度发起一次新的尝试，部分读取与构建步骤可能重复执行',
+    irreversibility: '重试登记后不能撤销或删除这次尝试',
   };
 }

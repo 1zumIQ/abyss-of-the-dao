@@ -382,7 +382,7 @@ export async function recordPublicationExecutionFailureStep(
 }
 recordPublicationExecutionFailureStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
-export async function reportPublicationWorkflowTerminalFailureStep(
+export async function reportPublicationWorkflowFailureStep(
   projectedError: unknown,
 ): Promise<boolean> {
   'use step';

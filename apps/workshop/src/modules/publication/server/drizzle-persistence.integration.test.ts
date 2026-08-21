@@ -51,6 +51,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 import {
+  createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
 } from '@/platform/workflow-dispatch';
 
@@ -1681,6 +1682,51 @@ describe('Drizzle Workshop publication runtime', () => {
     }))).resolves.toMatchObject({
       ok: true,
       value: { status: 'acquired', lease: { generation: 1 } },
+    });
+  });
+
+  it('records the Development publication boundary as a retryable start failure', async () => {
+    const providerStarts: unknown[] = [];
+    const service = createWorkshopWorkflowDispatchService({
+      environment: 'development',
+      persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
+      provider: {
+        async start(work) {
+          providerStarts.push(work);
+          return { workflowRunId: 'publication-local-run' };
+        },
+      },
+      runTransaction: inTransaction,
+    });
+
+    await expect(service.dispatch({
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+    expect(providerStarts).toEqual([]);
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readStatus(
+        transaction,
+        ids.publication,
+      )
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: 'failed',
+        executable: true,
+        attempts: [{
+          status: 'failed',
+          failure: {
+            schemaVersion: 1,
+            data: {
+              code: 'PUBLICATION_DEVELOPMENT_WORKFLOW_UNSUPPORTED',
+              classification: 'workflow_start',
+              retryable: true,
+            },
+          },
+        }],
+      },
     });
   });
 

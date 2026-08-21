@@ -39,7 +39,7 @@ export function ReviewPublicationData({
   return (
     <ReviewPage
       busy={isLoading}
-      lead="批准后会生成独立的发布任务;这里展示它的持久化状态与每一次尝试。"
+      lead="批准后会生成独立的发布任务;这里展示它的执行进度与历史。"
       title={data
         ? `发布记录 ${data.packageId}@${data.version}`
         : '发布记录'}
@@ -63,7 +63,7 @@ export function ReviewPublicationData({
         <StatePanel
           eyebrow="发布记录"
           title="正在读取发布状态…"
-          description="正在加载持久化状态与尝试历史。"
+          description="正在加载发布状态与执行记录。"
         />
       )}
     </ReviewPage>

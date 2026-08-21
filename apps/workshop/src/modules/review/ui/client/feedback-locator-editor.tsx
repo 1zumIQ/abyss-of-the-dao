@@ -242,7 +242,7 @@ export function FeedbackLocatorEditor({
           <div className="c-review-details__body">
             {pointerAreas.has(feedback.area) ? (
               <Field>
-                <FieldLabel htmlFor={`${prefix}-pointer`}>字段 JSON Pointer</FieldLabel>
+                <FieldLabel htmlFor={`${prefix}-pointer`}>字段路径</FieldLabel>
                 <Input
                   className="c-mono"
                   id={`${prefix}-pointer`}
