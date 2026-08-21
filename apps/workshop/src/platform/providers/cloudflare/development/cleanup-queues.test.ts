@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { sendWorkshopCleanupQueueMessage } from './cleanup-queues';
+import {
+  projectWorkshopCleanupQueueFailure,
+  sendWorkshopCleanupQueueMessage,
+} from './cleanup-queues';
 
 const accountId = 'a'.repeat(32);
 
@@ -15,6 +18,21 @@ afterEach(() => {
 });
 
 describe('Cloudflare development cleanup Queue HTTP transport', () => {
+  it('classifies invalid runtime configuration without exposing values', async () => {
+    const failure = sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    );
+    const error = await failure.catch(cause => cause);
+
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID',
+      phase: 'configuration',
+    });
+    await expect(failure).rejects.not.toThrow(/payload|token|undefined/u);
+  });
+
   it('discovers the Preview Queue and pushes a JSON message', async () => {
     configureDevelopmentQueue();
     const fetchMock = vi.fn<typeof fetch>()
@@ -72,6 +90,28 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('retains an inventory request status without reading the provider body', async () => {
+    configureDevelopmentQueue();
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json(
+      { errors: [{ message: 'provider-secret-detail' }] },
+      { status: 503 },
+    )));
+
+    const error = await sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    ).catch(cause => cause);
+
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_INVENTORY_REQUEST_FAILED',
+      phase: 'inventory',
+      providerStatus: 503,
+    });
+    expect(JSON.stringify(projectWorkshopCleanupQueueFailure(error)))
+      .not.toMatch(/provider-secret-detail|payload/u);
+  });
+
   it('does not expose provider response details when push fails', async () => {
     configureDevelopmentQueue();
     const fetchMock = vi.fn<typeof fetch>()
@@ -94,6 +134,68 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
+    const error = await failure.catch(cause => cause);
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_PUSH_FORBIDDEN',
+      phase: 'push',
+      providerStatus: 403,
+    });
+  });
+
+  it('retains a non-forbidden push status without reading the provider body', async () => {
+    configureDevelopmentQueue();
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        success: true,
+        result: [{
+          queue_id: 'preview-expiry-id',
+          queue_name: 'daoyuan-workshop-preview-asset-expiry',
+        }],
+      }))
+      .mockResolvedValueOnce(Response.json(
+        { errors: [{ message: 'provider-secret-detail' }] },
+        { status: 429 },
+      )));
+
+    const error = await sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    ).catch(cause => cause);
+
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_PUSH_REQUEST_FAILED',
+      phase: 'push',
+      providerStatus: 429,
+    });
+    expect(JSON.stringify(projectWorkshopCleanupQueueFailure(error)))
+      .not.toMatch(/provider-secret-detail|payload/u);
+  });
+
+  it('classifies an invalid successful push envelope', async () => {
+    configureDevelopmentQueue();
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        success: true,
+        result: [{
+          queue_id: 'preview-expiry-id',
+          queue_name: 'daoyuan-workshop-preview-asset-expiry',
+        }],
+      }))
+      .mockResolvedValueOnce(Response.json({ success: false })));
+
+    const error = await sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    ).catch(cause => cause);
+
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_PUSH_RESPONSE_INVALID',
+      phase: 'push',
+      providerStatus: 200,
+    });
   });
 
   it('does not expose a malformed successful response body', async () => {
@@ -108,5 +210,21 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     );
     await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
+    const error = await failure.catch(cause => cause);
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_INVENTORY_RESPONSE_INVALID',
+      phase: 'inventory',
+      providerStatus: 200,
+    });
+  });
+
+  it('does not trust forged diagnostic fields', () => {
+    expect(projectWorkshopCleanupQueueFailure({
+      code: 'QUEUE_PUSH_FORBIDDEN',
+      phase: 'push',
+      providerStatus: 403,
+      token: 'provider-secret-detail',
+    })).toEqual({ kind: 'UnknownFailure' });
   });
 });

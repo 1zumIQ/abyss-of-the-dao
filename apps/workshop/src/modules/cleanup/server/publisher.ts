@@ -2,7 +2,10 @@ import 'server-only';
 
 import pMapImport from 'p-map';
 
-import { sendWorkshopCleanupQueueMessage } from '#workshop/provider/cleanup-queues';
+import {
+  projectWorkshopCleanupQueueFailure,
+  sendWorkshopCleanupQueueMessage,
+} from '#workshop/provider/cleanup-queues';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import { withWorkshopDb } from '@/platform/database/server/client';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
@@ -121,6 +124,7 @@ export function deferWorkshopCleanupOutbox(
         operation: 'publish_cleanup_outbox',
         requestId: outboxId,
         retryable: true,
+        errorProjection: projectWorkshopCleanupQueueFailure(error),
       });
     }
   });
@@ -153,6 +157,7 @@ export async function reconcileWorkshopCleanupOutbox(
         operation: 'reconcile_cleanup_outbox',
         requestId: row.outboxId,
         retryable: true,
+        errorProjection: projectWorkshopCleanupQueueFailure(error),
       });
       return Object.freeze({ sent: false, row });
     }

@@ -20,6 +20,7 @@ const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
   'variableName',
   'environment',
   'trustDomain',
+  'providerStatus',
   'retryable',
   'invalidVariables',
   'cause',
