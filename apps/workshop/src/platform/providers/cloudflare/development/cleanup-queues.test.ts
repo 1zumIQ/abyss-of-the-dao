@@ -83,10 +83,21 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(sendWorkshopCleanupQueueMessage(
+    const failure = sendWorkshopCleanupQueueMessage(
       'asset_expiry',
       { private: 'payload' },
-    )).rejects.toThrow('Cloudflare development Queue is unavailable');
+    );
+    const error = await failure.catch(cause => cause);
+
+    await expect(failure).rejects.toThrow(
+      'Cloudflare development Queue is unavailable',
+    );
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'QUEUE_INVENTORY_UNAVAILABLE',
+      phase: 'inventory',
+      providerStatus: 200,
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -226,5 +237,24 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       providerStatus: 403,
       token: 'provider-secret-detail',
     })).toEqual({ kind: 'UnknownFailure' });
+  });
+
+  it('projects the immutable snapshot of an authentic error', async () => {
+    const error = await sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    ).catch(cause => cause);
+    Object.defineProperties(error as object, {
+      code: { get: () => { throw new Error('hostile getter'); } },
+      phase: { value: 'push' },
+      providerStatus: { value: 403 },
+    });
+
+    expect(() => projectWorkshopCleanupQueueFailure(error)).not.toThrow();
+    expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
+      kind: 'WorkshopDevelopmentCleanupQueueError',
+      code: 'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID',
+      phase: 'configuration',
+    });
   });
 });

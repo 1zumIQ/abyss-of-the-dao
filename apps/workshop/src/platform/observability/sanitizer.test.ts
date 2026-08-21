@@ -97,12 +97,22 @@ describe('Workshop failure sanitizer', () => {
     )).toBeNull();
   });
 
-  it('rejects an invalid downstream provider status', () => {
+  it.each([100, 599])('accepts downstream provider status %i', (providerStatus) => {
     expect(normalizeSanitizedWorkshopError({
       kind: 'WorkshopProviderError',
-      providerStatus: 99,
-    })).toBeNull();
+      providerStatus,
+    })).toEqual({ kind: 'WorkshopProviderError', providerStatus });
   });
+
+  it.each([99, 600, 100.5])(
+    'rejects invalid downstream provider status %i',
+    (providerStatus) => {
+      expect(normalizeSanitizedWorkshopError({
+        kind: 'WorkshopProviderError',
+        providerStatus,
+      })).toBeNull();
+    },
+  );
 
   it('enforces the cause depth before recursive schema parsing', () => {
     const accepted = { kind: 'Layer0' } as Record<string, unknown>;
