@@ -168,13 +168,19 @@ describe('unprovisioned authoring dashboard', () => {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{
         ...basePackage,
-        thumbnailPreview: { kind: 'draft_asset', draftId, assetId },
+        thumbnailPreview: {
+          kind: 'draft_asset',
+          draftId,
+          assetId,
+          contentVersion: 'e'.repeat(64),
+        },
       }],
     });
     expect(dashboard.packages[0]?.thumbnailPreview).toEqual({
       kind: 'draft_asset',
       draftId,
       assetId,
+      contentVersion: 'e'.repeat(64),
     });
     expect(JSON.stringify(dashboard)).not.toMatch(/privateObjectId|blobId|pathname/iu);
   });

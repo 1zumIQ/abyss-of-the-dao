@@ -284,7 +284,7 @@ async function installActivePrivateAsset(input: Readonly<{
       '${input.privateObjectId}', '${input.uploadIntentId}', '${profileId}',
       '${validationTestIds.packageRecordId}', 'preview',
       'packages/${validationTestIds.packageRecordId}/drafts/${validationTestIds.draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
-      '${blobId}', '${input.sha256}', 'image/webp', 'sharp-static-lossless-webp-v2',
+      '${blobId}', '${input.sha256}', 'image/webp', 'static-lossless-webp-v3',
       64, 64, 4096, 'data:image/webp;base64,AAAA'
     );
     begin;

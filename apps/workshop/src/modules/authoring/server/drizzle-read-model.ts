@@ -20,6 +20,7 @@ import {
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
   workshopAuthoringValidationFindingsPageSchemaV1,
+  workshopDraftAssetContentVersion,
   type WorkshopAuthoringAssetDescriptorV1,
   type WorkshopAuthoringDashboardActionV1,
   type WorkshopAuthoringDashboardPackageV1,
@@ -35,6 +36,7 @@ import {
   draftStylePathSchemaV1,
   entryIdSchema,
   type AuthoringDraftDataV1,
+  type BlobId,
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import {
@@ -1243,16 +1245,17 @@ function dashboardRejection(
 
 type DashboardThumbnailAssets = Readonly<Record<string, Readonly<{
   path: string;
+  blobId: BlobId;
 }>>>;
 
-function selectDashboardThumbnailAssetId(
+function selectDashboardThumbnailAsset(
   assets: DashboardThumbnailAssets,
-): string | null {
+): readonly [string, DashboardThumbnailAssets[string]] | null {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => (
     asset.path === WORKSHOP_COVER_ASSET_PATH
   )) ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
-  return selected?.[0] ?? null;
+  return selected ?? null;
 }
 
 function decodeDashboardSubmissionAssets(
@@ -1303,10 +1306,15 @@ function dashboardThumbnailPreview(
     ? draft.assets
     : decodeDashboardSubmissionAssets(row);
   if (!assets) return null;
-  const assetId = selectDashboardThumbnailAssetId(assets);
-  return assetId
-    ? { kind: 'draft_asset' as const, draftId: row.draftId, assetId }
-    : null;
+  const selected = selectDashboardThumbnailAsset(assets);
+  if (!selected) return null;
+  const [assetId, asset] = selected;
+  return {
+    kind: 'draft_asset' as const,
+    draftId: row.draftId,
+    assetId,
+    contentVersion: workshopDraftAssetContentVersion(asset.blobId),
+  };
 }
 
 function projectDashboardPackage(
@@ -1877,6 +1885,7 @@ async function loadAssetDescriptors(
           kind: 'draft_asset' as const,
           draftId: row.draftId,
           assetId,
+          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
         },
       };
     }
@@ -1905,6 +1914,7 @@ async function loadAssetDescriptors(
           kind: 'draft_asset' as const,
           draftId: row.draftId,
           assetId,
+          contentVersion: workshopDraftAssetContentVersion(asset.blobId),
         },
       };
     }
@@ -1932,7 +1942,12 @@ async function loadAssetDescriptors(
       width: privateObject.width,
       height: privateObject.height,
       byteLength: privateObject.byteLength,
-      previewTarget: { kind: 'draft_asset' as const, draftId: row.draftId, assetId },
+      previewTarget: {
+        kind: 'draft_asset' as const,
+        draftId: row.draftId,
+        assetId,
+        contentVersion: workshopDraftAssetContentVersion(asset.blobId),
+      },
     };
   }).sort((left, right) => left.path.localeCompare(right.path));
 }

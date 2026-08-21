@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
+import {
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WorkshopAuthoringError,
+} from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -164,13 +166,14 @@ function createRelease(
               environment: 'preview',
               releaseId,
               assetId,
-              normalizerVersion: 'sharp-static-lossless-webp-v2',
+              normalizerVersion: 'static-lossless-webp-v3',
               blobId: assetBlobId,
               sha256: assetSha256,
               mimeType: 'image/webp',
               width: 640,
               height: 960,
               byteLength: 12_345,
+              blurDataURL: 'data:image/webp;base64,AAAA',
             },
           },
         }
@@ -257,7 +260,7 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       ) values (
         $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
         'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
-        12345, 'sharp-static-lossless-webp-v2', 'image/webp', 640, 960,
+        12345, 'static-lossless-webp-v3', 'image/webp', 640, 960,
         'data:image/webp;base64,AAAA', 'verified',
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
@@ -381,7 +384,7 @@ async function seedActivePrivateImage(): Promise<void> {
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/mixed.webp', $6, $7, 'image/webp',
-        'sharp-static-lossless-webp-v2', 128, 128, 4096,
+        'static-lossless-webp-v3', 128, 128, 4096,
         'data:image/webp;base64,AAAA', 'private-etag',
         statement_timestamp()
       )
@@ -946,7 +949,7 @@ describe('Workshop next-version Draft persistence', () => {
       'utf8',
     );
     const replacement = 'x'.repeat(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyContentBytes,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyContentBytes,
     );
     const hostileRelease = createRelease(
       ids.latestRelease,
@@ -960,10 +963,10 @@ describe('Workshop next-version Draft persistence', () => {
     ).data.content.data.entries[entryId];
     if (!decoded) throw new Error('Expected hostile release entry');
     expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
     expect(Buffer.byteLength(requireCanonicalJson(decoded), 'utf8')).toBeGreaterThan(
-      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+      WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
 
     await database.exec('set session_replication_role = replica');

@@ -5,20 +5,18 @@ import {
   asc,
   eq,
   inArray,
-  isNull,
   sql,
 } from 'drizzle-orm';
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
+  sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import {
-  privateStoreIdentityForEnvironment,
-  publicationObjectPathnameSchema,
   publicationObjectUrl,
-  type PublicationObjectLedgerDataV2,
+  type PublicationObjectLedger,
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
@@ -35,7 +33,6 @@ import {
   workshopPrivateImageObjects,
   workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
-  workshopReleasePublications,
   workshopSubmissionLineage,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
@@ -45,7 +42,6 @@ import type {
   PublicationAssetTask,
   PublicationAssetWorkInventory,
   PublicationFence,
-  PublicationObjectPlanResult,
   PublicationObjectVerificationRecord,
   PublicationObjectWriteRecord,
   PublicationPersistenceResult,
@@ -53,8 +49,6 @@ import type {
   PublicationResolvedAssetSource,
 } from '../persistence';
 import {
-  canonicalEqual,
-  decodePlan,
   decodePlanEnvelope,
   exactFence,
   failure,
@@ -67,7 +61,7 @@ import {
 } from './shared';
 
 function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][string]) {
-  return {
+  return normalizedPrivateImageMetadataSchemaV2.parse({
     normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
@@ -75,27 +69,14 @@ function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][str
     width: source.width,
     height: source.height,
     byteLength: source.byteLength,
-  } satisfies Omit<NormalizedPrivateImageMetadata, 'blurDataURL'>;
+    blurDataURL: source.blurDataURL,
+  });
 }
 export function sameMetadata(
-  expected: Omit<NormalizedPrivateImageMetadata, 'blurDataURL'>,
-  actual: Readonly<{
-    normalizerVersion: string;
-    blobId: string;
-    sha256: string;
-    mimeType: string;
-    width: number;
-    height: number;
-    byteLength: number;
-  }>,
+  expected: NormalizedPrivateImageMetadata,
+  actual: NormalizedPrivateImageMetadata,
 ): boolean {
-  return expected.normalizerVersion === actual.normalizerVersion
-    && expected.blobId === actual.blobId
-    && expected.sha256 === actual.sha256
-    && expected.mimeType === actual.mimeType
-    && expected.width === actual.width
-    && expected.height === actual.height
-    && expected.byteLength === actual.byteLength;
+  return sameNormalizedPrivateImageMetadata(expected, actual);
 }
 
 function currentMetadata(
@@ -169,7 +150,7 @@ async function resolveFrozenAssetSource(
       || row.state !== 'active'
       || row.etag === null
       || row.environment !== frozen.environment
-      || !sameMetadata(metadata, row)
+      || !sameMetadata(metadata, currentMetadata(row))
     ) return null;
     return Object.freeze({
       assetId,
@@ -225,7 +206,7 @@ async function resolveFrozenAssetSource(
     || row.byteLength === null
     || row.blurDataUrl === null
   ) return null;
-  const current = {
+  const current = currentMetadata({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,
@@ -234,7 +215,7 @@ async function resolveFrozenAssetSource(
     height: row.height,
     byteLength: row.byteLength,
     blurDataUrl: row.blurDataUrl,
-  };
+  });
   if (!sameMetadata(metadata, current)) return null;
   return Object.freeze({
     assetId,
@@ -243,7 +224,7 @@ async function resolveFrozenAssetSource(
     access: 'public',
     pathname: row.pathname as ServerOwnedBlobPathname,
     etag: row.etag,
-    metadata: currentMetadata(current),
+    metadata: current,
   });
 }
 
@@ -321,153 +302,6 @@ export async function readPlanning(
       }),
       trustedCatalog: approvalCatalog,
       assets: Object.freeze(assets),
-    }));
-  } catch {
-    return failure('data_integrity');
-  }
-}
-
-function samePlannedObject(
-  existing: PublicationObjectLedgerDataV2,
-  planned: Readonly<{
-    ordinal: number;
-    pathname: string;
-    object: PublicationObjectLedgerDataV2['object'];
-  }>,
-): boolean {
-  return existing.ordinal === planned.ordinal
-    && existing.pathname === planned.pathname
-    && canonicalEqual(existing.object, planned.object);
-}
-
-export async function planObjects(
-  transaction: WorkshopDatabaseTransaction,
-  record: Readonly<{
-    fence: PublicationFence;
-    objectInventoryHash: string;
-    objects: readonly Readonly<{
-      objectId: string;
-      ordinal: number;
-      pathname: ServerOwnedBlobPathname;
-      object: PublicationObjectLedgerDataV2['object'];
-    }>[];
-    plannedAt: string;
-  }>,
-): Promise<PublicationPersistenceResult<PublicationObjectPlanResult>> {
-  const publication = await lockPublication(
-    transaction,
-    record.fence.releasePublicationId,
-  );
-  if (!publication) return failure('not_found');
-  if (
-    !exactFence(publication, record.fence)
-    || !await hasLiveFence(transaction, record.fence)
-  ) return failure('fence_lost');
-  let plan;
-  try {
-    plan = decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
-  }
-
-  await transaction.select({
-    objectId: workshopReleasePublicationObjects.objectId,
-  }).from(
-    workshopReleasePublicationObjects,
-  ).where(eq(
-    workshopReleasePublicationObjects.releasePublicationId,
-    publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
-  const existingRows = await transaction.select().from(
-    workshopReleasePublicationObjectLineage,
-  ).where(eq(
-    workshopReleasePublicationObjectLineage.releasePublicationId,
-    publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
-  if (publication.objectPlanSealedAt !== null) {
-    try {
-      const objects = Object.freeze(existingRows.map(mapObject));
-      if (
-        publication.objectPlanHash !== record.objectInventoryHash
-        || publication.objectPlanCount !== record.objects.length
-        || objects.length !== record.objects.length
-        || objects.some((object, index) => !samePlannedObject(object, record.objects[index]!))
-      ) return failure('object_conflict');
-      return success(Object.freeze({
-        objectInventoryHash: record.objectInventoryHash,
-        objects,
-      }));
-    } catch {
-      return failure('data_integrity');
-    }
-  }
-  if (existingRows.length !== 0 || record.objects.length === 0) {
-    return failure('state_conflict');
-  }
-
-  for (const object of record.objects) {
-    const descriptor = object.object;
-    await transaction.insert(workshopReleasePublicationObjects).values({
-      objectId: object.objectId,
-      releasePublicationId: publication.releasePublicationId,
-      ordinal: object.ordinal,
-      buildPlanHash: publication.inputHash,
-      objectInventoryHash: record.objectInventoryHash,
-      packageRecordId: publication.packageRecordId,
-      version: publication.version,
-      kind: descriptor.kind,
-      assetId: descriptor.kind === 'asset'
-        ? descriptor.assetId.slice('asset_'.length)
-        : null,
-      environment: plan.environment,
-      store: descriptor.kind === 'artifact' ? 'private' : 'public',
-      storeIdentity: descriptor.kind === 'artifact'
-        ? privateStoreIdentityForEnvironment(plan.environment)
-        : plan.publicStoreIdentity,
-      publicOrigin: plan.publicOrigin,
-      pathname: publicationObjectPathnameSchema.parse(object.pathname),
-      blobId: descriptor.kind === 'asset' ? descriptor.blobId : null,
-      sha256: descriptor.sha256,
-      byteLength: descriptor.byteLength,
-      normalizerVersion: descriptor.kind === 'asset'
-        ? descriptor.normalizerVersion
-        : null,
-      mimeType: descriptor.kind === 'asset'
-        ? descriptor.mimeType
-        : 'application/octet-stream',
-      width: descriptor.kind === 'asset' ? descriptor.width : null,
-      height: descriptor.kind === 'asset' ? descriptor.height : null,
-      blurDataUrl: descriptor.kind === 'asset'
-        ? descriptor.blurDataURL
-        : null,
-      status: 'planned',
-      updatedByAttemptId: record.fence.attemptId,
-      updatedByGeneration: record.fence.generation,
-      updatedByWorkflowRunId: record.fence.workflowRunId,
-      createdAt: sql`statement_timestamp()`,
-      updatedAt: sql`statement_timestamp()`,
-    });
-  }
-  const [sealed] = await transaction.update(workshopReleasePublications).set({
-    objectPlanCount: record.objects.length,
-    objectPlanHash: record.objectInventoryHash,
-    objectPlanSealedAt: sql`statement_timestamp()`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopReleasePublications.releasePublicationId, publication.releasePublicationId),
-    isNull(workshopReleasePublications.objectPlanSealedAt),
-  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
-  if (!sealed) return failure('fence_lost');
-  const rows = await transaction.select().from(
-    workshopReleasePublicationObjectLineage,
-  ).where(eq(
-    workshopReleasePublicationObjectLineage.releasePublicationId,
-    publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
-  try {
-    return success(Object.freeze({
-      objectInventoryHash: record.objectInventoryHash,
-      objects: Object.freeze(rows.map(mapObject)),
     }));
   } catch {
     return failure('data_integrity');
@@ -632,7 +466,7 @@ function expectedDestinationMatches(
 export async function recordObjectWritten(
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectWriteRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>> {
+): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
   const publication = await requireSealedLivePublication(transaction, record.fence);
   if (!publication.ok) return publication;
   const row = await lockObject(transaction, record.fence, record.objectId);
@@ -650,7 +484,6 @@ export async function recordObjectWritten(
       return failure('data_integrity');
     }
   }
-  if (row.sha256 === null || row.byteLength === null) return failure('data_integrity');
   const [updated] = await transaction.update(workshopReleasePublicationObjects).set({
     status: 'written',
     url: record.destination.url,
@@ -683,7 +516,7 @@ export async function recordObjectWritten(
 export async function recordObjectVerified(
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectVerificationRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>> {
+): Promise<PublicationPersistenceResult<PublicationObjectLedger>> {
   const publication = await requireSealedLivePublication(transaction, record.fence);
   if (!publication.ok) return publication;
   const row = await lockObject(transaction, record.fence, record.objectId);

@@ -140,7 +140,7 @@ async function createVerifierFixture(
       label: asset.label,
       path: asset.path,
       pathname: new URL(blob.url).pathname.slice(1),
-      normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+      normalizerVersion: 'static-lossless-webp-v3' as const,
       blurDataURL: 'data:image/webp;base64,AAAA',
       blobId: blob.blobId,
       sha256: blob.sha256,
@@ -393,6 +393,36 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       plan: removedProfileFixture.plan,
       artifacts: [removedProfileFixture.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('rejects release asset pathname identity drift without inventing Registry identity', async () => {
+    const releaseDocument = structuredClone(assetFixture.releaseDocument);
+    const assetId = Object.keys(releaseDocument.assets)[0];
+    const asset = assetId === undefined ? undefined : releaseDocument.assets[assetId];
+    if (!assetId || !asset) throw new TypeError('Expected image asset fixture');
+
+    for (const pathname of [
+      asset.pathname.replace(
+        `/releases/${releaseDocument.package.version}/`,
+        '/releases/9.0.0/',
+      ),
+      asset.pathname.replace(
+        /^packages\/[0-9a-f-]+\//u,
+        'packages/019b1022-8a8e-7a86-96e8-3d458ac37f09/',
+      ),
+    ]) {
+      const drifted = withReleaseDocument(assetFixture, {
+        ...releaseDocument,
+        assets: {
+          ...releaseDocument.assets,
+          [assetId]: { ...asset, pathname },
+        },
+      });
+      await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+        plan: drifted.plan,
+        artifacts: [drifted.transfer],
+      })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    }
   });
 
   it('rejects plan semantics not authenticated by the release', async () => {

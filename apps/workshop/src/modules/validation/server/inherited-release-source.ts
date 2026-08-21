@@ -39,6 +39,7 @@ export type ValidationBaseReleaseAssetRow = Readonly<{
   width: number;
   height: number;
   byteLength: number;
+  blurDataURL: string;
 }>;
 
 export type InheritedReleaseValidationProjection = Readonly<{
@@ -89,6 +90,7 @@ function sameReleasedAsset(
     && source.width === row.width
     && source.height === row.height
     && source.byteLength === row.byteLength
+    && source.blurDataURL === row.blurDataURL
     && snapshotAsset.label === row.label
     && snapshotAsset.path === row.virtualPath
     && snapshotAsset.blobId === row.blobId;

@@ -1,3 +1,4 @@
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { z } from 'zod';
 
 import {
@@ -6,15 +7,15 @@ import {
 
 export const DymodArchiveBuildProfileSchemaVersion = 1 as const;
 
-export const DYMOD_MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
-export const DYMOD_MAX_ARCHIVE_ENTRIES = 512;
-export const DYMOD_MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
-export const DYMOD_MAX_ENTRY_DOCUMENT_BYTES = 1024 * 1024;
-export const DYMOD_MAX_README_BYTES = 2 * 1024 * 1024;
-export const DYMOD_MAX_CSS_FILE_BYTES = 512 * 1024;
-export const DYMOD_MAX_PAYLOAD_FILE_BYTES = 8 * 1024 * 1024;
-export const DYMOD_MAX_TOTAL_UNCOMPRESSED_BYTES = 10 * 1024 * 1024;
-export const DYMOD_MAX_ENTRY_PATH_BYTES = 240;
+export const DYMOD_MAX_ARTIFACT_BYTES = WORKSHOP_DYMOD_LIMITS.artifactBytes;
+export const DYMOD_MAX_ARCHIVE_ENTRIES = WORKSHOP_DYMOD_LIMITS.archiveEntries;
+export const DYMOD_MAX_MANIFEST_BYTES = WORKSHOP_DYMOD_LIMITS.manifestBytes;
+export const DYMOD_MAX_ENTRY_DOCUMENT_BYTES = WORKSHOP_DYMOD_LIMITS.entryDocumentBytes;
+export const DYMOD_MAX_README_BYTES = WORKSHOP_DYMOD_LIMITS.readmeBytes;
+export const DYMOD_MAX_CSS_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.cssBytes;
+export const DYMOD_MAX_PAYLOAD_FILE_BYTES = WORKSHOP_DYMOD_LIMITS.payloadBytes;
+export const DYMOD_MAX_TOTAL_UNCOMPRESSED_BYTES = WORKSHOP_DYMOD_LIMITS.totalUncompressedBytes;
+export const DYMOD_MAX_ENTRY_PATH_BYTES = WORKSHOP_DYMOD_LIMITS.pathBytes;
 
 export const DYMOD_ZIP_VERSION_NEEDED = 10;
 export const DYMOD_ZIP_VERSION_MADE_BY = 0x0314;

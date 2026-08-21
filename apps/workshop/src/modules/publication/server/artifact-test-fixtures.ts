@@ -145,13 +145,14 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
     kind: 'draft_private' as const,
     environment: 'preview' as const,
     privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ab9',
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     blobId: `sha256:${publicationArtifactTestCoverSha256}` as const,
     sha256: publicationArtifactTestCoverSha256,
     mimeType: 'image/webp' as const,
     width: 64,
     height: 64,
     byteLength: 128,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
   const submissionContent = verifiedSubmissionContent({
     ...input.submissionContent.data,
@@ -167,7 +168,6 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
   const pathname = `packages/${dymodTestPackageRecordId}/releases/${
     input.submissionContent.data.package.version
   }/assets/${publicationArtifactTestCoverSha256}.webp`;
-  const url = `${input.buildPlan.data.publicOrigin}/${pathname}`;
   return {
     ...input,
     buildPlan: verifiedPublicationArtifactTestBuildPlan({
@@ -188,16 +188,9 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
         width: source.width,
         height: source.height,
         byteLength: source.byteLength,
-        blurDataURL: 'data:image/webp;base64,AAAA',
+        blurDataURL: source.blurDataURL,
       },
-      destination: {
-        pathname,
-        url,
-        downloadUrl: `${url}?download=1`,
-        etag: 'cover-etag',
-        contentType: 'image/webp' as const,
-        byteLength: source.byteLength,
-      },
+      pathname,
     }],
   };
 }

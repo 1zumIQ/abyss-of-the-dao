@@ -17,7 +17,7 @@ import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-  publicationObjectLedgerDataSchemaV2,
+  publicationObjectLedgerSchema,
 } from '@/modules/publication/domain';
 import type {
   PublicationFinalizationRead,
@@ -146,7 +146,7 @@ function thumbnailAsset(path: string, hashCharacter: string) {
     path,
     pathname:
       `packages/${IDS.packageRecord}/releases/1.0.0/assets/${sha256}.webp`,
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     blobId: `sha256:${sha256}` as const,
     sha256,
     byteLength: 512,
@@ -420,7 +420,7 @@ function finalizationFixture(): PublicationFinalizationRead {
     builtAt: PUBLISHED_AT,
   });
   const buildEnvelope = publicationBuildCodec.encode(buildData);
-  const artifact = publicationObjectLedgerDataSchemaV2.parse({
+  const artifact = publicationObjectLedgerSchema.parse({
     objectId: IDS.artifactObject,
     releasePublicationId: IDS.publication,
     ordinal: 0,
@@ -456,8 +456,6 @@ function finalizationFixture(): PublicationFinalizationRead {
   if (
     artifact.status !== 'verified'
     || artifact.object.kind !== 'artifact'
-    || artifact.object.sha256 === null
-    || artifact.object.byteLength === null
   ) {
     throw new Error('Expected a complete verified artifact fixture');
   }
@@ -581,13 +579,12 @@ function createHarness(options: Readonly<{
     claimAttempt: unsupported,
     renewLease: unsupported,
     readPlanning: unsupported,
-    planObjects: unsupported,
+    readSealedBuild: unsupported,
+    sealBuild: unsupported,
     listUnverifiedAssetObjectIds: unsupported,
     listAssetTasks: unsupported,
     recordObjectWritten: unsupported,
     recordObjectVerified: unsupported,
-    readArtifactBuild: unsupported,
-    freezeBuild: unsupported,
     readFinalization: async (transaction: Transaction) => {
       prepareTransactions.push({
         operation: 'read_finalization',

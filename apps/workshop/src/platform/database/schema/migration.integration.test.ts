@@ -523,7 +523,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
-        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-lossless-webp-v2',
+        'sha256:${sha256}', '${sha256}', 'image/webp', 'static-lossless-webp-v3',
         1024, 2048, 4096, 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
@@ -564,6 +564,13 @@ describe('Workshop PostgreSQL foundation', () => {
       mutable_reference_count: 1,
       unreferenced_at: null,
     }]);
+    await expect(database.exec(`
+      update workshop_private_image_objects
+      set blur_data_url = 'data:image/webp;base64,AAAB'
+      where private_object_id = '${privateObjectId}'
+    `)).rejects.toThrow(
+      'Workshop private image identity and normalized metadata are immutable',
+    );
 
     const attachmentFingerprint = '7'.repeat(64);
     await database.exec(`
@@ -941,7 +948,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
-        'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-lossless-webp-v2',
+        'sha256:${sha256}', '${sha256}', 'image/webp', 'static-lossless-webp-v3',
         512, 512, 2048, 'data:image/webp;base64,AAAA'
       );
       begin;
@@ -1001,7 +1008,7 @@ describe('Workshop PostgreSQL foundation', () => {
         '${packageRecordId}', 'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${plannedPrivateObjectId}/${plannedSha256}.webp',
         'sha256:${plannedSha256}', '${plannedSha256}', 'image/webp',
-        'sharp-static-lossless-webp-v2', 256, 256, 4096, 'data:image/webp;base64,AAAA'
+        'static-lossless-webp-v3', 256, 256, 4096, 'data:image/webp;base64,AAAA'
       );
     `);
     await database.exec(

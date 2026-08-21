@@ -171,7 +171,7 @@ constraints 与表内容冻结，本次不新增 normalizer version；现有 `sh
 SHA-256、尺寸、MIME 与完整解码区分，未知 version 失败关闭。
 
 > 后续 D-030 在 Workshop 上线前 rebaseline 此边界：所有 managed image 统一使用
-> `sharp-static-lossless-webp-v2`，不再保留 purpose-specific token。
+> `static-lossless-webp-v3`，不再保留 purpose-specific token。
 
 ### 4. Cloudflare Workflows 取代 Workflow DevKit
 

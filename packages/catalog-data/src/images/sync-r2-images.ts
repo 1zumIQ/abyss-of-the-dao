@@ -31,6 +31,7 @@ import {
 } from '../build/data-cleaner';
 import { loadExtractionConfig } from '../build/extraction-config';
 import {
+  IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   IMAGE_LQIP_PROFILE,
   LOSSLESS_IMAGE_NORMALIZER_PROFILE,
   inspectStaticImage,
@@ -364,7 +365,11 @@ export async function transformImageVariants(
 
   const image = await normalizeStaticWebp(
     source,
-    LOSSLESS_IMAGE_NORMALIZER_PROFILE,
+    {
+      image: LOSSLESS_IMAGE_NORMALIZER_PROFILE,
+      lqip: IMAGE_LQIP_PROFILE,
+      blurDataURLMaxLength: IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+    },
     SOURCE_DECODE_OPTIONS,
   );
   const ogResult = await sharp(image.bytes, SOURCE_DECODE_OPTIONS)

@@ -130,6 +130,7 @@ export function privateAssetSource(
     privateObjectId?: string;
     sha256?: string;
     byteLength?: number;
+    blurDataURL?: string;
   }> = {},
 ): ValidationAssetSourceV1 {
   const sha256 = options.sha256 ?? 'd'.repeat(64);
@@ -140,10 +141,11 @@ export function privateAssetSource(
     blobId: `sha256:${sha256}`,
     sha256,
     mimeType: 'image/webp',
-    normalizerVersion: 'sharp-static-lossless-webp-v2',
+    normalizerVersion: 'static-lossless-webp-v3',
     width: 64,
     height: 64,
     byteLength: options.byteLength ?? 4_096,
+    blurDataURL: options.blurDataURL ?? 'data:image/webp;base64,AAAA',
   };
 }
 

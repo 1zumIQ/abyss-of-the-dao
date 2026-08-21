@@ -11,7 +11,7 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@/modules/content/domain';
-import { compileDymodContent } from '@/modules/dymod/server';
+import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import {
   type PackageReleaseAuthoringSnapshotDataV1,
   type PublicationBuildDataV1,
@@ -84,11 +84,6 @@ import type {
 import { createPublicReleaseReadmePreview } from './readme-preview';
 
 export { createPublicReleaseReadmePreview } from './readme-preview';
-
-const utf8Decoder = new TextDecoder('utf-8', {
-  fatal: true,
-  ignoreBOM: true,
-});
 
 export const MAX_REGISTRY_RELEASE_HISTORY_ITEMS = 256;
 export const MAX_REGISTRY_TARGET_DEPENDENCY_NODES = 1_024;
@@ -465,7 +460,7 @@ type VerifiedReleaseProjection = Readonly<{
 
 function compiledReadme(verified: VerifiedReleaseProjection): string | null {
   const { read, content, build } = verified;
-  const compiled = compileDymodContent({
+  const compiled = requireSignedCompiledDymodContent({
     submissionContent: content,
     verifiedPublicBlobs: read.assets.map((asset) => ({
       blobId: asset.blobId,
@@ -476,27 +471,8 @@ function compiledReadme(verified: VerifiedReleaseProjection): string | null {
       height: asset.height,
       byteLength: asset.byteLength,
     })),
-  }, {
-    profile: build.buildPlan.data.buildProfile.contentCompiler,
-  });
-  const { files: ignoredFiles, ...signedSource } = build.signedManifest.manifest.payload;
-  void ignoredFiles;
-  const compiledFiles = compiled.files.map((file) => ({
-    path: file.path,
-    sha256: createHash('sha256').update(file.bytes).digest('hex'),
-    byteLength: file.bytes.byteLength,
-  })).sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-  const signedFiles = [...build.signedManifest.manifest.payload.files]
-    .sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
-  if (
-    requireCanonicalJson(compiled.manifestPayloadSource)
-      !== requireCanonicalJson(signedSource)
-    || requireCanonicalJson(compiledFiles) !== requireCanonicalJson(signedFiles)
-  ) {
-    throw new TypeError('Registry compiler projection differs from the signed release');
-  }
-  const readme = compiled.files.find(({ path }) => path === 'README.md');
-  return readme ? utf8Decoder.decode(readme.bytes) : null;
+  }, build.buildPlan.data.buildProfile.contentCompiler, build.signedManifest.manifest);
+  return compiled.readme;
 }
 
 function verifyExactRelease(

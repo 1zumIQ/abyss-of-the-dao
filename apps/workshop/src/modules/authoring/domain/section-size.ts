@@ -1,15 +1,15 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type { AuthoringDraftDataV1, DraftEntryV1 } from '@/modules/content/domain';
-import {
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
 
 import { WorkshopAuthoringError } from './contracts';
 
 const utf8Encoder = new TextEncoder();
+
+/** Source representation budgets owned by Workshop Authoring. */
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 1024 * 1024;
+export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
+export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 
 export function workshopAuthoringTextByteLength(value: string): number {
   return utf8Encoder.encode(value).byteLength;
@@ -37,7 +37,7 @@ export function requireWorkshopAuthoringReadmeSize(readme: string | null): numbe
   return requireSectionSize(
     'README',
     readme === null ? 0 : workshopAuthoringTextByteLength(readme),
-    DYMOD_MAX_README_BYTES,
+    WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   );
 }
 
@@ -45,7 +45,7 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
   return requireSectionSize(
     'CSS file',
     workshopAuthoringTextByteLength(content),
-    DYMOD_MAX_CSS_FILE_BYTES,
+    WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   );
 }
 
@@ -53,7 +53,7 @@ export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),
-    DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   );
 }
 

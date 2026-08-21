@@ -318,7 +318,7 @@ beforeEach(async () => {
       const objectInventoryHash = '2'.repeat(64);
       const artifactSha256 = '3'.repeat(64);
       const artifactPathname = `packages/${ids.packageA}/releases/2.0.0/artifact.dymod`;
-      const artifactUrl = `https://public.example/${artifactPathname}`;
+      const artifactUrl = `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${artifactPathname}`;
       await testDatabase.database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
@@ -367,9 +367,9 @@ beforeEach(async () => {
         written_at, verified_at
       ) values (
         $1, $2, 1, $3, $4, $5, '2.0.0', 'artifact', 'preview',
-        'public', 'workshop-preview-blob-public', 'https://public.example',
-        $6, $7, 4096, 'application/octet-stream', 'verified', $8, $9,
-        'artifact-etag', 'application/octet-stream', $10, 1,
+        'private', 'workshop-preview-blob-private', 'https://public.example',
+        $6, $7, 4096, 'application/octet-stream', 'verified', $8, null,
+        'artifact-etag', 'application/octet-stream', $9, 1,
         'registry-fixture', statement_timestamp(), statement_timestamp()
       )
     `, [
@@ -381,7 +381,6 @@ beforeEach(async () => {
         artifactPathname,
         artifactSha256,
         artifactUrl,
-        `${artifactUrl}?download=1`,
         releaseAttemptId,
       ]);
       await testDatabase.database.query(`
@@ -446,7 +445,7 @@ beforeEach(async () => {
         $1, $2, 0, $3, $4, $5, '2.0.0', 'asset', $6,
         'preview', 'public', 'workshop-preview-blob-public',
         'https://public.example', $7, $8, $9, 128,
-        'sharp-static-lossless-webp-v2', 'image/webp', 64, 64,
+        'static-lossless-webp-v3', 'image/webp', 64, 64,
         'data:image/webp;base64,AAAA', 'verified', $10, $11,
         'asset-etag', 'image/webp', $12, 1, 'registry-fixture',
         statement_timestamp(), statement_timestamp()

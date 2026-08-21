@@ -16,7 +16,6 @@ import {
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -48,7 +47,6 @@ const {
   }),
   mockStepService: {
     registerAndClaimAttempt: vi.fn(),
-    planObjects: vi.fn(),
     listUnverifiedAssetObjectIds: vi.fn(),
     publishAsset: vi.fn(),
     buildAndPublishArtifact: vi.fn(),
@@ -90,12 +88,12 @@ beforeAll(async () => {
 beforeEach(() => {
   for (const method of Object.values(mockStepService)) method.mockReset();
   for (const method of Object.values(mockRegistryStepService)) method.mockReset();
-  mockStepService.planObjects.mockResolvedValue({ assetObjectCount: 2 });
   mockStepService.listUnverifiedAssetObjectIds.mockResolvedValue({
     objectIds: [assetObjectId],
   });
   mockStepService.publishAsset.mockResolvedValue({ verifiedCount: 1 });
   mockStepService.buildAndPublishArtifact.mockResolvedValue({
+    assetObjectCount: 2,
     artifactSha256,
     byteLength: 512,
   });
@@ -116,17 +114,6 @@ beforeEach(() => {
 describe('publication Workflow durable step boundaries', () => {
   it.each([
     {
-      name: 'plan',
-      run: () => steps.planPublicationObjectsStep(
-        publicationWorkflowClaimedStepInputCodec.encode({ ...input, generation }),
-      ),
-      service: () => mockStepService.planObjects,
-      expected: publicationWorkflowPlanStepOutputCodec.encode({
-        status: 'completed',
-        value: { assetObjectCount: 2 },
-      }),
-    },
-    {
       name: 'artifact',
       run: () => steps.buildPublicationArtifactStep(
         publicationWorkflowClaimedStepInputCodec.encode({ ...input, generation }),
@@ -134,7 +121,7 @@ describe('publication Workflow durable step boundaries', () => {
       service: () => mockStepService.buildAndPublishArtifact,
       expected: publicationWorkflowArtifactStepOutputCodec.encode({
         status: 'completed' as const,
-        value: { artifactSha256, byteLength: 512 },
+        value: { assetObjectCount: 2, artifactSha256, byteLength: 512 },
       }),
     },
   ])(
@@ -238,7 +225,7 @@ describe('publication Workflow durable step boundaries', () => {
       publicationWorkflowFailureStepInputCodec.encode({
         ...input,
         generation,
-        phase: { owner: 'core', phase: 'plan_objects' },
+        phase: { owner: 'core', phase: 'build_artifact' },
         failure: safeFailure,
       }),
     );
@@ -296,30 +283,30 @@ describe('publication Workflow durable step boundaries', () => {
       ...input,
       generation,
     });
-    const result = await steps.planPublicationObjectsStep({
+    const result = await steps.buildPublicationArtifactStep({
       ...current,
       futureRootField: 'ignored',
       data: { ...current.data, futureDataField: 'ignored' },
     });
 
-    expect(mockStepService.planObjects).toHaveBeenCalledWith({
+    expect(mockStepService.buildAndPublishArtifact).toHaveBeenCalledWith({
       ...input,
       generation,
       workflowRunId,
     });
     expect(result).toEqual(
-      publicationWorkflowPlanStepOutputCodec.encode({
+      publicationWorkflowArtifactStepOutputCodec.encode({
         status: 'completed',
-        value: { assetObjectCount: 2 },
+        value: { assetObjectCount: 2, artifactSha256, byteLength: 512 },
       }),
     );
   });
 
   it('fails closed on a future claimed-step input before service work', async () => {
-    await expect(steps.planPublicationObjectsStep({
+    await expect(steps.buildPublicationArtifactStep({
       schemaVersion: 2,
       data: { ...input, generation },
     })).rejects.toThrow('Publication Workflow claimed step input is invalid');
-    expect(mockStepService.planObjects).not.toHaveBeenCalled();
+    expect(mockStepService.buildAndPublishArtifact).not.toHaveBeenCalled();
   });
 });

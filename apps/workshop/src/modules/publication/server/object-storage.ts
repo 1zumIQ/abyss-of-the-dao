@@ -104,10 +104,6 @@ function publicUrlMatches(
     && isCanonicalWorkshopPublicUrlPair(url, downloadUrl, identity.pathname);
 }
 
-function privateObjectUrlMatches(url: string, pathname: string): boolean {
-  return isCanonicalWorkshopPrivateObjectUrl(url, pathname);
-}
-
 function metadataMatches(
   metadata: WorkshopBlobMetadata,
   identity: PublicationBlobIdentity,
@@ -319,7 +315,7 @@ export async function putImmutablePrivatePublicationObject(
       if (
         written.pathname !== input.identity.pathname
         || written.contentType !== input.identity.contentType
-        || !privateObjectUrlMatches(written.url, input.identity.pathname)
+        || !isCanonicalWorkshopPrivateObjectUrl(written.url, input.identity.pathname)
       ) {
         throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
       }
@@ -336,7 +332,7 @@ export async function putImmutablePrivatePublicationObject(
   }
   if (
     !metadataMatches(existing, input.identity)
-    || !privateObjectUrlMatches(existing.url, input.identity.pathname)
+    || !isCanonicalWorkshopPrivateObjectUrl(existing.url, input.identity.pathname)
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', {
       cause: writeFailure,
@@ -346,7 +342,10 @@ export async function putImmutablePrivatePublicationObject(
   const verified = await readAndVerify(input.store, input.identity, input.signal);
   if (
     verified.metadata.etag !== existing.etag
-    || !privateObjectUrlMatches(verified.metadata.url, input.identity.pathname)
+    || !isCanonicalWorkshopPrivateObjectUrl(
+      verified.metadata.url,
+      input.identity.pathname,
+    )
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }

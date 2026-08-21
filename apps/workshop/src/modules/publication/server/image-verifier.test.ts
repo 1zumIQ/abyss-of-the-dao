@@ -25,7 +25,7 @@ async function fixture(): Promise<Readonly<{
       channels: 4,
       background: { r: 32, g: 64, b: 96, alpha: 0.5 },
     },
-  }).webp({ quality: 90 }).toBuffer();
+  }).webp({ lossless: true }).toBuffer();
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   return {
     bytes,
@@ -37,7 +37,7 @@ async function fixture(): Promise<Readonly<{
       width: 4,
       height: 3,
       byteLength: bytes.byteLength,
-      blurDataURL: 'data:image/webp;base64,AAAA',
+      blurDataURL: `data:image/webp;base64,${bytes.toString('base64')}`,
     },
   };
 }
@@ -60,6 +60,7 @@ describe('publication image verifier', () => {
   });
 
   it('rejects corrupt bytes even when their hash metadata is self-consistent', async () => {
+    const image = await fixture();
     const corrupt = Buffer.from('not a webp');
     const sha256 = createHash('sha256').update(corrupt).digest('hex');
     await expect(verifyNormalizedPublicationImage(corrupt, {
@@ -70,6 +71,26 @@ describe('publication image verifier', () => {
       width: 1,
       height: 1,
       byteLength: corrupt.byteLength,
+      blurDataURL: image.metadata.blurDataURL,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects a fully decodable lossy WebP under the lossless profile', async () => {
+    const image = await fixture();
+    const lossy = await sharp(image.bytes).webp({ quality: 90 }).toBuffer();
+    const sha256 = createHash('sha256').update(lossy).digest('hex');
+    await expect(verifyNormalizedPublicationImage(lossy, {
+      ...image.metadata,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      byteLength: lossy.byteLength,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects corrupt LQIP bytes in otherwise current metadata', async () => {
+    const image = await fixture();
+    await expect(verifyNormalizedPublicationImage(image.bytes, {
+      ...image.metadata,
       blurDataURL: 'data:image/webp;base64,AAAA',
     })).rejects.toBeInstanceOf(PublicationImageVerificationError);
   });

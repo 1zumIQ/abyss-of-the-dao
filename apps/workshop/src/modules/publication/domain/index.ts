@@ -1,4 +1,5 @@
 export * from './attempt';
+export * from './reviewer-visible-state';
 export * from './browser-transport';
 export * from './build-plan';
 export * from './build';

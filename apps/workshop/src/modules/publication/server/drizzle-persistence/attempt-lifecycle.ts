@@ -16,6 +16,7 @@ import {
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
   publicationFailureCodec,
+  projectReviewerVisiblePublicationState,
   workshopPublicationOperationSchema,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -76,6 +77,8 @@ export async function listOperations(
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
     attemptId: workshopPublicationAttempts.attemptId,
     status: workshopPublicationAttempts.status,
+    generation: workshopPublicationAttempts.generation,
+    workflowRunId: workshopPublicationAttempts.workflowRunId,
     updatedAt: workshopPublicationAttempts.updatedAt,
     failureEnvelope: workshopPublicationAttempts.failureEnvelope,
     failureHash: workshopPublicationAttempts.failureHash,
@@ -109,20 +112,26 @@ export async function listOperations(
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
     version: workshopReleasePublications.version,
-    status: latestAttempt.status,
-    leaseExpired: sql<boolean>`${workshopReleasePublications.leaseExpiresAt}
-      is not null and ${workshopReleasePublications.leaseExpiresAt}
-      <= statement_timestamp()`,
+    aggregateStatus: workshopReleasePublications.status,
+    leaseGeneration: workshopReleasePublications.leaseGeneration,
+    activeAttemptId: workshopReleasePublications.activeAttemptId,
+    activeWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
+    leaseExpired: sql<boolean | null>`case
+      when ${workshopReleasePublications.leaseExpiresAt} is null then null
+      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
+    end`,
     createdAt: sql<string>`to_char(
       ${workshopReleasePublications.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
-    updatedAt: sql<string>`to_char(
+    activityUpdatedAt: sql<string>`to_char(
       ${operationUpdatedAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     )`,
     latestAttemptId: latestAttempt.attemptId,
     latestAttemptStatus: latestAttempt.status,
+    latestAttemptGeneration: latestAttempt.generation,
+    latestAttemptWorkflowRunId: latestAttempt.workflowRunId,
     failureEnvelope: latestAttempt.failureEnvelope,
     failureHash: latestAttempt.failureHash,
   }).from(workshopReleasePublications).innerJoin(
@@ -135,7 +144,10 @@ export async function listOperations(
       workshopReleasePublications.releasePublicationId,
     ),
   ).where(and(
-    inArray(latestAttempt.status, ['pending', 'running', 'failed']),
+    or(
+      inArray(workshopReleasePublications.status, ['pending', 'running', 'failed']),
+      inArray(latestAttempt.status, ['pending', 'running', 'failed']),
+    ),
     inArray(workshopPackages.type, requestedTypes),
     cursorCondition,
   )).orderBy(
@@ -145,14 +157,28 @@ export async function listOperations(
 
   try {
     const items = rows.slice(0, input.query.limit).map((row) => {
-      const failure = row.status === 'failed'
+      const projection = projectReviewerVisiblePublicationState({
+        aggregateStatus: row.aggregateStatus,
+        leaseGeneration: row.leaseGeneration,
+        activeAttemptId: row.activeAttemptId,
+        activeWorkflowRunId: row.activeWorkflowRunId,
+        leaseExpired: row.leaseExpired,
+        activityUpdatedAt: row.activityUpdatedAt,
+        latestAttempt: {
+          attemptId: row.latestAttemptId,
+          status: row.latestAttemptStatus,
+          generation: row.latestAttemptGeneration,
+          workflowRunId: row.latestAttemptWorkflowRunId,
+        },
+      });
+      const failure = projection.status === 'failed'
         ? decodePersistedPublicationFailure(
             row.failureEnvelope,
             row.failureHash ?? '',
           ).data
         : null;
       if (
-        row.status !== 'failed'
+        projection.status !== 'failed'
         && (row.failureEnvelope !== null || row.failureHash !== null)
       ) {
         throw new TypeError('Active publication operation cannot expose a failure');
@@ -163,11 +189,11 @@ export async function listOperations(
         packageId: row.packageId,
         packageType: row.packageType,
         version: row.version,
-        status: row.status,
-        canRetry: row.status !== 'running' || row.leaseExpired,
+        status: projection.status,
+        canRetry: projection.canRetry,
         failure,
         createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
+        updatedAt: projection.updatedAt,
       });
     });
     const last = items.at(-1);
@@ -236,28 +262,61 @@ export async function readStatus(
         workshopPackageReleases,
       ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)),
       transaction.select({
-        expired: sql<boolean>`${workshopReleasePublications.leaseExpiresAt}
-          is not null and ${workshopReleasePublications.leaseExpiresAt}
-          <= statement_timestamp()`,
+        expired: sql<boolean | null>`case
+          when ${workshopReleasePublications.leaseExpiresAt} is null then null
+          else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
+        end`,
+        activityUpdatedAt: sql<string>`to_char(
+          greatest(
+            ${workshopReleasePublications.updatedAt},
+            (
+              select attempt.updated_at
+              from workshop_publication_attempts attempt
+              where attempt.release_publication_id = ${releasePublicationId}
+              order by attempt.created_at desc, attempt.attempt_id desc
+              limit 1
+            )
+          ) at time zone 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        )`,
       }).from(workshopReleasePublications).where(eq(
         workshopReleasePublications.releasePublicationId,
         releasePublicationId,
       )),
     ]);
+    const latestAttemptRow = attemptRows.at(0);
+    if (!latestAttemptRow) {
+      throw new TypeError('Publication has no lifecycle attempt');
+    }
+    if (!leaseState?.activityUpdatedAt) {
+      throw new TypeError('Publication has no latest attempt activity');
+    }
+    const projection = projectReviewerVisiblePublicationState({
+      aggregateStatus: publication.status,
+      leaseGeneration: publication.leaseGeneration,
+      activeAttemptId: publication.activeAttemptId,
+      activeWorkflowRunId: publication.activeWorkflowRunId,
+      leaseExpired: leaseState?.expired ?? null,
+      activityUpdatedAt: leaseState.activityUpdatedAt,
+      latestAttempt: {
+        attemptId: latestAttemptRow.attemptId,
+        status: latestAttemptRow.status,
+        generation: latestAttemptRow.generation,
+        workflowRunId: latestAttemptRow.workflowRunId,
+      },
+    });
     const attempts = Object.freeze([...attemptRows].reverse().map(mapAttempt));
     return success(Object.freeze({
       releasePublicationId,
       packageId: publication.packageId,
       version: publication.version,
-      status: publication.status,
-      executable: publication.status === 'pending'
-        || publication.status === 'failed'
-        || (publication.status === 'running' && leaseState?.expired === true),
+      status: projection.status,
+      executable: projection.canRetry,
       releaseId: release?.releaseId ?? null,
       attemptCount: attemptTotal?.value ?? attempts.length,
       attempts,
       createdAt: iso(publication.createdAt),
-      updatedAt: iso(publication.updatedAt),
+      updatedAt: projection.updatedAt,
     }));
   } catch {
     return failure('data_integrity');

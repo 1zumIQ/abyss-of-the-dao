@@ -47,11 +47,10 @@ it('executes the durable publication workflow successfully in Local World', asyn
 
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
     'build_artifact',
+    'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'prepare_registry_publication',
     'publish_registry_snapshot',
   ]);
@@ -65,7 +64,6 @@ it('executes the durable publication workflow successfully in Local World', asyn
     workflowRunId: started.runId,
   };
   for (const operation of [
-    service.planObjects,
     service.listUnverifiedAssetObjectIds,
     service.buildAndPublishArtifact,
   ]) {

@@ -78,11 +78,11 @@
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
-        "sha256": "9b68e7601513e4a4622316ff638cc3729c95de1bfb6ce1e07c737a4734d13c30"
+        "sha256": "f836bbb8d6b21a5a33d039902d81b2c449b5aff1db20a1edbe633b6538e7f487"
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "801cfedd34060f08cba62afa711cc6ea806c6287706078c30fc042b37fa0ab39"
+        "sha256": "88729c917859bcb7d0bddbea4c0106dea017da58ab785dd5c130c532963210e9"
       }
     ],
     "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
@@ -105,11 +105,11 @@
       },
       "columns": {
         "count": 577,
-        "sha256": "15e419101b77539edc32ce81b97247262a03704e28012de69d229370f6fe9ebc"
+        "sha256": "7be3158490717f9c845837149fe1a330ebaf4674b4e8fd1cf15b55c069a6c1e2"
       },
       "constraints": {
-        "count": 482,
-        "sha256": "afaf862f9a4a3f27d7619dc05a6a773c840cb5ce3eb06ce9902583d1ac5d4235"
+        "count": 484,
+        "sha256": "30753b571e603c53b1f0cf322a531e5230728d9596b8723dba8ed370e48d02c7"
       },
       "indexes": {
         "count": 208,
@@ -117,18 +117,18 @@
       },
       "functions": {
         "count": 88,
-        "sha256": "c154738aa39da92d5a6bd237d6128276ed54957bfb138eeac378a22c6d512381"
+        "sha256": "527532d7423edfbd4e745492e73d9343bdafd63aeb98a1a55b08620f146bec1d"
       },
       "triggers": {
-        "count": 101,
-        "sha256": "e374ff1bbe3da92aff50a5a632bb5b0a7bcd2f8b2f92b4d655cdb643bc765efd"
+        "count": 103,
+        "sha256": "8eaceb96edee88563b63e3a2733cbaf0cfd8aff39a254d243ec04eb39e47b8f2"
       },
       "defaultPrivileges": {
         "count": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "0a278fb2052daa6ba8dcc07554e6e6731cf36a0a799322ab6bc8e454fc4a41ff",
+    "catalogManifestSha256": "78aa4af547b100a4765b0b8ea4bb90a7200f2a2a473b4033563041695091cfae",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -372,11 +372,11 @@
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"sha256\"]",
-        "sha256": "9cade7b3fa43210940f4862ce82a7fb7f19dd8c6d61af491b80211e7ad960384"
+        "sha256": "4d7998846318a91c05b0fe0938e0fdfe3a11c5f9a3b0b6ae35bc4b26a1bedb44"
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"byte_length\"]",
-        "sha256": "8e7123b386746a7990575b5bcb18388e74f39c7dcba17a3ebbb2d39e974f427e"
+        "sha256": "d4ff045cbcf83606f274d92208ac6b0894693cdb37cb87ba6a3bc786f2b208e9"
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"normalizer_version\"]",
@@ -1828,11 +1828,11 @@
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"sha256\"]",
-        "sha256": "13f989d35bc30a8010cfca35320e554c812eea71e84d3f2c34d63061c1f335e9"
+        "sha256": "528233289393658f4adcaa6b8cf32fd4f086cd5471e0772ccf5a82e8dc1f0041"
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"byte_length\"]",
-        "sha256": "c7647a3138575b89e667e328cac02d7eedb247a20fd57839d8a7e567af59d13e"
+        "sha256": "6ce313a12cba23a0807ae95aaed351ddc363a5b388b910a2b930195d03784d8f"
       },
       {
         "key": "[\"workshop_release_publication_objects\",\"normalizer_version\"]",
@@ -2921,6 +2921,14 @@
         "owningInvariant": "release publication lineage, immutable evidence, and worker fencing"
       },
       {
+        "key": "[\"workshop_publication_builds\",\"workshop_publication_builds_validate_seal_commit\"]",
+        "sha256": "2e330608a25019f0ec4b72a0ab655388392fde52427c81d6eb4b0181512adb73",
+        "tableName": "workshop_publication_builds",
+        "triggerName": "workshop_publication_builds_validate_seal_commit",
+        "callsFunction": "workshop_validate_publication_build_seal_commit",
+        "owningInvariant": "atomic publication build and object-plan sealing"
+      },
+      {
         "key": "[\"workshop_publisher_profiles\",\"workshop_publisher_profiles_identity_immutable\"]",
         "sha256": "95d20b5f36ae5f8825204787a6e2b159645b862e4ce262424d57670bfcfec9bc",
         "tableName": "workshop_publisher_profiles",
@@ -2993,14 +3001,6 @@
         "owningInvariant": "immutable registry snapshots, publication requests, and canonical head"
       },
       {
-        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
-        "sha256": "256de829ba3c58745670e6050a7372434f31d62b8da7d9a0e602d6ba6154e457",
-        "tableName": "workshop_release_publication_objects",
-        "triggerName": "workshop_release_publication_artifact_build_validate_commit",
-        "callsFunction": "workshop_validate_artifact_build_commit",
-        "owningInvariant": "release publication lineage, immutable evidence, and worker fencing"
-      },
-      {
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_guard\"]",
         "sha256": "e828c2c61d990235bb959b0d954ec140cc740f960fdd6d1779de5f9854d9356a",
         "tableName": "workshop_release_publication_objects",
@@ -3009,12 +3009,28 @@
         "owningInvariant": "release publication lineage, immutable evidence, and worker fencing"
       },
       {
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_validate_seal_commit\"]",
+        "sha256": "ddc2c20d648e4fdaf4c81de6e7b77be4928f0cd7fb630f9d8e884c4f2dc8f1be",
+        "tableName": "workshop_release_publication_objects",
+        "triggerName": "workshop_release_publication_objects_validate_seal_commit",
+        "callsFunction": "workshop_validate_publication_build_seal_commit",
+        "owningInvariant": "atomic publication build and object-plan sealing"
+      },
+      {
         "key": "[\"workshop_release_publications\",\"workshop_release_publications_guard\"]",
         "sha256": "edb03e57aa3f13248a7e8d8cd4e3ea43f969a32a0c6eb207dc7f09a5e76d9f3b",
         "tableName": "workshop_release_publications",
         "triggerName": "workshop_release_publications_guard",
         "callsFunction": "workshop_guard_release_publication",
         "owningInvariant": "release publication lineage, immutable evidence, and worker fencing"
+      },
+      {
+        "key": "[\"workshop_release_publications\",\"workshop_release_publications_validate_build_seal_commit\"]",
+        "sha256": "f8ec6d09b7330d00991f1deb270b3a00cb513e13a22f15100dc7c3b4768ffc04",
+        "tableName": "workshop_release_publications",
+        "triggerName": "workshop_release_publications_validate_build_seal_commit",
+        "callsFunction": "workshop_validate_publication_build_seal_commit",
+        "owningInvariant": "atomic publication build and object-plan sealing"
       },
       {
         "key": "[\"workshop_release_publications\",\"workshop_release_publications_validate_state_commit\"]",
@@ -3251,8 +3267,8 @@
     ]
   },
   "reviewedDifferences": {
-    "count": 682,
-    "sha256": "19eb3c8df7299f14d78621b1b72bc9a349cff663fc5de4c6ac0c89b74b220270",
+    "count": 695,
+    "sha256": "faabd9401ec030aaa71fedbe31441b599fa32415a1b6f7b437de9c9b7d7acfda",
     "entries": [
       {
         "category": "enums",
@@ -3498,7 +3514,7 @@
         "key": "[\"workshop_blob_cleanup_items\",\"byte_length\"]",
         "kind": "changed",
         "referenceSha256": "cc0d339207298b6132548edf69f8b32937ab2053616fcf2a48f175ea2049d2c5",
-        "candidateSha256": "8e7123b386746a7990575b5bcb18388e74f39c7dcba17a3ebbb2d39e974f427e"
+        "candidateSha256": "d4ff045cbcf83606f274d92208ac6b0894693cdb37cb87ba6a3bc786f2b208e9"
       },
       {
         "category": "columns",
@@ -3645,7 +3661,7 @@
         "key": "[\"workshop_blob_cleanup_items\",\"sha256\"]",
         "kind": "changed",
         "referenceSha256": "bde477dbefe2524fd8a64c39ae47767ee4f1bc7a1fdc3f2986ba19f055e9ad85",
-        "candidateSha256": "9cade7b3fa43210940f4862ce82a7fb7f19dd8c6d61af491b80211e7ad960384"
+        "candidateSha256": "4d7998846318a91c05b0fe0938e0fdfe3a11c5f9a3b0b6ae35bc4b26a1bedb44"
       },
       {
         "category": "columns",
@@ -4876,7 +4892,7 @@
         "key": "[\"workshop_release_publication_objects\",\"byte_length\"]",
         "kind": "changed",
         "referenceSha256": "d93417d115caf7b6e61f760028217375ec5c0dc06b07151129c73d3352fe0df8",
-        "candidateSha256": "c7647a3138575b89e667e328cac02d7eedb247a20fd57839d8a7e567af59d13e"
+        "candidateSha256": "6ce313a12cba23a0807ae95aaed351ddc363a5b388b910a2b930195d03784d8f"
       },
       {
         "category": "columns",
@@ -4987,7 +5003,7 @@
         "key": "[\"workshop_release_publication_objects\",\"sha256\"]",
         "kind": "changed",
         "referenceSha256": "ebd3660f53330b5430865a478947d7725b8726f99d79e18bde3c6f707e8e7b16",
-        "candidateSha256": "13f989d35bc30a8010cfca35320e554c812eea71e84d3f2c34d63061c1f335e9"
+        "candidateSha256": "528233289393658f4adcaa6b8cf32fd4f086cd5471e0772ccf5a82e8dc1f0041"
       },
       {
         "category": "columns",
@@ -5966,7 +5982,14 @@
         "key": "[\"workshop_blob_cleanup_items\",\"workshop_blob_cleanup_items_source_identity\"]",
         "kind": "changed",
         "referenceSha256": "cb8e7dd73c3aa9597bbbe0de1617334919fabf41eb0f148896ec60ff937fb971",
-        "candidateSha256": "274d16ada304d26de7a361caf46d4ca7fcd586e052d955dd2715aa10d24fac16"
+        "candidateSha256": "a90350ea82ec7311217cd02299425fd2945f5f6b679ddde146c72b1b5d6eb81d"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_blob_cleanup_items\",\"workshop_blob_cleanup_items_store\"]",
+        "kind": "changed",
+        "referenceSha256": "9a7328b75a9eab41552c815a7d9acb9f1f9a20125e98a4c4bbd23ccd10ed63d0",
+        "candidateSha256": "c97135d3a8ec24598debc772dcbebcc414db21da5775a4e10cde5a8691f7004d"
       },
       {
         "category": "constraints",
@@ -6239,7 +6262,7 @@
         "key": "[\"workshop_private_image_objects\",\"workshop_private_images_normalizer_version\"]",
         "kind": "changed",
         "referenceSha256": "aaa46416df101ea7971f803fd0b85b8c972ba15ad210879d270f11860190fd2f",
-        "candidateSha256": "59e8358e906b75fcea217d957855b5f24eab079fa6587490b53ae020089d8d8a"
+        "candidateSha256": "5420829ab019043fde02df7ab857ed6c3ce4303f1c94ba3c7af4fe206671236e"
       },
       {
         "category": "constraints",
@@ -6311,6 +6334,12 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_publication_builds\",\"workshop_publication_builds_validate_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "12407cb689db6ae0bfeb503412525bd10d4f4ed4de173378065f6483f184e648"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_registry_heads\",\"workshop_registry_heads_environment\"]",
         "kind": "removed",
         "referenceSha256": "f2f53df7812cb80d5b061554a3c954bb13f5c4b9d5c8fc7693d4d330f5111589"
@@ -6370,6 +6399,12 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
+        "kind": "removed",
+        "referenceSha256": "6b7db91a61bd9ec6f3e64bb1f8cf8af03cdc4a039359b16f8b93ac859937d940"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_asset_fk\"]",
         "kind": "changed",
         "referenceSha256": "5a585e34e5f18471223602159b776c82f600eb4aeed32e7365690aec3c1ffe6b",
@@ -6380,7 +6415,7 @@
         "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_descriptor\"]",
         "kind": "changed",
         "referenceSha256": "0833b79ca85a506ab2e1b742bb1a3f3b190fe174558c700b3f1247841ac52654",
-        "candidateSha256": "5b5c4c1f5a401e06d37bee46390eda1d7821281a6e9a122244d8ca461cde4609"
+        "candidateSha256": "d86db73b9337fdac1fd9d6bcceb060dc174728b3adf0c0b224fd29203d73e606"
       },
       {
         "category": "constraints",
@@ -6388,6 +6423,19 @@
         "kind": "changed",
         "referenceSha256": "21d26998e43a166fb38e015390bb0c50823ef9dc936576a7cfb4c48c9c0af1b8",
         "candidateSha256": "364da09c85b2a897b3b4f2a1d28b846c3ac652207365f1c6eadd575e9512f159"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_store\"]",
+        "kind": "changed",
+        "referenceSha256": "327fab4342ca0b718e9dc93f39a1a4acb5e1495d35083696cbbf2e1cbf221803",
+        "candidateSha256": "09dc4c283e9d0d63935f790a0fb299da29d467802d02d6a536dc51814b904e09"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_validate_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "eb93dfd2abdfaf601e9e790d4ad86bf35cdcdcd35c46ef0898f383cea738ad27"
       },
       {
         "category": "constraints",
@@ -6453,6 +6501,12 @@
         "key": "[\"workshop_release_publications\",\"workshop_release_publications_submission_fk\"]",
         "kind": "added",
         "candidateSha256": "522132d1c9e009b3734e18022431a83f647317d3c45fc9b52d3ca3dc05913db9"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_release_publications\",\"workshop_release_publications_validate_build_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "18b4ebd68ca18213f67d9e3a208d1020c674284762367a3686cb2acd5c0b2566"
       },
       {
         "category": "constraints",
@@ -7273,7 +7327,7 @@
         "key": "[\"workshop_guard_private_image_object_update\",\"\"]",
         "kind": "changed",
         "referenceSha256": "72c424d1ddba445cfb53dae4910d77825fbc9604af3d2de86f4538e5b5b4ec26",
-        "candidateSha256": "25f9f2ae292b984a3bbbdafaf11ebc153bebf5ca66822261ce5222779ba2bba8"
+        "candidateSha256": "c98001c3f674634e565cc90395af9868ac77d763d25ffd2f6ca01ef1cc22014c"
       },
       {
         "category": "functions",
@@ -7281,6 +7335,13 @@
         "kind": "changed",
         "referenceSha256": "b1caf59fe4e6851f27b0af9975c629870fccb0b13641f0ef60b1088835e80b05",
         "candidateSha256": "1be9e279b34055c6b7337cc15dbf70a304f3d338fd4534e7a9b4e919b82402b4"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_guard_publication_build\",\"\"]",
+        "kind": "changed",
+        "referenceSha256": "2371b1e57d2599ff7e92550b5b5c272167f02b97e61d2c3699fa4d8dd11a8148",
+        "candidateSha256": "8832a6597619a4a5ff99f245d09c6450cca9db9963e85e7fd67583755bb21c3a"
       },
       {
         "category": "functions",
@@ -7308,14 +7369,14 @@
         "key": "[\"workshop_guard_release_publication\",\"\"]",
         "kind": "changed",
         "referenceSha256": "8c5c88b2eb6fc4cddef4f96e67407c020c7ea0f238d85abc92b4e2d1df15280f",
-        "candidateSha256": "d426fdf05d13761c89831334898233b8f3456f3cc0e090c767f5cb92bcd6fcc7"
+        "candidateSha256": "ef0f15fcfc5d9113ea14613fefe2829dc4155e1234ec54a92f7731b35c3418bb"
       },
       {
         "category": "functions",
         "key": "[\"workshop_guard_release_publication_object\",\"\"]",
         "kind": "changed",
         "referenceSha256": "1e3d9ab22772dfca37fd66b8bc2460b9f077ea6096cf0b4e0d1a9788400db93f",
-        "candidateSha256": "311e7943b4ced920f3e0a1a751f1e051a7f7395ee4dda5edac605fab8913eb4a"
+        "candidateSha256": "19572e7abf1ba54c175e66714291f117f29b1a92a7f00338945ff2e2e1512584"
       },
       {
         "category": "functions",
@@ -7426,6 +7487,12 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_validate_artifact_build_commit\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "fbdd64502be2aa53448fd85af0a392e218cb4170d78a7b6fda48d1f70ae7b461"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_validate_legacy_publication_configuration_commit\",\"\"]",
         "kind": "removed",
         "referenceSha256": "cc89df736371a8337d9f99b54c50233d8c46d324a52aa17cd2f830825fea5840"
@@ -7449,6 +7516,12 @@
         "key": "[\"workshop_validate_profile_usage_ledger_commit\",\"\"]",
         "kind": "added",
         "candidateSha256": "7fa4842719e5811818365ac084003b21615d7dc71ffebf2c4a3b5eb461ecddc8"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_publication_build_seal_commit\",\"\"]",
+        "kind": "added",
+        "candidateSha256": "27c6b071d88cc1607d643e9c127108c814a8e447820046c5fd45c85bd6d0b569"
       },
       {
         "category": "functions",
@@ -7587,10 +7660,34 @@
       },
       {
         "category": "triggers",
+        "key": "[\"workshop_publication_builds\",\"workshop_publication_builds_validate_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "2e330608a25019f0ec4b72a0ab655388392fde52427c81d6eb4b0181512adb73"
+      },
+      {
+        "category": "triggers",
         "key": "[\"workshop_publisher_profiles\",\"workshop_publisher_profiles_public_projection_guard\"]",
         "kind": "changed",
         "referenceSha256": "1c09ae7a80540ae2f457d20aac95275dc8c0c760e5ee120f3bfd2f4ca295d9e7",
         "candidateSha256": "52377815331741b019f0cd8d1ff0e49c0c8fde0e336ec0c87fb041a627d0b90f"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_artifact_build_validate_commit\"]",
+        "kind": "removed",
+        "referenceSha256": "256de829ba3c58745670e6050a7372434f31d62b8da7d9a0e602d6ba6154e457"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_release_publication_objects\",\"workshop_release_publication_objects_validate_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "ddc2c20d648e4fdaf4c81de6e7b77be4928f0cd7fb630f9d8e884c4f2dc8f1be"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_release_publications\",\"workshop_release_publications_validate_build_seal_commit\"]",
+        "kind": "added",
+        "candidateSha256": "f8ec6d09b7330d00991f1deb270b3a00cb513e13a22f15100dc7c3b4768ffc04"
       },
       {
         "category": "triggers",

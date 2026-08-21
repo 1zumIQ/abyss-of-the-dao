@@ -12,7 +12,8 @@ import {
 
 import {
   requireExecutablePublicationBuildPlan,
-  type PublicationObjectDescriptorV1,
+  type PublicationArtifactIdentityV1,
+  type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
 import { decodePersistedPublicationBuildPlan } from './canonical';
 import type {
@@ -21,6 +22,11 @@ import type {
 } from './persistence';
 
 export type PublicationIdGenerator = () => string;
+
+export type PlannedPublicationBuildInput = Readonly<{
+  assets: readonly PublicationPlannedObjectInput[];
+  artifact: Readonly<Omit<PublicationPlannedObjectInput, 'object'>>;
+}>;
 
 export type PlannedPublicationInventory = Readonly<{
   objectInventoryHash: string;
@@ -42,11 +48,11 @@ function sha256Canonical(value: unknown): string {
     .digest('hex');
 }
 
-/** Creates the complete immutable pathname inventory before the first write. */
-export function planPublicationObjects(
+/** Derives every build input and pathname without persisting an incomplete object. */
+export function planPublicationBuild(
   input: PublicationPlanningRead,
   generateId: PublicationIdGenerator,
-): PlannedPublicationInventory {
+): PlannedPublicationBuildInput {
   try {
     const plan = requireExecutablePublicationBuildPlan(
       decodePersistedPublicationBuildPlan(
@@ -67,7 +73,7 @@ export function planPublicationObjects(
     const sources = new Map(input.assets.map((source) => [source.assetId, source]));
     const blobIds = new Set<string>();
     const hashes = new Set<string>();
-    const planned: PublicationPlannedObjectInput[] = [];
+    const assets: PublicationPlannedObjectInput[] = [];
     const sortedAssetIds = Object.keys(content.assets).sort();
     for (const [ordinal, assetId] of sortedAssetIds.entries()) {
       const asset = content.assets[assetId];
@@ -87,12 +93,12 @@ export function planPublicationObjects(
       }
       blobIds.add(metadata.blobId);
       hashes.add(metadata.sha256);
-      const object: PublicationObjectDescriptorV1 = {
+      const object: PublicationObjectDescriptor = {
         kind: 'asset',
         assetId,
         ...metadata,
       };
-      planned.push(Object.freeze({
+      assets.push(Object.freeze({
         objectId: generateId(),
         ordinal,
         pathname: buildReleaseImageBlobPathname({
@@ -104,20 +110,39 @@ export function planPublicationObjects(
       }));
     }
 
-    planned.push(Object.freeze({
-      objectId: generateId(),
-      ordinal: planned.length,
-      pathname: buildReleaseArtifactBlobPathname({
-        packageRecordId: lineage.packageRecordId,
-        version: lineage.version,
+    return Object.freeze({
+      assets: Object.freeze(assets),
+      artifact: Object.freeze({
+        objectId: generateId(),
+        ordinal: assets.length,
+        pathname: buildReleaseArtifactBlobPathname({
+          packageRecordId: lineage.packageRecordId,
+          version: lineage.version,
+        }),
       }),
+    });
+  } catch (error) {
+    if (error instanceof PublicationPlanningError) throw error;
+    throw new PublicationPlanningError({ cause: error });
+  }
+}
+
+/** Seals the canonical inventory only after the artifact has a complete identity. */
+export function completePublicationObjectInventory(
+  input: PublicationPlanningRead,
+  planned: PlannedPublicationBuildInput,
+  artifactIdentity: PublicationArtifactIdentityV1,
+): PlannedPublicationInventory {
+  try {
+    const lineage = input.buildPlan.data.sourceLineage;
+    const artifact: PublicationPlannedObjectInput = Object.freeze({
+      ...planned.artifact,
       object: Object.freeze({
         kind: 'artifact' as const,
-        sha256: null,
-        byteLength: null,
+        ...artifactIdentity,
       }),
-    }));
-    const objects = Object.freeze(planned);
+    });
+    const objects = Object.freeze([...planned.assets, artifact]);
     return Object.freeze({
       objectInventoryHash: sha256Canonical({
         schemaVersion: 1,

@@ -21,3 +21,4 @@ export * from './public-key-registry';
 export * from './published-key-preflight';
 export * from './signing';
 export * from './signing-config';
+export * from './signed-output-closure';

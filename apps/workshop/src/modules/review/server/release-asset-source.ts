@@ -1,6 +1,10 @@
 import 'server-only';
 
 import {
+  normalizedPrivateImageMetadataSchema,
+  sameNormalizedPrivateImageMetadata,
+} from '@/modules/assets/domain';
+import {
   publicationEtagSchema,
   publicationObjectDownloadUrlSchema,
   publicationObjectUrl,
@@ -24,10 +28,12 @@ export type PersistedPackageReleaseAssetIdentity = Readonly<{
   assetId: string;
   blobId: string;
   sha256: string;
+  normalizerVersion: string;
   mimeType: string;
   width: number;
   height: number;
   byteLength: number;
+  blurDataURL: string;
   storeIdentity: string;
   pathname: string;
   url: string;
@@ -75,18 +81,24 @@ export function projectInheritedReviewAssetStorageSource(input: Readonly<{
     persisted.downloadUrl,
   );
   const etag = publicationEtagSchema.safeParse(persisted.etag);
+  const persistedMetadata = normalizedPrivateImageMetadataSchema.safeParse({
+    normalizerVersion: persisted.normalizerVersion,
+    blobId: persisted.blobId,
+    sha256: persisted.sha256,
+    mimeType: persisted.mimeType,
+    width: persisted.width,
+    height: persisted.height,
+    byteLength: persisted.byteLength,
+    blurDataURL: persisted.blurDataURL,
+  });
   if (
     persisted.packageRecordId !== input.expectedPackageRecordId
     || frozen.assetId !== input.expectedAssetId
     || `asset_${persisted.assetId}` !== input.expectedAssetId
     || persisted.releaseId !== frozen.releaseId
     || persisted.environment !== frozen.environment
-    || persisted.blobId !== frozen.blobId
-    || persisted.sha256 !== frozen.sha256
-    || persisted.mimeType !== frozen.mimeType
-    || persisted.width !== frozen.width
-    || persisted.height !== frozen.height
-    || persisted.byteLength !== frozen.byteLength
+    || !persistedMetadata.success
+    || !sameNormalizedPrivateImageMetadata(frozen, persistedMetadata.data)
     || persisted.pathname !== pathname
     || !storeIdentity.success
     || storeIdentity.data !== publicStoreIdentityForEnvironment(frozen.environment)

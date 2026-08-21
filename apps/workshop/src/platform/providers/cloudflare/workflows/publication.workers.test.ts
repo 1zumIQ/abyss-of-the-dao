@@ -60,22 +60,20 @@ it('executes the publication step sequence', async () => {
   });
   expect(harness.stepNames()).toEqual([
     'register publication attempt',
-    'plan publication objects',
+    'build publication artifact',
     'list publication assets',
     ...publicationWorkflowTestAssetObjectIds.map(
       (objectId) => `publish asset ${objectId}`,
     ),
-    'build publication artifact',
     'prepare registry publication',
     'publish registry snapshot',
   ]);
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
-    'publish_assets',
-    'publish_assets',
-    'publish_assets',
     'build_artifact',
+    'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'prepare_registry_publication',
     'publish_registry_snapshot',
   ]);
@@ -112,14 +110,14 @@ it('maps a boundary failure to a non-retryable step error', async () => {
 
 it('retries a retryable step failure with the classified delay', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const transientError = new Error('temporary planning failure');
+  const transientError = new Error('temporary artifact build failure');
   const { service, order } = installPublicationWorkflowTestContext();
   service.classifyFailure.mockReturnValue({
     failure: publicationWorkflowTestRetryableFailure.failure,
     retryAfterMs: 250,
   });
-  service.planObjects.mockImplementationOnce(async () => {
-    order.push('plan_objects');
+  service.buildAndPublishArtifact.mockImplementationOnce(async () => {
+    order.push('build_artifact');
     throw transientError;
   });
   const harness = createRecordingWorkflowStep();
@@ -133,23 +131,23 @@ it('retries a retryable step failure with the classified delay', async () => {
     schemaVersion: 1,
     data: { status: 'succeeded' },
   });
-  expect(service.planObjects).toHaveBeenCalledTimes(2);
-  const planCall = harness.calls.find(
-    (call) => call.name === 'plan publication objects',
+  expect(service.buildAndPublishArtifact).toHaveBeenCalledTimes(2);
+  const buildCall = harness.calls.find(
+    (call) => call.name === 'build publication artifact',
   );
-  expect(planCall?.attempts).toBe(2);
-  expect(planCall?.delays).toEqual([250]);
+  expect(buildCall?.attempts).toBe(2);
+  expect(buildCall?.delays).toEqual([250]);
   expect(service.classifyFailure).toHaveBeenCalledWith(
-    'plan_objects',
+    'build_artifact',
     transientError,
   );
-  expect(order.filter((phase) => phase === 'plan_objects')).toHaveLength(2);
+  expect(order.filter((phase) => phase === 'build_artifact')).toHaveLength(2);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
   expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
     event: 'workshop.failure',
     level: 'warning',
     subsystem: 'publication',
-    operation: 'retry_plan_objects',
+    operation: 'retry_build_artifact',
     retryable: true,
   });
 });
@@ -157,10 +155,10 @@ it('retries a retryable step failure with the classified delay', async () => {
 it('bounds retries at three and records the classified failure', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const transientError = new Error('persistent planning failure');
+  const transientError = new Error('persistent artifact build failure');
   const { service, order } = installPublicationWorkflowTestContext();
-  service.planObjects.mockImplementation(async () => {
-    order.push('plan_objects');
+  service.buildAndPublishArtifact.mockImplementation(async () => {
+    order.push('build_artifact');
     throw transientError;
   });
   const harness = createRecordingWorkflowStep();
@@ -170,23 +168,23 @@ it('bounds retries at three and records the classified failure', async () => {
   await expect(rejection).rejects.toThrow(
     'Release publication failed safely',
   );
-  expect(service.planObjects).toHaveBeenCalledTimes(4);
+  expect(service.buildAndPublishArtifact).toHaveBeenCalledTimes(4);
   expect(harness.stepNames()).toEqual([
     'register publication attempt',
-    'plan publication objects',
+    'build publication artifact',
     'record publication failure',
   ]);
-  const planCall = harness.calls.find(
-    (call) => call.name === 'plan publication objects',
+  const buildCall = harness.calls.find(
+    (call) => call.name === 'build publication artifact',
   );
-  expect(planCall?.attempts).toBe(4);
-  expect(planCall?.delays).toEqual([1_000, 1_000, 1_000]);
+  expect(buildCall?.attempts).toBe(4);
+  expect(buildCall?.delays).toEqual([1_000, 1_000, 1_000]);
   expect(order).toEqual([
     'register_attempt',
-    'plan_objects',
-    'plan_objects',
-    'plan_objects',
-    'plan_objects',
+    'build_artifact',
+    'build_artifact',
+    'build_artifact',
+    'build_artifact',
     'record_execution_failure',
   ]);
   expect(service.recordExecutionFailure).toHaveBeenCalledTimes(1);
@@ -194,7 +192,7 @@ it('bounds retries at three and records the classified failure', async () => {
     event: 'workshop.failure',
     level: 'warning',
     subsystem: 'publication',
-    operation: 'retry_plan_objects',
+    operation: 'retry_build_artifact',
   });
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     event: 'workshop.failure',
@@ -205,7 +203,7 @@ it('bounds retries at three and records the classified failure', async () => {
       kind: 'PublicationWorkflowTerminalError',
       code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
       classification: 'infrastructure',
-      phase: 'plan_objects',
+      phase: 'build_artifact',
       retryable: true,
     },
   });

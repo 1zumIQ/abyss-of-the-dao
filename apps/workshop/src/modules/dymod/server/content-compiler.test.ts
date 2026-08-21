@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -19,6 +21,7 @@ import {
   compileDymodContent,
   type CompileDymodContentInput,
 } from './content-compiler';
+import { requireSignedCompiledDymodContent } from './signed-output-closure';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
@@ -86,13 +89,14 @@ function frozenSource(hash: string, sequence: number) {
     kind: 'draft_private' as const,
     environment: 'preview' as const,
     privateObjectId: `01890d57-02d8-7cc1-98a1-${String(sequence).padStart(12, '0')}`,
-    normalizerVersion: 'sharp-static-lossless-webp-v2' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
     blobId: `sha256:${hash}`,
     sha256: hash,
     mimeType: 'image/webp' as const,
     width: 1_024,
     height: 1_536,
     byteLength: 512 + sequence,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
 }
 
@@ -331,6 +335,13 @@ describe('dymod content compiler', () => {
     const css = fileSource(first, 'assets/theme.css');
     expect(css).toContain(publicBlob(nightHash, 2).url);
     expect(css).not.toContain('./night.webp');
+    expect(first.readme).toBe(readme);
+    expect(first.styles['assets/theme.css']).toBe(css);
+    expect(first.entries[worldbookEntryId]).toEqual({
+      type: 'worldbook',
+      defaultEnabled: true,
+      content: JSON.parse(fileSource(first, `worldbooks/${worldbookEntryId}.json`)),
+    });
 
     expect(first.manifestPayloadSource).toMatchObject({
       package: { id: `mod:${publisherId}.snow`, version: '1.0.0' },
@@ -358,6 +369,43 @@ describe('dymod content compiler', () => {
     const firstByte = second.files[0]?.bytes[0];
     if (first.files[0]?.bytes[0] !== undefined) first.files[0].bytes[0] ^= 0xff;
     expect(second.files[0]?.bytes[0]).toBe(firstByte);
+  });
+
+  it('returns only a compiled projection closed by every signed file identity', () => {
+    const input = createInput();
+    const compiled = compileDymodContent(input);
+    const manifest = {
+      schemaVersion: 1 as const,
+      payload: {
+        ...compiled.manifestPayloadSource,
+        files: compiled.files.map((file) => ({
+          path: file.path,
+          sha256: createHash('sha256').update(file.bytes).digest('hex'),
+          byteLength: file.bytes.byteLength,
+        })),
+      },
+      signature: {
+        algorithm: 'Ed25519' as const,
+        keyId: 'workshop-preview-v1',
+        value: 'A'.repeat(86),
+      },
+    };
+
+    expect(requireSignedCompiledDymodContent(
+      input,
+      DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      manifest,
+    )).toEqual(compiled);
+
+    const tampered = structuredClone(manifest);
+    const readme = tampered.payload.files.find(({ path }) => path === 'README.md');
+    if (readme === undefined) throw new Error('Expected README fixture');
+    readme.byteLength += 1;
+    expect(() => requireSignedCompiledDymodContent(
+      input,
+      DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      tampered,
+    )).toThrow('Compiled Dymod content differs from the signed manifest');
   });
 
   it('enforces the canonical image entity name before and after compilation', () => {

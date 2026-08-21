@@ -12,7 +12,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -30,7 +29,6 @@ import { projectPublicationWorkflowTerminalError } from './terminal-error';
 import {
   buildPublicationArtifactStep,
   listUnverifiedPublicationAssetsStep,
-  planPublicationObjectsStep,
   prepareRegistryPublicationStep,
   publishPublicationAssetStep,
   publishRegistrySnapshotStep,
@@ -147,16 +145,16 @@ export async function releasePublicationWorkflow(
     generation,
   });
 
-  const persistedPlan: unknown = await planPublicationObjectsStep(claimedStepInput);
-  const plan = decodeDurableWorkflowBoundary(
-    publicationWorkflowPlanStepOutputCodec,
-    persistedPlan,
+  const persistedArtifact: unknown = await buildPublicationArtifactStep(claimedStepInput);
+  const artifact = decodeDurableWorkflowBoundary(
+    publicationWorkflowArtifactStepOutputCodec,
+    persistedArtifact,
   );
-  if (plan.status === 'failed') {
+  if (artifact.status === 'failed') {
     return stopAfterRecordedFailure(input, generation, {
       owner: 'core',
-      phase: 'plan_objects',
-    }, plan);
+      phase: 'build_artifact',
+    }, artifact);
   }
 
   const persistedAssetWork: unknown = await listUnverifiedPublicationAssetsStep(
@@ -172,7 +170,7 @@ export async function releasePublicationWorkflow(
       phase: 'publish_assets',
     }, assetWork);
   }
-  if (assetWork.value.objectIds.length > plan.value.assetObjectCount) {
+  if (assetWork.value.objectIds.length > artifact.value.assetObjectCount) {
     throw new FatalError('Publication Workflow asset work exceeds its sealed plan');
   }
   for (
@@ -206,18 +204,6 @@ export async function releasePublicationWorkflow(
         phase: 'publish_assets',
       }, failed);
     }
-  }
-
-  const persistedArtifact: unknown = await buildPublicationArtifactStep(claimedStepInput);
-  const artifact = decodeDurableWorkflowBoundary(
-    publicationWorkflowArtifactStepOutputCodec,
-    persistedArtifact,
-  );
-  if (artifact.status === 'failed') {
-    return stopAfterRecordedFailure(input, generation, {
-      owner: 'core',
-      phase: 'build_artifact',
-    }, artifact);
   }
 
   const persistedPrepared: unknown = await prepareRegistryPublicationStep(
@@ -263,8 +249,8 @@ export async function releasePublicationWorkflow(
     status: 'succeeded',
     releaseId: publication.releaseId,
     changed: publication.changed,
-    assetObjectCount: plan.value.assetObjectCount,
-    verifiedAssetCount: plan.value.assetObjectCount,
+    assetObjectCount: artifact.value.assetObjectCount,
+    verifiedAssetCount: artifact.value.assetObjectCount,
     artifactSha256: artifact.value.artifactSha256,
     artifactByteLength: artifact.value.byteLength,
   });

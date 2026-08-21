@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
 
@@ -16,6 +17,10 @@ const sourcePng = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
 const normalizedWebp = Buffer.from(
+  'UklGRh4AAABXRUJQVlA4TBEAAAAvB0ACEAdQoIIUrICBiOh/AAA=',
+  'base64',
+);
+const lossyWebp = Buffer.from(
   'UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JQBOgMVfyZMQ51mAAP76kqALgUTW7cyTtS34M/0JtsqtW/GrBLoE2S+0atPYpIR9n8PZ4WPbpa+oDHvYM3z9DAgAAA==',
   'base64',
 );
@@ -59,6 +64,12 @@ function imagesBinding(
       fileSize: normalizedWebp.byteLength,
       width: 8,
       height: 10,
+    })
+    .mockResolvedValueOnce({
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      fileSize: normalizedWebp.byteLength,
+      width: 8,
+      height: 10,
     });
   const input = vi.fn<ImagesBinding['input']>(() => transformer);
   return {
@@ -85,8 +96,13 @@ afterEach(() => {
 });
 
 describe('Cloudflare image normalization', () => {
-  it('uses one source inspection and two complete provider outputs', async () => {
-    const provider = imagesBinding([normalizedWebp, normalizedWebp]);
+  it('fully decodes both provider outputs before freezing their identity', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+    ]);
     Object.assign(env, { IMAGES: provider.binding });
 
     const normalized = await normalizeWorkshopImage({
@@ -101,9 +117,44 @@ describe('Cloudflare image normalization', () => {
       byteLength: normalizedWebp.byteLength,
     });
     expect(normalized.bytes).toEqual(normalizedWebp);
-    expect(provider.info).toHaveBeenCalledOnce();
-    expect(provider.input).toHaveBeenCalledTimes(2);
-    expect(provider.output).toHaveBeenCalledTimes(2);
+    expect(provider.info).toHaveBeenCalledTimes(3);
+    expect(provider.input).toHaveBeenCalledTimes(4);
+    expect(provider.output).toHaveBeenCalledTimes(4);
+    expect(provider.output).toHaveBeenNthCalledWith(1, {
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality: 100,
+      anim: false,
+    });
+    expect(provider.output).toHaveBeenNthCalledWith(2, {
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality: 70,
+      anim: false,
+    });
+  });
+
+  it('rejects lossy or provider-undecodable normalized output before freezing', async () => {
+    const lossy = imagesBinding([lossyWebp]);
+    Object.assign(env, { IMAGES: lossy.binding });
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+
+    const corrupt = imagesBinding([
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+    ]);
+    corrupt.output.mockReset()
+      .mockResolvedValueOnce(transformationResult(normalizedWebp))
+      .mockResolvedValueOnce(transformationResult(normalizedWebp))
+      .mockRejectedValueOnce(new Error('decode failed'));
+    Object.assign(env, { IMAGES: corrupt.binding });
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
   });
 
   it('fails closed when the provider returns animated WebP bytes', async () => {
@@ -121,7 +172,12 @@ describe('Cloudflare image normalization', () => {
       normalizedWebp,
       Buffer.from([0]),
     ]);
-    const provider = imagesBinding([normalizedWebp, normalizedWebp], {
+    const provider = imagesBinding([
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+    ], {
       format: 'image/webp',
       fileSize: sourceWithTrailingByte.byteLength,
       width: 8,
@@ -140,7 +196,7 @@ describe('Cloudflare image normalization', () => {
 
 describe('Cloudflare publication image verification', () => {
   it('fully verifies bytes against the current normalized metadata contract', async () => {
-    const provider = imagesBinding([normalizedWebp], {
+    const provider = imagesBinding([normalizedWebp, normalizedWebp], {
       format: 'image/webp',
       fileSize: normalizedWebp.byteLength,
       width: 8,
@@ -149,14 +205,38 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(normalizedWebp, {
-      normalizerVersion: 'sharp-static-lossless-webp-v2',
-      blobId: 'sha256:43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
-      sha256: '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059',
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      blobId: 'sha256:b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
+      sha256: 'b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
       mimeType: 'image/webp',
       width: 8,
       height: 10,
       byteLength: normalizedWebp.byteLength,
-      blurDataURL: 'data:image/webp;base64,AAAA',
+      blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
     })).resolves.toBeUndefined();
+    expect(provider.info).toHaveBeenCalledTimes(2);
+    expect(provider.input).toHaveBeenCalledTimes(2);
+    expect(provider.output).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a fully decodable lossy main image', async () => {
+    const provider = imagesBinding([], {
+      format: 'image/webp',
+      fileSize: lossyWebp.byteLength,
+      width: 8,
+      height: 10,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+    const sha256 = '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059';
+    await expect(verifyNormalizedPublicationImage(lossyWebp, {
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      mimeType: 'image/webp',
+      width: 8,
+      height: 10,
+      byteLength: lossyWebp.byteLength,
+      blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
+    })).rejects.toBeDefined();
   });
 });

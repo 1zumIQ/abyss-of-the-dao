@@ -40,7 +40,7 @@ const ReadmePreview = dynamic(
 );
 
 function previewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
-  return draftAssetPreviewPath(asset.previewTarget.draftId, asset.previewTarget.assetId);
+  return draftAssetPreviewPath(asset.previewTarget);
 }
 
 export interface ReadmeEditorProps {

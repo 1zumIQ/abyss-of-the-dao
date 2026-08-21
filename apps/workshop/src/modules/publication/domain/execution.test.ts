@@ -12,7 +12,6 @@ import {
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
-  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPrepareRegistryStepOutputCodec,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
@@ -20,6 +19,7 @@ import {
   publicationWorkflowResultDataSchemaV1,
   publicationWorkflowStepOutcomeSchema,
 } from './execution';
+import { projectReviewerVisiblePublicationState } from './reviewer-visible-state';
 
 const input = Object.freeze({
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
@@ -118,7 +118,7 @@ describe('publication execution contracts', () => {
     const encoded = publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
-      phase: { owner: 'core', phase: 'plan_objects' },
+      phase: { owner: 'core', phase: 'build_artifact' },
       failure: safeFailure,
     });
     expect(publicationWorkflowFailureStepInputCodec.decode({
@@ -247,10 +247,6 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { status: 'acquired', generation },
     });
-    expectCurrentOnlyStepOutputContract(publicationWorkflowPlanStepOutputCodec, {
-      status: 'completed',
-      value: { assetObjectCount: 2 },
-    });
     expectCurrentOnlyStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
       status: 'completed',
       value: { verifiedCount: 2 },
@@ -268,7 +264,7 @@ describe('publication execution contracts', () => {
     })).toThrow();
     expectCurrentOnlyStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
       status: 'completed',
-      value: { artifactSha256: 'a'.repeat(64), byteLength: 512 },
+      value: { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 },
     });
     const fence = {
       ...input,
@@ -406,5 +402,89 @@ describe('publication execution contracts', () => {
       status: 'failed',
       failure: { ...safeFailure, rawError: 'provider credential' },
     })).toThrow();
+  });
+});
+
+describe('reviewer-visible publication state', () => {
+  const attemptId = input.attemptId;
+  const activityUpdatedAt = '2026-08-20T00:01:00.000900Z';
+  const inactiveFacts = {
+    leaseGeneration: 0,
+    activeAttemptId: null,
+    activeWorkflowRunId: null,
+    leaseExpired: null,
+    activityUpdatedAt,
+  } as const;
+
+  it.each([
+    ['pending', 'failed', 'failed'],
+    ['failed', 'pending', 'pending'],
+    ['pending', 'pending', 'pending'],
+    ['failed', 'failed', 'failed'],
+  ] as const)(
+    'projects aggregate %s with latest %s as retryable %s',
+    (aggregateStatus, attemptStatus, status) => {
+      expect(projectReviewerVisiblePublicationState({
+        ...inactiveFacts,
+        aggregateStatus,
+        latestAttempt: {
+          attemptId,
+          status: attemptStatus,
+          generation: null,
+          workflowRunId: null,
+        },
+      })).toEqual({ status, canRetry: true, updatedAt: activityUpdatedAt });
+    },
+  );
+
+  it.each([
+    [false, false],
+    [true, true],
+  ] as const)('uses the database-clock lease result for a running fence', (
+    leaseExpired,
+    canRetry,
+  ) => {
+    expect(projectReviewerVisiblePublicationState({
+      aggregateStatus: 'running',
+      leaseGeneration: 3,
+      activeAttemptId: attemptId,
+      activeWorkflowRunId: workflowRunId,
+      leaseExpired,
+      activityUpdatedAt,
+      latestAttempt: {
+        attemptId,
+        status: 'running',
+        generation: 3,
+        workflowRunId,
+      },
+    })).toEqual({ status: 'running', canRetry, updatedAt: activityUpdatedAt });
+  });
+
+  it('projects terminal success and fails closed on an impossible fence', () => {
+    expect(projectReviewerVisiblePublicationState({
+      ...inactiveFacts,
+      aggregateStatus: 'succeeded',
+      latestAttempt: {
+        attemptId,
+        status: 'succeeded',
+        generation: 1,
+        workflowRunId,
+      },
+    })).toEqual({ status: 'succeeded', canRetry: false, updatedAt: activityUpdatedAt });
+
+    expect(() => projectReviewerVisiblePublicationState({
+      aggregateStatus: 'running',
+      leaseGeneration: 2,
+      activeAttemptId: attemptId,
+      activeWorkflowRunId: workflowRunId,
+      leaseExpired: false,
+      activityUpdatedAt,
+      latestAttempt: {
+        attemptId,
+        status: 'running',
+        generation: 1,
+        workflowRunId,
+      },
+    })).toThrow(/fence/u);
   });
 });

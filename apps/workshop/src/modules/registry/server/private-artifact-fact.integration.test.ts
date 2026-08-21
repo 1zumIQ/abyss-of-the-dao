@@ -137,14 +137,15 @@ describe('private artifact fact projection', () => {
     `, [artifactObjectId]);
     await expect(readFact()).resolves.toBeNull();
 
-    await testDatabase.database.query(`
+    await expect(testDatabase.database.query(`
       update workshop_release_publication_objects
       set status = 'verified', verified_at = now(), store = 'public',
           store_identity = 'workshop-preview-blob-public',
           download_url = $2
       where object_id = $1
-    `, [artifactObjectId, `${privateUrl}?download=1`]);
-    await expect(readFact()).resolves.toBeNull();
+    `, [artifactObjectId, `${privateUrl}?download=1`])).rejects.toMatchObject({
+      constraint: 'workshop_release_publication_objects_store',
+    });
 
     await expect(testDatabase.execute((database) => database.transaction(
       (transaction) => readDrizzlePrivateArtifactFact(transaction, {

@@ -34,6 +34,7 @@ import {
   dymodContentCompilerProfileSchemaV1,
   manifestPayloadSchemaV1,
   type DymodContentCompilerProfileV1,
+  type DymodEntryDocumentV1,
 } from '@/modules/dymod/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
@@ -70,9 +71,18 @@ export type CompiledDymodContentFile = Readonly<{
   bytes: Uint8Array;
 }>;
 
+export type CompiledDymodPublishedEntry = Readonly<{
+  type: SubmissionContentDataV1['entries'][string]['type'];
+  defaultEnabled: boolean;
+  content: DymodEntryDocumentV1;
+}>;
+
 export type CompiledDymodContent = Readonly<{
   manifestPayloadSource: DymodManifestPayloadSourceV1;
   files: readonly CompiledDymodContentFile[];
+  entries: Readonly<Record<string, CompiledDymodPublishedEntry>>;
+  readme: string | null;
+  styles: Readonly<Record<string, string>>;
 }>;
 
 export const dymodContentCompilerErrorCodeSchema = z.enum([
@@ -340,7 +350,7 @@ function compileEntryContent(
   entry: SubmissionContentDataV1['entries'][string],
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
-): unknown {
+): DymodEntryDocumentV1 {
   if (entry.type === 'regex') return entry.content;
 
   try {
@@ -419,39 +429,49 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
     workshopDymodPackageReleaseRootAssetIds(content.assets),
   );
   const files: CompiledDymodContentFile[] = [];
+  const entries: Record<string, CompiledDymodPublishedEntry> = {};
+  const styles: Record<string, string> = {};
   const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = entryPath(entry.type, entryId);
+    const publishedContent = compileEntryContent(
+      entry,
+      assetsById,
+      referencedAssetIds,
+    );
     files.push(Object.freeze({
       path,
-      bytes: canonicalJsonBytes(
-        compileEntryContent(entry, assetsById, referencedAssetIds),
-      ),
+      bytes: canonicalJsonBytes(publishedContent),
     }));
+    entries[entryId] = Object.freeze({
+      type: entry.type,
+      defaultEnabled: defaultEnabled(entry),
+      content: publishedContent,
+    });
     entryIndexes[entryId] = {
       type: entry.type,
       path,
-      defaultEnabled: defaultEnabled(entry),
+      defaultEnabled: entries[entryId].defaultEnabled,
     };
   }
 
+  let readme: string | null = null;
   if (content.readme !== null) {
+    readme = compileReadme(content.readme, assetsByPath, referencedAssetIds);
     files.push(Object.freeze({
       path: README_PATH,
-      bytes: normalizedTextBytes(
-        compileReadme(content.readme, assetsByPath, referencedAssetIds),
-      ),
+      bytes: normalizedTextBytes(readme),
     }));
   }
 
   for (const [path, source] of sortedEntries(content.styles)) {
+    const publishedSource = compileCss(path, source, assetsByPath, referencedAssetIds);
     files.push(Object.freeze({
       path,
-      bytes: normalizedTextBytes(
-        compileCss(path, source, assetsByPath, referencedAssetIds),
-      ),
+      bytes: normalizedTextBytes(publishedSource),
     }));
+    styles[path] = publishedSource;
   }
 
   if (
@@ -489,6 +509,9 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   return Object.freeze({
     manifestPayloadSource: Object.freeze(manifestPayloadSource),
     files: Object.freeze(files),
+    entries: Object.freeze(entries),
+    readme,
+    styles: Object.freeze(styles),
   });
 }
 

@@ -22,8 +22,12 @@ const api = vi.hoisted(() => ({
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
-  draftAssetPreviewPath: vi.fn((targetDraftId: string, assetId: string) => (
-    `/workshop/api/drafts/${targetDraftId}/assets/${assetId}/preview`
+  draftAssetPreviewPath: vi.fn((target: {
+    draftId: string;
+    assetId: string;
+    contentVersion: string;
+  }) => (
+    `/workshop/api/drafts/${target.draftId}/assets/${target.assetId}/preview/${target.contentVersion}`
   )),
   getAssets: vi.fn(),
   getEntry: vi.fn(),
@@ -333,6 +337,7 @@ describe('EntryWorkspace ordering coordination', () => {
         kind: 'draft_asset' as const,
         draftId,
         assetId: portraitAssetId,
+        contentVersion: 'b'.repeat(64),
       },
     };
     api.uploadAndAttachImage.mockImplementation(async (input) => {
