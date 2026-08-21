@@ -23,7 +23,7 @@ import type {
   ConsumerReleaseStylePageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 
-import { ConsumerReleaseDocument } from './ConsumerReleaseDocument';
+import { ConsumerReleaseShowcase } from './ConsumerReleaseShowcase';
 
 const releaseContent = vi.hoisted(() => ({
   open: vi.fn(),
@@ -41,6 +41,13 @@ vi.mock('@daoyuan/ui/badge', () => ({
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 const styleNextOffset = 40_000;
+const contentCounts = {
+  worldbook: 0,
+  character: 0,
+  regex: 81,
+  styles: 81,
+  assets: 51,
+} as const;
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -172,18 +179,27 @@ function styleDetail(
   };
 }
 
-function entryDetail(selectedEntryId: string): ConsumerReleaseEntryDetailPageV1 {
-  const source = JSON.stringify({
-    id: '00000000-0000-4000-8000-000000000001',
-    scriptName: 'Complete structured settings',
-    findRegex: '/consumer/gi',
-    replaceString: 'verified body',
-    placement: [1, 2],
-    minDepth: 0,
-    maxDepth: 9,
-    markdownOnly: true,
-    promptOnly: false,
-  });
+const regexEntrySource = JSON.stringify({
+  id: '00000000-0000-4000-8000-000000000001',
+  scriptName: 'Complete structured settings',
+  disabled: false,
+  runOnEdit: false,
+  findRegex: '/consumer/gi',
+  trimStrings: [],
+  replaceString: 'verified body',
+  placement: [1, 2],
+  substituteRegex: 0,
+  minDepth: 0,
+  maxDepth: 9,
+  markdownOnly: true,
+  promptOnly: false,
+});
+
+function entryDetail(
+  selectedEntryId: string,
+  offset = 0,
+): ConsumerReleaseEntryDetailPageV1 {
+  const source = offset === 0 ? regexEntrySource : 'oversized entry tail';
   return {
     packageId,
     version,
@@ -191,22 +207,58 @@ function entryDetail(selectedEntryId: string): ConsumerReleaseEntryDetailPageV1 
     kind: 'regex',
     defaultEnabled: true,
     page: {
-      offset: 0,
+      offset,
       source,
-      totalLength: source.length,
-      totalByteLength: new TextEncoder().encode(source).byteLength,
+      totalLength: regexEntrySource.length + 20,
+      totalByteLength: new TextEncoder().encode(regexEntrySource).byteLength + 20,
       nextOffset: null,
     },
   };
 }
 
-describe('ConsumerReleaseDocument', () => {
+function oversizedEntryDetail(
+  selectedEntryId: string,
+  offset = 0,
+): ConsumerReleaseEntryDetailPageV1 {
+  const detail = entryDetail(selectedEntryId, offset);
+  return {
+    ...detail,
+    page: {
+      ...detail.page,
+      nextOffset: offset === 0 ? 1_024 : null,
+    },
+  };
+}
+
+function renderShowcase(
+  availability: 'available' | 'yanked' = 'available',
+  key = `${packageId}@${version}`,
+) {
+  return render(
+    <ConsumerReleaseShowcase
+      availability={availability}
+      contentCounts={contentCounts}
+      key={key}
+      packageId={packageId}
+      version={version}
+    />,
+  );
+}
+
+async function section(heading: string): Promise<HTMLElement> {
+  const element = (await screen.findByRole('heading', { name: heading }))
+    .closest('section');
+  if (!element) throw new TypeError(`Expected section for ${heading}`);
+  return element;
+}
+
+describe('ConsumerReleaseShowcase', () => {
   beforeEach(() => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
   });
 
-  it('performs zero content I/O before intent, then pages bounded verified views', async () => {
+  it('loads on mount and pages bounded verified views', async () => {
     releaseContent.open.mockResolvedValue(overview());
     releaseContent.query.mockImplementation(async (
       _packageId: string,
@@ -242,36 +294,31 @@ describe('ConsumerReleaseDocument', () => {
       throw new Error('Unexpected content view');
     });
 
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
+    renderShowcase();
 
-    expect(releaseContent.open).not.toHaveBeenCalled();
-    expect(releaseContent.query).not.toHaveBeenCalled();
-    expect(screen.queryByText('Verified README')).not.toBeInTheDocument();
-
-    const openButton = screen.getByRole('button', {
-      name: '查看完整内容',
-    });
-    fireEvent.click(openButton);
-    await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledWith(packageId, version, {
       signal: expect.any(AbortSignal),
     });
+    await screen.findByRole('heading', { name: 'Verified README' });
 
-    const entriesSection = screen.getByRole('heading', {
-      name: '条目清单',
-    }).closest('section');
-    if (!entriesSection) throw new TypeError('Expected entries section');
-    fireEvent.click(within(entriesSection).getAllByRole('button', {
-      name: '查看内容与设置',
-    })[0]!);
-    await screen.findByText(/Complete structured settings/);
+    const composition = screen.getByRole('navigation', { name: '内容构成' });
+    const entryChip = within(composition).getByRole('link', { name: /正则/ });
+    expect(entryChip.getAttribute('href')).toContain('-entries');
+
+    const entriesSection = await section('条目');
+    fireEvent.click(within(entriesSection).getByRole('button', {
+      name: new RegExp(entryId(0)),
+    }));
+    await screen.findByRole('heading', { name: 'Complete structured settings' });
     expect(releaseContent.query).toHaveBeenCalledWith(
       packageId,
       version,
       { kind: 'entry-detail', entryId: entryId(0), offset: 0 },
       { signal: expect.any(AbortSignal) },
     );
-    expect(screen.getByText(/"placement":\[1,2\]/)).toBeInTheDocument();
+    expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
+    expect(screen.getByText(/用户输入/)).toBeInTheDocument();
+    expect(screen.queryByText(/"placement"/)).not.toBeInTheDocument();
 
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: '下一页',
@@ -284,13 +331,10 @@ describe('ConsumerReleaseDocument', () => {
       { signal: expect.any(AbortSignal) },
     );
 
-    const stylesSection = screen.getByRole('heading', {
-      name: '样式',
-    }).closest('section');
-    if (!stylesSection) throw new TypeError('Expected styles section');
-    fireEvent.click(within(stylesSection).getAllByRole('button', {
-      name: '查看 CSS',
-    })[0]!);
+    const stylesSection = await section('样式');
+    fireEvent.click(within(stylesSection).getByRole('button', {
+      name: new RegExp(style(0).path),
+    }));
     await within(stylesSection).findByText(/color: red/);
     expect(releaseContent.query).toHaveBeenCalledWith(
       packageId,
@@ -339,10 +383,7 @@ describe('ConsumerReleaseDocument', () => {
       { signal: expect.any(AbortSignal) },
     );
 
-    const assetsSection = screen.getByRole('heading', {
-      name: '图片资源',
-    }).closest('section');
-    if (!assetsSection) throw new TypeError('Expected assets section');
+    const assetsSection = await section('图片资源');
     fireEvent.click(within(assetsSection).getByRole('button', {
       name: '下一页',
     }));
@@ -351,6 +392,43 @@ describe('ConsumerReleaseDocument', () => {
       packageId,
       version,
       { kind: 'assets', offset: 50 },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it('falls back to the paged source view for oversized entries', async () => {
+    releaseContent.open.mockResolvedValue(overview());
+    releaseContent.query.mockImplementation(async (
+      _packageId: string,
+      _version: string,
+      view: Readonly<{ kind: string; offset: number; entryId?: string }>,
+    ) => {
+      if (view.kind === 'entry-detail' && view.entryId) {
+        return {
+          kind: 'entry-detail',
+          projection: oversizedEntryDetail(view.entryId, view.offset),
+        };
+      }
+      throw new Error('Unexpected content view');
+    });
+
+    renderShowcase();
+    const entriesSection = await section('条目');
+    fireEvent.click(within(entriesSection).getByRole('button', {
+      name: new RegExp(entryId(0)),
+    }));
+
+    await screen.findByText(/"scriptName"/);
+    expect(screen.getByText(/条目原文/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Complete structured settings' }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一段' }));
+    await screen.findByText('oversized entry tail');
+    expect(releaseContent.query).toHaveBeenLastCalledWith(
+      packageId,
+      version,
+      { kind: 'entry-detail', entryId: entryId(0), offset: 1_024 },
       { signal: expect.any(AbortSignal) },
     );
   });
@@ -365,32 +443,21 @@ describe('ConsumerReleaseDocument', () => {
       if (options.signal) requestSignals.push(options.signal);
       return new Promise<ConsumerReleaseContentV1>(() => undefined);
     });
-    const view = render(
-      <ConsumerReleaseDocument
-        key={`${packageId}@${version}`}
-        packageId={packageId}
-        version={version}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
+    const view = renderShowcase();
     await waitFor(() => expect(requestSignals).toHaveLength(1));
 
     view.rerender(
-      <ConsumerReleaseDocument
+      <ConsumerReleaseShowcase
+        availability="available"
+        contentCounts={contentCounts}
         key={`${packageId}@2.0.0`}
         packageId={packageId}
         version="2.0.0"
       />,
     );
     expect(requestSignals[0]?.aborted).toBe(true);
-    expect(releaseContent.open).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
     await waitFor(() => expect(requestSignals).toHaveLength(2));
+    expect(releaseContent.open).toHaveBeenCalledTimes(2);
 
     view.unmount();
 
@@ -421,19 +488,12 @@ describe('ConsumerReleaseDocument', () => {
       }
       throw new Error('Unexpected content view');
     });
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
-    await screen.findByRole('heading', { name: '条目清单' });
-    const entriesSection = screen.getByRole('heading', {
-      name: '条目清单',
-    }).closest('section');
-    if (!entriesSection) throw new TypeError('Expected entries section');
+    renderShowcase();
+    const entriesSection = await section('条目');
 
-    fireEvent.click(within(entriesSection).getAllByRole('button', {
-      name: '查看内容与设置',
-    })[0]!);
+    fireEvent.click(within(entriesSection).getByRole('button', {
+      name: new RegExp(entryId(0)),
+    }));
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: '下一页',
@@ -448,7 +508,7 @@ describe('ConsumerReleaseDocument', () => {
       });
       await Promise.resolve();
     });
-    expect(screen.queryByText(/Complete structured settings/))
+    expect(screen.queryByRole('heading', { name: 'Complete structured settings' }))
       .not.toBeInTheDocument();
   });
 
@@ -476,19 +536,12 @@ describe('ConsumerReleaseDocument', () => {
       }
       throw new Error('Unexpected content view');
     });
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
-    await screen.findByRole('heading', { name: '样式' });
-    const stylesSection = screen.getByRole('heading', {
-      name: '样式',
-    }).closest('section');
-    if (!stylesSection) throw new TypeError('Expected styles section');
+    renderShowcase();
+    const stylesSection = await section('样式');
 
-    fireEvent.click(within(stylesSection).getAllByRole('button', {
-      name: '查看 CSS',
-    })[0]!);
+    fireEvent.click(within(stylesSection).getByRole('button', {
+      name: new RegExp(style(0).path),
+    }));
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
     fireEvent.click(within(stylesSection).getByRole('button', {
       name: '下一页',
@@ -522,14 +575,11 @@ describe('ConsumerReleaseDocument', () => {
       detailSignal = options.signal;
       return new Promise(() => undefined);
     });
-    const view = render(
-      <ConsumerReleaseDocument packageId={packageId} version={version} />,
-    );
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
+    const view = renderShowcase();
+    const stylesSection = await section('样式');
+    fireEvent.click(within(stylesSection).getByRole('button', {
+      name: new RegExp(style(0).path),
     }));
-    await screen.findByRole('heading', { name: '样式' });
-    fireEvent.click(screen.getAllByRole('button', { name: '查看 CSS' })[0]!);
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
 
     view.unmount();
@@ -541,11 +591,8 @@ describe('ConsumerReleaseDocument', () => {
     releaseContent.open
       .mockRejectedValueOnce(new Error('private transport detail'))
       .mockResolvedValueOnce(overview());
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
+    renderShowcase();
 
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
     await screen.findByRole('alert');
     expect(document.body).not.toHaveTextContent('private transport detail');
 
@@ -558,16 +605,10 @@ describe('ConsumerReleaseDocument', () => {
     releaseContent.open.mockRejectedValue(
       new ReleaseContentError('SNAPSHOT_EXPIRED'),
     );
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
+    renderShowcase();
 
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '需刷新页面才能继续',
-    );
-    expect(screen.getByRole('button', { name: '内容已过期' })).toBeDisabled();
+    expect(await screen.findByText(/需刷新页面才能继续/))
+      .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重新读取' }))
       .not.toBeInTheDocument();
     expect(releaseContent.open).toHaveBeenCalledTimes(1);
@@ -578,15 +619,12 @@ describe('ConsumerReleaseDocument', () => {
     releaseContent.query.mockRejectedValue(
       new Error('private query transport detail'),
     );
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
+    renderShowcase();
     await screen.findByRole('heading', { name: 'Verified README' });
 
-    fireEvent.click(screen.getAllByRole('button', {
-      name: '查看内容与设置',
-    })[0]!);
+    fireEvent.click(screen.getByRole('button', {
+      name: new RegExp(entryId(0)),
+    }));
 
     await screen.findByRole('alert');
     expect(screen.getByRole('heading', { name: 'Verified README' }))
@@ -598,11 +636,7 @@ describe('ConsumerReleaseDocument', () => {
 
   it('keeps a yanked document readable and labels it read-only', async () => {
     releaseContent.open.mockResolvedValue(overview('yanked'));
-    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
-
-    fireEvent.click(screen.getByRole('button', {
-      name: '查看完整内容',
-    }));
+    renderShowcase('yanked');
 
     await screen.findByText(/这个版本已撤回，以下内容仅供查看/);
     expect(document.body).not.toHaveTextContent('安装');

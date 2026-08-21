@@ -20,19 +20,25 @@ export function ConsumerReleaseAssetsSection({
   regionId: string;
 }>) {
   return (
-    <section className="c-pub-content__section" aria-labelledby={`${regionId}-assets`}>
-      <div className="c-pub-content__section-head">
-        <h3 id={`${regionId}-assets`}>图片资源</h3>
+    <section
+      className="c-pub-showcase__section"
+      id={`${regionId}-assets`}
+      aria-labelledby={`${regionId}-assets-title`}
+    >
+      <div className="c-pub-showcase__head">
+        <h2 id={`${regionId}-assets-title`}>图片资源</h2>
         <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
       </div>
-      <ul className="c-pub-content__assets">
+      <ul className="c-pub-entry-list">
         {page.items.map((asset) => (
-          <li key={asset.assetId}>
-            <strong>{asset.label}</strong>
-            <code>{asset.path}</code>
-            <small>
-              {asset.width} × {asset.height} · {formatBytes(asset.byteLength)}
-            </small>
+          <li className="c-pub-entry" key={asset.assetId}>
+            <div className="c-pub-entry__row">
+              <strong className="c-pub-entry__label">{asset.label}</strong>
+              <code className="c-pub-entry__id">{asset.path}</code>
+              <small className="c-pub-entry__size">
+                {asset.width} × {asset.height} · {formatBytes(asset.byteLength)}
+              </small>
+            </div>
           </li>
         ))}
       </ul>
