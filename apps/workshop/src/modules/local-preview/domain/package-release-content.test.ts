@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import {
+  projectWorkshopDymodWorldbookToTavernV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import {
+  workshopDymodWorldbookEntrySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
 import {
   releaseDocumentWireSchemaV2,
@@ -20,6 +26,7 @@ import {
   synchronizeLocalPreviewPackageContentSwitchesV1,
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
+import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -37,7 +44,7 @@ function worldbookSource(overrides: Readonly<Record<string, unknown>> = {}) {
     comment: 'Release title',
     content: 'Original body',
     constant: false,
-    selective: true,
+    selective: false,
     insertion_order: 100,
     enabled: true,
     position: 'before_char',
@@ -55,7 +62,7 @@ function worldbookSource(overrides: Readonly<Record<string, unknown>> = {}) {
       group_override: false,
       group_weight: 100,
       prevent_recursion: false,
-      delay_until_recursion: false,
+      delay_until_recursion: true,
       scan_depth: null,
       match_whole_words: null,
       use_group_scoring: false,
@@ -72,7 +79,7 @@ function worldbookSource(overrides: Readonly<Record<string, unknown>> = {}) {
       match_character_depth_prompt: false,
       match_scenario: false,
       match_creator_notes: false,
-      triggers: ['normal'],
+      triggers: [],
       ignore_budget: false,
     },
     ...overrides,
@@ -270,6 +277,58 @@ function createState(omittedEntryId?: string) {
   });
 }
 
+function createTavernState(content = 'Original body') {
+  const source = workshopDymodWorldbookEntrySchemaV1.parse(worldbookSource({
+    content,
+  }));
+  const marker = '[DLC][Content fixture][1.2.3]'
+    + `[${PACKAGE_ID}#${HASH.slice(0, 16)}][${WORLDBOOK_ENTRY_ID}]`;
+  const local = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_0123456789',
+    cardName: 'Fixture card',
+    installation: null,
+    diagnostics: [],
+    worldbookEntries: [{
+      sourceId: 'source_0123456789',
+      source: 'managed-additional',
+      managed: null,
+      entry: {
+        uid: 37,
+        ...projectWorkshopDymodWorldbookToTavernV1(source, marker, true),
+      },
+    }],
+    regexes: [],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+  });
+  return createLocalPreviewPackageContentStateV1({
+    snapshot: local,
+    recognition: {
+      ...recognition(),
+      entries: [{
+        entryId: WORLDBOOK_ENTRY_ID,
+        sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+      }],
+    },
+    release: hydratedRelease(),
+  });
+}
+
 function expectInvariant(
   operation: () => unknown,
   code: LocalPreviewPackageContentInvariantError['code'],
@@ -278,6 +337,25 @@ function expectInvariant(
 }
 
 describe('local PackageRelease controlled content', () => {
+  it('compares Tavern installs by normalized observable content', () => {
+    const exact = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState(),
+    );
+    const modified = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState('Locally modified body'),
+    );
+
+    expect(exact.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({
+        actualContentStatus: 'exact',
+        diagnostics: [],
+      });
+    expect(modified.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({
+        actualContentStatus: 'modified-package-content',
+      });
+  });
+
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
     const state = createState();
     const inventory = projectLocalPreviewPackageContentInventoryV1(state);
