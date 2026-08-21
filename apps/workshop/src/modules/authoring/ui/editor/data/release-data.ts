@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import useSWR from 'swr';
+
+import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import {
   isRetryableWorkshopDataError,
@@ -51,6 +53,7 @@ export function useDraftDiffProjection(
 export function useValidationRunPolling(
   draftId: string,
   validationRunId: string | null,
+  onUpdate?: (run: WorkshopAuthorValidationRunTransportV1) => void,
 ) {
   const [pollState, setPollState] = useState(() => ({
     validationRunId,
@@ -63,6 +66,9 @@ export function useValidationRunPolling(
   const consecutiveErrors = pollState.validationRunId === validationRunId
     ? pollState.consecutiveErrors
     : 0;
+  // Poll responses repeat while a run stays queued/running; owners only need
+  // to hear about identity or progress transitions, not every identical tick.
+  const lastNotified = useRef<WorkshopAuthorValidationRunTransportV1 | null>(null);
 
   const state = useSWR(
     validationRunId
@@ -80,11 +86,18 @@ export function useValidationRunPolling(
           return;
         }
         const delay = validationPollDelay(context.retryCount);
-        window.setTimeout(() => {
-          if (!isWorkshopDataPaused()) {
-            void revalidate({ retryCount: context.retryCount });
+        // A paused tab (hidden document / offline) must reschedule instead of
+        // dropping the retry: SWR's interval skips revalidating while the
+        // cache holds an error, so a dropped retry here would stall polling
+        // silently until a manual reload.
+        const attemptRevalidate = () => {
+          if (isWorkshopDataPaused()) {
+            window.setTimeout(attemptRevalidate, delay);
+            return;
           }
-        }, delay);
+          void revalidate({ retryCount: context.retryCount });
+        };
+        window.setTimeout(attemptRevalidate, delay);
       },
       refreshInterval: (run) => (
         validationRunId
@@ -110,6 +123,14 @@ export function useValidationRunPolling(
             consecutiveErrors: 0,
           };
         });
+        const previous = lastNotified.current;
+        if (
+          previous?.validationRunId !== run.validationRunId
+          || previous?.status !== run.status
+        ) {
+          lastNotified.current = run;
+          onUpdate?.(run);
+        }
       },
       onError() {
         setPollState((current) => {
@@ -126,6 +147,16 @@ export function useValidationRunPolling(
     },
   );
 
+  const { mutate: mutateRun } = state;
+  const retry = useCallback(() => {
+    setPollState({
+      validationRunId,
+      attempt: 0,
+      consecutiveErrors: 0,
+    });
+    void mutateRun();
+  }, [mutateRun, validationRunId]);
+
   return {
     ...state,
     data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
@@ -136,13 +167,6 @@ export function useValidationRunPolling(
         && !isRetryableWorkshopDataError(state.error)
       )
     ),
-    retry() {
-      setPollState({
-        validationRunId,
-        attempt: 0,
-        consecutiveErrors: 0,
-      });
-      void state.mutate();
-    },
+    retry,
   };
 }

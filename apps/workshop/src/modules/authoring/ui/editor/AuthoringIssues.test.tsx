@@ -1,19 +1,30 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringValidationFindingsPageV1,
 } from '@/modules/authoring/domain';
 import type { ValidationFindingV1 } from '@/modules/content/domain';
-import { WorkshopDataProvider } from '@/modules/client-data';
+import {
+  WorkshopDataError,
+  WorkshopDataProvider,
+} from '@/modules/client-data';
 import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@/modules/validation/domain';
@@ -25,10 +36,13 @@ import {
 import { DraftEditorProvider } from '../state';
 
 const api = vi.hoisted(() => ({
+  getDraftDiff: vi.fn(),
+  getValidationRun: vi.fn(),
   getValidationFindings: vi.fn(),
 }));
 
 vi.mock('../api/validation-findings', () => api);
+vi.mock('../api/release', () => api);
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a00';
 const firstRunId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -56,6 +70,22 @@ function validation(
   };
 }
 
+function queuedValidation(
+  validationRunId: string,
+): WorkshopAuthorValidationRunTransportV1 {
+  return {
+    purpose: 'draft_gate',
+    validationRunId,
+    revision: 7,
+    rulesetVersion: 'workshop-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    status: 'queued',
+    canSubmit: false,
+  };
+}
+
 function finding(message: string): ValidationFindingV1 {
   return {
     source: 'validation',
@@ -73,10 +103,14 @@ function finding(message: string): ValidationFindingV1 {
   };
 }
 
-function editor(): WorkshopAuthoringEditorReadModelV1 {
+function editor(
+  validationOverride?: WorkshopAuthorValidationRunTransportV1 | null,
+): WorkshopAuthoringEditorReadModelV1 {
   return {
     draft: { draftId },
-    validation: validation(firstRunId),
+    validation: validationOverride === undefined
+      ? validation(firstRunId)
+      : validationOverride,
     rejection: null,
   } as WorkshopAuthoringEditorReadModelV1;
 }
@@ -102,6 +136,20 @@ function FindingsProbe() {
       >
         next run
       </button>
+    </>
+  );
+}
+
+function ValidationProbe() {
+  const state = useAuthoringValidation();
+  return (
+    <>
+      <output data-testid="validation-status">
+        {state.validation === null
+          ? 'none'
+          : `${state.validation.status}:${state.validation.canSubmit}`}
+      </output>
+      <output data-testid="poll-failure">{state.pollFailure ?? ''}</output>
     </>
   );
 }
@@ -151,5 +199,98 @@ describe('Authoring validation findings', () => {
       expect(screen.queryByText('second page')).not.toBeInTheDocument();
     });
     expect(api.getValidationFindings).toHaveBeenLastCalledWith(draftId, 0);
+  });
+});
+
+describe('Authoring validation run polling', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function renderQueuedRun() {
+    return render(
+      <WorkshopDataProvider>
+        <DraftEditorProvider draftId={draftId} revision={7}>
+          <AuthoringIssuesProvider editor={editor(queuedValidation(firstRunId))}>
+            <ValidationProbe />
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </WorkshopDataProvider>,
+    );
+  }
+
+  it('transitions the owned validation view to the completed run without any command', async () => {
+    api.getValidationRun
+      .mockResolvedValueOnce({ ...queuedValidation(firstRunId), status: 'running' })
+      .mockResolvedValue(validation(firstRunId));
+    renderQueuedRun();
+
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('queued:false');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('running:false');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_250);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
+    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers polling when a retry timer fires while the tab is hidden', async () => {
+    api.getValidationRun
+      .mockRejectedValueOnce(new WorkshopDataError('network', 'offline'))
+      .mockResolvedValue(validation(firstRunId));
+    renderQueuedRun();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
+
+    // The retry lands 2.25s after the failure; keep the tab hidden through it.
+    // A dropped retry would stall polling forever (SWR's interval skips while
+    // the cache holds an error), so the retry must be rescheduled instead.
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_250);
+    });
+    expect(api.getValidationRun).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('validation-status')).toHaveTextContent('completed:true');
+    expect(screen.getByTestId('poll-failure')).toBeEmptyDOMElement();
   });
 });

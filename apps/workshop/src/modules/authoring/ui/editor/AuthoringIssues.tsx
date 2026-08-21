@@ -28,10 +28,12 @@ import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
   isAuthoringValidationCurrent,
+  isAuthoringValidationRunActive,
   validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
 import { validationFindingMessage } from './issue-presentation';
+import { useValidationRunPolling } from './data/release-data';
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
@@ -48,6 +50,10 @@ export type AuthoringIssue = Readonly<{
 export type AuthoringIssuesContextValue = Readonly<{
   issues: readonly AuthoringIssue[];
   validation: AuthoringValidationView | null;
+  /** Human-readable message when run polling gave up; null while healthy. */
+  pollFailure: string | null;
+  /** Restarts run polling after it gave up. */
+  retryPoll: () => void;
   findings: readonly ValidationFindingV1[];
   nextOffset: number | null;
   totalFindings: number;
@@ -124,6 +130,27 @@ export function AuthoringIssuesProvider({
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const [validation, setValidation] = useState(() => validationViewFromEditor(editor.validation));
   const validationRunId = validation?.validationRunId;
+  const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
+    const result = authoringValidationFromRun(run);
+    setValidation(result.validation);
+  }, []);
+  // Polling is derived behavior of the owned validation view: while the
+  // draft's own run is queued or running, keep adopting fresh run states so
+  // every consumer (panel, pipeline, issue drawer) transitions live.
+  const pollingRunId = isAuthoringValidationRunActive(validation)
+    ? validation.validationRunId
+    : null;
+  const validationPoll = useValidationRunPolling(
+    editor.draft.draftId,
+    pollingRunId,
+    replaceValidationRun,
+  );
+  const pollFailure = validationPoll.stopped
+    ? presentWorkshopAuthoringFailure(
+        validationPoll.error,
+        '无法刷新校验状态',
+      )
+    : null;
   const findingsState = useSWRInfinite<
     WorkshopAuthoringValidationFindingsPageV1,
     WorkshopDataError,
@@ -211,11 +238,6 @@ export function AuthoringIssuesProvider({
     validationCurrent,
   ]);
 
-  const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
-    const result = authoringValidationFromRun(run);
-    setValidation(result.validation);
-  }, []);
-
   const loadMoreFindings = useCallback(async () => {
     if (nextOffset === null || loadingMore) return;
     await setFindingsPageCount((current) => current + 1);
@@ -224,6 +246,8 @@ export function AuthoringIssuesProvider({
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,
     validation,
+    pollFailure,
+    retryPoll: validationPoll.retry,
     findings,
     nextOffset,
     totalFindings,
@@ -238,9 +262,11 @@ export function AuthoringIssuesProvider({
     loadMoreFindings,
     loadingMore,
     nextOffset,
+    pollFailure,
     replaceValidationRun,
     totalFindings,
     validation,
+    validationPoll.retry,
   ]);
 
   return (

@@ -99,6 +99,14 @@ export function isAuthoringValidationCurrent(
     && (validation.purpose === 'submission_evidence' || !validation.isStale);
 }
 
+/** True while the draft's own validation run is still queued or executing. */
+export function isAuthoringValidationRunActive(
+  validation: AuthoringValidationView | null,
+): validation is Extract<AuthoringValidationView, { status: 'queued' } | { status: 'running' }> {
+  return validation?.purpose === 'draft_gate'
+    && (validation.status === 'queued' || validation.status === 'running');
+}
+
 export function isAuthoringValidationStale(
   validation: AuthoringValidationView | null,
   currentRevision: number,
