@@ -1,9 +1,9 @@
 ---
 feature: workshop-publication-runtime-failure-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: preview-cf
-commits: 670cebb51e3c2931425297b98578b5790343d954..4e72f42947772240d55ae1f562b708aae52e386b
+commits: cc1ca78a5a25fec50a521508848f2ade2a5299ce..419ec7fcde767f0a1a84aacdd21cff168db98c0e
 ---
 
 # Workshop Publication Runtime Failure Diagnostics
@@ -23,39 +23,63 @@ publication Workflow owner 现在将已完成领域失败持久化的 authentic 
 列表复用同一个 failure presentation；`running && canRetry` 明确显示“等待重试”和
 `PUBLICATION_EXECUTION_LEASE_EXPIRED`，不再伪装成普通“发布中”，也不伪造数据库 failure。
 
+真实 Preview 人工重试进一步暴露了 post-CAS finalization 的独立根因：Registry generation 2 的 R2
+current pointer 已成功切换，但旧最终事务把首次冻结并签名的 `publishedAt` 同时回填为新 attempt、
+authoring workflow 与 publication ledger 的运行完成时间。该时间早于人工重试的创建和开始时间，违反
+attempt 时间约束并回滚整个最终事务；失败补偿因外部 pointer 已提交而不能安全把 ledger 标为 failed，
+所以 Cloudflare Workflow 已 `Errored`，数据库和页面却仍停在 `running`。
+
+最终修复把时间所有权拆开：`publishedAt` 只保留为 Release 业务事实；workflow、publication 和 attempt
+的完成时间由最终事务的数据库时钟按写入顺序产生，数据库保证单调闭包并冻结终态 workflow completion
+history。人工重试回归使用真实 administration/claim/finalization 路径，证明旧冻结事实可以在 takeover
+attempt 中原子完成，且事后不能改写完成时间破坏闭包。
+
 **Verification** — 测试先证明旧行为失败，再完成修复。Workshop 最终单元套件为 491 文件、
-3763/3763 测试；Workflow 8/8、Cloudflare Workers 18/18。新增 PGlite 集成测试证明 Development
+3767/3767 测试；Workflow 8/8、Cloudflare Workers 18/18。新增 PGlite 集成测试证明 Development
 publication 不调用 provider、原子持久化独立失败并保持人工重试；表驱动 service 测试证明 Preview 与
 Production publication 仍启动并 acknowledge provider run。Workshop 四套 TypeScript、完整 ESLint、
-3414 个 production source 模块边界和根 Cloudflare 5/5 build 通过；两次实现提交钩子均为 42/42
-affected tasks。
+3414 个 production source 模块边界和根 Cloudflare 5/5 build 通过；post-CAS 实现及审查修复的两次
+提交钩子均为 42/42 affected tasks。数据库 consolidation 的 695 项源到目标差异、当前两段 migration
+首次应用与幂等二次应用，以及 deploy/runtime catalog compatibility pins 全部通过。
 
-真实本地审核页只读验证了当前卡住记录：详情与列表均呈现“等待重试”、alert、
+真实本地审核页只读验证了旧卡住记录：详情与列表均呈现“等待重试”、alert、
 `PUBLICATION_EXECUTION_LEASE_EXPIRED · 基础设施 · 可重试`，尝试 ID 和时间仍完整。首次独立审查提出
-一个 Medium 测试缺口（缺少 Preview/Production publication 正向边界），补齐后复核为 No findings。
-全程未点击重试、未修改 Preview Neon/R2/Registry/Workflow、未部署、未 push。
+一个 Medium 测试缺口（缺少 Preview/Production publication 正向边界），补齐后复核为 No findings；
+post-CAS 修复的独立审查提出终态 completion history 仍可改写的 Critical 缺口，先用失败测试证明，再在
+现有 workflow guard 冻结该事实，复核为 No findings。全程未修改 Preview Neon/R2/Registry/Workflow、
+未重新触发发布、未部署、未 push。
 
 **Journey log**
 
-1. 用户给出的 ID 是 attempt ID，不是 release publication ID；只读数据库追踪到三个对象均 verified、
-   Registry generation 2 snapshot 已 ready，但 current pointer 与最终事务尚未完成。
-2. publication 与 attempt 的执行租约已过期，Local Explorer 只剩不可用业务 ID 描述的 `Unknown`
-   orphan；这证明本地模拟 Workflow 已丢失，而远端持久 ledger 仍停在 running。
-3. 根因不是普通 publication 领域失败：正常失败会先记录 attempt failure，再抛 authentic terminal
-   error；本次异常逃出了该路径，所以旧日志只能得到 `UnknownFailure`，页面也没有 failure 可显示。
-4. `canRetry` 已是数据库时钟证明执行租约过期的浏览器契约；直接复用这一事实即可呈现 runtime
-   attention，不需要新增 API、定时器、UA 分支或后台 reconciliation。
-5. 当前记录的真正恢复仍需代码部署后从 Preview Workshop 人工重试，由 Registry owner 对 ready
-   snapshot 做 pointer reconciliation 与最终事务；本次本地交付没有扩张到该远端写操作。
+1. 用户给出的两个 ID 都是 attempt ID；第二次人工重试对应 Cloudflare Workflow instance
+   `publication-01a02314-3fc4-73ea-b4f7-7b5bd73e6522`，控制面终态是 `Errored`，最后成功步骤是
+   `publish registry snapshot-1`，随后 `record publication failure-1` 四次失败。
+2. Preview Neon 仍记录 generation 2 publication/attempt 为 `running` 且租约过期；R2 current pointer
+   已指向 generation 2，pointer 的 Index hash 与数据库 ready snapshot descriptor hash 完全一致，而
+   数据库 Registry head 仍是 generation 1。这证明外部 CAS 已提交，最终数据库事务未提交。
+3. Release 冻结时间为 12:15，本次 retry attempt 在 14:48 创建、14:49 开始；旧 guard 强制把成功
+   attempt `finished_at` 改回 12:15，违反 `finished_at >= started_at`，PostgreSQL SQLSTATE `23514` 才是
+   根因。`Registry publication failure could not be reconciled safely` 是 Workflow owner 的终止原因，
+   `UnknownFailure` 只是旧部署日志丢失结构化异常后的观测投影。
+4. 修复沿现有 owner 拆分 signed/domain time 与 operational/finalization time，没有新增兼容版本、双写、
+   API、定时器或后台 reconciliation；页面对过期租约仍使用非持久化 runtime attention。
+5. 当前 Preview 记录不会被本地提交自动恢复；数据库最终基线与 Worker artifact 必须先通过受控外部发布
+   对齐，之后才能做真实恢复验收。本次只执行远端只读诊断，没有数据库/R2/Workflow 写入。
 
 ## [S1] Problem
 
 Workshop Development 把 Cloudflare Workflow 保存在本地模拟 runtime，却让 Workflow step 操作
 持久的 Preview Neon 与远端 R2。dev server 热重载、重启或本地 Workflow 状态损坏后，远端
-publication ledger 仍可能停在 `running`，但本地实例已不可恢复。本次实例
-`publication-01a02287-3136-74d2-b840-515bec75a191` 已出现该错配：publication 执行租约过期，
-三个发布对象均已验证，Registry generation 2 snapshot 已为 `ready`，但 current pointer 与最终事务
-尚未完成；Local Explorer 只剩一个无法解析业务实例 ID 的 `Unknown` orphan。
+publication ledger 仍可能停在 `running`，但本地实例已不可恢复。首次实例
+`publication-01a02287-3136-74d2-b840-515bec75a191` 暴露了该错配：publication 执行租约过期，三个发布
+对象均已验证，Registry generation 2 snapshot 已为 `ready`，Local Explorer 只剩一个无法解析业务实例
+ID 的 `Unknown` orphan。
+
+在已部署 Preview Workshop 发起的人工重试
+`publication-01a02314-3fc4-73ea-b4f7-7b5bd73e6522` 又证明存在第二个独立缺陷：R2 current pointer 已
+提交 generation 2，数据库最终事务却因把首次冻结的 Release `publishedAt` 回填给较晚创建的 retry
+attempt 而违反时间约束。Cloudflare Workflow 已终止，失败补偿无法在 post-CAS 状态安全落库，因此
+attempt/publication 继续显示 `running`。
 
 现有页面把数据库状态继续显示为“发布中”，虽然 `canRetry` 已由数据库时钟证明租约过期；同时
 Workflow 顶层只认识已持久化的 `PublicationWorkflowTerminalError`，runtime 在领域失败记录之外
@@ -109,14 +133,16 @@ deployed publication 行为不变、Workflow 两种 error projection，以及列
 的不同展示。验证运行定向 Vitest、Workshop typecheck/lint、模块边界和 Cloudflare build；不点击当前
 记录的重试、不启动新 publication、不修改 Preview Neon/R2/Registry/Workflow、不部署或 push。
 
-当前卡住记录的恢复属于独立远端写操作：代码交付后应从已部署 Preview Workshop 发起人工重试，让
-Registry 从 ready snapshot 执行 pointer reconciliation 与最终事务；本功能不会自动替操作者执行。
+当前卡住记录的恢复属于独立远端写操作。Preview 数据库仍运行旧 final-state baseline，Worker 也未包含
+本次实现；必须先按既有受控流程原子对齐数据库/Registry 基线与匹配的 Worker artifact，再进行真实
+Preview 发布验收。不能继续用旧数据库 guard 重试，也不能把本地组合测试宣称为远端恢复完成。本功能
+不会自动替操作者执行 rebaseline、部署或人工重试。
 
 ## [S6] Out of Scope
 
 - 不通过 Cloudflare REST API 从 Development 远程代发 Workflow，也不增加控制面 token 权限。
 - 不尝试修补或迁移 Cloudflare Local Workflows 的 orphan storage。
-- 不改变 publication lease、Registry CAS/finalization、手工重试或 cleanup 语义。
+- 不改变 publication lease、Registry CAS payload/pointer protocol、手工重试 identity 或 cleanup 语义。
 - 不把 runtime attention 持久化为虚假的 attempt failure，也不在只读状态 API 中执行 reconciliation。
 - 不执行当前卡住记录的重试、清理、数据库更新、R2 写入、Registry publish 或部署。
 
@@ -130,7 +156,8 @@ finishedAt` 的单调闭包；不能在人工重试恢复时回填为早于 retr
 
 当外部 CAS 已提交而数据库最终事务尚未提交时，新的人工重试必须能够用原 Registry request 与 ready
 snapshot 恢复成功；测试使用冻结发布时间早于 takeover attempt 的真实时序，证明最终状态原子提交且
-attempt 时间保持单调。错误投影仍不得暴露底层 PostgreSQL 约束或异常详情。
+attempt 时间保持单调。终态 workflow 的 completion history 在状态不变时不可改写，避免发布后破坏已
+建立的跨表闭包。错误投影仍不得暴露底层 PostgreSQL 约束或异常详情。
 
 ## Tasks
 
@@ -146,6 +173,6 @@ attempt 时间保持单调。错误投影仍不得暴露底层 PostgreSQL 约束
 - [x] T4: 完成定向与静态验证 — acceptance: 相关 dispatch、workflow、UI 回归测试以及 Workshop
   typecheck/lint、模块边界和 Cloudflare build 通过，且未执行任何远端写入 (covers: S5, S6;
   depends: T1, T2, T3)
-- [ ] T5: 修复 post-CAS takeover 的完成时间所有权 — acceptance: 冻结发布时间早于人工重试时，
+- [x] T5: 修复 post-CAS takeover 的完成时间所有权 — acceptance: 冻结发布时间早于人工重试时，
   Registry 恢复事务仍能原子完成，Release 保留冻结业务时间，attempt/workflow/publication 使用数据库
   拥有的最终事务时间且不违反时间单调性 (covers: S7; depends: T4)
