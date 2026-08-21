@@ -42,6 +42,11 @@ export function decodeAuthoringDraftFromStorage(
 ): DecodedAuthoringDraft {
   // Persistence identity belongs to the stored wire value. Verify it before
   // Zod strips unknown same-version additions.
+  // TODO(canonical-integrity-dedup): this requireCanonicalJson → SHA-256 →
+  // byteLength → module IntegrityError pattern is hand-rolled in at least five
+  // persistence modules (draft-slice-storage, validation/server/canonical,
+  // review/server/canonical, publication/object-storage) with divergent error
+  // taxonomies. Consolidate into one shared verifyCanonicalBytes helper.
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   const contentHash = createHash('sha256').update(bytes).digest('hex');
