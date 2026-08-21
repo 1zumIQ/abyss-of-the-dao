@@ -69,6 +69,7 @@ export interface CharacterDetailContentProps {
   mobileActionMenu?: ReactNode;
   mediaAction?: ReactNode;
   isMobileViewport?: boolean;
+  includeNaiPortraits?: boolean;
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
@@ -87,6 +88,7 @@ type CharacterPortraitMediaProps = Pick<
   | 'activePortraitVariant'
   | 'character'
   | 'imagePreviewButtonRef'
+  | 'includeNaiPortraits'
   | 'isMobileViewport'
   | 'mediaAction'
   | 'onActivePortraitChange'
@@ -106,6 +108,7 @@ function CharacterPortraitMedia({
   alternatePortraitVariants,
   character,
   imagePreviewButtonRef,
+  includeNaiPortraits = true,
   initialPortraitVariant,
   isMobileViewport = false,
   mediaAction,
@@ -132,6 +135,7 @@ function CharacterPortraitMedia({
     character,
     effectivePortraitVariant,
     effectivePortraitIndex,
+    { includeNai: includeNaiPortraits },
   );
   useLayoutEffect(() => {
     if (portrait) onActivePortraitChange?.(portrait);
@@ -139,10 +143,10 @@ function CharacterPortraitMedia({
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
   const portraitFailed = portrait?.url === failedPortraitUrl;
   const portraitGroups = useMemo(() => ({
-    male: characterPortraitAssetsFor(character, 'male'),
+    male: characterPortraitAssetsFor(character, 'male', { includeNai: includeNaiPortraits }),
     female: characterPortraitAssetsFor(character, 'female'),
     special: characterPortraitAssetsFor(character, 'special'),
-  }), [character]);
+  }), [character, includeNaiPortraits]);
   const portraitAssets = portraitGroups[effectivePortraitVariant];
   const warmPortraitSources = useMemo(() => {
     const candidates: PortraitAsset[] = [];
@@ -280,6 +284,7 @@ export function CharacterDetailContent({
   mobileActionMenu,
   mediaAction,
   isMobileViewport = false,
+  includeNaiPortraits = true,
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
@@ -346,6 +351,7 @@ export function CharacterDetailContent({
         alternatePortraitVariants={alternatePortraitVariants}
         character={character}
         imagePreviewButtonRef={imagePreviewButtonRef}
+        includeNaiPortraits={includeNaiPortraits}
         initialPortraitVariant={activeShareLanding?.portrait}
         isMobileViewport={isMobileViewport}
         mediaAction={mediaAction}

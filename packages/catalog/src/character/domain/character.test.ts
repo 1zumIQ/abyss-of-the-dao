@@ -151,4 +151,23 @@ describe('character helpers', () => {
     expect(characterPrimaryPortraitFor(character, 'male', 1)).toBe(secondPortrait);
     expect(characterPrimaryPortraitFor(character, 'male', 5)).toBe(firstPortrait);
   });
+
+  it('excludes nai-themed portraits from the default bucket when includeNai is off', () => {
+    const defaultPortrait = portrait('default.webp');
+    const naiPortrait = portrait('nai.webp', 'nai');
+    const character = {
+      images: [defaultPortrait, naiPortrait, portrait('winter.webp', 'winter'), portrait('special.webp', 'special')],
+    };
+
+    expect(characterPortraitAssetsFor(character, 'male', { includeNai: false }))
+      .toEqual([defaultPortrait, portrait('winter.webp', 'winter')]);
+    expect(characterPortraitAssetsFor(character, 'male', { includeNai: true }))
+      .toEqual([defaultPortrait, naiPortrait, portrait('winter.webp', 'winter')]);
+    expect(characterPortraitAssetsFor(character, 'male')).toContain(naiPortrait);
+    expect(characterPortraitAssetsFor(character, 'special', { includeNai: false })).toHaveLength(1);
+    expect(characterPrimaryPortraitFor(character, 'male', 1, { includeNai: false }))
+      .toEqual(portrait('winter.webp', 'winter'));
+    expect(characterPrimaryPortraitFor({ images: [naiPortrait] }, 'male', 0, { includeNai: false }))
+      .toBeUndefined();
+  });
 });

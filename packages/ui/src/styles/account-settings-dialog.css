@@ -332,13 +332,37 @@
   }
 
   .c-settings-dialog__navigation {
-    padding: 0.875rem 1.25rem;
+    display: flex;
+    gap: 0.25rem;
+    padding: 0 1.25rem;
+    overflow-x: auto;
     border-right: 0;
     border-bottom: 0.0625rem solid var(--line);
   }
 
   .c-settings-dialog__navigation-item {
-    padding: 0.625rem 0.75rem;
+    width: auto;
+    flex: none;
+    margin-bottom: -0.0625rem;
+    padding: 0.875rem 0.75rem;
+    border: 0;
+    border-bottom: 0.125rem solid transparent;
+    border-radius: 0;
+  }
+
+  .c-settings-dialog__navigation-item:focus-visible {
+    outline-offset: -0.1875rem;
+  }
+
+  .c-settings-dialog__navigation-item:hover:not(.is-active) {
+    background: transparent;
+    color: var(--text);
+  }
+
+  .c-settings-dialog__navigation-item.is-active {
+    border-color: transparent;
+    border-bottom-color: var(--gold);
+    background: transparent;
   }
 
   .c-settings-dialog__section {

@@ -456,6 +456,9 @@ describe('applause API handlers', () => {
         },
       }),
       now: () => NOW,
+      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
+      // response contract, not logging.
+      random: () => 1,
     });
     const response = await handlers.post(writePost(JSON.stringify({
       schemaVersion: 1,
@@ -485,6 +488,9 @@ describe('applause API handlers', () => {
         },
       }),
       now: () => NOW,
+      // Pin the 1% RATE_LIMITED log sampling off; this test asserts the
+      // response contract, not logging.
+      random: () => 1,
     });
     const response = await handlers.post(writePost(JSON.stringify({
       schemaVersion: 1,

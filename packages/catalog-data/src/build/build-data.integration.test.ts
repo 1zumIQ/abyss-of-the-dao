@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { buildCatalogData } from './build-data';
 import {
   buildCharacterData,
   parseVersionedCharacterOverlayMap,
@@ -268,14 +268,18 @@ describe('real data build', () => {
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
     try {
-      const output = execFileSync('pnpm', ['build:data'], {
-        cwd: root,
-        env: {
-          ...process.env,
-          DATASET_OUTPUT_ROOT: testOutputRoot,
-        },
-        encoding: 'utf8',
+      // Run the build in-process: spawning `pnpm build:data` adds a second
+      // module-graph load whose cost multiplies under parallel turbo load.
+      const logs: string[] = [];
+      const logSpy = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+        logs.push(args.map(String).join(' '));
       });
+      try {
+        await buildCatalogData({ outputRoot: testOutputRoot });
+      } finally {
+        logSpy.mockRestore();
+      }
+      const output = logs.join('\n');
       expect(output).toContain(
         `[dataset:v52] wrote ${path.relative(monorepoRoot, path.join(testOutputRoot, 'generated/catalog/v52/index.json'))}`,
       );
