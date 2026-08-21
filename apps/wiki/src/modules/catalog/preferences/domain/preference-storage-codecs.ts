@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
@@ -16,6 +17,7 @@ import {
 
 export const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
 export const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 3 as const;
+export const IMAGE_PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
 
 function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
   return createUnversionedLegacySchema(z.unknown())
@@ -36,6 +38,9 @@ const portraitV2Schema = z.enum(['male', 'female', 'special']);
 const portraitSchema = z.object({
   female: z.boolean(),
   special: z.boolean(),
+});
+const imagePreferencesSchema = z.object({
+  nai: z.boolean(),
 });
 
 export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
@@ -72,6 +77,11 @@ export const portraitStorageCodec = createVersionedEnvelopeCodec({
       ? portraitPreferencesForVariant(persisted.data)
       : persisted.data
   ),
+});
+
+export const imagePreferencesStorageCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: IMAGE_PREFERENCE_STORAGE_SCHEMA_VERSION,
+  dataSchema: imagePreferencesSchema,
 });
 
 export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data>;

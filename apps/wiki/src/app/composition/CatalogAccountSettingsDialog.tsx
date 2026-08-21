@@ -1,6 +1,7 @@
 'use client';
 
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
+import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
 import type { AuthSettingsDialogRenderProps } from '@/modules/auth/client/AuthProvider';
@@ -9,6 +10,7 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
+import { ImageSettingsSection } from '@/modules/catalog/preferences/ui/ImageSettingsSection';
 
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
@@ -61,6 +63,12 @@ export function CatalogAccountSettingsDialog({
         )}
         disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
         privacyDescription="道渊 WIKI 只使用 Discord 的基础资料确认你的账户。"
+        sections={[{
+          id: 'image',
+          label: '图片',
+          icon: <ImageIcon aria-hidden="true" />,
+          content: <ImageSettingsSection />,
+        }]}
       />
     </ApplauseCoreBoundary>
   );

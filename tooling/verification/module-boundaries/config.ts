@@ -464,6 +464,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/FavoriteButton.tsx',
         importPath: '@/modules/catalog/preferences/ui/FavoriteButton',
+      },
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/ImageSettingsSection.tsx',
+        importPath: '@/modules/catalog/preferences/ui/ImageSettingsSection',
       }
     ],
     runtimeKind: 'client'

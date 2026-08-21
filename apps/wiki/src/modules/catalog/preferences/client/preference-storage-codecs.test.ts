@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   favoriteListStorageCodec,
+  imagePreferencesStorageCodec,
   portraitStorageCodec,
   versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
@@ -61,6 +62,28 @@ describe('preference storage codecs', () => {
     expect(favoriteListStorageCodec.safeDecode({
       schemaVersion: 2,
       data: ['林若悠'],
+    }).success).toBe(false);
+  });
+
+  it('round-trips image preferences as a v1 envelope and fails closed on anything else', () => {
+    expect(imagePreferencesStorageCodec.decode({
+      schemaVersion: 1,
+      futureRoot: true,
+      data: { nai: true, futurePreference: true },
+    })).toEqual({ schemaVersion: 1, data: { nai: true } });
+    expect(imagePreferencesStorageCodec.encode({ nai: false })).toEqual({
+      schemaVersion: 1,
+      data: { nai: false },
+    });
+    expect(imagePreferencesStorageCodec.safeDecode({ nai: true }).success).toBe(false);
+    expect(imagePreferencesStorageCodec.safeDecode('nai').success).toBe(false);
+    expect(imagePreferencesStorageCodec.safeDecode({
+      schemaVersion: 2,
+      data: { nai: true },
+    }).success).toBe(false);
+    expect(imagePreferencesStorageCodec.safeDecode({
+      schemaVersion: 1,
+      data: { nai: 'yes' },
     }).success).toBe(false);
   });
 });

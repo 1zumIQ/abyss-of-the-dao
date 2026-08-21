@@ -71,6 +71,8 @@ export type Affiliation = (typeof AFFILIATIONS)[number];
 
 export type PortraitVariant = 'male' | 'female' | 'special';
 
+export const NAI_IMAGE_THEME = 'nai';
+
 export interface CharacterPortraitAsset {
   image: string;
   imageSize?: CharacterImageSize;
@@ -192,24 +194,35 @@ export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLik
   return Boolean(character.images?.some((image) => image.theme === 'special' && image.url.trim()));
 }
 
+export interface CharacterPortraitAssetsOptions {
+  includeNai?: boolean;
+}
+
 export function characterPortraitAssetsFor(
   character: CharacterPrimaryPortraitLike,
   variant?: PortraitVariant,
+  options?: CharacterPortraitAssetsOptions,
 ): PortraitAsset[] {
   const images = character.images;
   if (!images) return [];
   if (variant === 'female') return images.filter((image) => image.theme === 'female');
   if (variant === 'special') return images.filter((image) => image.theme === 'special');
-  return images.filter((image) => image.theme !== 'female' && image.theme !== 'special');
+  const includeNai = options?.includeNai ?? true;
+  return images.filter((image) => (
+    image.theme !== 'female'
+    && image.theme !== 'special'
+    && (includeNai || image.theme !== NAI_IMAGE_THEME)
+  ));
 }
 
 export function characterPrimaryPortraitFor(
   character: CharacterPrimaryPortraitLike,
   variant?: PortraitVariant,
   index = 0,
+  options?: CharacterPortraitAssetsOptions,
 ): PortraitAsset | undefined {
-  const assets = characterPortraitAssetsFor(character, variant);
-  return assets[index] ?? assets[0] ?? characterPortraitAssetsFor(character, 'male')[0];
+  const assets = characterPortraitAssetsFor(character, variant, options);
+  return assets[index] ?? assets[0] ?? characterPortraitAssetsFor(character, 'male', options)[0];
 }
 
 export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {
