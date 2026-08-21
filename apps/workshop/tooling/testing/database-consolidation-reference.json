@@ -82,7 +82,7 @@
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "88729c917859bcb7d0bddbea4c0106dea017da58ab785dd5c130c532963210e9"
+        "sha256": "b8900633405256ff69be5bd615e8896f7e9fe273c0b2c43b4c2b1a6cdc3743b9"
       }
     ],
     "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
@@ -117,7 +117,7 @@
       },
       "functions": {
         "count": 88,
-        "sha256": "527532d7423edfbd4e745492e73d9343bdafd63aeb98a1a55b08620f146bec1d"
+        "sha256": "62fdd95988dc39025a7d34d4cf7471c99c80493a4ca19fcdbbe1154e98e48a4d"
       },
       "triggers": {
         "count": 103,
@@ -128,7 +128,7 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "78aa4af547b100a4765b0b8ea4bb90a7200f2a2a473b4033563041695091cfae",
+    "catalogManifestSha256": "07087c96c6b34b262dbb5ec08b1e7e9e3171418f60b38e9016829389342f6993",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -3268,7 +3268,7 @@
   },
   "reviewedDifferences": {
     "count": 695,
-    "sha256": "faabd9401ec030aaa71fedbe31441b599fa32415a1b6f7b437de9c9b7d7acfda",
+    "sha256": "7ab8be3d0c482406e6069d1d7a6ba9f835edcce1b1be4b4dae5a647742d22666",
     "entries": [
       {
         "category": "enums",
@@ -7334,7 +7334,7 @@
         "key": "[\"workshop_guard_publication_attempt\",\"\"]",
         "kind": "changed",
         "referenceSha256": "b1caf59fe4e6851f27b0af9975c629870fccb0b13641f0ef60b1088835e80b05",
-        "candidateSha256": "1be9e279b34055c6b7337cc15dbf70a304f3d338fd4534e7a9b4e919b82402b4"
+        "candidateSha256": "ec0f4f95bda45de38ea5aaceb00a5328dbe3e54e3141e3b5a4c8860c403f77aa"
       },
       {
         "category": "functions",
@@ -7509,7 +7509,7 @@
         "key": "[\"workshop_validate_package_release_time_closure\",\"\"]",
         "kind": "changed",
         "referenceSha256": "247661cda018e36d76439a46191272611d61d69e4a0079e890d1a09d5caf9841",
-        "candidateSha256": "84283aef6dbbd671f4703d4419f241b1e402000727ab7d58b8ee4d9721722568"
+        "candidateSha256": "4c67b83fb58d40f7e6ba2c763bae5b9b799df2f425abc974409500b859664f7b"
       },
       {
         "category": "functions",

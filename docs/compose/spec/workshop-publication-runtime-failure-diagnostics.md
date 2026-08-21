@@ -1,8 +1,8 @@
 ---
 feature: workshop-publication-runtime-failure-diagnostics
-status: delivered
+status: in-progress
 updated: 2026-08-21
-branch: codex/fix-workshop-publication-diagnostics
+branch: preview-cf
 commits: 670cebb51e3c2931425297b98578b5790343d954..4e72f42947772240d55ae1f562b708aae52e386b
 ---
 
@@ -120,6 +120,18 @@ Registry 从 ready snapshot 执行 pointer reconciliation 与最终事务；本�
 - 不把 runtime attention 持久化为虚假的 attempt failure，也不在只读状态 API 中执行 reconciliation。
 - 不执行当前卡住记录的重试、清理、数据库更新、R2 写入、Registry publish 或部署。
 
+## [S7] Post-CAS retry finalization time ownership
+
+Registry `publishedAt` 是在外部 current-pointer CAS 之前冻结并进入签名内容的业务时间；它继续只用于
+Package Release、Release authoring snapshot 与 package 首次发布时间。publication attempt、authoring
+workflow 和 publication ledger 的完成/更新时间属于最终数据库提交事务，由各自数据库 guard 或写入
+语句使用数据库时钟产生，并保持 `publishedAt <= workflow completedAt <= publication updatedAt <= attempt
+finishedAt` 的单调闭包；不能在人工重试恢复时回填为早于 retry attempt 创建/开始时间的冻结业务时间。
+
+当外部 CAS 已提交而数据库最终事务尚未提交时，新的人工重试必须能够用原 Registry request 与 ready
+snapshot 恢复成功；测试使用冻结发布时间早于 takeover attempt 的真实时序，证明最终状态原子提交且
+attempt 时间保持单调。错误投影仍不得暴露底层 PostgreSQL 约束或异常详情。
+
 ## Tasks
 
 - [x] T1: 收敛 Development publication dispatch 边界 — acceptance: Development publication 在 provider
@@ -134,3 +146,6 @@ Registry 从 ready snapshot 执行 pointer reconciliation 与最终事务；本�
 - [x] T4: 完成定向与静态验证 — acceptance: 相关 dispatch、workflow、UI 回归测试以及 Workshop
   typecheck/lint、模块边界和 Cloudflare build 通过，且未执行任何远端写入 (covers: S5, S6;
   depends: T1, T2, T3)
+- [ ] T5: 修复 post-CAS takeover 的完成时间所有权 — acceptance: 冻结发布时间早于人工重试时，
+  Registry 恢复事务仍能原子完成，Release 保留冻结业务时间，attempt/workflow/publication 使用数据库
+  拥有的最终事务时间且不违反时间单调性 (covers: S7; depends: T4)

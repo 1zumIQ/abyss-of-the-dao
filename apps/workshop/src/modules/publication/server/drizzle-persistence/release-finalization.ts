@@ -1078,8 +1078,8 @@ export async function completeFinalization(
   )).returning({ packageRecordId: workshopPackages.packageRecordId });
   const [workflowUpdated] = await transaction.update(workshopPackageVersionWorkflows).set({
     status: 'published',
-    completedAt: publishedAt,
-    updatedAt: publishedAt,
+    completedAt: sql`statement_timestamp()`,
+    updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopPackageVersionWorkflows.packageRecordId, lineage.packageRecordId),
     eq(workshopPackageVersionWorkflows.workItemId, lineage.workItemId),
@@ -1092,7 +1092,6 @@ export async function completeFinalization(
     leaseAcquiredAt: null,
     leaseRenewedAt: null,
     leaseExpiresAt: null,
-    updatedAt: publishedAt,
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, record.fence.releasePublicationId),
     eq(workshopReleasePublications.status, 'running'),
@@ -1103,8 +1102,6 @@ export async function completeFinalization(
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   const [attemptUpdated] = await transaction.update(workshopPublicationAttempts).set({
     status: 'succeeded',
-    finishedAt: publishedAt,
-    updatedAt: publishedAt,
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.fence.attemptId),
     eq(workshopPublicationAttempts.status, 'running'),
