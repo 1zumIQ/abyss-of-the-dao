@@ -1580,7 +1580,6 @@ AS $function$
 DECLARE
 	publication_row record;
 	database_now timestamp with time zone := statement_timestamp();
-	success_published_at timestamp with time zone;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
 		IF pg_trigger_depth() > 1 AND NOT EXISTS (
@@ -1728,14 +1727,14 @@ BEGIN
 		NEW.lease_expires_at := OLD.lease_expires_at;
 		NEW.started_at := OLD.started_at;
 		IF NEW.status = 'succeeded' THEN
-			SELECT published_at INTO success_published_at
-			FROM workshop_package_releases
-			WHERE release_publication_id = NEW.release_publication_id;
-			IF NOT FOUND THEN
+			IF NOT EXISTS (
+				SELECT 1 FROM workshop_package_releases
+				WHERE release_publication_id = NEW.release_publication_id
+			) THEN
 				RAISE EXCEPTION 'Workshop successful attempt requires its PackageRelease'
 					USING ERRCODE = '23514';
 			END IF;
-			NEW.finished_at := success_published_at;
+			NEW.finished_at := database_now;
 		ELSE
 			NEW.finished_at := database_now;
 		END IF;
@@ -4373,12 +4372,14 @@ CREATE OR REPLACE FUNCTION public.workshop_validate_package_release_time_closure
 AS $function$
 DECLARE
 	workflow_completed_at timestamp with time zone;
+	publication_finalized_at timestamp with time zone;
 	snapshot_created_at timestamp with time zone;
 	package_first_published_at timestamp with time zone;
 	previous_release_count integer;
 	attempt_finished_at timestamp with time zone;
 BEGIN
-	SELECT workflow.completed_at INTO workflow_completed_at
+	SELECT workflow.completed_at, publication.updated_at
+	INTO workflow_completed_at, publication_finalized_at
 	FROM workshop_release_publications AS publication
 	JOIN workshop_submissions AS submission
 		ON submission.submission_id = publication.submission_id
@@ -4399,12 +4400,16 @@ BEGIN
 	FROM workshop_publication_attempts
 	WHERE release_publication_id = NEW.release_publication_id
 		AND status = 'succeeded';
-	IF workflow_completed_at IS DISTINCT FROM NEW.published_at
-		OR snapshot_created_at IS DISTINCT FROM NEW.published_at
-		OR attempt_finished_at IS DISTINCT FROM NEW.published_at
+	IF snapshot_created_at IS DISTINCT FROM NEW.published_at
 		OR (previous_release_count = 0
-			AND package_first_published_at IS DISTINCT FROM NEW.published_at) THEN
-		RAISE EXCEPTION 'Workshop PackageRelease publication times must close exactly'
+			AND package_first_published_at IS DISTINCT FROM NEW.published_at)
+		OR workflow_completed_at IS NULL
+		OR publication_finalized_at IS NULL
+		OR attempt_finished_at IS NULL
+		OR workflow_completed_at < NEW.published_at
+		OR publication_finalized_at < workflow_completed_at
+		OR attempt_finished_at < publication_finalized_at THEN
+		RAISE EXCEPTION 'Workshop PackageRelease publication times must close monotonically'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
