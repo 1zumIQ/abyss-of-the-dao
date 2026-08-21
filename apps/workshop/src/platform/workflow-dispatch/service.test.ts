@@ -104,6 +104,34 @@ describe('Workshop explicit Workflow dispatch', () => {
     expect(provider.start).toHaveBeenCalledWith(validationClaim.work);
   });
 
+  it.each(['preview', 'production'])(
+    'starts and acknowledges publication Workflows in %s',
+    async (environment) => {
+      const persistence = createPersistence({
+        claimPublication: async () => publicationClaim,
+      });
+      const provider: WorkshopWorkflowDispatchProvider = {
+        start: vi.fn(async () => ({ workflowRunId: 'workflow:publication:1' })),
+      };
+      const service = createService(persistence, provider, environment);
+
+      await expect(service.dispatch({
+        kind: 'publication',
+        releasePublicationId: publicationClaim.work.kind === 'publication'
+          ? publicationClaim.work.releasePublicationId
+          : '',
+      })).resolves.toEqual({ claimed: true, acknowledged: true });
+
+      expect(provider.start).toHaveBeenCalledWith(publicationClaim.work);
+      expect(persistence.acknowledge).toHaveBeenCalledWith(
+        transaction,
+        publicationClaim,
+        'workflow:publication:1',
+      );
+      expect(persistence.failPublication).not.toHaveBeenCalled();
+    },
+  );
+
   it('starts and acknowledges exactly the requested committed validation run', async () => {
     const persistence = createPersistence();
     const provider: WorkshopWorkflowDispatchProvider = {
