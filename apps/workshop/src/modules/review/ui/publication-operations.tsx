@@ -4,14 +4,13 @@ import type { WorkshopPublicationOperationsData } from '@/modules/publication/do
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
+import {
+  getPublicationExecutionAttention,
+  getPublicationStatusPresentation,
+  PublicationFailureNotice,
+} from './display/PublicationFailureNotice';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
 import { ReviewNavigationLink } from './review-navigation-link';
-
-const statusPresentation = Object.freeze({
-  pending: { label: '等待发布', variant: 'outline' },
-  running: { label: '发布中', variant: 'secondary' },
-  failed: { label: '发布失败', variant: 'destructive' },
-} as const);
 
 export function PublicationOperations({
   operations,
@@ -40,7 +39,12 @@ export function PublicationOperations({
         ) : (
           <ul className="c-rowlist">
             {operations.items.map((operation) => {
-              const presentation = statusPresentation[operation.status];
+              const attention = getPublicationExecutionAttention(operation);
+              const displayFailure = operation.failure ?? attention;
+              const presentation = getPublicationStatusPresentation(
+                operation.status,
+                attention,
+              );
               return (
                 <li className="c-rowlist__row" key={operation.releasePublicationId}>
                   <div className="c-review-row__main">
@@ -56,11 +60,10 @@ export function PublicationOperations({
                     <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt)}>
                       更新于 {formatRelativeTime(operation.updatedAt)}
                     </p>
-                    {operation.failure ? (
-                      <div className="c-review-failure" role="alert">
-                        <strong>{operation.failure.safeMessage}</strong>
-                        <code className="c-mono">{operation.failure.code}</code>
-                      </div>
+                    {displayFailure ? (
+                      <PublicationFailureNotice
+                        failure={displayFailure}
+                      />
                     ) : null}
                   </div>
                   <div className="c-review-row__actions">

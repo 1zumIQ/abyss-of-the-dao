@@ -20,6 +20,15 @@ const validationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
   leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37111',
   deadlineAt: new Date('2030-01-01T00:03:00.000Z'),
 });
+const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
+  work: Object.freeze({
+    kind: 'publication' as const,
+    releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37112',
+    attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37113',
+  }),
+  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37114',
+  deadlineAt: null,
+});
 
 function createPersistence(
   overrides: Partial<WorkshopWorkflowDispatchPersistence<TestTransaction>> = {},
@@ -37,8 +46,10 @@ function createPersistence(
 function createService(
   persistence: WorkshopWorkflowDispatchPersistence<TestTransaction>,
   provider: WorkshopWorkflowDispatchProvider,
+  environment?: string,
 ) {
   return createWorkshopWorkflowDispatchService({
+    environment,
     persistence,
     provider,
     runTransaction: async (operation) => operation(transaction),
@@ -47,6 +58,80 @@ function createService(
 }
 
 describe('Workshop explicit Workflow dispatch', () => {
+  it('fails a Development publication before starting a local Workflow', async () => {
+    const persistence = createPersistence({
+      claimPublication: async () => publicationClaim,
+    });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => ({ workflowRunId: 'workflow:publication:1' })),
+    };
+    const service = createService(persistence, provider, 'development');
+
+    await expect(service.dispatch({
+      kind: 'publication',
+      releasePublicationId: publicationClaim.work.kind === 'publication'
+        ? publicationClaim.work.releasePublicationId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(provider.start).not.toHaveBeenCalled();
+    expect(persistence.failPublication).toHaveBeenCalledWith(
+      transaction,
+      publicationClaim,
+      {
+        code: 'development_publication_unsupported',
+        classification: 'terminal_environment',
+        retryable: false,
+      },
+    );
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('still starts validation Workflows in Development', async () => {
+    const persistence = createPersistence();
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => ({ workflowRunId: 'workflow:validation:1' })),
+    };
+    const service = createService(persistence, provider, 'development');
+
+    await expect(service.dispatch({
+      kind: 'validation',
+      validationRunId: validationClaim.work.kind === 'validation'
+        ? validationClaim.work.validationRunId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: true });
+
+    expect(provider.start).toHaveBeenCalledWith(validationClaim.work);
+  });
+
+  it.each(['preview', 'production'])(
+    'starts and acknowledges publication Workflows in %s',
+    async (environment) => {
+      const persistence = createPersistence({
+        claimPublication: async () => publicationClaim,
+      });
+      const provider: WorkshopWorkflowDispatchProvider = {
+        start: vi.fn(async () => ({ workflowRunId: 'workflow:publication:1' })),
+      };
+      const service = createService(persistence, provider, environment);
+
+      await expect(service.dispatch({
+        kind: 'publication',
+        releasePublicationId: publicationClaim.work.kind === 'publication'
+          ? publicationClaim.work.releasePublicationId
+          : '',
+      })).resolves.toEqual({ claimed: true, acknowledged: true });
+
+      expect(provider.start).toHaveBeenCalledWith(publicationClaim.work);
+      expect(persistence.acknowledge).toHaveBeenCalledWith(
+        transaction,
+        publicationClaim,
+        'workflow:publication:1',
+      );
+      expect(persistence.failPublication).not.toHaveBeenCalled();
+    },
+  );
+
   it('starts and acknowledges exactly the requested committed validation run', async () => {
     const persistence = createPersistence();
     const provider: WorkshopWorkflowDispatchProvider = {

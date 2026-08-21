@@ -141,7 +141,7 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText('结果尚未确认');
     confirmRetry();
-    await screen.findByText('重试已登记；发布任务将在持久化状态上继续执行。');
+    await screen.findByText(/从当前进度继续执行/u);
 
     expect(mocks.sendMutation).toHaveBeenCalledTimes(2);
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
@@ -163,7 +163,7 @@ describe('PublicationRetry command outcome', () => {
     confirmRetry();
     await screen.findByText('当前状态不允许重试');
     confirmRetry();
-    await screen.findByText('重试已登记；发布任务将在持久化状态上继续执行。');
+    await screen.findByText(/从当前进度继续执行/u);
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.clientRequestId)
       .toBe(ids[0]);
@@ -183,7 +183,7 @@ describe('PublicationRetry command outcome', () => {
       new RegExp(`目标：${targetLabel}`, 'u'),
     );
     expect(dialog).toHaveAccessibleDescription(
-      /不可撤销：重试登记后不能撤销或删除这次 attempt/u,
+      /不可撤销：重试登记后不能撤销或删除这次尝试/u,
     );
     expect(mocks.sendMutation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '取消' }));

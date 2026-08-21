@@ -12,7 +12,7 @@ import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
 import {
-  projectPublicationWorkflowTerminalError,
+  projectPublicationWorkflowError,
 } from '@/modules/publication/workflow/terminal-error';
 import {
   buildPublicationArtifactOperation,
@@ -140,7 +140,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         boundary: 'workflow',
         subsystem: 'publication',
         operation: 'run_publication_workflow',
-        errorProjection: projectPublicationWorkflowTerminalError(error),
+        errorProjection: projectPublicationWorkflowError(error),
       });
       throw error;
     }
