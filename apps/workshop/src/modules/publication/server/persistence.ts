@@ -54,6 +54,7 @@ export type PublicationStatusRead = Readonly<{
   version: string;
   status: ReleasePublicationStatus;
   executable: boolean;
+  retryAvailableAt: string | null;
   releaseId: string | null;
   attemptCount: number;
   attempts: readonly PublicationAttemptDataV1[];

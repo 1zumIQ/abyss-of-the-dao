@@ -95,6 +95,7 @@ const publicationStatusIdentityShapeV1 = {
     .max(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
+  retryAvailableAt: z.iso.datetime({ offset: true }).nullable().default(null),
 } as const;
 
 export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
@@ -103,7 +104,7 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
     z.object({
       ...publicationStatusIdentityShapeV1,
       status: z.literal('pending'),
-      canRetry: z.literal(true),
+      canRetry: z.boolean(),
       releaseId: z.null(),
     }),
     z.object({
@@ -116,13 +117,14 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
     z.object({
       ...publicationStatusIdentityShapeV1,
       status: z.literal('failed'),
-      canRetry: z.literal(true),
+      canRetry: z.boolean(),
       releaseId: z.null(),
     }),
     z.object({
       ...publicationStatusIdentityShapeV1,
       status: z.literal('succeeded'),
       canRetry: z.literal(false),
+      retryAvailableAt: z.null(),
       releaseId: packageReleaseIdSchema,
     }),
   ],
@@ -132,6 +134,24 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
       code: 'custom',
       path: ['attemptCount'],
       message: 'Publication attempt count cannot be smaller than its projection',
+    });
+  }
+  if (publication.canRetry && publication.retryAvailableAt !== null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['retryAvailableAt'],
+      message: 'Publication retry availability must match its lease horizon',
+    });
+  }
+  if (
+    publication.status !== 'running'
+    && publication.status !== 'succeeded'
+    && publication.canRetry !== (publication.retryAvailableAt === null)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['retryAvailableAt'],
+      message: 'Inactive publication retry availability must match its Registry lease',
     });
   }
   if (Date.parse(publication.updatedAt) < Date.parse(publication.createdAt)) {
@@ -201,13 +221,14 @@ const publicationOperationIdentityShape = {
   version: packageVersionSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
+  retryAvailableAt: z.iso.datetime({ offset: true }).nullable().default(null),
 } as const;
 
 export const workshopPublicationOperationSchema = z.discriminatedUnion('status', [
   z.strictObject({
     ...publicationOperationIdentityShape,
     status: z.literal('pending'),
-    canRetry: z.literal(true),
+    canRetry: z.boolean(),
     failure: z.null(),
   }),
   z.strictObject({
@@ -219,10 +240,23 @@ export const workshopPublicationOperationSchema = z.discriminatedUnion('status',
   z.strictObject({
     ...publicationOperationIdentityShape,
     status: z.literal('failed'),
-    canRetry: z.literal(true),
+    canRetry: z.boolean(),
     failure: workshopPublicationFailureSchemaV1,
   }),
 ]).superRefine((operation, context) => {
+  if (
+    (operation.canRetry && operation.retryAvailableAt !== null)
+    || (
+      operation.status !== 'running'
+      && operation.canRetry !== (operation.retryAvailableAt === null)
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['retryAvailableAt'],
+      message: 'Publication operation retry availability must match its lease horizon',
+    });
+  }
   if (!operation.packageId.startsWith(`${operation.packageType}:`)) {
     context.addIssue({
       code: 'custom',

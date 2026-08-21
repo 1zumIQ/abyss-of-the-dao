@@ -17,6 +17,7 @@ describe('PublicationOperations', () => {
           version: '1.0.0',
           status: 'running',
           canRetry: true,
+          retryAvailableAt: null,
           failure: null,
           createdAt: '2026-08-20T01:00:00.000Z',
           updatedAt: '2026-08-20T01:02:00.000Z',
@@ -46,6 +47,7 @@ describe('PublicationOperations', () => {
           version: '1.0.0',
           status: 'failed',
           canRetry: true,
+          retryAvailableAt: null,
           failure: {
             code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED',
             safeMessage: 'A frozen publication image failed integrity verification',

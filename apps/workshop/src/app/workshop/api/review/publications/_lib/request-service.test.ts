@@ -44,6 +44,7 @@ function status(packageId = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example
     version: '1.0.0',
     status: 'pending',
     executable: true,
+    retryAvailableAt: null,
     activeAttemptId: ids.attempt,
     releaseId: null,
     attemptCount: 1,
@@ -244,6 +245,29 @@ describe('Workshop publication request service', () => {
       { releasePublicationId: ids.publication },
       {},
     )).resolves.toMatchObject({ status: 'running', canRetry: true });
+  });
+
+  it('projects the Registry retry horizon without exposing its claim', async () => {
+    const retryAvailableAt = '2026-07-19T01:10:00.000Z';
+    const administration = createAdministration({
+      readPublicationStatus: async () => ({
+        ...status(),
+        status: 'running',
+        executable: false,
+        retryAvailableAt,
+      }),
+    });
+    const { service } = createService(actor(['moderator']), administration);
+
+    await expect(service.getPublicationStatus(
+      request,
+      { releasePublicationId: ids.publication },
+      {},
+    )).resolves.toMatchObject({
+      status: 'running',
+      canRetry: false,
+      retryAvailableAt,
+    });
   });
 
   it('fails closed for an impossible non-executable pending publication', async () => {

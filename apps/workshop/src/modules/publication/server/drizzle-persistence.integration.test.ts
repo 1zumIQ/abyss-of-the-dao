@@ -2918,6 +2918,7 @@ describe('Drizzle Workshop publication runtime', () => {
   });
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {
+    await seedPackageRelationPublication();
     const services = createServices();
     const publication = createDrizzleWorkshopPublicationPersistence();
     const workflowRunId = 'publication-integration-run-expired';
@@ -2933,6 +2934,9 @@ describe('Drizzle Workshop publication runtime', () => {
       attemptId: ids.initialAttempt,
       workflowRunId,
     })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.stepService.buildAndPublishArtifact(oldFence);
+    await publishPreparedAssets(services, oldFence);
+    await prepareRegistrySnapshotFixture();
 
     // Advance only the persisted lease horizon while keeping a schema-valid,
     // exact publication/attempt fence. The takeover itself runs with every
@@ -2962,12 +2966,23 @@ describe('Drizzle Workshop publication runtime', () => {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
 
-    const expiredDetail = await services.administrationService.readPublicationStatus(
+    const [registryLease] = (await testDatabase.database.query<{
+      retry_available_at: string;
+    }>(`
+      select to_char(
+        lease_expires_at at time zone 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ) retry_available_at
+      from workshop_registry_publication_requests
+      where request_id = '${registryFixture.request}'
+    `)).rows;
+    const blockedDetail = await services.administrationService.readPublicationStatus(
       ids.publication,
     );
-    expect(expiredDetail).toMatchObject({
+    expect(blockedDetail).toMatchObject({
       status: 'running',
-      executable: true,
+      executable: false,
+      retryAvailableAt: registryLease!.retry_available_at,
       attempts: [{ status: 'running', generation: 1, workflowRunId }],
     });
     await expect(inTransaction((transaction) => publication.listOperations(
@@ -2980,11 +2995,40 @@ describe('Drizzle Workshop publication runtime', () => {
       ok: true,
       value: {
         items: [{
-          status: expiredDetail.status,
-          canRetry: expiredDetail.executable,
-          updatedAt: expiredDetail.updatedAt,
+          status: blockedDetail.status,
+          canRetry: false,
+          retryAvailableAt: registryLease!.retry_available_at,
+          updatedAt: blockedDetail.updatedAt,
         }],
       },
+    });
+
+    await expect(inTransaction(async (transaction) => (
+      services.administrationMutationService.registerManualRetry({
+        actor,
+        transaction,
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      })
+    ))).rejects.toMatchObject({ code: 'PUBLICATION_STATE_CONFLICT' });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_publication_requests
+        set lease_expires_at = statement_timestamp() - interval '1 second'
+        where request_id = '${registryFixture.request}'
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    const expiredDetail = await services.administrationService.readPublicationStatus(
+      ids.publication,
+    );
+    expect(expiredDetail).toMatchObject({
+      status: 'running',
+      executable: true,
+      retryAvailableAt: null,
     });
 
     await expect(inTransaction(async (transaction) => (

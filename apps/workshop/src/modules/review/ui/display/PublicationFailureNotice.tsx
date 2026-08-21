@@ -37,8 +37,10 @@ type PublicationPresentationStatus = keyof typeof statusPresentation;
 export function getPublicationExecutionAttention(publication: Readonly<{
   status: PublicationPresentationStatus;
   canRetry: boolean;
+  retryAvailableAt: string | null;
 }>): PublicationFailureV1 | null {
-  return publication.status === 'running' && publication.canRetry
+  return publication.status === 'running'
+    && (publication.canRetry || publication.retryAvailableAt !== null)
     ? publicationAttemptLeaseExpiredFailureV1
     : null;
 }

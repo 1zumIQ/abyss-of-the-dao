@@ -25,6 +25,7 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
+  workshopRegistryPublicationRequests,
   workshopReleasePublicationLineage,
   workshopReleasePublications,
 } from '@/platform/database/schema';
@@ -61,6 +62,20 @@ import {
 } from './shared';
 
 const STATUS_ATTEMPT_LIMIT = 100;
+
+function retryAvailableAt() {
+  return sql<string | null>`(
+    select to_char(
+      max(registry_request.lease_expires_at) at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    )
+    from ${workshopRegistryPublicationRequests} registry_request
+    where registry_request.release_publication_id
+      = ${workshopReleasePublications.releasePublicationId}
+      and registry_request.status = 'running'
+      and registry_request.lease_expires_at > statement_timestamp()
+  )`;
+}
 
 export async function listOperations(
   transaction: WorkshopDatabaseTransaction,
@@ -120,6 +135,7 @@ export async function listOperations(
       when ${workshopReleasePublications.leaseExpiresAt} is null then null
       else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
     end`,
+    retryAvailableAt: retryAvailableAt(),
     createdAt: sql<string>`to_char(
       ${workshopReleasePublications.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
@@ -163,6 +179,7 @@ export async function listOperations(
         activeAttemptId: row.activeAttemptId,
         activeWorkflowRunId: row.activeWorkflowRunId,
         leaseExpired: row.leaseExpired,
+        retryAvailableAt: row.retryAvailableAt,
         activityUpdatedAt: row.activityUpdatedAt,
         latestAttempt: {
           attemptId: row.latestAttemptId,
@@ -191,6 +208,7 @@ export async function listOperations(
         version: row.version,
         status: projection.status,
         canRetry: projection.canRetry,
+        retryAvailableAt: projection.retryAvailableAt,
         failure,
         createdAt: row.createdAt,
         updatedAt: projection.updatedAt,
@@ -266,6 +284,7 @@ export async function readStatus(
           when ${workshopReleasePublications.leaseExpiresAt} is null then null
           else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
         end`,
+        retryAvailableAt: retryAvailableAt(),
         activityUpdatedAt: sql<string>`to_char(
           greatest(
             ${workshopReleasePublications.updatedAt},
@@ -297,6 +316,7 @@ export async function readStatus(
       activeAttemptId: publication.activeAttemptId,
       activeWorkflowRunId: publication.activeWorkflowRunId,
       leaseExpired: leaseState?.expired ?? null,
+      retryAvailableAt: leaseState.retryAvailableAt,
       activityUpdatedAt: leaseState.activityUpdatedAt,
       latestAttempt: {
         attemptId: latestAttemptRow.attemptId,
@@ -312,6 +332,7 @@ export async function readStatus(
       version: publication.version,
       status: projection.status,
       executable: projection.canRetry,
+      retryAvailableAt: projection.retryAvailableAt,
       releaseId: release?.releaseId ?? null,
       attemptCount: attemptTotal?.value ?? attempts.length,
       attempts,
@@ -378,6 +399,18 @@ export async function registerManualRetry(
       preparation: dispatchPreparation(publication, existing),
     }));
   }
+  const [registryLease] = await transaction.select({
+    requestId: workshopRegistryPublicationRequests.requestId,
+  }).from(workshopRegistryPublicationRequests).where(and(
+    eq(
+      workshopRegistryPublicationRequests.releasePublicationId,
+      record.releasePublicationId,
+    ),
+    eq(workshopRegistryPublicationRequests.status, 'running'),
+    sql`${workshopRegistryPublicationRequests.leaseExpiresAt}
+      > statement_timestamp()`,
+  )).limit(1);
+  if (registryLease !== undefined) return failure('state_conflict');
   if (!['pending', 'failed', 'running'].includes(publication.status)) {
     return failure('state_conflict');
   }

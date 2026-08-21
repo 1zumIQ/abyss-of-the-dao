@@ -31,6 +31,7 @@ function pendingStatus(): WorkshopPublicationStatusDataV1 {
     version: '1.0.0',
     status: 'pending',
     canRetry: true,
+    retryAvailableAt: null,
     releaseId: null,
     attemptCount: 1,
     attempts: [{

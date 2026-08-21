@@ -3,6 +3,7 @@ import type { ReleasePublicationStatus } from './release-publication';
 export type ReviewerVisiblePublicationState = Readonly<{
   status: ReleasePublicationStatus;
   canRetry: boolean;
+  retryAvailableAt: string | null;
   updatedAt: string;
 }>;
 
@@ -12,6 +13,7 @@ export type ReviewerVisiblePublicationStateFacts = Readonly<{
   activeAttemptId: string | null;
   activeWorkflowRunId: string | null;
   leaseExpired: boolean | null;
+  retryAvailableAt: string | null;
   activityUpdatedAt: string;
   latestAttempt: Readonly<{
     attemptId: string;
@@ -45,9 +47,13 @@ export function projectReviewerVisiblePublicationState(
     ) {
       throw new TypeError('Running publication does not fence its latest attempt');
     }
+    const retryAvailableAt = facts.leaseExpired
+      ? facts.retryAvailableAt
+      : null;
     return Object.freeze({
       status: 'running',
-      canRetry: facts.leaseExpired,
+      canRetry: facts.leaseExpired && retryAvailableAt === null,
+      retryAvailableAt,
       updatedAt,
     });
   }
@@ -60,7 +66,15 @@ export function projectReviewerVisiblePublicationState(
     if (facts.latestAttempt.status !== 'succeeded') {
       throw new TypeError('Succeeded publication must end with a succeeded attempt');
     }
-    return Object.freeze({ status: 'succeeded', canRetry: false, updatedAt });
+    if (facts.retryAvailableAt !== null) {
+      throw new TypeError('Succeeded publication cannot retain a retry lease');
+    }
+    return Object.freeze({
+      status: 'succeeded',
+      canRetry: false,
+      retryAvailableAt: null,
+      updatedAt,
+    });
   }
 
   if (
@@ -72,7 +86,8 @@ export function projectReviewerVisiblePublicationState(
 
   return Object.freeze({
     status: facts.latestAttempt.status,
-    canRetry: true,
+    canRetry: facts.retryAvailableAt === null,
+    retryAvailableAt: facts.retryAvailableAt,
     updatedAt,
   });
 }

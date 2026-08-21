@@ -413,6 +413,7 @@ describe('reviewer-visible publication state', () => {
     activeAttemptId: null,
     activeWorkflowRunId: null,
     leaseExpired: null,
+    retryAvailableAt: null,
     activityUpdatedAt,
   } as const;
 
@@ -433,7 +434,12 @@ describe('reviewer-visible publication state', () => {
           generation: null,
           workflowRunId: null,
         },
-      })).toEqual({ status, canRetry: true, updatedAt: activityUpdatedAt });
+      })).toEqual({
+        status,
+        canRetry: true,
+        retryAvailableAt: null,
+        updatedAt: activityUpdatedAt,
+      });
     },
   );
 
@@ -450,6 +456,7 @@ describe('reviewer-visible publication state', () => {
       activeAttemptId: attemptId,
       activeWorkflowRunId: workflowRunId,
       leaseExpired,
+      retryAvailableAt: null,
       activityUpdatedAt,
       latestAttempt: {
         attemptId,
@@ -457,7 +464,36 @@ describe('reviewer-visible publication state', () => {
         generation: 3,
         workflowRunId,
       },
-    })).toEqual({ status: 'running', canRetry, updatedAt: activityUpdatedAt });
+    })).toEqual({
+      status: 'running',
+      canRetry,
+      retryAvailableAt: null,
+      updatedAt: activityUpdatedAt,
+    });
+  });
+
+  it('waits on the Registry lease after the execution lease expires', () => {
+    const retryAvailableAt = '2026-08-20T00:11:00.000Z';
+    expect(projectReviewerVisiblePublicationState({
+      aggregateStatus: 'running',
+      leaseGeneration: 3,
+      activeAttemptId: attemptId,
+      activeWorkflowRunId: workflowRunId,
+      leaseExpired: true,
+      retryAvailableAt,
+      activityUpdatedAt,
+      latestAttempt: {
+        attemptId,
+        status: 'running',
+        generation: 3,
+        workflowRunId,
+      },
+    })).toEqual({
+      status: 'running',
+      canRetry: false,
+      retryAvailableAt,
+      updatedAt: activityUpdatedAt,
+    });
   });
 
   it('projects terminal success and fails closed on an impossible fence', () => {
@@ -470,7 +506,12 @@ describe('reviewer-visible publication state', () => {
         generation: 1,
         workflowRunId,
       },
-    })).toEqual({ status: 'succeeded', canRetry: false, updatedAt: activityUpdatedAt });
+    })).toEqual({
+      status: 'succeeded',
+      canRetry: false,
+      retryAvailableAt: null,
+      updatedAt: activityUpdatedAt,
+    });
 
     expect(() => projectReviewerVisiblePublicationState({
       aggregateStatus: 'running',
@@ -478,6 +519,7 @@ describe('reviewer-visible publication state', () => {
       activeAttemptId: attemptId,
       activeWorkflowRunId: workflowRunId,
       leaseExpired: false,
+      retryAvailableAt: null,
       activityUpdatedAt,
       latestAttempt: {
         attemptId,
