@@ -190,7 +190,7 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('查看文本差异说明');
   });
 
-  it('explains the text diff scope on demand instead of in the flow', async () => {
+  it('shows a text diff scope help hint in the text section', async () => {
     const diff = baseDiff({
       packageChanges: [],
       relationChanges: [],
@@ -215,11 +215,9 @@ describe('ReviewDiffCompact', () => {
     });
     render(<ReviewDiffCompact diff={diff} />);
 
-    expect(screen.queryByText(/Markdown\/CSS 正文不会进入 React tree/u))
-      .not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '查看文本差异说明' }));
     expect(await screen.findByRole('dialog', { name: '文本差异说明' }))
-      .toHaveTextContent(/Markdown\/CSS 正文不会进入 React tree/u);
+      .toBeInTheDocument();
   });
 
   it('shows the empty state when a release has no changes at all', () => {

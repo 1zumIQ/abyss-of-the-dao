@@ -58,7 +58,7 @@ export function ReviewDiffSummary({
           </p>
         </div>
         <p className="c-review-note">
-          首屏只展示变更数量；完整差异按需读取，正文通过对应提交内容深链单独核对。
+          这里只汇总变更数量；完整差异请在下方分区查看，正文到对应提交内容中核对。
         </p>
         {action ? <div>{action}</div> : null}
       </div>

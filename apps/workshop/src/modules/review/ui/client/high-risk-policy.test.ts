@@ -32,7 +32,7 @@ describe('review high-risk confirmation policies', () => {
     );
 
     expect(description).toContain('目标：mod:pub.snow@1.2.3（publication-123）');
-    expect(description).toContain('创建一次新的执行尝试');
-    expect(description).toContain('重试登记后不能撤销或删除这次 attempt');
+    expect(description).toContain('发起一次新的尝试');
+    expect(description).toContain('重试登记后不能撤销或删除这次尝试');
   });
 });

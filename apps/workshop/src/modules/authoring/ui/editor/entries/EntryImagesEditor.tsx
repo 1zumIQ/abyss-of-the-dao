@@ -76,7 +76,7 @@ export function EntryImagesEditor({
         <div className="c-entries-field-label-row">
           <h4 id={`${idPrefix}-images-title`}>实体图片</h4>
           <WorkshopHelpHint label="实体图片">
-            图片会按此顺序发布到 DaoyuanWorkshopAPI.images。
+            图片会按此顺序随作品发布并对外提供。
           </WorkshopHelpHint>
         </div>
         <Button

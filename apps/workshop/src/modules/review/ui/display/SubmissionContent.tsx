@@ -352,7 +352,7 @@ export function SubmissionContent({
           </div>
         ) : (
           <p className="c-review-note">
-            选择上方区段加载对应内容,首屏不请求正文数据。
+            选择上方区段查看对应内容。
           </p>
         )}
       </div>
