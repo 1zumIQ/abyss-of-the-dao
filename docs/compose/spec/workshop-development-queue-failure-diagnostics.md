@@ -1,14 +1,41 @@
 ---
 feature: workshop-development-queue-failure-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: preview-cf
-commits: d4dea5f6fbfe9276410566f42b0913c9af9e94f7..HEAD
+commits: d4dea5f6fbfe9276410566f42b0913c9af9e94f7..725ea6789a680649294a5906fef6d29bfa5d8591
 ---
 
 # Workshop Development Queue Failure Diagnostics
 
 ## Report
+
+**What was built** — Workshop Cloudflare Development cleanup Queue transport 现在按配置、inventory、
+discovery、push HTTP、JSON 与 response schema 阶段产生稳定的 owner-owned 失败分类。可信诊断在 Error
+构造时经过共享 schema 校验并冻结到私有 `WeakMap`；publisher 只通过条件 provider projector 报告
+`kind`、`code`、`phase` 与可用的 `providerStatus`，未知或伪造错误继续安全降级为
+`UnknownFailure`。
+
+request-side publish 与 scheduled reconciliation 都复用同一投影入口，发送失败时仍保留 Outbox，
+发送成功后才删除。Cloudflare deployed 与 Vercel provider 保持原有发送行为和 unknown projection；
+没有修改 Queue/Outbox/message 契约、业务 HTTP outcome、Vinext timing 或性能路径。
+
+**Verification** — 定向 Vitest 3 文件 / 28 测试通过；Workshop 四套 TypeScript 配置、完整 ESLint、
+3407 个 production source 模块边界、Cloudflare Vinext 5/5 构建和 Vercel Next 构建通过。两次提交门禁
+均为 42/42 tasks；最终实现包含 Workshop 489 文件 / 3727 单测、Workflow 8/8 与 Workers 16/16。
+独立复审逐项关闭首次审查的 3 个 critical，最终 Spec compliance、Correctness、Codebase consistency
+全部 PASS，无剩余 critical/high/medium/low 发现。全程未向真实 Queue Push、未重放或删除 Outbox、未
+修改 Cloudflare/数据库/R2，也未部署。
+
+**Journey log**
+
+1. 只在 HTTP helper 中保留 status 不足以完成诊断；Queue discovery 已取得的成功 status 也必须随
+   owner failure 投影。
+2. `readonly` 不是运行时真实性边界；私有 `WeakMap` frozen snapshot 避免 authentic Error 的公开属性
+   被改写或 getter 破坏 publisher/reconciliation 的失败隔离。
+3. 下游 provider status 与顶层 public HTTP outcome 分离为 `providerStatus`，并锁定 `100..599` 整数
+   边界。
+4. 本功能只改善下一次失败的安全定位；现有 4 条 Preview Outbox 仍是恢复依据，未在本地交付中触碰。
 
 ## [S1] Problem
 
@@ -69,12 +96,12 @@ Outbox、不修改 Cloudflare token/Queue、数据库或 R2，不部署。日志
 
 ## Tasks
 
-- [ ] T1: 建立可信的 Development Queue failure 与安全 projector — acceptance: 每个 transport 阶段产生
+- [x] T1: 建立可信的 Development Queue failure 与安全 projector — acceptance: 每个 transport 阶段产生
   稳定分类，未知或伪造错误保持 `UnknownFailure`，且任何 projection 都不含 token、provider body 或
   payload (covers: S2, S3)
-- [ ] T2: 由 Outbox publisher 复用 provider projector — acceptance: request-side publish 与 scheduled
+- [x] T2: 由 Outbox publisher 复用 provider projector — acceptance: request-side publish 与 scheduled
   reconciliation 的既有 failure event 含安全分类和可用的 `providerStatus`，发送失败仍不删除 Outbox，
   非 Development provider 行为保持兼容 (covers: S1, S2; depends: T1)
-- [ ] T3: 完成定向与静态验证 — acceptance: provider、publisher、observability contract 回归测试及
+- [x] T3: 完成定向与静态验证 — acceptance: provider、publisher、observability contract 回归测试及
   Workshop typecheck/lint 通过，且未执行任何真实 Queue 或其它外部写入 (covers: S3, S4, S5;
   depends: T1, T2)
