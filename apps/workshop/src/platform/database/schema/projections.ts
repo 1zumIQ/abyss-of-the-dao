@@ -147,6 +147,7 @@ export const workshopPackageReleaseLineage = pgView(
   artifactSha256: sql<string>`${workshopReleasePublicationObjects.sha256}`
     .as('artifact_sha256'),
   artifactByteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`
+    .mapWith(workshopReleasePublicationObjects.byteLength)
     .as('artifact_byte_length'),
   artifactContentType: sql<string>`${workshopReleasePublicationObjects.contentType}`
     .as('artifact_content_type'),
@@ -196,7 +197,9 @@ export const workshopPackageReleaseAssetLineage = pgView(
   mimeType: workshopReleasePublicationObjects.mimeType,
   width: sql<number>`${workshopReleasePublicationObjects.width}`.as('width'),
   height: sql<number>`${workshopReleasePublicationObjects.height}`.as('height'),
-  byteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`.as('byte_length'),
+  byteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`
+    .mapWith(workshopReleasePublicationObjects.byteLength)
+    .as('byte_length'),
   blurDataUrl: sql<string>`${workshopReleasePublicationObjects.blurDataUrl}`
     .as('blur_data_url'),
   storeIdentity: workshopReleasePublicationObjects.storeIdentity,
