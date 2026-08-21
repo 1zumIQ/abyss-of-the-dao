@@ -62,6 +62,16 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
               </time>
             </dd>
           </div>
+          {publication.retryAvailableAt ? (
+            <div className="c-facts__row">
+              <dt>可重试时间</dt>
+              <dd>
+                <time aria-label="可重试时间" dateTime={publication.retryAvailableAt}>
+                  {formatWorkshopDate(publication.retryAvailableAt)}
+                </time>
+              </dd>
+            </div>
+          ) : null}
           {publication.releaseId ? (
             <div className="c-facts__row">
               <dt>正式版本</dt>

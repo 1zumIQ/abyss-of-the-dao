@@ -22,6 +22,7 @@ function pendingStatus() {
       version: '1.0.0',
       status: 'pending',
       canRetry: true,
+      retryAvailableAt: null,
       releaseId: null,
       attemptCount: 1,
       attempts: [{
@@ -104,6 +105,16 @@ describe('Workshop publication HTTP contracts', () => {
         canRetry: true,
       },
     }).data.canRetry).toBe(true);
+    const retryAvailableAt = '2026-07-19T01:10:00.000Z';
+    expect(workshopPublicationStatusResponseSchemaV1.parse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        status: 'running',
+        canRetry: false,
+        retryAvailableAt,
+      },
+    }).data.retryAvailableAt).toBe(retryAvailableAt);
     expect(workshopPublicationStatusResponseSchemaV1.safeParse({
       ...pendingStatus(),
       data: {

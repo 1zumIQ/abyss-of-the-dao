@@ -822,6 +822,46 @@ describe('Drizzle Registry publication persistence', () => {
     )).rejects.toMatchObject({ code: 'fence_lost' });
   });
 
+  it('refreshes a resumed or renewed claim to one bounded lease window', async () => {
+    await prepareGlobalRequest(
+      ids.request1,
+      'card-manifests:bounded-lease',
+      '2026-07-20T00:00:00.000Z',
+    );
+    await expect(claim(ids.claim1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { recovery: 'new', request: { requestId: ids.request1 } },
+    });
+
+    async function readRemainingLeaseSeconds(): Promise<number> {
+      const result = await testDatabase.database.query<{ remaining: number }>(`
+        select extract(epoch from lease_expires_at - statement_timestamp())::float8
+          as remaining
+        from workshop_registry_publication_requests
+        where request_id = '${ids.request1}'
+      `);
+      return result.rows[0]!.remaining;
+    }
+
+    await expect(claim(ids.claim1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { recovery: 'resumed', request: { requestId: ids.request1 } },
+    });
+    const resumedLeaseSeconds = await readRemainingLeaseSeconds();
+    expect(resumedLeaseSeconds).toBeGreaterThan(55);
+    expect(resumedLeaseSeconds).toBeLessThanOrEqual(60);
+
+    await inTransaction((transaction) => persistence.renewClaim(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      claimedBy: 'registry-adapter-test',
+      leaseSeconds: 60,
+    }));
+    const renewedLeaseSeconds = await readRemainingLeaseSeconds();
+    expect(renewedLeaseSeconds).toBeGreaterThan(55);
+    expect(renewedLeaseSeconds).toBeLessThanOrEqual(60);
+  });
+
   it('lets the release owner resume a lost claim response before metadata advances', async () => {
     await seedReleasePublication();
     await inTransaction((transaction) => persistence.prepareRequest(transaction, {

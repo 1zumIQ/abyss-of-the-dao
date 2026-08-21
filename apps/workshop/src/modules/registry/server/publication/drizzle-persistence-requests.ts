@@ -69,6 +69,18 @@ import {
   type RegistryPublicationRequestRead,
 } from './persistence';
 
+function claimLeaseExpiration(leaseSeconds: number) {
+  return sql`statement_timestamp()
+    + (${leaseSeconds} * interval '1 second')`;
+}
+
+function refreshedClaimLeaseExpiration(leaseSeconds: number) {
+  return sql`greatest(
+    ${claimLeaseExpiration(leaseSeconds)},
+    ${workshopRegistryPublicationRequests.leaseExpiresAt} + interval '1 microsecond'
+  )`;
+}
+
 export async function requireLiveFence(
   transaction: WorkshopDatabaseTransaction,
   fenceInput: RegistryPublicationFence,
@@ -771,10 +783,7 @@ export async function claimNextRequest(
     if (sameClaim) {
       const [resumed] = await transaction.update(workshopRegistryPublicationRequests)
         .set({
-          leaseExpiresAt: sql`greatest(
-            statement_timestamp(),
-            ${workshopRegistryPublicationRequests.leaseExpiresAt}
-          ) + (${input.leaseSeconds} * interval '1 second')`,
+          leaseExpiresAt: refreshedClaimLeaseExpiration(input.leaseSeconds),
           updatedAt: nextUpdatedAt,
         })
         .where(and(
@@ -808,8 +817,7 @@ export async function claimNextRequest(
         attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
         claimToken: input.claimToken,
         claimedBy: input.claimedBy,
-        leaseExpiresAt: sql`statement_timestamp()
-          + (${input.leaseSeconds} * interval '1 second')`,
+        leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
         updatedAt: nextUpdatedAt,
       })
       .where(and(
@@ -862,8 +870,7 @@ export async function claimNextRequest(
         attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
         claimToken: input.claimToken,
         claimedBy: input.claimedBy,
-        leaseExpiresAt: sql`statement_timestamp()
-          + (${input.leaseSeconds} * interval '1 second')`,
+        leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
         updatedAt: nextUpdatedAt,
       })
       .where(and(
@@ -956,8 +963,7 @@ export async function claimNextRequest(
       attemptCount: sql`${workshopRegistryPublicationRequests.attemptCount} + 1`,
       claimToken: input.claimToken,
       claimedBy: input.claimedBy,
-      leaseExpiresAt: sql`statement_timestamp()
-        + (${input.leaseSeconds} * interval '1 second')`,
+      leaseExpiresAt: claimLeaseExpiration(input.leaseSeconds),
       updatedAt: nextUpdatedAt,
     })
     .where(and(
@@ -994,10 +1000,7 @@ export async function renewClaim(
   }
   const [renewed] = await transaction.update(workshopRegistryPublicationRequests)
     .set({
-      leaseExpiresAt: sql`greatest(
-        statement_timestamp(),
-        ${workshopRegistryPublicationRequests.leaseExpiresAt}
-      ) + (${input.leaseSeconds} * interval '1 second')`,
+      leaseExpiresAt: refreshedClaimLeaseExpiration(input.leaseSeconds),
       updatedAt: nextUpdatedAt,
     })
     .where(and(
