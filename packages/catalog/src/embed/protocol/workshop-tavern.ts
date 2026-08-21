@@ -438,6 +438,31 @@ const workshopTavernLedgerInventoryEntrySchemaV1 = z.discriminatedUnion('kind', 
   }),
 ]);
 
+const workshopTavernCapturedLedgerInventoryEntrySchemaV1 =
+  z.discriminatedUnion('kind', [
+    z.strictObject({
+      entryId: boundedIdentifierSchema,
+      kind: z.literal('worldbook'),
+      displayName: workshopDymodEntityDisplayNameSchemaV1.nullable(),
+      images: z.array(imageSchemaV2)
+        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+        .nullable(),
+    }),
+    z.strictObject({
+      entryId: boundedIdentifierSchema,
+      kind: z.literal('character'),
+      displayName: workshopDymodEntityDisplayNameSchemaV1.nullable(),
+      images: z.array(imageSchemaV2)
+        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+        .nullable(),
+    }),
+    z.strictObject({
+      entryId: boundedIdentifierSchema,
+      kind: z.literal('regex'),
+      regexId: lowercaseUuidV4Schema,
+    }),
+  ]);
+
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
   revision: positiveSafeIntegerSchema,
@@ -453,10 +478,30 @@ export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
 
+/**
+ * Capture-only projection of durable installation ownership. Historical
+ * ledgers retain exact package and entry identity while unavailable entity
+ * presentation metadata remains explicitly unknown and therefore non-reusable.
+ */
+export const workshopTavernCapturedInstallationSummarySchemaV1 = z.strictObject({
+  installationId: lowercaseUuidV4Schema,
+  revision: positiveSafeIntegerSchema,
+  registry: workshopTavernRegistryIdentitySchemaV1,
+  planHash: lowercaseSha256Schema,
+  packages: z.array(z.strictObject({
+    packageId: boundedIdentifierSchema,
+    version: boundedIdentifierSchema,
+    artifactSha256: lowercaseSha256Schema,
+    releaseDocumentSha256: lowercaseSha256Schema,
+    entries: z.array(workshopTavernCapturedLedgerInventoryEntrySchemaV1)
+      .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+});
+
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
   cardName: z.string().max(1_024),
-  installation: workshopTavernInstallationSummarySchemaV1.nullable(),
+  installation: workshopTavernCapturedInstallationSummarySchemaV1.nullable(),
   worldbookEntries: z.array(workshopTavernSnapshotWorldbookEntrySchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   regexes: z.array(workshopTavernSnapshotRegexSchemaV1)
@@ -937,6 +982,9 @@ export type WorkshopTavernRegexV1 = z.infer<
 >;
 export type WorkshopTavernInstallationSummaryV1 = z.infer<
   typeof workshopTavernInstallationSummarySchemaV1
+>;
+export type WorkshopTavernCapturedInstallationSummaryV1 = z.infer<
+  typeof workshopTavernCapturedInstallationSummarySchemaV1
 >;
 export type WorkshopTavernSnapshotV1 = z.infer<
   typeof workshopTavernSnapshotSchemaV1

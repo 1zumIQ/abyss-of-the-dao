@@ -269,7 +269,10 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
     }),
     tavern: Object.freeze({
       snapshotId: snapshot.snapshotId,
-      installation: snapshot.installation,
+      installation: snapshot.installation === null
+        ? null
+        : freezeTree(snapshot.installation),
+      diagnostics: freezeTree(snapshot.diagnostics),
       worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (
         Object.freeze({
           sourceId: entry.sourceId,

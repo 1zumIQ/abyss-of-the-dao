@@ -11,7 +11,10 @@ import {
   type LocalPreviewProposalStateV1,
 } from './proposal';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
-import { evaluateLocalPreviewVerdictV1 } from './verdict';
+import {
+  evaluateLocalPreviewVerdictV1,
+  isLocalPreviewVerdictApplicableV1,
+} from './verdict';
 
 const PACKAGE_ID = 'dlc:daoyuan.verdict';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -102,6 +105,7 @@ function resolvedActionPorts(releases: readonly LocalPreviewExactReleaseV1[]) {
     resolver: {
       resolve: async () => ({
         status: 'resolved' as const,
+        components: [],
         packages: releases.map(({ entries: _entries, ...release }) => release),
         diagnosticCodes: [],
       }),
@@ -116,6 +120,28 @@ function resolvedActionPorts(releases: readonly LocalPreviewExactReleaseV1[]) {
 }
 
 describe('local preview verdict', () => {
+  it.each([
+    ['valid', true],
+    ['valid-with-warnings', true],
+    ['invalid', false],
+  ] as const)('treats the %s verdict as applicable: %s', (verdict, expected) => {
+    expect(isLocalPreviewVerdictApplicableV1({
+      status: 'verdict',
+      verdict,
+    })).toBe(expected);
+  });
+
+  it('does not treat an incomplete check as applicable', () => {
+    expect(isLocalPreviewVerdictApplicableV1({
+      status: 'no-verdict',
+      verdict: null,
+    })).toBe(false);
+    expect(isLocalPreviewVerdictApplicableV1({
+      status: 'checking',
+      verdict: null,
+    })).toBe(false);
+  });
+
   it('returns a V1 warning verdict only after the complete closure is checked', () => {
     const result = evaluateLocalPreviewVerdictV1({
       state: createLocalPreviewProposalStateV1(actual()),

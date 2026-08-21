@@ -312,6 +312,10 @@ function createUpstashArtifactRedisClient(config: ArtifactRedisConfig): Redis {
   return new Redis({
     url,
     token,
+    // Lua scripts return a versioned JSON envelope that this boundary decodes
+    // and validates itself. Preserve the raw string instead of letting the SDK
+    // eagerly turn it into an unvalidated object.
+    automaticDeserialization: false,
     retry: { retries: 0 },
     enableAutoPipelining: false,
     enableTelemetry: false,

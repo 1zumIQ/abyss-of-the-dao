@@ -1,8 +1,9 @@
 import {
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
-  type WorkshopTavernInstallationSummaryV1,
+  type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernObservableEntryV1,
+  type WorkshopTavernSnapshotV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
@@ -122,7 +123,8 @@ export type LocalSnapshotV1 = Readonly<{
   resourceUsage: LocalSnapshotResourceUsageV1;
   tavern: Readonly<{
     snapshotId: string;
-    installation: WorkshopTavernInstallationSummaryV1 | null;
+    installation: WorkshopTavernCapturedInstallationSummaryV1 | null;
+    diagnostics: readonly WorkshopTavernSnapshotV1['diagnostics'][number][];
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';

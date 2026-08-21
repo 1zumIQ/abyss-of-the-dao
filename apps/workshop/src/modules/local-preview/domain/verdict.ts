@@ -70,6 +70,14 @@ export type LocalPreviewVerdictResultV1 =
     diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
   }>;
 
+/** Warnings describe reviewable findings and never block applying a plan. */
+export function isLocalPreviewVerdictApplicableV1(
+  result: Pick<LocalPreviewVerdictResultV1, 'status' | 'verdict'>
+    | Readonly<{ status: 'checking'; verdict: null }>,
+): boolean {
+  return result.status === 'verdict' && result.verdict !== 'invalid';
+}
+
 export type LocalPreviewVerdictPhaseV1 =
   | 'checking'
   | 'complete'

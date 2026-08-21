@@ -219,12 +219,22 @@ export type LocalPreviewResolvedPackageSelectionV1 = z.infer<
   typeof localPreviewResolvedPackageSelectionSchemaV1
 >;
 
+const localPreviewResolvedComponentSelectionSchemaV2 = z.strictObject({
+  componentId: componentIdSchema,
+  version: packageVersionSchema,
+});
+
+export type LocalPreviewResolvedComponentSelectionV2 = z.infer<
+  typeof localPreviewResolvedComponentSelectionSchemaV2
+>;
+
 const resolutionDiagnosticCodeSchema = z.enum(localPreviewResolutionDiagnosticCodes);
 const stableDiagnosticCodesSchema = z.array(resolutionDiagnosticCodeSchema);
 
-export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status', [
+export const localPreviewResolutionResultSchemaV2 = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('resolved'),
+    components: z.array(localPreviewResolvedComponentSelectionSchemaV2),
     packages: z.array(localPreviewResolvedPackageSelectionSchemaV1),
     diagnosticCodes: stableDiagnosticCodesSchema,
   }),
@@ -244,22 +254,32 @@ export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status
   }),
 ]);
 
-export type LocalPreviewResolutionResultV1 = z.infer<
-  typeof localPreviewResolutionResultSchemaV1
+export type LocalPreviewResolutionResultV2 = z.infer<
+  typeof localPreviewResolutionResultSchemaV2
 >;
 
-export const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
+export const LocalPreviewResolutionRequestSchemaVersion = 2 as const;
 
-export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
+const localPreviewResolutionComponentSchemaV2 = z.discriminatedUnion('mode', [
+  z.strictObject({
+    componentId: componentIdSchema,
+    version: packageVersionSchema,
+    mode: z.literal('fixed'),
+    enabled: z.boolean().nullable(),
+  }),
+  z.strictObject({
+    componentId: componentIdSchema,
+    version: packageVersionSchema,
+    mode: z.literal('implementation-choice'),
+  }),
+]);
+
+export const localPreviewResolutionRequestSchemaV2 = z.strictObject({
   schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
   actionId: actionIdSchema,
   sessionRevision: z.number().int().nonnegative().safe(),
   operation: z.enum(['reconcile', 'repair']),
-  components: z.array(z.strictObject({
-    componentId: componentIdSchema,
-    version: packageVersionSchema,
-    enabled: z.boolean().nullable(),
-  })).max(128),
+  components: z.array(localPreviewResolutionComponentSchemaV2).max(128),
   packages: z.array(z.strictObject({
     packageId: packageIdSchemaV1,
     installedPreference: packageVersionSchema.nullable(),
@@ -281,14 +301,14 @@ export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
   }
 });
 
-export type LocalPreviewResolutionRequestV1 = z.infer<
-  typeof localPreviewResolutionRequestSchemaV1
+export type LocalPreviewResolutionRequestV2 = z.infer<
+  typeof localPreviewResolutionRequestSchemaV2
 >;
 
 /** A thin, public-facts-only port for the browser-local Rust/WASM adapter. */
-export type LocalPreviewResolverPortV1 = Readonly<{
-  resolve(request: LocalPreviewResolutionRequestV1):
-    Promise<LocalPreviewResolutionResultV1>;
+export type LocalPreviewResolverPortV2 = Readonly<{
+  resolve(request: LocalPreviewResolutionRequestV2):
+    Promise<LocalPreviewResolutionResultV2>;
 }>;
 
 export const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
@@ -1119,7 +1139,7 @@ function resolutionRequest(
   direct: LocalPreviewProposalSnapshotV1,
   actionId: string,
   action: LocalPreviewProposalActionV1,
-): LocalPreviewResolutionRequestV1 {
+): LocalPreviewResolutionRequestV2 {
   const pins = new Map(direct.hardPins.map((pin) => [pin.packageId, pin.version] as const));
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
@@ -1129,11 +1149,24 @@ function resolutionRequest(
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
-    components: direct.components.map((component) => ({
-      componentId: component.id,
-      version: component.version,
-      enabled: localPreviewComponentResolutionEnabled(component),
-    })),
+    components: direct.components.map((component): LocalPreviewResolutionRequestV2[
+      'components'
+    ][number] => {
+      const implementation = component.implementation ?? null;
+      return implementation?.applicable === true
+        && implementation.selection !== 'unrecognized'
+        ? {
+            componentId: component.id,
+            version: component.version,
+            mode: 'implementation-choice',
+          }
+        : {
+            componentId: component.id,
+            version: component.version,
+            mode: 'fixed',
+            enabled: localPreviewComponentResolutionEnabled(component),
+          };
+    }),
     packages: direct.packages.map((pkg) => ({
       packageId: pkg.id,
       installedPreference: installed.get(pkg.id) ?? null,
@@ -1143,10 +1176,70 @@ function resolutionRequest(
       provenance: pkg.provenance,
     })),
     hardExclusions: direct.hardExclusions,
-  }) as LocalPreviewResolutionRequestV1;
+  }) as LocalPreviewResolutionRequestV2;
 }
 
-function assertResolvedSelection(
+function implementationGroupKey(
+  implementation: LocalPreviewComponentImplementationV1,
+): string {
+  return `${implementation.sourceComponentId}\u0000${implementation.generatedComponentId}`;
+}
+
+function assertResolvedComponentSelections(
+  direct: LocalPreviewProposalSnapshotV1,
+  selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+): void {
+  const directById = new Map(direct.components.map((component) => (
+    [component.id, component] as const
+  )));
+  const selectedById = new Map<string, LocalPreviewResolvedComponentSelectionV2>();
+  const selectedImplementationGroups = new Set<string>();
+
+  for (const selection of selections) {
+    if (selectedById.has(selection.componentId)) fail('RESOLUTION_RESULT_INVALID');
+    const component = directById.get(selection.componentId);
+    if (!component || component.version !== selection.version) {
+      fail('RESOLUTION_RESULT_INVALID');
+    }
+    selectedById.set(selection.componentId, selection);
+
+    const implementation = component.implementation ?? null;
+    if (implementation?.applicable !== true || implementation.selection === 'unrecognized') {
+      continue;
+    }
+    const groupKey = implementationGroupKey(implementation);
+    if (selectedImplementationGroups.has(groupKey)) fail('RESOLUTION_RESULT_INVALID');
+    const group = direct.components.filter(({ id }) => (
+      id === implementation.sourceComponentId
+      || id === implementation.generatedComponentId
+    ));
+    if (
+      group.length !== 2
+      || group.some((member) => {
+        const memberImplementation = member.implementation ?? null;
+        return memberImplementation?.applicable !== true
+          || memberImplementation.selection === 'unrecognized'
+          || implementationGroupKey(memberImplementation) !== groupKey;
+      })
+    ) {
+      fail('RESOLUTION_RESULT_INVALID');
+    }
+    selectedImplementationGroups.add(groupKey);
+  }
+
+  for (const component of direct.components) {
+    const implementation = component.implementation ?? null;
+    if (implementation?.applicable === true && implementation.selection !== 'unrecognized') {
+      continue;
+    }
+    const expected = localPreviewComponentResolutionEnabled(component);
+    if (expected === null || selectedById.has(component.id) !== expected) {
+      fail('RESOLUTION_RESULT_INVALID');
+    }
+  }
+}
+
+function assertResolvedPackageSelections(
   direct: LocalPreviewProposalSnapshotV1,
   releases: readonly LocalPreviewResolvedPackageSelectionV1[],
 ): void {
@@ -1229,7 +1322,7 @@ function applyResolvedSelection(
   direct: LocalPreviewProposalSnapshotV1,
   releases: readonly LocalPreviewExactReleaseV1[],
 ): readonly LocalPreviewProposedPackageV1[] {
-  assertResolvedSelection(direct, releases);
+  assertResolvedPackageSelections(direct, releases);
   const currentById = new Map(direct.packages.map((pkg) => [pkg.id, pkg] as const));
   const actualIds = new Set((direct.actual?.packages ?? []).map(({ id }) => id));
   return Object.freeze([...releases]
@@ -1248,11 +1341,33 @@ function applyResolvedSelection(
     }));
 }
 
+function applyResolvedComponentSelections(
+  direct: LocalPreviewProposalSnapshotV1,
+  selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+): readonly LocalPreviewProposedComponentV1[] {
+  assertResolvedComponentSelections(direct, selections);
+  let components = direct.components;
+  for (const selection of [...selections]
+    .sort((left, right) => compareBinaryText(left.componentId, right.componentId))) {
+    const target = components.find(({ id }) => id === selection.componentId);
+    const implementation = target?.implementation ?? null;
+    if (
+      !target
+      || implementation?.applicable !== true
+      || implementation.selection === 'unrecognized'
+    ) {
+      continue;
+    }
+    components = selectComponentImplementation(components, target);
+  }
+  return components;
+}
+
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   actionId: string;
   before: LocalPreviewProposalStateV1;
   direct: LocalPreviewProposalSnapshotV1;
-  result: LocalPreviewResolutionResultV1;
+  result: LocalPreviewResolutionResultV2;
 }>;
 
 /**
@@ -1265,7 +1380,7 @@ export async function prepareLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV1;
+    resolver: LocalPreviewResolverPortV2;
   }>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
   const actionId = actionIdSchema.safeParse(input.actionId);
@@ -1276,11 +1391,12 @@ export async function prepareLocalPreviewProposalActionV1(
   }
 
   const direct = applyDirectAction(state, action.data);
-  const result = localPreviewResolutionResultSchemaV1.parse(await input.resolver.resolve(
+  const result = localPreviewResolutionResultSchemaV2.parse(await input.resolver.resolve(
     resolutionRequest(state, direct, actionId.data, action.data),
   ));
   if (result.status === 'resolved') {
-    assertResolvedSelection(direct, result.packages);
+    assertResolvedComponentSelections(direct, result.components);
+    assertResolvedPackageSelections(direct, result.packages);
   }
   return deepFreezeLocalPreviewValue({
     actionId: actionId.data,
@@ -1330,12 +1446,16 @@ export function commitPreparedLocalPreviewProposalActionV1(
   const packages = result.status === 'resolved' && hydrated?.status === 'complete'
     ? applyResolvedSelection(direct, hydrated.releases)
     : direct.packages;
+  const components = result.status === 'resolved' && hydrated?.status === 'complete'
+    ? applyResolvedComponentSelections(direct, result.components)
+    : direct.components;
   const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
     actionId,
     before: snapshot(before),
   });
   return createState({
     ...direct,
+    components,
     packages,
     resolution,
     sessionRevision: before.sessionRevision + 1,
@@ -1350,7 +1470,7 @@ export async function executeLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV1;
+    resolver: LocalPreviewResolverPortV2;
     releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
   }>,
 ): Promise<LocalPreviewProposalStateV1> {

@@ -16,6 +16,7 @@ import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
+  localPreviewEnabledLabel,
   localPreviewViewModelNodeId,
 } from './shared';
 
@@ -32,6 +33,7 @@ const interactionContentStatusSchema = z.enum([
   'not-applicable',
   'pending-verification',
   'exact',
+  'alternative',
   'modified',
   'unverified',
   'unverified-withdrawn',
@@ -202,8 +204,30 @@ function componentContentStatus(
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
+  if (entry.bindingStatus === 'alternative') return 'alternative';
   if (entry.bindingStatus === 'modified') return 'modified';
   return 'unverified';
+}
+
+function componentNextContentStatus(
+  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
+  proposedEntry: ComparableEntry | undefined,
+  implementationSelection: 'selected' | 'alternative' | 'unrecognized' | null,
+): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
+  if (!proposedEntry) return 'not-applicable';
+  if (
+    installedStatus === 'alternative'
+    && implementationSelection === 'selected'
+  ) {
+    return 'exact';
+  }
+  if (
+    installedStatus === 'exact'
+    && implementationSelection === 'alternative'
+  ) {
+    return 'alternative';
+  }
+  return installedStatus;
 }
 
 function packageFallbackContentStatus(
@@ -220,6 +244,30 @@ function publicContentStatus(
   status: 'exact' | 'modified-package-content' | 'unverified',
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   return status === 'modified-package-content' ? 'modified' : status;
+}
+
+function accessibleContentStatus(
+  status: LocalPreviewInteractionEntryV1['content']['installedStatus'],
+): string {
+  if (status === 'exact') return '与原版一致';
+  if (status === 'alternative') return '当前使用另一实现';
+  if (status === 'modified') return '有本地修改';
+  if (status === 'unverified-withdrawn') return '已撤回，无法确认';
+  if (status === 'pending-verification') return '检查中';
+  if (status === 'not-applicable') return '状态可用';
+  return '无法确认';
+}
+
+function accessibleContentFact(
+  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
+  nextStatus: LocalPreviewInteractionEntryV1['content']['nextStatus'],
+): string {
+  if (installedStatus === nextStatus) {
+    return `内容${accessibleContentStatus(nextStatus)}`;
+  }
+  return `内容${accessibleContentStatus(installedStatus)}，调整后${
+    accessibleContentStatus(nextStatus)
+  }`;
 }
 
 function nodeEntries(
@@ -261,7 +309,13 @@ function nodeEntries(
         ? publicContentStatus(content.actualContentStatus)
         : packageFallbackContentStatus(node.availability.actual);
     const nextStatus = node.kind === 'component'
-      ? installedStatus
+      ? componentNextContentStatus(
+          installedStatus,
+          proposed,
+          proposedNode?.kind === 'component'
+            ? proposedNode.implementation?.selection ?? null
+            : null,
+        )
       : content
         ? publicContentStatus(content.proposedContentStatus)
         : packageFallbackContentStatus(node.availability.proposed);
@@ -295,11 +349,17 @@ function nodeEntries(
       content: {
         installedStatus,
         nextStatus,
-        changedFromInstalled: content?.contentChangedFromActual ?? false,
+        changedFromInstalled: node.kind === 'component'
+          ? installedStatus !== nextStatus
+          : content?.contentChangedFromActual ?? false,
         detailAvailable,
         canRestoreOriginal,
       },
-      accessibleText: `${entryId}，当前${installedEnabled === true ? '启用' : installedEnabled === false ? '停用' : '状态待确认'}，调整后${nextEnabled === true ? '启用' : nextEnabled === false ? '停用' : '状态待确认'}，内容${nextStatus === 'modified' ? '有本地修改' : nextStatus === 'exact' ? '与原版一致' : '尚未确认'}`,
+      accessibleText: `${entryId}，当前${
+        localPreviewEnabledLabel(installedEnabled)
+      }，调整后${localPreviewEnabledLabel(nextEnabled)}，${
+        accessibleContentFact(installedStatus, nextStatus)
+      }`,
     };
   }));
 }
@@ -312,6 +372,7 @@ function nodeContentStatus(
   if (statuses.includes('unverified')) return 'unverified';
   if (statuses.includes('pending-verification')) return 'pending-verification';
   if (statuses.includes('modified')) return 'modified';
+  if (statuses.includes('alternative')) return 'alternative';
   if (statuses.includes('exact')) return 'exact';
   return 'not-applicable';
 }

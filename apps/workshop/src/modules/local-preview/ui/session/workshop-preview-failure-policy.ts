@@ -6,6 +6,7 @@ import {
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopTavernApplyPlanError,
+  WorkshopPrivateArtifactReadError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
@@ -34,6 +35,7 @@ export type WorkshopPreviewUiErrorCode =
   | 'check-incomplete'
   | 'check-engine-unavailable'
   | 'check-engine-failed'
+  | 'artifact-unavailable'
   | 'tavern-plan-invalid';
 
 export type WorkshopPreviewFailureStage =
@@ -132,6 +134,13 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     code: 'check-engine-failed',
     category: 'resolver',
     message: '自动检查引擎运行异常，本次调整尚未应用；请重试。',
+    retryable: true,
+    stage: null,
+  }),
+  artifactUnavailable: Object.freeze({
+    code: 'artifact-unavailable',
+    category: 'registry',
+    message: '安装内容读取或校验失败，本次尚未应用；请重试。',
     retryable: true,
     stage: null,
   }),
@@ -352,6 +361,9 @@ export function classifyWorkshopPreviewFailure(
       `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
       { target: 'action' },
     );
+  }
+  if (error instanceof WorkshopPrivateArtifactReadError) {
+    return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable);
   }
   if (error instanceof WorkshopPreviewWorkerProtocolError) {
     const presentation = withFailure(

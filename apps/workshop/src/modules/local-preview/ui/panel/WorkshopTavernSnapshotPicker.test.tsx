@@ -91,7 +91,7 @@ function createApplicablePreview(): WorkshopPreviewContextValue {
       ...preview.state,
       analysis: {
         status: 'verdict',
-        verdict: 'valid',
+        verdict: 'valid-with-warnings',
         reason: null,
       },
       projection: {
@@ -225,7 +225,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       .not.toBeInTheDocument();
   });
 
-  it('keeps the highlighted Tavern apply flow at the end of the preview actions', async () => {
+  it('allows warning-only previews and keeps apply last in the action row', async () => {
     testState.bridge = createBridge(vi.fn());
     const preview = createApplicablePreview();
     vi.spyOn(preview.actions, 'prepareTavernApply').mockResolvedValue({
@@ -294,5 +294,36 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
     expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
       .not.toHaveTextContent('正在核对写入结果');
+  });
+
+  it('presents a prepare ownership failure as a Tavern action error', async () => {
+    testState.bridge = createBridge(vi.fn());
+    const preview = createApplicablePreview();
+    vi.spyOn(preview.actions, 'prepareTavernApply').mockRejectedValue(
+      new WorkshopTavernBridgeActionError(
+        'ownership-ambiguous',
+        false,
+        { stage: 'action-input', field: 'plan' },
+      ),
+    );
+
+    render(
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ previewAction, details }) => (
+          <>
+            <div>{previewAction}</div>
+            <div>{details}</div>
+          </>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: '准备应用到 Tavern',
+    }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('无法唯一确认');
+    expect(alert).not.toHaveTextContent('自动检查引擎');
   });
 });
