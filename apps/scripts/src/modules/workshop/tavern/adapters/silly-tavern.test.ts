@@ -292,10 +292,11 @@ describe('SillyTavern Workshop adapter', () => {
       substituteRegex: 2,
       hostOnly: { preserve: true },
     };
+    const current = [raw];
     const mutate = vi.fn(() => undefined);
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [raw],
+      getWorkshopCharacterRegexes: () => current,
       mutateWorkshopCharacterRegexes: mutate,
     });
     const expected = (await adapter.readCharacterRegexes())[0]!;
@@ -313,12 +314,27 @@ describe('SillyTavern Workshop adapter', () => {
       updates: [{
         id: raw.id,
         scriptName: raw.scriptName,
+        expectedScriptName: raw.scriptName,
         expected: raw,
         mode: 'merge',
         fields: { disabled: true },
       }],
       managedOrderIds: [],
     });
+
+    current.push({
+      ...raw,
+      id: 'LOCAL-COLLISION',
+      hostOnly: { preserve: true },
+    });
+    await expect(adapter.mutateCharacterRegexes({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{ kind: 'enabled', expected, enabled: false }],
+      managedOrderIds: [],
+    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(mutate).toHaveBeenCalledOnce();
+    current.pop();
 
     mutate.mockImplementationOnce(() => {
       throw Object.assign(new TypeError('target changed'), {
