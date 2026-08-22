@@ -33,7 +33,6 @@ import {
 import {
   usePackageIntentCommand,
 } from './package-intent-command-store';
-import styles from './package-intent-actions.module.css';
 
 type PackageNode =
   WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
@@ -188,7 +187,7 @@ function PinVersionSelect({
   );
 }
 
-/** 目录卡片操作区:主安装按钮(失败时变为「重试」)+ Pin 固定按钮 + 次操作。 */
+/** 目录卡片操作区:主安装按钮(失败时变为「重试」)+ 次操作 + Pin 固定按钮。 */
 export function DirectoryPackageIntentAction({
   item,
   interactive,
@@ -216,6 +215,10 @@ export function DirectoryPackageIntentAction({
       && packageInstallIntentNeedsSupportedCard(primary.intent)
       && candidateDisabled
     );
+  const secondaryActions = [
+    ...retryAlternates(model, primary?.intent ?? null),
+    ...model.secondary,
+  ];
 
   return (
     <div className="c-pub-card-action">
@@ -226,7 +229,7 @@ export function DirectoryPackageIntentAction({
         aria-busy={pending}
       >
         <button
-          className="c-button c-pub-split-action__main"
+          className="c-button"
           type="button"
           disabled={primaryDisabled}
           onClick={() => {
@@ -236,18 +239,10 @@ export function DirectoryPackageIntentAction({
           <ActionGlyph icon={primary?.icon ?? null} />
           {primary?.label}
         </button>
-        <PinVersionSelect
-          candidateDisabled={candidateDisabled}
-          item={item}
-          key={command.state.successToken}
-          onPin={(version) => command.execute({ operation: 'pin', version })}
-        />
-      </div>
-      {[...retryAlternates(model, primary?.intent ?? null), ...model.secondary]
-        .map((action) => (
+        {secondaryActions.map((action) => (
           <button
             key={action.label}
-            className={`${secondaryActionClassName(action, 'sm')} ${styles.secondaryAction}`}
+            className={secondaryActionClassName(action, 'sm')}
             type="button"
             disabled={
               packageInstallIntentNeedsSupportedCard(action.intent)
@@ -260,6 +255,13 @@ export function DirectoryPackageIntentAction({
             {action.label}
           </button>
         ))}
+        <PinVersionSelect
+          candidateDisabled={candidateDisabled}
+          item={item}
+          key={command.state.successToken}
+          onPin={(version) => command.execute({ operation: 'pin', version })}
+        />
+      </div>
     </div>
   );
 }
