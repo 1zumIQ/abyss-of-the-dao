@@ -155,13 +155,13 @@ describe('LocalPreviewNodeInspector', () => {
       kind: 'restore-package-original',
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: `锁定 v${VERSION}` }));
+    fireEvent.click(screen.getByRole('button', { name: `固定 v${VERSION}` }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'pin', version: VERSION },
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: '准备移除' }));
+    fireEvent.click(screen.getByRole('button', { name: '移除 检查器测试包' }));
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'remove' },

@@ -5,6 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { BookOpen, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
@@ -46,6 +47,7 @@ import {
   useDraftSectionSnapshot,
 } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { EditorBackButton } from '../EditorBackButton';
 import { localEntryIssues } from '../local-validation';
 import {
   entryRegionIdForPointer,
@@ -241,7 +243,12 @@ function EntryEditor({
               disabled={!editable || pending !== null}
               onClick={() => void convert('worldbook').catch(() => undefined)}
             >
-              {pending === 'convert' ? '正在转换…' : '转换为世界书'}
+              {pending === 'convert' ? (
+                <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+              ) : (
+                <BookOpen aria-hidden="true" data-icon="inline-start" />
+              )}
+              {pending === 'convert' ? '转换中' : '转为世界书'}
             </Button>
           ) : null}
           {entry.type === 'regex' ? (
@@ -820,7 +827,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           {selected ? (
             <>
               <div className="c-entries-detail__bar">
-                <Button type="button" size="sm" variant="ghost" className="c-entries-detail__back" onClick={() => void closeSelected()}>← 返回条目列表</Button>
+                <EditorBackButton
+                  className="c-entries-detail__back"
+                  onClick={() => void closeSelected()}
+                />
                 {selectedLabel ? <span className="c-entries-detail__name c-truncate">{selectedLabel}</span> : null}
               </div>
               <EntryEditor

@@ -28,6 +28,10 @@ import {
   LocalPreviewEntryContentDiff,
   type LocalPreviewEntryContentDetailRequestV1,
 } from './LocalPreviewEntryContentDiff';
+import {
+  LocalPreviewPackageIntentActions,
+  type LocalPreviewPackageIntent,
+} from './LocalPreviewPackageIntentActions';
 import { entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
@@ -49,10 +53,7 @@ export interface LocalPreviewNodeInspectorProps {
   ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
   setPackageIntent(
     packageId: string,
-    intent:
-      | Readonly<{ operation: 'add-unlocked' }>
-      | Readonly<{ operation: 'pin'; version: string }>
-      | Readonly<{ operation: 'remove' | 'clear' }>,
+    intent: LocalPreviewPackageIntent,
   ): Promise<boolean>;
 }
 
@@ -288,9 +289,6 @@ export function LocalPreviewNodeInspector({
   const installedPackageVersion = node.kind === 'package'
     ? node.versions.installed
     : null;
-  const nextPackageVersion = node.kind === 'package'
-    ? node.versions.next
-    : null;
   const nodeSwitchAvailable = node.editable
     && node.runtimeStatus.next !== null
     && node.runtimeStatus.next !== 'unknown';
@@ -365,65 +363,12 @@ export function LocalPreviewNodeInspector({
             ) : null}
             {node.kind === 'package' ? (
               <>
-                {node.membership.next
-                  && nextPackageVersion !== null
-                  && (node.hardPinned || node.canPinVersion) ? (
-                  <Button
-                    disabled={mutationDisabled}
-                    onClick={() => {
-                      void runMutation(
-                        `pin-node:${node.nodeId}`,
-                        () => setPackageIntent(
-                          node.ownerId,
-                          node.hardPinned
-                            ? { operation: 'add-unlocked' }
-                            : { operation: 'pin', version: nextPackageVersion },
-                        ),
-                        node.hardPinned
-                          ? '已解除锁定。'
-                          : `已锁定 v${nextPackageVersion}。`,
-                      );
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {node.hardPinned
-                      ? '取消版本锁定'
-                      : `锁定 v${nextPackageVersion}`}
-                  </Button>
-                ) : null}
-                {node.canChangeMembership ? (
-                  <Button
-                    disabled={mutationDisabled}
-                    onClick={() => {
-                      const restoring = node.hardExcluded;
-                      const cancellingAddition = !node.membership.installed;
-                      void runMutation(
-                        `membership-node:${node.nodeId}`,
-                        () => setPackageIntent(node.ownerId, {
-                          operation: restoring || cancellingAddition
-                            ? 'clear'
-                            : 'remove',
-                        }),
-                        restoring
-                          ? '已保留当前安装。'
-                          : cancellingAddition
-                            ? '已取消安装。'
-                            : '已准备移除该扩展。',
-                      );
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {node.hardExcluded
-                      ? '保留已安装版本'
-                      : node.membership.installed
-                        ? '准备移除'
-                        : '取消准备安装'}
-                  </Button>
-                ) : null}
+                <LocalPreviewPackageIntentActions
+                  disabled={mutationDisabled}
+                  node={node}
+                  runMutation={runMutation}
+                  setPackageIntent={setPackageIntent}
+                />
                 {node.canRestoreAllOriginal ? (
                   <Button
                     disabled={mutationDisabled}

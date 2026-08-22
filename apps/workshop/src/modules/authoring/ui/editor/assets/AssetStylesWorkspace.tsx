@@ -58,6 +58,7 @@ import {
 } from '../../components/sortable-list';
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { EditorBackButton } from '../EditorBackButton';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
 import {
@@ -148,15 +149,10 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
 
   return (
     <section className="c-assets-style-editor" aria-labelledby="style-editor-title">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
+      <EditorBackButton
         className="c-assets-style-back"
         onClick={onClose}
-      >
-        ← 返回样式列表
-      </Button>
+      />
       <div className="c-assets-style-editor__head">
         <div className="c-assets-style-editor__heading">
           <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>

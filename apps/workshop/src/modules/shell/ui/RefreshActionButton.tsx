@@ -1,0 +1,60 @@
+'use client';
+
+import { Button } from '@daoyuan/ui/button';
+import { LoaderCircle, RefreshCw } from 'lucide-react';
+import type { ComponentProps } from 'react';
+
+type RefreshActionButtonProps = Readonly<{
+  disabled?: boolean;
+  label: string;
+  onClick: () => void | Promise<unknown>;
+  pending?: boolean;
+  pendingLabel?: string;
+  presentation?: 'icon' | 'label';
+  variant?: ComponentProps<typeof Button>['variant'];
+}>;
+
+export function RefreshActionButton({
+  disabled = false,
+  label,
+  onClick,
+  pending = false,
+  pendingLabel = label,
+  presentation = 'icon',
+  variant = 'outline',
+}: RefreshActionButtonProps) {
+  const currentLabel = pending ? pendingLabel : label;
+  const icon = pending
+    ? <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+    : <RefreshCw aria-hidden="true" data-icon="inline-start" />;
+
+  if (presentation === 'label') {
+    return (
+      <Button
+        aria-busy={pending || undefined}
+        disabled={disabled || pending}
+        onClick={() => { void onClick(); }}
+        type="button"
+        variant={variant}
+      >
+        {icon}
+        {currentLabel}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      aria-busy={pending || undefined}
+      aria-label={currentLabel}
+      disabled={disabled || pending}
+      onClick={() => { void onClick(); }}
+      size="icon"
+      title={currentLabel}
+      type="button"
+      variant={variant}
+    >
+      {icon}
+    </Button>
+  );
+}

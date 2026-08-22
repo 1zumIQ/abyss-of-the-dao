@@ -1,7 +1,13 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { Check, RotateCcw, Upload, X } from 'lucide-react';
+import {
+  Check,
+  LoaderCircle,
+  RefreshCw,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -157,8 +163,8 @@ export function WorkshopTavernSnapshotPicker({
 
   const hasCard = preview.state.card !== null;
   const tavernActionLabel = capturing
-    ? '正在读取'
-    : hasCard ? '重新加载' : '读取当前角色';
+    ? '读取中'
+    : hasCard ? '重新读取' : '读取当前角色';
   const actionDisabled = capturing
     || preparing
     || applying
@@ -173,11 +179,17 @@ export function WorkshopTavernSnapshotPicker({
       type="button"
       variant={hasCard ? 'outline' : 'default'}
     >
+      {capturing ? (
+        <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+      ) : (
+        <RefreshCw aria-hidden="true" data-icon="inline-start" />
+      )}
       {tavernActionLabel}
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
-      正在连接
+      <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+      连接中
     </Button>
   ) : state.status === 'invalidated' ? (
     <Button disabled type="button" variant="destructive">
@@ -197,7 +209,12 @@ export function WorkshopTavernSnapshotPicker({
       }}
       type="button"
     >
-      {preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+      {preparing ? (
+        <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+      ) : (
+        <Upload aria-hidden="true" data-icon="inline-start" />
+      )}
+      {preparing ? '验证中' : '应用到 Tavern'}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -220,7 +237,12 @@ export function WorkshopTavernSnapshotPicker({
         }}
         type="button"
       >
-        {applying ? '正在应用' : '确认应用'}
+        {applying ? (
+          <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+        ) : (
+          <Check aria-hidden="true" data-icon="inline-start" />
+        )}
+        {applying ? '应用中' : '确认应用'}
       </Button>
     </>
   ) : null;
@@ -237,20 +259,28 @@ export function WorkshopTavernSnapshotPicker({
         title={tavernActionLabel}
         type="button"
       >
-        <RotateCcw aria-hidden="true" />
+        {capturing ? (
+          <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+        ) : (
+          <RefreshCw aria-hidden="true" data-icon="inline-start" />
+        )}
       </button>
       {canPrepare ? (
         <button
-          aria-label={preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+          aria-label={preparing ? '验证中' : '应用到 Tavern'}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={capturing || preparing || applying}
           onClick={() => {
             void prepare();
           }}
-          title={preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+          title={preparing ? '验证中' : '应用到 Tavern'}
           type="button"
         >
-          <Upload aria-hidden="true" />
+          {preparing ? (
+            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <Upload aria-hidden="true" data-icon="inline-start" />
+          )}
         </button>
       ) : null}
       {preparedPreview && applyState?.dismissible !== false ? (
@@ -264,21 +294,25 @@ export function WorkshopTavernSnapshotPicker({
           title="取消应用"
           type="button"
         >
-          <X aria-hidden="true" />
+          <X aria-hidden="true" data-icon="inline-start" />
         </button>
       ) : null}
       {preparedPreview ? (
         <button
-          aria-label={applying ? '正在应用' : '确认应用到 Tavern'}
+          aria-label={applying ? '应用中' : '确认应用到 Tavern'}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={applying}
           onClick={() => {
             void apply();
           }}
-          title={applying ? '正在应用' : '确认应用到 Tavern'}
+          title={applying ? '应用中' : '确认应用到 Tavern'}
           type="button"
         >
-          <Check aria-hidden="true" />
+          {applying ? (
+            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <Check aria-hidden="true" data-icon="inline-start" />
+          )}
         </button>
       ) : null}
     </>
