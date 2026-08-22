@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-08-13
+> 最近更新：2026-08-23
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -1060,8 +1060,10 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v2；writer 只写 v2，reader 只接受 v2，不保留 v1、历史 v1-v4 schema、
-  migration、adapter、双写或历史状态机。该例外不扩张到上述 durable 数据、
+  Envelope v3；writer 只写 v3，reader 只接受 v3，不保留 Envelope v1-v2、历史
+  flat/v1-v4 message shape、migration、adapter、双写或历史状态机。角色池 implementation
+  replacement 必须携带相反 reviewed peer 的非空 source/target carrier；旧 nullable source
+  intent 在 codec 层失败关闭。该例外不扩张到上述 durable 数据、
   Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
@@ -1359,8 +1361,10 @@ component，由发布者手动声明；resolver 只处理已声明的依赖和�
 component ID 与八对 source/generated entry。CardManifest catalog、LocalSnapshot binder
 和 session plan decoder 分层验证同一闭包；第九项、替代 entryId、错误 owner 或额外
 build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 唯一且内容、开关
-可观测时，才能由用户显式选择目标并生成 `sourceComponentId: null` 的 repair；缺失、重复
-和不可观测状态不可应用。
+可观测时，以仍精确匹配 Legacy/Workshop reviewed content 的成员数量推断唯一 carrier；票数
+较多者胜出，平票保守归于 Legacy。用户显式选择相反 peer 时生成非空 source/target carrier
+的完整八成员 replacement；缺失、重复和不可观测状态不可应用，旧 nullable source plan 在
+session codec 边界失败关闭。
 
 Controller 安装冻结的 `window.__DaoyuanWorkshopRuntime__`，将 host 生命周期与
 `characters` 收拢到同一个内部 singleton，并另装只暴露 `images` 的冻结
