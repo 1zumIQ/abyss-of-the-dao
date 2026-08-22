@@ -146,8 +146,13 @@ function entry(
 class FakeAdapter implements WorkshopTavernAdapter {
   state: Omit<
     CapturedWorkshopTavernState,
-    'worldbookNames' | 'ownershipWorldbooks'
-  > = {
+    'worldbookNames' | 'ownershipWorldbooks' | 'worldbooks'
+  > & Readonly<{
+    worldbooks: readonly (Omit<
+      WorkshopTavernWorldbookProjection,
+      'rawFingerprint'
+    > & Readonly<{ rawFingerprint?: string }>)[];
+  }> = {
     characterId: 'character-avatar.png',
     cardName: 'Character',
     bindings: { primary: null, additional: [] },
@@ -177,6 +182,8 @@ class FakeAdapter implements WorkshopTavernAdapter {
   failGlobalRegex = false;
   scanError: unknown = null;
   beforeRegexMutation: (() => void) | null = null;
+  beforeWorldbookReplacement: (() => void) | null = null;
+  beforeRebind: (() => void) | null = null;
 
   async getCurrentCharacterId(): Promise<string> {
     return this.state.characterId;
@@ -214,7 +221,11 @@ class FakeAdapter implements WorkshopTavernAdapter {
       (candidate) => candidate.name === name,
     );
     if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
-    return clone(worldbook);
+    return clone({
+      ...worldbook,
+      rawFingerprint: worldbook.rawFingerprint
+        ?? JSON.stringify(worldbook.entries),
+    });
   }
 
   async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
@@ -323,9 +334,28 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async replaceWorldbook(
     name: string,
+    expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntryV1[],
   ): Promise<void> {
     this.calls.push(`worldbook:${name}`);
+    this.beforeWorldbookReplacement?.();
+    const current = this.state.worldbooks.filter((candidate) => (
+      candidate.name === name
+    ));
+    if (
+      current.length > 1
+      || (expected === null && current.length !== 0)
+      || (
+        expected !== null
+        && (
+          current.length !== 1
+          || !sameFixtureJson(
+            await this.readWorldbook(name),
+            expected,
+          )
+        )
+      )
+    ) throw new WorkshopTavernMutationConflictError();
     this.state = {
       ...this.state,
       worldbooks: [
@@ -337,14 +367,19 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async rebindCurrentCharacter(
     expectedCharacterId: string,
-    bindings: WorkshopTavernCharacterBindings,
+    expectedBindings: WorkshopTavernCharacterBindings,
+    targetBindings: WorkshopTavernCharacterBindings,
   ): Promise<void> {
+    this.beforeRebind?.();
     if (this.state.characterId !== expectedCharacterId) {
-      throw new Error('stale fixture character');
+      throw new WorkshopTavernMutationConflictError();
+    }
+    if (!sameFixtureJson(this.state.bindings, expectedBindings)) {
+      throw new WorkshopTavernMutationConflictError();
     }
     this.calls.push('rebind');
     if (this.failRebind) throw new Error('fixture rebind failure');
-    this.state = { ...this.state, bindings: clone(bindings) };
+    this.state = { ...this.state, bindings: clone(targetBindings) };
   }
 }
 
@@ -1183,6 +1218,85 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it('rejects a local ownership-marker collision before creating a managed Regex', async () => {
+    const adapter = new FakeAdapter();
+    const marker = managedRegexPlan('snapshot_marker_probe', [0])
+      .regexes[0]!.regex.scriptName;
+    adapter.state = {
+      ...adapter.state,
+      regexes: [{
+        ...builtinRegex(0, 'private-local-content'),
+        id: uncontrolledRegexId,
+        scriptName: marker,
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(
+      harness,
+      managedRegexPlan(snapshot.snapshotId, [0]),
+    );
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_managed_marker_collision_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.regexes).toEqual([expect.objectContaining({
+      id: uncontrolledRegexId,
+      scriptName: marker,
+      replaceString: 'private-local-content',
+    })]);
+  });
+
+  it('rejects an ambiguous primary UID before a Regex mutation', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{
+        name: 'User Primary',
+        entries: [
+          { ...entry(), uid: 41, name: 'First local entry' },
+          { ...entry(), uid: 41, name: 'Duplicate local entry' },
+        ],
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...managedRegexPlan(snapshot.snapshotId, [0]),
+      primarySwitches: [{
+        sourceId: snapshot.worldbookEntries[0]!.sourceId,
+        enabled: false,
+      }],
+    };
+    const prepared = await prepare(harness, selectedPlan);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_ambiguous_primary_uid_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.regexes).toEqual([]);
+  });
+
   it('treats owner-write Regex drift as stale before any mutation', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -1479,6 +1593,83 @@ describe('Workshop Tavern controller', () => {
       'rebind',
     ]);
     expect(adapter.state.bindings.additional).toEqual([]);
+    expect(adapter.state.worldbooks).toHaveLength(1);
+  });
+
+  it('does not replace a same-name local Worldbook created at the owner boundary', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    const localEntry = {
+      ...entry(),
+      uid: 901,
+      name: 'Concurrent local Worldbook',
+      content: 'must remain local',
+    };
+    adapter.beforeWorldbookReplacement = () => {
+      adapter.beforeWorldbookReplacement = null;
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: [...adapter.state.worldbooks, {
+          name: managedName,
+          entries: [localEntry],
+        }],
+      };
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_worldbook_owner_collision_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.state.worldbooks).toEqual([{
+      name: managedName,
+      entries: [localEntry],
+    }]);
+    expect(adapter.state.bindings.additional).toEqual([]);
+  });
+
+  it('preserves a concurrent binding change and reports the partial install', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    adapter.beforeRebind = () => {
+      adapter.beforeRebind = null;
+      adapter.state = {
+        ...adapter.state,
+        bindings: {
+          primary: 'Concurrent Primary',
+          additional: ['Concurrent Addon'],
+        },
+      };
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_binding_owner_conflict_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+    });
+    expect(adapter.state.bindings).toEqual({
+      primary: 'Concurrent Primary',
+      additional: ['Concurrent Addon'],
+    });
     expect(adapter.state.worldbooks).toHaveLength(1);
   });
 

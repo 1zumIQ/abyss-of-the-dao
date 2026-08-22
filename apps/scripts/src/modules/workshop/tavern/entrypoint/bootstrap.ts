@@ -82,6 +82,15 @@ type WorldbookEnabledChange = Readonly<{
   enabled: boolean;
 }>;
 
+type CharacterWorldbookBindings = Readonly<{
+  primary: string | null;
+  additional: readonly string[];
+}>;
+
+type WorkshopWorldbookState =
+  | Readonly<{ status: 'absent' }>
+  | Readonly<{ status: 'present'; raw: unknown }>;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -278,6 +287,23 @@ function parseWorldbookEnabledChanges(
   return changes;
 }
 
+function parseCharacterWorldbookBindings(
+  input: unknown,
+): CharacterWorldbookBindings {
+  if (
+    !isRecord(input)
+    || (input.primary !== null && typeof input.primary !== 'string')
+    || !Array.isArray(input.additional)
+    || input.additional.some((name) => typeof name !== 'string')
+  ) {
+    throw new TypeError('Workshop character bindings are invalid');
+  }
+  return {
+    primary: input.primary,
+    additional: input.additional,
+  } as CharacterWorldbookBindings;
+}
+
 function subscribeTavernEvent(
   sourceWindow: Window,
   eventOn: TavernEventOn,
@@ -359,6 +385,54 @@ function createTargetWorldbookReader(
   };
 }
 
+async function readWorkshopWorldbookState(
+  sourceWindow: Window,
+  readTargetWorldbook: PersistedWorldbookReader,
+  worldbookName: string,
+): Promise<WorkshopWorldbookState> {
+  const source = sourceWindow as Window & Record<string, unknown>;
+  const getWorldbookNames = source.getWorldbookNames;
+  if (typeof getWorldbookNames !== 'function') {
+    throw new TypeError('SillyTavern Worldbook names are unavailable');
+  }
+  const rawNames: unknown = await getWorldbookNames.call(sourceWindow);
+  if (
+    !Array.isArray(rawNames)
+    || rawNames.some((name) => typeof name !== 'string')
+  ) {
+    throw new TypeError('SillyTavern Worldbook names are incompatible');
+  }
+  const matches = rawNames.filter((name) => name === worldbookName);
+  if (matches.length > 1) {
+    throw new TypeError('SillyTavern Worldbook names are incompatible');
+  }
+  if (matches.length === 0) return { status: 'absent' };
+  return {
+    status: 'present',
+    raw: await readTargetWorldbook(worldbookName),
+  };
+}
+
+async function getWorkshopWorldbookRaw(
+  sourceWindow: Window,
+  readTargetWorldbook: PersistedWorldbookReader,
+  worldbookName: unknown,
+): Promise<unknown | null> {
+  if (typeof worldbookName !== 'string') {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  const state = await readWorkshopWorldbookState(
+    sourceWindow,
+    readTargetWorldbook,
+    worldbookName,
+  );
+  if (state.status === 'absent') return null;
+  if (!isRecord(state.raw)) {
+    throw new TypeError('SillyTavern Worldbook data is incompatible');
+  }
+  return cloneHostValue(sourceWindow, state.raw);
+}
+
 function sameJson(left: unknown, right: unknown): boolean {
   try {
     return JSON.stringify(left) === JSON.stringify(right);
@@ -427,15 +501,26 @@ function durableWorldbookWriter(
   write: (...args: unknown[]) => unknown,
   readTargetWorldbook: PersistedWorldbookReader,
   readPersistedWorldbook: PersistedWorldbookReader,
-): (...args: unknown[]) => Promise<unknown> {
-  return async (...args: unknown[]): Promise<unknown> => {
-    const worldbookName = args[0];
-    const targetEntries = args[1];
+): (
+  worldbookName: unknown,
+  targetEntries: unknown,
+  options: unknown,
+  expectedRaw: unknown,
+) => Promise<unknown> {
+  return async (
+    worldbookName,
+    targetEntries,
+    options,
+    expectedRaw,
+  ): Promise<unknown> => {
     if (typeof worldbookName !== 'string') {
       throw new TypeError('Workshop Worldbook name is invalid');
     }
     if (!Array.isArray(targetEntries)) {
       throw new TypeError('Workshop Worldbook entries are invalid');
+    }
+    if (expectedRaw !== null && !isRecord(expectedRaw)) {
+      throw new TypeError('Workshop Worldbook precondition is invalid');
     }
     return withDurableWorldbookConfirmation(
       sourceWindow,
@@ -443,7 +528,34 @@ function durableWorldbookWriter(
       readPersistedWorldbook,
       worldbookName,
       async (captureTarget) => {
-        const result = await write.apply(sourceWindow, args);
+        let state: WorkshopWorldbookState;
+        try {
+          state = await readWorkshopWorldbookState(
+            sourceWindow,
+            readTargetWorldbook,
+            worldbookName,
+          );
+        } catch {
+          throwMutationConflict('Workshop Worldbook target changed');
+        }
+        if (
+          (expectedRaw === null && state.status !== 'absent')
+          || (
+            expectedRaw !== null
+            && (
+              state.status !== 'present'
+              || !sameHostValue(state.raw, expectedRaw)
+            )
+          )
+        ) {
+          throwMutationConflict('Workshop Worldbook target changed');
+        }
+        const result = await write.call(
+          sourceWindow,
+          worldbookName,
+          targetEntries,
+          options,
+        );
         captureTarget(await readTargetWorldbook(worldbookName));
         return result;
       },
@@ -563,7 +675,10 @@ async function mutateWorkshopCharacterRegexes(
     const fields = cloneHostValue(sourceWindow, update.fields);
     const existing = retainedRaw[index];
     if (update.expected === null) {
-      if (existing !== undefined) {
+      if (
+        existing !== undefined
+        || retainedRaw.some((raw) => raw.scriptName === update.scriptName)
+      ) {
         throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
     } else if (
@@ -715,22 +830,36 @@ async function setWorkshopWorldbookEntriesEnabled(
 function rebindWorkshopCharacterWorldbooks(
   sourceWindow: Window,
   expectedCharacterId: unknown,
-  bindings: unknown,
+  expectedBindingsInput: unknown,
+  targetBindingsInput: unknown,
 ): unknown {
   if (typeof expectedCharacterId !== 'string') {
     throw new TypeError('Workshop character binding target is invalid');
   }
+  const expectedBindings = parseCharacterWorldbookBindings(
+    expectedBindingsInput,
+  );
+  const targetBindings = parseCharacterWorldbookBindings(targetBindingsInput);
   const source = sourceWindow as Window & Record<string, unknown>;
   const getCurrentCharacterId = source.getCurrentCharacterId;
+  const getCharWorldbookNames = source.getCharWorldbookNames;
   const rebindCharWorldbooks = source.rebindCharWorldbooks;
   if (
     typeof getCurrentCharacterId !== 'function'
+    || typeof getCharWorldbookNames !== 'function'
     || typeof rebindCharWorldbooks !== 'function'
     || getCurrentCharacterId.call(sourceWindow) !== expectedCharacterId
   ) {
     throwMutationConflict('Workshop character binding target changed');
   }
-  return rebindCharWorldbooks.call(sourceWindow, 'current', bindings);
+  const currentBindings: unknown = getCharWorldbookNames.call(
+    sourceWindow,
+    'current',
+  );
+  if (!sameHostValue(currentBindings, expectedBindings)) {
+    throwMutationConflict('Workshop character bindings changed');
+  }
+  return rebindCharWorldbooks.call(sourceWindow, 'current', targetBindings);
 }
 
 function findParent(sourceWindow: Window): Window | undefined {
@@ -775,11 +904,15 @@ export function createWorkshopTavernBridge(
     ...args: unknown[]
   ) => unknown;
   const readPersistedWorldbook = createPersistedWorldbookReader(sourceWindow);
+  const readTargetWorldbook = createTargetWorldbookReader(sourceWindow);
+  bridge.getWorkshopWorldbookRaw = (name: unknown) => (
+    getWorkshopWorldbookRaw(sourceWindow, readTargetWorldbook, name)
+  );
   bridge.createOrReplaceWorldbook = durableWorldbookWriter(
     sourceWindow,
     eventOn,
     createOrReplaceWorldbook,
-    createTargetWorldbookReader(sourceWindow),
+    readTargetWorldbook,
     readPersistedWorldbook,
   );
   bridge.getWorkshopCharacterRegexes = () => (
@@ -800,11 +933,13 @@ export function createWorkshopTavernBridge(
   );
   bridge.rebindWorkshopCharacterWorldbooks = (
     expectedCharacterId: unknown,
-    bindings: unknown,
+    expectedBindings: unknown,
+    targetBindings: unknown,
   ) => rebindWorkshopCharacterWorldbooks(
     sourceWindow,
     expectedCharacterId,
-    bindings,
+    expectedBindings,
+    targetBindings,
   );
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {

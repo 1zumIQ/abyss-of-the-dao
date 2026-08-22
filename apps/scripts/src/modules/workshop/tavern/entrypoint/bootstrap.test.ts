@@ -37,6 +37,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const eventOn = vi.fn(() => ({ stop }));
     const getTavernVersion = vi.fn(() => '1.18.0');
     const getCurrentCharacterId = vi.fn(() => 'character.png');
+    const currentBindings = { primary: 'Primary', additional: ['Existing'] };
+    const getCharWorldbookNames = vi.fn(() => currentBindings);
     const rebindCharWorldbooks = vi.fn();
     const source = {
       eventOn,
@@ -44,7 +46,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getCurrentCharacterId,
       getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(),
-      getCharWorldbookNames: vi.fn(),
+      getCharWorldbookNames,
       getWorldbook: vi.fn(),
       getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
@@ -70,13 +72,33 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('rebindCharWorldbooks');
     const rebind = bridge.rebindWorkshopCharacterWorldbooks as (
       expectedCharacterId: string,
-      bindings: unknown,
+      expectedBindings: unknown,
+      targetBindings: unknown,
     ) => unknown;
-    const bindings = { primary: null, additional: [] };
-    rebind('character.png', bindings);
-    expect(rebindCharWorldbooks).toHaveBeenCalledWith('current', bindings);
+    const targetBindings = {
+      primary: 'Primary',
+      additional: ['Existing', 'Managed'],
+    };
+    rebind('character.png', currentBindings, targetBindings);
+    expect(rebindCharWorldbooks).toHaveBeenCalledWith(
+      'current',
+      targetBindings,
+    );
+    getCharWorldbookNames.mockReturnValue({
+      primary: 'Locally changed',
+      additional: ['Existing'],
+    });
+    expect(() => rebind(
+      'character.png',
+      currentBindings,
+      targetBindings,
+    )).toThrow('character bindings changed');
     getCurrentCharacterId.mockReturnValue('other.png');
-    expect(() => rebind('character.png', bindings)).toThrow(
+    expect(() => rebind(
+      'character.png',
+      currentBindings,
+      targetBindings,
+    )).toThrow(
       'binding target changed',
     );
     expect(rebindCharWorldbooks).toHaveBeenCalledOnce();
@@ -242,6 +264,78 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('replaceTavernRegexes');
   });
 
+  it('reads raw managed Worldbooks and rejects owner-boundary target races', async () => {
+    const original = {
+      entries: { 1: { uid: 1, content: 'captured' } },
+      hostOnly: { preserve: true },
+    };
+    let currentNames = ['Managed'];
+    let currentData: unknown = original;
+    const loadWorldInfo = vi.fn(async () => currentData);
+    const write = vi.fn();
+    const stop = vi.fn();
+    const source = {
+      eventOn: vi.fn(() => ({ stop })),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(() => currentNames),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: write,
+      rebindCharWorldbooks: vi.fn(),
+      fetch: vi.fn(),
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({}),
+          loadWorldInfo,
+        }),
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernBridge(source);
+    const readRaw = bridge.getWorkshopWorldbookRaw as (
+      name: string,
+    ) => Promise<unknown | null>;
+    const replace = bridge.createOrReplaceWorldbook as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+
+    const captured = await readRaw('Managed');
+    expect(captured).toEqual(original);
+    expect(captured).not.toBe(original);
+
+    currentData = {
+      entries: { 1: { uid: 1, content: 'locally changed' } },
+      hostOnly: { preserve: true },
+    };
+    await expect(replace(
+      'Managed',
+      [{ uid: 1 }],
+      { render: 'none' },
+      captured,
+    )).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+    });
+
+    currentNames = [];
+    expect(await readRaw('Managed')).toBeNull();
+    currentNames = ['Managed', 'Managed'];
+    await expect(readRaw('Managed')).rejects.toThrow(
+      'Worldbook names are incompatible',
+    );
+    currentNames = ['Managed'];
+    await expect(replace(
+      'Managed',
+      [{ uid: 1 }],
+      { render: 'none' },
+      null,
+    )).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+    });
+    expect(write).not.toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
   it('rejects ambiguous raw Regex identities and stale merge locators before writing', async () => {
     const writeExtensionField = vi.fn();
     const rawRegexes = [
@@ -371,6 +465,22 @@ describe('Workshop Tavern lifecycle bridge', () => {
     firstRegexes.splice(0, 1, {
       id: 'new-managed',
       scriptName: 'Local collision',
+    });
+    await expect(mutate({
+      expectedCharacterId: 'first.png',
+      removals: [],
+      updates: [{
+        id: 'new-managed',
+        scriptName: 'Workshop target',
+        expected: null,
+        mode: 'replace',
+        fields: { disabled: false },
+      }],
+      managedOrderIds: ['new-managed'],
+    })).rejects.toThrow('Regex mutation is incompatible');
+    firstRegexes.splice(0, 1, {
+      id: 'locally-changed-id',
+      scriptName: 'Workshop target',
     });
     await expect(mutate({
       expectedCharacterId: 'first.png',
@@ -625,7 +735,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       eventOn,
       getCurrentCharacterId: vi.fn(),
       getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
+      getWorldbookNames: vi.fn(() => ['Primary']),
       getCharWorldbookNames: vi.fn(),
       getWorldbook: vi.fn(),
       getTavernRegexes: vi.fn(),
@@ -648,13 +758,13 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     const pending = (
       bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
-    )('Primary', [], { render: 'none' }).then((result) => {
+    )('Primary', [], { render: 'none' }, persistedData).then((result) => {
       settled = true;
       return result;
     });
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
     listeners.get('worldinfo_updated')?.('Other', {});
-    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(settled).toBe(false);
 
@@ -690,7 +800,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       eventOn,
       getCurrentCharacterId: vi.fn(),
       getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
+      getWorldbookNames: vi.fn(() => ['Managed']),
       getCharWorldbookNames: vi.fn(),
       getWorldbook: vi.fn(),
       getTavernRegexes: vi.fn(),
@@ -710,12 +820,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     const pending = (
       bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
-    )('Managed', [{ uid: 1 }], { render: 'none' }).then((result) => {
+    )('Managed', [{ uid: 1 }], { render: 'none' }, targetData).then((result) => {
       settled = true;
       return result;
     });
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledTimes(2));
     expect(settled).toBe(false);
 
     listeners.get('worldinfo_updated')?.('Managed', staleData);
@@ -744,7 +854,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       eventOn,
       getCurrentCharacterId: vi.fn(),
       getCurrentCharacterName: vi.fn(),
-      getWorldbookNames: vi.fn(),
+      getWorldbookNames: vi.fn(() => ['Primary']),
       getCharWorldbookNames: vi.fn(),
       getWorldbook: vi.fn(),
       getTavernRegexes: vi.fn(),
@@ -763,12 +873,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     const pending = (
       bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
-    )('Primary', [], { render: 'none' });
+    )('Primary', [], { render: 'none' }, persistedData);
     const rejected = expect(pending).rejects.toThrow(
       'Worldbook persistence read failed',
     );
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(loadWorldInfo).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     listeners.get('worldinfo_updated')?.('Primary', persistedData);
 

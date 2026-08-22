@@ -79,6 +79,11 @@ function createHost(
       additional: [],
     }),
     getWorldbook: (name: unknown) => worldbooks[String(name)],
+    getWorkshopWorldbookRaw: (name: unknown) => (
+      Object.prototype.hasOwnProperty.call(worldbooks, String(name))
+        ? JSON.parse(JSON.stringify({ entries: worldbooks[String(name)] }))
+        : null
+    ),
     getWorkshopCharacterRegexes: () => [],
     getTavernRegexes: () => [],
     mutateWorkshopCharacterRegexes: () => undefined,
@@ -254,6 +259,31 @@ describe('SillyTavern Workshop adapter', () => {
     }]);
   });
 
+  it('rejects unsupported character Regex depth types without guessing coercions', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [{
+        id: 'legacy-id',
+        scriptName: 'Private name',
+        minDepth: '5',
+      }],
+    });
+
+    const error = await adapter.readCharacterRegexes().catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(WorkshopTavernAdapterError);
+    expect(error).toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'character-regex.depth',
+      },
+    });
+    expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic))
+      .not.toContain('5');
+  });
+
   it('carries exact raw Regex preconditions into the owner mutation', async () => {
     const raw = {
       id: 'LEGACY-IMPORTED-ID',
@@ -301,6 +331,122 @@ describe('SillyTavern Workshop adapter', () => {
       updates: [{ kind: 'enabled', expected, enabled: false }],
       managedOrderIds: [],
     })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+  });
+
+  it('requires both managed Regex ID and ownership marker to be absent', async () => {
+    const marker = 'DaoYuan Workshop · package · entry · 1';
+    const mutate = vi.fn(() => undefined);
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [{
+        id: '123E4567-E89B-42D3-A456-426614174000',
+        scriptName: marker,
+      }],
+      mutateWorkshopCharacterRegexes: mutate,
+    });
+
+    await expect(adapter.mutateCharacterRegexes({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{
+        kind: 'content',
+        expected: null,
+        regex: {
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          scriptName: marker,
+          enabled: true,
+          findRegex: '',
+          replaceString: '',
+          trimStrings: [],
+          source: {
+            userInput: false,
+            aiOutput: false,
+            slashCommand: false,
+            worldInfo: false,
+            reasoning: false,
+          },
+          destination: { display: false, prompt: false },
+          runOnEdit: false,
+          substituteRegex: 0,
+          minDepth: null,
+          maxDepth: null,
+        },
+        preserveUnknownFields: false,
+      }],
+      managedOrderIds: ['123e4567-e89b-42d3-a456-426614174000'],
+    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('carries exact managed Worldbook and binding preconditions to the owner', async () => {
+    let rawWorldbook: unknown = {
+      entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
+      hostOnly: { preserve: true },
+    };
+    const replace = vi.fn(() => undefined);
+    const rebind = vi.fn(() => undefined);
+    const host = {
+      ...createHost({ Current: [rawWorldbookEntry()] }),
+      getWorkshopWorldbookRaw: () => rawWorldbook,
+      createOrReplaceWorldbook: replace,
+      rebindWorkshopCharacterWorldbooks: rebind,
+    };
+    const adapter = createSillyTavernWorkshopAdapter(host);
+    const expected = await adapter.readWorldbook('Current');
+
+    await adapter.replaceWorldbook('Current', expected, expected.entries);
+    expect(replace).toHaveBeenCalledWith(
+      'Current',
+      expect.any(Array),
+      { render: 'none' },
+      rawWorldbook,
+    );
+
+    const expectedBindings = { primary: 'Current', additional: [] };
+    const targetBindings = {
+      primary: 'Current',
+      additional: ['DaoYuan Workshop · managed'],
+    };
+    await adapter.rebindCurrentCharacter(
+      'character.png',
+      expectedBindings,
+      targetBindings,
+    );
+    expect(rebind).toHaveBeenCalledWith(
+      'character.png',
+      expectedBindings,
+      targetBindings,
+    );
+
+    rawWorldbook = {
+      entries: { 0: { uid: 0, hostOnly: { changed: true } } },
+      hostOnly: { changed: true },
+    };
+    replace.mockClear();
+    await expect(adapter.replaceWorldbook(
+      'Current',
+      expected,
+      expected.entries,
+    )).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('does not combine Worldbook projection and raw state from different reads', async () => {
+    let rawRead = 0;
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [rawWorldbookEntry()] }),
+      getWorkshopWorldbookRaw: () => ({
+        entries: { 0: { uid: 0 } },
+        revision: rawRead++,
+      }),
+    });
+
+    await expect(adapter.readWorldbook('Current')).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry',
+      },
+    });
   });
 
   it('reports a safe field for an unsupported raw Regex placement', async () => {

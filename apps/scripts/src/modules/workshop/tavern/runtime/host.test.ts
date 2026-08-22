@@ -81,6 +81,7 @@ function installBridge(
       getWorldbookNames: noArgs,
       getCharWorldbookNames: noArgs,
       getWorldbook: noArgs,
+      getWorkshopWorldbookRaw: noArgs,
       getWorkshopCharacterRegexes: () => [],
       getTavernRegexes: noArgs,
       mutateWorkshopCharacterRegexes: noArgs,

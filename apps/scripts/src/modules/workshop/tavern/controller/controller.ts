@@ -680,6 +680,7 @@ function assertPlanClosure(
   }
 
   const switched = new Set<string>();
+  const switchedTargets = new Set<string>();
   for (const item of plan.primarySwitches) {
     const source = prepared.sources.get(item.sourceId);
     if (!source || source.kind !== 'worldbook' || source.source !== 'primary') {
@@ -689,6 +690,11 @@ function assertPlanClosure(
       throw new TypeError('Primary switch is duplicated');
     }
     switched.add(item.sourceId);
+    const targetKey = `${source.worldbookName}\u0000${source.uid}`;
+    if (switchedTargets.has(targetKey)) {
+      throw new TypeError('Primary switch target is ambiguous');
+    }
+    switchedTargets.add(targetKey);
   }
 
   const packageRegexIds = new Set(plan.regexes.map(({ regex }) => regex.id));
@@ -1007,12 +1013,15 @@ function preflightMatches(
   );
   if (!sameJson(freshManagedRegexes, capturedManagedRegexes)) return false;
 
-  const desiredManagedIds = prepared.plan.regexes.map(({ regex }) => regex.id);
-  for (const id of desiredManagedIds) {
-    if (previousManagedIds.has(id)) continue;
+  for (const { regex } of prepared.plan.regexes) {
+    if (previousManagedIds.has(regex.id)) continue;
     if (
-      prepared.capture.state.regexes.some((regex) => regex.id === id)
-      || preflight.state.regexes.some((regex) => regex.id === id)
+      prepared.capture.state.regexes.some((candidate) => (
+        candidate.id === regex.id || candidate.scriptName === regex.scriptName
+      ))
+      || preflight.state.regexes.some((candidate) => (
+        candidate.id === regex.id || candidate.scriptName === regex.scriptName
+      ))
     ) return false;
   }
 
@@ -1040,10 +1049,14 @@ function preflightMatches(
     const source = prepared.capture.sources.get(item.sourceId);
     if (!source || source.kind !== 'worldbook') return false;
     const captured = findWorldbook(prepared.capture.state, source.worldbookName)
-      ?.entries.find((entry) => entry.uid === source.uid);
+      ?.entries.filter((entry) => entry.uid === source.uid) ?? [];
     const fresh = findWorldbook(preflight.state, source.worldbookName)
-      ?.entries.find((entry) => entry.uid === source.uid);
-    if (!captured || !fresh || !sameJson(fresh, captured)) return false;
+      ?.entries.filter((entry) => entry.uid === source.uid) ?? [];
+    if (
+      captured.length !== 1
+      || fresh.length !== 1
+      || !sameJson(fresh[0], captured[0])
+    ) return false;
   }
   return true;
 }
@@ -1074,11 +1087,17 @@ function primaryWorldbookChanges(
     string,
     Map<number, boolean>
   >();
+  const targets = new Set<string>();
   for (const item of prepared.plan.primarySwitches) {
     const source = prepared.capture.sources.get(item.sourceId);
     if (!source || source.kind !== 'worldbook') {
       throw new TypeError('Primary source disappeared');
     }
+    const targetKey = `${source.worldbookName}\u0000${source.uid}`;
+    if (targets.has(targetKey)) {
+      throw new TypeError('Primary Worldbook target is ambiguous');
+    }
+    targets.add(targetKey);
     const switches = byWorldbook.get(source.worldbookName)
       ?? new Map<number, boolean>();
     switches.set(source.uid, item.enabled);
@@ -1090,9 +1109,11 @@ function primaryWorldbookChanges(
     return [
       name,
       [...switches].map(([uid, enabled]) => {
-        const entry = worldbook.entries.find((candidate) => candidate.uid === uid);
-        if (!entry) throw new TypeError('Primary Worldbook entry disappeared');
-        return { uid, expectedEnabled: entry.enabled, enabled };
+        const matches = worldbook.entries.filter((candidate) => candidate.uid === uid);
+        if (matches.length !== 1) {
+          throw new TypeError('Primary Worldbook target is ambiguous');
+        }
+        return { uid, expectedEnabled: matches[0]!.enabled, enabled };
       }),
     ] as const;
   }));
@@ -1105,8 +1126,9 @@ function primaryWorldbookChangesMatch(
   return [...changes].every(([name, targets]) => {
     const worldbook = findWorldbook(state, name);
     return worldbook !== undefined && targets.every((target) => (
-      worldbook.entries.find((entry) => entry.uid === target.uid)?.enabled
-        === target.enabled
+      worldbook.entries.filter((entry) => entry.uid === target.uid).length === 1
+      && worldbook.entries.find((entry) => entry.uid === target.uid)?.enabled
+          === target.enabled
     ));
   });
 }
@@ -1597,9 +1619,17 @@ export class WorkshopTavernController {
       const managedEntries = buildManagedWorldbook(prepared);
       const managedName = prepared.capture.managedWorldbook?.name
         ?? workshopTavernWorldbookName(prepared.capture.installationId);
+      const expectedManagedWorldbook = findWorldbook(
+        preflight.state,
+        managedName,
+      ) ?? null;
       failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
       await writeMutation(
-        () => this.#adapter.replaceWorldbook(managedName, managedEntries),
+        () => this.#adapter.replaceWorldbook(
+          managedName,
+          expectedManagedWorldbook,
+          managedEntries,
+        ),
       );
       if (this.#closed) throw new TypeError('Controller session was invalidated');
       failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
@@ -1625,6 +1655,7 @@ export class WorkshopTavernController {
         await writeMutation(
           () => this.#adapter.rebindCurrentCharacter(
             prepared.capture.characterId,
+            readbackBindings,
             {
               ...readbackBindings,
               additional,
