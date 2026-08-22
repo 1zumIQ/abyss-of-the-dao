@@ -1,14 +1,79 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
 commits:
+  - c8737b1799949bcc67ac9c3f19b967c8063ddf6b
+  - 565894af320ffab1753091df9710d1bd423c0084
+  - 24fa87c74328c5bcd304f4da4cb97176d574868f
 ---
 
 # Workshop CardComponent Installation Semantics
 
 ## Report
+
+已完成安装语义、CardComponent 边界、resolver、Local Preview、Tavern apply 与 Preview
+交付的 current-only 原子重基线。最终唯一安装事实是 `actual/proposal` 的 component/package
+collection membership；entry `enabled` 只表达运行时开关，owner 仅暴露派生的
+`enabled | mixed | disabled | unknown` runtime status。CardManifest 只提供可用候选。因此 Tavern
+识别到 Legacy 角色池时，Workshop 角色池只在 `availableComponents` 的未安装区出现，不会作为
+“已安装但未启用”的占位节点；全部 entry 关闭也不会卸载 owner 或让依赖/冲突失效。
+
+v49-v53 CardManifest 已按独立安装/替换生命周期重分组，保留全部 stable entry ID 和唯一 owner：
+新增 `logic_review`、玄天/仙人两个 realm、对应两个 encounter 与 `character_creator`；MVU 收敛为
+五项 Worldbook 与三项变量 Regex；两个 realm 不互相冲突，encounter 直接依赖对应 realm 与 MVU，
+角色创建器直接依赖 MVU，内容包、MVU、逻辑审查、realm 与两个角色池实现都声明直接且真实的
+core 安装依赖。五个版本的 component 数量分别为 9/10/10/15/15，27 个 reviewed entry 仅改变
+component ownership/relations，源 entry 与正文 bytes 未改。
+
+服务端 resolver 已 current-only 重基线为 V2，浏览器 Local Preview adapter 为 V3：请求只携带
+retained installed roots、窄 implementation preference、package roots/pins/exclusions，输出只包含
+selected component/package closure 与 load order。Legacy/Workshop preference 可被显式安装或
+package dependency 合法替换，但未安装普通 built-in dependency 会失败关闭，不会把 Manifest
+全目录默认安装。Proposal 独占运行时开关迁移；直接 entry/owner 开关不调用 solver，显式
+`install-component` 才改变安装 membership。Graph、projection、interaction/detail 协议与 UI 已
+同步 rebaseline：主图始终显示完整 proposed 安装图，未安装区由 Manifest candidate 与
+actual/proposal 差集计算，pending install/removal 由 membership 差集计算，旧 owner `enabled`、
+`alternative`、`inactiveComponents`、`applicationEffect` 和 disabled-dependency 语义均已删除。
+
+Legacy 与 Workshop 仍是两个互斥逻辑 CardComponent，但共享同一组八条物理 Regex locator。
+替换只生成八项 `builtinRegexChanges`，保留 UUID、script name、顺序、未知宿主字段与 proposal
+目标开关；Scripts Controller 将八项内容/开关目标合并为一次完整 `regex_scripts` 数组 CAS rewrite，
+再经过宿主持久化回读、Controller readback 和 ledger/final capture。不会向 Tavern 安装两组重复
+Regex。已安装 implementation 的普通开关也会生成 enabled-only change；implementation replacement
+可以在同一项 change 中组合目标正文与目标 enabled。为保持这条 producer/consumer 链 current-only，
+Workshop/Scripts session Envelope 已原子升级为 V2，旧 v1 与未知未来版本都 fail closed；Tavern
+durable ledger、Registry 与 Scripts release metadata 的独立历史读取边界没有被放宽。
+
+独立审查首次发现一个 Major：当 proposal 保留当前 Legacy/Workshop implementation 时，apply-plan
+会提前跳过该组件，导致角色池运行时开关被静默丢弃；替换路径也错误复用了 actual enabled。
+提交 `24fa87c74` 从 owner 边界修复了同实现 enabled-only change 与替换+目标开关的统一生成路径，
+并补齐共享协议和真实 Controller apply/readback 回归。相同审查者随后对
+`565894af3..24fa87c74` 复核，67/67 个窄测试通过，最终 verdict 为 `PASS / No findings`。
+
+本地验证全部通过：Catalog Data manifest 校验与 304 项测试（303 passed、1 skipped）；Local
+Preview actual/binding/proposal/resolver/graph/session/apply focused suites；共享 Tavern codec 13/13；
+Workshop apply/bridge/provider 64/64；Scripts Controller/host 53/53；catalog、catalog-data、Workshop、
+Scripts typecheck/lint；Resolver WASM；3434 个 production source 的 module boundaries；完整
+`pnpm check`（43/43 tasks，Workshop 498 files/3823 tests、Scripts 442、Catalog 189）；
+`pnpm build:cloudflare` 与 `pnpm build:vercel`。修复提交的 pre-commit affected suite 另行通过
+42/42 tasks；Cloudflare Preview deploy dry-run 也在任何远端写入前通过。
+
+Preview 已按 fail-closed 原子窗口完成交付：Scripts immutable release
+`20260822132625-24fa87c` 指向完整 Git SHA
+`24fa87c74328c5bcd304f4da4cb97176d574868f`，latest purge/verify 成功；Workshop Cloudflare
+deployment `ab7efc8f-d236-493c-8b09-fefbfd95aa61` 的 100% version 为
+`726e7fa2-5ff1-4697-abbd-e5c1e0a064d6`；Registry 从 generation 2 原子切换到 generation 3，
+Index SHA-256 为 `ed50cd6d06d22ebba3aefcff33a9ab044010c5db10ed895e7b4077efd95d0e7c`。
+公开 Index 实际下载 721930 bytes 且 hash 与 signed pointer 完全一致，包含 v49-v53 的
+9/10/10/15/15 components；Workshop health 返回 204、`X-Daoyuan-Zone: workshop`，不可变
+Controller asset 返回 200 与 immutable cache header。
+
+本次没有可用的受信 SillyTavern session，因此未声称完成真实宿主点击/apply 验收；本地测试已覆盖
+真实 owner-bridge/Controller mutation 与 readback 边界。未执行 Preview DB/R2 destructive
+rebaseline、Workflow reset/replay 或 Registry rebuild；必要的 Scripts CDN 与 signed Registry
+对象写入仅发生在 Preview。Production 未访问、未修改、未部署。
 
 ## [S1] Problem
 
@@ -243,7 +308,7 @@ and version batch are not boundaries.
   catalog build/validation, resolver WASM integrity, Workshop/Scripts/catalog typecheck and lint,
   module boundaries, full check and required platform builds pass with command evidence (covers:
   S6; depends: T6)
-- [ ] T8: Complete independent review and Preview delivery — acceptance: reviewer separately passes
+- [x] T8: Complete independent review and Preview delivery — acceptance: reviewer separately passes
   spec compliance, correctness and codebase consistency with no unresolved critical finding; fresh
   preflight determines and executes only necessary Preview Registry/deployment/release/rebaseline
   operations, and public/real-host evidence is recorded without Production mutation (covers: S6;
