@@ -1597,13 +1597,21 @@ describe('Workshop Tavern controller', () => {
     const snapshot = await capture(harness);
     const selectedPlan: WorkshopTavernApplyPlanV1 = {
       ...plan(snapshot.snapshotId, { installed: false }),
-      builtinRegexChanges: implementationChanges(snapshot, legacyRegexes, {
-        sourceComponentId:
-          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
-        targetComponentId:
-          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-        targetPrefix: 'workshop',
-      }),
+      builtinRegexChanges: implementationChanges(
+        snapshot,
+        legacyRegexes,
+        {
+          sourceComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+          targetComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+          targetPrefix: 'workshop',
+        },
+      ).map((change, index) => (
+        index === 3
+          ? { ...change, target: { ...change.target, enabled: false } }
+          : change
+      )),
     };
     const prepared = await prepare(harness, selectedPlan, []);
 
@@ -1629,7 +1637,7 @@ describe('Workshop Tavern controller', () => {
       .toEqual(Array.from({ length: 8 }, (_, index) => `workshop-${index}`));
     expect(adapter.state.regexes.find(
       ({ id }) => id === legacyRegexes[3].id,
-    )?.enabled).toBe(true);
+    )?.enabled).toBe(false);
     expect(managedLedger(adapter).packages).toEqual([]);
   });
 

@@ -49,8 +49,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
-    expect(encoded.schemaVersion).toBe(1);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(2);
+    expect(encoded.schemaVersion).toBe(2);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -404,6 +404,17 @@ describe('Workshop Tavern protocol codecs', () => {
     };
 
     expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexChanges: implementationChanges.map((change, index) => (
+        index === 0
+          ? {
+              ...change,
+              target: { ...change.target, enabled: !change.initial.enabled },
+            }
+          : change
+      )),
+    }).success).toBe(true);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (

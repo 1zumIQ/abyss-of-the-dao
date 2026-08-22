@@ -1060,14 +1060,14 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v1；writer 只写新 v1，reader 只接受新 v1，不保留旧 v1-v4 schema、
+  Envelope v2；writer 只写 v2，reader 只接受 v2，不保留 v1、历史 v1-v4 schema、
   migration、adapter、双写或历史状态机。该例外不扩张到上述 durable 数据、
   Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。旧 v1-v4、flat、future Envelope 或缺 capability 都失败
-  关闭，不把复用后的 v1 误认成旧 v1；
+  在 codec 层直接失配。v1、历史 v1-v4、flat、future Envelope 或缺 capability 都失败
+  关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable
   bytes 只走 `MessagePort`。业务 port 失效不能复活 mutation capability，但可在
