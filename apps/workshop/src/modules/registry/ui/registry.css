@@ -129,8 +129,17 @@
   gap: var(--space-1);
 }
 
+.c-pub-card__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .c-pub-card__title {
   display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   margin: 0;
   align-items: baseline;
   gap: var(--space-2);
@@ -159,6 +168,20 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
+}
+
+/* 标题行右端的安装状态:小号弱化文本,超长省略,悬停有完整提示。 */
+.c-pub-card__status {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-pub-card__summary {
@@ -201,9 +224,10 @@
   gap: var(--space-2);
 }
 
+/* 主按钮 + Pin 固定按钮的紧凑一行。 */
 .c-pub-split-action {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, auto);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
 }
 
@@ -212,21 +236,61 @@
   min-height: 2.25rem;
 }
 
-.c-pub-split-action__select {
-  min-width: 0;
+/* Pin 图标按钮:原生 select 铺满提供可靠下拉,可见层只有 Pin 图标。 */
+.c-pub-pin-select {
+  position: relative;
+  display: inline-grid;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  place-items: center;
 }
 
+.c-pub-pin-select__glyph {
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-muted);
+  pointer-events: none;
+  transition: color 160ms ease;
+}
+
+.c-pub-pin-select:hover .c-pub-pin-select__glyph {
+  color: var(--gold-bright);
+}
+
+.c-pub-pin-select__control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.c-pub-pin-select__control:focus-visible {
+  outline: none;
+}
+
+.c-pub-pin-select:focus-within {
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+}
+
+/* 按钮内的小图标(Pin 固定/取消固定)。 */
+.c-button__glyph {
+  flex: 0 0 auto;
+  width: 0.875em;
+  height: 0.875em;
+}
+
+/* 安装状态行(hero 操作区下方):单行弱化文本,瞬态命令反馈也走这里。 */
 .c-pub-action-status {
-  display: grid;
   margin: 0;
-  gap: 0.125rem;
+  overflow: hidden;
+  min-width: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
   line-height: 1.55;
-}
-
-.c-pub-action-status > span:first-child {
-  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-pub-release-actions__buttons {
@@ -313,8 +377,11 @@ a.c-pub-byline:hover strong {
 .c-pub-back {
   display: inline-flex;
   width: fit-content;
+  padding: var(--space-1) var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-2));
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -323,6 +390,11 @@ a.c-pub-byline:hover strong {
 
 .c-pub-back:hover {
   color: var(--gold-bright);
+}
+
+.c-pub-back:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
 }
 
 .c-pub-back__icon {
@@ -699,7 +771,31 @@ a.c-pub-chip:hover {
   gap: var(--space-1);
 }
 
-/* ---- 条目 / 样式 / 资源行(手风琴) ---- */
+/* ---- 条目 / 样式行(类型分组 + 手风琴) ---- */
+.c-pub-entry-group {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-pub-entry-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.c-pub-entry-group__head h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-pub-entry-group__count {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
 .c-pub-entry-list {
   display: grid;
   margin: 0;
@@ -715,17 +811,13 @@ a.c-pub-chip:hover {
   background: var(--panel-soft);
 }
 
-.c-pub-entry__toggle,
-.c-pub-entry__row {
+.c-pub-entry__toggle {
   display: flex;
   width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
-}
-
-.c-pub-entry__toggle {
   border: 0;
   color: inherit;
   font: inherit;
@@ -744,25 +836,8 @@ a.c-pub-chip:hover {
   opacity: 0.65;
 }
 
-.c-pub-entry__kind {
-  flex: 0 0 auto;
-  min-width: 2.5rem;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-pub-entry__id {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .c-pub-entry__label {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-size: var(--text-sm);
@@ -867,31 +942,55 @@ a.c-pub-chip:hover {
   font-weight: 500;
 }
 
-/* ---- 图片画廊(缩略图网格) ---- */
+/* ---- 图片画廊(横向虚拟条带) ---- */
 .c-pub-gallery {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-pub-gallery__viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  min-width: 0;
+  flex: 1;
+  /* 隐藏滚动条:步进由左右按钮承担,条带本身保持干净。 */
+  scrollbar-width: none;
+}
+
+.c-pub-gallery__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.c-pub-gallery__track {
+  --pub-gallery-thumb-block: clamp(7.5rem, 22vw, 10rem);
+
+  position: relative;
+  display: flex;
+  height: var(--pub-gallery-thumb-block);
   gap: var(--space-3);
-  list-style: none;
 }
 
 .c-pub-gallery__item {
-  min-width: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transform: translateX(var(--virtual-item-start));
+  will-change: transform;
 }
 
 .c-pub-gallery__thumb {
   position: relative;
   display: block;
-  width: 100%;
+  height: 100%;
   padding: 0;
   overflow: hidden;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   cursor: zoom-in;
   background: var(--panel-soft);
-  aspect-ratio: 4 / 3;
   transition: border-color 160ms ease;
 }
 
@@ -901,13 +1000,32 @@ a.c-pub-chip:hover {
 
 .c-pub-gallery__thumb img {
   display: block;
-  width: 100%;
   height: 100%;
-  object-fit: cover;
+  width: auto;
+}
+
+/* 未读取页的占位槽位:估算 4/3 宽度,测量后由真实图片接管。 */
+.c-pub-gallery__thumb--pending {
+  aspect-ratio: 4 / 3;
+  animation: c-pub-gallery-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes c-pub-gallery-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-pub-gallery__thumb--pending {
+    animation: none;
+  }
 }
 
 .c-pub-gallery__label {
   position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
   overflow: hidden;
   padding: var(--space-6) var(--space-2) var(--space-2);
   color: var(--text);
@@ -917,14 +1035,40 @@ a.c-pub-chip:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0;
-  inset-inline: 0;
-  inset-block-end: 0;
   transition: opacity 160ms ease;
 }
 
 .c-pub-gallery__thumb:hover .c-pub-gallery__label,
 .c-pub-gallery__thumb:focus-visible .c-pub-gallery__label {
   opacity: 1;
+}
+
+.c-pub-gallery__nav {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  place-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  cursor: pointer;
+  background: var(--panel-soft);
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.c-pub-gallery__nav:hover {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+.c-pub-gallery__nav[hidden] {
+  display: none;
+}
+
+.c-pub-gallery__nav svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 /* ---- 图片灯箱(全屏查看) ---- */
@@ -1258,6 +1402,7 @@ a.c-pub-chip:hover {
   .c-pub-entry,
   .c-pub-chip,
   .c-pub-gallery__thumb,
+  .c-pub-gallery__nav,
   .c-pub-lightbox__nav,
   .c-pub-filter-sheet__option {
     border-color: CanvasText;
@@ -1305,6 +1450,7 @@ a.c-pub-chip:hover {
   .c-pub-entry__chevron,
   .c-pub-gallery__thumb,
   .c-pub-gallery__label,
+  .c-pub-gallery__nav,
   .c-pub-lightbox__nav,
   .c-pub-history__item {
     transition: none;

@@ -19,6 +19,8 @@ export interface PublisherProfileProps<
   /** 页顶导航(返回目录链接),由 client 页面组合传入。 */
   backLink?: ReactNode;
   renderPackageAction?: (item: Item) => ReactNode;
+  /** 卡片标题行右端的安装状态。 */
+  renderPackageStatus?: (item: Item) => ReactNode;
 }
 
 export function PublisherProfile<
@@ -30,6 +32,7 @@ export function PublisherProfile<
   avatar,
   backLink,
   renderPackageAction,
+  renderPackageStatus,
 }: PublisherProfileProps<Item>) {
   return (
     <div className="l-container l-stack">
@@ -52,6 +55,7 @@ export function PublisherProfile<
           emptyDescription="通过审核并完成发布的版本会出现在这里。"
           showPublisher={false}
           renderAction={renderPackageAction}
+          renderStatus={renderPackageStatus}
         />
         <PublisherPagination
           publisherId={publisher.publisherId}

@@ -61,8 +61,7 @@ export function ConsumerReleaseStylesSection({
                   ? onDetailHide()
                   : onDetailShow(style.path)}
               >
-                <span className="c-pub-entry__kind">第 {style.ordinal + 1} 项</span>
-                <code className="c-pub-entry__id">{style.path}</code>
+                <span className="c-pub-entry__label">{style.path}</span>
                 <small className="c-pub-entry__size">
                   {formatBytes(style.byteLength)}
                 </small>

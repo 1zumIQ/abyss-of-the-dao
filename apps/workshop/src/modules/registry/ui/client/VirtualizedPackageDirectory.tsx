@@ -16,6 +16,8 @@ export interface VirtualizedPackageDirectoryProps<
   emptyDescription?: string;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
+  /** 卡片标题行右端的安装状态。 */
+  renderStatus?: (item: Item) => ReactNode;
 }
 
 /**
@@ -32,6 +34,7 @@ export function VirtualizedPackageDirectory<
   emptyDescription,
   showPublisher = true,
   renderAction,
+  renderStatus,
 }: VirtualizedPackageDirectoryProps<Item>) {
   if (items.length === 0) {
     return (
@@ -40,6 +43,7 @@ export function VirtualizedPackageDirectory<
         hasActiveFilters={hasActiveFilters}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}
+        renderStatus={renderStatus}
       />
     );
   }
@@ -48,6 +52,7 @@ export function VirtualizedPackageDirectory<
     <VirtualizedPackageGrid
       items={items}
       renderAction={renderAction}
+      renderStatus={renderStatus}
       showPublisher={showPublisher}
     />
   );

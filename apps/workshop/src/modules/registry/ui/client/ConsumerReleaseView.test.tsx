@@ -93,6 +93,7 @@ const overview: ConsumerReleaseContentV1 = {
       kind: 'worldbook',
       ordinal: 0,
       defaultEnabled: true,
+      label: '示例条目',
     }],
     totalCount: 1,
     truncated: false,
@@ -149,9 +150,9 @@ describe('ConsumerReleaseView', () => {
     const composition = screen.getByRole('navigation', { name: '内容构成' });
     const chips = within(composition).getAllByRole('link');
     expect(chips.map((chip) => chip.textContent)).toEqual([
+      '1图片资源',
       '1世界书',
       '1样式',
-      '1图片资源',
     ]);
 
     // 芯片来自 release.contentCounts,文档尚未加载完成时已可跳转。
@@ -161,6 +162,12 @@ describe('ConsumerReleaseView', () => {
       expect(href).toMatch(/^#release-showcase-/u);
       expect(document.getElementById(href!.slice(1))).not.toBeNull();
     }
+    // 章节按 图片资源 → 条目 → 样式 → 版本说明 排列(getAllByRole 为文档顺序)。
+    const sectionNames = screen
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent)
+      .filter((name) => ['图片资源', '条目', '样式', '版本说明'].includes(name ?? ''));
+    expect(sectionNames).toEqual(['图片资源', '条目', '样式', '版本说明']);
   });
 
   it('uses uninstall wording for the yanked empty state', () => {
@@ -185,7 +192,7 @@ describe('ConsumerReleaseView', () => {
     );
 
     expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
-    expect(screen.getByText(/不能再安装或锁定这些版本/)).toBeInTheDocument();
+    expect(screen.getByText(/不能再安装或固定这些版本/)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: '内容构成' }))
       .not.toBeInTheDocument();
   });

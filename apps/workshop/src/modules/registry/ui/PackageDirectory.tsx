@@ -14,6 +14,8 @@ export interface PackageDirectoryProps<
   /** 发布者详情页传 false:卡片不再重复页面顶部已有的作者署名。 */
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
+  /** 卡片标题行右端的安装状态。 */
+  renderStatus?: (item: Item) => ReactNode;
 }
 
 export function PackageDirectory<
@@ -25,6 +27,7 @@ export function PackageDirectory<
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
   showPublisher = true,
   renderAction,
+  renderStatus,
 }: PackageDirectoryProps<Item>) {
   if (items.length === 0) {
     return (
@@ -49,6 +52,7 @@ export function PackageDirectory<
           item={item}
           key={item.packageId}
           showPublisher={showPublisher}
+          status={renderStatus?.(item)}
         />
       ))}
     </section>

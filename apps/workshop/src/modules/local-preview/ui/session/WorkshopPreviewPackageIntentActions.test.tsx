@@ -17,6 +17,7 @@ import {
 } from './package-install-model';
 import {
   DirectoryPackageIntentAction,
+  DirectoryPackageIntentStatus,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
   selectConsumerPackageSelection,
@@ -105,6 +106,16 @@ function state(overrides: Readonly<{
   };
 }
 
+/** 卡片真实组合:状态在标题行右端,操作区在底部;两者共享命令状态。 */
+function DirectoryCard({ interactive }: Readonly<{ interactive: boolean }>) {
+  return (
+    <>
+      <DirectoryPackageIntentStatus item={item} />
+      <DirectoryPackageIntentAction item={item} interactive={interactive} />
+    </>
+  );
+}
+
 describe('consumer package intent actions', () => {
   beforeEach(() => {
     mockedPreview.setPackageIntent.mockReset();
@@ -116,19 +127,14 @@ describe('consumer package intent actions', () => {
   });
 
   it('keeps directory + unlocked and exact pin paths separate', async () => {
-    const view = render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    const view = render(<DirectoryCard interactive />);
 
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'add-unlocked' },
     ));
-    fireEvent.change(screen.getByLabelText('锁定 Actions Fixture 的版本'), {
+    fireEvent.change(screen.getByLabelText('固定 Actions Fixture 的版本'), {
       target: { value: '2.0.0' },
     });
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
@@ -141,12 +147,7 @@ describe('consumer package intent actions', () => {
       ...mockedPreview.value,
       state: state({ actual: '3.0.0', proposed: '3.0.0' }),
     };
-    view.rerender(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    view.rerender(<DirectoryCard interactive />);
     expect(screen.getByRole('button', { name: '已安装 v3.0.0' })).toBeDisabled();
 
     mockedPreview.value = {
@@ -157,12 +158,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'remove', version: null },
       }),
     };
-    view.rerender(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    view.rerender(<DirectoryCard interactive />);
     fireEvent.click(screen.getByRole('button', { name: '撤销卸载' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
@@ -178,12 +174,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'add-unlocked', version: null },
       }),
     };
-    const view = render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    const view = render(<DirectoryCard interactive />);
 
     expect(screen.getByRole('button', { name: '将安装 v3.0.0' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
@@ -200,12 +191,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'pin', version: '2.0.0' },
       }),
     };
-    view.rerender(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    view.rerender(<DirectoryCard interactive />);
     fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
@@ -216,12 +202,7 @@ describe('consumer package intent actions', () => {
       ...mockedPreview.value,
       state: state({ actual: '3.0.0', proposed: '3.0.0' }),
     };
-    view.rerender(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    view.rerender(<DirectoryCard interactive />);
     expect(screen.queryByRole('button', { name: '取消安装' }))
       .not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '卸载' }));
@@ -238,19 +219,14 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'remove', version: null },
       }),
     };
-    view.rerender(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    view.rerender(<DirectoryCard interactive />);
     expect(screen.queryByRole('button', { name: '取消安装' }))
       .not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '卸载' }))
       .not.toBeInTheDocument();
   });
 
-  it('offers exact install, switch, lock and unlock without a version menu', async () => {
+  it('offers exact install, switch, pin and unpin without a version menu', async () => {
     const view = render(
       <ExactReleaseIntentActions
         packageId={packageId}
@@ -293,7 +269,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    expect(screen.getByRole('button', { name: '锁定此版本' }))
+    expect(screen.getByRole('button', { name: '固定此版本' }))
       .toBeInTheDocument();
 
     mockedPreview.value = {
@@ -312,7 +288,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '解除锁定' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消固定' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'add-unlocked' },
@@ -335,7 +311,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '解除锁定' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消固定' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'clear' },
@@ -420,7 +396,7 @@ describe('consumer package intent actions', () => {
     );
     expect(screen.getByRole('button', { name: '切换到 v2.0.0' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
-    expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
+    expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
       .toBeInTheDocument();
 
     view.rerender(
@@ -442,23 +418,18 @@ describe('consumer package intent actions', () => {
         resolveIntent = resolve;
       }),
     );
-    render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    render(<DirectoryCard interactive />);
 
     const add = screen.getByRole('button', { name: '安装' });
     fireEvent.click(add);
 
-    expect(screen.getByText('正在更新安装方案…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('正在更新安装方案…');
     expect(screen.getByRole('group', {
       name: 'Actions Fixture 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('status')).not.toHaveAttribute('aria-busy');
     expect(add).toBeDisabled();
-    expect(screen.getByLabelText('锁定 Actions Fixture 的版本'))
+    expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
       .toBeDisabled();
 
     await act(async () => resolveIntent(true));
@@ -469,16 +440,12 @@ describe('consumer package intent actions', () => {
     mockedPreview.setPackageIntent
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
-    render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    render(<DirectoryCard interactive />);
 
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    // 主按钮位本身变为「重试」,状态行不再提供独立重试按钮。
     const retry = await screen.findByRole('button', { name: '重试' });
-    expect(screen.getByText('更新失败。')).toBeInTheDocument();
+    expect(screen.getByText('上次调整没有成功，可重试。')).toBeInTheDocument();
 
     fireEvent.click(retry);
     await waitFor(() => {
@@ -504,20 +471,19 @@ describe('consumer package intent actions', () => {
     mockedPreview.setPackageIntent
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
-    render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    render(<DirectoryCard interactive />);
 
-    const select = screen.getByLabelText('锁定 Actions Fixture 的版本');
+    const select = screen.getByLabelText('固定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
     await screen.findByRole('button', { name: '重试' });
     expect(select).toHaveValue('2.0.0');
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(select).toHaveValue(''));
+    // 成功后选择控件以新 token 重挂载,重新查询其复位值。
+    await waitFor(() => {
+      expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
+        .toHaveValue('');
+    });
     expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
       1,
       packageId,
@@ -534,20 +500,19 @@ describe('consumer package intent actions', () => {
     mockedPreview.setPackageIntent
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
-    render(
-      <DirectoryPackageIntentAction
-        item={item}
-        interactive
-      />,
-    );
+    render(<DirectoryCard interactive />);
 
-    const select = screen.getByLabelText('锁定 Actions Fixture 的版本');
+    const select = screen.getByLabelText('固定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
     await screen.findByRole('button', { name: '重试' });
     expect(select).toHaveValue('2.0.0');
 
+    // 重试占据主按钮位,自然主操作(自动选版安装)保留为次操作入口。
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    await waitFor(() => expect(select).toHaveValue(''));
+    await waitFor(() => {
+      expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
+        .toHaveValue('');
+    });
     expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'add-unlocked' },

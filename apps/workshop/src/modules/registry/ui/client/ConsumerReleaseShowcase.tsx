@@ -19,8 +19,8 @@ export interface ConsumerReleaseShowcaseProps {
 }
 
 /**
- * 版本内容展示:挂载后自动读取版本文档,直接呈现 README(含图片)、
- * 条目/样式/图片清单;加载失败可原地重试,快照过期时要求刷新。
+ * 版本内容展示:挂载后自动读取版本文档,按 图片资源(横向画廊)→ 条目 →
+ * 样式 → 版本说明 的顺序呈现;加载失败可原地重试,快照过期时要求刷新。
  */
 export function ConsumerReleaseShowcase({
   availability,
@@ -32,6 +32,7 @@ export function ConsumerReleaseShowcase({
   const regionId = regionIdProp ?? generatedRegionId;
   const controller = useConsumerReleaseDocumentController(packageId, version);
   const {
+    assetSlots,
     entryDetail,
     entryDetailOffsets,
     loadState,
@@ -42,7 +43,6 @@ export function ConsumerReleaseShowcase({
     styleDetail,
     styleDetailOffsets,
     viewError,
-    visibleAssetPage,
     visibleEntryPage,
     visibleStylePage,
   } = controller;
@@ -97,16 +97,11 @@ export function ConsumerReleaseShowcase({
             </p>
           ) : null}
 
-          {overview.readme.preview !== null ? (
-            <ConsumerReleaseReadmeSection
-              readme={overview.readme}
+          {assetSlots.length > 0 ? (
+            <ConsumerReleaseAssetsSection
+              images={assetSlots}
+              onEnsure={() => void controller.ensureAssetItems()}
               regionId={regionId}
-              page={readmePage}
-              pending={pendingViews.has('readme')}
-              visitedOffsetCount={readmeOffsets.length}
-              onContinue={controller.showReadmeContinuation}
-              onPrevious={controller.showPreviousReadme}
-              onNext={controller.showNextReadme}
             />
           ) : null}
 
@@ -142,12 +137,16 @@ export function ConsumerReleaseShowcase({
             />
           ) : null}
 
-          {visibleAssetPage && visibleAssetPage.totalCount > 0 ? (
-            <ConsumerReleaseAssetsSection
-              page={visibleAssetPage}
-              pending={pendingViews.has('assets')}
+          {overview.readme.preview !== null ? (
+            <ConsumerReleaseReadmeSection
+              readme={overview.readme}
               regionId={regionId}
-              onPage={controller.showAssetPage}
+              page={readmePage}
+              pending={pendingViews.has('readme')}
+              visitedOffsetCount={readmeOffsets.length}
+              onContinue={controller.showReadmeContinuation}
+              onPrevious={controller.showPreviousReadme}
+              onNext={controller.showNextReadme}
             />
           ) : null}
         </>

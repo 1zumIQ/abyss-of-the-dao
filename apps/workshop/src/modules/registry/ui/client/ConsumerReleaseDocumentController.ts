@@ -8,6 +8,7 @@ import {
   type WorkshopConsumerReleaseContentClient,
 } from '@/modules/registry/client';
 import {
+  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
   type ConsumerReleaseAssetPageV1,
   type ConsumerReleaseContentV1,
   type ConsumerReleaseEntryDetailPageV1,
@@ -55,19 +56,24 @@ function initialEntryPage(
   };
 }
 
-function initialAssetPage(
+type ConsumerReleaseAssetItem = NonNullable<
+  ConsumerReleaseAssetPageV1['items'][number]
+>;
+
+/** 全集顺序的资源槽位;null 表示该位置的页尚未读取。 */
+type ConsumerReleaseAssetSlots = readonly (ConsumerReleaseAssetItem | null)[];
+
+function initialAssetSlots(
   overview: ConsumerReleaseContentV1,
-): ConsumerReleaseAssetPageV1 {
-  return {
-    packageId: overview.packageId,
-    version: overview.version,
-    offset: 0,
-    items: overview.assets.items,
-    totalCount: overview.assets.totalCount,
-    nextOffset: overview.assets.truncated
-      ? overview.assets.items.length
-      : null,
-  };
+): ConsumerReleaseAssetSlots {
+  const slots: (ConsumerReleaseAssetItem | null)[] = Array.from(
+    { length: overview.assets.totalCount },
+    () => null,
+  );
+  overview.assets.items.forEach((item, index) => {
+    slots[index] = item;
+  });
+  return slots;
 }
 
 function initialStylePage(
@@ -152,7 +158,9 @@ export function useConsumerReleaseDocumentController(
     overview: null,
   });
   const [entryPage, setEntryPage] = useState<ConsumerReleaseEntryPageV1 | null>(null);
-  const [assetPage, setAssetPage] = useState<ConsumerReleaseAssetPageV1 | null>(null);
+  const assetSlotsRef = useRef<ConsumerReleaseAssetSlots>([]);
+  const pendingAssetOffsetsRef = useRef<ReadonlySet<number>>(new Set());
+  const [assetSlots, setAssetSlots] = useState<ConsumerReleaseAssetSlots>([]);
   const [stylePage, setStylePage] = useState<ConsumerReleaseStylePageV1 | null>(null);
   const [readmePage, setReadmePage] = useState<ConsumerReleaseReadmePageV1 | null>(null);
   const [entryDetail, setEntryDetail] = useState<
@@ -168,7 +176,6 @@ export function useConsumerReleaseDocumentController(
     ReleaseContentViewKind
   >>(() => new Set());
   const [viewError, setViewError] = useState(false);
-
   useEffect(() => () => {
     requestEpoch.current += 1;
     lifecycleController.current?.abort();
@@ -207,7 +214,9 @@ export function useConsumerReleaseDocumentController(
       if (epoch !== requestEpoch.current || controller.signal.aborted) return;
       setLoadState({ status: 'ready', overview });
       setEntryPage(initialEntryPage(overview));
-      setAssetPage(initialAssetPage(overview));
+      assetSlotsRef.current = initialAssetSlots(overview);
+      pendingAssetOffsetsRef.current = new Set();
+      setAssetSlots(assetSlotsRef.current);
       setStylePage(initialStylePage(overview));
       setReadmePage(null);
       setEntryDetail(null);
@@ -254,7 +263,14 @@ export function useConsumerReleaseDocumentController(
       ) return false;
 
       if (result.kind === 'entries') setEntryPage(result.projection);
-      if (result.kind === 'assets') setAssetPage(result.projection);
+      if (result.kind === 'assets') {
+        const merged = assetSlotsRef.current.slice();
+        result.projection.items.forEach((item, index) => {
+          merged[result.projection.offset + index] = item;
+        });
+        assetSlotsRef.current = merged;
+        setAssetSlots(merged);
+      }
       if (result.kind === 'readme') setReadmePage(result.projection);
       if (result.kind === 'styles') setStylePage(result.projection);
       if (result.kind === 'entry-detail') setEntryDetail(result.projection);
@@ -288,9 +304,6 @@ export function useConsumerReleaseDocumentController(
   const overview = loadState.status === 'ready' ? loadState.overview : null;
   const visibleEntryPage = overview
     ? entryPage ?? initialEntryPage(overview)
-    : null;
-  const visibleAssetPage = overview
-    ? assetPage ?? initialAssetPage(overview)
     : null;
   const visibleStylePage = overview
     ? stylePage ?? initialStylePage(overview)
@@ -407,13 +420,42 @@ export function useConsumerReleaseDocumentController(
     });
   };
 
+  /**
+   * 挂载补齐全量资源清单:从第一个空槽位所在页开始顺序读取,
+   * 直到没有空洞;in-flight 去重,abort 安全。全集上限 100,
+   * overview 已含首页时至多再读一页。
+   */
+  const ensureAssetItems = async (): Promise<void> => {
+    for (;;) {
+      const lifecycle = lifecycleController.current;
+      if (!lifecycle || lifecycle.signal.aborted) return;
+      const gapIndex = assetSlotsRef.current.indexOf(null);
+      if (gapIndex < 0) return;
+      const offset = Math.floor(
+        gapIndex / CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+      ) * CONSUMER_RELEASE_ASSET_PAGE_ITEMS;
+      if (pendingAssetOffsetsRef.current.has(offset)) return;
+      pendingAssetOffsetsRef.current = new Set(
+        pendingAssetOffsetsRef.current,
+      ).add(offset);
+      try {
+        const accepted = await query({ kind: 'assets', offset });
+        if (!accepted) return;
+      } finally {
+        const remaining = new Set(pendingAssetOffsetsRef.current);
+        remaining.delete(offset);
+        pendingAssetOffsetsRef.current = remaining;
+      }
+    }
+  };
+
   return {
     loadState,
     overview,
     viewError,
     visibleEntryPage,
-    visibleAssetPage,
     visibleStylePage,
+    assetSlots,
     readmePage,
     entryDetail,
     styleDetail,
@@ -422,6 +464,7 @@ export function useConsumerReleaseDocumentController(
     styleDetailOffsets,
     pendingViews,
     load,
+    ensureAssetItems,
     showReadmeContinuation,
     showPreviousReadme,
     showNextReadme,
@@ -435,7 +478,6 @@ export function useConsumerReleaseDocumentController(
     hideStyleDetail,
     showPreviousStyleDetail,
     showNextStyleDetail,
-    showAssetPage: (offset: number) => void query({ kind: 'assets', offset }),
   } as const;
 }
 

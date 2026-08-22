@@ -21,6 +21,8 @@ export interface VirtualizedPackageGridProps<
   items: readonly Item[];
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
+  /** 卡片标题行右端的安装状态。 */
+  renderStatus?: (item: Item) => ReactNode;
 }
 
 type VirtualGridStyle = CSSProperties & {
@@ -107,6 +109,7 @@ export function VirtualizedPackageGrid<
   items,
   showPublisher = true,
   renderAction,
+  renderStatus,
 }: VirtualizedPackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement | null>(null);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
@@ -189,6 +192,7 @@ export function VirtualizedPackageGrid<
       item={item}
       key={item.packageId}
       showPublisher={showPublisher}
+      status={renderStatus?.(item)}
     />
   );
 

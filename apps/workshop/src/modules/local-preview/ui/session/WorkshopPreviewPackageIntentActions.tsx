@@ -2,18 +2,13 @@
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import {
-  useCallback,
-  useRef,
-  useState,
-} from 'react';
+import { Pin, PinOff } from 'lucide-react';
+import { useState } from 'react';
 
-import {
-  useWorkshopPreviewClient,
-  useWorkshopPreviewPackageSelection,
-  type WorkshopPreviewPackageIntent,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker';
+import {
+  useWorkshopPreviewPackageSelection,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
 import type {
   ConsumerRegistryStatusProps,
@@ -25,28 +20,46 @@ import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import {
   describePackageInstallState,
+  installStatusText,
   packageInstallIntentNeedsSupportedCard,
   presentDirectoryPackageInstall,
   presentReleasePackageInstall,
+  primaryWithRetry,
+  retryAlternates,
   type ConsumerPackageSelection,
+  type PackageInstallActionIcon,
   type PackageInstallSecondaryAction,
 } from './package-install-model';
+import {
+  usePackageIntentCommand,
+} from './package-intent-command-store';
 import styles from './package-intent-actions.module.css';
 
-type PackageNode = WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
-type PackageIntentCommandStatus = 'idle' | 'pending' | 'failed';
-
-type PackageIntentCommandState = Readonly<{
-  lastIntent: WorkshopPreviewPackageIntent | null;
-  status: PackageIntentCommandStatus;
-}>;
-
-const INITIAL_COMMAND_STATE: PackageIntentCommandState = Object.freeze({
-  lastIntent: null,
-  status: 'idle',
-});
+type PackageNode =
+  WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
 
 export type { ConsumerPackageSelection };
+
+const ACTION_GLYPHS = {
+  pin: Pin,
+  'pin-off': PinOff,
+} as const;
+
+function ActionGlyph({ icon }: Readonly<{ icon: PackageInstallActionIcon | null }>) {
+  if (icon === null) return null;
+  const Glyph = ACTION_GLYPHS[icon];
+  return <Glyph aria-hidden className="c-button__glyph" />;
+}
+
+function secondaryActionClassName(
+  action: PackageInstallSecondaryAction,
+  size: 'sm' | 'md',
+): string {
+  const tone = action.tone === 'outline'
+    ? 'c-button--outline'
+    : 'c-button--ghost';
+  return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
+}
 
 export function selectConsumerPackageSelection(
   state: WorkshopPreviewWorkerViewState,
@@ -66,80 +79,6 @@ export function selectConsumerPackageSelection(
     hardPinned: node?.hardPinned ?? false,
     intent,
   });
-}
-
-function usePackageIntentCommand(packageId: string) {
-  const { actions } = useWorkshopPreviewClient();
-  const [state, setState] = useState(INITIAL_COMMAND_STATE);
-  const pendingRef = useRef(false);
-  const execute = useCallback(async (
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean> => {
-    if (pendingRef.current) return false;
-    pendingRef.current = true;
-    setState(Object.freeze({ lastIntent: intent, status: 'pending' }));
-    try {
-      const succeeded = await actions.setPackageIntent(packageId, intent);
-      setState(Object.freeze({
-        lastIntent: intent,
-        status: succeeded ? 'idle' : 'failed',
-      }));
-      return succeeded;
-    } catch {
-      setState(Object.freeze({ lastIntent: intent, status: 'failed' }));
-      return false;
-    } finally {
-      pendingRef.current = false;
-    }
-  }, [actions, packageId]);
-  const retry = useCallback((): Promise<boolean> => {
-    if (state.status !== 'failed' || state.lastIntent === null) {
-      return Promise.resolve(false);
-    }
-    return execute(state.lastIntent);
-  }, [execute, state]);
-  return { execute, retry, state } as const;
-}
-
-function PackageIntentCommandFeedback({
-  onRetry,
-  state,
-}: Readonly<{
-  onRetry(): void;
-  state: PackageIntentCommandState;
-}>) {
-  const pending = state.status === 'pending';
-  return (
-    <span
-      role="status"
-      aria-atomic="true"
-      aria-live="polite"
-    >
-      {pending ? '正在更新安装方案…' : null}
-      {state.status === 'failed' ? (
-        <>
-          更新失败。
-          {' '}
-          <button
-            className="c-button c-button--ghost c-button--sm"
-            type="button"
-            onClick={onRetry}
-          >
-            重试
-          </button>
-        </>
-      ) : null}
-    </span>
-  );
-}
-
-function CatalogActionNote({
-  unsupportedCard,
-}: Readonly<{
-  unsupportedCard: boolean;
-}>) {
-  if (unsupportedCard) return <span>当前角色卡版本暂不支持安装扩展</span>;
-  return null;
 }
 
 export function PackageIntentRegistryStatus({
@@ -186,16 +125,70 @@ export function PackageIntentRegistryStatus({
   );
 }
 
-function secondaryActionClassName(
-  action: PackageInstallSecondaryAction,
-  size: 'sm' | 'md',
-): string {
-  const tone = action.tone === 'outline'
-    ? 'c-button--outline'
-    : 'c-button--ghost';
-  return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
+/**
+ * 卡片标题行右端的安装状态。与操作区组件共享同一命令状态存储,
+ * 命令进行中/失败时给出瞬态反馈,其余展示安装方案状态。
+ */
+export function DirectoryPackageIntentStatus({
+  item,
+}: Readonly<{
+  item: ConsumerDirectoryItemV2;
+}>) {
+  const selection = useWorkshopPreviewPackageSelection(item.packageId);
+  const command = usePackageIntentCommand(item.packageId);
+  const model = presentDirectoryPackageInstall(selection);
+  const text = installStatusText(
+    model.statusText,
+    selection,
+    command.state.status,
+  );
+  return (
+    <span className="c-pub-card__status" role="status" title={text}>
+      {text}
+    </span>
+  );
 }
 
+/** 目录卡片的版本固定控件:Pin 图标按钮点开原生下拉,选中即固定该版本。 */
+function PinVersionSelect({
+  candidateDisabled,
+  item,
+  onPin,
+}: Readonly<{
+  candidateDisabled: boolean;
+  item: ConsumerDirectoryItemV2;
+  onPin(version: string): Promise<boolean>;
+}>) {
+  const [selectedVersion, setSelectedVersion] = useState('');
+  return (
+    <>
+      <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
+        固定 {item.latestRelease.displayName} 的版本
+      </label>
+      <span className="c-pub-pin-select">
+        <Pin aria-hidden="true" className="c-pub-pin-select__glyph" />
+        <select
+          className="c-pub-pin-select__control"
+          id={`package-version-${item.packageId}`}
+          value={selectedVersion}
+          disabled={candidateDisabled}
+          onChange={(event) => {
+            const version = event.currentTarget.value;
+            setSelectedVersion(version);
+            if (version) void onPin(version);
+          }}
+        >
+          <option value="">固定版本…</option>
+          {item.recentAvailableVersions.map((version) => (
+            <option key={version} value={version}>v{version}</option>
+          ))}
+        </select>
+      </span>
+    </>
+  );
+}
+
+/** 目录卡片操作区:主安装按钮(失败时变为「重试」)+ Pin 固定按钮 + 次操作。 */
 export function DirectoryPackageIntentAction({
   item,
   interactive,
@@ -205,12 +198,15 @@ export function DirectoryPackageIntentAction({
 }>) {
   const selection = useWorkshopPreviewPackageSelection(item.packageId);
   const command = usePackageIntentCommand(item.packageId);
-  const [selectedVersion, setSelectedVersion] = useState('');
   const model = presentDirectoryPackageInstall(selection);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
-  const primary = model.primary;
+  const primary = primaryWithRetry(
+    model,
+    command.state.lastIntent,
+    command.state.status,
+  );
   const primaryDisabled = primary === null
     || primary.disabled
     || primary.intent === null
@@ -234,76 +230,41 @@ export function DirectoryPackageIntentAction({
           type="button"
           disabled={primaryDisabled}
           onClick={() => {
-            if (primary?.intent != null) {
-              void command.execute(primary.intent).then((succeeded) => {
-                if (succeeded) setSelectedVersion('');
-              });
-            }
+            if (primary?.intent != null) void command.execute(primary.intent);
           }}
         >
+          <ActionGlyph icon={primary?.icon ?? null} />
           {primary?.label}
         </button>
-        <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
-          锁定 {item.latestRelease.displayName} 的版本
-        </label>
-        <select
-          className="c-select c-pub-split-action__select"
-          id={`package-version-${item.packageId}`}
-          value={selectedVersion}
-          disabled={candidateDisabled}
-          onChange={(event) => {
-            const version = event.currentTarget.value;
-            setSelectedVersion(version);
-            if (version) {
-              void command.execute({ operation: 'pin', version }).then((succeeded) => {
-                if (succeeded) {
-                  setSelectedVersion((current) => (
-                    current === version ? '' : current
-                  ));
-                }
-              });
-            }
-          }}
-        >
-          <option value="">锁定版本…</option>
-          {item.recentAvailableVersions.map((version) => (
-            <option key={version} value={version}>v{version}</option>
-          ))}
-        </select>
+        <PinVersionSelect
+          candidateDisabled={candidateDisabled}
+          item={item}
+          key={command.state.successToken}
+          onPin={(version) => command.execute({ operation: 'pin', version })}
+        />
       </div>
-      {model.secondary.map((action) => (
-        <button
-          key={action.label}
-          className={`${secondaryActionClassName(action, 'sm')} ${styles.secondaryAction}`}
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            void command.execute(action.intent).then((succeeded) => {
-              if (succeeded) setSelectedVersion('');
-            });
-          }}
-        >
-          {action.label}
-        </button>
-      ))}
-      <p className="c-pub-action-status">
-        <span>{model.statusText}</span>
-        <CatalogActionNote
-          unsupportedCard={selection.unsupportedCard}
-        />
-        <PackageIntentCommandFeedback
-          state={command.state}
-          onRetry={() => {
-            void command.retry().then((succeeded) => {
-              if (succeeded) setSelectedVersion('');
-            });
-          }}
-        />
-      </p>
+      {[...retryAlternates(model, primary?.intent ?? null), ...model.secondary]
+        .map((action) => (
+          <button
+            key={action.label}
+            className={`${secondaryActionClassName(action, 'sm')} ${styles.secondaryAction}`}
+            type="button"
+            disabled={
+              packageInstallIntentNeedsSupportedCard(action.intent)
+                ? candidateDisabled
+                : disabled
+            }
+            onClick={() => void command.execute(action.intent)}
+          >
+            <ActionGlyph icon={action.icon} />
+            {action.label}
+          </button>
+        ))}
     </div>
   );
 }
 
+/** 包详情 hero 操作区:主按钮(失败时变为「重试」)+ 次操作 + 状态行。 */
 export function ExactReleaseIntentActions({
   packageId,
   version,
@@ -321,7 +282,11 @@ export function ExactReleaseIntentActions({
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
-  const primary = model.primary;
+  const primary = primaryWithRetry(
+    model,
+    command.state.lastIntent,
+    command.state.status,
+  );
   const primaryDisabled = primary === null
     || primary.disabled
     || primary.intent === null
@@ -348,6 +313,7 @@ export function ExactReleaseIntentActions({
               if (primary.intent != null) void command.execute(primary.intent);
             }}
           >
+            <ActionGlyph icon={primary.icon} />
             {primary.label}
           </button>
         )}
@@ -363,24 +329,23 @@ export function ExactReleaseIntentActions({
             }
             onClick={() => void command.execute(action.intent)}
           >
+            <ActionGlyph icon={action.icon} />
             {action.label}
           </button>
         ))}
       </div>
-      <p className="c-pub-action-status">
-        <span>{model.statusText}</span>
-        <CatalogActionNote
-          unsupportedCard={selection.unsupportedCard}
-        />
-        <PackageIntentCommandFeedback
-          state={command.state}
-          onRetry={() => void command.retry()}
-        />
+      <p className="c-pub-action-status" role="status">
+        {installStatusText(
+          model.statusText,
+          selection,
+          command.state.status,
+        )}
       </p>
     </div>
   );
 }
 
+/** 不可安装版本的操作区:唯一 ghost 按钮兼作命令失败后的「重试」入口。 */
 export function UnavailablePackageIntentActions({
   packageId,
   interactive,
@@ -392,6 +357,8 @@ export function UnavailablePackageIntentActions({
   const command = usePackageIntentCommand(packageId);
   const pending = command.state.status === 'pending';
   const removing = selection.intent?.operation === 'remove';
+  const retrying = command.state.status === 'failed'
+    && command.state.lastIntent !== null;
   return (
     <div
       className="c-pub-release-actions"
@@ -404,22 +371,25 @@ export function UnavailablePackageIntentActions({
           className="c-button c-button--ghost"
           type="button"
           disabled={!interactive || pending}
-          onClick={() => void command.execute({
-            operation: removing ? 'clear' : 'remove',
-          })}
+          onClick={() => {
+            if (retrying) {
+              void command.retry();
+              return;
+            }
+            void command.execute({
+              operation: removing ? 'clear' : 'remove',
+            });
+          }}
         >
-          {removing ? '撤销卸载' : '卸载'}
+          {retrying ? '重试' : (removing ? '撤销卸载' : '卸载')}
         </button>
       ) : null}
-      <p className="c-pub-action-status">
-        <span>{describePackageInstallState(selection)}</span>
-        <CatalogActionNote
-          unsupportedCard={selection.unsupportedCard}
-        />
-        <PackageIntentCommandFeedback
-          state={command.state}
-          onRetry={() => void command.retry()}
-        />
+      <p className="c-pub-action-status" role="status">
+        {installStatusText(
+          describePackageInstallState(selection),
+          selection,
+          command.state.status,
+        )}
       </p>
     </div>
   );

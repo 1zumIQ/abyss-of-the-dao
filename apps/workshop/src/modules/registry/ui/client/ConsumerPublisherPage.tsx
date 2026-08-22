@@ -35,6 +35,7 @@ function ConsumerPublisherPageContent({
 }: ConsumerPublisherPageProps) {
   const {
     DirectoryPackageAction,
+    DirectoryPackageStatus,
     RegistryStatus,
   } = actionSlots;
   const { cursor, setCursor } = useRegistryCursorState();
@@ -105,6 +106,12 @@ function ConsumerPublisherPageContent({
         )}
         renderPackageAction={(item) => (
           <DirectoryPackageAction
+            item={item}
+            interactive={pinned.interactive}
+          />
+        )}
+        renderPackageStatus={(item) => (
+          <DirectoryPackageStatus
             item={item}
             interactive={pinned.interactive}
           />
