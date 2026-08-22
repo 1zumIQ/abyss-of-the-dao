@@ -101,3 +101,25 @@ export function presentWorkshopTavernActionError(
     + formatDiagnostic(error.diagnostic)
     + partial;
 }
+
+export function isActionableWorkshopTavernActionError(
+  error: unknown,
+): boolean {
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
+  switch (error.controllerCode) {
+    case 'apply-outcome-unknown':
+    case 'host-incompatible':
+    case 'input-invalid':
+    case 'partial-apply':
+    case 'verification-failed':
+    case 'write-failed':
+      return true;
+    case 'busy':
+    case 'cancelled':
+    case 'ownership-ambiguous':
+    case 'replay':
+    case 'session-invalid':
+    case 'stale':
+      return false;
+  }
+}

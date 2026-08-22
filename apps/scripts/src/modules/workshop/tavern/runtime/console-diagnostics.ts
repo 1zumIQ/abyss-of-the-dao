@@ -5,11 +5,18 @@ type WorkshopTavernFailureOperation =
   | 'character change handling'
   | 'character change validation'
   | 'character pinning'
+  | 'content runtime lifecycle subscription'
+  | 'content runtime refresh'
+  | 'controller construction'
+  | 'controller result delivery'
   | 'lifecycle subscription'
   | 'message handling'
+  | 'modal state delivery'
   | 'post-apply runtime refresh'
   | 'prepared apply'
-  | 'snapshot capture';
+  | 'session offer delivery'
+  | 'snapshot capture'
+  | 'theme delivery';
 
 function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null)

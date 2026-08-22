@@ -3846,6 +3846,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.local-preview.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.worker' },
+  { from: 'workshop.local-preview.client', to: 'workshop.observability' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.shell.ui' },

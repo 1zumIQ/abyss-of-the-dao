@@ -343,9 +343,23 @@ describe('WorkshopTavernSnapshotPicker', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('无法唯一确认');
     expect(alert).not.toHaveTextContent('自动检查引擎');
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('prepare'),
-      prepareError,
-    );
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'cancelled',
+    'session-invalid',
+    'stale',
+  ] as const)('keeps expected %s outcomes out of Console', async (code) => {
+    const expectedOutcome = new WorkshopTavernBridgeActionError(code, false);
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    testState.bridge = createBridge(() => Promise.reject(expectedOutcome));
+
+    renderPicker(createPreview());
+    fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
+
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });

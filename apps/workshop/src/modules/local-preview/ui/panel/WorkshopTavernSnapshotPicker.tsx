@@ -15,6 +15,7 @@ import {
   type WorkshopTavernPreparedApplyV1,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
+  isActionableWorkshopTavernActionError,
   presentWorkshopTavernActionError,
 } from '@/modules/local-preview/client/tavern-action-error';
 import {
@@ -32,6 +33,23 @@ type PreparedState = Readonly<{
   releaseId: string;
   generation: number;
 }>;
+
+type TavernActionFailureOperation =
+  | 'tavern_apply_prepared'
+  | 'tavern_cancel_prepared'
+  | 'tavern_capture_snapshot'
+  | 'tavern_prepare_apply';
+
+function reportTavernActionFailure(
+  error: unknown,
+  operation: TavernActionFailureOperation,
+): void {
+  if (!isActionableWorkshopTavernActionError(error)) return;
+  reportWorkshopClientFailure(error, {
+    subsystem: 'session',
+    operation,
+  }, { capture: false });
+}
 
 export interface WorkshopTavernSnapshotPickerRenderProps {
   action: ReactNode;
@@ -78,10 +96,7 @@ export function WorkshopTavernSnapshotPicker({
       const snapshot = await bridge.captureSnapshot();
       await preview.actions.importTavernSnapshot(snapshot);
     } catch (error) {
-      reportWorkshopClientFailure(error, {
-        subsystem: 'session',
-        operation: 'tavern_capture_snapshot',
-      }, { capture: false });
+      reportTavernActionFailure(error, 'tavern_capture_snapshot');
       setActionError(presentWorkshopTavernActionError('capture', error));
     } finally {
       setCapturing(false);
@@ -102,10 +117,7 @@ export function WorkshopTavernSnapshotPicker({
         generation: state.generation,
       } : null);
     } catch (error) {
-      reportWorkshopClientFailure(error, {
-        subsystem: 'session',
-        operation: 'tavern_prepare_apply',
-      }, { capture: false });
+      reportTavernActionFailure(error, 'tavern_prepare_apply');
       setActionError(presentWorkshopTavernActionError('prepare', error));
     } finally {
       setPreparing(false);
@@ -125,10 +137,7 @@ export function WorkshopTavernSnapshotPicker({
         setPrepared(null);
       }
     } catch (error) {
-      reportWorkshopClientFailure(error, {
-        subsystem: 'session',
-        operation: 'tavern_apply_prepared',
-      }, { capture: false });
+      reportTavernActionFailure(error, 'tavern_apply_prepared');
       setActionError(presentWorkshopTavernActionError('apply', error));
     } finally {
       setApplying(false);
@@ -142,10 +151,7 @@ export function WorkshopTavernSnapshotPicker({
     try {
       await preview.actions.cancelTavernPrepared();
     } catch (error) {
-      reportWorkshopClientFailure(error, {
-        subsystem: 'session',
-        operation: 'tavern_cancel_prepared',
-      }, { capture: false });
+      reportTavernActionFailure(error, 'tavern_cancel_prepared');
       setActionError(presentWorkshopTavernActionError('cancel', error));
     }
   }
