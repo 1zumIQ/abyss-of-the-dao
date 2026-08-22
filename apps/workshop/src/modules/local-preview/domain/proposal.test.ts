@@ -571,10 +571,12 @@ describe('local preview proposal state', () => {
         expect.objectContaining({
           componentId: 'daoyuan.regex.legacy_character_injection',
           mode: 'implementation-choice',
+          selected: false,
         }),
         expect.objectContaining({
           componentId: 'daoyuan.regex.workshop_character_injection',
           mode: 'implementation-choice',
+          selected: false,
         }),
       ]),
     }));
@@ -613,6 +615,52 @@ describe('local preview proposal state', () => {
     expect(after.components.find(({ id }) => id === workshopId)).toMatchObject({
       enabled: true,
       implementation: { targetComponentId: workshopId },
+    });
+  });
+
+  it('pins an explicitly selected reviewed implementation into dependency resolution', async () => {
+    const sourceId = 'daoyuan.regex.legacy_character_injection';
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const resolve = vi.fn(async () => ({
+      status: 'resolved' as const,
+      components: [
+        { componentId: 'daoyuan.core', version: '5.2.0' },
+        { componentId: sourceId, version: '5.2.0' },
+      ],
+      packages: [],
+      diagnosticCodes: [],
+    }));
+    const after = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithCustomRegexImplementation()),
+      {
+        actionId: 'select-source-regex-implementation',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'component', id: sourceId },
+          enabled: true,
+        },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      components: expect.arrayContaining([
+        expect.objectContaining({
+          componentId: sourceId,
+          mode: 'implementation-choice',
+          selected: true,
+        }),
+        expect.objectContaining({
+          componentId: workshopId,
+          mode: 'implementation-choice',
+          selected: false,
+        }),
+      ]),
+    }));
+    expect(after.components.find(({ id }) => id === sourceId)).toMatchObject({
+      enabled: true,
+      implementation: { targetComponentId: sourceId },
     });
   });
 
@@ -677,6 +725,17 @@ describe('local preview proposal state', () => {
     expect(after.components.filter(({ implementation }) => implementation != null)
       .every(({ implementation }) => implementation?.targetComponentId === null))
       .toBe(true);
+    const diff = createLocalPreviewDiffV1(after);
+    expect(diff.summary.changedEntries).toBe(1);
+    expect(diff.nodes.find(({ id }) => id === sourceId)?.entries).toContainEqual(
+      expect.objectContaining({
+        entryId: sourceEntry.entryId,
+        change: 'enabled-changed',
+      }),
+    );
+    expect(diff.nodes.find(({ id }) => (
+      id === 'daoyuan.regex.workshop_character_injection'
+    ))?.entries.every(({ change }) => change === 'unchanged')).toBe(true);
   });
 
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {

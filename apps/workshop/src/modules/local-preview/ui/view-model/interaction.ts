@@ -9,6 +9,7 @@ import {
   type LocalPreviewPackageContentSelectedEntryDetailV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedEntryV1,
+  type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
@@ -162,6 +163,7 @@ export type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
   graph: LocalPreviewGraphViewModelV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
+  registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   readOnly: boolean;
 }>;
 
@@ -176,6 +178,29 @@ type ComparableEntry = Readonly<{
 
 function packageContentKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
+}
+
+function componentEntryTitle(
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+  componentId: string,
+  version: string | null,
+  entryId: string,
+): string | null {
+  if (!index || version === null) return null;
+  const titles = new Set(index.current.cardManifests.flatMap((manifest) => {
+    if (manifest.coreVersion !== version) return [];
+    const component = manifest.components.find(({ id }) => id === componentId);
+    if (!component?.memberEntryIds.includes(entryId)) return [];
+    const entry = manifest.entries.find((candidate) => candidate.entryId === entryId);
+    if (!entry) return [];
+    if (entry.kind === 'regex' && entry.tavernRegex !== undefined) {
+      return [entry.tavernRegex.scriptName];
+    }
+    return entry.provenance === 'source-backed'
+      ? [entry.sourceBinding.sourceName]
+      : [];
+  }).filter((title) => title.length > 0));
+  return titles.size === 1 ? [...titles][0]! : null;
 }
 
 function comparableActualEntry(entry: LocalPreviewActualEntryV1): ComparableEntry {
@@ -297,8 +322,23 @@ function nodeEntries(
   const proposedInventory = node.kind === 'package' && proposedVersion !== null
     ? input.packageContent.get(packageContentKey(node.ownerId, proposedVersion))
     : undefined;
+  const entryIds = [...new Set([
+    ...actualEntries.keys(),
+    ...proposedEntries.keys(),
+  ])].sort(compareViewModelText);
   // 展示标题:已安装版本的清单优先,未安装(按建议版本预览)时退回建议版本清单。
   const titleByEntryId = new Map<string, string>();
+  if (node.kind === 'component') {
+    for (const entryId of entryIds) {
+      const title = componentEntryTitle(
+        input.registryIndex,
+        node.ownerId,
+        proposedVersion ?? actualVersion,
+        entryId,
+      );
+      if (title !== null) titleByEntryId.set(entryId, title);
+    }
+  }
   for (const entry of [...inventory?.entries ?? [], ...proposedInventory?.entries ?? []]) {
     if (entry.title.length > 0 && !titleByEntryId.has(entry.entryId)) {
       titleByEntryId.set(entry.entryId, entry.title);
@@ -313,11 +353,6 @@ function nodeEntries(
       && proposedNode.implementation?.observation.kind === 'custom'
       && proposedNode.implementation.targetComponentId === null
     );
-  const entryIds = [...new Set([
-    ...actualEntries.keys(),
-    ...proposedEntries.keys(),
-  ])].sort(compareViewModelText);
-
   return Object.freeze(entryIds.map((entryId): LocalPreviewInteractionEntryV1 => {
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);

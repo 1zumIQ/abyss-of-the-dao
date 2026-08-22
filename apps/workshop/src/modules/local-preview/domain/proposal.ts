@@ -278,6 +278,8 @@ const localPreviewResolutionComponentSchemaV2 = z.discriminatedUnion('mode', [
     componentId: componentIdSchema,
     version: packageVersionSchema,
     mode: z.literal('implementation-choice'),
+    /** True only when this action explicitly selected this reviewed target. */
+    selected: z.boolean(),
   }),
   z.strictObject({
     componentId: componentIdSchema,
@@ -1275,6 +1277,10 @@ function resolutionRequest(
             componentId: component.id,
             version: component.version,
             mode: 'implementation-choice',
+            selected: action.kind === 'set-node-enabled'
+              && action.enabled
+              && action.target.kind === 'component'
+              && action.target.id === component.id,
           }
         : implementation?.observation.kind === 'unavailable'
           || localPreviewComponentResolutionEnabled(component) === null
@@ -1314,6 +1320,7 @@ function implementationGroupKey(
 function assertResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
   selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  requested: readonly LocalPreviewResolutionRequestV2['components'][number][],
 ): void {
   const directById = new Map(direct.components.map((component) => (
     [component.id, component] as const
@@ -1362,6 +1369,15 @@ function assertResolvedComponentSelections(
       ? false
       : localPreviewComponentResolutionEnabled(component);
     if (expected === null || selectedById.has(component.id) !== expected) {
+      fail('RESOLUTION_RESULT_INVALID');
+    }
+  }
+  for (const component of requested) {
+    if (
+      component.mode === 'implementation-choice'
+      && component.selected
+      && !selectedById.has(component.componentId)
+    ) {
       fail('RESOLUTION_RESULT_INVALID');
     }
   }
@@ -1472,8 +1488,9 @@ function applyResolvedSelection(
 function applyResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
   selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  requested: readonly LocalPreviewResolutionRequestV2['components'][number][],
 ): readonly LocalPreviewProposedComponentV1[] {
-  assertResolvedComponentSelections(direct, selections);
+  assertResolvedComponentSelections(direct, selections, requested);
   let components = direct.components;
   for (const selection of [...selections]
     .sort((left, right) => compareBinaryText(left.componentId, right.componentId))) {
@@ -1495,6 +1512,7 @@ export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   actionId: string;
   before: LocalPreviewProposalStateV1;
   direct: LocalPreviewProposalSnapshotV1;
+  request: LocalPreviewResolutionRequestV2;
   result: LocalPreviewResolutionResultV2;
 }>;
 
@@ -1519,17 +1537,19 @@ export async function prepareLocalPreviewProposalActionV1(
   }
 
   const direct = applyDirectAction(state, action.data);
-  const result = localPreviewResolutionResultSchemaV2.parse(await input.resolver.resolve(
-    resolutionRequest(state, direct, actionId.data, action.data),
-  ));
+  const request = resolutionRequest(state, direct, actionId.data, action.data);
+  const result = localPreviewResolutionResultSchemaV2.parse(
+    await input.resolver.resolve(request),
+  );
   if (result.status === 'resolved') {
-    assertResolvedComponentSelections(direct, result.components);
+    assertResolvedComponentSelections(direct, result.components, request.components);
     assertResolvedPackageSelections(direct, result.packages);
   }
   return deepFreezeLocalPreviewValue({
     actionId: actionId.data,
     before: state,
     direct,
+    request,
     result,
   }) as PreparedLocalPreviewProposalActionV1;
 }
@@ -1539,7 +1559,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
   prepared: PreparedLocalPreviewProposalActionV1,
   releaseDefaults: LocalPreviewReleaseDefaultsResultV1 | null,
 ): LocalPreviewProposalStateV1 {
-  const { actionId, before, direct, result } = prepared;
+  const { actionId, before, direct, request, result } = prepared;
   const hydrated = releaseDefaults === null
     ? null
     : localPreviewReleaseDefaultsResultSchemaV1.parse(releaseDefaults);
@@ -1575,7 +1595,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
     ? applyResolvedSelection(direct, hydrated.releases)
     : direct.packages;
   const components = result.status === 'resolved' && hydrated?.status === 'complete'
-    ? applyResolvedComponentSelections(direct, result.components)
+    ? applyResolvedComponentSelections(direct, result.components, request.components)
     : direct.components;
   const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
     actionId,

@@ -21,6 +21,7 @@ import {
   type LocalCardManifestBindingV1,
   type HydratedReleaseDocumentClosureV1,
   type LocalPreviewProposalStateV1,
+  type LocalPreviewResolutionRequestV2,
   type LocalRegexImplementationGroupBindingV1,
 } from '@/modules/local-preview/domain';
 import {
@@ -549,9 +550,16 @@ function fixture(
 function actionPorts() {
   return {
     resolver: {
-      resolve: async () => ({
+      resolve: async (request: LocalPreviewResolutionRequestV2) => ({
         status: 'resolved' as const,
-        components: [],
+        components: request.components.flatMap((component) => (
+          component.mode === 'implementation-choice' && component.selected
+            ? [{
+                componentId: component.componentId,
+                version: component.version,
+              }]
+            : []
+        )),
         packages: [],
         diagnosticCodes: [],
       }),

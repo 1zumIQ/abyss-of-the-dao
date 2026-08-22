@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewDiffV1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import {
+  createLocalPreviewGraphViewModelV1,
+  type LocalPreviewGraphViewModelV1,
+} from './graph';
 import { createLocalPreviewInteractionProjectionV1 } from './interaction';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction-test';
@@ -211,9 +215,13 @@ function actualWithCustomModification(): LocalPreviewActualStateV1 {
       entries: component.entries.map((entry) => ({
         ...entry,
         bindingStatus: 'modified' as const,
-        diagnostics: [diagnostic],
+        diagnostics: component.implementation?.role === 'source'
+          ? [diagnostic]
+          : [],
       })),
-      diagnostics: [diagnostic],
+      diagnostics: component.implementation?.role === 'source'
+        ? [diagnostic]
+        : [],
     })),
     diagnostics: [diagnostic],
   };
@@ -425,12 +433,24 @@ describe('local preview interaction projection', () => {
   });
 
   it('shows a custom implementation member as an editable local modification', () => {
+    const state = createLocalPreviewProposalStateV1(actualWithCustomModification());
+    const actualGraph = createLocalPreviewGraphViewModelV1({
+      state,
+      diff: createLocalPreviewDiffV1(state),
+      verdict: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'resolution-incomplete',
+        diagnosticCodes: ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'],
+      },
+    });
+    expect(actualGraph.nodes.map(({ ownerId }) => ownerId)).toEqual([
+      LEGACY_COMPONENT_ID,
+    ]);
+
     const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(actualWithCustomModification()),
-      graph: componentGraph(LEGACY_COMPONENT_ID, {
-        actual: null,
-        proposed: null,
-      }),
+      state,
+      graph: actualGraph,
       packageContent: new Map(),
       readOnly: false,
     });
@@ -449,36 +469,53 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it('keeps genuinely unknown component content unverified', () => {
-    const unknownActual: LocalPreviewActualStateV1 = {
-      ...actualWithVerifiedAlternative(),
-      components: [{
-        kind: 'component',
-        id: WORKSHOP_COMPONENT_ID,
-        version: '5.3.0',
-        required: false,
-        enabled: null,
-        implementation: null,
-        entries: [{
-          entryId: WORKSHOP_REGEX_ENTRY_ID,
-          kind: 'regex',
-          enabled: null,
-          defaultEnabled: true,
-          bindingStatus: 'ambiguous',
-          diagnostics: [{
-            code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-            effect: 'warning',
-          }],
-        }],
-        diagnostics: [],
-      }],
+  it('keeps an unavailable physical implementation visible but uneditable', () => {
+    const locatorDiagnostic = {
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const,
+      effect: 'warning' as const,
     };
+    const unknownActual: LocalPreviewActualStateV1 = {
+      ...actualWithCustomModification(),
+      components: actualWithCustomModification().components.map((component) => ({
+        ...component,
+        implementation: component.implementation === null
+          || component.implementation === undefined
+          ? null
+          : {
+              ...component.implementation,
+              observation: { kind: 'unavailable' as const },
+            },
+        entries: component.entries.map((entry) => ({
+          ...entry,
+          enabled: null,
+          bindingStatus: 'ambiguous' as const,
+          diagnostics: component.implementation?.role === 'source'
+            ? [locatorDiagnostic]
+            : [],
+        })),
+        diagnostics: component.implementation?.role === 'source'
+          ? [locatorDiagnostic]
+          : [],
+      })),
+      diagnostics: [locatorDiagnostic],
+    };
+    const state = createLocalPreviewProposalStateV1(unknownActual);
+    const actualGraph = createLocalPreviewGraphViewModelV1({
+      state,
+      diff: createLocalPreviewDiffV1(state),
+      verdict: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'resolution-incomplete',
+        diagnosticCodes: ['CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'],
+      },
+    });
+    expect(actualGraph.nodes.map(({ ownerId }) => ownerId)).toEqual([
+      LEGACY_COMPONENT_ID,
+    ]);
     const projection = createLocalPreviewInteractionProjectionV1({
-      state: createLocalPreviewProposalStateV1(unknownActual),
-      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: null,
-        proposed: null,
-      }),
+      state,
+      graph: actualGraph,
       packageContent: new Map(),
       readOnly: false,
     });
@@ -486,6 +523,7 @@ describe('local preview interaction projection', () => {
     expect(projection.nodes[0]).toMatchObject({
       contentStatus: 'unverified',
       entries: [{
+        editable: false,
         content: {
           installedStatus: 'unverified',
           nextStatus: 'unverified',

@@ -118,6 +118,10 @@ class ResolverAdapterInputError extends Error {}
 
 type ResolutionComponentV2 = LocalPreviewResolutionRequestV2['components'][number];
 type FixedResolutionComponentV2 = Extract<ResolutionComponentV2, { mode: 'fixed' }>;
+type ImplementationChoiceResolutionComponentV2 = Extract<
+  ResolutionComponentV2,
+  { mode: 'implementation-choice' }
+>;
 type UnavailableResolutionComponentV2 = Extract<
   ResolutionComponentV2,
   { mode: 'unavailable' }
@@ -133,6 +137,12 @@ function isUnavailableResolutionComponent(
   component: ResolutionComponentV2,
 ): component is UnavailableResolutionComponentV2 {
   return component.mode === 'unavailable';
+}
+
+function isImplementationChoiceResolutionComponent(
+  component: ResolutionComponentV2,
+): component is ImplementationChoiceResolutionComponentV2 {
+  return component.mode === 'implementation-choice';
 }
 
 function stableStrings(values: Iterable<string>): string[] {
@@ -429,6 +439,14 @@ function compileSolverInput(
     ...request.components
       .filter((component): component is FixedResolutionComponentV2 => (
         isFixedResolutionComponent(component) && component.enabled === true
+      ))
+      .map(({ componentId }) => ({
+        nodeId: componentId,
+        allowedVersionIds: nodes.get(componentId)?.versions.map(({ versionId }) => versionId) ?? [],
+      })),
+    ...request.components
+      .filter((component): component is ImplementationChoiceResolutionComponentV2 => (
+        isImplementationChoiceResolutionComponent(component) && component.selected
       ))
       .map(({ componentId }) => ({
         nodeId: componentId,

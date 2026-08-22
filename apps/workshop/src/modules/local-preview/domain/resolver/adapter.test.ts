@@ -223,7 +223,9 @@ describe('local PubGrub resolver adapter', () => {
       kernel: kernel(),
     });
 
-    await expect(subject.resolve({
+    const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
+    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+    const result = await subject.resolve({
       schemaVersion: 2,
       actionId: 'resolve-v53-components',
       sessionRevision: 1,
@@ -239,6 +241,7 @@ describe('local PubGrub resolver adapter', () => {
               componentId: component.id,
               version: manifest.coreVersion,
               mode: 'implementation-choice' as const,
+              selected: component.id === legacyId,
             }
           : {
               componentId: component.id,
@@ -249,7 +252,18 @@ describe('local PubGrub resolver adapter', () => {
       }),
       packages: [],
       hardExclusions: [],
-    })).resolves.toMatchObject({ status: 'resolved' });
+    });
+    expect(result).toMatchObject({
+      status: 'resolved',
+      components: expect.arrayContaining([
+        { componentId: legacyId, version: manifest.coreVersion },
+      ]),
+    });
+    expect(result).not.toMatchObject({
+      components: expect.arrayContaining([
+        { componentId: workshopId, version: manifest.coreVersion },
+      ]),
+    });
   });
 
   it('selects a conflicting Regex implementation required by a package', async () => {
@@ -300,6 +314,7 @@ describe('local PubGrub resolver adapter', () => {
               componentId: component.id,
               version: manifest.coreVersion,
               mode: 'implementation-choice' as const,
+              selected: false,
             }
           : {
               componentId: component.id,

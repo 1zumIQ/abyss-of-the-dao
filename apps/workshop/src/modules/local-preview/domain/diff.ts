@@ -73,6 +73,7 @@ type ComparableNode = Readonly<{
   implementation: Readonly<{
     sourceComponentId: string;
     generatedComponentId: string;
+    role: 'source' | 'generated';
     observation:
       | Readonly<{ kind: 'reviewed'; componentId: string }>
       | Readonly<{ kind: 'custom' | 'unavailable' }>;
@@ -284,6 +285,16 @@ export function createLocalPreviewDiffV1(
       : undefined;
     const replacementFromCustom = beforeNode?.implementation?.observation.kind === 'custom'
       && afterNode?.implementation?.targetComponentId === afterNode?.id;
+    const customObservationOwnerId =
+      beforeNode?.implementation?.observation.kind === 'custom'
+        ? afterNode?.implementation?.targetComponentId
+          ?? beforeNode.implementation.sourceComponentId
+        : null;
+    const suppressVirtualPeerDiff = customObservationOwnerId !== null
+      && id !== customObservationOwnerId;
+    const entries = replacementFrom !== undefined || replacementFromCustom
+      ? replacementEntryDiff(replacementFrom ?? beforeNode, afterNode!)
+      : entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []);
     return Object.freeze({
       kind,
       id,
@@ -292,7 +303,8 @@ export function createLocalPreviewDiffV1(
       afterVersion: afterNode?.version ?? null,
       beforeEnabled: beforeNode?.enabled ?? null,
       afterEnabled: afterNode?.enabled ?? null,
-      enabledChanged: beforeNode !== undefined
+      enabledChanged: !suppressVirtualPeerDiff
+        && beforeNode !== undefined
         && afterNode !== undefined
         && beforeNode.enabled !== afterNode.enabled,
       hardPinned: kind === 'package' && pins.has(id),
@@ -301,10 +313,12 @@ export function createLocalPreviewDiffV1(
       replacementFromId: replacementFrom?.id ?? null,
       replacementToId: replacementTo?.id ?? null,
       replacementFromCustom,
-      entries: replacementFrom !== undefined
-        || replacementFromCustom
-        ? replacementEntryDiff(replacementFrom ?? beforeNode, afterNode!)
-        : entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []),
+      entries: suppressVirtualPeerDiff
+        ? entries.map((entry) => Object.freeze({
+            ...entry,
+            change: 'unchanged' as const,
+          }))
+        : entries,
     });
   }));
 
