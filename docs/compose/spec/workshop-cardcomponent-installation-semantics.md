@@ -1,6 +1,6 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: delivered
+status: designed
 updated: 2026-08-22
 branch: dev-cf
 commits:
@@ -12,68 +12,6 @@ commits:
 # Workshop CardComponent Installation Semantics
 
 ## Report
-
-已完成安装语义、CardComponent 边界、resolver、Local Preview、Tavern apply 与 Preview
-交付的 current-only 原子重基线。最终唯一安装事实是 `actual/proposal` 的 component/package
-collection membership；entry `enabled` 只表达运行时开关，owner 仅暴露派生的
-`enabled | mixed | disabled | unknown` runtime status。CardManifest 只提供可用候选。因此 Tavern
-识别到 Legacy 角色池时，Workshop 角色池只在 `availableComponents` 的未安装区出现，不会作为
-“已安装但未启用”的占位节点；全部 entry 关闭也不会卸载 owner 或让依赖/冲突失效。
-
-v49-v53 CardManifest 已按独立安装/替换生命周期重分组，保留全部 stable entry ID 和唯一 owner：
-新增 `logic_review`、玄天/仙人两个 realm、对应两个 encounter 与 `character_creator`；MVU 收敛为
-五项 Worldbook 与三项变量 Regex；两个 realm 不互相冲突，encounter 直接依赖对应 realm 与 MVU，
-角色创建器直接依赖 MVU，内容包、MVU、逻辑审查、realm 与两个角色池实现都声明直接且真实的
-core 安装依赖。五个版本的 component 数量分别为 9/10/10/15/15，27 个 reviewed entry 仅改变
-component ownership/relations，源 entry 与正文 bytes 未改。
-
-服务端 resolver 已 current-only 重基线为 V2，浏览器 Local Preview adapter 为 V3：请求只携带
-retained installed roots、窄 implementation preference、package roots/pins/exclusions，输出只包含
-selected component/package closure 与 load order。Legacy/Workshop preference 可被显式安装或
-package dependency 合法替换，但未安装普通 built-in dependency 会失败关闭，不会把 Manifest
-全目录默认安装。Proposal 独占运行时开关迁移；直接 entry/owner 开关不调用 solver，显式
-`install-component` 才改变安装 membership。Graph、projection、interaction/detail 协议与 UI 已
-同步 rebaseline：主图始终显示完整 proposed 安装图，未安装区由 Manifest candidate 与
-actual/proposal 差集计算，pending install/removal 由 membership 差集计算，旧 owner `enabled`、
-`alternative`、`inactiveComponents`、`applicationEffect` 和 disabled-dependency 语义均已删除。
-
-Legacy 与 Workshop 仍是两个互斥逻辑 CardComponent，但共享同一组八条物理 Regex locator。
-替换只生成八项 `builtinRegexChanges`，保留 UUID、script name、顺序、未知宿主字段与 proposal
-目标开关；Scripts Controller 将八项内容/开关目标合并为一次完整 `regex_scripts` 数组 CAS rewrite，
-再经过宿主持久化回读、Controller readback 和 ledger/final capture。不会向 Tavern 安装两组重复
-Regex。已安装 implementation 的普通开关也会生成 enabled-only change；implementation replacement
-可以在同一项 change 中组合目标正文与目标 enabled。为保持这条 producer/consumer 链 current-only，
-Workshop/Scripts session Envelope 已原子升级为 V2，旧 v1 与未知未来版本都 fail closed；Tavern
-durable ledger、Registry 与 Scripts release metadata 的独立历史读取边界没有被放宽。
-
-独立审查首次发现一个 Major：当 proposal 保留当前 Legacy/Workshop implementation 时，apply-plan
-会提前跳过该组件，导致角色池运行时开关被静默丢弃；替换路径也错误复用了 actual enabled。
-提交 `24fa87c74` 从 owner 边界修复了同实现 enabled-only change 与替换+目标开关的统一生成路径，
-并补齐共享协议和真实 Controller apply/readback 回归。相同审查者随后对
-`565894af3..24fa87c74` 复核，67/67 个窄测试通过，最终 verdict 为 `PASS / No findings`。
-
-本地验证全部通过：Catalog Data manifest 校验与 304 项测试（303 passed、1 skipped）；Local
-Preview actual/binding/proposal/resolver/graph/session/apply focused suites；共享 Tavern codec 13/13；
-Workshop apply/bridge/provider 64/64；Scripts Controller/host 53/53；catalog、catalog-data、Workshop、
-Scripts typecheck/lint；Resolver WASM；3434 个 production source 的 module boundaries；完整
-`pnpm check`（43/43 tasks，Workshop 498 files/3823 tests、Scripts 442、Catalog 189）；
-`pnpm build:cloudflare` 与 `pnpm build:vercel`。修复提交的 pre-commit affected suite 另行通过
-42/42 tasks；Cloudflare Preview deploy dry-run 也在任何远端写入前通过。
-
-Preview 已按 fail-closed 原子窗口完成交付：Scripts immutable release
-`20260822132625-24fa87c` 指向完整 Git SHA
-`24fa87c74328c5bcd304f4da4cb97176d574868f`，latest purge/verify 成功；Workshop Cloudflare
-deployment `ab7efc8f-d236-493c-8b09-fefbfd95aa61` 的 100% version 为
-`726e7fa2-5ff1-4697-abbd-e5c1e0a064d6`；Registry 从 generation 2 原子切换到 generation 3，
-Index SHA-256 为 `ed50cd6d06d22ebba3aefcff33a9ab044010c5db10ed895e7b4077efd95d0e7c`。
-公开 Index 实际下载 721930 bytes 且 hash 与 signed pointer 完全一致，包含 v49-v53 的
-9/10/10/15/15 components；Workshop health 返回 204、`X-Daoyuan-Zone: workshop`，不可变
-Controller asset 返回 200 与 immutable cache header。
-
-本次没有可用的受信 SillyTavern session，因此未声称完成真实宿主点击/apply 验收；本地测试已覆盖
-真实 owner-bridge/Controller mutation 与 readback 边界。未执行 Preview DB/R2 destructive
-rebaseline、Workflow reset/replay 或 Registry rebuild；必要的 Scripts CDN 与 signed Registry
-对象写入仅发生在 Preview。Production 未访问、未修改、未部署。
 
 ## [S1] Problem
 
@@ -98,6 +36,13 @@ and the session-scoped Workshop/Scripts Tavern envelope can be atomically rebase
 implementation must retain no historical reader, alias, compatibility field, dual state or
 staged migration for the contracts changed by this feature.
 
+The `preview-cf` local-content-safety amendment correctly preserves locally edited Regex bodies,
+but it predates this installation model and projects both logical implementation peers as graph
+participants. A custom source observation can therefore appear beside a dependency-selected
+Workshop implementation even though the two nodes address the same eight physical Regex rows.
+The merge must retain the targeted mutation and CAS safety while restoring one physical
+installation carrier and one proposed implementation selection.
+
 ## [S2] Installation and activation contract
 
 ### [S2.1] One installation fact
@@ -108,15 +53,21 @@ staged migration for the contracts changed by this feature.
   recognized in the current Tavern snapshot. `proposal.components` contains only the component
   set that should be installed after a successful apply. Collection membership is the sole
   installation fact; no owner-level boolean mirrors it.
+- A uniquely located source-backed CardComponent remains installed when some or all of its entry
+  bodies are locally modified. Modified content is an observation and warning, not an uninstall
+  signal. CardComponents outside the reviewed replaceable implementation group are retained
+  installation roots because Workshop does not own their physical lifecycle; dependency solving
+  cannot silently remove them.
 - `actual.packages` contains recognized installed PackageReleases and `proposal.packages`
   contains the desired installed PackageRelease set. A package with every entry disabled remains
   installed.
 - Entry `enabled` values are runtime activation only. Owner runtime status is a derived
   `enabled | mixed | disabled | unknown` summary and is never written back as installation state.
 - An available Manifest component absent from both actual and proposal is uninstalled. A
-  proposal-only owner is pending installation; an actual-only owner is pending removal. Partial,
-  ambiguous or mixed physical evidence is a blocking/unverified installation diagnostic and
-  must not be represented as either implementation being installed.
+  proposal-only owner is pending installation; an actual-only package owner is pending removal.
+  Ordinary actual CardComponents remain retained. Missing, duplicate or unreadable physical
+  locators are unavailable installation evidence and fail closed; readable local body changes do
+  not.
 
 ### [S2.2] Installation-only relations
 
@@ -142,16 +93,25 @@ staged migration for the contracts changed by this feature.
 - Source-backed components are installed when every reviewed member has a unique usable locator;
   exact or content-modified bodies retain installation identity, while missing or ambiguous
   members fail closed for that component.
-- The character-injection implementation group has exactly one recognized installed owner when
-  all eight reviewed physical Regex locators match either the Legacy or generated Workshop
-  implementation. Binding keeps one group-level physical mapping and projects entries only for
-  the installed owner; `alternative` is removed as an actual-entry status.
+- Character-injection binding separates member content match from installation membership. The
+  group observation is `reviewed(componentId)` when all eight bodies match one reviewed peer,
+  `custom` when all eight physical locators are uniquely readable but at least one body differs,
+  and `unavailable` only when the physical group cannot be targeted safely.
+- The character-injection implementation group has exactly one installed carrier: the matching
+  reviewed peer, or the source-backed Legacy carrier for a custom observation. Only that carrier
+  contributes actual/proposed entries, runtime status and graph membership. Custom members use
+  ordinary exact/modified entry facts and member-level warnings; they do not create a synthetic
+  component, a second logical peer node or a group-level blocking diagnostic.
 - With Legacy recognized, Workshop remains an available uninstalled candidate. A package's
   explicit dependency may select Workshop and replace the replaceable Legacy preference. Without
   such a dependency or explicit component-install action, the proposal retains Legacy.
 - Resolver selection may logically remove Legacy and install Workshop, but Tavern apply emits one
   atomic eight-member `builtinRegexChanges` rewrite over the existing locators, preserving the
   freshest `disabled` values and never materializing duplicate Regex rows.
+- Keeping the custom Legacy carrier preserves every current Regex body. An enabled-only edit emits
+  a field-only change under the existing member CAS. Selecting a different reviewed peer emits a
+  complete eight-member replacement whose source implementation is explicitly unknown when the
+  observed bodies are custom; the target remains a reviewed Legacy or Workshop implementation.
 - No package-content scan, implicit Character dependency, generic JSON patch framework, or new
   built-in ownership ledger is introduced.
 
@@ -195,11 +155,12 @@ and version batch are not boundaries.
 - The catalog remains the source of all available component/package candidates. A request no
   longer enumerates every Manifest component and the adapter no longer requires request IDs to
   equal the Manifest inventory.
-- Retained components plus actual/user package selections are hard installation roots. Session
-  solver-added packages remain removable when no root needs them. A replaceable implementation
-  preference is retained when unconstrained, but is not a hard root; a dependency may choose one
-  reviewed peer. Every active implementation group resolves to exactly one reviewed peer, while
-  mutual conflicts ensure no result can install both.
+- Retained CardComponents plus actual/user package selections are hard installation roots.
+  Session solver-added packages remain removable when no root needs them. The character-injection
+  carrier is instead a replaceable preference: a custom observation prefers its source-backed
+  Legacy carrier without claiming reviewed content, while a dependency may choose one reviewed
+  peer. Every addressable implementation group resolves to exactly one carrier, and mutual
+  conflicts ensure no result can install both peers.
 - Solver output contains only the selected installed component/package closure and load order. It
   never emits disabled owners or entry switches. TypeScript pre-publication resolution and the
   browser WASM adapter consume the same installation semantics.
@@ -211,6 +172,9 @@ and version batch are not boundaries.
 - Proposal owns runtime entry migration. Existing entry switches carry by stable `entryId`, new
   package/component entries use authenticated defaults, and removed owners disappear from the
   proposed install set.
+- A custom character-injection proposal starts with the one source-backed carrier and its observed
+  entry bodies. Resolver output or an explicit install action replaces that carrier in one
+  transaction; it never appends a peer beside it. Unrelated resolution retains the custom carrier.
 - Runtime actions operate on installed/proposed owners only: owner activation sets all entries to
   off or restores reviewed defaults; individual entry actions edit one entry. Neither action
   changes component/package membership or calls the resolver.
@@ -227,6 +191,9 @@ and version batch are not boundaries.
 
 - The main graph is the proposed installed dependency graph. Runtime-disabled nodes remain visible
   and participate in relations; their badge reports runtime status only.
+- A custom character-injection carrier is displayed as one locally modified component. If the
+  proposal selects Workshop, the main graph displays Workshop as the sole proposed carrier and the
+  diff records the replacement; the actual custom carrier is not rendered as a second active node.
 - Replace the inactive-alternative inventory with an uninstalled-components inventory derived
   from `Manifest candidates - actual/proposal installation`. It shows Workshop as uninstalled
   while Legacy is installed, and vice versa after successful replacement.
@@ -254,8 +221,10 @@ and version batch are not boundaries.
   describes activation as graph participation.
 - Focused regression proves: Legacy installed/Workshop uninstalled; all-off installed owner still
   satisfies dependencies and still conflicts; a Character package dependency replaces Legacy
-  with Workshop; mixed injection content installs neither; runtime switch edits do not call or
-  alter solver selection; apply generates exactly one eight-member physical replacement.
+  with Workshop; one or several locally modified members retain one Legacy carrier and remain
+  editable; missing/duplicate locators are unavailable; runtime switch edits do not call or alter
+  solver selection; custom enabled-only changes preserve bodies; and replacement generates exactly
+  one eight-member physical rewrite.
 - Run catalog manifest validation/build, resolver TypeScript and WASM suites, Local Preview domain/
   Worker/view-model/UI tests, shared Tavern codec and Scripts Controller tests, affected workspace
   typecheck/lint, module boundaries, full `pnpm check`, and both platform builds where the changed
@@ -274,6 +243,8 @@ and version batch are not boundaries.
   split before the random-pool token-to-entry-to-component runtime projection exists.
 - No generic install framework for arbitrary built-in Worldbook/Regex content, no duplicate
   built-in Regex rows, and no new persistent mirror of installation state.
+- No automatic cleanup of source-backed CardComponents that are absent from a package dependency
+  closure, and no synthetic local-custom component ID or third implementation peer.
 - No redesign of MVU status-bar or Wiki script behavior.
 - No relaxation of independently persisted Tavern durable-ledger readers already required by its
   launched host lifecycle; only the session-scoped Workshop Tavern envelope is current-only here.
@@ -288,28 +259,30 @@ and version batch are not boundaries.
   TypeScript and WASM paths accept retained components/replaceable preference/package roots with no
   owner enabled/disabled or entry policy fields; all-off installed nodes still satisfy dependencies
   and participate in conflicts; obsolete readers/reasons are absent (covers: S2.2, S4.1; depends: T1)
-- [x] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
-  contains only recognized installed components, Legacy recognition leaves Workshop in available
-  uninstalled inventory, generated recognition reverses that state, and mixed/custom evidence
-  installs neither while preserving blocking diagnostics (covers: S2.1, S3.1; depends: T1)
-- [x] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
-  desired installation; entry/owner activation edits preserve membership without solver work;
-  explicit or dependency-selected implementation replacement is atomic, validated, undoable and
-  uses reviewed defaults for newly installed entries (covers: S2.1, S4.2; depends: T2, T3)
-- [x] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
-  owner appears in the relation graph regardless of runtime switches; uninstalled and pending
-  states derive from set differences; no inactive-alternative/application-effect semantics remain;
-  Legacy-to-Workshop emits one exact eight-member physical rewrite (covers: S5; depends: T4)
-- [x] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
+- [ ] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
+  contains one source-backed carrier for an addressable custom role-pool group, exposes only
+  member-level modified warnings, keeps the peer in available inventory, and represents
+  missing/duplicate/unreadable groups as unavailable without a synthetic component (covers: S2.1,
+  S3.1; depends: T1)
+- [ ] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
+  desired installation; ordinary CardComponents remain retained roots; a custom implementation is
+  one replaceable Legacy preference; entry/owner activation edits preserve membership without
+  solver work; and explicit or dependency-selected replacement is atomic, validated and undoable
+  (covers: S2.1, S4.1, S4.2; depends: T2, T3)
+- [ ] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
+  owner appears once regardless of runtime switches; custom content has one source-backed owner;
+  no inactive-alternative/application-effect semantics or duplicate injection node remains;
+  enabled-only custom edits preserve bodies; and custom/Legacy-to-Workshop emits one exact
+  eight-member physical rewrite (covers: S3.1, S5; depends: T4)
+- [ ] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
   changed wires have one current writer/reader and reject stale versions, CardManifest/Registry/WASM
   artifacts are regenerated, and owning architecture docs state installation-only relations and
   activation-only switches without contradictory current guidance (covers: S6; depends: T1-T5)
-- [x] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
+- [ ] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
   catalog build/validation, resolver WASM integrity, Workshop/Scripts/catalog typecheck and lint,
   module boundaries, full check and required platform builds pass with command evidence (covers:
   S6; depends: T6)
-- [x] T8: Complete independent review and Preview delivery — acceptance: reviewer separately passes
-  spec compliance, correctness and codebase consistency with no unresolved critical finding; fresh
-  preflight determines and executes only necessary Preview Registry/deployment/release/rebaseline
-  operations, and public/real-host evidence is recorded without Production mutation (covers: S6;
-  depends: T7)
+- [ ] T8: Complete independent review and local merge delivery — acceptance: reviewer separately
+  passes spec compliance, correctness and codebase consistency with no unresolved critical finding;
+  the feature document records the integrated range and no push, deploy, Registry publication or
+  Tavern mutation is performed without a separate request (covers: S6; depends: T7)
