@@ -2,7 +2,6 @@
 
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useSWRConfig } from 'swr';
 
@@ -34,6 +33,7 @@ import {
   getSubmissionRejection,
 } from '../api/packages';
 import { presentWorkshopAuthoringFailure } from '../api/request';
+import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
 import {
   DashboardActionMenu,
@@ -77,8 +77,8 @@ export interface DashboardPackageActionsProps {
 }
 
 export function DashboardPackageActions({ item }: DashboardPackageActionsProps) {
-  const router = useRouter();
   const { mutate } = useSWRConfig();
+  const openCreatedDraft = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -103,11 +103,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     setPending('next_version');
     setMessage(null);
     try {
-      const draft = await createNextVersionDraft(packageRecordId);
-      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
-        void mutate(key);
-      }
-      router.push(draftEditorPath(draft.draftId, 'basic'));
+      await openCreatedDraft(() => createNextVersionDraft(packageRecordId));
     } catch (error) {
       setMessage(presentWorkshopAuthoringFailure(error, '暂时无法打开编辑器'));
     } finally {
@@ -120,16 +116,13 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     setMessage(null);
     try {
       const rejectionDetails = await getSubmissionRejection(submissionId);
-      const draft = await createRejectedRevision(
+      await openCreatedDraft(() => createRejectedRevision(
         submissionId,
         rejectionDetails.revisionCasToken,
-      );
-      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
-        void mutate(key);
-      }
-      router.push(draftEditorPath(draft.draftId, 'basic'));
+      ));
     } catch (error) {
       setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建修订草稿'));
+    } finally {
       setPending(null);
     }
   }
