@@ -430,12 +430,14 @@ artifact 的有效计数相加。同一 subject 在同一天下载同一 package
 exact artifact，会按已确认的 artifact 级去重规则分别为 package 聚合贡献
 一次。Patch 1 不建立 exact-version 排行。
 
-Patch 1 只提供匿名公开 API，不增加 Workshop 前端组件、榜单页面、排序控件或
-客户端 store：
+下载量通过匿名公开 API 提供。Workshop 目录卡片与 package 详情使用下载图标和
+compact 数字展示历史累计值；目录批量读取当前页最多 60 个 package，避免逐卡片
+请求。当前仍不增加榜单页面、排序控件或独立客户端 store：
 
 ```text
 GET|HEAD /workshop/api/registry/downloads/rankings?ps={pageSize}&pn={pageNumber}
 GET|HEAD /workshop/api/registry/packages/{packageId}/downloads
+GET|HEAD /workshop/api/registry/downloads/counts?packageId={packageId}[&packageId=...]
 ```
 
 分页排行只接受 `ps` 与 `pn` 两个 query 参数；两者都是 canonical 十进制正
@@ -444,7 +446,12 @@ GET|HEAD /workshop/api/registry/packages/{packageId}/downloads
 不把大页号映射回最后一页。单 package endpoint 不接受 query，并以既有
 canonical `packageId` schema 校验 path。
 
-两个 API writer 都只产生当前版本 Envelope。分页响应固定为：
+目录批量接口只接受 `1..60` 个 canonical、唯一且按 binary ascending 排序的
+`packageId` 参数，返回当前 Registry 中仍公开可见的请求子集。单次读取使用同一
+authority 快照；withdrawn 或不存在的 package 被省略，避免旧 pinned Registry
+客户端通过计数接口重新暴露 tombstone。
+
+三个 API writer 都只产生当前版本 Envelope。分页响应固定为：
 
 ```text
 asOf + pn + ps + totalItems
@@ -454,9 +461,10 @@ asOf + pn + ps + totalItems
 `downloadCount` 是该 package 全部版本的历史累计有效签发数；排序固定为
 `downloadCount DESC`，相同计数按 `packageId` binary ascending，`rank` 是该
 稳定全序中的一基位置。单 package 响应固定为
-`asOf + packageId + downloadCount`。两个接口都不接受 period/window/sort
-参数，也不返回 day/week/month/year 维度。HEAD 与 GET 使用完全相同的参数、
-快照、状态码与缓存语义，但不返回 body。
+`asOf + packageId + downloadCount`；目录批量响应固定为
+`asOf + items[{ packageId, downloadCount }]`。三个接口都不接受
+period/window/sort 参数，也不返回 day/week/month/year 维度。HEAD 与 GET 使用
+完全相同的参数、快照、状态码与缓存语义，但不返回 body。
 
 公开可见性直接继承既有 Registry 投影，不为排行维护第二套状态：
 
@@ -633,7 +641,9 @@ controller 不构成启用依赖，只需保持现有原始 bytes 验证回归�
 - 同一 subject 对同一 `packageId + exactVersion + artifactSha256` 在北京时间
   同一自然日最多贡献一次，Cookie/DPoP 切换或并发请求不能绕过去重；
 - 排行分页 API 只接受有界 `ps/pn`，单 package API 返回同一快照中的精确
-  `packageId` 下载量；两者均无前端依赖；
+  `packageId` 下载量，目录批量 API 从同一快照投影最多 60 个公开 package；
+- 目录卡片与 package 详情以下载图标和 compact 数字展示累计值；读取失败只让
+  该弱化指标显示不可用占位，不阻断 Registry 浏览或安装；
 - 排行固定按历史累计 `downloadCount DESC, packageId ASC`，分页与单 package
   响应都没有 period/sort 参数或日周月年字段；
 - Runtime Cache miss/写入失败回源 durable aggregate；CDN 与 Runtime Cache

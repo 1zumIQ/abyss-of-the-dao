@@ -3,8 +3,11 @@ import 'server-only';
 import {
   downloadRankingPageEnvelopeSchemaV1,
   packageDownloadCountEnvelopeSchemaV1,
+  packageDownloadCountsEnvelopeSchemaV1,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
+  registryPackageDownloadCountsApiPath,
+  registryPackageDownloadCountsApiUrl,
 } from '@/modules/registry/domain';
 import type {
   DownloadRankingService,
@@ -171,5 +174,55 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
     }
   }
 
-  return Object.freeze({ rankings, packageCount });
+  async function packageCounts(request: Request): Promise<Response> {
+    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    if (!acceptsReadMethod(request)) return workshopRegistryHttpError('INVALID_REQUEST');
+    let url: URL;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return workshopRegistryHttpError('INVALID_REQUEST');
+    }
+    const keys = [...url.searchParams.keys()];
+    const packageIds = url.searchParams.getAll('packageId');
+    let canonicalUrl: string;
+    try {
+      canonicalUrl = registryPackageDownloadCountsApiUrl(packageIds);
+    } catch {
+      return workshopRegistryHttpError('INVALID_REQUEST');
+    }
+    if (
+      url.pathname !== registryPackageDownloadCountsApiPath
+      || url.hash !== ''
+      || keys.length !== packageIds.length
+      || keys.some((key) => key !== 'packageId')
+      || `${url.pathname}${url.search}` !== canonicalUrl
+    ) return workshopRegistryHttpError('INVALID_REQUEST');
+
+    try {
+      const read = await options.service.readPackages(packageIds);
+      const headers = publicCacheHeaders(read.cache);
+      if (request.method === 'HEAD') {
+        headers.set('Content-Length', '0');
+        return new Response(null, { status: 200, headers });
+      }
+      return workshopBrowserJsonResponse(
+        packageDownloadCountsEnvelopeSchemaV1,
+        { schemaVersion: 1, data: read.data },
+        { status: 200, headers },
+      );
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'get_package_counts',
+        projectWorkshopRegistryHttpError,
+        request,
+      );
+    }
+  }
+
+  return Object.freeze({ rankings, packageCount, packageCounts });
 }

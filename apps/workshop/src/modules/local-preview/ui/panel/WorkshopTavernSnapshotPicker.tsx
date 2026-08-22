@@ -1,9 +1,9 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import {
   Check,
-  LoaderCircle,
   RefreshCw,
   Upload,
   X,
@@ -180,7 +180,7 @@ export function WorkshopTavernSnapshotPicker({
       variant={hasCard ? 'outline' : 'default'}
     >
       {capturing ? (
-        <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+        <LoadingIcon data-icon="inline-start" />
       ) : (
         <RefreshCw aria-hidden="true" data-icon="inline-start" />
       )}
@@ -188,7 +188,7 @@ export function WorkshopTavernSnapshotPicker({
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
-      <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+      <LoadingIcon data-icon="inline-start" />
       连接中
     </Button>
   ) : state.status === 'invalidated' ? (
@@ -210,7 +210,7 @@ export function WorkshopTavernSnapshotPicker({
       type="button"
     >
       {preparing ? (
-        <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+        <LoadingIcon data-icon="inline-start" />
       ) : (
         <Upload aria-hidden="true" data-icon="inline-start" />
       )}
@@ -238,7 +238,7 @@ export function WorkshopTavernSnapshotPicker({
         type="button"
       >
         {applying ? (
-          <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          <LoadingIcon data-icon="inline-start" />
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
@@ -260,7 +260,7 @@ export function WorkshopTavernSnapshotPicker({
         type="button"
       >
         {capturing ? (
-          <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          <LoadingIcon data-icon="inline-start" />
         ) : (
           <RefreshCw aria-hidden="true" data-icon="inline-start" />
         )}
@@ -277,7 +277,7 @@ export function WorkshopTavernSnapshotPicker({
           type="button"
         >
           {preparing ? (
-            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+            <LoadingIcon data-icon="inline-start" />
           ) : (
             <Upload aria-hidden="true" data-icon="inline-start" />
           )}
@@ -309,7 +309,7 @@ export function WorkshopTavernSnapshotPicker({
           type="button"
         >
           {applying ? (
-            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+            <LoadingIcon data-icon="inline-start" />
           ) : (
             <Check aria-hidden="true" data-icon="inline-start" />
           )}

@@ -49,6 +49,10 @@ const mockedNavigation = vi.hoisted(() => ({
     push: () => undefined,
   },
 }));
+const mockedDownloadCounts = vi.hoisted(() => ({
+  packageCount: 12_345 as number | null,
+  counts: new Map<string, number>(),
+}));
 
 vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
   useWorkshopPreviewClient: () => ({
@@ -105,6 +109,11 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
 
 vi.mock('@/modules/registry/ui/client/session', () => ({
   useWorkshopConsumerRegistry: () => mockedRegistry.value,
+}));
+
+vi.mock('@/modules/registry/ui/client/use-package-download-counts', () => ({
+  usePackageDownloadCount: () => mockedDownloadCounts.packageCount,
+  usePackageDownloadCounts: () => mockedDownloadCounts.counts,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -281,6 +290,79 @@ describe('consumer directory Registry takeover', () => {
       actions: { setPackageIntent: mockedPreview.setPackageIntent },
       state: previewState(),
     };
+    mockedDownloadCounts.packageCount = 12_345;
+    mockedDownloadCounts.counts = new Map();
+  });
+
+  it('shows the same compact download metric across directory and detail routes', async () => {
+    const directory = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    mockedDownloadCounts.counts = new Map([
+      ['dlc:daoyuan.alpha', 12_345],
+    ]);
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    const directoryView = renderPage(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(directory)}
+      />,
+    );
+
+    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
+    directoryView.unmount();
+
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    mockedRegistry.releaseContent.open.mockReturnValue(new Promise(() => undefined));
+    const packageView = renderPage(
+      <ConsumerPackagePage
+        initialProjection={packageProjection}
+        packageId={detailPackageId}
+      />,
+    );
+    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
+    packageView.unmount();
+
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    mockedRegistry.releaseContent.open.mockReturnValue(new Promise(() => undefined));
+    renderPage(
+      <ConsumerExactReleasePage
+        initialProjection={exactProjection}
+        packageId={detailPackageId}
+        version="2.0.0"
+      />,
+    );
+    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
+  });
+
+  it('shows the same download metric on publisher directory cards', async () => {
+    const publisherId = `pub_v1_${'c'.repeat(32)}`;
+    const packageId = `mod:${publisherId}.alpha`;
+    const publisher = {
+      publisherId,
+      currentDisplayName: 'Publisher Alpha',
+      currentAvatarUrl: null,
+    } as const;
+    const packages = directoryPage(packageId, 'Publisher Package', '1.0.0');
+    mockedDownloadCounts.counts = new Map([[packageId, 12_345]]);
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+
+    renderPage(
+      <ConsumerPublisherPage
+        initialProjection={consumerPublisherPageCodec.encode({
+          publisher,
+          packages: {
+            ...packages,
+            items: packages.items.map((item) => ({
+              ...item,
+              type: 'mod' as const,
+              publisher,
+            })),
+          },
+        })}
+        publisherId={publisherId}
+      />,
+    );
+    await flushPendingUpdates();
+
+    expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
   });
 
   it('atomically replaces the complete SSR A page with Registry B', async () => {

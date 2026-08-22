@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
@@ -130,6 +130,8 @@ vi.mock('@xyflow/react', async () => {
 });
 
 import { LocalPreviewGraph } from './LocalPreviewGraph';
+
+afterEach(() => vi.restoreAllMocks());
 
 function node(
   nodeId: string,
@@ -296,6 +298,84 @@ describe('LocalPreviewGraph', () => {
     expect(within(canvas).getByText('图例')).toBeInTheDocument();
     expect(within(canvas).getByText('依赖(箭头指向被依赖方)')).toBeInTheDocument();
     expect(within(canvas).getByText('冲突')).toBeInTheDocument();
+  });
+
+  it('keeps dependency-chain guidance beside the legend title on demand', async () => {
+    const canvas = await renderGraph();
+
+    expect(within(canvas).queryByText('悬停或选中可聚焦依赖链'))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(within(canvas).getByRole('button', {
+      name: '查看图例交互说明',
+    }));
+
+    expect(await screen.findByText('悬停或选中可聚焦依赖链')).toBeInTheDocument();
+  });
+
+  it('lets React Flow own initial fitting and defers refitting until structure changes', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 0;
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        const frameId = ++nextFrameId;
+        frames.set(frameId, callback);
+        return frameId;
+      });
+    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation((frameId) => {
+        frames.delete(frameId);
+      });
+    const initialGraph = graphFixture();
+    const { rerender, unmount } = render(
+      <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
+    );
+    await screen.findByRole('application', { name: '本地配置依赖图' }, {
+      timeout: 15_000,
+    });
+
+    expect(mocks.fitView).not.toHaveBeenCalled();
+
+    rerender(
+      <LocalPreviewGraph
+        graph={graphFixture([
+          ...initialGraph.nodes,
+          {
+            ...node('package:mod:daoyuan.extra', 'package'),
+            packageType: 'mod',
+            title: '额外功能包',
+          },
+        ])}
+        overlay={checkingOverlay()}
+      />,
+    );
+
+    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(1));
+    expect(mocks.fitView).not.toHaveBeenCalled();
+
+    const firstFrame = frames.entries().next().value;
+    expect(firstFrame).toBeDefined();
+    act(() => {
+      frames.delete(firstFrame![0]);
+      firstFrame![1](16);
+    });
+    expect(mocks.fitView).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <LocalPreviewGraph
+        graph={graphFixture(initialGraph.nodes.slice(0, 1))}
+        overlay={checkingOverlay()}
+      />,
+    );
+    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(2));
+    const pendingFrameId = nextFrameId;
+
+    unmount();
+
+    expect(cancelFrame).toHaveBeenCalledWith(pendingFrameId);
+    expect(frames.has(pendingFrameId)).toBe(false);
+    expect(mocks.fitView).toHaveBeenCalledTimes(1);
+
   });
 
   it('reveals edge details on demand through a hover tooltip', async () => {

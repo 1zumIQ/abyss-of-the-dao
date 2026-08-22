@@ -222,6 +222,18 @@ describe('download ranking service', () => {
       });
     await expect(fixture.service.readPackage(withdrawnPackageId))
       .rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(fixture.service.readPackages([
+      alphaPackageId,
+      allYankedPackageId,
+      withdrawnPackageId,
+    ].sort())).resolves.toMatchObject({
+      data: {
+        items: [
+          { packageId: alphaPackageId, downloadCount: 5 },
+          { packageId: allYankedPackageId, downloadCount: 9 },
+        ].sort((left, right) => left.packageId.localeCompare(right.packageId, 'en')),
+      },
+    });
   });
 
   it('serves one decoded current cache snapshot without reading the authority', async () => {

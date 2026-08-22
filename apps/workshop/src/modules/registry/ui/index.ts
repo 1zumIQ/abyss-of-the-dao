@@ -1,7 +1,6 @@
 export * from './DirectoryFilters';
 export * from './DirectoryPagination';
 export * from './PackageCard';
-export * from './PackageDirectory';
 export * from './PackageTypeBadge';
 export * from './PublisherIdentity';
 export * from './PublisherPagination';

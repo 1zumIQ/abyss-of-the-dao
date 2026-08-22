@@ -7,11 +7,24 @@ import { z } from 'zod';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 
 export const DownloadRankingSchemaVersion = 1 as const;
+export const PackageDownloadCountsMaxItems = 60 as const;
 
 export const downloadCountSchemaV1 = z.number().int().nonnegative().safe();
 
 export const registryDownloadRankingsApiPath =
   '/workshop/api/registry/downloads/rankings' as const;
+
+export const registryPackageDownloadCountsApiPath =
+  '/workshop/api/registry/downloads/counts' as const;
+
+const packageDownloadCountItemShapeV1 = {
+  packageId: packageIdSchemaV1,
+  downloadCount: downloadCountSchemaV1,
+};
+
+const packageDownloadCountItemSchemaV1 = z.object(
+  packageDownloadCountItemShapeV1,
+);
 
 export function registryPackageDownloadCountApiPath(packageId: string): string {
   return `/workshop/api/registry/packages/${
@@ -19,13 +32,39 @@ export function registryPackageDownloadCountApiPath(packageId: string): string {
   }/downloads`;
 }
 
-export const downloadRankingItemSchemaV1 = z.strictObject({
+const packageDownloadCountIdsSchemaV1 = z.array(packageIdSchemaV1)
+  .min(1)
+  .max(PackageDownloadCountsMaxItems)
+  .superRefine((packageIds, context) => {
+    const seen = new Set<string>();
+    packageIds.forEach((packageId, index) => {
+      if (seen.has(packageId)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: 'Package download count IDs must be unique',
+        });
+      }
+      seen.add(packageId);
+    });
+  });
+
+export function registryPackageDownloadCountsApiUrl(
+  rawPackageIds: readonly string[],
+): string {
+  const packageIds = [...packageDownloadCountIdsSchemaV1.parse(rawPackageIds)]
+    .sort();
+  const search = new URLSearchParams();
+  for (const packageId of packageIds) search.append('packageId', packageId);
+  return `${registryPackageDownloadCountsApiPath}?${search}`;
+}
+
+export const downloadRankingItemSchemaV1 = z.object({
   rank: z.number().int().positive().safe(),
-  packageId: packageIdSchemaV1,
-  downloadCount: downloadCountSchemaV1,
+  ...packageDownloadCountItemShapeV1,
 });
 
-export const downloadRankingPageDataSchemaV1 = z.strictObject({
+export const downloadRankingPageDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   pn: z.number().int().positive().safe(),
   ps: z.number().int().positive().max(100).safe(),
@@ -45,16 +84,44 @@ export const downloadRankingPageCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const packageDownloadCountDataSchemaV1 = z.strictObject({
+export const packageDownloadCountDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
-  packageId: packageIdSchemaV1,
-  downloadCount: downloadCountSchemaV1,
+  ...packageDownloadCountItemShapeV1,
 });
 
 export const packageDownloadCountEnvelopeSchemaV1 = createEnvelopeSchema(
   DownloadRankingSchemaVersion,
   packageDownloadCountDataSchemaV1,
 );
+
+export const packageDownloadCountsDataSchemaV1 = z.object({
+  asOf: z.iso.datetime({ offset: true }),
+  items: z.array(packageDownloadCountItemSchemaV1)
+    .max(PackageDownloadCountsMaxItems),
+}).superRefine((data, context) => {
+  data.items.forEach((item, index) => {
+    const previous = data.items[index - 1];
+    if (previous && previous.packageId >= item.packageId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['items', index, 'packageId'],
+        message: 'Package download counts must use unique ascending package IDs',
+      });
+    }
+  });
+});
+
+export const packageDownloadCountsEnvelopeSchemaV1 = createEnvelopeSchema(
+  DownloadRankingSchemaVersion,
+  packageDownloadCountsDataSchemaV1,
+);
+
+export const packageDownloadCountsCodec = createVersionedEnvelopeCodec({
+  schemaVersion: DownloadRankingSchemaVersion,
+  dataSchema: packageDownloadCountsDataSchemaV1,
+  persistedSchema: packageDownloadCountsEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
 
 export const packageDownloadCountCodec = createVersionedEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
@@ -63,13 +130,10 @@ export const packageDownloadCountCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const downloadRankingSnapshotDataSchemaV1 = z.strictObject({
+export const downloadRankingSnapshotDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   registryIdentity: z.string().regex(/^[0-9a-f]{64}$/u),
-  rankedItems: z.array(z.strictObject({
-    packageId: packageIdSchemaV1,
-    downloadCount: downloadCountSchemaV1,
-  })),
+  rankedItems: z.array(packageDownloadCountItemSchemaV1),
   visiblePackageCounts: z.record(packageIdSchemaV1, downloadCountSchemaV1),
 }).superRefine((snapshot, context) => {
   const rankedIds = new Set<string>();
@@ -127,6 +191,9 @@ export type DownloadRankingPageDataV1 = z.infer<
 >;
 export type PackageDownloadCountDataV1 = z.infer<
   typeof packageDownloadCountDataSchemaV1
+>;
+export type PackageDownloadCountsDataV1 = z.infer<
+  typeof packageDownloadCountsDataSchemaV1
 >;
 export type DownloadRankingSnapshotDataV1 = z.infer<
   typeof downloadRankingSnapshotDataSchemaV1

@@ -1,8 +1,10 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
+
+import { LoadingIcon } from './LoadingIcon';
 
 type RefreshActionButtonProps = Readonly<{
   disabled?: boolean;
@@ -27,7 +29,7 @@ export function RefreshActionButton({
 }: RefreshActionButtonProps) {
   const currentLabel = pending ? pendingLabel : label;
   const icon = pending
-    ? <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+    ? <LoadingIcon data-icon="inline-start" />
     : <RefreshCw aria-hidden="true" data-icon="inline-start" />;
 
   if (presentation === 'label') {
