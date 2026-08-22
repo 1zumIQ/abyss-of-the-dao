@@ -1,8 +1,9 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: in-progress
-updated: 2026-08-22
+status: delivered
+updated: 2026-08-23
 branch: dev-cf
+commits: 5833f0a1e..a710644f5
 ---
 
 # Workshop CardComponent Installation Semantics
@@ -25,14 +26,22 @@ transaction 中替换 carrier。apply plan 对 custom 或 reviewed peer replacem
 `regex_scripts` rewrite、持久化确认和完整 readback。自定义 carrier 的 enabled-only 修改只改
 `disabled`，不覆盖正文或未知宿主字段。
 
-**Delivery and verification** — `5c80d2d92` 是真实双父 merge，父提交为当前语义基线
-`9f1b16f67` 与 `preview-cf@678e0b836`。focused Catalog/Workshop 回归为 `13/13` 与 `182/182`；
-merge pre-commit affected gate 为 `42/42`，根级 `pnpm check` 为 `43/43`，CardManifest 可重现
-校验、3434 个生产源 module boundaries、Cloudflare `5/5` build 和 Vercel `5/5` build 均通过。
-全新独立 reviewer 对 spec compliance、correctness/data integrity/atomic Tavern mutation 和
-current-only codebase consistency 均给出 PASS；唯一 Low 是交付状态尚未回填，本次文档收尾将其
-闭合。没有 push、deploy、Registry/R2/DB/workflow 写入、Scripts release 或真实 Tavern mutation；
-真实受信 SillyTavern 会话仍是上线前 host acceptance 边界。
+**Delivery and verification** — `5833f0a1e..a710644f5` 是本次 amendment 的 reviewed
+实现范围：`ceadd1702` 正交化 custom carrier/content/runtime，`a710644f5` 将 Workshop Tavern
+session 原子 rebaseline 为 current-only Envelope v3，并删除 nullable source 与旧 v1/v2 reader。
+test-first 先得到 carrier 旧语义 `6` 个失败和 wire 旧语义 `3` 个失败；修复后 carrier focused
+回归 `113/113`，Catalog protocol `13/13`、Workshop apply-plan/Tavern bridge `40/40`、Scripts
+Controller `34/34` 均通过。根级 `pnpm check` 为 `43/43`，实现提交的 affected gate 为
+`42/42`，3434 个生产源 module boundaries 与 Cloudflare `5/5` build 均通过；Workshop 与 Wiki
+targeted Vercel build、Scripts build 分别通过。两次根 Vercel 聚合仅被 Wiki 的 Google Noto font
+瞬时获取失败中断，没有 source/compiler failure，因此不把聚合执行声明为 `5/5`。
+
+真实 SillyTavern v3 只读验收中，`《道渊》v5.3` 只投影一个已安装的
+`Workshop 角色池注入`：七个成员与 reviewed Workshop 一致、一个成员显示本地内容已修改，
+Legacy 只在未安装 inventory，synthetic custom 标题为 `0`，待安装/移除均为 `0`。验收只点击
+“读取当前角色”，没有执行 apply。全新独立 reviewer 对 spec compliance、correctness/data
+integrity 和 codebase consistency 均给出 PASS，并确认旧 v2/null plan 已在 v3 decode 边界失败
+关闭。没有 push、deploy、Registry/R2/DB/workflow 写入、Scripts release 或真实 Tavern mutation。
 
 **Journey log**
 
@@ -42,8 +51,10 @@ current-only codebase consistency 均给出 PASS；唯一 Low 是交付状态尚
    成两个逻辑安装节点。
 3. 合并后的 single-carrier 结构保留 targeted CAS、未知字段 round-trip 与单次宿主整表写入；本次
    amendment 进一步纠正 custom carrier 不能永远降级为 Legacy 的身份缺失。
-4. test-first 回归先复现协议拒绝 mixed replacement 和真实 Worker 只识别一个成员，随后以完整链路
-   修复并通过两套平台构建。
+4. 第一轮独立 review 发现 shared wire 仍把 `sourceComponentId: null` 当作合法当前输入；最终直接
+   bump Envelope v3、收紧 opposite peer，并让旧 v1/v2/null/future 输入全部失败关闭。
+5. current-only host bundle 与真实 Tavern 读取证明 custom Workshop 不再降级为 Legacy；全新 reviewer
+   随后独立通过三项门禁，文档只在该结论之后标记 delivered。
 
 ## [S1] Problem
 
@@ -291,19 +302,19 @@ and version batch are not boundaries.
 
 ## Tasks
 
-- [ ] T9: Preserve carrier identity on custom observations — acceptance: every addressable custom
+- [x] T9: Preserve carrier identity on custom observations — acceptance: every addressable custom
   observation carries exactly one reviewed component ID; Workshop-majority and Legacy-majority
   member evidence select the corresponding carrier, with a deterministic Legacy tie fallback
   (covers: S3.1)
-- [ ] T10: Propagate the custom carrier through installation and mutation — acceptance: actual,
+- [x] T10: Propagate the custom carrier through installation and mutation — acceptance: actual,
   proposal and resolver preference retain the inferred carrier; enabled-only changes preserve
   content, while peer replacement records the explicit source carrier and remains one atomic
   eight-member rewrite (covers: S2.1, S4.1, S4.2, S5; depends: T9)
-- [ ] T11: Preserve CardComponent identity in every projection — acceptance: custom Workshop and
+- [x] T11: Preserve CardComponent identity in every projection — acceptance: custom Workshop and
   custom Legacy nodes use their CardManifest display names, expose local modification as status,
   keep only the opposite peer in uninstalled inventory, and never display a synthetic custom title
   (covers: S3.1, S5; depends: T9, T10)
-- [ ] T12: Verify and independently review the amendment — acceptance: focused regressions,
+- [x] T12: Verify and independently review the amendment — acceptance: focused regressions,
   affected typecheck/lint/build and the real local Tavern flow pass; reviewer separately passes
   spec compliance, correctness and codebase consistency; no remote publication or Tavern mutation
   occurs (covers: S6; depends: T9-T11)
