@@ -12,8 +12,8 @@ import type {
 import { PageIntro } from '@/modules/shell/static-ui';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
+import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
-import { VirtualizedPackageDirectory } from './VirtualizedPackageDirectory';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
@@ -95,37 +95,33 @@ export function ConsumerDirectoryPage({
         setQuery={setQuery}
         setType={setType}
       />
-      <section className="l-stack" aria-labelledby="workshop-directory-title">
-        <div className="c-pub-list-head">
-          <h2 id="workshop-directory-title" tabIndex={-1}>
-            {hasActiveFilters ? '筛选结果' : '最新发布'}
-          </h2>
-          <span className="c-pub-list-head__count">{result.items.length} 项</span>
-        </div>
-        <VirtualizedPackageDirectory
-          items={result.items}
-          hasActiveFilters={hasActiveFilters}
-          renderAction={(item) => (
-            <DirectoryPackageAction
-              item={item}
-              interactive={pinned.interactive}
-            />
-          )}
-          renderStatus={(item) => (
-            <DirectoryPackageStatus
-              item={item}
-              interactive={pinned.interactive}
-            />
-          )}
-        />
-        <DirectoryPagination
-          query={query}
-          nextCursor={result.nextCursor}
-        />
-        <span aria-atomic="true" aria-live="polite" className="sr-only">
-          {paginationFocus.liveMessage}
-        </span>
-      </section>
+      <ConsumerPackageDirectory
+        items={result.items}
+        title={hasActiveFilters ? '筛选结果' : '最新发布'}
+        titleId="workshop-directory-title"
+        hasActiveFilters={hasActiveFilters}
+        pagination={(
+          <DirectoryPagination
+            query={query}
+            nextCursor={result.nextCursor}
+          />
+        )}
+        renderAction={(item) => (
+          <DirectoryPackageAction
+            item={item}
+            interactive={pinned.interactive}
+          />
+        )}
+        renderStatus={(item) => (
+          <DirectoryPackageStatus
+            item={item}
+            interactive={pinned.interactive}
+          />
+        )}
+      />
+      <span aria-atomic="true" aria-live="polite" className="sr-only">
+        {paginationFocus.liveMessage}
+      </span>
     </div>
   );
 }

@@ -212,6 +212,23 @@
   font-size: var(--text-xs);
 }
 
+.c-package-download-count {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-package-download-count svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 1.75;
+}
+
 .c-pub-card__actions {
   position: relative;
   z-index: 1;
