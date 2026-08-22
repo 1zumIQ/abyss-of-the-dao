@@ -1,14 +1,48 @@
 ---
 feature: workshop-preview-graph-redesign
-status: in-progress
-updated: 2026-08-22
+status: delivered
+updated: 2026-08-23
 branch: workshop/preview-graph-redesign
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: 91df51e45ecdaa112e21c497a8c4b2bd471662de..09d9ec0a2cec9c65ee4ef14c4f3df7fd3a827f83
 ---
 
 # Workshop 预览依赖图画布重构
 
 ## Report
+
+**What was built** — Workshop 本地配置预览页的依赖图画布渲染层完全重写：
+布局引擎从 Dagre 换成 elkjs（`elk.layered` + ORTHOGONAL 正交边路由），
+高扇入共享依赖的边汇入整齐的正交通道；边上常驻的"依赖关系"文字标签全部
+移除，改为悬停/选中边时指针旁的按需浮层（源 → 目标、关系类型、版本范围、
+满足状态）；悬停/选中节点时一阶邻域全亮、其余淡出，点击空白或 ESC 退出，
+共享依赖的"谁依赖它"一目了然。节点压缩为 188×48 紧凑卡片，配 MiniMap、
+缩放控制、定位按钮与角落图例，画布高度按内容包围盒收缩。
+
+视图模型 `LocalPreviewGraphViewModelV2`、`LocalPreviewGraphProps`、懒加载边界、
+选择回调与可达性契约均未改动；`LocalPreviewGraph.tsx` 收缩为壳，新画布在
+`ui/components/dependency-graph/` 目录下组件化实现，旧 node/edge/layout 文件
+及其测试删除。`@dagrejs/dagre` 从依赖与守卫中移除，`elkjs` 注册进根 catalog
+（仅 workshop 声明），构建预算与初始图守卫同步切换到 elkjs。
+
+**Verification** —
+- `pnpm --filter @daoyuan/workshop test`：3831 通过 PASS
+- workshop typecheck（4 个 tsconfig）PASS；改动目录 eslint PASS
+- `pnpm validate:module-boundaries`：3440 源文件 PASS
+- `tooling/verification` 初始图守卫 4 项 PASS
+- `turbo run build --filter=@daoyuan/workshop...`（cloudflare）PASS，图代码在懒加载 chunk
+- `pnpm check:affected`（pre-commit 同款全量门禁）PASS（exit=0）
+- 独立复审：规格符合 / 正确性 / 代码库一致性三项全部确认通过
+
+**Journey log** —
+- 异步 ELK 布局在投影刷新时曾卸载画布导致选择与视口丢失：改为布局只随图结构
+  重新计算、relayout 期间渲染上一帧（sticky frame），诊断 overlay 高亮移出布局
+  pass 改为同步映射，仅结构签名变化时 refit。
+- pre-commit 全仓并行负载下两类既有测试抖动各出现一次（wiki act() 警告、
+  catalog-data 120s 集成超时），均在隔离运行下秒过；本分支未触碰相关包，
+  重试即绿，非本改动引入。
+- 测试夹具抽到 `dependency-graph-test-fixtures.ts` 共享，避免测试文件互相导入
+  造成组件类型重复注册。
+- 边选择统一走 `onEdgesChange`，边点击只定位浮层，避免重复触发选择回调。
 
 ## [S1] Problem
 
@@ -42,7 +76,7 @@ Workshop 本地配置预览页的依赖解析关系图当前存在三个用户�
 ### 节点
 
 - 紧凑卡片：状态点 + 类型图标 + 标题（溢出截断） + 版本号单行布局，
-  尺寸量级约 172×48（画布布局几何，非移动布局尺寸，不受 px 约束限制）。
+  尺寸量级约 188×48（画布布局几何，非移动布局尺寸，不受 px 约束限制）。
 - attention/change 用状态点颜色、左边框强调与小图标表达，不再堆叠文字 chip；
   节点带未解析依赖（unresolvedRelations）时显示计数标记。
 - 保持键盘可聚焦、Enter/空格选择、`accessibleText` 播报。
@@ -98,16 +132,16 @@ Workshop 本地配置预览页的依赖解析关系图当前存在三个用户�
 
 ## Tasks
 
-- [ ] T1: 引入 elkjs 并实现布局适配层 — acceptance: 根 catalog 注册 elkjs、
+- [x] T1: 引入 elkjs 并实现布局适配层 — acceptance: 根 catalog 注册 elkjs、
   workshop 声明依赖；`dependency-graph-layout.ts` 把 view-model 映射为带 ELK
   坐标与正交拐点的 Flow nodes/edges，单测验证依赖边源在左目标在右、节点不重叠、
   布局确定性 (covers: S2)
-- [ ] T2: 实现新画布组件族与交互 — acceptance: 紧凑节点、无边文字标签、
+- [x] T2: 实现新画布组件族与交互 — acceptance: 紧凑节点、无边文字标签、
   悬停边浮层、邻域聚焦、图例、MiniMap 均在画布可见；CSS module 复用主题令牌，
   移动尺寸用 clamp/dvh (covers: S2; depends: T1)
-- [ ] T3: 重写壳并删除旧实现 — acceptance: `LocalPreviewGraph.tsx` 嵌入新画布，
+- [x] T3: 重写壳并删除旧实现 — acceptance: `LocalPreviewGraph.tsx` 嵌入新画布，
   props 契约不变；旧 node/edge/layout 文件与测试删除；`LocalPreviewGraphSurface`
   懒加载边界与消费方 (`WorkshopPreviewGraphExplorer`) 无需改动 (covers: S2; depends: T2)
-- [ ] T4: 重建测试并完成验证 — acceptance: 画布行为测试（无"依赖关系"常驻标签、
+- [x] T4: 重建测试并完成验证 — acceptance: 画布行为测试（无"依赖关系"常驻标签、
   图例、悬停浮层内容、邻域聚焦、选择回调、空态、线性摘要）通过；workshop
   typecheck、改动文件 lint、local-preview 相关测试套件通过 (covers: S2; depends: T3)
