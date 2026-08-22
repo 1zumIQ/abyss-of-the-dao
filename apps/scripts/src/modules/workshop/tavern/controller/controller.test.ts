@@ -787,6 +787,40 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)?.type).toBe('snapshot');
   });
 
+  it.each(['pin', 'change'] as const)(
+    'keeps a rejected in-flight character %s silent after teardown',
+    async (operation) => {
+      const harness = createHarness();
+      if (operation === 'change') {
+        await harness.controller.pinCurrentCharacter(
+          (event) => harness.emitted.push(event),
+        );
+      }
+      const consoleError = vi.spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      let rejectRead!: (error: unknown) => void;
+      harness.adapter.getCurrentCharacterId = vi.fn(() => new Promise<string>(
+        (_resolve, reject) => {
+          rejectRead = reject;
+        },
+      ));
+      const pending = operation === 'pin'
+        ? harness.controller.pinCurrentCharacter(
+            (event) => harness.emitted.push(event),
+          )
+        : harness.controller.handleCharacterChange(
+            (event) => harness.emitted.push(event),
+          );
+
+      harness.controller.invalidate();
+      rejectRead(new Error('session teardown'));
+      await pending;
+
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(harness.emitted).toEqual([]);
+    },
+  );
+
   it('derives snapshot coverage from the capabilities captured this time', async () => {
     const adapter = new FakeAdapter();
     adapter.failGlobalRegex = true;
@@ -811,14 +845,17 @@ describe('Workshop Tavern controller', () => {
 
   it('emits safe capture diagnostics without host content', async () => {
     const adapter = new FakeAdapter();
-    adapter.scanError = new WorkshopTavernAdapterError(
+    const adapterError = new WorkshopTavernAdapterError(
       {
         stage: 'content-projection',
         field: 'worldbook-entry.strategy.keys-secondary.logic',
       },
       { cause: new Error('secret正文 from Private Worldbook') },
     );
+    adapter.scanError = adapterError;
     const harness = createHarness(adapter);
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
     await harness.send({
       ...frameBase(),
@@ -841,6 +878,35 @@ describe('Workshop Tavern controller', () => {
     });
     expect(JSON.stringify(harness.emitted.at(-1)))
       .not.toMatch(/secret|正文|Private Worldbook/u);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('capture'),
+      adapterError,
+    );
+  });
+
+  it('reports an undefined adapter exception without replacing its value', async () => {
+    const adapter = new FakeAdapter();
+    adapter.scanError = undefined;
+    const harness = createHarness(adapter);
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'capture-snapshot',
+      actionId: 'action_capture_undefined_01',
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'host-incompatible',
+    });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('capture'),
+      undefined,
+    );
   });
 
   it('installs once in commit order and returns the replayed outcome', async () => {
@@ -870,6 +936,29 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)?.type).toBe('result');
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a verified apply successful when runtime refresh fails visibly', async () => {
+    const refreshError = new Error('runtime refresh failure');
+    const harness = createHarness();
+    harness.onApplySucceeded.mockRejectedValueOnce(refreshError);
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+
+    const result = await apply(
+      harness,
+      selectedPlan,
+      'action_apply_refresh_failure_01',
+    );
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('runtime refresh'),
+      refreshError,
+    );
   });
 
   it('keeps one owned integration across upgrade, downgrade, toggle, and uninstall', async () => {

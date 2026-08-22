@@ -30,6 +30,7 @@ import {
   createWorkshopContentRuntime,
   type WorkshopContentRuntime,
 } from './characters';
+import { reportWorkshopTavernFailure } from './console-diagnostics';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
@@ -476,7 +477,8 @@ function postModalState(state: HostState): void {
       }),
       state.registration.workshopOrigin,
     );
-  } catch {
+  } catch (error) {
+    reportWorkshopTavernFailure('modal state delivery', error);
     failConnection(state, session);
   }
 }
@@ -494,7 +496,8 @@ function postTheme(state: HostState): void {
       actionId: attempt.attemptId,
       theme: state.theme,
     }));
-  } catch {
+  } catch (error) {
+    reportWorkshopTavernFailure('theme delivery', error);
     failConnection(state, session);
   }
 }
@@ -600,15 +603,19 @@ function activateBridge(state: HostState, bridge: unknown): void {
   state.generation += 1;
   try {
     const subscription = lifecycleBridge(bridge).onChatChanged(() => {
-      void refreshContentRuntime(state);
+      refreshContentRuntimeInBackground(state);
     });
     state.stopCharacterRefresh = () => subscription.stop();
-  } catch {
+  } catch (error) {
+    reportWorkshopTavernFailure(
+      'content runtime lifecycle subscription',
+      error,
+    );
     state.characterRefreshGeneration += 1;
     state.contentRuntime.clear();
     return;
   }
-  void refreshContentRuntime(state);
+  refreshContentRuntimeInBackground(state);
 }
 
 async function refreshContentRuntime(state: HostState): Promise<void> {
@@ -619,10 +626,17 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
     const entities = await readWorkshopTavernRuntimeEntities(adapter);
     if (generation !== state.characterRefreshGeneration) return;
     state.contentRuntime.replaceInstalledEntities(entities);
-  } catch {
+  } catch (error) {
     if (generation !== state.characterRefreshGeneration) return;
     state.contentRuntime.clear();
+    throw error;
   }
+}
+
+function refreshContentRuntimeInBackground(state: HostState): void {
+  void refreshContentRuntime(state).catch((error: unknown) => {
+    reportWorkshopTavernFailure('content runtime refresh', error);
+  });
 }
 
 function uninstallRuntimeMounts(state: HostState): void {
@@ -816,7 +830,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       generation: state.generation,
       onApplySucceeded: () => refreshContentRuntime(state),
     });
-  } catch {
+  } catch (error) {
+    reportWorkshopTavernFailure('controller construction', error);
     portChannel.port1.close();
     portChannel.port2.close();
     failConnection(state, session);
@@ -888,7 +903,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         ? [message.snapshotBytes.buffer]
         : [];
       attempt.port.postMessage(encoded, transfer);
-    } catch {
+    } catch (error) {
+      reportWorkshopTavernFailure('controller result delivery', error);
       if (update === 'recovered-terminal') {
         finishSessionRecovery(state, session);
         return;
@@ -963,11 +979,18 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
             return;
           }
           void controller.handleCharacterChange(postControllerMessage).catch(
-            () => failConnection(state, session),
+            (error: unknown) => {
+              reportWorkshopTavernFailure(
+                'character change handling',
+                error,
+              );
+              failConnection(state, session);
+            },
           );
         });
         attempt.stopCharacterChange = () => subscription.stop();
-      } catch {
+      } catch (error) {
+        reportWorkshopTavernFailure('lifecycle subscription', error);
         failConnection(state, session);
         return;
       }
@@ -979,7 +1002,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       return;
     }
     void controller.handle(message, postControllerMessage).catch(
-      () => failConnection(state, session),
+      (error: unknown) => {
+        reportWorkshopTavernFailure('message handling', error);
+        failConnection(state, session);
+      },
     );
   };
   portChannel.port1.addEventListener('message', onMessage);
@@ -1011,7 +1037,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       state.registration.workshopOrigin,
       [portChannel.port2],
     );
-  } catch {
+  } catch (error) {
+    reportWorkshopTavernFailure('session offer delivery', error);
     failConnection(state, session);
     return;
   }

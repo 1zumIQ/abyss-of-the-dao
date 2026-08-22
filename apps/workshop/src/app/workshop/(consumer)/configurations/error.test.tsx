@@ -8,8 +8,11 @@ import ConfigurationError from './error';
 describe('ConfigurationError', () => {
   it('retries the route segment without offering a destructive page reload', () => {
     const reset = vi.fn();
+    const error = new Error('safe test error');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
-    render(<ConfigurationError error={new Error('safe test error')} reset={reset} />);
+    render(<ConfigurationError error={error} reset={reset} />);
 
     fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
 
@@ -18,5 +21,6 @@ describe('ConfigurationError', () => {
       .not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '刷新页面' }))
       .not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
   });
 });

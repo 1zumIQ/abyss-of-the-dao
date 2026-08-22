@@ -12,10 +12,12 @@ import DraftEditorError from './(private)/drafts/error';
 import WorkshopReviewError from './(private)/review/error';
 import WorkshopError from './error';
 
-const sensitiveError = Object.assign(
-  new Error('sensitive database connection detail'),
-  { digest: 'private-digest' },
-);
+function createSensitiveError(): Error {
+  return Object.assign(
+    new Error('sensitive database connection detail'),
+    { digest: 'private-digest' },
+  );
+}
 
 const cases: readonly {
   name: string;
@@ -28,7 +30,7 @@ const cases: readonly {
     title: '创意工坊暂时无法打开',
     actionLabel: '重新载入',
     renderBoundary: retry => (
-      <WorkshopError error={sensitiveError} unstable_retry={retry} />
+      <WorkshopError error={createSensitiveError()} unstable_retry={retry} />
     ),
   },
   {
@@ -36,7 +38,7 @@ const cases: readonly {
     title: '本地预览暂时无法显示',
     actionLabel: '重新尝试',
     renderBoundary: retry => (
-      <ConfigurationError error={sensitiveError} reset={retry} />
+      <ConfigurationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
@@ -44,7 +46,7 @@ const cases: readonly {
     title: '管理区暂时不可用',
     actionLabel: '重新读取',
     renderBoundary: retry => (
-      <WorkshopAdministrationError error={sensitiveError} reset={retry} />
+      <WorkshopAdministrationError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
@@ -52,7 +54,7 @@ const cases: readonly {
     title: '无法打开创建表单',
     actionLabel: '重试',
     renderBoundary: retry => (
-      <CreatePackageError error={sensitiveError} reset={retry} />
+      <CreatePackageError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
@@ -60,7 +62,7 @@ const cases: readonly {
     title: '暂时无法打开创作中心',
     actionLabel: '重试',
     renderBoundary: retry => (
-      <AuthoringDashboardError error={sensitiveError} reset={retry} />
+      <AuthoringDashboardError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
@@ -68,7 +70,7 @@ const cases: readonly {
     title: '草稿暂时无法打开',
     actionLabel: '重新读取',
     renderBoundary: retry => (
-      <DraftEditorError error={sensitiveError} reset={retry} />
+      <DraftEditorError error={createSensitiveError()} reset={retry} />
     ),
   },
   {
@@ -76,7 +78,7 @@ const cases: readonly {
     title: '审核数据暂时不可用',
     actionLabel: '重新读取',
     renderBoundary: retry => (
-      <WorkshopReviewError error={sensitiveError} reset={retry} />
+      <WorkshopReviewError error={createSensitiveError()} reset={retry} />
     ),
   },
 ];
@@ -88,6 +90,8 @@ describe.each(cases)('$name route error', ({
 }) => {
   it('renders a safe accessible state and retries its own segment', () => {
     const retry = vi.fn();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
     render(renderBoundary(retry));
 
@@ -101,5 +105,9 @@ describe.each(cases)('$name route error', ({
     fireEvent.click(screen.getByRole('button', { name: actionLabel }));
 
     expect(retry).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ digest: 'private-digest' }),
+    );
   });
 });

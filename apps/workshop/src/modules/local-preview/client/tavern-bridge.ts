@@ -15,6 +15,7 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
@@ -481,7 +482,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         actionId: ready.actionId,
         capabilities: { pageOwnedChrome: true },
       }));
-    } catch {
+    } catch (error) {
+      reportCaughtWorkshopBrowserFailure(error, {
+        subsystem: 'tavern_bridge',
+        operation: 'handshake_delivery',
+      });
       failConnection();
     }
   }
@@ -527,7 +532,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         parentOrigin,
       );
       return true;
-    } catch {
+    } catch (error) {
+      reportCaughtWorkshopBrowserFailure(error, {
+        subsystem: 'tavern_bridge',
+        operation: 'dismissal_delivery',
+      });
       failConnection();
       return false;
     }
