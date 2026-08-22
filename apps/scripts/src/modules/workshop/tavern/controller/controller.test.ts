@@ -182,6 +182,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   failGlobalRegex = false;
   scanError: unknown = null;
   beforeRegexMutation: (() => void) | null = null;
+  beforeWorldbookSwitch: (() => void) | null = null;
   beforeWorldbookReplacement: (() => void) | null = null;
   beforeRebind: (() => void) | null = null;
 
@@ -264,7 +265,10 @@ class FakeAdapter implements WorkshopTavernAdapter {
       throw new WorkshopTavernMutationConflictError();
     }
     const removeIds = new Set(mutation.removals.map(({ expected }) => {
-      const matches = this.state.regexes.filter(({ id }) => id === expected.id);
+      const matches = this.state.regexes.filter((candidate) => (
+        candidate.id === expected.id
+        || candidate.scriptName === expected.scriptName
+      ));
       if (matches.length !== 1 || !sameFixtureJson(matches[0], expected)) {
         throw new WorkshopTavernMutationConflictError();
       }
@@ -276,7 +280,14 @@ class FakeAdapter implements WorkshopTavernAdapter {
       const targetId = update.kind === 'enabled'
         ? update.expected.id
         : update.regex.id;
-      const matches = regexes.filter(({ id }) => id === targetId);
+      const targetName = update.kind === 'enabled'
+        ? update.expected.scriptName
+        : update.regex.scriptName;
+      const locator = expected ?? { id: targetId, scriptName: targetName };
+      const matches = regexes.filter((candidate) => (
+        candidate.id === locator.id
+        || candidate.scriptName === locator.scriptName
+      ));
       if (
         (expected === null && matches.length !== 0)
         || (
@@ -290,7 +301,9 @@ class FakeAdapter implements WorkshopTavernAdapter {
           enabled: update.enabled,
         }
         : update.regex;
-      const index = regexes.findIndex((regex) => regex.id === target.id);
+      const index = regexes.findIndex((regex) => (
+        regex.id === (expected?.id ?? target.id)
+      ));
       if (index === -1) regexes.push(clone(target as WorkshopTavernObservedRegexV1));
       else regexes[index] = clone(target as WorkshopTavernObservedRegexV1);
     }
@@ -313,8 +326,9 @@ class FakeAdapter implements WorkshopTavernAdapter {
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
   ): Promise<void> {
     this.calls.push(`worldbook-switch:${name}`);
+    this.beforeWorldbookSwitch?.();
     const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
-    if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
+    if (!worldbook) throw new WorkshopTavernMutationConflictError();
     const byUid = new Map(changes.map((change) => [change.uid, change]));
     this.state = {
       ...this.state,
@@ -1126,6 +1140,47 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).not.toContain('regex');
   });
 
+  it('treats a primary Worldbook disappearing at the owner boundary as stale', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{
+        name: 'User Primary',
+        entries: [{ ...entry(), uid: 41, name: 'Local entry' }],
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      primarySwitches: [{
+        sourceId: snapshot.worldbookEntries[0]!.sourceId,
+        enabled: false,
+      }],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    adapter.beforeWorldbookSwitch = () => {
+      adapter.beforeWorldbookSwitch = null;
+      adapter.state = { ...adapter.state, worldbooks: [] };
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_primary_owner_missing_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual(['worldbook-switch:User Primary']);
+    expect(adapter.state.worldbooks).toEqual([]);
+  });
+
   it('changes one exact ordinary built-in Regex without touching its neighbors', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -1331,6 +1386,46 @@ describe('Workshop Tavern controller', () => {
       ...target,
       findRegex: '/owner-race/gu',
     }]);
+    expect(adapter.calls).toEqual(['regex']);
+  });
+
+  it('treats an owner-boundary Regex marker collision as stale', async () => {
+    const adapter = new FakeAdapter();
+    const target = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [target] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      builtinRegexChanges: [ordinaryRegexChange(snapshot, target, false)],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    const collision = {
+      ...target,
+      id: uncontrolledRegexId,
+      findRegex: '/local-collision/gu',
+    };
+    adapter.beforeRegexMutation = () => {
+      adapter.beforeRegexMutation = null;
+      adapter.state = {
+        ...adapter.state,
+        regexes: [...adapter.state.regexes, collision],
+      };
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_owner_regex_marker_collision_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.state.regexes).toEqual([target, collision]);
     expect(adapter.calls).toEqual(['regex']);
   });
 

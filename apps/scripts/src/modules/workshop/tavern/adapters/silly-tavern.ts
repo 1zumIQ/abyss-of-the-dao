@@ -923,7 +923,10 @@ export function createSillyTavernWorkshopAdapter(
           ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
             const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
             const indexes = capture.observed.flatMap((candidate, index) => (
-              candidate.id === expected.id ? [index] : []
+              candidate.id === expected.id
+                || candidate.scriptName === expected.scriptName
+                ? [index]
+                : []
             ));
             const index = indexes[0];
             const observed = index === undefined
@@ -933,6 +936,8 @@ export function createSillyTavernWorkshopAdapter(
               indexes.length !== 1
               || index === undefined
               || observed === undefined
+              || observed.id !== expected.id
+              || observed.scriptName !== expected.scriptName
               || !sameObservedRegex(observed, expected)
             ) {
               throw new WorkshopTavernMutationConflictError();
@@ -953,6 +958,7 @@ export function createSillyTavernWorkshopAdapter(
               return {
                 id: target.expected.id,
                 scriptName: target.expected.scriptName,
+                expectedScriptName: target.expected.scriptName,
                 expected: target.raw,
                 mode: 'merge' as const,
                 fields: { disabled: !z.boolean().parse(update.enabled) },
@@ -974,6 +980,7 @@ export function createSillyTavernWorkshopAdapter(
             return {
               id: regex.id,
               scriptName: regex.scriptName,
+              expectedScriptName: target?.expected.scriptName ?? null,
               expected: target?.raw ?? null,
               mode: update.preserveUnknownFields ? 'merge' as const : 'replace' as const,
               fields: toRawCharacterRegex(regex),
