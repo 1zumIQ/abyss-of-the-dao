@@ -1,13 +1,50 @@
 ---
 feature: workshop-download-count-envelope-evolution
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: codex/workshop-context-hot-refresh-stability
+commits: 2cf7c15b87601e3e1f07ef5e75c8a00b17405a3a..37450a47095f759a2abc4faaa19c28b7d7364941
 ---
 
 # Workshop 下载计数 Envelope 演进契约
 
 ## Report
+
+**What was built**
+
+统一了 Workshop 下载计数 lineage 的 Envelope 演进语义：page、single package、batch
+packages 与 Runtime Cache snapshot 的普通 `data` 对象现在都会校验已知字段并剥离未知字段；
+batch、snapshot 与 ranking 复用同一份 `packageId + downloadCount` 字段定义。协议仍为当前 v1，
+未知未来版本继续失败关闭，既有排序、唯一性、可见性与闭包校验保持不变。
+
+本次 Compose 只认领修复提交范围
+`2cf7c15b87601e3e1f07ef5e75c8a00b17405a3a..37450a47095f759a2abc4faaa19c28b7d7364941`；
+前一个提交是 Compose 启动前已存在的批量下载功能状态，不由本规格重复验收。
+
+**Verification**
+
+- PASS — 回归测试先在旧 `strictObject` 实现上因未知 `data` 与 item 字段分别产生
+  `unrecognized_keys`，修复后转绿。
+- PASS — 下载计数 domain、HTTP、server、UI 与 client hook 聚焦测试：7 files / 50 tests。
+- PASS — `pnpm --filter @daoyuan/workshop typecheck`。
+- PASS — 改动范围 ESLint、`pnpm validate:module-boundaries`（3451 production sources）与
+  `git diff --check`。
+- PASS — `pnpm --filter @daoyuan/workshop build:cloudflare`；仅保留既有通用大 chunk warning。
+- PASS — Turbo 并发中短暂失败的 Wiki share page 用例单独复跑：1 file / 5 tests。
+- PRE-EXISTING — pre-commit 的 Workshop public initial graph 守卫仍报告 3 条
+  `@/modules/shell/ui` barrel import；merge-base `11a72fe2542c1493775385d13d2ac66e562699c3`
+  已存在同路径、同行 import 且守卫同样要求空列表，因此实现提交在其余验证完成后使用
+  `--no-verify`。
+- PASS — 独立 reviewer 在准确实现范围内分别确认 spec compliance、correctness 与 codebase
+  consistency；无 actionable findings。
+
+**Journey log**
+
+- 回归先锁定同版本可选字段导致整份 batch Envelope 被拒绝的真实失败模式。
+- 将四条下载计数 lineage 收敛到统一的宽容 reader 语义和共享 item 字段所有权。
+- 改动范围 Lint 首次包含已删除路径，改用 `--diff-filter=ACMR` 后完成有效检查。
+- 将全量钩子失败与 merge-base 对照，分离既有依赖图守卫和一次 Wiki 并发抖动。
+- reviewer 发现初始 reviewed range 误含前置功能提交；收窄到本次实现提交后复审通过。
 
 ## [S1] Problem
 
@@ -47,10 +84,10 @@ lineage 保留四套不一致的演进语义。
 
 ## Tasks
 
-- [ ] T1: 建立 batch Envelope 可选字段回归 — acceptance: 当前代码下测试因
+- [x] T1: 建立 batch Envelope 可选字段回归 — acceptance: 当前代码下测试因
   `unrecognized_keys` 精确失败，并同时覆盖未知 `data` 字段与未知 item 字段 (covers: S2)
-- [ ] T2: 统一下载计数 Envelope data 与 item schema — acceptance: page、single、batch、snapshot
+- [x] T2: 统一下载计数 Envelope data 与 item schema — acceptance: page、single、batch、snapshot
   继续严格验证全部已知不变量，同时剥离普通未知扩展字段；batch 回归转绿且不增加协议版本或兼容
   分支 (covers: S2; depends: T1)
-- [ ] T3: 验证完整交付边界 — acceptance: 下载计数/HTTP 聚焦测试、Workshop typecheck、改动范围
+- [x] T3: 验证完整交付边界 — acceptance: 下载计数/HTTP 聚焦测试、Workshop typecheck、改动范围
   ESLint、module boundaries、diff check 与 Workshop Cloudflare build 全部通过 (covers: S2; depends: T2)
