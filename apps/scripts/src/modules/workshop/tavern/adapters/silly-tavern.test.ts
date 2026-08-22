@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
 } from '../domain';
 import {
   WorkshopTavernAdapterError,
+  WorkshopTavernMutationConflictError,
   createSillyTavernWorkshopAdapter,
 } from './silly-tavern';
 
@@ -83,7 +84,7 @@ function createHost(
     mutateWorkshopCharacterRegexes: () => undefined,
     setWorkshopWorldbookEntriesEnabled: () => undefined,
     createOrReplaceWorldbook: () => undefined,
-    rebindCharWorldbooks: () => undefined,
+    rebindWorkshopCharacterWorldbooks: () => undefined,
   };
 }
 
@@ -110,6 +111,38 @@ describe('SillyTavern Workshop adapter', () => {
           },
         },
       }],
+    });
+  });
+
+  it('fails closed for duplicate or missing reserved ownership bindings', async () => {
+    const duplicate = createHost({ Current: [] });
+    await expect(createSillyTavernWorkshopAdapter({
+      ...duplicate,
+      getCharWorldbookNames: () => ({
+        primary: 'Current',
+        additional: [
+          'DaoYuan Workshop · missing',
+          'DaoYuan Workshop · missing',
+        ],
+      }),
+    }).scanOwnership()).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'ownership-scan',
+        field: 'worldbook-bindings',
+      },
+    });
+
+    await expect(createSillyTavernWorkshopAdapter({
+      ...duplicate,
+      getCharWorldbookNames: () => ({
+        primary: 'Current',
+        additional: ['DaoYuan Workshop · missing'],
+      }),
+    }).scanOwnership()).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'ownership-scan',
+        field: 'worldbook-bindings',
+      },
     });
   });
 
@@ -141,6 +174,45 @@ describe('SillyTavern Workshop adapter', () => {
     expect(scan.ownershipWorldbooks).toContainEqual({
       name: 'DaoYuan Workshop · malformed',
       controls: [{ kind: 'binding', status: 'invalid' }],
+    });
+  });
+
+  it('keeps owner metadata internal and classifies strict control drift safely', async () => {
+    const reservedName = 'DaoYuan Workshop · observed-control';
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({
+        Current: [rawWorldbookEntry({
+          extra: { anotherExtension: { private: true } },
+        })],
+        [reservedName]: [rawWorldbookEntry({
+          name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+          position: {
+            type: 'at_depth',
+            role: 'system',
+            depth: 1.5,
+            order: 100,
+          },
+          extra: {
+            daoyuanWorkshop: {
+              schemaVersion: 1,
+              data: { private: 'must remain controller-local' },
+            },
+          },
+        })],
+      }),
+      getCharWorldbookNames: () => ({
+        primary: 'Current',
+        additional: [reservedName],
+      }),
+    });
+
+    const primary = await adapter.readWorldbook('Current');
+    expect(primary.entries[0]).not.toHaveProperty('extra');
+    await expect(adapter.scanOwnership()).resolves.toMatchObject({
+      ownershipWorldbooks: [{
+        name: reservedName,
+        controls: [{ kind: 'binding', status: 'invalid' }],
+      }],
     });
   });
 
@@ -180,6 +252,55 @@ describe('SillyTavern Workshop adapter', () => {
       minDepth: null,
       maxDepth: null,
     }]);
+  });
+
+  it('carries exact raw Regex preconditions into the owner mutation', async () => {
+    const raw = {
+      id: 'LEGACY-IMPORTED-ID',
+      scriptName: 'Locally edited Regex',
+      disabled: false,
+      substituteRegex: 2,
+      hostOnly: { preserve: true },
+    };
+    const mutate = vi.fn(() => undefined);
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [raw],
+      mutateWorkshopCharacterRegexes: mutate,
+    });
+    const expected = (await adapter.readCharacterRegexes())[0]!;
+
+    await adapter.mutateCharacterRegexes({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{ kind: 'enabled', expected, enabled: false }],
+      managedOrderIds: [],
+    });
+
+    expect(mutate).toHaveBeenCalledWith({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{
+        id: raw.id,
+        scriptName: raw.scriptName,
+        expected: raw,
+        mode: 'merge',
+        fields: { disabled: true },
+      }],
+      managedOrderIds: [],
+    });
+
+    mutate.mockImplementationOnce(() => {
+      throw Object.assign(new TypeError('target changed'), {
+        code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+      });
+    });
+    await expect(adapter.mutateCharacterRegexes({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{ kind: 'enabled', expected, enabled: false }],
+      managedOrderIds: [],
+    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
   });
 
   it('reports a safe field for an unsupported raw Regex placement', async () => {

@@ -85,8 +85,8 @@ function installBridge(
       getTavernRegexes: noArgs,
       mutateWorkshopCharacterRegexes: noArgs,
       setWorkshopWorldbookEntriesEnabled: noArgs,
+      rebindWorkshopCharacterWorldbooks: noArgs,
       createOrReplaceWorldbook: noArgs,
-      rebindCharWorldbooks: noArgs,
       onChatChanged: (listener: () => void) => {
         captureChatChanged(listener);
         return { stop: onStop };

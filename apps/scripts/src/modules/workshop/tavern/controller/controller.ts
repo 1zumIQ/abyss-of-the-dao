@@ -26,7 +26,10 @@ import type {
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
-import { WorkshopTavernAdapterError } from '../adapters';
+import {
+  WorkshopTavernAdapterError,
+  WorkshopTavernMutationConflictError,
+} from '../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
@@ -142,6 +145,14 @@ function regexObservableContent(regex: WorkshopTavernObservedRegexV1) {
     throw new TypeError('Expected a Regex observable projection');
   }
   return observable.content;
+}
+
+function observedWorldbookEntry(
+  entry: WorkshopTavernHostWorldbookEntryV1,
+): WorkshopTavernSnapshotV1['worldbookEntries'][number]['entry'] {
+  const observed = { ...entry };
+  delete observed.extra;
+  return observed;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -531,7 +542,7 @@ function createSnapshotProjection(
         }),
         source: 'primary',
         managed: null,
-        entry,
+        entry: observedWorldbookEntry(entry),
       });
     }
   }
@@ -552,7 +563,7 @@ function createSnapshotProjection(
           }),
           source: 'managed-additional',
           managed: identity,
-          entry,
+          entry: observedWorldbookEntry(entry),
         });
       }
     }
@@ -882,6 +893,34 @@ function managedRegexIds(
   );
 }
 
+function requireUniqueRegexById(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  id: string,
+): WorkshopTavernObservedRegexV1 {
+  const matches = regexes.filter((regex) => regex.id === id);
+  if (matches.length !== 1) {
+    throw new TypeError('Regex target identity is ambiguous');
+  }
+  return matches[0]!;
+}
+
+function requireUniqueRegexLocator(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  locator: Readonly<{ id: string; scriptName: string }>,
+): WorkshopTavernObservedRegexV1 {
+  const matches = regexes.filter((regex) => (
+    regex.id === locator.id || regex.scriptName === locator.scriptName
+  ));
+  if (
+    matches.length !== 1
+    || matches[0]!.id !== locator.id
+    || matches[0]!.scriptName !== locator.scriptName
+  ) {
+    throw new TypeError('Regex target locator is ambiguous');
+  }
+  return matches[0]!;
+}
+
 function buildRegexMutation(
   prepared: PreparedRecord,
 ): WorkshopTavernCharacterRegexMutation {
@@ -891,17 +930,21 @@ function buildRegexMutation(
   );
   const updates: WorkshopTavernCharacterRegexMutation['updates'][number][] = [];
   for (const change of prepared.plan.builtinRegexChanges) {
+    const expected = requireUniqueRegexLocator(
+      prepared.capture.state.regexes,
+      change.sourceIdentity,
+    );
     if (change.implementation === null) {
       updates.push({
         kind: 'enabled',
-        id: change.sourceIdentity.id,
-        scriptName: change.sourceIdentity.scriptName,
+        expected,
         enabled: change.target.enabled,
       });
       continue;
     }
     updates.push({
       kind: 'content',
+      expected,
       preserveUnknownFields: true,
       regex: workshopTavernObservedRegexSchemaV1.parse({
         id: change.sourceIdentity.id,
@@ -912,17 +955,27 @@ function buildRegexMutation(
     });
   }
   for (const { regex } of prepared.plan.regexes) {
+    const parsed = workshopTavernObservedRegexSchemaV1.parse(regex);
     updates.push({
       kind: 'content',
+      expected: previousManagedIds.has(parsed.id)
+        ? requireUniqueRegexById(prepared.capture.state.regexes, parsed.id)
+        : null,
       preserveUnknownFields: false,
-      regex: workshopTavernObservedRegexSchemaV1.parse(regex),
+      regex: parsed,
     });
   }
   return Object.freeze({
-    removeIds: Object.freeze([...previousManagedIds].filter(
-      (id) => !desiredManagedIds.has(id),
-    )),
+    expectedCharacterId: prepared.capture.characterId,
+    removals: Object.freeze([...previousManagedIds]
+      .filter((id) => !desiredManagedIds.has(id))
+      .map((id) => ({
+        expected: requireUniqueRegexById(prepared.capture.state.regexes, id),
+      }))),
     updates: Object.freeze(updates),
+    managedOrderIds: Object.freeze(prepared.plan.regexes.map(
+      ({ regex }) => regex.id,
+    )),
   });
 }
 
@@ -954,16 +1007,33 @@ function preflightMatches(
   );
   if (!sameJson(freshManagedRegexes, capturedManagedRegexes)) return false;
 
+  const desiredManagedIds = prepared.plan.regexes.map(({ regex }) => regex.id);
+  for (const id of desiredManagedIds) {
+    if (previousManagedIds.has(id)) continue;
+    if (
+      prepared.capture.state.regexes.some((regex) => regex.id === id)
+      || preflight.state.regexes.some((regex) => regex.id === id)
+    ) return false;
+  }
+
   for (const change of prepared.plan.builtinRegexChanges) {
-    const captured = prepared.capture.state.regexes.find((regex) => (
+    const captured = prepared.capture.state.regexes.filter((regex) => (
       regex.id === change.sourceIdentity.id
-      && regex.scriptName === change.sourceIdentity.scriptName
+      || regex.scriptName === change.sourceIdentity.scriptName
     ));
-    const fresh = preflight.state.regexes.find((regex) => (
+    const fresh = preflight.state.regexes.filter((regex) => (
       regex.id === change.sourceIdentity.id
-      && regex.scriptName === change.sourceIdentity.scriptName
+      || regex.scriptName === change.sourceIdentity.scriptName
     ));
-    if (!captured || !fresh || !sameJson(fresh, captured)) return false;
+    if (
+      captured.length !== 1
+      || fresh.length !== 1
+      || captured[0]!.id !== change.sourceIdentity.id
+      || captured[0]!.scriptName !== change.sourceIdentity.scriptName
+      || fresh[0]!.id !== change.sourceIdentity.id
+      || fresh[0]!.scriptName !== change.sourceIdentity.scriptName
+      || !sameJson(fresh[0], captured[0])
+    ) return false;
   }
 
   for (const item of prepared.plan.primarySwitches) {
@@ -1053,7 +1123,9 @@ function managedRegexTargetsMatch(
   const observed = regexes.filter((regex) => (
     previousIds.has(regex.id) || desiredIds.has(regex.id)
   ));
-  return observed.length === desired.length && desired.every((target) => {
+  return observed.length === desired.length
+    && observed.map(({ id }) => id).every((id, index) => id === desired[index]?.id)
+    && desired.every((target) => {
     const matches = observed.filter((regex) => regex.id === target.id);
     return matches.length === 1 && sameJson(matches[0], target);
   });
@@ -1431,6 +1503,19 @@ export class WorkshopTavernController {
     });
 
     let mutated = false;
+    const writeMutation = async (
+      operation: () => Promise<void>,
+    ): Promise<void> => {
+      try {
+        await operation();
+        mutated = true;
+      } catch (error) {
+        if (!(error instanceof WorkshopTavernMutationConflictError)) {
+          mutated = true;
+        }
+        throw error;
+      }
+    };
     let failureDiagnostic: WorkshopTavernFailureDiagnosticV1 = {
       stage: 'apply-preflight',
       field: 'snapshot',
@@ -1471,12 +1556,13 @@ export class WorkshopTavernController {
 
       const regexMutation = buildRegexMutation(prepared);
       if (
-        regexMutation.removeIds.length > 0
+        regexMutation.removals.length > 0
         || regexMutation.updates.length > 0
       ) {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
-        mutated = true;
-        await this.#adapter.mutateCharacterRegexes(regexMutation);
+        await writeMutation(
+          () => this.#adapter.mutateCharacterRegexes(regexMutation),
+        );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
         failureDiagnostic = { stage: 'apply-readback', field: 'regexes' };
         const readback = await this.#adapter.readCharacterRegexes();
@@ -1494,8 +1580,9 @@ export class WorkshopTavernController {
           continue;
         }
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
-        mutated = true;
-        await this.#adapter.setWorldbookEntriesEnabled(name, changes);
+        await writeMutation(
+          () => this.#adapter.setWorldbookEntriesEnabled(name, changes),
+        );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
         failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
         const readback = await this.#adapter.readWorldbook(name);
@@ -1511,8 +1598,9 @@ export class WorkshopTavernController {
       const managedName = prepared.capture.managedWorldbook?.name
         ?? workshopTavernWorldbookName(prepared.capture.installationId);
       failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
-      mutated = true;
-      await this.#adapter.replaceWorldbook(managedName, managedEntries);
+      await writeMutation(
+        () => this.#adapter.replaceWorldbook(managedName, managedEntries),
+      );
       if (this.#closed) throw new TypeError('Controller session was invalidated');
       failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
       const readbackWorldbook = await this.#adapter.readWorldbook(managedName);
@@ -1534,11 +1622,15 @@ export class WorkshopTavernController {
           stage: 'apply-write',
           field: 'worldbook-bindings',
         };
-        mutated = true;
-        await this.#adapter.rebindCurrentCharacter({
-          ...readbackBindings,
-          additional,
-        });
+        await writeMutation(
+          () => this.#adapter.rebindCurrentCharacter(
+            prepared.capture.characterId,
+            {
+              ...readbackBindings,
+              additional,
+            },
+          ),
+        );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
         failureDiagnostic = {
           stage: 'apply-readback',
@@ -1600,9 +1692,11 @@ export class WorkshopTavernController {
         failureDiagnostic,
         false,
       );
+      const conflict = error instanceof WorkshopTavernMutationConflictError
+        && !mutated;
       const outcome: ApplyOutcome = {
         kind: 'failure',
-        code: mutated ? 'partial-apply' : 'write-failed',
+        code: conflict ? 'stale' : mutated ? 'partial-apply' : 'write-failed',
         partial: mutated,
         diagnostic,
       };

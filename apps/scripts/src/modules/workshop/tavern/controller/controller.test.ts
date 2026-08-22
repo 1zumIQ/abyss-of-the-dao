@@ -5,6 +5,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFrameMessage,
@@ -22,7 +23,10 @@ import type {
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
-import { WorkshopTavernAdapterError } from '../adapters';
+import {
+  WorkshopTavernAdapterError,
+  WorkshopTavernMutationConflictError,
+} from '../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_EXTRA_KEY,
@@ -47,6 +51,14 @@ const packageId = 'mod:publisher.example';
 const upgradedArtifactSha256 = 'd'.repeat(64);
 const upgradedReleaseDocumentSha256 = 'e'.repeat(64);
 const uncontrolledRegexId = '123e4567-e89b-42d3-a456-426614174001';
+const managedRegexIds = [
+  '123e4567-e89b-42d3-a456-426614174020',
+  '123e4567-e89b-42d3-a456-426614174021',
+] as const;
+const managedRegexEntryIds = [
+  'entry_01890d57-02d8-7cc1-98a1-123456789ac0',
+  'entry_01890d57-02d8-7cc1-98a1-123456789ac1',
+] as const;
 
 function builtinRegex(
   index: number,
@@ -83,6 +95,10 @@ function regexContent(regex: WorkshopTavernObservedRegexV1) {
 
 function clone<Value>(value: Value): Value {
   return structuredClone(value);
+}
+
+function sameFixtureJson(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function entry(
@@ -160,6 +176,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   failRebind = false;
   failGlobalRegex = false;
   scanError: unknown = null;
+  beforeRegexMutation: (() => void) | null = null;
 
   async getCurrentCharacterId(): Promise<string> {
     return this.state.characterId;
@@ -231,12 +248,34 @@ class FakeAdapter implements WorkshopTavernAdapter {
     mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void> {
     this.calls.push('regex');
-    const removeIds = new Set(mutation.removeIds);
+    this.beforeRegexMutation?.();
+    if (this.state.characterId !== mutation.expectedCharacterId) {
+      throw new WorkshopTavernMutationConflictError();
+    }
+    const removeIds = new Set(mutation.removals.map(({ expected }) => {
+      const matches = this.state.regexes.filter(({ id }) => id === expected.id);
+      if (matches.length !== 1 || !sameFixtureJson(matches[0], expected)) {
+        throw new WorkshopTavernMutationConflictError();
+      }
+      return expected.id;
+    }));
     const regexes = this.state.regexes.filter((regex) => !removeIds.has(regex.id));
     for (const update of mutation.updates) {
+      const expected = update.expected;
+      const targetId = update.kind === 'enabled'
+        ? update.expected.id
+        : update.regex.id;
+      const matches = regexes.filter(({ id }) => id === targetId);
+      if (
+        (expected === null && matches.length !== 0)
+        || (
+          expected !== null
+          && (matches.length !== 1 || !sameFixtureJson(matches[0], expected))
+        )
+      ) throw new WorkshopTavernMutationConflictError();
       const target = update.kind === 'enabled'
         ? {
-          ...regexes.find((regex) => regex.id === update.id),
+          ...expected,
           enabled: update.enabled,
         }
         : update.regex;
@@ -244,7 +283,18 @@ class FakeAdapter implements WorkshopTavernAdapter {
       if (index === -1) regexes.push(clone(target as WorkshopTavernObservedRegexV1));
       else regexes[index] = clone(target as WorkshopTavernObservedRegexV1);
     }
-    this.state = { ...this.state, regexes };
+    const ordered = new Map(regexes.filter(({ id }) => (
+      mutation.managedOrderIds.includes(id)
+    )).map((regex) => [regex.id, regex]));
+    let orderIndex = 0;
+    this.state = {
+      ...this.state,
+      regexes: regexes.map((regex) => (
+        mutation.managedOrderIds.includes(regex.id)
+          ? ordered.get(mutation.managedOrderIds[orderIndex++]!)!
+          : regex
+      )),
+    };
   }
 
   async setWorldbookEntriesEnabled(
@@ -286,8 +336,12 @@ class FakeAdapter implements WorkshopTavernAdapter {
   }
 
   async rebindCurrentCharacter(
+    expectedCharacterId: string,
     bindings: WorkshopTavernCharacterBindings,
   ): Promise<void> {
+    if (this.state.characterId !== expectedCharacterId) {
+      throw new Error('stale fixture character');
+    }
     this.calls.push('rebind');
     if (this.failRebind) throw new Error('fixture rebind failure');
     this.state = { ...this.state, bindings: clone(bindings) };
@@ -404,6 +458,74 @@ function plan(
   };
 }
 
+function managedRegexPlan(
+  snapshotId: string,
+  order: readonly (0 | 1)[],
+  {
+    version = '1.0.0',
+    sha256 = artifactSha256,
+    documentSha256 = releaseDocumentSha256,
+  }: Readonly<{
+    version?: string;
+    sha256?: string;
+    documentSha256?: string;
+  }> = {},
+): WorkshopTavernApplyPlanV1 {
+  const targets = order.map((index) => {
+    const baseRegex: Partial<WorkshopTavernObservedRegexV1> = {
+      ...builtinRegex(index, `managed-${version}-${index}`),
+    };
+    delete baseRegex.substituteRegex;
+    const regex = {
+      ...baseRegex,
+      id: managedRegexIds[index],
+      scriptName: `[MOD][Managed Regex ${index}][${version}]`
+        + `[${packageId}#${sha256.slice(0, 16)}]`
+        + `[${managedRegexEntryIds[index]}]`,
+    };
+    return {
+      identity: {
+        packageId,
+        version,
+        artifactSha256: sha256,
+        entryId: managedRegexEntryIds[index],
+        kind: 'regex' as const,
+      },
+      regex,
+    };
+  });
+  return workshopTavernApplyPlanSchemaV1.parse({
+    snapshotId,
+    registry: {
+      trustDomain: 'preview',
+      generation: '1',
+      indexSha256,
+    },
+    packages: [{
+      release: {
+        packageId,
+        version,
+        artifact: {
+          sha256,
+          byteLength: 4,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        releaseDocumentSha256: documentSha256,
+      },
+      entries: order.map((index) => ({
+        entryId: managedRegexEntryIds[index],
+        kind: 'regex' as const,
+        enabled: true,
+        regexId: managedRegexIds[index],
+      })),
+    }],
+    worldbookEntries: [],
+    regexes: targets,
+    builtinRegexChanges: [],
+    primarySwitches: [],
+  });
+}
+
 function artifactTransfer(
   selectedPlan: WorkshopTavernApplyPlanV1,
 ): WorkshopTavernArtifactTransferV1 {
@@ -446,7 +568,12 @@ async function capture(harness: ReturnType<typeof createHarness>) {
     actionId: 'action_capture_0001',
   });
   const event = harness.emitted.at(-1);
-  if (event?.type !== 'snapshot') throw new TypeError('Expected snapshot');
+  if (event?.type !== 'snapshot') {
+    const detail = event?.type === 'failure'
+      ? `${event.code}/${event.diagnostic?.stage}/${event.diagnostic?.field}`
+      : event?.type ?? 'none';
+    throw new TypeError(`Expected snapshot, received ${detail}`);
+  }
   return decodeWorkshopTavernSnapshotBytesV1(event.snapshotBytes);
 }
 
@@ -525,7 +652,12 @@ async function prepare(
     artifacts: [...artifacts],
   });
   const event = harness.emitted.at(-1);
-  if (event?.type !== 'prepared') throw new TypeError('Expected prepared');
+  if (event?.type !== 'prepared') {
+    const detail = event?.type === 'failure'
+      ? `${event.code}/${event.diagnostic?.stage}/${event.diagnostic?.field}`
+      : event?.type ?? 'none';
+    throw new TypeError(`Expected prepared, received ${detail}`);
+  }
   return event;
 }
 
@@ -885,6 +1017,7 @@ describe('Workshop Tavern controller', () => {
       uid: 41,
       name: 'User-owned primary lore',
       content: 'private primary content',
+      extra: { anotherExtension: { preserve: true } },
     };
     const uncontrolledRegex: WorkshopTavernObservedRegexV1 = {
       id: uncontrolledRegexId,
@@ -928,6 +1061,7 @@ describe('Workshop Tavern controller', () => {
     };
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
+    expect(snapshot.worldbookEntries[0]?.entry).not.toHaveProperty('extra');
     const selectedPlan = {
       ...plan(snapshot.snapshotId),
       primarySwitches: [{
@@ -1013,6 +1147,107 @@ describe('Workshop Tavern controller', () => {
       partial: false,
     });
     expect(adapter.calls).toEqual([]);
+  });
+
+  it('rejects a local collision with a desired new managed Regex identity', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      regexes: [{
+        ...builtinRegex(0, 'private-local-content'),
+        id: managedRegexIds[0],
+        scriptName: 'User-owned collision',
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0]);
+    const prepared = await prepare(harness, selectedPlan);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_managed_collision_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.regexes[0]).toMatchObject({
+      scriptName: 'User-owned collision',
+      replaceString: 'private-local-content',
+    });
+  });
+
+  it('treats owner-write Regex drift as stale before any mutation', async () => {
+    const adapter = new FakeAdapter();
+    const target = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [target] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      builtinRegexChanges: [ordinaryRegexChange(snapshot, target, false)],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    adapter.beforeRegexMutation = () => {
+      adapter.state = {
+        ...adapter.state,
+        regexes: [{ ...target, findRegex: '/owner-race/gu' }],
+      };
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_owner_regex_drift_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.state.regexes).toEqual([{
+      ...target,
+      findRegex: '/owner-race/gu',
+    }]);
+    expect(adapter.calls).toEqual(['regex']);
+  });
+
+  it('applies the signed managed Regex order during an upgrade', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const initialSnapshot = await capture(harness);
+    await apply(
+      harness,
+      managedRegexPlan(initialSnapshot.snapshotId, [0, 1]),
+      'action_apply_managed_order_initial_01',
+    );
+    expect(adapter.state.regexes.map(({ id }) => id)).toEqual([
+      managedRegexIds[0],
+      managedRegexIds[1],
+    ]);
+
+    const upgradeSnapshot = await capture(harness);
+    await apply(
+      harness,
+      managedRegexPlan(upgradeSnapshot.snapshotId, [1, 0], {
+        version: '1.1.0',
+        sha256: upgradedArtifactSha256,
+        documentSha256: upgradedReleaseDocumentSha256,
+      }),
+      'action_apply_managed_order_upgrade_01',
+    );
+    expect(adapter.state.regexes.map(({ id }) => id)).toEqual([
+      managedRegexIds[1],
+      managedRegexIds[0],
+    ]);
   });
 
   it.each(['id', 'scriptName'] as const)(

@@ -14,6 +14,7 @@ import {
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_READY_POLL_MS = 50;
 const WORLD_INFO_COMMIT_TIMEOUT_MS = 20_000;
+const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 
 type BootstrapOptions = Readonly<{
   sourceWindow: Window;
@@ -29,6 +30,10 @@ const requiredBridgeFunctions = [
   'getWorldbook',
   'getTavernRegexes',
   'createOrReplaceWorldbook',
+] as const;
+
+const requiredOwnerFunctions = [
+  ...requiredBridgeFunctions,
   'rebindCharWorldbooks',
 ] as const;
 
@@ -55,13 +60,20 @@ type PersistedWorldbookReader = (worldbookName: string) => Promise<unknown>;
 type SillyTavernContext = Record<string, unknown>;
 
 type CharacterRegexMutation = Readonly<{
-  removeIds: readonly string[];
+  expectedCharacterId: string;
+  removals: readonly Readonly<{
+    id: string;
+    scriptName: string;
+    expected: Readonly<Record<string, unknown>>;
+  }>[];
   updates: readonly Readonly<{
     id: string;
     scriptName: string;
+    expected: Readonly<Record<string, unknown>> | null;
     mode: 'merge' | 'replace';
     fields: Readonly<Record<string, unknown>>;
   }>[];
+  managedOrderIds: readonly string[];
 }>;
 
 type WorldbookEnabledChange = Readonly<{
@@ -72,6 +84,12 @@ type WorldbookEnabledChange = Readonly<{
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function throwMutationConflict(message: string): never {
+  throw Object.assign(new TypeError(message), {
+    code: MUTATION_CONFLICT_CODE,
+  });
 }
 
 function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
@@ -107,6 +125,7 @@ function cloneHostValue<T>(sourceWindow: Window, value: T): T {
 function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
   context: SillyTavernContext;
   characterId: string | number;
+  avatar: string;
   regexes: unknown[];
 }> {
   const context = getSillyTavernContext(sourceWindow);
@@ -127,27 +146,45 @@ function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
   if (!isRecord(character)) {
     throw new TypeError('SillyTavern character is unavailable');
   }
+  if (typeof character.avatar !== 'string' || character.avatar.length === 0) {
+    throw new TypeError('SillyTavern character is unavailable');
+  }
   const data = character.data;
   const extensions = isRecord(data) ? data.extensions : undefined;
-  const regexes = isRecord(extensions)
+  const scopedRegexes = isRecord(extensions)
+    && Object.prototype.hasOwnProperty.call(extensions, 'regex_scripts')
     ? extensions.regex_scripts
-    : undefined;
-  if (!Array.isArray(regexes)) {
-    throw new TypeError('SillyTavern character Regex data is incompatible');
-  }
-  return { context, characterId, regexes };
+    : [];
+  const regexes = Array.isArray(scopedRegexes) ? scopedRegexes : [];
+  return { context, characterId, avatar: character.avatar, regexes };
 }
 
 function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
-  if (!isRecord(input) || !Array.isArray(input.removeIds)
-    || !Array.isArray(input.updates)) {
+  if (
+    !isRecord(input)
+    || typeof input.expectedCharacterId !== 'string'
+    || !Array.isArray(input.removals)
+    || !Array.isArray(input.updates)
+    || !Array.isArray(input.managedOrderIds)
+  ) {
     throw new TypeError('Workshop character Regex mutation is invalid');
   }
-  const removeIds = input.removeIds;
-  if (removeIds.some((id) => typeof id !== 'string')) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
-  if (new Set(removeIds).size !== removeIds.length) {
+  const removals = input.removals.map((removal): CharacterRegexMutation['removals'][number] => {
+    if (
+      !isRecord(removal)
+      || typeof removal.id !== 'string'
+      || typeof removal.scriptName !== 'string'
+      || !isRecord(removal.expected)
+    ) {
+      throw new TypeError('Workshop character Regex mutation is invalid');
+    }
+    return {
+      id: removal.id,
+      scriptName: removal.scriptName,
+      expected: removal.expected,
+    };
+  });
+  if (new Set(removals.map(({ id }) => id)).size !== removals.length) {
     throw new TypeError('Workshop character Regex mutation is invalid');
   }
   const updates = input.updates.map((update): CharacterRegexMutation['updates'][number] => {
@@ -155,6 +192,7 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
       !isRecord(update)
       || typeof update.id !== 'string'
       || typeof update.scriptName !== 'string'
+      || (update.expected !== null && !isRecord(update.expected))
       || (update.mode !== 'merge' && update.mode !== 'replace')
       || !isRecord(update.fields)
       || ('id' in update.fields && update.fields.id !== update.id)
@@ -168,14 +206,49 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
     return {
       id: update.id,
       scriptName: update.scriptName,
+      expected: update.expected,
       mode: update.mode,
       fields: update.fields,
     };
   });
-  if (new Set(updates.map(({ id }) => id)).size !== updates.length) {
+  const managedOrderIds = input.managedOrderIds;
+  const mutationIds = [
+    ...removals.map(({ id }) => id),
+    ...updates.map(({ id }) => id),
+  ];
+  if (
+    new Set(updates.map(({ id }) => id)).size !== updates.length
+    || new Set(mutationIds).size !== mutationIds.length
+    || managedOrderIds.some((id) => typeof id !== 'string')
+    || new Set(managedOrderIds).size !== managedOrderIds.length
+    || managedOrderIds.some((id) => !updates.some((update) => update.id === id))
+  ) {
     throw new TypeError('Workshop character Regex mutation is invalid');
   }
-  return { removeIds, updates };
+  return {
+    expectedCharacterId: input.expectedCharacterId,
+    removals,
+    updates,
+    managedOrderIds,
+  };
+}
+
+function sameHostValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left)
+      && Array.isArray(right)
+      && left.length === right.length
+      && left.every((value, index) => sameHostValue(value, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key) => (
+      Object.prototype.hasOwnProperty.call(right, key)
+      && sameHostValue(left[key], right[key])
+    ));
 }
 
 function parseWorldbookEnabledChanges(
@@ -383,14 +456,75 @@ function getWorkshopCharacterRegexes(sourceWindow: Window): unknown[] {
   return cloneHostValue(sourceWindow, regexes);
 }
 
+async function confirmCharacterRegexPersistence(
+  sourceWindow: Window,
+  context: SillyTavernContext,
+  avatar: string,
+  expected: readonly unknown[],
+): Promise<void> {
+  const fetch = (sourceWindow as Window & Record<string, unknown>).fetch;
+  const getRequestHeaders = context.getRequestHeaders;
+  if (typeof fetch !== 'function' || typeof getRequestHeaders !== 'function') {
+    throw new TypeError('SillyTavern character persistence reader is unavailable');
+  }
+  const rawHeaders: unknown = getRequestHeaders.call(context);
+  if (
+    !isRecord(rawHeaders)
+    || Object.values(rawHeaders).some((value) => typeof value !== 'string')
+  ) {
+    throw new TypeError('SillyTavern character persistence reader is unavailable');
+  }
+  const headers = Object.fromEntries(Object.entries(rawHeaders)) as Record<
+    string,
+    string
+  >;
+  const response: unknown = await fetch.call(
+    sourceWindow,
+    '/api/characters/get',
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ avatar_url: avatar }),
+      cache: 'no-cache',
+    },
+  );
+  if (
+    !isRecord(response)
+    || response.ok !== true
+    || typeof response.json !== 'function'
+  ) {
+    throw new TypeError('SillyTavern character persistence was not confirmed');
+  }
+  const persisted: unknown = await response.json.call(response);
+  if (!isRecord(persisted)) {
+    throw new TypeError('SillyTavern character persistence was not confirmed');
+  }
+  const body = isRecord(persisted.data) ? persisted.data : persisted;
+  const extensions = isRecord(body.extensions) ? body.extensions : undefined;
+  const scopedRegexes = extensions?.regex_scripts;
+  const regexes = Array.isArray(scopedRegexes) ? scopedRegexes : [];
+  let persistedExpected: unknown;
+  try {
+    persistedExpected = JSON.parse(JSON.stringify(expected)) as unknown;
+  } catch {
+    throw new TypeError('SillyTavern character persistence was not confirmed');
+  }
+  if (!sameHostValue(regexes, persistedExpected)) {
+    throw new TypeError('SillyTavern character persistence was not confirmed');
+  }
+}
+
 async function mutateWorkshopCharacterRegexes(
   sourceWindow: Window,
   input: unknown,
 ): Promise<void> {
   const mutation = parseCharacterRegexMutation(input);
-  const { context, characterId, regexes } = getCurrentCharacterRegexState(
+  const { context, characterId, avatar, regexes } = getCurrentCharacterRegexState(
     sourceWindow,
   );
+  if (avatar !== mutation.expectedCharacterId) {
+    throwMutationConflict('Workshop character Regex mutation is incompatible');
+  }
   const writeExtensionField = context.writeExtensionField;
   if (typeof writeExtensionField !== 'function') {
     throw new TypeError('SillyTavern character writer is unavailable');
@@ -404,10 +538,15 @@ async function mutateWorkshopCharacterRegexes(
     currentRaw.push({ ...raw, id: raw.id });
   }
 
-  const removedIds = new Set(mutation.removeIds);
-  for (const id of removedIds) {
-    if (currentRaw.filter((raw) => raw.id === id).length !== 1) {
-      throw new TypeError('Workshop character Regex mutation is incompatible');
+  const removedIds = new Set(mutation.removals.map(({ id }) => id));
+  for (const removal of mutation.removals) {
+    const matches = currentRaw.filter((raw) => raw.id === removal.id);
+    if (
+      matches.length !== 1
+      || matches[0]!.scriptName !== removal.scriptName
+      || !sameHostValue(matches[0], removal.expected)
+    ) {
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
   }
   const retainedRaw = currentRaw.filter((raw) => (
@@ -418,17 +557,28 @@ async function mutateWorkshopCharacterRegexes(
       raw.id === update.id ? [index] : []
     ));
     if (indexes.length > 1) {
-      throw new TypeError('Workshop character Regex mutation is incompatible');
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
     const index = indexes[0] ?? -1;
     const fields = cloneHostValue(sourceWindow, update.fields);
-    if (update.mode === 'merge') {
-      if (index < 0) {
-        throw new TypeError('Workshop character Regex mutation is incompatible');
+    const existing = retainedRaw[index];
+    if (update.expected === null) {
+      if (existing !== undefined) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
-      const existing = retainedRaw[index];
-      if (existing.scriptName !== update.scriptName) {
-        throw new TypeError('Workshop character Regex mutation is incompatible');
+    } else if (
+      existing === undefined
+      || !sameHostValue(existing, update.expected)
+      || (
+        update.mode === 'merge'
+        && existing.scriptName !== update.scriptName
+      )
+    ) {
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
+    }
+    if (update.mode === 'merge') {
+      if (existing === undefined) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
       retainedRaw[index] = {
         ...existing,
@@ -450,11 +600,35 @@ async function mutateWorkshopCharacterRegexes(
     }
   }
 
+  const orderedIds = new Set(mutation.managedOrderIds);
+  const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
+    orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
+  )));
+  if (orderedRegexes.size !== orderedIds.size) {
+    throwMutationConflict('Workshop character Regex mutation is incompatible');
+  }
+  let orderIndex = 0;
+  const orderedRaw = retainedRaw.map((raw) => {
+    if (!orderedIds.has(raw.id)) return raw;
+    const id = mutation.managedOrderIds[orderIndex++];
+    const ordered = id === undefined ? undefined : orderedRegexes.get(id);
+    if (ordered === undefined) {
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
+    }
+    return ordered;
+  });
+
   await writeExtensionField.call(
     context,
     String(characterId),
     'regex_scripts',
-    retainedRaw,
+    orderedRaw,
+  );
+  await confirmCharacterRegexPersistence(
+    sourceWindow,
+    context,
+    avatar,
+    orderedRaw,
   );
   const reloadCurrentChat = context.reloadCurrentChat;
   if (typeof reloadCurrentChat === 'function') {
@@ -496,7 +670,7 @@ async function setWorkshopWorldbookEntriesEnabled(
       isRecord(entry) && entry.uid === change.uid
     ));
     if (matches.length !== 1) {
-      throw new TypeError('SillyTavern Worldbook data is incompatible');
+      throwMutationConflict('SillyTavern Worldbook target changed');
     }
     const [key, entry] = matches[0];
     if (!isRecord(entry)) {
@@ -504,7 +678,7 @@ async function setWorkshopWorldbookEntriesEnabled(
     }
     const currentEnabled = !entry.disable;
     if (currentEnabled !== change.expectedEnabled) {
-      throw new TypeError('SillyTavern Worldbook state changed');
+      throwMutationConflict('SillyTavern Worldbook state changed');
     }
     targetKeys.set(change.uid, key);
   }
@@ -538,6 +712,27 @@ async function setWorkshopWorldbookEntriesEnabled(
   );
 }
 
+function rebindWorkshopCharacterWorldbooks(
+  sourceWindow: Window,
+  expectedCharacterId: unknown,
+  bindings: unknown,
+): unknown {
+  if (typeof expectedCharacterId !== 'string') {
+    throw new TypeError('Workshop character binding target is invalid');
+  }
+  const source = sourceWindow as Window & Record<string, unknown>;
+  const getCurrentCharacterId = source.getCurrentCharacterId;
+  const rebindCharWorldbooks = source.rebindCharWorldbooks;
+  if (
+    typeof getCurrentCharacterId !== 'function'
+    || typeof rebindCharWorldbooks !== 'function'
+    || getCurrentCharacterId.call(sourceWindow) !== expectedCharacterId
+  ) {
+    throwMutationConflict('Workshop character binding target changed');
+  }
+  return rebindCharWorldbooks.call(sourceWindow, 'current', bindings);
+}
+
 function findParent(sourceWindow: Window): Window | undefined {
   return findAccessibleParentWindow(
     sourceWindow,
@@ -550,12 +745,14 @@ export function createWorkshopTavernBridge(
 ): Readonly<Record<string, unknown>> {
   const source = sourceWindow as Window & Record<string, unknown>;
   const bridge: Record<string, unknown> = {};
-  for (const name of requiredBridgeFunctions) {
+  for (const name of requiredOwnerFunctions) {
     const candidate = source[name];
     if (typeof candidate !== 'function') {
       throw new TypeError(`JS-Slash-Runner capability is missing: ${name}`);
     }
-    bridge[name] = candidate.bind(sourceWindow);
+    if ((requiredBridgeFunctions as readonly string[]).includes(name)) {
+      bridge[name] = candidate.bind(sourceWindow);
+    }
   }
   for (const name of optionalBridgeFunctions) {
     const candidate = source[name];
@@ -600,6 +797,14 @@ export function createWorkshopTavernBridge(
     readPersistedWorldbook,
     name,
     changes,
+  );
+  bridge.rebindWorkshopCharacterWorldbooks = (
+    expectedCharacterId: unknown,
+    bindings: unknown,
+  ) => rebindWorkshopCharacterWorldbooks(
+    sourceWindow,
+    expectedCharacterId,
+    bindings,
   );
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
