@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -213,6 +214,7 @@ function deferred<Value>() {
 beforeEach(() => {
   navigation.push.mockReset();
   api.createNextVersionDraft.mockReset();
+  api.deleteUnpublishedPackage.mockReset();
 });
 
 describe('VersionSubmissionWorkspace release controls', () => {
@@ -254,6 +256,27 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '删除草稿与 package' })).toBeEnabled();
+  });
+
+  it('keeps package deletion behind confirmation and disables it while pending', async () => {
+    const deletion = deferred<void>();
+    api.deleteUnpublishedPackage.mockReturnValue(deletion.promise);
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除草稿与 package' }));
+    const dialog = screen.getByRole('dialog', { name: '删除草稿与 package' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '永久删除' }));
+
+    expect(api.deleteUnpublishedPackage).toHaveBeenCalledWith(
+      '01890d57-02d8-7cc1-98a1-123456789a01',
+    );
+    expect(within(dialog).getByRole('button', { name: '正在删除…' })).toBeDisabled();
+
+    deletion.resolve();
+    await waitFor(() => {
+      expect(navigation.push).toHaveBeenCalledWith('/workshop/dashboard');
+    });
   });
 
   it('disables the release actions while the draft is frozen', () => {

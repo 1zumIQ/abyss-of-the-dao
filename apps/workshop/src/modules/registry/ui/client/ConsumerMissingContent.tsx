@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
+import { RefreshActionButton } from '@/modules/shell/ui';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 
@@ -58,13 +59,12 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
       </p>
       <div className="c-empty__action">
         {props.unavailable ? (
-          <button
-            className="c-button"
-            type="button"
-            onClick={() => void props.onRetry()}
-          >
-            重新加载公开目录
-          </button>
+          <RefreshActionButton
+            label="重新加载公开目录"
+            onClick={props.onRetry}
+            presentation="label"
+            variant="default"
+          />
         ) : null}
         <Link className="c-button c-button--outline" href="/workshop">
           返回公开目录

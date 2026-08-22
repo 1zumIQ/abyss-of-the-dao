@@ -243,7 +243,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntry.mockResolvedValue(entryReadModel(entryB, 'B', 2));
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: '转换为世界书' }));
+    fireEvent.click(screen.getByRole('button', { name: '转为世界书' }));
 
     await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
       draftId,
@@ -277,7 +277,7 @@ describe('EntryWorkspace ordering coordination', () => {
     });
     expect(entryButton).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: '← 返回条目列表' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回' }));
     await waitFor(() => expect(entryButton).toHaveFocus());
     expect(entryButton).toHaveAttribute('aria-pressed', 'false');
   });

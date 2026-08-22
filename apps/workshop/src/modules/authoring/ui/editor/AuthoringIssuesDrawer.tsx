@@ -21,6 +21,7 @@ import {
 import { EDITOR_SECTIONS, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSelector } from '../state';
 import { useAuthoringValidation, type AuthoringIssue } from './AuthoringIssues';
+import { LoadMoreFindingsButton } from './LoadMoreFindingsButton';
 import {
   isAuthoringValidationStale,
   type AuthoringValidationView,
@@ -223,15 +224,12 @@ export function AuthoringIssuesDrawer({
             <p className="c-ed-issues__error" role="alert">{loadError}</p>
           ) : null}
           {nextOffset !== null ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={loadingMore}
-              onClick={() => void loadMoreFindings()}
-            >
-              {loadingMore ? '正在载入…' : `载入其余问题（已显示 ${findings.length} / ${totalFindings}）`}
-            </Button>
+            <LoadMoreFindingsButton
+              displayed={findings.length}
+              total={totalFindings}
+              pending={loadingMore}
+              onLoad={() => void loadMoreFindings()}
+            />
           ) : null}
         </WorkshopOverlayBody>
       </WorkshopDrawerContent>

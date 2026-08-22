@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { RotateCcw, Undo2 } from 'lucide-react';
+import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
 
 import type {
   WorkshopPreviewContextValue,
@@ -16,7 +16,7 @@ export interface WorkshopPreviewActionsProps {
   bare?: boolean;
   busy?: boolean;
   /**
-   * 「尝试自动处理」结果的反馈通道:容器把它渲染进现有状态行(与常规内容
+   * 「自动处理」结果的反馈通道:容器把它渲染进现有状态行(与常规内容
    * 时分复用同一行),按钮行自身不展示消息,布局高度不受反馈影响。
    */
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
@@ -61,7 +61,8 @@ export function WorkshopPreviewActions({
             type="button"
             variant="outline"
           >
-            尝试自动处理
+            <WandSparkles aria-hidden="true" data-icon="inline-start" />
+            自动处理
           </Button>
         ) : null}
         {state.undoDepth > 0 ? (
@@ -75,7 +76,7 @@ export function WorkshopPreviewActions({
             type="button"
             variant="outline"
           >
-            <Undo2 aria-hidden="true" />
+            <Undo2 aria-hidden="true" data-icon="inline-start" />
             <span aria-hidden="true" className={styles.historyButton__badge}>
               {state.undoDepth}
             </span>
@@ -92,7 +93,7 @@ export function WorkshopPreviewActions({
             type="button"
             variant="outline"
           >
-            <RotateCcw aria-hidden="true" />
+            <RotateCcw aria-hidden="true" data-icon="inline-start" />
           </Button>
         ) : null}
       </div>
