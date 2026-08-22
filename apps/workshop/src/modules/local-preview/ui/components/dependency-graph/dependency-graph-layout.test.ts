@@ -7,7 +7,10 @@ import type {
   LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
-import { layoutLocalPreviewGraphV1 } from './local-preview-graph-layout';
+import {
+  dependencyGraphNodeSize,
+  layoutDependencyGraph,
+} from './dependency-graph-layout';
 
 function node(
   nodeId: string,
@@ -45,10 +48,11 @@ function edge(
   edgeId: string,
   sourceNodeId: string,
   targetNodeId: string,
+  kind: 'dependency' | 'conflict' = 'dependency',
 ): LocalPreviewGraphEdgeViewModelV2 {
   return {
     edgeId,
-    kind: 'dependency',
+    kind,
     sourceNodeId,
     targetNodeId,
     declarations: {
@@ -70,23 +74,31 @@ function fixture(): Readonly<{
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
 }> {
   const nodes = [
-    node('package:dlc:daoyuan.feature', 'package'),
+    node('package:dlc:daoyuan.alpha', 'package'),
+    node('package:dlc:daoyuan.beta', 'package'),
     node('component:daoyuan.core', 'component'),
     node('package:dlc:daoyuan.unrelated', 'package'),
   ];
-  const edges = [edge(
-    'dependency:package:dlc:daoyuan.feature->component:daoyuan.core',
-    nodes[0]!.nodeId,
-    nodes[1]!.nodeId,
-  )];
+  const edges = [
+    edge(
+      'dependency:package:dlc:daoyuan.alpha->component:daoyuan.core',
+      'package:dlc:daoyuan.alpha',
+      'component:daoyuan.core',
+    ),
+    edge(
+      'dependency:package:dlc:daoyuan.beta->component:daoyuan.core',
+      'package:dlc:daoyuan.beta',
+      'component:daoyuan.core',
+    ),
+  ];
   return {
     graph: {
       nodes,
       edges,
       unresolvedRelations: [{
-        relationId: 'dependency:package:dlc:daoyuan.feature->package:dlc:missing',
+        relationId: 'dependency:package:dlc:daoyuan.alpha->package:dlc:missing',
         kind: 'dependency',
-        declaredByNodeId: nodes[0]!.nodeId,
+        declaredByNodeId: 'package:dlc:daoyuan.alpha',
         targetOwnerId: 'dlc:missing',
         targetKind: 'package',
         targetNodeId: 'package:dlc:missing',
@@ -94,7 +106,7 @@ function fixture(): Readonly<{
         change: 'added',
         verification: 'verified',
         attention: 'blocked',
-        accessibleText: '功能包的依赖关系指向未识别的依赖目标；需要处理',
+        accessibleText: '依赖关系指向未识别的依赖目标；需要处理',
       }],
       uninstalledComponents: [],
       verdict: {
@@ -112,7 +124,7 @@ function fixture(): Readonly<{
         conflictNodes: 2,
         blockedNodes: 2,
         unresolvedRelations: 1,
-        accessibleText: '依赖图共 3 个节点、1 条关系',
+        accessibleText: '依赖图共 4 个节点、2 条关系',
       },
     },
     overlay: {
@@ -123,8 +135,8 @@ function fixture(): Readonly<{
       items: [],
       minimumConflict: {
         explicit: true,
-        nodeIds: [nodes[0]!.nodeId, nodes[1]!.nodeId],
-        edgeIds: [edges[0]!.edgeId],
+        nodeIds: ['package:dlc:daoyuan.alpha', 'component:daoyuan.core'],
+        edgeIds: ['dependency:package:dlc:daoyuan.alpha->component:daoyuan.core'],
         unresolvedRelationIds: [],
       },
       highlightedNodeIds: nodes.map(({ nodeId }) => nodeId),
@@ -135,11 +147,22 @@ function fixture(): Readonly<{
   };
 }
 
-describe('layoutLocalPreviewGraphV1', () => {
-  it('lays out sorted input deterministically with fixed Dagre settings', () => {
+function overlaps(
+  left: { position: { x: number; y: number } },
+  right: { position: { x: number; y: number } },
+): boolean {
+  const { width, height } = dependencyGraphNodeSize;
+  return left.position.x < right.position.x + width
+    && right.position.x < left.position.x + width
+    && left.position.y < right.position.y + height
+    && right.position.y < left.position.y + height;
+}
+
+describe('layoutDependencyGraph', () => {
+  it('produces identical geometry regardless of input order', async () => {
     const { graph, overlay } = fixture();
-    const first = layoutLocalPreviewGraphV1(graph, overlay);
-    const second = layoutLocalPreviewGraphV1({
+    const first = await layoutDependencyGraph(graph, overlay);
+    const second = await layoutDependencyGraph({
       ...graph,
       nodes: [...graph.nodes].reverse(),
       edges: [...graph.edges].reverse(),
@@ -148,35 +171,61 @@ describe('layoutLocalPreviewGraphV1', () => {
     expect(first.nodes.map(({ id, position }) => ({ id, position }))).toEqual(
       second.nodes.map(({ id, position }) => ({ id, position })),
     );
-    expect(first.nodes.map(({ id }) => id)).toEqual(
-      [...graph.nodes].map(({ nodeId }) => nodeId).sort(),
-    );
-    expect(first.edges.map(({ id }) => id)).toEqual(
-      [...graph.edges].map(({ edgeId }) => edgeId).sort(),
+    expect(first.edges.map(({ id, data }) => ({ id, points: data?.points }))).toEqual(
+      second.edges.map(({ id, data }) => ({ id, points: data?.points })),
     );
   });
 
-  it('creates one flow node per real package or component and no fake closure', () => {
+  it('keeps one node per real entity and routes every dependency left to right', async () => {
     const { graph, overlay } = fixture();
-    const layout = layoutLocalPreviewGraphV1(graph, overlay);
+    const layout = await layoutDependencyGraph(graph, overlay);
 
     expect(layout.nodes).toHaveLength(graph.nodes.length);
     expect(layout.nodes.map(({ id }) => id)).not.toContain('package:dlc:missing');
     expect(layout.edges).toHaveLength(graph.edges.length);
-    expect(layout.nodes.every(({ draggable, connectable }) => (
-      draggable === false && connectable === false
-    ))).toBe(true);
-    expect(layout.nodes.every(({ width, height, initialWidth, initialHeight }) => (
-      width === 248
-      && height === 84
-      && initialWidth === 248
-      && initialHeight === 84
-    ))).toBe(true);
+
+    const positionById = new Map(layout.nodes.map((item) => [item.id, item.position]));
+    for (const item of layout.edges) {
+      const source = positionById.get(item.source);
+      const target = positionById.get(item.target);
+      expect(source).toBeDefined();
+      expect(target).toBeDefined();
+      if (item.data?.viewModel.kind === 'dependency') {
+        expect(source!.x).toBeLessThan(target!.x);
+      }
+      const points = item.data?.points ?? [];
+      expect(points.length).toBeGreaterThanOrEqual(2);
+      expect(points[0]!.x).toBeGreaterThanOrEqual(source!.x);
+      expect(points[points.length - 1]!.x).toBeLessThanOrEqual(
+        target!.x + dependencyGraphNodeSize.width,
+      );
+    }
   });
 
-  it('limits conflict highlighting to the explicit minimum conflict set', () => {
+  it('packs nodes without overlaps', async () => {
     const { graph, overlay } = fixture();
-    const layout = layoutLocalPreviewGraphV1(graph, overlay);
+    const layout = await layoutDependencyGraph(graph, overlay);
+
+    for (let index = 0; index < layout.nodes.length; index += 1) {
+      for (let other = index + 1; other < layout.nodes.length; other += 1) {
+        expect(overlaps(layout.nodes[index]!, layout.nodes[other]!)).toBe(false);
+      }
+    }
+  });
+
+  it('counts unresolved relations on the declaring node without adding nodes', async () => {
+    const { graph, overlay } = fixture();
+    const layout = await layoutDependencyGraph(graph, overlay);
+
+    const declaring = layout.nodes.find(({ id }) => id === 'package:dlc:daoyuan.alpha');
+    expect(declaring?.data.unresolvedCount).toBe(1);
+    expect(layout.nodes.find(({ id }) => id === 'package:dlc:daoyuan.beta')
+      ?.data.unresolvedCount).toBe(0);
+  });
+
+  it('limits conflict highlighting to the explicit minimum conflict set', async () => {
+    const { graph, overlay } = fixture();
+    const layout = await layoutDependencyGraph(graph, overlay);
 
     expect(layout.nodes.filter(({ data }) => data.highlighted).map(({ id }) => id)).toEqual(
       [...overlay.minimumConflict!.nodeIds].sort(),
@@ -186,7 +235,7 @@ describe('layoutLocalPreviewGraphV1', () => {
     );
   });
 
-  it('does not present derived conflict references as an explicit minimum set', () => {
+  it('does not present derived conflict references as an explicit minimum set', async () => {
     const { graph, overlay } = fixture();
     const derivedOverlay: LocalPreviewDiagnosticOverlayViewModelV1 = {
       ...overlay,
@@ -197,7 +246,7 @@ describe('layoutLocalPreviewGraphV1', () => {
         edgeIds: [],
       },
     };
-    const layout = layoutLocalPreviewGraphV1(graph, derivedOverlay);
+    const layout = await layoutDependencyGraph(graph, derivedOverlay);
 
     expect(layout.nodes.filter(({ data }) => data.highlighted).map(({ id }) => id)).toEqual(
       [...overlay.highlightedNodeIds].sort(),
