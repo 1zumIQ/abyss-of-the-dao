@@ -1,14 +1,63 @@
 ---
 feature: tavern-local-content-safety
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: preview-cf
-commits:
+commits: 01d83fca1..8b5bcd95b
 ---
 
 # Tavern Local Content Safety
 
 ## Report
+
+**What was built** — Tavern observation 与严格 write contract 继续保持为两条边界，所有原始
+宿主写入仍由唯一 owner bridge 负责 targeted mutation、精确 CAS、未知字段 round-trip 与持久化
+确认，没有旧整表 writer、兼容 alias、双写、历史 session reader、通用 command bus 或 JSON
+Patch。八条角色池 Regex 的最终领域模型拆成三个正交维度：物理成员的内容匹配事实、整组的
+`reviewed(componentId) / custom / unavailable` 观察事实，以及 proposal 的 nullable reviewed
+target；`custom` 不再承担全局 blocking 语义。
+
+source-backed 一侧仅作为非 reviewed 组的物理 locator/observation owner，generated peer 只保留
+reviewed target 对照，不重复诊断、统计或 diff，也不会冒充 active implementation。真实 detail
+从已验真的 CardManifest 提供公开 Regex 标题，所以 `7 × source + 1 × modified` 快照会显示一条
+具体“本地已修改”且允许 enabled-only 编辑；默认 target 为 `null` 并原样保留正文，无关 Package、
+Regex、Worldbook 和依赖继续检查。Package 明确依赖 Workshop 实现或用户显式选择 reviewed 实现
+时，真实 resolver 才选择对应候选；前者生成完整八成员 replacement，后者成为 solver root。
+
+enabled-only proposal 虽同步两个逻辑 peer 的开关事实，但公开 diff 和 apply plan 只有一个物理、
+content-preserving field change；`unavailable` 或 locator 冲突只让相关依赖/操作 fail closed。
+diagnostic effect 现在只有领域层一个权威，UI severity 与最终 verdict invariant 均从它派生，因此
+本地修改不再触发 `Final verdict must match its fixed diagnostic effects`。本轮没有修改 v5.3
+Catalog 中的 `\\[RANDOM_NPC\\]/g` reviewed 内容或实际 Regex 执行语义。
+
+**Verification** — 独立 reviewer 对 `01d83fca1..8b5bcd95b` 做最终只读复审，并运行真实
+Worker + WASM、binding、diff、proposal、resolver、graph/detail 与 apply-plan 的 7 个相关文件，
+结果 `138/138` tests PASS；`pnpm --filter @daoyuan/workshop typecheck`、Catalog typecheck、Catalog
+protocol `13/13` 与 `git diff --check 01d83fca1..8b5bcd95b` 均 PASS，结论为 PASS，无 Critical、
+High、Medium 或 Low finding。实现阶段另通过 Workshop Rust/WASM `7/7`、unit/integration `498`
+files、`3848/3848` tests、durable workflow `8/8`、Workers `18/18`，以及最终修正聚焦套件
+`136/136`、定向 ESLint；Catalog 全量 `189/189`、Scripts 全量 `442/442` 也在受影响检查中通过。
+
+首个实现提交前根级 `pnpm check` 为 `43/43` tasks PASS，pre-commit affected gate 为 `42/42`
+PASS。最终修正后两次完整并发 gate 分别只剩未改文件中的 React 懒加载/`act(...)` 时序波动：
+`WorkshopTavernConnectionBadgeSlot` 和 `ConsumerReleaseShowcase`；脱离全仓并发后分别 `2/2` 与
+`10/10` PASS，本 feature 的真实相关套件均未失败。未部署、未发布 Scripts、未修改第三方 checkout、
+未写入真实 Tavern，也未通过 Chrome 操作真实会话；宿主实际 CAS、事件和持久化时序保留为上线前
+Tavern 验收边界。
+
+**Journey log**
+
+1. 初始异常不是 Regex 语法解析失败，而是同一个 group diagnostic 同时承担成员内容、组级分类与
+   写入 applicability，且领域/UI 各维护一份冲突的 effect authority。
+2. 先加入真实签名 Tavern snapshot → Worker → projection 回归，旧实现稳定复现最终 verdict Zod
+   错误；这避免只把 presentation severity 改成 warning 的局部修补。
+3. 首轮独立复审发现 custom 事实虽可求解，却没有真实 graph observation owner，并且一个物理修改
+   被 source/generated 虚拟 peer 双计数、双 diff；最终以唯一物理 owner 收敛，而没有引入第三个
+   solver component。
+4. 最终并发 gate 暴露两处未改 React 测试的 `act(...)` 时序波动；分别单独复现为全通过，因此没有
+   扩大范围修改无关 UI 测试，并在报告中保留了完整验证边界。
+5. `\\[RANDOM_NPC\\]/g` 的实际内容纠错被明确留在本 feature 之外；本次只修本地差异的观察、
+   依赖解析、展示与安全 mutation 语义。
 
 ## [S1] Problem
 
