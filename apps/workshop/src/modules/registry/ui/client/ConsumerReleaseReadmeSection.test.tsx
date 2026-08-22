@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -53,6 +53,42 @@ describe('ConsumerReleaseReadmeSection', () => {
     expect(
       await screen.findByRole('heading', { name: '概览标题' }),
     ).toBeInTheDocument();
+  });
+
+  it('continues from the preview and exposes its pending state', async () => {
+    const onContinue = vi.fn();
+    const view = render(
+      <ConsumerReleaseReadmeSection
+        page={null}
+        pending={false}
+        readme={readme}
+        regionId="release-showcase-test"
+        visitedOffsetCount={0}
+        onContinue={onContinue}
+        onNext={vi.fn()}
+        onPrevious={vi.fn()}
+      />,
+    );
+
+    const continueButton = await screen.findByRole('button', {
+      name: '继续查看',
+    });
+    fireEvent.click(continueButton);
+    expect(onContinue).toHaveBeenCalledWith(readme.preview?.length);
+
+    view.rerender(
+      <ConsumerReleaseReadmeSection
+        page={null}
+        pending
+        readme={readme}
+        regionId="release-showcase-test"
+        visitedOffsetCount={0}
+        onContinue={onContinue}
+        onNext={vi.fn()}
+        onPrevious={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '读取中' })).toBeDisabled();
   });
 
   it('keeps rendering Markdown for paged continuations instead of raw source', async () => {

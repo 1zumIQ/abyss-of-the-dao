@@ -262,7 +262,7 @@ describe('WorkshopPreviewPanel', () => {
     if (expand) fireEvent.click(expand);
 
     fireEvent.click(await screen.findByRole('button', {
-      name: '尝试自动处理',
+      name: '自动处理',
     }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
@@ -280,7 +280,7 @@ describe('WorkshopPreviewPanel', () => {
     };
     render(<WorkshopPreviewPanel />);
 
-    expect(screen.queryByRole('button', { name: '尝试自动处理' }))
+    expect(screen.queryByRole('button', { name: '自动处理' }))
       .not.toBeInTheDocument();
   });
 
@@ -298,7 +298,7 @@ describe('WorkshopPreviewPanel', () => {
     if (expand) fireEvent.click(expand);
 
     fireEvent.click(await screen.findByRole('button', {
-      name: '尝试自动处理',
+      name: '自动处理',
     }));
 
     expect(await screen.findByText('已尝试自动处理，未发现可调整的内容。'))

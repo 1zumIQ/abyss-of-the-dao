@@ -16,7 +16,7 @@ import type {
 import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { RefreshActionButton, WorkshopNotice } from '@/modules/shell/ui';
 
 import {
   describePackageInstallState,
@@ -94,13 +94,7 @@ export function PackageIntentRegistryStatus({
     return (
       <WorkshopNotice
         action={(
-          <button
-            className="c-button c-button--outline c-button--sm"
-            type="button"
-            onClick={onRetry}
-          >
-            重试公开目录
-          </button>
+          <RefreshActionButton label="重试公开目录" onClick={onRetry} />
         )}
         role="alert"
         title={failure.title}

@@ -8,6 +8,7 @@ import {
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
+import { Check, LoaderCircle, MessageSquarePlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
@@ -27,6 +28,7 @@ import {
 import {
   HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
+  RefreshActionButton,
   sendWorkshopMutation,
 } from '@/modules/shell/ui';
 import {
@@ -260,6 +262,11 @@ export function ReviewDecisionForm({
                 ref={approveTrigger}
                 type="submit"
               >
+                {pendingAction === 'approve' ? (
+                  <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+                ) : (
+                  <Check aria-hidden="true" data-icon="inline-start" />
+                )}
                 {pendingAction === 'approve'
                   ? '正在批准…'
                   : committedAction === 'approve'
@@ -297,6 +304,7 @@ export function ReviewDecisionForm({
                   </p>
                 </div>
                 <Button
+                  aria-label="添加定位问题"
                   disabled={
                     commandDisabled
                     || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS
@@ -306,7 +314,8 @@ export function ReviewDecisionForm({
                   type="button"
                   variant="outline"
                 >
-                  添加定位问题
+                  <MessageSquarePlus aria-hidden="true" data-icon="inline-start" />
+                  添加问题
                 </Button>
               </div>
               {feedback.length > 0 ? (
@@ -340,6 +349,11 @@ export function ReviewDecisionForm({
                 type="submit"
                 variant="destructive"
               >
+                {pendingAction === 'reject' ? (
+                  <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+                ) : (
+                  <X aria-hidden="true" data-icon="inline-start" />
+                )}
                 {pendingAction === 'reject'
                   ? '正在驳回…'
                   : committedAction === 'reject'
@@ -355,14 +369,12 @@ export function ReviewDecisionForm({
         ) : null}
         {committedAction !== null && refreshFailed ? (
           <div className="c-review-actions">
-            <Button
-              disabled={refreshing}
-              onClick={() => { void refreshCommittedDecision(); }}
-              type="button"
-              variant="outline"
-            >
-              {refreshing ? '正在重新读取…' : '重新读取已保存决定'}
-            </Button>
+            <RefreshActionButton
+              label="重新读取已保存决定"
+              onClick={refreshCommittedDecision}
+              pending={refreshing}
+              pendingLabel="正在重新读取已保存决定"
+            />
           </div>
         ) : null}
       </div>

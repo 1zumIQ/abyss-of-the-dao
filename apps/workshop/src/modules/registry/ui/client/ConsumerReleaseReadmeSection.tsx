@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { ChevronDown, LoaderCircle } from 'lucide-react';
 
 import {
   type ConsumerReleaseContentV1,
@@ -73,7 +74,20 @@ export function ConsumerReleaseReadmeSection({
               disabled={pending}
               onClick={() => onContinue(preview.length)}
             >
-              继续查看版本说明
+              {pending ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="c-button__glyph"
+                  data-icon="inline-start"
+                />
+              ) : (
+                <ChevronDown
+                  aria-hidden="true"
+                  className="c-button__glyph"
+                  data-icon="inline-start"
+                />
+              )}
+              {pending ? '读取中' : '继续查看'}
             </button>
           ) : null}
         </>
