@@ -11,6 +11,7 @@ type RefreshActionButtonProps = Readonly<{
   pending?: boolean;
   pendingLabel?: string;
   presentation?: 'icon' | 'label';
+  size?: 'icon' | 'icon-sm';
   variant?: ComponentProps<typeof Button>['variant'];
 }>;
 
@@ -21,6 +22,7 @@ export function RefreshActionButton({
   pending = false,
   pendingLabel = label,
   presentation = 'icon',
+  size = 'icon',
   variant = 'outline',
 }: RefreshActionButtonProps) {
   const currentLabel = pending ? pendingLabel : label;
@@ -49,7 +51,7 @@ export function RefreshActionButton({
       aria-label={currentLabel}
       disabled={disabled || pending}
       onClick={() => { void onClick(); }}
-      size="icon"
+      size={size}
       title={currentLabel}
       type="button"
       variant={variant}

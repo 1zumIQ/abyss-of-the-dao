@@ -1,6 +1,5 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
@@ -9,6 +8,7 @@ import {
 } from '@/modules/client-data';
 
 import { StatePanel } from './StatePanel';
+import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
@@ -96,9 +96,11 @@ function WorkshopAuthenticationFailure({
     description = '浏览器仍显示已连接，但服务端没有接受这次会话。请重新读取；若问题持续存在，请重新登录。';
     action = (
       <>
-        <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
-          重新读取
-        </Button>
+        <RefreshActionButton
+          label="重新读取"
+          onClick={onRetry}
+          presentation="label"
+        />
         <WorkshopLoginAction
           className="c-button c-button--outline"
           returnTo={returnTo}
@@ -114,9 +116,11 @@ function WorkshopAuthenticationFailure({
     title = '暂时无法确认登录状态';
     description = '登录服务暂时没有返回可用结果，请稍后重新核验。';
     action = (
-      <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
-        重新读取
-      </Button>
+      <RefreshActionButton
+        label="重新读取"
+        onClick={onRetry}
+        presentation="label"
+      />
     );
   } else {
     title = '正在确认登录状态';
@@ -203,9 +207,11 @@ export function WorkshopDataFailure({
     title = copy.title;
     description = copy.description;
     action = (
-      <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
-        重新读取
-      </Button>
+      <RefreshActionButton
+        label="重新读取"
+        onClick={onRetry}
+        presentation="label"
+      />
     );
   }
 

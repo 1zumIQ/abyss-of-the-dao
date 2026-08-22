@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
+import { RefreshActionButton } from '@/modules/shell/ui';
 
 export function ReviewErrorView({
   reset,
@@ -15,7 +15,11 @@ export function ReviewErrorView({
           未对提交或发布任务执行任何变更。请稍后重试;如果问题持续存在,请保留当前页面地址。
         </p>
         <div className="c-empty__action">
-          <Button onClick={reset} type="button" variant="outline">重新读取</Button>
+          <RefreshActionButton
+            label="重新读取"
+            onClick={reset}
+            presentation="label"
+          />
         </div>
       </div>
     </div>
