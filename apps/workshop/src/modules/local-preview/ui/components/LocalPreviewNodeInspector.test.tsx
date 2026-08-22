@@ -37,6 +37,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     contentStatus: 'modified',
     entries: [{
       entryId: ENTRY_ID,
+      title: null,
       kind: 'character',
       enabled: { installed: false, next: false, default: true },
       editable: true,
@@ -63,6 +64,7 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
       detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'character',
+      title: ENTRY_TITLE,
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'modified-package-content',
       contentChangedFromActual: false,
@@ -419,6 +421,30 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.getByText('与原版一致')).toBeInTheDocument();
     expect(screen.queryByText('已安装')).not.toBeInTheDocument();
     expect(screen.queryByText('原版默认')).not.toBeInTheDocument();
+  });
+
+  it('prefers the projected entry title over the id-derived fallback', () => {
+    const baseNode = node();
+    const titledNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: baseNode.entries.map((entry) => ({
+        ...entry,
+        title: '贝拉的世界书条目',
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={titledNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '贝拉的世界书条目' }))
+      .toBeInTheDocument();
+    expect(screen.queryByText(ENTRY_ID)).not.toBeInTheDocument();
   });
 
   it('presents a verified alternative as the current implementation content', () => {

@@ -124,6 +124,7 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
       detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'character',
+      title: '交互测试条目',
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'modified-package-content',
       contentChangedFromActual: false,
@@ -241,6 +242,7 @@ describe('local preview interaction projection', () => {
       contentStatus: 'modified',
       entries: [{
         entryId: ENTRY_ID,
+        title: '交互测试条目',
         editable: true,
         canResetSwitchDefault: true,
         content: {
@@ -254,6 +256,55 @@ describe('local preview interaction projection', () => {
     expect(JSON.stringify(projection)).not.toContain('sourceIndex');
     expect(JSON.stringify(projection)).not.toContain('raw');
     expect(JSON.stringify(projection)).not.toContain('locator');
+  });
+
+  it('falls back to a null title when the inventory label is missing or empty', () => {
+    const emptyLabelInventory = {
+      ...contentInventory(),
+      entries: contentInventory().entries.map((entry) => ({
+        ...entry,
+        title: '',
+      })),
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(actual()),
+      graph: graph(),
+      packageContent: new Map([[
+        `${PACKAGE_ID}\u0000${VERSION}`,
+        emptyLabelInventory,
+      ]]),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+      entryId: ENTRY_ID,
+      title: null,
+    });
+  });
+
+  it('resolves titles from the proposed version inventory for uninstalled previews', () => {
+    const proposedOnlyGraph: LocalPreviewGraphViewModelV1 = {
+      ...graph(),
+      nodes: [{
+        ...graph().nodes[0]!,
+        versions: { actual: null, proposed: VERSION },
+        membership: { actual: false, proposed: true },
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(actual()),
+      graph: proposedOnlyGraph,
+      packageContent: new Map([[
+        `${PACKAGE_ID}\u0000${VERSION}`,
+        contentInventory(),
+      ]]),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+      entryId: ENTRY_ID,
+      title: '交互测试条目',
+    });
   });
 
   it('keeps withdrawn content unverified and non-restorable', () => {

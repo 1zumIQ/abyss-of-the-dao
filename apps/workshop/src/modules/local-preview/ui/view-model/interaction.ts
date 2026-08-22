@@ -41,7 +41,10 @@ const interactionContentStatusSchema = z.enum([
 
 export const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
+    /** 展示标题(来自 PackageRelease 原始条目的 comment/scriptName);不可用时为 null。 */
+  title: z.string().min(1).max(512).nullable(),
   kind: interactionEntryKindSchema,
+
   enabled: z.object({
     installed: z.boolean().nullable(),
     next: z.boolean().nullable(),
@@ -290,6 +293,17 @@ function nodeEntries(
   const inventory = node.kind === 'package' && actualVersion !== null
     ? input.packageContent.get(packageContentKey(node.ownerId, actualVersion))
     : undefined;
+  const proposedVersion = node.versions.proposed;
+  const proposedInventory = node.kind === 'package' && proposedVersion !== null
+    ? input.packageContent.get(packageContentKey(node.ownerId, proposedVersion))
+    : undefined;
+  // 展示标题:已安装版本的清单优先,未安装(按建议版本预览)时退回建议版本清单。
+  const titleByEntryId = new Map<string, string>();
+  for (const entry of [...inventory?.entries ?? [], ...proposedInventory?.entries ?? []]) {
+    if (entry.title.length > 0 && !titleByEntryId.has(entry.entryId)) {
+      titleByEntryId.set(entry.entryId, entry.title);
+    }
+  }
   const contentByEntryId = new Map(inventory?.entries.map((entry) => (
     [entry.entryId, entry] as const
   )) ?? []);
@@ -337,6 +351,7 @@ function nodeEntries(
     const defaultEnabled = proposed?.defaultEnabled ?? actual?.defaultEnabled ?? null;
     return {
       entryId,
+      title: titleByEntryId.get(entryId) ?? null,
       kind: proposed?.kind ?? actual?.kind ?? 'unknown',
       enabled: {
         installed: installedEnabled,

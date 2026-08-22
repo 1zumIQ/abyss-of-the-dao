@@ -665,6 +665,7 @@ describe('local preview UI view models', () => {
         detailId: ENTRY_OLD,
         entryId: ENTRY_OLD,
         kind: 'regex',
+        title: '上下文测试正则',
         actualContentStatus: 'modified-package-content',
         proposedContentStatus: 'modified-package-content',
         contentChangedFromActual: false,
