@@ -8,13 +8,10 @@ import type { ElkExtendedEdge, ElkNode } from 'elkjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
 
 import type {
-  LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphEdgeViewModelV2,
   LocalPreviewGraphNodeViewModelV2,
   LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
-
-import { overlayHighlightReferences } from './dependency-graph-focus';
 
 /** 紧凑节点的画布几何尺寸(布局坐标,非移动布局尺寸)。 */
 export const dependencyGraphNodeSize = Object.freeze({
@@ -131,10 +128,11 @@ function fallbackPoints(
 /**
  * 一次确定性 ELK layered 布局:真实节点与真实边按 id 排序后输入,正交路由
  * 让高扇入共享依赖的连线汇入整齐通道。未解析关系不会成为合成节点。
+ * 诊断高亮不属于几何,由调用方在布局结果上同步映射(见
+ * dependency-graph-focus.ts),避免 overlay 变化触发重新布局。
  */
 export async function layoutDependencyGraph(
   graph: LocalPreviewGraphViewModelV2,
-  overlay: LocalPreviewDiagnosticOverlayViewModelV1,
 ): Promise<DependencyGraphLayout> {
   const sortedNodes = [...graph.nodes].sort((left, right) => (
     compareText(left.nodeId, right.nodeId)
@@ -142,7 +140,6 @@ export async function layoutDependencyGraph(
   const sortedEdges = [...graph.edges].sort((left, right) => (
     compareText(left.edgeId, right.edgeId)
   ));
-  const highlighted = overlayHighlightReferences(graph, overlay);
   const unresolvedCountByNodeId = new Map<string, number>();
   for (const relation of graph.unresolvedRelations) {
     unresolvedCountByNodeId.set(
@@ -204,7 +201,7 @@ export async function layoutDependencyGraph(
     ariaLabel: viewModel.accessibleText,
     data: {
       viewModel,
-      highlighted: highlighted.nodeIds.has(viewModel.nodeId),
+      highlighted: false,
       unresolvedCount: unresolvedCountByNodeId.get(viewModel.nodeId) ?? 0,
       dimmed: false,
     },
@@ -226,7 +223,7 @@ export async function layoutDependencyGraph(
     interactionWidth: 16,
     data: {
       viewModel,
-      highlighted: highlighted.edgeIds.has(viewModel.edgeId),
+      highlighted: false,
       dimmed: false,
       points: routedPoints.get(viewModel.edgeId) ?? [],
       sourceTitle: titleByNodeId.get(viewModel.sourceNodeId) ?? viewModel.sourceNodeId,

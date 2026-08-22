@@ -38,6 +38,11 @@
   font-size: var(--text-xs);
 }
 
+.dependencyGraph__viewport {
+  position: absolute;
+  inset: 0;
+}
+
 .dependencyGraph__hint {
   position: absolute;
   z-index: 5;
@@ -288,11 +293,6 @@
   margin: 0.2rem 0 0;
   color: var(--text-muted);
   list-style: none;
-}
-
-.dependencyGraphTooltip__lines code {
-  font-family: var(--font-mono);
-  font-size: inherit;
 }
 
 /* ---- 节点 ---- */
