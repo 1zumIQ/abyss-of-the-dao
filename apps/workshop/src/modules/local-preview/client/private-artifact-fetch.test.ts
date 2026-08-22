@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
   artifactDownloadCapabilityResponseCodec,
-  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 
@@ -139,7 +139,7 @@ describe('Workshop private artifact client', () => {
       );
       return response(
         data.artifactBytes,
-        REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       );
     });
     const fetchCapability = vi.fn(async (
@@ -244,7 +244,7 @@ describe('Workshop private artifact client', () => {
       .mockResolvedValueOnce(response(data.capabilityBytes, 'application/json'))
       .mockResolvedValueOnce(response(
         new Uint8Array([9, 8, 7, 0]),
-        REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       ));
     const client = createWorkshopPrivateArtifactClient({
       origin,
@@ -267,7 +267,7 @@ describe('Workshop private artifact client', () => {
     const artifactResponse = controlledBodyResponse({
       cancel: () => hungCancel,
       contentLength: data.artifactBytes.byteLength,
-      contentType: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       firstRead: hungRead.promise,
     });
     const fetch = vi.fn(async () => artifactResponse.response);
@@ -383,7 +383,7 @@ describe('Workshop private artifact client', () => {
         deferred<ReadableStreamReadResult<Uint8Array>>();
       const artifactResponse = controlledBodyResponse({
         contentLength: data.artifactBytes.byteLength,
-        contentType: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+        contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         firstRead: hungRead.promise,
       });
       const fetch = vi.fn(async () => artifactResponse.response);

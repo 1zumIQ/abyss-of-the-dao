@@ -21,6 +21,7 @@ import {
   sha256Schema,
 } from '@/modules/content/domain';
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
@@ -40,7 +41,6 @@ export {
 import { publicationSourceLineageSchemaV2 } from './build-plan';
 import { publicationBuildEnvelopeSchemaV1 } from './build';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
@@ -135,7 +135,7 @@ const packageReleasePrivateArtifactMetadataSchemaV3 = z.strictObject({
   storeIdentity: publicationPrivateStoreIdentitySchema,
   pathname: publicationObjectPathnameSchema,
   etag: publicationEtagSchema,
-  contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });

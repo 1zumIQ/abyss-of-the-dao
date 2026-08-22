@@ -5,9 +5,9 @@ import {
 import { z } from 'zod';
 
 import { sha256Schema } from '@/modules/content/domain';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationObjectDescriptorSchema,
 } from './object-ledger';
@@ -289,7 +289,7 @@ export const blobCleanupObjectDestinationSchemaV2 = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.enum([
     PUBLICATION_ASSET_CONTENT_TYPE,
-    PUBLICATION_ARTIFACT_CONTENT_TYPE,
+    DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   ]),
 }).superRefine((destination, context) => {
@@ -309,7 +309,7 @@ export const blobCleanupPublicObjectDestinationSchemaV3 = z.strictObject({
   etag: publicationEtagSchema,
   contentType: z.enum([
     PUBLICATION_ASSET_CONTENT_TYPE,
-    PUBLICATION_ARTIFACT_CONTENT_TYPE,
+    DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   ]),
 }).superRefine((destination, context) => {
@@ -326,7 +326,7 @@ export const blobCleanupPrivateObjectDestinationSchemaV3 = z.strictObject({
   store: z.literal('private'),
   url: publicationObjectUrlSchema,
   etag: publicationEtagSchema,
-  contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
 });
 
 export const blobCleanupObjectDestinationSchemaV3 = z.discriminatedUnion('store', [
@@ -433,7 +433,7 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
     const expectedContentType = item.object.kind === 'asset'
       ? PUBLICATION_ASSET_CONTENT_TYPE
       : item.object.kind === 'artifact'
-        ? PUBLICATION_ARTIFACT_CONTENT_TYPE
+        ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE;
     if (
       item.destination.store !== item.store

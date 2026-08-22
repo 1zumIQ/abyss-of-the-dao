@@ -14,12 +14,12 @@ import {
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import type {
   WorkshopActor,
 } from '@/modules/identity/domain';
 import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildDataSchemaV1,
@@ -572,7 +572,7 @@ export function createWorkshopPublicationService<Transaction>(
             pathname: artifactPathname,
             sha256: built.artifactSha256,
             byteLength: built.artifactByteLength,
-            contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+            contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
           },
           body: Buffer.from(built.artifactBytes),
           cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
@@ -589,7 +589,7 @@ export function createWorkshopPublicationService<Transaction>(
           store: 'private',
           url: verified.destination.url,
           etag: verified.destination.etag,
-          contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+          contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         } as const;
         if (sealed.artifact.status === 'planned') {
           await runFencedOperation(

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@/modules/assets/domain';
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupBatchCodec,
@@ -435,7 +435,7 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
       storeIdentity: 'workshop-preview-blob-private',
       pathname: artifactPathname,
       etag: 'etag-preview-artifact-1',
-      contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       sha256: hashes.artifact,
       byteLength: 4_096,
     },
@@ -705,7 +705,7 @@ describe('publication object ledger', () => {
         store: 'private',
         url: `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${pathname}`,
         etag: 'etag-preview-artifact-1',
-        contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+        contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       },
     };
 
@@ -730,7 +730,7 @@ describe('publication object ledger', () => {
     }).success).toBe(false);
     expect(publicationObjectLedgerSchema.safeParse({
       ...verified,
-      destination: { ...verified.destination, contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE },
+      destination: { ...verified.destination, contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
     }).success).toBe(false);
     expect(publicationObjectLedgerSchema.safeParse({
       ...assetObject('written'),

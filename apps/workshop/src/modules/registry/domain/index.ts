@@ -1,3 +1,8 @@
+export {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain';
+
 export * from './bounded-release-relations';
 export * from './artifact-download-capability';
 export * from './contracts';

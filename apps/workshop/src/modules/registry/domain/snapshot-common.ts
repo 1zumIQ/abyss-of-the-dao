@@ -21,7 +21,10 @@ import {
   publisherIdSchema,
   semverRangeSchema,
 } from '@/modules/content/domain';
-import { dymodTrustDomainSchema } from '@/modules/dymod/domain';
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  dymodTrustDomainSchema,
+} from '@/modules/dymod/domain';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
@@ -149,13 +152,10 @@ export const registryReleaseAvailabilitySchemaV1 = z.enum([
   'yanked',
 ]);
 
-export const REGISTRY_ARTIFACT_MEDIA_TYPE =
-  'application/vnd.daoyuan.dymod+zip' as const;
-
 export const registryArtifactIdentitySchemaV1 = z.strictObject({
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema,
-  mediaType: z.literal(REGISTRY_ARTIFACT_MEDIA_TYPE),
+  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
 });
 
 export const registryAvailableArtifactSchemaV1 = z.strictObject({

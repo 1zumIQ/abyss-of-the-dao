@@ -10,11 +10,11 @@ import type {
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server';
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
@@ -446,7 +446,7 @@ function finalizationFixture(): PublicationFinalizationRead {
       store: 'private',
       url: `https://private.example/${artifactPath}`,
       etag: 'artifact-etag',
-      contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     },
     createdAt: PUBLISHED_AT,
     updatedAt: PUBLISHED_AT,

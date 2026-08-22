@@ -3,8 +3,8 @@ import 'server-only';
 import pMapImport from 'p-map';
 import { z } from 'zod';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupItemDataSchemaV3,
@@ -367,7 +367,7 @@ function contentIdentity(item: BlobCleanupItemDataV3): Readonly<{
     contentType: item.object.kind === 'asset'
       ? PUBLICATION_ASSET_CONTENT_TYPE
       : item.object.kind === 'artifact'
-        ? PUBLICATION_ARTIFACT_CONTENT_TYPE
+        ? DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   });
 }

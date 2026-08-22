@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { publisherIdSchema } from '@/modules/content/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   registryAvailablePackageReleaseSchemaV3,
   registryAvailablePackageSchemaV3,
   registryReleasePublishedPackageSchemaV1,
@@ -59,7 +60,7 @@ type ReleaseRow = Readonly<{
   artifactPathname: string;
   artifactSha256: string;
   artifactByteLength: number;
-  artifactContentType: string;
+  artifactStorageContentType: string;
   publishedAt: Date;
   yankedAt: Date | null;
   availabilityRevision: number;
@@ -125,7 +126,7 @@ function projectCurrentRelease(
       && source.artifact.pathname !== row.artifactPathname)
     || source.artifact.sha256 !== row.artifactSha256
     || source.artifact.byteLength !== row.artifactByteLength
-    || source.artifact.mediaType !== row.artifactContentType
+    || row.artifactStorageContentType !== DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
     || !Number.isSafeInteger(row.availabilityRevision)
     || row.availabilityRevision < 0
     || row.availabilityUpdatedAt.getTime() < row.publishedAt.getTime()
@@ -306,7 +307,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           artifactPathname: workshopReleasePublicationObjects.pathname,
           artifactSha256: workshopReleasePublicationObjects.sha256,
           artifactByteLength: workshopReleasePublicationObjects.byteLength,
-          artifactContentType: workshopReleasePublicationObjects.contentType,
+          artifactStorageContentType: workshopReleasePublicationObjects.contentType,
           publishedAt: workshopPackageReleases.publishedAt,
           yankedAt: workshopPackageReleases.yankedAt,
           availabilityRevision: workshopPackageReleases.availabilityRevision,
@@ -410,7 +411,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       if (
         release.artifactSha256 === null
         || release.artifactByteLength === null
-        || release.artifactContentType === null
+        || release.artifactStorageContentType === null
       ) {
         fail('data_integrity', 'Registry release artifact authority is incomplete');
       }
@@ -467,7 +468,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         ...release,
         artifactSha256: release.artifactSha256,
         artifactByteLength: release.artifactByteLength,
-        artifactContentType: release.artifactContentType,
+        artifactStorageContentType: release.artifactStorageContentType,
       }, frozen);
     }).sort((left, right) => semver.rcompare(left.version, right.version));
 

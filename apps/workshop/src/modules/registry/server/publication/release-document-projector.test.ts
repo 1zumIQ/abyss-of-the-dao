@@ -18,6 +18,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
@@ -28,7 +29,6 @@ import {
   dymodTestPublicKeyValue,
 } from '@/modules/dymod/server';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
@@ -350,7 +350,7 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
       store: 'private',
       url,
       etag: 'etag-artifact',
-      contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     },
     createdAt: times.frozen,
     updatedAt: times.verified,

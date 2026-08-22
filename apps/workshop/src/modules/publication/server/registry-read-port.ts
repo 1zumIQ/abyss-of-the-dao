@@ -1,7 +1,7 @@
 import 'server-only';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   packageReleaseAuthoringSnapshotCodec,
   privateStoreIdentityForEnvironment,
   publicStoreIdentityForEnvironment,
@@ -20,7 +20,7 @@ export const workshopRegistryPublicationReadPort = Object.freeze({
   decodeBuild(persisted: unknown, expectedHash: string) {
     return decodePersistedPublicationBuild(persisted, expectedHash).data;
   },
-  artifactContentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+  artifactContentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   privateStoreIdentityForEnvironment,
   publicStoreIdentityForEnvironment,
   releaseArtifactPathname,
