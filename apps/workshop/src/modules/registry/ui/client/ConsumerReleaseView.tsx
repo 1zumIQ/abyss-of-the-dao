@@ -88,11 +88,11 @@ export function ConsumerReleaseView({
   // 内容芯片与 showcase 分区共享同一锚点前缀,点击芯片即跳转对应分区。
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const contentChips = ([
+    ['图片资源', release.contentCounts.assets, 'assets'],
     ['世界书', release.contentCounts.worldbook, 'entries'],
     ['角色', release.contentCounts.character, 'entries'],
     ['正则', release.contentCounts.regex, 'entries'],
     ['样式', release.contentCounts.styles, 'styles'],
-    ['图片资源', release.contentCounts.assets, 'assets'],
   ] as const).filter(([, count]) => count > 0);
 
   return (
@@ -220,7 +220,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
       <section className="c-empty" role="status">
         <h2 className="c-empty__title">没有可选择版本</h2>
         <p className="c-empty__description">
-          你仍可查看版本历史，但不能再安装或锁定这些版本。
+          你仍可查看版本历史，但不能再安装或固定这些版本。
         </p>
       </section>
       <ReleaseHistory

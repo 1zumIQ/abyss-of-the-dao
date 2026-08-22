@@ -27,6 +27,7 @@ export function ConsumerDirectoryPage({
 }>) {
   const {
     DirectoryPackageAction,
+    DirectoryPackageStatus,
     RegistryStatus,
   } = actionSlots;
   const {
@@ -106,6 +107,12 @@ export function ConsumerDirectoryPage({
           hasActiveFilters={hasActiveFilters}
           renderAction={(item) => (
             <DirectoryPackageAction
+              item={item}
+              interactive={pinned.interactive}
+            />
+          )}
+          renderStatus={(item) => (
+            <DirectoryPackageStatus
               item={item}
               interactive={pinned.interactive}
             />

@@ -55,6 +55,7 @@ function entry(ordinal: number) {
     kind: 'regex' as const,
     ordinal,
     defaultEnabled: true,
+    label: `Entry ${ordinal}`,
   };
 }
 
@@ -294,9 +295,24 @@ describe('ConsumerReleaseShowcase', () => {
     });
     await screen.findByRole('heading', { name: 'Verified README' });
 
+    // 挂载即自动补齐全量资源清单:overview 首页 50 项,全集 51 项,
+    // 无需任何手动翻页,剩余一页由组件挂载时读取。
+    const assetsSection = await section('图片资源');
+    await waitFor(() => {
+      expect(releaseContent.query).toHaveBeenCalledWith(
+        packageId,
+        version,
+        { kind: 'assets', offset: 50 },
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+    await screen.findByText('Asset 50');
+    expect(within(assetsSection).queryByRole('button', { name: '下一页' }))
+      .not.toBeInTheDocument();
+
     const entriesSection = await section('条目');
     fireEvent.click(within(entriesSection).getByRole('button', {
-      name: new RegExp(entryId(0)),
+      name: /^Entry 0/,
     }));
     await screen.findByRole('heading', { name: 'Complete structured settings' });
     expect(releaseContent.query).toHaveBeenCalledWith(
@@ -312,7 +328,7 @@ describe('ConsumerReleaseShowcase', () => {
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: '下一页',
     }));
-    await screen.findByText(entryId(80));
+    await screen.findByText('Entry 80');
     expect(releaseContent.query).toHaveBeenCalledWith(
       packageId,
       version,
@@ -362,25 +378,12 @@ describe('ConsumerReleaseShowcase', () => {
       name: '下一页',
     }));
     await within(stylesSection).findByText(style(80).path);
-    expect(within(stylesSection).getByText('第 81 项')).toBeInTheDocument();
     expect(within(stylesSection).queryByText(/color: red/))
       .not.toBeInTheDocument();
     expect(releaseContent.query).toHaveBeenCalledWith(
       packageId,
       version,
       { kind: 'styles', offset: 80 },
-      { signal: expect.any(AbortSignal) },
-    );
-
-    const assetsSection = await section('图片资源');
-    fireEvent.click(within(assetsSection).getByRole('button', {
-      name: '下一页',
-    }));
-    await screen.findByText('Asset 50');
-    expect(releaseContent.query).toHaveBeenCalledWith(
-      packageId,
-      version,
-      { kind: 'assets', offset: 50 },
       { signal: expect.any(AbortSignal) },
     );
   });
@@ -404,7 +407,7 @@ describe('ConsumerReleaseShowcase', () => {
     renderShowcase();
     const entriesSection = await section('条目');
     fireEvent.click(within(entriesSection).getByRole('button', {
-      name: new RegExp(entryId(0)),
+      name: /^Entry 0/,
     }));
 
     await screen.findByText(/"scriptName"/);
@@ -480,13 +483,13 @@ describe('ConsumerReleaseShowcase', () => {
     const entriesSection = await section('条目');
 
     fireEvent.click(within(entriesSection).getByRole('button', {
-      name: new RegExp(entryId(0)),
+      name: /^Entry 0/,
     }));
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
     fireEvent.click(within(entriesSection).getByRole('button', {
       name: '下一页',
     }));
-    await screen.findByText(entryId(80));
+    await screen.findByText('Entry 80');
     expect(detailSignal?.aborted).toBe(true);
 
     await act(async () => {
@@ -611,7 +614,7 @@ describe('ConsumerReleaseShowcase', () => {
     await screen.findByRole('heading', { name: 'Verified README' });
 
     fireEvent.click(screen.getByRole('button', {
-      name: new RegExp(entryId(0)),
+      name: /^Entry 0/,
     }));
 
     await screen.findByRole('alert');

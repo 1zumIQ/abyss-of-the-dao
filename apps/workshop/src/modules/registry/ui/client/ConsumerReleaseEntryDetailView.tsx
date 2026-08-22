@@ -85,20 +85,31 @@ function KeywordRow({
   );
 }
 
-function EntryDetailSettings({ children }: Readonly<{
+function EntryDetailSettings({
+  children,
+  entryId,
+}: Readonly<{
   children: React.ReactNode;
+  entryId: string;
 }>) {
   return (
     <details className="c-pub-entry-detail__settings">
       <summary>详细设置</summary>
       <dl className="c-facts">
+        <div className="c-facts__row">
+          <dt>条目 ID</dt>
+          <dd><code>{entryId}</code></dd>
+        </div>
         {children}
       </dl>
     </details>
   );
 }
 
-function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>) {
+function WorldbookEntryDetail({
+  entity,
+  entryId,
+}: Readonly<{ entity: WorldbookEntity; entryId: string }>) {
   const { worldbook } = entity;
   const galleryImages = entity.images.map((image) => ({
     url: image.url,
@@ -137,7 +148,7 @@ function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>)
           allowedImageUrls={entity.images.map((image) => image.url)}
         />
       ) : null}
-      <EntryDetailSettings>
+      <EntryDetailSettings entryId={entryId}>
         <KeywordRow keywords={worldbook.secondary_keys} label="次要关键词" />
         {worldbook.comment === '' ? null : (
           <div className="c-facts__row">
@@ -164,7 +175,10 @@ function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>)
   );
 }
 
-function RegexEntryDetail({ regex }: Readonly<{ regex: RegexEntry }>) {
+function RegexEntryDetail({
+  regex,
+  entryId,
+}: Readonly<{ regex: RegexEntry; entryId: string }>) {
   return (
     <>
       <div className="c-pub-entry-detail__head">
@@ -194,7 +208,7 @@ function RegexEntryDetail({ regex }: Readonly<{ regex: RegexEntry }>) {
           <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
         </div>
       ) : null}
-      <EntryDetailSettings>
+      <EntryDetailSettings entryId={entryId}>
         <div className="c-facts__row">
           <dt>作用于</dt>
           <dd>
@@ -248,8 +262,8 @@ export function ConsumerReleaseEntryDetailView({
   return (
     <div className="c-pub-entry-detail">
       {parsed.kind === 'regex'
-        ? <RegexEntryDetail regex={parsed.regex} />
-        : <WorldbookEntryDetail entity={parsed.entity} />}
+        ? <RegexEntryDetail regex={parsed.regex} entryId={detail.entryId} />
+        : <WorldbookEntryDetail entity={parsed.entity} entryId={detail.entryId} />}
     </div>
   );
 }

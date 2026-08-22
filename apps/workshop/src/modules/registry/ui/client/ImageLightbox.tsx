@@ -18,7 +18,11 @@ export interface LightboxImage {
 }
 
 export interface ImageLightboxProps {
-  images: readonly LightboxImage[];
+  /**
+   * 全集槽位;null 表示该位置的数据尚未就绪(相邻槽位未就绪时禁用导航,
+   * 由调用方负责尽快补齐)。至少要求当前下标非空。
+   */
+  images: readonly (LightboxImage | null)[];
   /** 当前展示的图片下标;null 表示关闭。 */
   index: number | null;
   onClose(): void;
@@ -32,15 +36,21 @@ export function ImageLightbox({
   onClose,
   onNavigate,
 }: ImageLightboxProps) {
-  const image = index === null ? undefined : images[index];
-  const hasMultiple = images.length > 1;
+  const image = index === null ? undefined : images[index] ?? undefined;
+  const canNavigate = (target: number) => (
+    target >= 0 && target < images.length && images[target] !== null
+  );
+  const hasNavigation = images.reduce(
+    (count, candidate) => (candidate === null ? count : count + 1),
+    0,
+  ) > 1;
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (index === null || !hasMultiple) return;
-    if (event.key === 'ArrowLeft' && index > 0) {
+    if (index === null) return;
+    if (event.key === 'ArrowLeft' && canNavigate(index - 1)) {
       event.preventDefault();
       onNavigate(index - 1);
     }
-    if (event.key === 'ArrowRight' && index < images.length - 1) {
+    if (event.key === 'ArrowRight' && canNavigate(index + 1)) {
       event.preventDefault();
       onNavigate(index + 1);
     }
@@ -80,13 +90,13 @@ export function ImageLightbox({
                   : '预览图片'}
               </DialogDescription>
             </div>
-            {hasMultiple ? (
+            {hasNavigation ? (
               <div className="c-pub-lightbox__controls">
                 <button
                   className="c-pub-lightbox__nav"
                   type="button"
                   aria-label="上一张图片"
-                  disabled={index === 0}
+                  disabled={!canNavigate(index - 1)}
                   onClick={() => onNavigate(index - 1)}
                 >
                   <ChevronLeft aria-hidden="true" />
@@ -98,7 +108,7 @@ export function ImageLightbox({
                   className="c-pub-lightbox__nav"
                   type="button"
                   aria-label="下一张图片"
-                  disabled={index === images.length - 1}
+                  disabled={!canNavigate(index + 1)}
                   onClick={() => onNavigate(index + 1)}
                 >
                   <ChevronRight aria-hidden="true" />

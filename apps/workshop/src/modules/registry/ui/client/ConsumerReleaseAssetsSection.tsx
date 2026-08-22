@@ -1,24 +1,31 @@
 'use client';
 
-import {
-  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  type ConsumerReleaseAssetPageV1,
-} from '@/modules/registry/domain/release-document-presentation';
+import { useEffect, useRef } from 'react';
+
+import type { ConsumerReleaseAssetItemV1 } from '@/modules/registry/domain/release-document-presentation';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
-import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
-import { ReleaseImageGallery } from './ReleaseImageGallery';
+import {
+  ReleaseImageGallery,
+  type ReleaseGalleryImage,
+} from './ReleaseImageGallery';
 
 export function ConsumerReleaseAssetsSection({
-  onPage,
-  page,
-  pending,
+  images,
+  onEnsure,
   regionId,
 }: Readonly<{
-  onPage(offset: number): void;
-  page: ConsumerReleaseAssetPageV1;
-  pending: boolean;
+  /** 全集顺序槽位;null 表示对应页尚未读取。 */
+  images: readonly (ConsumerReleaseAssetItemV1 | null)[];
+  onEnsure(): void;
   regionId: string;
 }>) {
+  const ensuredRef = useRef(false);
+  useEffect(() => {
+    if (ensuredRef.current) return;
+    ensuredRef.current = true;
+    onEnsure();
+  }, [onEnsure]);
+
   return (
     <section
       className="c-pub-showcase__section"
@@ -27,29 +34,17 @@ export function ConsumerReleaseAssetsSection({
     >
       <div className="c-pub-showcase__head">
         <h2 id={`${regionId}-assets-title`}>图片资源</h2>
-        <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
+        <RegistryBadge tone="outline">{images.length} 项</RegistryBadge>
       </div>
       <ReleaseImageGallery
-        images={page.items.map((asset) => ({
-          url: asset.url,
-          label: asset.label,
-          width: asset.width,
-          height: asset.height,
-        }))}
-      />
-      <ConsumerReleaseInventoryPager
-        currentEnd={page.offset + page.items.length}
-        nextOffset={page.nextOffset}
-        pending={pending}
-        previousAvailable={page.offset > 0}
-        totalCount={page.totalCount}
-        onPrevious={() => onPage(Math.max(
-          0,
-          page.offset - CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-        ))}
-        onNext={() => {
-          if (page.nextOffset !== null) onPage(page.nextOffset);
-        }}
+        images={images.map((asset): ReleaseGalleryImage | null => (asset === null
+          ? null
+          : {
+            url: asset.url,
+            label: asset.label,
+            width: asset.width,
+            height: asset.height,
+          }))}
       />
     </section>
   );

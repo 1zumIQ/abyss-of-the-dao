@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   draftStylePathSchemaV1,
   entryIdSchema,
+  labelSchema,
   normalizedTextSchema,
   packageVersionSchema,
 } from '@/modules/content/domain';
@@ -255,6 +256,31 @@ export const materializedReleaseDocumentProjectionSchemaV1 = z.strictObject({
 
 export const ConsumerReleaseContentSchemaVersion = 1 as const;
 
+/**
+ * 消费投影的条目项:公开条目字段之外附带从已验签内容提取的展示名
+ * (worldbook/character 的 displayName、regex 的 scriptName),供条目清单
+ * 直接呈现有意义的标题。发布 Index 与 SSR materialized 投影不受影响。
+ */
+export const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
+  label: labelSchema.max(256),
+});
+
+function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): string {
+  return entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
+}
+
+/** 为消费投影的条目页附加展示名;条目必然存在于已验签文档中。 */
+function withEntryLabels(
+  document: ReleaseDocumentWire,
+  items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
+): z.infer<typeof consumerReleaseEntryItemSchemaV1>[] {
+  return items.map((item) => {
+    const entry = document.entries[item.entryId];
+    if (!entry) throw new ReleaseDocumentPresentationError();
+    return { ...item, label: releaseEntryLabel(entry) };
+  });
+}
+
 const consumerReleaseReadmeSchemaV1 = z.object({
   preview: publicReleaseReadmeSchemaV1.shape.preview,
   totalByteLength: z.number().int().nonnegative().safe(),
@@ -296,7 +322,7 @@ const consumerReleaseReadmeSchemaV1 = z.object({
 });
 
 const consumerReleaseEntriesSchemaV1 = z.object({
-  items: z.array(publicReleaseEntrySchemaV1)
+  items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
   totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
@@ -547,7 +573,7 @@ export const consumerReleaseEntryPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   offset: consumerPageOffsetSchemaV1,
-  items: z.array(publicReleaseEntrySchemaV1)
+  items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
     .superRefine(addConsumerEntryPageIssues),
   totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
@@ -696,12 +722,16 @@ export type MaterializedReleaseDocumentProjectionV1 = z.infer<
 export type ConsumerReleaseContentV1 = z.infer<
   typeof consumerReleaseContentSchemaV1
 >;
+export type ConsumerReleaseEntryItemV1 = z.infer<
+  typeof consumerReleaseEntryItemSchemaV1
+>;
 export type ConsumerReleaseEntryPageV1 = z.infer<
   typeof consumerReleaseEntryPageSchemaV1
 >;
 export type ConsumerReleaseAssetPageV1 = z.infer<
   typeof consumerReleaseAssetPageSchemaV1
 >;
+export type ConsumerReleaseAssetItemV1 = ConsumerReleaseAssetPageV1['items'][number];
 export type ConsumerReleaseStylePageV1 = z.infer<
   typeof consumerReleaseStylePageSchemaV1
 >;
@@ -892,7 +922,10 @@ export function projectConsumerReleaseEntryPage(
 ): ConsumerReleaseEntryPageV1 {
   const entries = projectAllReleaseEntries(document);
   requirePageOffset(offset, entries.length);
-  const items = entries.slice(offset, offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS);
+  const items = withEntryLabels(
+    document,
+    entries.slice(offset, offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS),
+  );
   return consumerReleaseEntryPageSchemaV1.parse({
     packageId,
     version,
@@ -1164,7 +1197,7 @@ export function projectConsumerReleaseContent(
       allowedImageUrls,
     },
     entries: {
-      items: entryProjection.entries,
+      items: withEntryLabels(document, entryProjection.entries),
       totalCount: entryProjection.totalCount,
       truncated: entryProjection.truncated,
     },

@@ -28,7 +28,7 @@ const images = [
 
 describe('ReleaseImageGallery', () => {
   it('opens the lightbox from a thumbnail and browses with buttons', () => {
-    render(<ReleaseImageGallery images={images} />);
+    render(<ReleaseImageGallery images={[...images]} />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
@@ -49,7 +49,7 @@ describe('ReleaseImageGallery', () => {
   });
 
   it('switches images with the arrow keys and closes with Escape', () => {
-    render(<ReleaseImageGallery images={images} />);
+    render(<ReleaseImageGallery images={[...images]} />);
 
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
     const dialog = screen.getByRole('dialog');
@@ -63,6 +63,27 @@ describe('ReleaseImageGallery', () => {
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps lightbox navigation off while a neighbouring slot is not loaded', () => {
+    // 全集三个槽位,中间槽位尚未读取:灯箱不能跨过未就绪的槽位导航。
+    render(<ReleaseImageGallery images={[images[0], null, images[2]]} />);
+
+    expect(screen.getByRole('button', { name: '封面' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '插图' }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '封面' }));
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    // 相邻槽位未就绪,不能向前导航。
+    expect(screen.getByRole('button', { name: '下一张图片' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭图片预览' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '封底' }));
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上一张图片' })).toBeDisabled();
   });
 
   it('omits browsing controls for a single image', () => {

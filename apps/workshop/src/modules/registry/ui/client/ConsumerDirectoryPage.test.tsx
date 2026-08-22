@@ -509,7 +509,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
+      expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
         .toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
@@ -548,12 +548,12 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
+      expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
         .toBeInTheDocument();
     });
     const remove = screen.getByRole('button', { name: '卸载' });
     expect(remove).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /安装|切换|锁定/ }))
+    expect(screen.queryByRole('button', { name: /安装|切换|固定/ }))
       .not.toBeInTheDocument();
 
     fireEvent.click(remove);
