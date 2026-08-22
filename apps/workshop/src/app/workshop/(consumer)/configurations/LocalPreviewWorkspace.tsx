@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
-} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
+} from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
 import {
   WorkshopPreviewActions,
   WorkshopPreviewFilePicker,

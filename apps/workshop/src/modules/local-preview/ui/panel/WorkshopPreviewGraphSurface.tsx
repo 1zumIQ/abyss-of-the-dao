@@ -5,13 +5,13 @@ import dynamic from 'next/dynamic';
 import type {
   LocalPreviewGraphHeaderStat,
   LocalPreviewGraphProps,
-} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
+} from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 import type { LocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './workshop-preview-panel.module.css';
 
 const LazyLocalPreviewGraph = dynamic<LocalPreviewGraphProps>(
-  () => import('@/modules/local-preview/ui/components/LocalPreviewGraphSurface')
+  () => import('@/modules/local-preview/ui/components/LocalPreviewGraph')
     .then(({ LocalPreviewGraph }) => LocalPreviewGraph),
   {
     loading: () => (

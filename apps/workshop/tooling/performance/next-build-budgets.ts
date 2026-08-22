@@ -149,6 +149,14 @@ const DIRECTORY_ROUTE = 'workshop/(consumer)/page';
 
 const CONFIGURATION_FORBIDDEN_MARKERS = Object.freeze([
   {
+    dependency: 'ELK',
+    patterns: ['/elkjs/', 'elkjs@', 'elkjs+'],
+  },
+  {
+    dependency: 'XYFlow',
+    patterns: ['/@xyflow/', '@xyflow+react'],
+  },
+  {
     dependency: 'zip.js',
     patterns: ['@zip.js/zip.js', '@zip.js+zip.js', '/zip.js/lib/'],
   },

@@ -349,13 +349,15 @@ describe('Workshop Next build structural invariants', () => {
     ]));
   });
 
-  it('rejects artifact verification dependencies in configurations chunks', () => {
+  it('rejects deferred graph and artifact dependencies in configurations chunks', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
     writeChunk(
       appRoot,
       'static/chunks/configuration.js',
       [
+        '/@xyflow/react/',
+        '/elkjs@0.12.0/lib/elk.bundled.js',
         '@zip.js/zip.js',
         '/postcss/lib/parse.js',
         'workshop-dymod/transport-verifier',
@@ -366,11 +368,19 @@ describe('Workshop Next build structural invariants', () => {
 
     expect(report.configurationForbiddenDependencies).toEqual([
       {
+        dependency: 'ELK',
+        chunk: 'static/chunks/configuration.js',
+      },
+      {
         dependency: 'PostCSS',
         chunk: 'static/chunks/configuration.js',
       },
       {
         dependency: 'transport verifier',
+        chunk: 'static/chunks/configuration.js',
+      },
+      {
+        dependency: 'XYFlow',
         chunk: 'static/chunks/configuration.js',
       },
       {
@@ -380,7 +390,9 @@ describe('Workshop Next build structural invariants', () => {
     ]);
     expect(collectWorkshopNextBuildViolations(report))
       .toEqual(expect.arrayContaining([
+        'configurations initial JS contains ELK (static/chunks/configuration.js)',
         'configurations initial JS contains PostCSS (static/chunks/configuration.js)',
+        'configurations initial JS contains XYFlow (static/chunks/configuration.js)',
         'configurations initial JS contains transport verifier (static/chunks/configuration.js)',
         'configurations initial JS contains zip.js (static/chunks/configuration.js)',
       ]));
