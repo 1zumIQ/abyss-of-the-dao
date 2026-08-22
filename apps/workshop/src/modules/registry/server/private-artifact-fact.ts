@@ -12,8 +12,8 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import { dymodKeyIdSchema, packageVersionSchema } from '@/modules/content/domain';
 import {
-  REGISTRY_ARTIFACT_MEDIA_TYPE,
-  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   registryArtifactIdentitySchemaV1,
   registryArtifactPathnameSchemaV1,
   type RegistryArtifactIdentityV1,
@@ -123,7 +123,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     row.artifactStore !== 'private'
     || row.artifactStoreIdentity !== expectedStoreIdentity
     || row.artifactPathname !== expectedPathname
-    || row.artifactContentType !== REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE
+    || row.artifactContentType !== DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
     || row.ledgerStore !== 'private'
     || row.ledgerStoreIdentity !== row.artifactStoreIdentity
     || row.ledgerPathname !== row.artifactPathname
@@ -146,7 +146,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     artifact: {
       sha256: row.artifactSha256,
       byteLength: row.artifactByteLength,
-      mediaType: REGISTRY_ARTIFACT_MEDIA_TYPE,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     } satisfies RegistryArtifactIdentityV1,
     signingKeyId: row.signingKeyId,
   });

@@ -1,0 +1,88 @@
+---
+feature: workshop-artifact-media-boundaries
+status: in-progress
+updated: 2026-08-23
+branch: preview-cf
+commits:
+---
+
+# Workshop Artifact Media Boundaries
+
+## Report
+
+## [S1] Problem
+
+Registry governance rebuilds every already-published release before preparing the next release's
+Registry request. It currently compares the logical `.dymod` media type frozen in Registry
+(`application/vnd.daoyuan.dymod+zip`) with the private Blob object's storage `Content-Type`
+(`application/octet-stream`). The first package version has no historical release to rebuild, so the
+defect appears only when publishing a later version and is classified as the non-retryable
+`REGISTRY_PERSISTENCE_STATE_INVALID` finalization failure.
+
+The governance integration fixture bypasses the publication writer with raw SQL and stores the
+logical media type as the Blob `mime_type` and `content_type`. That impossible writer state makes the
+invalid production comparison pass. Workshop and its shared Tavern/DYMOD protocol also repeat the
+logical media type literal instead of consuming one owner.
+
+## [S2] Media contract ownership
+
+The shared Workshop DYMOD protocol owns the logical artifact media type constant because Workshop
+and Scripts both consume that protocol. The Workshop DYMOD domain owns the private storage
+`Content-Type` constant because publication, Registry delivery, and local preview all consume the
+same opaque storage representation.
+
+Publication object schemas and writers, Registry private-artifact admission, download clients, and
+cleanup use only the storage constant. Registry Index, ReleaseDocument, capability, and Tavern
+identity schemas use only the logical constant. Existing Registry and `.dymod` wire values do not
+change; this is an ownership correction, not a new schema version or compatibility layer.
+
+## [S3] Governance reconstruction
+
+Historical release reconstruction verifies immutable release lineage, public presentation, artifact
+hash and length against the frozen Registry source. It independently requires the persisted private
+artifact object to use the canonical storage `Content-Type`. It must never compare the Registry
+logical media type with provider storage metadata.
+
+The frozen Registry source remains the authority for the logical artifact media type and is already
+decoded by the strict current Registry schema. Invalid storage metadata still fails closed as data
+integrity failure; valid opaque storage metadata reconstructs the logical release unchanged.
+
+## [S4] Regression and fixture fidelity
+
+The governance database fixture must represent the real publication writer: private artifact
+`mime_type` and verified destination `content_type` are the storage constant, while the frozen source
+uses the logical constant. The successful-history test proves a later release can reconstruct an
+existing version with these distinct values. A negative case proves non-canonical private storage
+metadata remains rejected.
+
+Tests that construct Workshop DYMOD protocol identities or publication destinations reuse the owning
+constants where doing so prevents fixture drift. Exact protocol-schema tests may still assert the
+external literal itself.
+
+## [S5] Delivery boundaries
+
+Workshop is pre-launch, so the implementation directly removes superseded internal constant names
+and duplicate ownership. It adds no historical reader, migration, dual write, alias, data rewrite,
+retry workaround, or compatibility branch. Existing Preview facts are valid under the corrected
+contract and require no database or object mutation.
+
+This local delivery does not retry the failed publication, deploy a Worker, update Registry/R2/Neon,
+or operate Production. Any later Preview deployment or publication retry requires separate explicit
+authorization.
+
+## Tasks
+
+- [x] T1: Reproduce the later-version governance failure with writer-faithful storage metadata —
+  acceptance: the successful-history integration case uses distinct logical and storage media values
+  and fails on the old implementation for `data_integrity` (covers: S1, S4)
+- [x] T2: Centralize logical and storage media contracts — acceptance: shared DYMOD protocol owns the
+  logical constant, Workshop DYMOD domain owns the storage constant, production consumers use the
+  correct owner, and superseded duplicate constant names are absent (covers: S2, S5; depends: T1)
+- [x] T3: Repair governance reconstruction — acceptance: valid historical releases with opaque private
+  storage reconstruct successfully, invalid storage metadata fails closed, and logical media identity
+  remains the Registry source value (covers: S3, S4; depends: T2)
+- [x] T4: Verify the complete affected chain — acceptance: focused governance/release projection/private
+  artifact tests, Workshop and shared Catalog typecheck/lint/tests, broader Workshop tests, and relevant
+  build or dependency-boundary checks pass with fresh output (covers: S2, S3, S4, S5; depends: T3)
+- [ ] T5: Complete independent review — acceptance: reviewer confirms spec compliance, correctness, and
+  codebase consistency with no unresolved critical finding (covers: S2, S3, S4, S5; depends: T4)

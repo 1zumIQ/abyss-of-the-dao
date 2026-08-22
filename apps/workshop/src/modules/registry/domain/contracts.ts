@@ -26,6 +26,7 @@ import {
   semverRangeSchema,
 } from '@/modules/content/domain';
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_README_BYTES,
@@ -512,14 +513,14 @@ export { registryArtifactDownloadPathSchemaV1 as sameOriginWorkshopApiUrlSchemaV
 export const artifactDownloadMetadataSchemaV1 = z.object({
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
-  contentType: z.literal('application/octet-stream'),
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1,
 });
 
 export const publicReleaseArtifactSchemaV2 = z.object({
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
-  contentType: z.literal('application/octet-stream'),
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
 

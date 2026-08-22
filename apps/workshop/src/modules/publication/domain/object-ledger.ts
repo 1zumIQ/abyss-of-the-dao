@@ -8,7 +8,10 @@ import {
   assetIdSchema,
   sha256Schema,
 } from '@/modules/content/domain';
-import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
+import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+  DYMOD_MAX_ARTIFACT_BYTES,
+} from '@/modules/dymod/domain';
 import {
   isCanonicalWorkshopObjectUrl,
   isCanonicalWorkshopPrivateObjectUrl,
@@ -35,7 +38,6 @@ import {
 } from './shared';
 
 export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
-export const PUBLICATION_ARTIFACT_CONTENT_TYPE = 'application/octet-stream' as const;
 
 /** One logical asset maps to one physical Blob within a release. */
 export const publicationAssetObjectDescriptorSchema = z.strictObject({
@@ -82,7 +84,7 @@ export const publicationPrivateObjectDestinationSchema = z.strictObject({
   /** Provider object metadata only; this is not a signed read capability. */
   url: publicationObjectUrlSchema,
   etag: publicationEtagSchema,
-  contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
 });
 
 export const publicationObjectDestinationSchema = z.discriminatedUnion('store', [
@@ -163,7 +165,7 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   if (ledger.destination !== null) {
     const expectedContentType = ledger.object.kind === 'asset'
       ? PUBLICATION_ASSET_CONTENT_TYPE
-      : PUBLICATION_ARTIFACT_CONTENT_TYPE;
+      : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE;
     const destinationMatchesPathname = ledger.destination.store === 'private'
       ? isCanonicalWorkshopPrivateObjectUrl(
           ledger.destination.url,

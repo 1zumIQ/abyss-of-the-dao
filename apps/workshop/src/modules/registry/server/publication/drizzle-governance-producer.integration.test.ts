@@ -4,6 +4,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
   createWorkshopPGliteTestDatabase,
@@ -78,7 +82,7 @@ const frozenRelease = {
   artifact: {
     sha256: artifactSha256,
     byteLength: 1_024,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
 } as const;
 
@@ -209,8 +213,8 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
         'workshop-preview-blob-private', 'https://preview.example', $7, $8, 1024,
-        'application/vnd.daoyuan.dymod+zip', 'verified', $9, null,
-        'artifact-etag', 'application/vnd.daoyuan.dymod+zip', $10, 1,
+        $10, 'verified', $9, null,
+        'artifact-etag', $10, $11, 1,
         'authority-fixture-workflow', statement_timestamp(), statement_timestamp()
       )
     `, [
@@ -223,6 +227,7 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       artifactPathname,
       artifactSha256,
       `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${artifactPathname}`,
+      DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       ids.approval,
     ]);
     await testDatabase.database.query(`
@@ -391,7 +396,7 @@ describe('Drizzle Registry availability authority', () => {
         artifact: {
           sha256: artifactSha256,
           byteLength: 1_024,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
       }],
     });
@@ -441,6 +446,24 @@ describe('Drizzle Registry availability authority', () => {
         set representation_sha256 = $2
         where object_id = $1
       `, [ids.releaseDocument, 'f'.repeat(64)]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('fails closed when private artifact storage metadata is not canonical', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set content_type = $2
+        where object_id = $1
+      `, [ids.artifactObject, DYMOD_ARTIFACT_MEDIA_TYPE]);
     });
 
     await expect(inTransaction((transaction) => (

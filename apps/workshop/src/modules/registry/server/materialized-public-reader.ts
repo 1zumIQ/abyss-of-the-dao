@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   packageListResponseDataSchemaV2,
   publicExactReleaseDetailSchemaV2,
@@ -146,7 +147,7 @@ function projectOverview(
     artifact: {
       sha256: release.artifact.sha256,
       byteLength: release.artifact.byteLength,
-      contentType: 'application/octet-stream',
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       downloadUrl: release.availability === 'available'
         ? registryArtifactDownloadApiPath(
             workshopPackage.packageId,

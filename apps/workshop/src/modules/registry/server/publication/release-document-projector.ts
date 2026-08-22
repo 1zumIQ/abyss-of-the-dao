@@ -13,6 +13,7 @@ import type {
   PublicationFinalizationRead,
 } from '@/modules/publication/server/persistence';
 import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
   ReleaseDocumentSchemaVersion,
   releaseDocumentWireSchemaV2,
   type ReleaseDocumentWireV2,
@@ -258,7 +259,7 @@ export function projectReleaseDocumentWireV2(
       artifact: {
         sha256: release.artifact.sha256,
         byteLength: release.artifact.byteLength,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,

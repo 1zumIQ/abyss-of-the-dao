@@ -2,6 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,
@@ -271,7 +272,7 @@ export async function sealBuild(
         : null,
       mimeType: descriptor.kind === 'asset'
         ? descriptor.mimeType
-        : 'application/octet-stream',
+        : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       width: descriptor.kind === 'asset' ? descriptor.width : null,
       height: descriptor.kind === 'asset' ? descriptor.height : null,
       blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,

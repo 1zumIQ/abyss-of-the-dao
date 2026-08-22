@@ -7,10 +7,12 @@ import {
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
+import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+  DYMOD_MAX_ARTIFACT_BYTES,
+} from '@/modules/dymod/domain';
 import {
   artifactDownloadCapabilityResponseCodec,
-  REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 
@@ -374,7 +376,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
               cache: 'no-store',
               signal,
               headers: {
-                Accept: REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE,
+                Accept: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
               },
             }),
           ),
@@ -386,7 +388,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           || artifactResponse.redirected
           || artifactResponse.type === 'opaqueredirect'
           || mediaType(artifactResponse)
-            !== REGISTRY_PRIVATE_ARTIFACT_STORAGE_MEDIA_TYPE
+            !== DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE
         ) {
           cancelBodyBestEffort(artifactResponse.body);
           throw new WorkshopPrivateArtifactReadError();

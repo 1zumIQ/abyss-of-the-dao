@@ -1,5 +1,7 @@
 import { createServer, type ServerResponse } from 'node:http';
 
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
@@ -124,7 +126,7 @@ Promise<SignedPublicRouteRegistryFixture> {
         artifact: {
           sha256: 'a'.repeat(64),
           byteLength: 2_048,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
         releaseDocument: {
           pathname:

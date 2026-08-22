@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV2,
@@ -84,7 +84,7 @@ const privateArtifactDestination = Object.freeze({
   store: 'private' as const,
   url: privateArtifactUrl,
   etag: 'private-artifact-etag',
-  contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+  contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 });
 
 function pendingItem(
@@ -296,7 +296,7 @@ function privateBlobPlatform() {
   const privateMetadata = (): WorkshopBlobMetadata<'private'> => ({
     pathname: artifactPathname,
     url: privateArtifactUrl,
-    contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+    contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     contentDisposition: 'attachment',
     cacheControl: 'private, max-age=300',
     etag: privateArtifactDestination.etag,

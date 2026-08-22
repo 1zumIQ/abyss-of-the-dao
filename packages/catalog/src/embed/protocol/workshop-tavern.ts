@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from './workshop-dymod/media-types';
 import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/text-contracts';
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
@@ -88,7 +89,7 @@ export const workshopTavernRegistryIdentitySchemaV1 = z.strictObject({
 export const workshopTavernArtifactIdentitySchemaV1 = z.strictObject({
   sha256: lowercaseSha256Schema,
   byteLength: positiveSafeIntegerSchema,
-  mediaType: z.literal('application/vnd.daoyuan.dymod+zip'),
+  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
 });
 
 export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
