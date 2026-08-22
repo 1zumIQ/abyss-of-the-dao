@@ -177,7 +177,11 @@ describe('consumer package intent actions', () => {
     const view = render(<DirectoryCard interactive />);
 
     expect(screen.getByRole('button', { name: '将安装 v3.0.0' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
+    const cancelInstall = screen.getByRole('button', { name: '取消安装' });
+    expect(screen.getByRole('group', {
+      name: 'Actions Fixture 安装方案',
+    })).toContainElement(cancelInstall);
+    fireEvent.click(cancelInstall);
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'clear' },
@@ -205,7 +209,11 @@ describe('consumer package intent actions', () => {
     view.rerender(<DirectoryCard interactive />);
     expect(screen.queryByRole('button', { name: '取消安装' }))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '卸载' }));
+    const uninstall = screen.getByRole('button', { name: '卸载' });
+    expect(screen.getByRole('group', {
+      name: 'Actions Fixture 安装方案',
+    })).toContainElement(uninstall);
+    fireEvent.click(uninstall);
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'remove' },
