@@ -1,12 +1,60 @@
 ---
 feature: workshop-published-package-editing
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
-commits: pending
+commits: 52af8edf162fd82035120cc1058293bee02bdb35
 ---
 
 # Workshop Published Package Editing
+
+## Report
+
+**What was built** — 已发布作品的作者入口现在统一显示“编辑”，执行中显示“正在打开…”。内部仍
+调用既有 `next-version` command，把最新不可变 Release 严格投影成唯一的新 Draft；没有改名或复制
+服务端 route、action kind、workflow 与持久化契约。Dashboard 和 frozen Release workspace 都在
+command handler 的 `finally` 中恢复 pending，不再依赖路由卸载组件；Release workspace 将编辑动作
+从危险操作中拆到独立“作品操作”卡片，并明确正式版本保持只读。
+
+`createNextVersionDraft` 这个短 POST command 现在有 15 秒 browser deadline。超时沿用现有 uncertain
+mutation failure，提示作者重新读取最新状态，不自动重试或乐观创建第二个 workflow。Dashboard 与
+Release workspace 回归均证明：悬空请求期间按钮 disabled，成功返回后导航到受信任 Draft route，
+即使 router 测试桩不卸载组件也会恢复为可用“编辑”。transport 回归使用原生同义的
+`TimeoutError` reason 并固定 `AbortSignal.timeout(15_000)`。
+
+调查同时闭合了勇敢妞妞类型根因。Development 正式页的当前只读证据是
+`勇敢妞妞@1.0.0 = 1 Worldbook / 0 Character`；Authoring Draft → Submission → Release inventory →
+Registry/Tavern plan/controller 全部原样传递 `entry.type`/`kind`，Runtime 只收录 Character。因此它在
+首份作者草稿中就被创建成 Worldbook，不是中间投影错。现有编辑器已支持保留 entry ID、正文、图片
+和排序的 Worldbook → Character 原位转换；本次没有点击真实“编辑”、创建 Draft、转换远端条目、
+发布、部署或写 Registry/R2/数据库。
+
+**Verification** — PASS：
+
+- test-first 首次运行稳定复现 3 个失败：Dashboard/Release workspace 暴露旧文案与危险操作归属，
+  悬空 next-version fetch 在 30 秒测试上限仍无终态；修复后聚焦 5 files / 67 tests 通过，覆盖
+  next-version transaction、Worldbook ↔ Character 原位转换、两个 UI 入口与 transport deadline；
+- Workshop typecheck（default、Cloudflare、test、Workers test 四份配置）与 lint 通过；Workshop 完整
+  unit 497 files / 3,823 tests、durable workflow 8/8、Workers 6 files / 18 tests、Rust resolver 7/7
+  通过；
+- pre-commit affected suite 42/42 tasks 通过，包含相关 workspace typecheck/lint/test；模块边界验证
+  通过 3,428 个 production sources；`git diff --check` 通过；
+- 当前 cwd 匹配的 localhost:3001 Development 服务经 Chrome 硬刷新后，勇敢妞妞更多菜单真实显示
+  “编辑”；只读公开页仍报告 1 Worldbook / 0 Character，未触发 mutation；
+- 独立 reviewer 首轮没有 correctness/data-integrity finding，只提出 1 个 medium 与 1 个 low 测试
+  证据缺口；补齐 Release workspace 成功终态与真实 TimeoutError/15 秒断言后复核确认全部关闭，
+  Spec compliance、Correctness/data integrity、Codebase consistency/test quality 均无 finding。
+
+**Journey log**
+
+1. 截图中的 pending 不是数据库状态；刷新后的 Dashboard 没有活动 Draft。真正的 UI 缺陷是两处
+   handler 只在 catch 清 pending，成功路径依赖导航卸载，而 transport 对悬空请求没有 deadline。
+2. “创建下一版本”在领域层是准确命令，但不是作者意图。最终保留不可变 Release 与 next-version
+   authority，只在 presentation 层称“编辑”，避免协议改名、alias 或双写。
+3. 公共发布页和整条 type/kind 投影共同排除了“中间逐层投影错”：v1.0.0 的错误已经固化在首份
+   Draft/Submission。修复内容必须走新 Draft 和新 Release，不能篡改旧版本。
+4. reviewer 促使 Release workspace 与 Dashboard 获得同等强度的成功终态测试，并让 timeout 测试从
+   手工 AbortError 收敛为原生同义 TimeoutError；没有为了测试引入通用 timeout framework。
 
 ## [S1] Problem
 
@@ -88,7 +136,7 @@ Worldbook。
 
 ## Tasks
 
-- [ ] T1: 建立 published edit 的 UI 与 deadline 失败回归 — acceptance: 修复前可观察到“创建下一版本”、成功后依赖卸载清除 pending，且悬空 next-version fetch 没有终态（covers: S2.1, S2.2, S2.4）
-- [ ] T2: 收敛已发布作品的编辑语义与命令生命周期 — acceptance: 两个入口统一显示编辑语义；next-version command 有 deadline、uncertain outcome 不重试；两处 handler 都无条件恢复 pending，正式 Release 仍只读（covers: S2.1, S2.2; depends: T1）
-- [ ] T3: 固化勇敢妞妞类型根因与安全修复路径 — acceptance: 规格和现行代码/页面证据证明 v1.0.0 从作者草稿开始就是 Worldbook、后续各层原样投影，并明确用新草稿的既有原位转换修复而不改远端数据（covers: S1, S2.3, S3）
-- [ ] T4: 完成聚焦验证与独立审查 — acceptance: 相关 tests、Workshop typecheck/lint、diff check 和只读浏览器验收有新鲜结果；review 分别确认规格符合性、正确性与代码库一致性，无未解决 critical finding（covers: S2.4; depends: T1, T2, T3）
+- [x] T1: 建立 published edit 的 UI 与 deadline 失败回归 — acceptance: 修复前可观察到“创建下一版本”、成功后依赖卸载清除 pending，且悬空 next-version fetch 没有终态（covers: S2.1, S2.2, S2.4）
+- [x] T2: 收敛已发布作品的编辑语义与命令生命周期 — acceptance: 两个入口统一显示编辑语义；next-version command 有 deadline、uncertain outcome 不重试；两处 handler 都无条件恢复 pending，正式 Release 仍只读（covers: S2.1, S2.2; depends: T1）
+- [x] T3: 固化勇敢妞妞类型根因与安全修复路径 — acceptance: 规格和现行代码/页面证据证明 v1.0.0 从作者草稿开始就是 Worldbook、后续各层原样投影，并明确用新草稿的既有原位转换修复而不改远端数据（covers: S1, S2.3, S3）
+- [x] T4: 完成聚焦验证与独立审查 — acceptance: 相关 tests、Workshop typecheck/lint、diff check 和只读浏览器验收有新鲜结果；review 分别确认规格符合性、正确性与代码库一致性，无未解决 critical finding（covers: S2.4; depends: T1, T2, T3）
