@@ -59,6 +59,12 @@ const boundedTextSchema = z.string()
 const positiveSafeIntegerSchema = z.number().int().positive().safe();
 const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
+const finiteSafeNumberSchema = z.number().finite()
+  .min(Number.MIN_SAFE_INTEGER)
+  .max(Number.MAX_SAFE_INTEGER);
+const positiveFiniteSafeNumberSchema = finiteSafeNumberSchema.positive();
+const nullablePositiveFiniteSafeNumberSchema =
+  positiveFiniteSafeNumberSchema.nullable();
 const registryGenerationSchema = z.string().regex(/^[1-9][0-9]*$/u);
 const transferableBytesSchema = z.custom<Uint8Array>(
   (value) => value instanceof Uint8Array
@@ -220,6 +226,33 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   }),
 });
 
+/**
+ * Bounded read model for values already accepted by the Tavern runtime. Write
+ * targets keep using workshopTavernWorldbookEntrySchemaV1's integer contract.
+ */
+export const workshopTavernObservedWorldbookEntrySchemaV1 =
+  workshopTavernWorldbookEntrySchemaV1.extend({
+    strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
+      scanDepth: z.union([
+        z.literal('same_as_global'),
+        finiteSafeNumberSchema,
+      ]),
+    }),
+    position: workshopTavernWorldbookEntrySchemaV1.shape.position.extend({
+      depth: finiteSafeNumberSchema,
+      order: finiteSafeNumberSchema,
+    }),
+    probability: finiteSafeNumberSchema,
+    recursion: workshopTavernWorldbookEntrySchemaV1.shape.recursion.extend({
+      delayUntil: nullablePositiveFiniteSafeNumberSchema,
+    }),
+    effect: workshopTavernWorldbookEntrySchemaV1.shape.effect.extend({
+      sticky: nullablePositiveFiniteSafeNumberSchema,
+      cooldown: nullablePositiveFiniteSafeNumberSchema,
+      delay: nullablePositiveFiniteSafeNumberSchema,
+    }),
+  });
+
 export const workshopTavernRegexSchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
   scriptName: z.string().max(1_024),
@@ -243,6 +276,18 @@ export const workshopTavernRegexSchemaV1 = z.strictObject({
   maxDepth: z.number().int().safe().nullable(),
 });
 
+/**
+ * Character snapshots observe host-compatible identities and numeric behavior.
+ * NaN is intentionally rejected here and normalized at the SillyTavern owner.
+ */
+export const workshopTavernObservedRegexSchemaV1 =
+  workshopTavernRegexSchemaV1.extend({
+    id: boundedIdentifierSchema,
+    substituteRegex: z.number().int().min(0).max(2).default(0),
+    minDepth: finiteSafeNumberSchema.nullable(),
+    maxDepth: finiteSafeNumberSchema.nullable(),
+  });
+
 export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
   'daoyuan.workshop.tavern-observable.v1' as const;
 export const WORKSHOP_TAVERN_HELPER_EXTENSION_ID =
@@ -251,13 +296,13 @@ export const WORKSHOP_TAVERN_HELPER_VERSION_RANGE =
   '>=4.8.14' as const;
 
 const workshopTavernWorldbookObservableContentSchemaV1 =
-  workshopTavernWorldbookEntrySchemaV1.omit({
+  workshopTavernObservedWorldbookEntrySchemaV1.omit({
     uid: true,
     name: true,
     enabled: true,
   });
 const workshopTavernRegexObservableContentSchemaV1 =
-  workshopTavernRegexSchemaV1.omit({
+  workshopTavernObservedRegexSchemaV1.omit({
     id: true,
     scriptName: true,
     enabled: true,
@@ -297,9 +342,9 @@ export function createWorkshopTavernObservableEntryV1(
 }
 
 export function projectWorkshopTavernWorldbookObservableV1(
-  input: WorkshopTavernWorldbookEntryV1,
+  input: WorkshopTavernObservedWorldbookEntryV1,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernWorldbookEntrySchemaV1.parse(input);
+  const parsed = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
   return createWorkshopTavernObservableEntryV1({
     kind: 'worldbook',
     content: {
@@ -314,9 +359,14 @@ export function projectWorkshopTavernWorldbookObservableV1(
 }
 
 export function projectWorkshopTavernRegexObservableV1(
-  input: WorkshopTavernRegexV1,
+  input: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV1,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernRegexSchemaV1.parse(input);
+  const parsed = workshopTavernObservedRegexSchemaV1.parse({
+    ...input,
+    substituteRegex: 'substituteRegex' in input
+      ? input.substituteRegex
+      : 0,
+  });
   return createWorkshopTavernObservableEntryV1({
     kind: 'regex',
     content: {
@@ -326,6 +376,7 @@ export function projectWorkshopTavernRegexObservableV1(
       source: parsed.source,
       destination: parsed.destination,
       runOnEdit: parsed.runOnEdit,
+      substituteRegex: parsed.substituteRegex,
       minDepth: parsed.minDepth,
       maxDepth: parsed.maxDepth,
     },
@@ -356,7 +407,7 @@ export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({
   sourceId: opaqueIdSchema,
   source: z.enum(['primary', 'managed-additional']),
   managed: workshopTavernManagedEntryIdentitySchemaV1.nullable(),
-  entry: workshopTavernWorldbookEntrySchemaV1,
+  entry: workshopTavernObservedWorldbookEntrySchemaV1,
 });
 
 export const workshopTavernSnapshotRegexSchemaV1 = z.strictObject({
@@ -364,7 +415,7 @@ export const workshopTavernSnapshotRegexSchemaV1 = z.strictObject({
   managed: workshopTavernManagedEntryIdentitySchemaV1
     .extend({ regexId: lowercaseUuidV4Schema })
     .nullable(),
-  regex: workshopTavernRegexSchemaV1,
+  regex: workshopTavernObservedRegexSchemaV1,
 });
 
 export const workshopTavernSnapshotCoverageSchemaV1 = z.strictObject({
@@ -383,7 +434,7 @@ export type WorkshopTavernSnapshotCoverageV1 = z.infer<
 
 export const workshopTavernExternalRegexSchemaV1 = z.strictObject({
   scope: z.enum(['global', 'preset']),
-  regex: workshopTavernRegexSchemaV1,
+  regex: workshopTavernObservedRegexSchemaV1,
 });
 
 export type WorkshopTavernExternalRegexV1 = z.infer<
@@ -846,6 +897,10 @@ export const workshopTavernFailureDiagnosticSchemaV1 = z.strictObject({
     'worldbook-entry',
     'worldbook-entry.strategy.keys-secondary.logic',
     'character-regex',
+    'character-regex.identity',
+    'character-regex.placement',
+    'character-regex.substitute-mode',
+    'character-regex.depth',
     'plan',
     'artifacts',
     'snapshot',
@@ -977,8 +1032,14 @@ export type WorkshopTavernTransferredReleaseIdentityV1 = z.infer<
 export type WorkshopTavernWorldbookEntryV1 = z.infer<
   typeof workshopTavernWorldbookEntrySchemaV1
 >;
+export type WorkshopTavernObservedWorldbookEntryV1 = z.infer<
+  typeof workshopTavernObservedWorldbookEntrySchemaV1
+>;
 export type WorkshopTavernRegexV1 = z.infer<
   typeof workshopTavernRegexSchemaV1
+>;
+export type WorkshopTavernObservedRegexV1 = z.infer<
+  typeof workshopTavernObservedRegexSchemaV1
 >;
 export type WorkshopTavernInstallationSummaryV1 = z.infer<
   typeof workshopTavernInstallationSummarySchemaV1

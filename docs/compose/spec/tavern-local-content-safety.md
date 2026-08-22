@@ -1,6 +1,6 @@
 ---
 feature: tavern-local-content-safety
-status: designed
+status: in-progress
 updated: 2026-08-22
 branch: preview-cf
 commits:
@@ -152,8 +152,8 @@ Regression coverage must prove the real boundaries rather than helper text:
 
 ## Tasks
 
-- [ ] T1: Split observed and writable Tavern schemas and update current-only codecs — acceptance: representative legacy/finite host values decode into bounded snapshots, `NaN` depth normalizes to `null`, substitute mode participates in observable identity, and strict package/managed writes retain their existing integer/UUID constraints (covers: S2.1, S2.5)
-- [ ] T2: Add raw character-Regex observation and targeted Regex mutation to the Scripts bridge/adapter — acceptance: adapter capture accepts editor-shaped values; enabled-only and reviewed replacement mutations preserve unrelated raw objects, ordering, substitute mode, and unknown fields while strict managed targets write canonical behavior (covers: S2.2, S2.3; depends: T1)
-- [ ] T3: Scope ownership scanning and primary Worldbook writes — acceptance: only bound/reserved ownership candidates are opened; unrelated books cannot exhaust the ownership entry budget or fail its reads; primary switches change only the target raw `disable` field and retain durable event/server confirmation (covers: S2.2, S2.3; depends: T1)
-- [ ] T4: Replace full-snapshot CAS and global custom-group blocking with target-scoped behavior — acceptance: unrelated local edits survive apply, drift of every actual mutation target fails before writing, custom eight-member content permits unrelated plans, and only an explicit reviewed selection generates its replacement (covers: S2.4; depends: T1, T2, T3)
-- [ ] T5: Verify protocol, adapter, Controller, Workshop planning/verdict, and runtime behavior — acceptance: focused regression suites, affected typechecks/lint/module-boundary checks, and the real adapter probe pass; no external publish/deploy or real Tavern mutation is performed (covers: S2.5; depends: T2, T3, T4)
+- [x] T1: Split observed and writable Tavern schemas and update current-only codecs — acceptance: representative legacy/finite host values decode into bounded snapshots, `NaN` depth normalizes to `null`, substitute mode participates in observable identity, and strict package/managed writes retain their existing integer/UUID constraints (covers: S2.1, S2.5)
+- [x] T2: Add raw character-Regex observation and targeted Regex mutation to the Scripts bridge/adapter — acceptance: adapter capture accepts editor-shaped values; enabled-only and reviewed replacement mutations preserve unrelated raw objects, ordering, substitute mode, and unknown fields while strict managed targets write canonical behavior (covers: S2.2, S2.3; depends: T1)
+- [x] T3: Scope ownership scanning and primary Worldbook writes — acceptance: only bound/reserved ownership candidates are opened; unrelated books cannot exhaust the ownership entry budget or fail its reads; primary switches change only the target raw `disable` field and retain durable event/server confirmation (covers: S2.2, S2.3; depends: T1)
+- [x] T4: Replace full-snapshot CAS and global custom-group blocking with target-scoped behavior — acceptance: unrelated local edits survive apply, drift of every actual mutation target fails before writing, custom eight-member content permits unrelated plans, and only an explicit reviewed selection generates its replacement (covers: S2.4; depends: T1, T2, T3)
+- [x] T5: Verify protocol, adapter, Controller, Workshop planning/verdict, and runtime behavior — acceptance: focused regression suites, affected typechecks/lint/module-boundary checks, and the real adapter probe pass; no external publish/deploy or real Tavern mutation is performed (covers: S2.5; depends: T2, T3, T4)

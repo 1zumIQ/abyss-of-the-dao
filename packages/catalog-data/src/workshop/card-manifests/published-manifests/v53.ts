@@ -4623,7 +4623,7 @@ const manifest: unknown = {
           "sourceId": "ca6fe732-68f5-4a66-a729-27b15a38f29c",
           "sourceName": "[美化]变量更新中",
           "contentHash": "sha256:30944964aae7d654c81c6b89a24ea02e626f6eda4793ccb0908727a1cb6ef8fc",
-          "tavernObservableHash": "sha256:a03c8c5bd8b58fb05262589b3d1832ec80c13269907f05f1346d72271cf9ace1"
+          "tavernObservableHash": "sha256:22b3be95844a65d4ff12dd8442cde4420f4c4d3ad4a56d8872e2e469e1cc08ca"
         }
       },
       {
@@ -4636,7 +4636,7 @@ const manifest: unknown = {
           "sourceId": "74ec406d-c738-4c87-a3c2-1bb4c2e81d29",
           "sourceName": "[不发送]去除变量更新",
           "contentHash": "sha256:57dc5df887a5cd0e22d53b002e93915a2e2e9b6bda2f21feb8bd9cc1a0b1d44a",
-          "tavernObservableHash": "sha256:4b6315066d9b665fe12a96a7eab9bb66e6144bc4f45993bceda1002439f3df07"
+          "tavernObservableHash": "sha256:bcf5f80d7b015a2cfefcd2de9cde7c16aba54aa94b040345dd656aa447f1cdbf"
         }
       },
       {
@@ -4649,7 +4649,7 @@ const manifest: unknown = {
           "sourceId": "3079bdfe-d2c2-45a8-a9a8-4c55945548db",
           "sourceName": "[美化]完整变量更新",
           "contentHash": "sha256:e6617112807c80a00758a0f38e359970233277b42f065b9f9e7190678ca0328e",
-          "tavernObservableHash": "sha256:0708d668f39681c0c8fa2e9123156df096fcd0933600321cd29326656c455153"
+          "tavernObservableHash": "sha256:ce0b7a51d0f5e96cf44af935e077490dfe1d79dac10ce3ba021755618ceda163"
         }
       },
       {
@@ -4662,7 +4662,7 @@ const manifest: unknown = {
           "sourceId": "dc051ce0-419e-4a05-a39a-7a47855720b8",
           "sourceName": "不输出思考",
           "contentHash": "sha256:4d7aea8169e339d124fb1e4df5659a215a49bc94141dc41fd8cd1065bec94abf",
-          "tavernObservableHash": "sha256:e5bac632ceb5f7ec7c9b359a82874aba4bcdf1a424ba290e72fef1c7dbe9354e"
+          "tavernObservableHash": "sha256:6605ba7a71a32a46565bea8bcc2d6457abc052cfe69887a46c12c08c33faa16a"
         }
       },
       {
@@ -4675,7 +4675,7 @@ const manifest: unknown = {
           "sourceId": "f00f48c2-26aa-4064-88ba-f39926743c6f",
           "sourceName": "仅输出最后三条状态栏",
           "contentHash": "sha256:835d014c4d547de256f8faf86dd54f495c75a0f57346b4c57ada65c0144b22ad",
-          "tavernObservableHash": "sha256:d322b314383981cdd1ecf273032ce30a67613316566da36723ddba883ea49e55"
+          "tavernObservableHash": "sha256:f25019dde842eb6d4be1a2b263a2ff03559ae9411e99d1c9cdaaf0e3d470f8cb"
         }
       },
       {
@@ -4688,7 +4688,7 @@ const manifest: unknown = {
           "sourceId": "9abdff6f-f537-467f-9df3-74fd64881057",
           "sourceName": "XML状态栏",
           "contentHash": "sha256:3a5d617114a114dd06b54ff56031d74f229aa114df180d0d12705adbc316a7a2",
-          "tavernObservableHash": "sha256:ae4687e7ff56d70a31a4c6e5a5449a34d587812012fa2115bbff4678498fdfbf"
+          "tavernObservableHash": "sha256:c8def03960e04f6c1476cd635927b8152f06dbcabd9d48e21bfd18fad741b706"
         }
       },
       {
@@ -4701,7 +4701,7 @@ const manifest: unknown = {
           "sourceId": "66a24597-17b6-4bd3-8650-642ee4d1099c",
           "sourceName": "MVU状态栏",
           "contentHash": "sha256:77f01e4256907161dbe5a6c85f051f9ad369454fefa9efef26ac8ca93bdbf77e",
-          "tavernObservableHash": "sha256:c91ae7fc5fba4ee8681594a45066ef4d9655d71906ede12324c041624d9ac15a"
+          "tavernObservableHash": "sha256:009c8376860e1fa402dc4eaa92a795d48c1de64a2a059f4aa5e7b25a0b1dd187"
         }
       },
       {
@@ -4714,7 +4714,7 @@ const manifest: unknown = {
           "sourceId": "995584e7-5607-4c3a-b1fb-86389166b1dc",
           "sourceName": "【吃鱼】MVU状态栏 V1.9.3",
           "contentHash": "sha256:a513346dcf1803948da69e55f4e29cdb33b3a1d6117b62670234e4b1acdc76d6",
-          "tavernObservableHash": "sha256:f955c39ec59379bb0d33a51d6564bf9414232eaf935fce0be32136cf7f5b0085"
+          "tavernObservableHash": "sha256:3f1c8419410494db22b91210b701fb730436a43e3c732302847ba2171ff1dccf"
         }
       },
       {
@@ -4727,7 +4727,7 @@ const manifest: unknown = {
           "sourceId": "525b64bd-cb0c-4bc4-886d-fdd8d0a1c428",
           "sourceName": "开局创造人物2",
           "contentHash": "sha256:50dfdb65f2319028bc8b4f7f5cbb9bbd2bb2dd9280be5cac48bc6f4eabc206c3",
-          "tavernObservableHash": "sha256:2484138a0e79364687e86f798a17c541d86a7784701a9d6d117189d08b39cbdf"
+          "tavernObservableHash": "sha256:9da5617b64b1075cc347c0a8d59ef914a9bbce7b75b56461f9bf6d8a817a863c"
         }
       },
       {
@@ -4740,7 +4740,7 @@ const manifest: unknown = {
           "sourceId": "50421786-fbde-475d-aa43-6ed546d1bbbc",
           "sourceName": "玄天界低阶随机NPC注入",
           "contentHash": "sha256:abd3030dbabcfcc52cd2aa894d96f967168117a4b577431f367343a2abd76f07",
-          "tavernObservableHash": "sha256:390994b84e26f64dd8c732c606b3258deca0f78f06c504392f4438c26dc79ee6"
+          "tavernObservableHash": "sha256:8f194019c5e4704c2601d1dc4c2a0bfc5f82a5e9d58478ef1bc08377e17a84ae"
         },
         "tavernRegex": {
           "id": "50421786-fbde-475d-aa43-6ed546d1bbbc",
@@ -4804,7 +4804,7 @@ const manifest: unknown = {
           "sourceId": "8de4aaf2-cd8f-4f19-81ad-d793f1a4d1b1",
           "sourceName": "玄天界高阶随机NPC注入",
           "contentHash": "sha256:12711c98fa28af43c53d67e035489050c52a2c9e3055fc70d56c7c33d7061b1a",
-          "tavernObservableHash": "sha256:cd4744ba519015f230dea9131d70358d800da9c665a712fee327219a76fd0316"
+          "tavernObservableHash": "sha256:cb64ad5fc3bf701aaaef4c45b20ad51758cc2c13b17213ae5a68a5fd04d95f58"
         },
         "tavernRegex": {
           "id": "8de4aaf2-cd8f-4f19-81ad-d793f1a4d1b1",
@@ -4868,7 +4868,7 @@ const manifest: unknown = {
           "sourceId": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
           "sourceName": "仙界低阶随机NPC注入",
           "contentHash": "sha256:9e2463a4021590b225820d8dbae7fd718c588a92822f2e5f58236da246b52caa",
-          "tavernObservableHash": "sha256:1eec60db2cdd091edfc260ebeec8b20a538baeeb91b91b71d612927f3f4822a0"
+          "tavernObservableHash": "sha256:defa4571a11820e2991d396a49f10d98e54053b7e126e7c00ae7480057eeaa71"
         },
         "tavernRegex": {
           "id": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
@@ -4932,7 +4932,7 @@ const manifest: unknown = {
           "sourceId": "011a1e59-caf6-4edd-83c1-ca651f2789da",
           "sourceName": "仙界高阶随机NPC注入",
           "contentHash": "sha256:a8838b6d49a86d2040aab55f16a9ee3f4415af035e85108b5fd5adcd147051a7",
-          "tavernObservableHash": "sha256:58e4deef014e2e8b75c207e617e24e94efec64acda47397e10243e9d4551cd25"
+          "tavernObservableHash": "sha256:67f1f0543c53dce3e4de665d3e752aa65d034d7c231d907d7bfda4310cd7db3f"
         },
         "tavernRegex": {
           "id": "011a1e59-caf6-4edd-83c1-ca651f2789da",
@@ -4996,7 +4996,7 @@ const manifest: unknown = {
           "sourceId": "b451ab2e-dc68-4f61-a4ea-6ffac2fac39b",
           "sourceName": "玄天界绝色榜人物注入1",
           "contentHash": "sha256:aefdf0c9260b9467a75bef9f19332346567c33ccd6576533a6386e18706d1fe7",
-          "tavernObservableHash": "sha256:63a759cd93ac31b979a1484d32ffe380150468c3588fde5b1e659f0fd6240e52"
+          "tavernObservableHash": "sha256:7fb084af8d326910d25bc77f080de9b84b663e5202cf93aefeefd3f96636ef98"
         },
         "tavernRegex": {
           "id": "b451ab2e-dc68-4f61-a4ea-6ffac2fac39b",
@@ -5060,7 +5060,7 @@ const manifest: unknown = {
           "sourceId": "02a5a645-a664-4107-9cfb-2b5bad52dab9",
           "sourceName": "玄天界绝色榜人物注入2",
           "contentHash": "sha256:67380323e692c5db68a106ee087087f1e432a50f116afdb99af5aea855da646b",
-          "tavernObservableHash": "sha256:937a05fffe8d3c20764b02c138d59bdb788920fe7948a58502841a9f7c66ead1"
+          "tavernObservableHash": "sha256:ed7db4fde9034d68d979da3bd44b1e2d045cef832c93643a52d5f6b5f1daaede"
         },
         "tavernRegex": {
           "id": "02a5a645-a664-4107-9cfb-2b5bad52dab9",
@@ -5124,7 +5124,7 @@ const manifest: unknown = {
           "sourceId": "adacad05-93c7-4cfa-b54e-33d384825a54",
           "sourceName": "仙界绝色榜人物注入1",
           "contentHash": "sha256:2f8d0eb5537504b26aff5abba748e107e84e276e1ad1a468f7db4d159e4f3d39",
-          "tavernObservableHash": "sha256:1a655aa1c1c660f5a3e094be15bf7a48299b860618b97daae99949fa75eccae7"
+          "tavernObservableHash": "sha256:e13420e84ba1a682e05635245ac9220b0480e93c6eb13d62a48352dfce4d26ac"
         },
         "tavernRegex": {
           "id": "adacad05-93c7-4cfa-b54e-33d384825a54",
@@ -5188,7 +5188,7 @@ const manifest: unknown = {
           "sourceId": "c4a0fb64-9a1d-414e-b856-d8e09cae7385",
           "sourceName": "仙界绝色榜人物注入2",
           "contentHash": "sha256:42b48ebabdeaed316695fab361e804ddfb68d7138ce019ebb2721aa88966f453",
-          "tavernObservableHash": "sha256:4c056a1fe86507a6349073d5482f03bdfe4bd64595f01e4e90034c4606146bd7"
+          "tavernObservableHash": "sha256:a8794165d343f51f449919ffaf9dc73e1e2b48e58ac6039eef0b8936bffa18a8"
         },
         "tavernRegex": {
           "id": "c4a0fb64-9a1d-414e-b856-d8e09cae7385",

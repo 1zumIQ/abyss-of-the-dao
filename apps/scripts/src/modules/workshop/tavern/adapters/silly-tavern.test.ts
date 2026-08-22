@@ -78,15 +78,17 @@ function createHost(
       additional: [],
     }),
     getWorldbook: (name: unknown) => worldbooks[String(name)],
+    getWorkshopCharacterRegexes: () => [],
     getTavernRegexes: () => [],
-    replaceTavernRegexes: () => undefined,
+    mutateWorkshopCharacterRegexes: () => undefined,
+    setWorkshopWorldbookEntriesEnabled: () => undefined,
     createOrReplaceWorldbook: () => undefined,
     rebindCharWorldbooks: () => undefined,
   };
 }
 
 describe('SillyTavern Workshop adapter', () => {
-  it('separates global ownership scanning from strict current content projection', async () => {
+  it('does not project unrelated Worldbooks during ownership scanning', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({ name: 'Current lore' })],
       Eldoria: [
@@ -98,11 +100,7 @@ describe('SillyTavern Workshop adapter', () => {
     await expect(adapter.scanOwnership()).resolves.toMatchObject({
       characterId: 'character.png',
       worldbookNames: ['Current', 'Eldoria', 'Legacy Legal'],
-      ownershipWorldbooks: [
-        { name: 'Current', controls: [] },
-        { name: 'Eldoria', controls: [] },
-        { name: 'Legacy Legal', controls: [] },
-      ],
+      ownershipWorldbooks: [],
     });
     await expect(adapter.readWorldbook('Legacy Legal')).resolves.toMatchObject({
       entries: [{
@@ -118,7 +116,7 @@ describe('SillyTavern Workshop adapter', () => {
   it('keeps malformed reserved control entries visible to ownership checks', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [],
-      Managed: [rawWorldbookEntry({
+      'DaoYuan Workshop · malformed': [rawWorldbookEntry({
         name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
         strategy: {
           type: 'selective',
@@ -141,8 +139,98 @@ describe('SillyTavern Workshop adapter', () => {
     const scan = await adapter.scanOwnership();
 
     expect(scan.ownershipWorldbooks).toContainEqual({
-      name: 'Managed',
+      name: 'DaoYuan Workshop · malformed',
       controls: [{ kind: 'binding', status: 'invalid' }],
+    });
+  });
+
+  it('normalizes raw character Regex values produced by the Tavern editor', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [{
+        id: 'LEGACY-IMPORTED-ID',
+        scriptName: 'Locally edited Regex',
+        disabled: false,
+        findRegex: '/foo/gu',
+        replaceString: 'bar',
+        trimStrings: [],
+        substituteRegex: 2,
+        minDepth: Number.NaN,
+        maxDepth: Number.POSITIVE_INFINITY,
+      }],
+    });
+
+    await expect(adapter.readCharacterRegexes()).resolves.toEqual([{
+      id: 'LEGACY-IMPORTED-ID',
+      scriptName: 'Locally edited Regex',
+      enabled: true,
+      findRegex: '/foo/gu',
+      replaceString: 'bar',
+      trimStrings: [],
+      source: {
+        userInput: false,
+        aiOutput: false,
+        slashCommand: false,
+        worldInfo: false,
+        reasoning: false,
+      },
+      destination: { display: false, prompt: false },
+      runOnEdit: false,
+      substituteRegex: 2,
+      minDepth: null,
+      maxDepth: null,
+    }]);
+  });
+
+  it('reports a safe field for an unsupported raw Regex placement', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [{
+        id: 'legacy-id',
+        scriptName: 'Private name',
+        placement: [99],
+      }],
+    });
+
+    await expect(adapter.readCharacterRegexes()).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'character-regex.placement',
+      },
+    });
+  });
+
+  it('observes finite Worldbook values and normalizes non-finite host numbers', async () => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({
+        strategy: {
+          type: 'selective',
+          keys: [],
+          keys_secondary: { keys: [] },
+          scan_depth: Number.NaN,
+        },
+        position: {
+          type: 'at_depth',
+          role: 'system',
+          depth: -1.5,
+          order: 10.25,
+        },
+        probability: Number.POSITIVE_INFINITY,
+        effect: {
+          sticky: Number.POSITIVE_INFINITY,
+          cooldown: 1.5,
+          delay: null,
+        },
+      })],
+    }));
+
+    await expect(adapter.readWorldbook('Current')).resolves.toMatchObject({
+      entries: [{
+        strategy: { scanDepth: 'same_as_global' },
+        position: { depth: -1.5, order: 10.25 },
+        probability: 100,
+        effect: { sticky: null, cooldown: 1.5, delay: null },
+      }],
     });
   });
 

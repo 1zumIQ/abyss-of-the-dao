@@ -2,9 +2,9 @@ import {
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernSnapshotSchemaV1,
-  type WorkshopTavernRegexV1,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernObservedWorldbookEntryV1,
   type WorkshopTavernSnapshotV1,
-  type WorkshopTavernWorldbookEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { decodeBoundedLocalJsonBytes, type LocalJsonObject } from './bounded-json';
@@ -45,7 +45,7 @@ function freezeTree<Value>(value: Value): Readonly<Value> {
  * Built-in identity never hashes this lossy shape; it uses contentIdentity.
  */
 function toCompatibilityWorldbookRecord(
-  entry: WorkshopTavernWorldbookEntryV1,
+  entry: WorkshopTavernObservedWorldbookEntryV1,
 ): LocalJsonObject {
   return {
     id: entry.uid,
@@ -59,7 +59,7 @@ function toCompatibilityWorldbookRecord(
 }
 
 function toCompatibilityRegexRecord(
-  regex: WorkshopTavernRegexV1,
+  regex: WorkshopTavernObservedRegexV1,
 ): LocalJsonObject {
   return {
     id: regex.id,
@@ -72,7 +72,7 @@ function toCompatibilityRegexRecord(
 }
 
 function projectWorldbook(
-  entry: WorkshopTavernWorldbookEntryV1,
+  entry: WorkshopTavernObservedWorldbookEntryV1,
   sourceIndex: number,
 ): LocalWorldbookProjectionV1 {
   return Object.freeze({
@@ -92,7 +92,7 @@ function projectWorldbook(
 }
 
 function projectRegex(
-  regex: WorkshopTavernRegexV1,
+  regex: WorkshopTavernObservedRegexV1,
   sourceIndex: number,
 ): LocalRegexProjectionV1 {
   return Object.freeze({

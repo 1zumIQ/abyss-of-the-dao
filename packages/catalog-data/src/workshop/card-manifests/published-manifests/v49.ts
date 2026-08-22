@@ -3869,7 +3869,7 @@ const manifest: unknown = {
           "sourceId": "9abdff6f-f537-467f-9df3-74fd64881057",
           "sourceName": "XML状态栏",
           "contentHash": "sha256:1997951511ba9a0560f9fcea46c29bfb5bfb2784bed533e5bda9b60bb4b02889",
-          "tavernObservableHash": "sha256:fa67350d0b993b14bcd2b97a6caec1cbdcc6f262eb0c9fb7748c7069432ac325"
+          "tavernObservableHash": "sha256:ffaa06b3f09d3f3f56328d0ffbf69646fe0d4312edb0c1d176ef44e1004849c9"
         }
       },
       {
@@ -3882,7 +3882,7 @@ const manifest: unknown = {
           "sourceId": "76f03612-aaff-4a5d-ae90-62ad664c90d1",
           "sourceName": "MVU状态栏",
           "contentHash": "sha256:3ed47eb8d66d2cf5106d4a6aedb875d993602210e996c24e791907d8f6209e8e",
-          "tavernObservableHash": "sha256:367a1b746cb00feac1ae552f62360516bbb3ba2ef54a1e5ce9ede7735f1bf133"
+          "tavernObservableHash": "sha256:4f84b175e1ac9df0e3135f0b2dce7ab263cd6b1696af573e5ff9dc14f5281182"
         }
       },
       {
@@ -3895,7 +3895,7 @@ const manifest: unknown = {
           "sourceId": "3b86a98d-6cd1-4b9f-9aca-14c486503508",
           "sourceName": "开局创造人物2",
           "contentHash": "sha256:92956bd6286226ec91bba0b58006dd851fa9fa88477a744e3ed3137699272e66",
-          "tavernObservableHash": "sha256:5f68989846a335577aedb9448ff40f775401e2809c957dd9399188ef4458eb86"
+          "tavernObservableHash": "sha256:84751c5bfeb844e416901045d225daa35d8223a2f360a450cfbbe5becb15a434"
         }
       },
       {
@@ -3908,7 +3908,7 @@ const manifest: unknown = {
           "sourceId": "03b7c8f9-80e2-4b35-acc3-55cbde64ca5b",
           "sourceName": "开局创造角色",
           "contentHash": "sha256:9a6be1349039226f4c8eecd4093a0a4c8ccff42cb8092ed939109669bb5d1b26",
-          "tavernObservableHash": "sha256:13f8e9b0ae63f6890f06a779a068fed32859fc230877fe35b24c67822b182920"
+          "tavernObservableHash": "sha256:d5ea1ca9a971b249ef091ab1619d21d5b38119de3dacb5ce2e68822603b95f2d"
         }
       },
       {
@@ -3921,7 +3921,7 @@ const manifest: unknown = {
           "sourceId": "dc051ce0-419e-4a05-a39a-7a47855720b8",
           "sourceName": "不输出思考",
           "contentHash": "sha256:4d7aea8169e339d124fb1e4df5659a215a49bc94141dc41fd8cd1065bec94abf",
-          "tavernObservableHash": "sha256:e5bac632ceb5f7ec7c9b359a82874aba4bcdf1a424ba290e72fef1c7dbe9354e"
+          "tavernObservableHash": "sha256:6605ba7a71a32a46565bea8bcc2d6457abc052cfe69887a46c12c08c33faa16a"
         }
       },
       {
@@ -3934,7 +3934,7 @@ const manifest: unknown = {
           "sourceId": "f00f48c2-26aa-4064-88ba-f39926743c6f",
           "sourceName": "仅输出最后三条状态栏",
           "contentHash": "sha256:835d014c4d547de256f8faf86dd54f495c75a0f57346b4c57ada65c0144b22ad",
-          "tavernObservableHash": "sha256:d322b314383981cdd1ecf273032ce30a67613316566da36723ddba883ea49e55"
+          "tavernObservableHash": "sha256:f25019dde842eb6d4be1a2b263a2ff03559ae9411e99d1c9cdaaf0e3d470f8cb"
         }
       },
       {
@@ -3947,7 +3947,7 @@ const manifest: unknown = {
           "sourceId": "ca6fe732-68f5-4a66-a729-27b15a38f29c",
           "sourceName": "[美化]变量更新中",
           "contentHash": "sha256:30944964aae7d654c81c6b89a24ea02e626f6eda4793ccb0908727a1cb6ef8fc",
-          "tavernObservableHash": "sha256:a03c8c5bd8b58fb05262589b3d1832ec80c13269907f05f1346d72271cf9ace1"
+          "tavernObservableHash": "sha256:22b3be95844a65d4ff12dd8442cde4420f4c4d3ad4a56d8872e2e469e1cc08ca"
         }
       },
       {
@@ -3960,7 +3960,7 @@ const manifest: unknown = {
           "sourceId": "74ec406d-c738-4c87-a3c2-1bb4c2e81d29",
           "sourceName": "[不发送]去除变量更新",
           "contentHash": "sha256:57dc5df887a5cd0e22d53b002e93915a2e2e9b6bda2f21feb8bd9cc1a0b1d44a",
-          "tavernObservableHash": "sha256:4b6315066d9b665fe12a96a7eab9bb66e6144bc4f45993bceda1002439f3df07"
+          "tavernObservableHash": "sha256:bcf5f80d7b015a2cfefcd2de9cde7c16aba54aa94b040345dd656aa447f1cdbf"
         }
       },
       {
@@ -3973,7 +3973,7 @@ const manifest: unknown = {
           "sourceId": "3079bdfe-d2c2-45a8-a9a8-4c55945548db",
           "sourceName": "[美化]完整变量更新",
           "contentHash": "sha256:e6617112807c80a00758a0f38e359970233277b42f065b9f9e7190678ca0328e",
-          "tavernObservableHash": "sha256:0708d668f39681c0c8fa2e9123156df096fcd0933600321cd29326656c455153"
+          "tavernObservableHash": "sha256:ce0b7a51d0f5e96cf44af935e077490dfe1d79dac10ce3ba021755618ceda163"
         }
       }
     ]

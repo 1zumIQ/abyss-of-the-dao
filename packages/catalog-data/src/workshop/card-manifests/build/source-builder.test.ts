@@ -437,7 +437,7 @@ describe('CardManifest source builder', () => {
     )).toEqual([
       'sha256:87bbdb62b17751ed9520598f2bbcabcca0e8b1831d86894b56ae759c1c0129f3',
       'sha256:5891a8004bac0957edd30b9d44e088befa1431e9b9bc67d747aa402b277a0862',
-      'sha256:d73cfcec9be97ae72b875fa816b78a7b161852a59c21612d13d7c019327f2033',
+      'sha256:ca2eb47b5c8a03acf2aefa5462093a0b21dbd54da426806a1e0d0162e53e4e0b',
     ]);
   });
 

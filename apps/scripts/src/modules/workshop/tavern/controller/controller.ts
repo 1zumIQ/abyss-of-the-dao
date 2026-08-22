@@ -3,6 +3,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,
+  workshopTavernObservedRegexSchemaV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
@@ -12,7 +13,7 @@ import {
   type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
-  type WorkshopTavernRegexV1,
+  type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -21,7 +22,9 @@ import type { ImageV2 } from '@daoyuan/catalog/images';
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
+  WorkshopTavernCharacterRegexMutation,
   WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
 import { WorkshopTavernAdapterError } from '../adapters';
 import {
@@ -38,7 +41,6 @@ import {
   type WorkshopTavernInstallationLedger,
 } from '../domain';
 
-const SNAPSHOT_HASH_DOMAIN = 'daoyuan.workshop.tavern.snapshot.v1';
 const PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.plan.v1';
 
 type Emit = (message: WorkshopTavernHostMessage) => void;
@@ -93,7 +95,6 @@ type Source = WorldbookSource | RegexSource;
 type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
   snapshot: WorkshopTavernSnapshotV1;
-  snapshotHash: string;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -135,7 +136,7 @@ function sameJson(left: unknown, right: unknown): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
-function regexObservableContent(regex: WorkshopTavernRegexV1) {
+function regexObservableContent(regex: WorkshopTavernObservedRegexV1) {
   const observable = projectWorkshopTavernRegexObservableV1(regex);
   if (observable.kind !== 'regex') {
     throw new TypeError('Expected a Regex observable projection');
@@ -363,7 +364,7 @@ function managedIdentityForWorldbookEntry(
 }
 
 function managedIdentityForRegex(
-  regex: WorkshopTavernRegexV1,
+  regex: WorkshopTavernObservedRegexV1,
   ledger: WorkshopTavernInstallationLedger,
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
   const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
@@ -869,63 +870,120 @@ function buildManagedWorldbook(
   ]);
 }
 
-function builtinRegexTargets(
-  prepared: PreparedRecord,
-): ReadonlyMap<string, WorkshopTavernApplyPlanV1[
-  'builtinRegexChanges'
-][number]> {
-  return new Map(prepared.plan.builtinRegexChanges.map((change) => [
-    change.sourceIdentity.id,
-    change,
-  ] as const));
-}
-
-function buildTargetRegexes(
-  prepared: PreparedRecord,
-  fresh: CaptureRecord,
-): readonly WorkshopTavernRegexV1[] {
-  const managedRegexIds = new Set(
-    prepared.capture.managedWorldbook?.ledger.packages.flatMap(
+function managedRegexIds(
+  capture: CaptureRecord,
+): ReadonlySet<string> {
+  return new Set(
+    capture.managedWorldbook?.ledger.packages.flatMap(
       (pkg) => pkg.entries
         .filter((entry) => entry.kind === 'regex')
         .map((entry) => entry.regexId!),
     ) ?? [],
   );
-  const builtinTargets = builtinRegexTargets(prepared);
-  const uncontrolled = fresh.state.regexes
-    .filter((regex) => !managedRegexIds.has(regex.id))
-    .map((regex) => {
-      const target = builtinTargets.get(regex.id);
-      if (!target) return regex;
-      if (regex.scriptName !== target.sourceIdentity.scriptName) {
-        throw new TypeError('Built-in Regex identity changed before write');
-      }
-      return Object.freeze({
-        id: regex.id,
-        scriptName: regex.scriptName,
-        enabled: target.target.enabled,
-        ...target.target.content,
+}
+
+function buildRegexMutation(
+  prepared: PreparedRecord,
+): WorkshopTavernCharacterRegexMutation {
+  const previousManagedIds = managedRegexIds(prepared.capture);
+  const desiredManagedIds = new Set(
+    prepared.plan.regexes.map(({ regex }) => regex.id),
+  );
+  const updates: WorkshopTavernCharacterRegexMutation['updates'][number][] = [];
+  for (const change of prepared.plan.builtinRegexChanges) {
+    if (change.implementation === null) {
+      updates.push({
+        kind: 'enabled',
+        id: change.sourceIdentity.id,
+        scriptName: change.sourceIdentity.scriptName,
+        enabled: change.target.enabled,
       });
+      continue;
+    }
+    updates.push({
+      kind: 'content',
+      preserveUnknownFields: true,
+      regex: workshopTavernObservedRegexSchemaV1.parse({
+        id: change.sourceIdentity.id,
+        scriptName: change.sourceIdentity.scriptName,
+        enabled: change.target.enabled,
+        ...change.target.content,
+      }),
     });
-  return Object.freeze([
-    ...uncontrolled,
-    ...prepared.plan.regexes.map(({ regex }) => regex),
-  ]);
+  }
+  for (const { regex } of prepared.plan.regexes) {
+    updates.push({
+      kind: 'content',
+      preserveUnknownFields: false,
+      regex: workshopTavernObservedRegexSchemaV1.parse(regex),
+    });
+  }
+  return Object.freeze({
+    removeIds: Object.freeze([...previousManagedIds].filter(
+      (id) => !desiredManagedIds.has(id),
+    )),
+    updates: Object.freeze(updates),
+  });
 }
 
 function preflightMatches(
   prepared: PreparedRecord,
   preflight: CaptureRecord,
 ): boolean {
-  return preflight.snapshotHash === prepared.capture.snapshotHash;
+  if (
+    preflight.blocked
+    || preflight.installationId !== prepared.capture.installationId
+    || !sameJson(
+      preflight.managedWorldbook,
+      prepared.capture.managedWorldbook,
+    )
+  ) return false;
+
+  const managedName = prepared.capture.managedWorldbook?.name;
+  if (managedName !== undefined && !sameJson(
+    findWorldbook(preflight.state, managedName),
+    findWorldbook(prepared.capture.state, managedName),
+  )) return false;
+
+  const previousManagedIds = managedRegexIds(prepared.capture);
+  const capturedManagedRegexes = prepared.capture.state.regexes.filter(
+    (regex) => previousManagedIds.has(regex.id),
+  );
+  const freshManagedRegexes = preflight.state.regexes.filter(
+    (regex) => previousManagedIds.has(regex.id),
+  );
+  if (!sameJson(freshManagedRegexes, capturedManagedRegexes)) return false;
+
+  for (const change of prepared.plan.builtinRegexChanges) {
+    const captured = prepared.capture.state.regexes.find((regex) => (
+      regex.id === change.sourceIdentity.id
+      && regex.scriptName === change.sourceIdentity.scriptName
+    ));
+    const fresh = preflight.state.regexes.find((regex) => (
+      regex.id === change.sourceIdentity.id
+      && regex.scriptName === change.sourceIdentity.scriptName
+    ));
+    if (!captured || !fresh || !sameJson(fresh, captured)) return false;
+  }
+
+  for (const item of prepared.plan.primarySwitches) {
+    const source = prepared.capture.sources.get(item.sourceId);
+    if (!source || source.kind !== 'worldbook') return false;
+    const captured = findWorldbook(prepared.capture.state, source.worldbookName)
+      ?.entries.find((entry) => entry.uid === source.uid);
+    const fresh = findWorldbook(preflight.state, source.worldbookName)
+      ?.entries.find((entry) => entry.uid === source.uid);
+    if (!captured || !fresh || !sameJson(fresh, captured)) return false;
+  }
+  return true;
 }
 
 function builtinRegexTargetsMatch(
-  capture: CaptureRecord,
+  regexes: readonly WorkshopTavernObservedRegexV1[],
   plan: WorkshopTavernApplyPlanV1,
 ): boolean {
   return plan.builtinRegexChanges.every((change) => {
-    const matches = capture.state.regexes.filter((regex) => (
+    const matches = regexes.filter((regex) => (
       regex.id === change.sourceIdentity.id
       || regex.scriptName === change.sourceIdentity.scriptName
     ));
@@ -938,9 +996,10 @@ function builtinRegexTargetsMatch(
   });
 }
 
-function primaryWorldbookTargets(
+function primaryWorldbookChanges(
   prepared: PreparedRecord,
-): ReadonlyMap<string, readonly WorkshopTavernHostWorldbookEntryV1[]> {
+  fresh: CaptureRecord,
+): ReadonlyMap<string, readonly WorkshopTavernWorldbookEnabledChange[]> {
   const byWorldbook = new Map<
     string,
     Map<number, boolean>
@@ -956,17 +1015,48 @@ function primaryWorldbookTargets(
     byWorldbook.set(source.worldbookName, switches);
   }
   return new Map([...byWorldbook].map(([name, switches]) => {
-    const worldbook = findWorldbook(prepared.capture.state, name);
+    const worldbook = findWorldbook(fresh.state, name);
     if (!worldbook) throw new TypeError('Primary Worldbook disappeared');
     return [
       name,
-      worldbook.entries.map((entry) => (
-        switches.has(entry.uid)
-          ? { ...entry, enabled: switches.get(entry.uid)! }
-          : entry
-      )),
+      [...switches].map(([uid, enabled]) => {
+        const entry = worldbook.entries.find((candidate) => candidate.uid === uid);
+        if (!entry) throw new TypeError('Primary Worldbook entry disappeared');
+        return { uid, expectedEnabled: entry.enabled, enabled };
+      }),
     ] as const;
   }));
+}
+
+function primaryWorldbookChangesMatch(
+  state: CapturedWorkshopTavernState,
+  changes: ReadonlyMap<string, readonly WorkshopTavernWorldbookEnabledChange[]>,
+): boolean {
+  return [...changes].every(([name, targets]) => {
+    const worldbook = findWorldbook(state, name);
+    return worldbook !== undefined && targets.every((target) => (
+      worldbook.entries.find((entry) => entry.uid === target.uid)?.enabled
+        === target.enabled
+    ));
+  });
+}
+
+function managedRegexTargetsMatch(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  prepared: PreparedRecord,
+): boolean {
+  const previousIds = managedRegexIds(prepared.capture);
+  const desired = prepared.plan.regexes.map(({ regex }) => (
+    workshopTavernObservedRegexSchemaV1.parse(regex)
+  ));
+  const desiredIds = new Set(desired.map((regex) => regex.id));
+  const observed = regexes.filter((regex) => (
+    previousIds.has(regex.id) || desiredIds.has(regex.id)
+  ));
+  return observed.length === desired.length && desired.every((target) => {
+    const matches = observed.filter((regex) => regex.id === target.id);
+    return matches.length === 1 && sameJson(matches[0], target);
+  });
 }
 
 export class WorkshopTavernController {
@@ -1201,15 +1291,9 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    const snapshotHash = await domainHash(SNAPSHOT_HASH_DOMAIN, {
-      state,
-      installationId,
-      expectedRevision,
-    });
     return {
       state,
       snapshot,
-      snapshotHash,
       characterId: state.characterId,
       installationId,
       expectedRevision,
@@ -1385,29 +1469,40 @@ export class WorkshopTavernController {
       });
       if (this.#closed) throw new TypeError('Controller session was invalidated');
 
-      const targetRegexes = buildTargetRegexes(prepared, preflight);
-      if (!sameJson(targetRegexes, preflight.state.regexes)) {
+      const regexMutation = buildRegexMutation(prepared);
+      if (
+        regexMutation.removeIds.length > 0
+        || regexMutation.updates.length > 0
+      ) {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         mutated = true;
-        await this.#adapter.replaceCharacterRegexes(targetRegexes);
+        await this.#adapter.mutateCharacterRegexes(regexMutation);
         if (this.#closed) throw new TypeError('Controller session was invalidated');
         failureDiagnostic = { stage: 'apply-readback', field: 'regexes' };
         const readback = await this.#adapter.readCharacterRegexes();
-        if (!sameJson(readback, targetRegexes)) {
+        if (
+          !builtinRegexTargetsMatch(readback, prepared.plan)
+          || !managedRegexTargetsMatch(readback, prepared)
+        ) {
           throw new TypeError('Regex readback mismatch');
         }
       }
 
-      for (const [name, entries] of primaryWorldbookTargets(prepared)) {
-        const current = findWorldbook(prepared.capture.state, name);
-        if (current && sameJson(current.entries, entries)) continue;
+      const worldbookChanges = primaryWorldbookChanges(prepared, preflight);
+      for (const [name, changes] of worldbookChanges) {
+        if (changes.every((change) => change.expectedEnabled === change.enabled)) {
+          continue;
+        }
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         mutated = true;
-        await this.#adapter.replaceWorldbook(name, entries);
+        await this.#adapter.setWorldbookEntriesEnabled(name, changes);
         if (this.#closed) throw new TypeError('Controller session was invalidated');
         failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
         const readback = await this.#adapter.readWorldbook(name);
-        if (!sameJson(readback.entries, entries)) {
+        if (!primaryWorldbookChangesMatch(
+          { ...preflight.state, worldbooks: [readback] },
+          new Map([[name, changes]]),
+        )) {
           throw new TypeError('Primary Worldbook readback mismatch');
         }
       }
@@ -1477,7 +1572,7 @@ export class WorkshopTavernController {
         || finalManaged.ledger.revision !== prepared.capture.expectedRevision + 1
         || finalManaged.ledger.planHash !== prepared.planHash
         || !validateExistingInventory(finalCapture.state, finalManaged)
-        || !builtinRegexTargetsMatch(finalCapture, prepared.plan)
+        || !builtinRegexTargetsMatch(finalCapture.state.regexes, prepared.plan)
       ) {
         throw new TypeError('Final installation verification failed');
       }
