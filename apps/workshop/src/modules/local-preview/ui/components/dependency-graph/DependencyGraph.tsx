@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from 'react';
@@ -34,6 +35,7 @@ import type {
 
 import {
   focusNeighborhood,
+  overlayHighlightReferences,
   type DependencyGraphFocus,
 } from './dependency-graph-focus';
 import {
@@ -117,11 +119,15 @@ function validFocus(
 }
 
 function DependencyGraphFlow({
+  graph,
   layout,
+  overlay,
   compact,
   onSelectedNodeIdChange,
 }: Readonly<{
+  graph: LocalPreviewGraphViewModelV2;
   layout: DependencyGraphLayout;
+  overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact: boolean;
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
@@ -131,34 +137,55 @@ function DependencyGraphFlow({
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
-  const currentSelection = validFocus(selection, layout);
+  // 诊断高亮是同步映射,不触发布局重算;布局因 graph 变化异步到达时,
+  // 旧帧继续渲染,选择与视口都不会丢失。
+  const highlighted = useMemo(
+    () => overlayHighlightReferences(graph, overlay),
+    [graph, overlay],
+  );
+  const highlightedLayout = useMemo<DependencyGraphLayout>(() => ({
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      data: { ...node.data, highlighted: highlighted.nodeIds.has(node.id) },
+    })),
+    edges: layout.edges.map((edge) => ({
+      ...edge,
+      data: { ...edge.data, highlighted: highlighted.edgeIds.has(edge.id) },
+    })),
+  }), [highlighted, layout]);
+
+  const currentSelection = validFocus(selection, highlightedLayout);
   const activeFocus = hovered ?? currentSelection;
   const neighborhood = useMemo(
-    () => (activeFocus ? focusNeighborhood(activeFocus, layout.edges) : null),
-    [activeFocus, layout.edges],
+    () => (activeFocus ? focusNeighborhood(activeFocus, highlightedLayout.edges) : null),
+    [activeFocus, highlightedLayout.edges],
   );
 
-  const nodes = useMemo(() => layout.nodes.map((node) => ({
+  const nodes = useMemo(() => highlightedLayout.nodes.map((node) => ({
     ...node,
     selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
     data: {
       ...node.data,
       dimmed: neighborhood !== null && !neighborhood.nodeIds.has(node.id),
     },
-  })), [currentSelection, layout.nodes, neighborhood]);
-  const edges = useMemo(() => layout.edges.map((edge) => ({
+  })), [currentSelection, highlightedLayout.nodes, neighborhood]);
+  const edges = useMemo(() => highlightedLayout.edges.map((edge) => ({
     ...edge,
     selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,
     data: {
       ...edge.data,
       dimmed: neighborhood !== null && !neighborhood.edgeIds.has(edge.id),
     },
-  })), [currentSelection, layout.edges, neighborhood]);
+  })), [currentSelection, highlightedLayout.edges, neighborhood]);
 
-  // 新布局(配置变化)后重新取景;首次取景由 ReactFlow 的 fitView 完成。
+  // 仅在图结构(节点/边集合)变化时重新取景;高亮、悬停与 overlay 状态
+  // 切换不重置用户视口。首次取景由 ReactFlow 的 fitView 完成。
+  const structureSignature = useMemo(() => (
+    `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
+  ), [layout]);
   useEffect(() => {
     void flow.fitView(fitViewOptions);
-  }, [flow, layout]);
+  }, [flow, structureSignature]);
 
   const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
     const selected = [...changes].reverse().find((change) => (
@@ -237,15 +264,21 @@ function DependencyGraphFlow({
   }, []);
 
   const handleEdgeClick = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
-    selectEdge(edge.id);
+    // 选择状态由 onEdgesChange 承载;点击只补充触屏友好的详情浮层。
     setTooltip(tooltipPosition(event, edge.id));
-  }, [selectEdge, tooltipPosition]);
+  }, [tooltipPosition]);
 
-  const handlePaneClick = useCallback(() => {
+  const clearSelection = useCallback(() => {
     setSelection(null);
     setTooltip(null);
     onSelectedNodeIdChange?.(null);
   }, [onSelectedNodeIdChange]);
+
+  const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
+    if (event.key === 'Escape') clearSelection();
+  }, [clearSelection]);
+
+  const handlePaneClick = clearSelection;
 
   const focusSelection = useCallback(() => {
     if (!currentSelection) return;
@@ -271,9 +304,9 @@ function DependencyGraphFlow({
   return (
     <div
       className={styles.dependencyGraph__viewport}
+      onKeyDown={handleKeyDown}
       onMouseLeave={clearHover}
       ref={containerRef}
-      style={{ position: 'absolute', inset: 0 }}
     >
       {currentSelection ? null : (
         <p className={styles.dependencyGraph__hint}>选择一项查看详情。</p>
@@ -366,7 +399,7 @@ export function DependencyGraph({
   onSelectedNodeIdChange,
   children,
 }: DependencyGraphProps) {
-  const layout = useDependencyGraphLayout(graph, overlay);
+  const layout = useDependencyGraphLayout(graph);
 
   // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标,上下限由 CSS clamp 控制。
   const canvasBlockSize = useMemo(() => {
@@ -395,8 +428,10 @@ export function DependencyGraph({
         <ReactFlowProvider>
           <DependencyGraphFlow
             compact={compact}
+            graph={graph}
             layout={layout}
             onSelectedNodeIdChange={onSelectedNodeIdChange}
+            overlay={overlay}
           />
         </ReactFlowProvider>
       ) : (
