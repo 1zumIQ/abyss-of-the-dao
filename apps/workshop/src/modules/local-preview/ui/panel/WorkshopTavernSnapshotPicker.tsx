@@ -19,11 +19,14 @@ import {
   presentWorkshopTavernActionError,
 } from '@/modules/local-preview/client/tavern-action-error';
 import {
+  reportWorkshopTavernClientFailure,
+  type WorkshopTavernClientFailureOperation,
+} from '@/modules/local-preview/client/tavern-console-diagnostics';
+import {
   isLocalPreviewVerdictApplicableV1,
 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
-import { reportWorkshopClientFailure } from '@/platform/observability/client';
 
 import styles from './workshop-preview-panel.module.css';
 
@@ -34,21 +37,17 @@ type PreparedState = Readonly<{
   generation: number;
 }>;
 
-type TavernActionFailureOperation =
-  | 'tavern_apply_prepared'
-  | 'tavern_cancel_prepared'
-  | 'tavern_capture_snapshot'
-  | 'tavern_prepare_apply';
+type TavernActionFailureOperation = Extract<
+  WorkshopTavernClientFailureOperation,
+  `tavern_${string}`
+>;
 
 function reportTavernActionFailure(
   error: unknown,
   operation: TavernActionFailureOperation,
 ): void {
   if (!isActionableWorkshopTavernActionError(error)) return;
-  reportWorkshopClientFailure(error, {
-    subsystem: 'session',
-    operation,
-  }, { capture: false });
+  reportWorkshopTavernClientFailure(error, operation);
 }
 
 export interface WorkshopTavernSnapshotPickerRenderProps {

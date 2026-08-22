@@ -30,7 +30,11 @@ import {
   createWorkshopContentRuntime,
   type WorkshopContentRuntime,
 } from './characters';
-import { reportWorkshopTavernFailure } from './console-diagnostics';
+import {
+  reportWorkshopTavernFailure,
+  WorkshopTavernRuntimeError,
+  type WorkshopTavernFailureOperation,
+} from './console-diagnostics';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
@@ -61,6 +65,7 @@ type ActiveSession = {
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
+  failureReported: boolean;
 };
 
 type SessionRecovery = Readonly<{
@@ -478,8 +483,7 @@ function postModalState(state: HostState): void {
       state.registration.workshopOrigin,
     );
   } catch (error) {
-    reportWorkshopTavernFailure('modal state delivery', error);
-    failConnection(state, session);
+    failConnection(state, session, 'modal state delivery', error);
   }
 }
 
@@ -497,8 +501,7 @@ function postTheme(state: HostState): void {
       theme: state.theme,
     }));
   } catch (error) {
-    reportWorkshopTavernFailure('theme delivery', error);
-    failConnection(state, session);
+    failConnection(state, session, 'theme delivery', error);
   }
 }
 
@@ -757,8 +760,17 @@ function updateApplyState(
   return 'none';
 }
 
-function failConnection(state: HostState, session: ActiveSession): void {
+function failConnection(
+  state: HostState,
+  session: ActiveSession,
+  operation: WorkshopTavernFailureOperation,
+  error: unknown,
+): void {
   if (state.active !== session) return;
+  if (!session.failureReported) {
+    session.failureReported = true;
+    reportWorkshopTavernFailure(operation, error);
+  }
   if (state.mutation?.session === session) {
     session.phase = 'mutation-settling';
     if (session.retryTimer !== null) clearTimeout(session.retryTimer);
@@ -831,10 +843,9 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       onApplySucceeded: () => refreshContentRuntime(state),
     });
   } catch (error) {
-    reportWorkshopTavernFailure('controller construction', error);
     portChannel.port1.close();
     portChannel.port2.close();
-    failConnection(state, session);
+    failConnection(state, session, 'controller construction', error);
     return;
   }
 
@@ -884,11 +895,21 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         || message.channelId !== attempt.channelId
         || message.sessionNonce !== attempt.sessionNonce
       ) {
-        failConnection(state, session);
+        failConnection(
+          state,
+          session,
+          'controller result validation',
+          new WorkshopTavernRuntimeError('controller-result-invalid'),
+        );
         return;
       }
     } else if (message.type === 'modal-state') {
-      failConnection(state, session);
+      failConnection(
+        state,
+        session,
+        'controller result validation',
+        new WorkshopTavernRuntimeError('controller-result-invalid'),
+      );
       return;
     }
 
@@ -904,12 +925,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         : [];
       attempt.port.postMessage(encoded, transfer);
     } catch (error) {
-      reportWorkshopTavernFailure('controller result delivery', error);
       if (update === 'recovered-terminal') {
+        reportWorkshopTavernFailure('controller result delivery', error);
         finishSessionRecovery(state, session);
         return;
       }
-      failConnection(state, session);
+      failConnection(state, session, 'controller result delivery', error);
       return;
     }
     if (message.type === 'ready') {
@@ -944,7 +965,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     }
     const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
     if (!decoded.success) {
-      failConnection(state, session);
+      failConnection(
+        state,
+        session,
+        'frame message decoding',
+        new WorkshopTavernRuntimeError('frame-message-invalid'),
+      );
       return;
     }
     const message = decoded.data.data;
@@ -952,7 +978,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       message.channelId !== attempt.channelId
       || message.sessionNonce !== attempt.sessionNonce
     ) {
-      failConnection(state, session);
+      failConnection(
+        state,
+        session,
+        'frame message identity',
+        new WorkshopTavernRuntimeError('frame-message-mismatched'),
+      );
       return;
     }
     if (session.phase === 'offer-sent') {
@@ -961,7 +992,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         || message.actionId !== attempt.attemptId
         || attempt.handshakeReceived
       ) {
-        failConnection(state, session);
+        failConnection(
+          state,
+          session,
+          'frame message sequencing',
+          new WorkshopTavernRuntimeError('frame-message-out-of-order'),
+        );
         return;
       }
       attempt.handshakeReceived = true;
@@ -980,37 +1016,48 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
           }
           void controller.handleCharacterChange(postControllerMessage).catch(
             (error: unknown) => {
-              reportWorkshopTavernFailure(
+              failConnection(
+                state,
+                session,
                 'character change handling',
                 error,
               );
-              failConnection(state, session);
             },
           );
         });
         attempt.stopCharacterChange = () => subscription.stop();
       } catch (error) {
-        reportWorkshopTavernFailure('lifecycle subscription', error);
-        failConnection(state, session);
+        failConnection(state, session, 'lifecycle subscription', error);
         return;
       }
     } else if (
       message.type === 'handshake'
       || message.type === 'dismiss-modal'
     ) {
-      failConnection(state, session);
+      failConnection(
+        state,
+        session,
+        'frame message sequencing',
+        new WorkshopTavernRuntimeError('frame-message-out-of-order'),
+      );
       return;
     }
     void controller.handle(message, postControllerMessage).catch(
       (error: unknown) => {
-        reportWorkshopTavernFailure('message handling', error);
-        failConnection(state, session);
+        failConnection(state, session, 'message handling', error);
       },
     );
   };
   portChannel.port1.addEventListener('message', onMessage);
   portChannel.port1.addEventListener('messageerror', () => {
-    if (session.attempt === attempt) failConnection(state, session);
+    if (session.attempt === attempt) {
+      failConnection(
+        state,
+        session,
+        'port message transport',
+        new WorkshopTavernRuntimeError('port-messageerror'),
+      );
+    }
   });
   portChannel.port1.start();
 
@@ -1038,8 +1085,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       [portChannel.port2],
     );
   } catch (error) {
-    reportWorkshopTavernFailure('session offer delivery', error);
-    failConnection(state, session);
+    failConnection(state, session, 'session offer delivery', error);
     return;
   }
   session.retryTimer = setTimeout(() => {
@@ -1075,23 +1121,34 @@ function startSession(state: HostState): void {
     recovery: null,
     retryTimer: null,
     deadlineTimer: null,
+    failureReported: false,
   };
   state.active = session;
   session.deadlineTimer = setTimeout(() => {
-    failConnection(state, session);
+    failConnection(
+      state,
+      session,
+      'connection deadline',
+      new WorkshopTavernRuntimeError('connection-timeout'),
+    );
   }, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
     if (session.phase !== 'frame-loading') {
-      failConnection(state, session);
+      failConnection(
+        state,
+        session,
+        'frame loading',
+        new WorkshopTavernRuntimeError('frame-load-invalid'),
+      );
       return;
     }
     startConnectionAttempt(state, session);
   });
-  iframe.addEventListener('error', () => failConnection(state, session), {
-    once: true,
-  });
+  iframe.addEventListener('error', (event) => {
+    failConnection(state, session, 'frame loading', event);
+  }, { once: true });
   iframe.src = withEmbedThemeQuery(
     `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1`,
     state.theme,

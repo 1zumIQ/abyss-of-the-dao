@@ -11,6 +11,7 @@ import {
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_READY_POLL_MS = 50;
@@ -83,6 +84,13 @@ export async function bootstrapWorkshopTavern(
     { daoyuanWorkshopController: '' },
   );
   return waitForHostApi(targetWindow);
+}
+
+/** Entrypoint-owned bootstrap: rejected setup is terminal and must stay visible locally. */
+export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
+  void bootstrapWorkshopTavern(options).catch((error: unknown) => {
+    reportWorkshopTavernFailure('bootstrap', error);
+  });
 }
 
 export function controllerUrlForBootstrap(moduleUrl: string): string {

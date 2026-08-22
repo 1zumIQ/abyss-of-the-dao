@@ -532,6 +532,8 @@ describe('Workshop Tavern parent host', () => {
 
   it('defers hot reload and transport recovery until the mutation settles', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
@@ -551,6 +553,17 @@ describe('Workshop Tavern parent host', () => {
       FakeMessageChannel.instances[0]!.port1.dispatchEvent(
         new MessageEvent('messageerror'),
       );
+      FakeMessageChannel.instances[0]!.port1.dispatchEvent(
+        new MessageEvent('messageerror'),
+      );
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('port message transport'),
+        expect.any(Error),
+      );
+      expect(consoleError.mock.calls.filter(
+        ([label]) => typeof label === 'string'
+          && label.includes('port message transport'),
+      )).toHaveLength(1);
 
       await vi.waitFor(() => {
         expect(reloadButton.hidden).toBe(false);
@@ -648,6 +661,8 @@ describe('Workshop Tavern parent host', () => {
   it('fails at the connection deadline and releases the unconfirmed frame', async () => {
     vi.useFakeTimers();
     const originalMessageChannel = globalThis.MessageChannel;
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
@@ -669,9 +684,39 @@ describe('Workshop Tavern parent host', () => {
       expect(FakeMessageChannel.instances.every(
         (channel) => channel.port1.closed,
       )).toBe(true);
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('connection deadline'),
+        expect.any(Error),
+      );
+      expect(consoleError.mock.calls.filter(
+        ([label]) => typeof label === 'string'
+          && label.includes('connection deadline'),
+      )).toHaveLength(1);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
+  });
+
+  it('reports the original iframe error event before connection recovery', () => {
+    installBridge();
+    installWorkshopTavernHost(registration('release-1'));
+    document.getElementById(buttonId)?.click();
+
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameError = new Event('error');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    iframe.dispatchEvent(frameError);
+
+    expect(modal.querySelector('iframe')).toBeNull();
+    expect(modal.textContent).toContain('本地控制器连接失败');
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('frame loading'),
+      frameError,
+    );
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {

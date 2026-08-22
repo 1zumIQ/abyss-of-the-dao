@@ -15,9 +15,12 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
-
 import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+import {
+  reportWorkshopTavernClientFailure,
+  WorkshopTavernClientRuntimeError,
+  type WorkshopTavernClientFailureOperation,
+} from './tavern-console-diagnostics';
 
 export { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
@@ -174,6 +177,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
+  let connectionFailureReported = false;
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -247,7 +251,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
   }
 
-  function failConnection(): void {
+  function failConnection(
+    operation: WorkshopTavernClientFailureOperation,
+    error: unknown,
+  ): void {
+    if (!connectionFailureReported) {
+      connectionFailureReported = true;
+      reportWorkshopTavernClientFailure(error, operation);
+    }
     closeConnection(
       state.status === 'ready' || state.status === 'invalidated'
         ? {
@@ -263,7 +274,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     cancelConnectionDeadline();
     connectionTimer = setTimer(() => {
       connectionTimer = null;
-      if (state.status === 'connecting') failConnection();
+      if (state.status === 'connecting') {
+        failConnection(
+          'connection_deadline',
+          new WorkshopTavernClientRuntimeError('connection-timeout'),
+        );
+      }
     }, TAVERN_CONNECTION_TIMEOUT_MS);
   }
 
@@ -293,7 +309,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (active !== expected) return;
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
     if (!decoded.success) {
-      failConnection();
+      failConnection(
+        'port_message_decoding',
+        new WorkshopTavernClientRuntimeError('port-message-invalid'),
+      );
       return;
     }
     const message = decoded.data.data;
@@ -301,12 +320,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       message.channelId !== active.channelId
       || message.sessionNonce !== active.sessionNonce
     ) {
-      failConnection();
+      failConnection(
+        'port_message_identity',
+        new WorkshopTavernClientRuntimeError('port-message-mismatched'),
+      );
       return;
     }
     if (message.type === 'ready') {
       if (active.ready || message.actionId !== active.attemptId) {
-        failConnection();
+        failConnection(
+          'port_message_sequencing',
+          new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
+        );
         return;
       }
       active.ready = true;
@@ -326,7 +351,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (!active.ready || state.status !== 'ready') {
-      failConnection();
+      failConnection(
+        'port_message_sequencing',
+        new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
+      );
       return;
     }
     if (message.type === 'session-invalidated') {
@@ -339,21 +367,30 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     if (message.type === 'theme') {
       if (message.actionId !== active.attemptId) {
-        failConnection();
+        failConnection(
+          'port_message_identity',
+          new WorkshopTavernClientRuntimeError('port-message-mismatched'),
+        );
         return;
       }
       publish({ ...state, theme: message.theme });
       return;
     }
     if (message.type === 'modal-state') {
-      failConnection();
+      failConnection(
+        'port_message_sequencing',
+        new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
+      );
       return;
     }
     const pending = pendingActions.get(message.actionId);
     if (!pending) return;
     if (message.type === 'apply-state') {
       if (pending.kind !== 'apply') {
-        failConnection();
+        failConnection(
+          'port_message_sequencing',
+          new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
+        );
         return;
       }
       pending.onState?.({
@@ -404,7 +441,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       return;
     }
-    failConnection();
+    failConnection(
+      'port_message_sequencing',
+      new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
+    );
   }
 
   function receiveWindowMessage(event: MessageEvent<unknown>): void {
@@ -417,7 +457,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     if (parentOrigin !== null && event.origin !== parentOrigin) {
       event.ports[0]?.close();
-      failConnection();
+      failConnection(
+        'window_message_identity',
+        new WorkshopTavernClientRuntimeError('window-message-mismatched'),
+      );
       return;
     }
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
@@ -444,14 +487,28 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       event.ports[0]?.close();
       return;
     }
-    if (!decoded.success || decoded.data.data.type !== 'ready') {
+    if (!decoded.success) {
       event.ports[0]?.close();
-      failConnection();
+      failConnection(
+        'window_message_decoding',
+        new WorkshopTavernClientRuntimeError('window-message-invalid'),
+      );
+      return;
+    }
+    if (decoded.data.data.type !== 'ready') {
+      event.ports[0]?.close();
+      failConnection(
+        'window_message_sequencing',
+        new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
+      );
       return;
     }
     if (state.status !== 'connecting') {
       event.ports[0]?.close();
-      failConnection();
+      failConnection(
+        'window_message_sequencing',
+        new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
+      );
       return;
     }
     const ready = decoded.data.data;
@@ -470,7 +527,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       receivePortMessage(attempt, portEvent);
     });
     port.addEventListener('messageerror', () => {
-      if (connection === attempt) failConnection();
+      if (connection === attempt) {
+        failConnection(
+          'port_messageerror',
+          new WorkshopTavernClientRuntimeError('port-messageerror'),
+        );
+      }
     });
     port.start();
     try {
@@ -483,11 +545,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         capabilities: { pageOwnedChrome: true },
       }));
     } catch (error) {
-      reportCaughtWorkshopBrowserFailure(error, {
-        subsystem: 'tavern_bridge',
-        operation: 'handshake_delivery',
-      });
-      failConnection();
+      failConnection('handshake_delivery', error);
     }
   }
 
@@ -501,7 +559,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     ) {
       return;
     }
-    failConnection();
+    failConnection(
+      'window_messageerror',
+      new WorkshopTavernClientRuntimeError('window-messageerror'),
+    );
   }
 
   function onPageHide(): void {
@@ -533,11 +594,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
       return true;
     } catch (error) {
-      reportCaughtWorkshopBrowserFailure(error, {
-        subsystem: 'tavern_bridge',
-        operation: 'dismissal_delivery',
-      });
-      failConnection();
+      failConnection('dismissal_delivery', error);
       return false;
     }
   }
@@ -551,6 +608,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     connect(): () => void {
       leases += 1;
       if (leases === 1) {
+        connectionFailureReported = false;
         applyOutcomeUnknown = false;
         modalControl = null;
         options.targetWindow.addEventListener('message', receiveWindowMessage);

@@ -1744,6 +1744,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/local-preview/client/tavern-console-diagnostics.ts',
+        importPath:
+          '@/modules/local-preview/client/tavern-console-diagnostics',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/local-preview/client/workshop-preview-errors.ts',
         importPath:
           '@/modules/local-preview/client/workshop-preview-errors',
