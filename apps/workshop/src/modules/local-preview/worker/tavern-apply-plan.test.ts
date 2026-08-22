@@ -641,6 +641,81 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     },
   );
 
+  it.each(['source', 'generated'] as const)(
+    'plans a runtime switch for the installed %s implementation',
+    (selection) => {
+      const input = fixture(true, null, selection);
+      const componentId = selection === 'source'
+        ? SOURCE_COMPONENT_ID
+        : TARGET_COMPONENT_ID;
+      const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+      const entryId = selection === 'source'
+        ? member.sourceEntryId
+        : member.generatedEntryId;
+      const initialEnabled = input.currentRegexes[0]!.enabled;
+      const proposal = applyLocalPreviewDirectSwitchActionV1(
+        createLocalPreviewProposalStateV1(input.actual),
+        {
+          actionId: `toggle-installed-${selection}-implementation`,
+          action: {
+            kind: 'set-entry-enabled',
+            owner: { kind: 'component', id: componentId },
+            entryId,
+            enabled: !initialEnabled,
+          },
+        },
+      );
+
+      expect(createWorkshopTavernApplyPlanDraft(
+        planInput(input, proposal),
+      ).plan.builtinRegexChanges).toEqual([expect.objectContaining({
+        sourceEntryId: entryId,
+        targetEntryId: entryId,
+        initial: expect.objectContaining({ enabled: initialEnabled }),
+        target: expect.objectContaining({ enabled: !initialEnabled }),
+        implementation: null,
+      })]);
+    },
+  );
+
+  it('combines an implementation replacement and proposed runtime switches', async () => {
+    const input = fixture(true, null, 'source');
+    const installed = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'install-workshop-before-runtime-switch',
+        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        ...actionPorts(),
+      },
+    );
+    const targetEntryId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+      .members[0].generatedEntryId;
+    const targetEnabled = !input.currentRegexes[0]!.enabled;
+    const proposal = applyLocalPreviewDirectSwitchActionV1(installed, {
+      actionId: 'toggle-replacement-runtime-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: TARGET_COMPONENT_ID },
+        entryId: targetEntryId,
+        enabled: targetEnabled,
+      },
+    });
+
+    const changes = createWorkshopTavernApplyPlanDraft(
+      planInput(input, proposal),
+    ).plan.builtinRegexChanges;
+
+    expect(changes).toHaveLength(8);
+    expect(changes[0]).toMatchObject({
+      targetEntryId,
+      target: { enabled: targetEnabled },
+      implementation: {
+        sourceComponentId: SOURCE_COMPONENT_ID,
+        targetComponentId: TARGET_COMPONENT_ID,
+      },
+    });
+  });
+
   it('does not allow a missing or ambiguous locator group to become a target', async () => {
     const input = fixture(false);
 

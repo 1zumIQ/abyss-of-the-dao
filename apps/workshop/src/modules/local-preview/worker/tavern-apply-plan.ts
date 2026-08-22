@@ -270,28 +270,40 @@ function builtinRegexImplementationChanges(
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
     }
     const targetComponent = selectedTargets[0]!;
-    if (group.selectedComponentId === targetComponent.id) continue;
+    const replacingImplementation = group.selectedComponentId !== targetComponent.id;
     assertReviewedRegexImplementation(input, group);
     if (!group.applicable || group.members.length !== 8) {
       throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
     }
 
     const targetUsesSource = targetComponent.id === group.sourceComponentId;
-    const implementation = {
-      sourceComponentId: group.selectedComponentId as
-        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
-          'sourceComponentId'
-        ],
-      targetComponentId: targetComponent.id as
-        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
-          'targetComponentId'
-        ],
-    };
-    const members = group.members.map((member) => {
+    const currentUsesSource = group.selectedComponentId === group.sourceComponentId;
+    const targetEntries = new Map(targetComponent.entries.map((entry) => (
+      [entry.entryId, entry] as const
+    )));
+    const implementation: WorkshopTavernBuiltinRegexChangeV1['implementation'] =
+      replacingImplementation
+        ? {
+            sourceComponentId: group.selectedComponentId as NonNullable<
+              WorkshopTavernBuiltinRegexChangeV1['implementation']
+            >['sourceComponentId'],
+            targetComponentId: targetComponent.id as NonNullable<
+              WorkshopTavernBuiltinRegexChangeV1['implementation']
+            >['targetComponentId'],
+          }
+        : null;
+    const members = group.members.flatMap((member) => {
       const sourceDefinition = definitions.get(member.sourceEntryId);
+      const currentEntryId = currentUsesSource
+        ? member.sourceEntryId
+        : member.generatedEntryId;
+      const targetEntryId = targetUsesSource
+        ? member.sourceEntryId
+        : member.generatedEntryId;
       const targetDefinition = definitions.get(
-        targetUsesSource ? member.sourceEntryId : member.generatedEntryId,
+        targetEntryId,
       );
+      const targetEntry = targetEntries.get(targetEntryId);
       const projection = member.sourceIndex === null
         ? undefined
         : input.snapshot.projection.regexes[member.sourceIndex];
@@ -308,6 +320,7 @@ function builtinRegexImplementationChanges(
         || !source
         || member.enabled === null
         || member.currentContent === null
+        || typeof targetEntry?.enabled !== 'boolean'
         || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
         || projection.locator.sourceName !== sourceDefinition.sourceBinding.sourceName
         || packageRegexIds.has(projection.locator.sourceId)
@@ -320,12 +333,13 @@ function builtinRegexImplementationChanges(
       if (targetObservable.kind !== 'regex') {
         throw new TypeError('Workshop Tavern Regex target projection is invalid');
       }
-      return {
+      if (!replacingImplementation && member.enabled === targetEntry.enabled) {
+        return [];
+      }
+      return [{
         sourceId: source.sourceId,
-        sourceEntryId: member.sourceEntryId,
-        targetEntryId: targetUsesSource
-          ? member.sourceEntryId
-          : member.generatedEntryId,
+        sourceEntryId: replacingImplementation ? member.sourceEntryId : currentEntryId,
+        targetEntryId: replacingImplementation ? targetEntryId : currentEntryId,
         sourceIdentity: {
           id: projection.locator.sourceId,
           scriptName: projection.locator.sourceName,
@@ -335,11 +349,13 @@ function builtinRegexImplementationChanges(
           content: member.currentContent,
         },
         target: {
-          enabled: member.enabled,
-          content: targetObservable.content,
+          enabled: targetEntry.enabled,
+          content: replacingImplementation
+            ? targetObservable.content
+            : member.currentContent,
         },
         implementation,
-      };
+      }];
     });
     changes.push(...members);
   }

@@ -12,7 +12,7 @@ import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/text-co
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the stable browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -708,7 +708,6 @@ export const workshopTavernBuiltinRegexChangeSchemaV1 = z.strictObject({
   if (
     change.implementation.sourceComponentId
       === change.implementation.targetComponentId
-    || change.initial.enabled !== change.target.enabled
     || contentUnchanged
   ) {
     context.addIssue({
@@ -994,26 +993,26 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
+const workshopTavernFrameMessageEnvelopeSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
 );
-const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
+const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
 
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
-  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
+  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV2,
   migrate: (persisted) => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
-  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV1,
+  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV2,
   migrate: (persisted) => persisted.data,
 });
 
