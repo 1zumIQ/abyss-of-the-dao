@@ -36,10 +36,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const listener = vi.fn();
     const eventOn = vi.fn(() => ({ stop }));
     const getTavernVersion = vi.fn(() => '1.18.0');
+    const getCurrentCharacterId = vi.fn(() => 'character.png');
+    const rebindCharWorldbooks = vi.fn();
     const source = {
       eventOn,
       getTavernVersion,
-      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterId,
       getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(),
       getCharWorldbookNames: vi.fn(),
@@ -47,7 +49,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getTavernRegexes: vi.fn(),
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
-      rebindCharWorldbooks: vi.fn(),
+      rebindCharWorldbooks,
       SillyTavern: {
         getContext: () => ({ getRequestHeaders: () => ({}) }),
       },
@@ -65,6 +67,19 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect((bridge.getTavernVersion as () => string)()).toBe('1.18.0');
     expect(getTavernVersion).toHaveBeenCalledOnce();
     expect(bridge).not.toHaveProperty('eventOn');
+    expect(bridge).not.toHaveProperty('rebindCharWorldbooks');
+    const rebind = bridge.rebindWorkshopCharacterWorldbooks as (
+      expectedCharacterId: string,
+      bindings: unknown,
+    ) => unknown;
+    const bindings = { primary: null, additional: [] };
+    rebind('character.png', bindings);
+    expect(rebindCharWorldbooks).toHaveBeenCalledWith('current', bindings);
+    getCurrentCharacterId.mockReturnValue('other.png');
+    expect(() => rebind('character.png', bindings)).toThrow(
+      'binding target changed',
+    );
+    expect(rebindCharWorldbooks).toHaveBeenCalledOnce();
   });
 
   it('reads and mutates the current raw character Regex collection without losing host data', async () => {
@@ -73,6 +88,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         id: 'local-regex',
         scriptName: 'Local Regex',
         substituteRegex: 2,
+        minDepth: Number.NaN,
         unknown: { nested: ['preserve-me'] },
       },
       {
@@ -92,7 +108,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ) => undefined);
     const reloadCurrentChat = vi.fn(async () => undefined);
     const replaceTavernRegexes = vi.fn();
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => {
+        const written = writeExtensionField.mock.calls.at(-1)?.[2];
+        return {
+          data: {
+            extensions: {
+              regex_scripts: JSON.parse(JSON.stringify(written)) as unknown,
+            },
+          },
+        };
+      },
+    }));
     const source = {
+      fetch,
       eventOn: vi.fn(() => ({ stop: vi.fn() })),
       getCurrentCharacterId: vi.fn(),
       getCurrentCharacterName: vi.fn(),
@@ -107,7 +137,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         getContext: () => ({
           characterId: 2,
           characters: {
-            2: { data: { extensions: { regex_scripts: rawRegexes } } },
+            2: {
+              avatar: 'character.png',
+              data: { extensions: { regex_scripts: rawRegexes } },
+            },
           },
           getRequestHeaders: () => ({}),
           writeExtensionField,
@@ -129,27 +162,36 @@ describe('Workshop Tavern lifecycle bridge', () => {
         input: unknown,
       ) => Promise<void>
     )({
-      removeIds: ['obsolete'],
+      expectedCharacterId: 'character.png',
+      removals: [{
+        id: 'obsolete',
+        scriptName: 'Obsolete',
+        expected: rawRegexes[2],
+      }],
       updates: [
         {
           id: 'built-in',
           scriptName: 'Reviewed built-in',
+          expected: rawRegexes[1],
           mode: 'merge',
           fields: { disabled: false, replaceString: 'reviewed' },
         },
         {
           id: 'managed',
           scriptName: 'Managed replacement',
+          expected: rawRegexes[3],
           mode: 'replace',
           fields: { substituteRegex: 0, managedOnly: true },
         },
         {
           id: 'new-managed',
           scriptName: 'New managed Regex',
+          expected: null,
           mode: 'replace',
           fields: { substituteRegex: 1, newOnly: true },
         },
       ],
+      managedOrderIds: ['new-managed', 'managed'],
     });
 
     expect(writeExtensionField).toHaveBeenCalledOnce();
@@ -170,24 +212,32 @@ describe('Workshop Tavern lifecycle bridge', () => {
         replaceString: 'reviewed',
       },
       {
-        substituteRegex: 0,
-        managedOnly: true,
-        id: 'managed',
-        scriptName: 'Managed replacement',
-      },
-      {
         substituteRegex: 1,
         newOnly: true,
         id: 'new-managed',
         scriptName: 'New managed Regex',
       },
+      {
+        substituteRegex: 0,
+        managedOnly: true,
+        id: 'managed',
+        scriptName: 'Managed replacement',
+      },
     ]);
     expect((written as unknown[]).map((entry) => (
       (entry as { id: string }).id
-    ))).toEqual(['local-regex', 'built-in', 'managed', 'new-managed']);
+    ))).toEqual(['local-regex', 'built-in', 'new-managed', 'managed']);
     expect(written).not.toBe(rawRegexes);
     expect(rawRegexes[1]).toMatchObject({ disabled: true });
     expect(reloadCurrentChat).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/characters/get',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ avatar_url: 'character.png' }),
+        cache: 'no-cache',
+      }),
+    );
     expect(replaceTavernRegexes).not.toHaveBeenCalled();
     expect(bridge).not.toHaveProperty('replaceTavernRegexes');
   });
@@ -213,7 +263,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         getContext: () => ({
           characterId: 'current',
           characters: {
-            current: { data: { extensions: { regex_scripts: rawRegexes } } },
+            current: {
+              avatar: 'character.png',
+              data: { extensions: { regex_scripts: rawRegexes } },
+            },
           },
           getRequestHeaders: () => ({}),
           writeExtensionField,
@@ -226,28 +279,44 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ) => Promise<void>;
 
     await expect(mutate({
-      removeIds: [],
+      expectedCharacterId: 'character.png',
+      removals: [],
       updates: [{
         id: 'duplicate',
         scriptName: 'First',
+        expected: rawRegexes[0],
         mode: 'merge',
         fields: { disabled: false },
       }],
+      managedOrderIds: [],
     })).rejects.toThrow('Regex mutation is incompatible');
     rawRegexes.pop();
     await expect(mutate({
-      removeIds: [],
+      expectedCharacterId: 'character.png',
+      removals: [],
       updates: [{
         id: 'duplicate',
         scriptName: 'Stale name',
+        expected: rawRegexes[0],
         mode: 'merge',
         fields: { disabled: false },
       }],
+      managedOrderIds: [],
     })).rejects.toThrow('Regex mutation is incompatible');
     expect(writeExtensionField).not.toHaveBeenCalled();
   });
 
-  it('rejects a missing current-character raw Regex shape', () => {
+  it('checks character and raw target state again at the owner write boundary', async () => {
+    const original = {
+      id: 'managed',
+      scriptName: 'Managed',
+      disabled: false,
+      hostOnly: { preserved: true },
+    };
+    const firstRegexes: Record<string, unknown>[] = [structuredClone(original)];
+    const secondRegexes: unknown[] = [];
+    let characterId = 1;
+    const writeExtensionField = vi.fn(async () => undefined);
     const source = {
       eventOn: vi.fn(() => ({ stop: vi.fn() })),
       getCurrentCharacterId: vi.fn(),
@@ -260,17 +329,149 @@ describe('Workshop Tavern lifecycle bridge', () => {
       rebindCharWorldbooks: vi.fn(),
       SillyTavern: {
         getContext: () => ({
+          characterId,
+          characters: {
+            1: {
+              avatar: 'first.png',
+              data: { extensions: { regex_scripts: firstRegexes } },
+            },
+            2: {
+              avatar: 'second.png',
+              data: { extensions: { regex_scripts: secondRegexes } },
+            },
+          },
+          writeExtensionField,
+        }),
+      },
+    } as unknown as Window;
+    const mutate = createWorkshopTavernBridge(source)
+      .mutateWorkshopCharacterRegexes as (input: unknown) => Promise<void>;
+    const replacement = {
+      expectedCharacterId: 'first.png',
+      removals: [],
+      updates: [{
+        id: 'managed',
+        scriptName: 'Managed',
+        expected: original,
+        mode: 'replace',
+        fields: { disabled: true },
+      }],
+      managedOrderIds: ['managed'],
+    };
+
+    characterId = 2;
+    await expect(mutate(replacement)).rejects.toThrow(
+      'Regex mutation is incompatible',
+    );
+    characterId = 1;
+    firstRegexes[0]!.disabled = true;
+    await expect(mutate(replacement)).rejects.toThrow(
+      'Regex mutation is incompatible',
+    );
+    firstRegexes.splice(0, 1, {
+      id: 'new-managed',
+      scriptName: 'Local collision',
+    });
+    await expect(mutate({
+      expectedCharacterId: 'first.png',
+      removals: [],
+      updates: [{
+        id: 'new-managed',
+        scriptName: 'Workshop target',
+        expected: null,
+        mode: 'replace',
+        fields: { disabled: false },
+      }],
+      managedOrderIds: ['new-managed'],
+    })).rejects.toThrow('Regex mutation is incompatible');
+    expect(writeExtensionField).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing current-character raw Regex collection as empty', async () => {
+    const writeExtensionField = vi.fn(async (
+      _characterId: string,
+      _field: string,
+      _value: unknown,
+    ) => undefined);
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => {
+        const written = writeExtensionField.mock.calls.at(-1)?.[2];
+        return {
+          data: {
+            extensions: {
+              regex_scripts: JSON.parse(JSON.stringify(written)) as unknown,
+            },
+          },
+        };
+      },
+    }));
+    const source = {
+      fetch,
+      eventOn: vi.fn(() => ({ stop: vi.fn() })),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      rebindCharWorldbooks: vi.fn(),
+      SillyTavern: {
+        getContext: () => ({
           characterId: 3,
-          characters: { 3: { data: { extensions: {} } } },
+          characters: {
+            3: { avatar: 'character.png', data: { extensions: {} } },
+          },
           getRequestHeaders: () => ({}),
+          writeExtensionField,
         }),
       },
     } as unknown as Window;
     const bridge = createWorkshopTavernBridge(source);
 
-    expect(() => (
+    expect((
       bridge.getWorkshopCharacterRegexes as () => unknown[]
-    )()).toThrow('Regex data is incompatible');
+    )()).toEqual([]);
+    await expect((bridge.mutateWorkshopCharacterRegexes as (
+      input: unknown,
+    ) => Promise<void>)({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{
+        id: 'first-install',
+        scriptName: 'First install',
+        expected: null,
+        mode: 'replace',
+        fields: { disabled: false },
+      }],
+      managedOrderIds: ['first-install'],
+    })).resolves.toBeUndefined();
+    expect(writeExtensionField).toHaveBeenCalledWith(
+      '3',
+      'regex_scripts',
+      [{ id: 'first-install', scriptName: 'First install', disabled: false }],
+    );
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { extensions: { regex_scripts: undefined } },
+      }),
+    });
+    await expect((bridge.mutateWorkshopCharacterRegexes as (
+      input: unknown,
+    ) => Promise<void>)({
+      expectedCharacterId: 'character.png',
+      removals: [],
+      updates: [{
+        id: 'first-install',
+        scriptName: 'First install',
+        expected: null,
+        mode: 'replace',
+        fields: { disabled: false },
+      }],
+      managedOrderIds: ['first-install'],
+    })).rejects.toThrow('persistence was not confirmed');
   });
 
   it('switches only selected raw Worldbook entries and durably confirms the clone', async () => {
@@ -400,7 +601,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       uid: 4,
       expectedEnabled: true,
       enabled: false,
-    }])).rejects.toThrow('Worldbook data is incompatible');
+    }])).rejects.toThrow('Worldbook target changed');
     currentData = { entries: { one: { uid: 4, disable: false } } };
     await expect(setEnabled('Primary', [{
       uid: 4,
