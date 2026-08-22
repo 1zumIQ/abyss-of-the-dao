@@ -237,11 +237,94 @@ describe('consumer ReleaseDocument presentation', () => {
     const keys = collectKeys(consumerReleaseContentCodec.encode(projection));
     expect(keys).not.toContain('releaseDocument');
     expect(keys).not.toContain('pathname');
-    expect(keys).not.toContain('url');
     expect(keys).not.toContain('rawUrl');
     expect(keys).not.toContain('completeArtifactUrl');
     expect(keys).not.toContain('signingKeyId');
     expect(keys).not.toContain('provider');
+  });
+
+  it('projects entry display labels from verified content', () => {
+    const current = fixture();
+    const worldbookEntryId = entryId(1);
+    const regexEntryId = entryId(2);
+    const document = releaseDocumentWireSchemaV2.parse({
+      ...current.document,
+      entries: {
+        [worldbookEntryId]: {
+          type: 'worldbook',
+          defaultEnabled: true,
+          content: {
+            displayName: '完整世界书',
+            worldbook: worldbookContent(11, 'Worldbook body'),
+            images: [],
+          },
+        },
+        [regexEntryId]: {
+          type: 'regex',
+          defaultEnabled: true,
+          content: {
+            id: '00000000-0000-4000-8000-000000000001',
+            scriptName: 'Complete regex settings',
+            disabled: false,
+            runOnEdit: false,
+            findRegex: '/scope/gi',
+            trimStrings: [],
+            replaceString: 'Regex body',
+            placement: [1],
+            substituteRegex: 0,
+            minDepth: null,
+            maxDepth: null,
+            markdownOnly: false,
+            promptOnly: false,
+          },
+        },
+      },
+      ordering: {
+        ...current.document.ordering,
+        worldbookOrder: [worldbookEntryId],
+        regexOrder: [regexEntryId],
+      },
+    });
+    const [release] = current.workshopPackage.releases;
+    const workshopPackage = registryAvailablePackageSchemaV3.parse({
+      ...current.workshopPackage,
+      releases: [{
+        ...release,
+        counts: {
+          ...release.counts,
+          worldbookEntries: 1,
+          regexEntries: 1,
+        },
+      }],
+    });
+
+    const overview = projectConsumerReleaseContent(
+      contentBaseUrl,
+      workshopPackage,
+      version,
+      document,
+    );
+    expect(overview.entries.items).toEqual([
+      expect.objectContaining({ entryId: worldbookEntryId, label: '完整世界书' }),
+      expect.objectContaining({
+        entryId: regexEntryId,
+        label: 'Complete regex settings',
+      }),
+    ]);
+
+    const page = projectConsumerReleaseEntryPage(
+      packageId,
+      version,
+      document,
+      0,
+    );
+    expect(page.items.map(({ entryId, label }) => ({ entryId, label }))).toEqual([
+      { entryId: worldbookEntryId, label: '完整世界书' },
+      { entryId: regexEntryId, label: 'Complete regex settings' },
+    ]);
+    expect(consumerReleaseEntryPageCodec.decode(
+      consumerReleaseEntryPageCodec.encode(page),
+    ).data).toEqual(page);
   });
 
   it('keeps yanked content readable without creating any install field', () => {
@@ -290,7 +373,10 @@ describe('consumer ReleaseDocument presentation', () => {
       nextOffset: null,
     });
     expect(secondAssetPage.items).toHaveLength(1);
-    expect(collectKeys(secondAssetPage)).not.toContain('url');
+    expect(secondAssetPage.items[0]?.url).toBe(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
+        + `/assets/${assetSha(60)}.webp`,
+    );
     expect(collectKeys(secondAssetPage)).not.toContain('pathname');
     expect(consumerReleaseAssetPageCodec.decode(
       consumerReleaseAssetPageCodec.encode(secondAssetPage),

@@ -21,6 +21,8 @@ export interface VirtualizedPackageGridProps<
   items: readonly Item[];
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
+  /** 卡片标题行右端的安装状态。 */
+  renderStatus?: (item: Item) => ReactNode;
 }
 
 type VirtualGridStyle = CSSProperties & {
@@ -37,7 +39,7 @@ type GridMetrics = {
 
 const VIRTUALIZATION_THRESHOLD = 12;
 const DEFAULT_GRID_GAP_REM = 0.75;
-const DEFAULT_ROW_HEIGHT_REM = 22;
+const DEFAULT_ROW_HEIGHT_REM = 10.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -46,10 +48,9 @@ function getRootFontSize(): number {
   return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
-/* 列数必须与 registry.css 的 .c-pub-grid 断点(40rem / 64rem)保持一致。 */
+/* 列数必须与 registry.css 的 .c-pub-grid 断点(40rem 起两列)保持一致。 */
 function columnsForViewport(viewportWidthPx: number): number {
   const rootFontSize = getRootFontSize();
-  if (viewportWidthPx >= 64 * rootFontSize) return 3;
   if (viewportWidthPx >= 40 * rootFontSize) return 2;
   return 1;
 }
@@ -108,6 +109,7 @@ export function VirtualizedPackageGrid<
   items,
   showPublisher = true,
   renderAction,
+  renderStatus,
 }: VirtualizedPackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement | null>(null);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
@@ -190,6 +192,7 @@ export function VirtualizedPackageGrid<
       item={item}
       key={item.packageId}
       showPublisher={showPublisher}
+      status={renderStatus?.(item)}
     />
   );
 

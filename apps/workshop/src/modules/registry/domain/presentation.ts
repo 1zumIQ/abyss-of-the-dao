@@ -97,3 +97,24 @@ export const entryKindLabels = {
   character: '角色',
   regex: '正则',
 } as const satisfies Record<PublicReleaseEntryV1['kind'], string>;
+
+/** 世界书插入位置(extensions.position 0-7)的展示文案。 */
+export const worldbookPositionLabels = [
+  '角色定义之前',
+  '角色定义之后',
+  '作者注释之前',
+  '作者注释之后',
+  '指定深度',
+  '示例消息之前',
+  '示例消息之后',
+  '指定出口',
+] as const;
+
+/** 正则脚本作用位置(placement 1/2/3/5/6)的展示文案。 */
+export const regexPlacementLabels: Readonly<Record<number, string>> = {
+  1: '用户输入',
+  2: 'AI 输出',
+  3: '快捷指令',
+  5: '世界书',
+  6: '推理内容',
+};

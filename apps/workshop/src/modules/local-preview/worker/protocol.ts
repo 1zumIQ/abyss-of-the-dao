@@ -257,6 +257,8 @@ const workerTransitionSchemaV1 = z.enum([
   'snapshot-expired',
 ]);
 
+const workerPackageIntentDirectionSchemaV1 = z.enum(['install', 'uninstall']);
+
 const workerCardSummarySchemaV1 = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coverage: z.enum(['partial', 'complete']),
@@ -317,6 +319,9 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   undoDepth: z.number().int().nonnegative().safe(),
   closure: workerClosureSummarySchemaV1.nullable(),
   transition: workerTransitionSchemaV1.nullable(),
+  // Direction of the package intent that produced an 'intent-updated'
+  // transition; null for every other transition and for idempotent intents.
+  packageIntentDirection: workerPackageIntentDirectionSchemaV1.nullable(),
 });
 
 const workerAnalysisReasonSchema = z.enum([
@@ -446,6 +451,9 @@ export type WorkshopPreviewWorkerResponse = z.infer<
 >;
 export type WorkshopPreviewWorkerViewState = z.infer<
   typeof workshopPreviewWorkerCurrentViewStateSchema
+>;
+export type WorkshopPreviewPackageIntentDirection = z.infer<
+  typeof workerPackageIntentDirectionSchemaV1
 >;
 export type WorkshopPreviewWorkerFailure = z.infer<
   typeof workshopPreviewWorkerCurrentFailureSchema

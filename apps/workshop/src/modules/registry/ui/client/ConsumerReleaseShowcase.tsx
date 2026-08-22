@@ -1,0 +1,156 @@
+'use client';
+
+import { useEffect, useId, useRef } from 'react';
+
+import { ConsumerReleaseAssetsSection } from './ConsumerReleaseAssetsSection';
+import {
+  useConsumerReleaseDocumentController,
+} from './ConsumerReleaseDocumentController';
+import { ConsumerReleaseEntriesSection } from './ConsumerReleaseEntriesSection';
+import { ConsumerReleaseReadmeSection } from './ConsumerReleaseReadmeSection';
+import { ConsumerReleaseStylesSection } from './ConsumerReleaseStylesSection';
+
+export interface ConsumerReleaseShowcaseProps {
+  packageId: string;
+  version: string;
+  availability: 'available' | 'yanked';
+  /** 分区锚点 id 前缀;hero 内容芯片跳转时传入,缺省内部生成。 */
+  regionId?: string;
+}
+
+/**
+ * 版本内容展示:挂载后自动读取版本文档,按 图片资源(横向画廊)→ 条目 →
+ * 样式 → 版本说明 的顺序呈现;加载失败可原地重试,快照过期时要求刷新。
+ */
+export function ConsumerReleaseShowcase({
+  availability,
+  packageId,
+  regionId: regionIdProp,
+  version,
+}: ConsumerReleaseShowcaseProps) {
+  const generatedRegionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const regionId = regionIdProp ?? generatedRegionId;
+  const controller = useConsumerReleaseDocumentController(packageId, version);
+  const {
+    assetSlots,
+    entryDetail,
+    entryDetailOffsets,
+    loadState,
+    overview,
+    pendingViews,
+    readmeOffsets,
+    readmePage,
+    styleDetail,
+    styleDetailOffsets,
+    viewError,
+    visibleEntryPage,
+    visibleStylePage,
+  } = controller;
+
+  const requestedRef = useRef(false);
+  useEffect(() => {
+    if (requestedRef.current) return;
+    requestedRef.current = true;
+    void controller.load();
+  });
+
+  return (
+    <div className="c-pub-showcase">
+      {loadState.status === 'loading' || loadState.status === 'idle' ? (
+        <div className="c-pub-showcase__loading" role="status" aria-label="正在读取版本内容">
+          <span className="c-skeleton c-pub-showcase__loading-line" />
+          <span className="c-skeleton c-pub-showcase__loading-line" />
+          <span className="c-skeleton c-pub-showcase__loading-line c-pub-showcase__loading-line--short" />
+        </div>
+      ) : null}
+
+      {loadState.status === 'error' ? (
+        <div role="alert">
+          <p className="c-pub-note">
+            暂时无法读取版本内容。{' '}
+            <button
+              className="c-button c-button--ghost c-button--sm"
+              type="button"
+              onClick={() => void controller.load()}
+            >
+              重新读取
+            </button>
+          </p>
+        </div>
+      ) : null}
+
+      {loadState.status === 'expired' ? (
+        <p className="c-pub-note" role="status">
+          目录快照已过期，需刷新页面才能继续。
+        </p>
+      ) : null}
+
+      {overview ? (
+        <>
+          {availability === 'yanked' ? (
+            <p className="c-pub-note">这个版本已撤回，以下内容仅供查看。</p>
+          ) : null}
+
+          {viewError ? (
+            <p className="c-pub-note" role="alert">
+              这部分内容暂时无法读取，其他内容仍可查看。
+            </p>
+          ) : null}
+
+          {assetSlots.length > 0 ? (
+            <ConsumerReleaseAssetsSection
+              images={assetSlots}
+              onEnsure={() => void controller.ensureAssetItems()}
+              regionId={regionId}
+            />
+          ) : null}
+
+          {visibleEntryPage && visibleEntryPage.totalCount > 0 ? (
+            <ConsumerReleaseEntriesSection
+              detail={entryDetail}
+              detailOffsetCount={entryDetailOffsets.length}
+              page={visibleEntryPage}
+              pendingDetail={pendingViews.has('entry-detail')}
+              pendingPage={pendingViews.has('entries')}
+              regionId={regionId}
+              onDetailHide={controller.hideEntryDetail}
+              onDetailNext={controller.showNextEntryDetail}
+              onDetailPrevious={controller.showPreviousEntryDetail}
+              onDetailShow={controller.showEntryDetail}
+              onPage={controller.showEntryPage}
+            />
+          ) : null}
+
+          {visibleStylePage && visibleStylePage.totalCount > 0 ? (
+            <ConsumerReleaseStylesSection
+              detail={styleDetail}
+              detailOffsetCount={styleDetailOffsets.length}
+              page={visibleStylePage}
+              pendingDetail={pendingViews.has('style-detail')}
+              pendingPage={pendingViews.has('styles')}
+              regionId={regionId}
+              onDetailHide={controller.hideStyleDetail}
+              onDetailNext={controller.showNextStyleDetail}
+              onDetailPrevious={controller.showPreviousStyleDetail}
+              onDetailShow={controller.showStyleDetail}
+              onPage={controller.showStylePage}
+            />
+          ) : null}
+
+          {overview.readme.preview !== null ? (
+            <ConsumerReleaseReadmeSection
+              readme={overview.readme}
+              regionId={regionId}
+              page={readmePage}
+              pending={pendingViews.has('readme')}
+              visitedOffsetCount={readmeOffsets.length}
+              onContinue={controller.showReadmeContinuation}
+              onPrevious={controller.showPreviousReadme}
+              onNext={controller.showNextReadme}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
