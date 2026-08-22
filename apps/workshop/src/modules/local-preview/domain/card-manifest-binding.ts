@@ -52,7 +52,6 @@ export const localCardManifestBindingDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
 ] as const;
 
 export type LocalCardManifestBindingDiagnosticCode =
@@ -62,10 +61,18 @@ export type LocalCardManifestBindingDiagnostic = Readonly<{
   code: LocalCardManifestBindingDiagnosticCode;
 }>;
 
-export type LocalRegexImplementationSelectionV1 =
+export type LocalRegexImplementationContentMatchV1 =
   | 'source'
   | 'generated'
-  | 'unrecognized';
+  | 'modified'
+  | 'unavailable';
+
+export type LocalRegexImplementationObservationV1 =
+  | Readonly<{
+    kind: 'reviewed';
+    componentId: string;
+  }>
+  | Readonly<{ kind: 'custom' | 'unavailable' }>;
 
 type LocalRegexObservableContentV1 = Extract<
   WorkshopTavernObservableEntryV1,
@@ -78,17 +85,14 @@ export type LocalRegexImplementationMemberBindingV1 = Readonly<{
   sourceIndex: number | null;
   enabled: boolean | null;
   currentContent: LocalRegexObservableContentV1 | null;
-  contentSelection: LocalRegexImplementationSelectionV1;
+  contentMatch: LocalRegexImplementationContentMatchV1;
 }>;
 
 export type LocalRegexImplementationGroupBindingV1 = Readonly<{
   sourceComponentId: string;
   generatedComponentId: string;
-  selectedComponentId: string | null;
-  selection: LocalRegexImplementationSelectionV1;
-  applicable: boolean;
+  observation: LocalRegexImplementationObservationV1;
   members: readonly LocalRegexImplementationMemberBindingV1[];
-  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
 export type LocalManagedEntryImplementationV1 = Readonly<{
@@ -562,71 +566,74 @@ function bindRegexImplementationGroups(input: Readonly<{
       : regexObservableContent(located.contentIdentity);
     const sourceContent = manifestRegexObservableContent(pair.source);
     const generatedContent = manifestRegexObservableContent(pair.generated);
-    const contentSelection = observableContentEqual(currentContent, sourceContent)
+    const contentMatch = currentContent === null
+      ? 'unavailable' as const
+      : observableContentEqual(currentContent, sourceContent)
       ? 'source' as const
       : observableContentEqual(currentContent, generatedContent)
         ? 'generated' as const
-        : 'unrecognized' as const;
+        : 'modified' as const;
     return Object.freeze({
       sourceEntryId: pair.source.entryId,
       generatedEntryId: pair.generated.entryId,
       sourceIndex: located?.sourceIndex ?? null,
       enabled: located?.enabled ?? null,
       currentContent,
-      contentSelection,
+      contentMatch,
     });
   });
   const sourceIndexes = members.flatMap(({ sourceIndex }) => (
     sourceIndex === null ? [] : [sourceIndex]
   ));
-  const applicable = structureIsExact
+  const addressable = structureIsExact
     && members.every(({ sourceIndex, currentContent, enabled }) => (
       sourceIndex !== null && currentContent !== null && enabled !== null
     ))
     && new Set(sourceIndexes).size === reviewed.members.length;
-  const selection = applicable
-    && members.every(({ contentSelection }) => contentSelection === 'source')
-    ? 'source' as const
-    : applicable
-      && members.every(({ contentSelection }) => contentSelection === 'generated')
-      ? 'generated' as const
-      : 'unrecognized' as const;
-  const diagnostics = selection === 'unrecognized'
-    ? Object.freeze([diagnostic('CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED')])
-    : Object.freeze([]);
-  const selectedComponentId = selection === 'source'
-    ? sourceComponentId
-    : selection === 'generated' ? generatedComponentId : null;
+  const observation: LocalRegexImplementationObservationV1 = !addressable
+    ? Object.freeze({ kind: 'unavailable' as const })
+    : members.every(({ contentMatch }) => contentMatch === 'source')
+      ? Object.freeze({ kind: 'reviewed' as const, componentId: sourceComponentId })
+      : members.every(({ contentMatch }) => contentMatch === 'generated')
+        ? Object.freeze({ kind: 'reviewed' as const, componentId: generatedComponentId })
+        : Object.freeze({ kind: 'custom' as const });
   const group = Object.freeze({
     sourceComponentId,
     generatedComponentId,
-    selectedComponentId,
-    selection,
-    applicable,
+    observation,
     members: Object.freeze(members),
-    diagnostics,
   });
 
   if (structureIsExact) {
     for (const [index, pair] of pairs.entries()) {
       const member = members[index]!;
+      const memberDiagnostics = member.contentMatch === 'modified'
+        ? Object.freeze([
+            diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'),
+            ...(member.enabled === null
+              ? [diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')]
+              : []),
+          ])
+        : member.contentMatch === 'unavailable'
+          ? pair.sourceBinding.diagnostics
+          : member.enabled === null
+            ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
+            : Object.freeze([]);
       const locatedBase = member.sourceIndex === null
         ? pair.sourceBinding
         : Object.freeze({
             entryId: pair.source.entryId,
             kind: 'regex' as const,
-            status: selection === 'source'
+            status: member.contentMatch === 'source'
               ? 'exact' as const
-              : selection === 'generated'
+              : member.contentMatch === 'generated'
                 ? 'alternative' as const
-                : 'modified' as const,
+                : member.contentMatch === 'modified'
+                  ? 'modified' as const
+                  : 'unverified' as const,
             sourceIndex: member.sourceIndex,
             enabled: member.enabled,
-            diagnostics: selection === 'unrecognized'
-              ? diagnostics
-              : member.enabled === null
-                ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
-                : Object.freeze([]),
+            diagnostics: memberDiagnostics,
           });
       const implementationBase = Object.freeze({
         sourceComponentId,
@@ -654,16 +661,18 @@ function bindRegexImplementationGroups(input: Readonly<{
               role: 'generated' as const,
               peerEntryId: pair.source.entryId,
             }),
-            diagnostics,
+            diagnostics: pair.sourceBinding.diagnostics,
           })
         : Object.freeze({
             entryId: pair.generated.entryId,
             kind: 'regex' as const,
-            status: selection === 'generated'
+            status: member.contentMatch === 'generated'
               ? 'exact' as const
-              : selection === 'source'
+              : member.contentMatch === 'source'
                 ? 'alternative' as const
-                : 'modified' as const,
+                : member.contentMatch === 'modified'
+                  ? 'modified' as const
+                  : 'unverified' as const,
             sourceIndex: member.sourceIndex,
             enabled: member.enabled,
             implementation: Object.freeze({
@@ -671,7 +680,7 @@ function bindRegexImplementationGroups(input: Readonly<{
               role: 'generated' as const,
               peerEntryId: pair.source.entryId,
             }),
-            diagnostics,
+            diagnostics: memberDiagnostics,
           }));
     }
   }
@@ -688,11 +697,11 @@ function bindRegexImplementationGroups(input: Readonly<{
         status: 'unmatched' as const,
         sourceIndex: null,
         enabled: null,
-        diagnostics,
+        diagnostics: Object.freeze([]),
       });
     })),
     groups: Object.freeze([group]),
-    diagnostics,
+    diagnostics: Object.freeze([]),
   });
 }
 

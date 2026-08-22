@@ -310,11 +310,11 @@ describe('local preview actual state', () => {
       regexImplementationGroups: Object.freeze([Object.freeze({
         sourceComponentId,
         generatedComponentId,
-        selectedComponentId: sourceComponentId,
-        selection: 'source',
-        applicable: true,
+        observation: Object.freeze({
+          kind: 'reviewed',
+          componentId: sourceComponentId,
+        }),
         members: Object.freeze([]),
-        diagnostics: Object.freeze([]),
       })]),
     }) as unknown as LocalCardManifestBindingV1;
 
@@ -334,13 +334,17 @@ describe('local preview actual state', () => {
     expect(actual.components.find(({ id }) => id === sourceComponentId))
       .toMatchObject({
         enabled: true,
-        implementation: { selection: 'selected' },
+        implementation: {
+          observation: { kind: 'reviewed', componentId: sourceComponentId },
+        },
         entries: [{ enabled: true, bindingStatus: 'exact' }],
       });
     expect(actual.components.find(({ id }) => id === generatedComponentId))
       .toMatchObject({
         enabled: false,
-        implementation: { selection: 'alternative' },
+        implementation: {
+          observation: { kind: 'reviewed', componentId: sourceComponentId },
+        },
         entries: [{ enabled: true, bindingStatus: 'alternative' }],
       });
     expect(createLocalPreviewProposalStateV1(actual).components
@@ -370,12 +374,16 @@ describe('local preview actual state', () => {
         expect.objectContaining({
           id: sourceComponentId,
           enabled: false,
-          implementation: expect.objectContaining({ selection: 'selected' }),
+          implementation: expect.objectContaining({
+            observation: { kind: 'reviewed', componentId: sourceComponentId },
+          }),
         }),
         expect.objectContaining({
           id: generatedComponentId,
           enabled: false,
-          implementation: expect.objectContaining({ selection: 'alternative' }),
+          implementation: expect.objectContaining({
+            observation: { kind: 'reviewed', componentId: sourceComponentId },
+          }),
         }),
       ]);
   });

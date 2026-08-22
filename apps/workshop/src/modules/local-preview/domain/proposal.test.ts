@@ -142,8 +142,10 @@ function actualWithRegexImplementation(): LocalPreviewActualStateV1 {
       sourceComponentId,
       generatedComponentId,
       role,
-      selection: selected ? 'selected' as const : 'alternative' as const,
-      applicable: true,
+      observation: {
+        kind: 'reviewed' as const,
+        componentId: sourceComponentId,
+      },
     },
     entries: switches.map((enabled, index) => ({
       entryId: role === 'source'
@@ -167,6 +169,68 @@ function actualWithRegexImplementation(): LocalPreviewActualStateV1 {
       component(sourceComponentId, 'source', true),
       component(generatedComponentId, 'generated', false),
     ],
+  }) as LocalPreviewActualStateV1;
+}
+
+function actualWithCustomRegexImplementation(): LocalPreviewActualStateV1 {
+  const baseline = actualWithRegexImplementation();
+  const diagnostic = {
+    code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+    effect: 'warning' as const,
+  };
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    components: baseline.components.map((component) => (
+      component.implementation == null
+        ? component
+        : {
+            ...component,
+            enabled: null,
+            implementation: {
+              ...component.implementation,
+              observation: { kind: 'custom' as const },
+            },
+            entries: component.entries.map((entry, index) => index === 0
+              ? {
+                  ...entry,
+                  bindingStatus: 'modified' as const,
+                  diagnostics: [diagnostic],
+                }
+              : entry),
+            diagnostics: [diagnostic],
+          }
+    )),
+    diagnostics: [diagnostic],
+  }) as LocalPreviewActualStateV1;
+}
+
+function actualWithUnavailableRegexImplementation(): LocalPreviewActualStateV1 {
+  const baseline = actualWithCustomRegexImplementation();
+  const diagnostic = {
+    code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const,
+    effect: 'warning' as const,
+  };
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    components: baseline.components.map((component) => (
+      component.implementation == null
+        ? component
+        : {
+            ...component,
+            implementation: {
+              ...component.implementation,
+              observation: { kind: 'unavailable' as const },
+            },
+            entries: component.entries.map((entry) => ({
+              ...entry,
+              enabled: null,
+              bindingStatus: 'ambiguous' as const,
+              diagnostics: [diagnostic],
+            })),
+            diagnostics: [diagnostic],
+          }
+    )),
+    diagnostics: [diagnostic],
   }) as LocalPreviewActualStateV1;
 }
 
@@ -411,7 +475,7 @@ describe('local preview proposal state', () => {
     expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
       components: expect.arrayContaining([expect.objectContaining({
         componentId: 'daoyuan.worldbook.core',
-        enabled: null,
+        mode: 'unavailable',
       })]),
     }));
     expect(result.resolution).toMatchObject({
@@ -438,14 +502,18 @@ describe('local preview proposal state', () => {
       id === 'daoyuan.regex.legacy_character_injection'
     ))).toMatchObject({
       enabled: false,
-      implementation: { selection: 'alternative' },
+      implementation: {
+        targetComponentId: 'daoyuan.regex.workshop_character_injection',
+      },
     });
     const selected = after.components.find(({ id }) => (
       id === 'daoyuan.regex.workshop_character_injection'
     ));
     expect(selected).toMatchObject({
       enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: {
+        targetComponentId: 'daoyuan.regex.workshop_character_injection',
+      },
     });
     expect(selected?.entries.map(({ enabled }) => enabled)).toEqual([
       false, true, false, true, false, true, false, true,
@@ -479,6 +547,136 @@ describe('local preview proposal state', () => {
         enabled: false,
       },
     })).toThrowError(expect.objectContaining({ code: 'NODE_REQUIRED' }));
+  });
+
+  it('preserves an addressable custom Regex group when resolution does not require it', async () => {
+    const resolve = vi.fn(async () => ({
+      status: 'resolved' as const,
+      components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      packages: [],
+      diagnosticCodes: [],
+    }));
+    const after = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithCustomRegexImplementation()),
+      {
+        actionId: 'preserve-custom-regex-implementation',
+        action: { kind: 'repair' },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      components: expect.arrayContaining([
+        expect.objectContaining({
+          componentId: 'daoyuan.regex.legacy_character_injection',
+          mode: 'implementation-choice',
+        }),
+        expect.objectContaining({
+          componentId: 'daoyuan.regex.workshop_character_injection',
+          mode: 'implementation-choice',
+        }),
+      ]),
+    }));
+    expect(after.components.filter(({ implementation }) => implementation != null))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          implementation: expect.objectContaining({ targetComponentId: null }),
+        }),
+        expect.objectContaining({
+          implementation: expect.objectContaining({ targetComponentId: null }),
+        }),
+      ]));
+  });
+
+  it('lets a resolved Package dependency target the reviewed Workshop implementation', async () => {
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const resolve = vi.fn(async () => ({
+      status: 'resolved' as const,
+      components: [
+        { componentId: 'daoyuan.core', version: '5.2.0' },
+        { componentId: workshopId, version: '5.2.0' },
+      ],
+      packages: [],
+      diagnosticCodes: [],
+    }));
+    const after = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithCustomRegexImplementation()),
+      {
+        actionId: 'resolve-custom-to-workshop-implementation',
+        action: { kind: 'repair' },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(after.components.find(({ id }) => id === workshopId)).toMatchObject({
+      enabled: true,
+      implementation: { targetComponentId: workshopId },
+    });
+  });
+
+  it('keeps an unavailable implementation out of unrelated resolution candidates', async () => {
+    const resolve = vi.fn(async () => ({
+      status: 'resolved' as const,
+      components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      packages: [],
+      diagnosticCodes: [],
+    }));
+    const after = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithUnavailableRegexImplementation()),
+      {
+        actionId: 'ignore-unavailable-regex-implementation',
+        action: { kind: 'repair' },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      components: expect.arrayContaining([
+        expect.objectContaining({
+          componentId: 'daoyuan.regex.legacy_character_injection',
+          mode: 'unavailable',
+        }),
+        expect.objectContaining({
+          componentId: 'daoyuan.regex.workshop_character_injection',
+          mode: 'unavailable',
+        }),
+      ]),
+    }));
+    expect(after.resolution.status).toBe('resolved');
+  });
+
+  it('synchronizes a custom member switch across both logical implementation peers', () => {
+    const before = createLocalPreviewProposalStateV1(
+      actualWithCustomRegexImplementation(),
+    );
+    const sourceId = 'daoyuan.regex.legacy_character_injection';
+    const source = before.components.find(({ id }) => id === sourceId)!;
+    const sourceEntry = source.entries[0]!;
+    const targetEnabled = sourceEntry.enabled !== true;
+    const after = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'toggle-custom-regex-member',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: sourceId },
+        entryId: sourceEntry.entryId,
+        enabled: targetEnabled,
+      },
+    });
+
+    const physicalEntries = after.components
+      .filter(({ implementation }) => implementation != null)
+      .flatMap(({ entries }) => entries.filter(({ entryId }) => (
+        entryId === sourceEntry.entryId
+        || entryId === sourceEntry.implementationPeerEntryId
+      )));
+    expect(physicalEntries).toHaveLength(2);
+    expect(physicalEntries.every(({ enabled }) => enabled === targetEnabled)).toBe(true);
+    expect(after.components.filter(({ implementation }) => implementation != null)
+      .every(({ implementation }) => implementation?.targetComponentId === null))
+      .toBe(true);
   });
 
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
@@ -673,12 +871,12 @@ describe('local preview proposal state', () => {
 
     expect(after.components.find(({ id }) => id === legacyId)).toMatchObject({
       enabled: false,
-      implementation: { selection: 'alternative' },
+      implementation: { targetComponentId: workshopId },
     });
     const workshop = after.components.find(({ id }) => id === workshopId);
     expect(workshop).toMatchObject({
       enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: { targetComponentId: workshopId },
     });
     expect(workshop?.entries.map(({ enabled }) => enabled)).toEqual([
       false, true, false, true, false, true, false, true,
@@ -1054,14 +1252,14 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
 
     expect(edited.components.find(({ id }) => id === selectedId)).toMatchObject({
       enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: { targetComponentId: selectedId },
     });
 
     expect(acceptCurrentLocalPreviewProposalStateV1(edited).components.find(
       ({ id }) => id === selectedId,
     )).toMatchObject({
       enabled: false,
-      implementation: { selection: 'selected' },
+      implementation: { targetComponentId: selectedId },
     });
   });
 
@@ -1088,12 +1286,16 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
         expect.objectContaining({
           id: 'daoyuan.regex.legacy_character_injection',
           enabled: false,
-          implementation: expect.objectContaining({ selection: 'alternative' }),
+          implementation: expect.objectContaining({
+            targetComponentId: 'daoyuan.regex.workshop_character_injection',
+          }),
         }),
         expect.objectContaining({
           id: 'daoyuan.regex.workshop_character_injection',
           enabled: true,
-          implementation: expect.objectContaining({ selection: 'selected' }),
+          implementation: expect.objectContaining({
+            targetComponentId: 'daoyuan.regex.workshop_character_injection',
+          }),
         }),
       ]);
   });

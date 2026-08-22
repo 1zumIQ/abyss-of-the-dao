@@ -118,11 +118,21 @@ class ResolverAdapterInputError extends Error {}
 
 type ResolutionComponentV2 = LocalPreviewResolutionRequestV2['components'][number];
 type FixedResolutionComponentV2 = Extract<ResolutionComponentV2, { mode: 'fixed' }>;
+type UnavailableResolutionComponentV2 = Extract<
+  ResolutionComponentV2,
+  { mode: 'unavailable' }
+>;
 
 function isFixedResolutionComponent(
   component: ResolutionComponentV2,
 ): component is FixedResolutionComponentV2 {
   return component.mode === 'fixed';
+}
+
+function isUnavailableResolutionComponent(
+  component: ResolutionComponentV2,
+): component is UnavailableResolutionComponentV2 {
+  return component.mode === 'unavailable';
 }
 
 function stableStrings(values: Iterable<string>): string[] {
@@ -339,6 +349,8 @@ function compileSolverInput(
     ...request.components.filter((component): component is FixedResolutionComponentV2 => (
       isFixedResolutionComponent(component) && component.enabled === false
     ))
+      .map(({ componentId }) => componentId),
+    ...request.components.filter(isUnavailableResolutionComponent)
       .map(({ componentId }) => componentId),
   ]);
   const excludedPackageIds = new Set(request.hardExclusions);
@@ -613,7 +625,13 @@ function diagnosticsForUnsatisfiable(
       ? reason.targetNodeId
       : reason.kind === 'dependency-cycle' ? null : reason.nodeId;
     if (targetId !== null && compiled.disabledNodeIds.has(targetId)) {
-      diagnostics.add('DISABLED_DEPENDENCY_REQUIRED');
+      const requestComponent = compiled.requestComponents.get(targetId);
+      diagnostics.add(
+        requestComponent !== undefined
+          && isUnavailableResolutionComponent(requestComponent)
+          ? 'UNAVAILABLE_DEPENDENCY_REQUIRED'
+          : 'DISABLED_DEPENDENCY_REQUIRED',
+      );
     }
     if (targetId !== null && compiled.excludedPackageIds.has(targetId)) {
       diagnostics.add('HARD_EXCLUSION_REQUIRED');
@@ -738,8 +756,16 @@ function resolvedPackagesAndGraph(
 
   const selectedComponentIds = new Set(components.map(({ componentId }) => componentId));
   for (const requestComponent of compiled.requestComponents.values()) {
-    if (!isFixedResolutionComponent(requestComponent)) continue;
-    if (selectedComponentIds.has(requestComponent.componentId) !== requestComponent.enabled) {
+    if (
+      isUnavailableResolutionComponent(requestComponent)
+      && selectedComponentIds.has(requestComponent.componentId)
+    ) {
+      throw new ResolverAdapterInputError('Solver selected an unavailable component');
+    }
+    if (
+      isFixedResolutionComponent(requestComponent)
+      && selectedComponentIds.has(requestComponent.componentId) !== requestComponent.enabled
+    ) {
       throw new ResolverAdapterInputError('Solver changed a fixed component selection');
     }
   }

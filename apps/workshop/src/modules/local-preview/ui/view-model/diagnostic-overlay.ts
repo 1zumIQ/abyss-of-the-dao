@@ -1,6 +1,7 @@
-import type {
-  LocalPreviewVerdictDiagnosticCode,
-  LocalPreviewVerdictResultV1,
+import {
+  localPreviewVerdictDiagnosticEffectV1,
+  type LocalPreviewVerdictDiagnosticCode,
+  type LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
 
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
@@ -103,7 +104,6 @@ export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
 
 type DiagnosticPresentation = Readonly<{
   category: LocalPreviewDiagnosticCategoryV1;
-  severity: LocalPreviewDiagnosticOverlayItemV1['severity'];
   title: string;
   description: string;
 }>;
@@ -122,283 +122,236 @@ export type LocalPreviewDiagnosticCategoryV1 =
 export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_NAME_MISMATCH: {
     category: 'matching',
-    severity: 'blocked',
     title: '无法确认角色卡类型',
     description: '仍可查看内容，但暂时不能调整内置组件。',
   },
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
     category: 'content',
-    severity: 'warning',
     title: '内置内容有改动',
     description: '这些改动会保留，调整前请先确认内容。',
   },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     category: 'coverage',
-    severity: 'warning',
     title: '目录缺少 Tavern 内容指纹',
     description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
-    severity: 'warning',
     title: '找到多个相似条目',
     description: '无法确定要调整哪一项，请手动确认。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     category: 'matching',
-    severity: 'warning',
     title: '找不到对应条目',
     description: '其他内容仍可继续检查。',
   },
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
     category: 'matching',
-    severity: 'warning',
     title: '无法读取条目开关',
     description: '请在 SillyTavern 中确认这一项。',
   },
-  CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED: {
-    category: 'matching',
-    severity: 'blocked',
-    title: '无法识别随机人物组件',
-    description: '八条随机人物 Regex 存在缺失、重复、混合或自定义内容，请明确选择要恢复的组件实现。',
-  },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',
-    severity: 'blocked',
     title: '找不到这个扩展版本',
     description: '请刷新页面后重新选择角色卡。',
   },
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: {
     category: 'content',
-    severity: 'blocked',
     title: '扩展内容与版本记录不一致',
     description: '为避免选错版本，本次不会继续调整。',
   },
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: {
     category: 'content',
-    severity: 'blocked',
     title: '同一扩展出现多个版本',
     description: '请检查角色卡中的重复版本信息。',
   },
   PACKAGE_RELEASE_ENTRY_CONTRADICTION: {
     category: 'matching',
-    severity: 'blocked',
     title: '条目归属不明确',
     description: '无法确定这项内容属于哪个版本。',
   },
   PACKAGE_RELEASE_ENTRY_DUPLICATE: {
     category: 'matching',
-    severity: 'blocked',
     title: '发现重复条目',
     description: '同一项内容在角色卡中出现了多次。',
   },
   PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: {
     category: 'matching',
-    severity: 'blocked',
     title: '条目与扩展记录不一致',
     description: '这项内容的类型或来源无法确认。',
   },
   PACKAGE_RELEASE_DOCUMENT_MISSING: {
     category: 'coverage',
-    severity: 'blocked',
     title: '扩展内容尚未读取完成',
     description: '请稍后重试。',
   },
   PACKAGE_RELEASE_ENTRY_MISSING: {
     category: 'matching',
-    severity: 'blocked',
     title: '扩展缺少内容',
     description: '角色卡中没有找到这个版本应包含的全部条目。',
   },
   PACKAGE_RELEASE_ENTRY_UNEXPECTED: {
     category: 'matching',
-    severity: 'blocked',
     title: '扩展包含额外内容',
     description: '角色卡中的条目与这个版本不一致。',
   },
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: {
     category: 'matching',
-    severity: 'blocked',
     title: '条目类型不一致',
     description: '角色卡中的条目类型与这个版本不一致。',
   },
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: {
     category: 'matching',
-    severity: 'blocked',
     title: '无法读取条目开关',
     description: '请在 SillyTavern 中确认后再调整。',
   },
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: {
     category: 'coverage',
-    severity: 'blocked',
     title: '无法确认已撤回的版本',
     description: '这个版本不能加入新的调整。',
   },
   TAVERN_HOST_INCOMPATIBLE: {
     category: 'environment',
-    severity: 'blocked',
     title: '当前 Tavern 无法安全读取',
     description: '请更新 Tavern 与所需插件后重新读取角色。',
   },
   TAVERN_INSTALLATION_DRIFT: {
     category: 'content',
-    severity: 'blocked',
     title: 'Workshop 安装内容已变化',
     description: '本地条目与安装记录不一致；本次不会覆盖这些内容。',
   },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
-    severity: 'warning',
     title: '发现未绑定的 Workshop 记录',
     description: '它不属于当前角色，本次不会修改。',
   },
   TAVERN_OWNERSHIP_AMBIGUOUS: {
     category: 'matching',
-    severity: 'blocked',
     title: '无法确认 Workshop 本地安装',
     description: '检测到重复、损坏或不兼容的 ownership 记录；本次不会写入 Tavern。',
   },
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
     category: 'coverage',
-    severity: 'blocked',
     title: '主世界书读取不完整',
     description: '无法形成完整预览；请在 Tavern 中检查当前角色后重试。',
   },
   TAVERN_RESOURCE_LIMIT_EXCEEDED: {
     category: 'coverage',
-    severity: 'blocked',
     title: '当前角色内容超出安全检查范围',
     description: '本次不会继续解析或写入 Tavern。',
   },
   TAVERN_EXTENSION_MISSING: {
     category: 'environment',
-    severity: 'blocked',
     title: '缺少角色卡所需插件',
     description: '请先在 SillyTavern 中安装角色卡声明的插件。',
   },
   TAVERN_EXTENSION_DISABLED: {
     category: 'environment',
-    severity: 'blocked',
     title: '角色卡所需插件未启用',
     description: '请先在 SillyTavern 中启用对应插件。',
   },
   TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
     category: 'environment',
-    severity: 'blocked',
     title: '插件版本不兼容',
     description: '请更新或更换为角色卡支持的插件版本。',
   },
   TAVERN_EXTENSION_STATUS_UNVERIFIED: {
     category: 'environment',
-    severity: 'warning',
     title: '插件状态未完整确认',
     description: '已读取插件，但无法确认它的版本或安装状态。',
   },
   TAVERN_EXTENSION_UPDATE_AVAILABLE: {
     category: 'environment',
-    severity: 'warning',
     title: '插件有可用更新',
     description: '当前版本可继续检查，建议在使用前更新。',
   },
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
     category: 'environment',
-    severity: 'warning',
     title: 'Regex 标识发生冲突',
     description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',
-    severity: 'blocked',
     title: '找不到兼容的版本组合',
     description: '请更换版本、取消移除或调整开关。',
   },
   DEPENDENCY_CONFLICT: {
     category: 'relation',
-    severity: 'blocked',
     title: '选择的内容存在冲突',
     description: '请移除其中一项或更换版本。',
   },
   DEPENDENCY_CYCLE: {
     category: 'relation',
-    severity: 'blocked',
     title: '这些扩展互相依赖',
     description: '无法确定加载顺序，请调整选择。',
   },
   DISABLED_DEPENDENCY_REQUIRED: {
     category: 'relation',
-    severity: 'blocked',
     title: '需要的前置内容已停用',
     description: '请先启用它，再重新检查。',
   },
+  UNAVAILABLE_DEPENDENCY_REQUIRED: {
+    category: 'relation',
+    title: '需要的前置内容无法安全定位',
+    description: '请先处理缺失或重复的本地条目，或取消这项扩展。',
+  },
   HARD_EXCLUSION_REQUIRED: {
     category: 'relation',
-    severity: 'blocked',
     title: '已移除的内容仍被需要',
     description: '请保留它，或移除依赖它的扩展。',
   },
   HARD_PIN_UNAVAILABLE: {
     category: 'relation',
-    severity: 'blocked',
     title: '锁定的版本不可用',
     description: '请取消锁定或选择其他版本。',
   },
   RESOLUTION_RESULT_INVALID: {
     category: 'coverage',
-    severity: 'blocked',
     title: '无法自动检查这项调整',
     description: '调整已记录，请在 SillyTavern 中确认效果。',
   },
   DEPENDENCY_MISSING: {
     category: 'relation',
-    severity: 'blocked',
     title: '缺少必需内容',
     description: '请先加入所需的扩展或组件。',
   },
   DEPENDENCY_RANGE_UNSATISFIED: {
     category: 'relation',
-    severity: 'blocked',
     title: '前置版本不兼容',
     description: '请更换为符合要求的版本。',
   },
   DECLARED_CONFLICT: {
     category: 'relation',
-    severity: 'blocked',
     title: '启用的内容互相冲突',
     description: '请查看图中标出的关系。',
   },
   CORE_INCOMPATIBLE: {
     category: 'relation',
-    severity: 'blocked',
     title: '与当前角色卡版本不兼容',
     description: '请更换扩展版本，或升级角色卡。',
   },
   UNAVAILABLE_PACKAGE_RELEASE: {
     category: 'content',
-    severity: 'blocked',
     title: '选择中包含不可用版本',
     description: '请移除已撤回或下架的版本。',
   },
   PREPARED_ENTRY_NOT_UNIQUE: {
     category: 'matching',
-    severity: 'blocked',
     title: '无法确定要调整的条目',
     description: '请先处理重复或相似内容。',
   },
   MODIFIED_LOCAL_CONTENT: {
     category: 'content',
-    severity: 'warning',
     title: '扩展内容有本地修改',
     description: '这些修改会保留，可在调整差异中查看。',
   },
   SOFT_CONTENT_CONFLICT: {
     category: 'relation',
-    severity: 'warning',
     title: '有些内容可能互相影响',
     description: '可以继续使用，建议在 SillyTavern 中确认效果。',
   },
   EXTERNAL_SCOPE_UNVERIFIED: {
     category: 'coverage',
-    severity: 'warning',
     title: '请在 SillyTavern 中确认效果',
     description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
   },
@@ -614,6 +567,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     return {
       code,
       ...presentation,
+      severity: localPreviewVerdictDiagnosticEffectV1(code) === 'warning'
+        ? 'warning' as const
+        : 'blocked' as const,
       ...references,
       accessibleText: `${presentation.title}。${presentation.description}`,
     };

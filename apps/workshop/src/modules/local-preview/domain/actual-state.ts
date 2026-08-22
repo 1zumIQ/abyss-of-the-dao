@@ -29,7 +29,6 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
   'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
   'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
@@ -91,12 +90,11 @@ export type LocalPreviewActualEntryV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-export type LocalPreviewComponentImplementationV1 = Readonly<{
+export type LocalPreviewComponentImplementationObservationV1 = Readonly<{
   sourceComponentId: string;
   generatedComponentId: string;
   role: 'source' | 'generated';
-  selection: 'selected' | 'alternative' | 'unrecognized';
-  applicable: boolean;
+  observation: LocalRegexImplementationGroupBindingV1['observation'];
 }>;
 
 export type LocalPreviewActualComponentV1 = Readonly<{
@@ -105,7 +103,7 @@ export type LocalPreviewActualComponentV1 = Readonly<{
   version: string;
   required: boolean;
   enabled: boolean | null;
-  implementation?: LocalPreviewComponentImplementationV1 | null;
+  implementation?: LocalPreviewComponentImplementationObservationV1 | null;
   entries: readonly LocalPreviewActualEntryV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
@@ -143,14 +141,13 @@ export type LocalPreviewActualStateV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-const actualDiagnosticEffects = {
+export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'warning',
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
-  CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED: 'warning',
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -218,7 +215,10 @@ export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value
 function diagnostic(
   code: LocalPreviewActualDiagnosticCode,
 ): LocalPreviewActualDiagnosticV1 {
-  return Object.freeze({ code, effect: actualDiagnosticEffects[code] });
+  return Object.freeze({
+    code,
+    effect: localPreviewActualDiagnosticEffectsV1[code],
+  });
 }
 
 function stableDiagnostics(
@@ -255,12 +255,26 @@ function deriveNodeEnabled(
 
 export function localPreviewAppliedComponentEnabled(
   component: Readonly<{
-    implementation?: Pick<LocalPreviewComponentImplementationV1, 'selection'> | null;
+    implementation?: Pick<
+      LocalPreviewComponentImplementationObservationV1,
+      'generatedComponentId' | 'observation' | 'role' | 'sourceComponentId'
+    > & Readonly<{ targetComponentId?: string | null }> | null;
     entries: readonly Readonly<{ enabled: boolean | null }>[];
   }>,
 ): boolean | null {
-  if (component.implementation?.selection === 'alternative') return false;
-  if (component.implementation?.selection === 'unrecognized') return null;
+  const implementation = component.implementation ?? null;
+  if (implementation !== null) {
+    const targetComponentId = 'targetComponentId' in implementation
+      ? implementation.targetComponentId ?? null
+      : implementation.observation.kind === 'reviewed'
+        ? implementation.observation.componentId
+        : null;
+    if (targetComponentId === null) return null;
+    const selectedComponentId = implementation.role === 'source'
+      ? implementation.sourceComponentId
+      : implementation.generatedComponentId;
+    if (targetComponentId !== selectedComponentId) return false;
+  }
   return deriveNodeEnabled(component.entries);
 }
 
@@ -324,7 +338,7 @@ function componentStates(
             ))),
           });
         }));
-      const implementation: LocalPreviewComponentImplementationV1 | null =
+      const implementation: LocalPreviewComponentImplementationObservationV1 | null =
         implementationProjection === undefined
           ? null
           : Object.freeze({
@@ -333,20 +347,11 @@ function componentStates(
               generatedComponentId:
                 implementationProjection.group.generatedComponentId,
               role: implementationProjection.role,
-              selection: implementationProjection.group.selection === 'unrecognized'
-                ? 'unrecognized' as const
-                : implementationProjection.group.selection
-                    === implementationProjection.role
-                  ? 'selected' as const
-                  : 'alternative' as const,
-              applicable: implementationProjection.group.applicable,
+              observation: implementationProjection.group.observation,
             });
       const diagnostics = stableDiagnostics([
         ...entries.flatMap(({ diagnostics: entryDiagnostics }) => (
           entryDiagnostics.map(({ code }) => code)
-        )),
-        ...(implementationProjection?.group.diagnostics ?? []).map(({ code }) => (
-          cardDiagnosticCode(code)
         )),
       ]);
       return Object.freeze({

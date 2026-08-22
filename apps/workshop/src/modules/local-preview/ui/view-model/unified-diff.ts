@@ -226,7 +226,7 @@ function statusLabel(
   if (node.replacementFromId) {
     return `将从 ${node.replacementFromId} 切换到当前组件`;
   }
-  if (node.replacementFromUnrecognized) {
+  if (node.replacementFromCustom) {
     return '将用当前组件替换未识别实现';
   }
   return node.enabledChanged

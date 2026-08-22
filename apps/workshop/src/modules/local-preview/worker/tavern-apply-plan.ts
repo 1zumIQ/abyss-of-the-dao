@@ -200,9 +200,9 @@ function assertReviewedRegexImplementation(
   const valid = group.sourceComponentId === reviewed.componentIds.legacy
     && group.generatedComponentId === reviewed.componentIds.workshop
     && (
-      group.selectedComponentId === null
-      || group.selectedComponentId === reviewed.componentIds.legacy
-      || group.selectedComponentId === reviewed.componentIds.workshop
+      group.observation.kind !== 'reviewed'
+      || group.observation.componentId === reviewed.componentIds.legacy
+      || group.observation.componentId === reviewed.componentIds.workshop
     )
     && group.members.length === reviewed.members.length
     && sourceComponent !== undefined
@@ -263,56 +263,124 @@ function builtinRegexImplementationChanges(
   for (const group of groups) {
     const sourceProposal = proposalComponents.get(group.sourceComponentId);
     const generatedProposal = proposalComponents.get(group.generatedComponentId);
-    const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
-      component?.implementation?.selection === 'selected'
-    ));
-    if (selectedTargets.length !== 1) {
+    const sourceImplementation = sourceProposal?.implementation ?? null;
+    const generatedImplementation = generatedProposal?.implementation ?? null;
+    if (
+      sourceProposal === undefined
+      || generatedProposal === undefined
+      || sourceImplementation === null
+      || generatedImplementation === null
+      || sourceImplementation.sourceComponentId !== group.sourceComponentId
+      || sourceImplementation.generatedComponentId !== group.generatedComponentId
+      || generatedImplementation.sourceComponentId !== group.sourceComponentId
+      || generatedImplementation.generatedComponentId !== group.generatedComponentId
+      || sourceImplementation.targetComponentId
+        !== generatedImplementation.targetComponentId
+    ) {
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
     }
-    const targetComponent = selectedTargets[0]!;
-    if (group.selectedComponentId === targetComponent.id) continue;
-    assertReviewedRegexImplementation(input, group);
-    if (!group.applicable || group.members.length !== 8) {
-      throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
+    const targetComponentId = sourceImplementation.targetComponentId;
+    if (group.observation.kind === 'unavailable') {
+      if (targetComponentId !== null) {
+        throw new TypeError('Workshop Tavern Regex implementation is unavailable');
+      }
+      continue;
     }
+    assertReviewedRegexImplementation(input, group);
 
-    const targetUsesSource = targetComponent.id === group.sourceComponentId;
-    const implementation = {
-      sourceComponentId: group.selectedComponentId as
-        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
-          'sourceComponentId'
-        ],
-      targetComponentId: targetComponent.id as
-        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
-          'targetComponentId'
-        ],
-    };
+    const currentComponentId = group.observation.kind === 'reviewed'
+      ? group.observation.componentId
+      : null;
+    if (
+      targetComponentId !== null
+      && targetComponentId !== group.sourceComponentId
+      && targetComponentId !== group.generatedComponentId
+    ) {
+      throw new TypeError('Workshop Tavern Regex implementation target is unreviewed');
+    }
+    if (targetComponentId === null && currentComponentId !== null) {
+      throw new TypeError('Reviewed Workshop Tavern Regex target cannot be cleared');
+    }
+    const replacingImplementation = targetComponentId !== null
+      && targetComponentId !== currentComponentId;
+    const targetUsesSource = targetComponentId === group.sourceComponentId;
+    const targetProposal = targetUsesSource ? sourceProposal : generatedProposal;
+    const implementation = replacingImplementation
+      ? {
+          sourceComponentId: currentComponentId as
+            NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
+              'sourceComponentId'
+            ],
+          targetComponentId: targetComponentId as
+            NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
+              'targetComponentId'
+            ],
+        }
+      : null;
     const members = group.members.map((member) => {
       const sourceDefinition = definitions.get(member.sourceEntryId);
-      const targetDefinition = definitions.get(
-        targetUsesSource ? member.sourceEntryId : member.generatedEntryId,
-      );
+      const targetEntryId = targetUsesSource
+        ? member.sourceEntryId
+        : member.generatedEntryId;
+      const targetDefinition = targetComponentId === null
+        ? null
+        : definitions.get(targetEntryId);
       const projection = member.sourceIndex === null
         ? undefined
         : input.snapshot.projection.regexes[member.sourceIndex];
       const source = member.sourceIndex === null
         ? undefined
         : tavern.regexSources[member.sourceIndex];
+      const sourceProposedEntry = sourceProposal.entries.find(
+        ({ entryId }) => entryId === member.sourceEntryId,
+      );
+      const generatedProposedEntry = generatedProposal.entries.find(
+        ({ entryId }) => entryId === member.generatedEntryId,
+      );
+      const targetProposedEntry = targetComponentId === null
+        ? sourceProposedEntry
+        : targetProposal.entries.find(({ entryId }) => entryId === targetEntryId);
       if (
         sourceDefinition?.provenance !== 'source-backed'
         || sourceDefinition.kind !== 'regex'
         || sourceDefinition.tavernRegex === undefined
-        || targetDefinition?.kind !== 'regex'
-        || targetDefinition.tavernRegex === undefined
         || !projection?.locator
         || !source
         || member.enabled === null
         || member.currentContent === null
+        || typeof sourceProposedEntry?.enabled !== 'boolean'
+        || typeof generatedProposedEntry?.enabled !== 'boolean'
+        || typeof targetProposedEntry?.enabled !== 'boolean'
+        || (
+          targetComponentId === null
+          && sourceProposedEntry.enabled !== generatedProposedEntry.enabled
+        )
         || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
         || projection.locator.sourceName !== sourceDefinition.sourceBinding.sourceName
         || packageRegexIds.has(projection.locator.sourceId)
       ) {
         throw new TypeError('Workshop Tavern Regex replacement member is not exact');
+      }
+      if (!replacingImplementation) {
+        if (targetProposedEntry.enabled === member.enabled) return null;
+        return {
+          sourceId: source.sourceId,
+          sourceEntryId: member.sourceEntryId,
+          targetEntryId: member.sourceEntryId,
+          sourceIdentity: {
+            id: projection.locator.sourceId,
+            scriptName: projection.locator.sourceName,
+          },
+          initial: { enabled: member.enabled, content: member.currentContent },
+          target: {
+            enabled: targetProposedEntry.enabled,
+            content: member.currentContent,
+          },
+          implementation: null,
+        } satisfies WorkshopTavernBuiltinRegexChangeV1;
+      }
+      if (targetDefinition?.kind !== 'regex' || targetDefinition.tavernRegex === undefined) {
+        throw new TypeError('Workshop Tavern Regex target definition is invalid');
       }
       const targetObservable = projectWorkshopTavernRegexObservableV1(
         targetDefinition.tavernRegex,
@@ -323,9 +391,7 @@ function builtinRegexImplementationChanges(
       return {
         sourceId: source.sourceId,
         sourceEntryId: member.sourceEntryId,
-        targetEntryId: targetUsesSource
-          ? member.sourceEntryId
-          : member.generatedEntryId,
+        targetEntryId,
         sourceIdentity: {
           id: projection.locator.sourceId,
           scriptName: projection.locator.sourceName,
@@ -335,13 +401,15 @@ function builtinRegexImplementationChanges(
           content: member.currentContent,
         },
         target: {
-          enabled: member.enabled,
+          enabled: targetProposedEntry.enabled,
           content: targetObservable.content,
         },
         implementation,
-      };
+      } satisfies WorkshopTavernBuiltinRegexChangeV1;
     });
-    changes.push(...members);
+    changes.push(...members.filter(
+      (member): member is WorkshopTavernBuiltinRegexChangeV1 => member !== null,
+    ));
   }
   return Object.freeze(changes);
 }

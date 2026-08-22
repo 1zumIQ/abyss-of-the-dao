@@ -354,7 +354,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('accepts ordinary switches and one exact eight-member implementation change', () => {
+  it('accepts ordinary switches and complete reviewed implementation intents', () => {
     const content = (replaceString: string) => ({
       findRegex: '/foo/g',
       replaceString,
@@ -404,6 +404,24 @@ describe('Workshop Tavern protocol codecs', () => {
     };
 
     expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexChanges: implementationChanges.map((change, index) => ({
+        ...change,
+        targetEntryId: change.sourceEntryId,
+        target: index === 0
+          ? {
+              enabled: !change.initial.enabled,
+              content: content('restored-source'),
+            }
+          : change.initial,
+        implementation: {
+          sourceComponentId: null,
+          targetComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+        },
+      })),
+    }).success).toBe(true);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (
