@@ -1,14 +1,58 @@
 ---
 feature: tavern-local-content-safety
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: preview-cf
-commits:
+commits: 4806fb1cf,6c50b1317,adb5e03d0,e878e06e8,b7cae15ca,0e0aa121b
 ---
 
 # Tavern Local Content Safety
 
 ## Report
+
+### Delivered
+
+- Tavern observation 与 Workshop write contract 已彻底分离。角色 Regex 读取按真实宿主语义容忍
+  缺失集合、历史 ID、旧字段和编辑器产生的非有限 depth；只把 `undefined`、`null` 与非有限
+  number 归一为不限深度，字符串等未知类型仍安全拒绝。严格 UUID、整数和完整行为约束只用于
+  package、managed inventory 与真正的写入目标。
+- Bootstrap 只负责父窗口发现、controller 加载与 bridge 注册；所有接触 Tavern 原始对象的写入
+  集中在唯一 `owner-bridge`。该边界提供 Regex targeted mutation、primary Worldbook enabled
+  switch、managed Worldbook replacement 与 character additional Worldbook rebind 四类窄操作，
+  没有旧整表 writer、兼容 alias、双写、历史 session reader、通用 command bus 或 JSON Patch。
+- Regex 写入以 current character avatar 加 `id OR expected scriptName` 做 owner-local CAS；新目标要求
+  ID 与 marker 均不存在。只更新目标项并保留无关 Regex 的原始对象、未知字段、
+  `substituteRegex` 与相对顺序，同时兑现 release 的 managed Regex 顺序。角色切换、目标漂移、
+  locator 重复和 marker 碰撞均在第一笔宿主写入前成为 `stale + partial:false`。
+- Primary Worldbook switch 只修改目标 raw entry 的 `disable`；managed Worldbook replacement 以
+  exact raw fingerprint/absence 做写前 CAS。两者都复用 `worldinfo_updated` 与后端直读确认，
+  保留所有未建模字段；缺失、重复 UID、expected state 漂移在写前判 stale，写入开始后的持久化
+  不确定性才判 partial。
+- Additional Worldbook rebind 固定当前 avatar 与完整旧 bindings，只向宿主写发生变化的
+  `additional`，然后调用真实 `builtin.saveSettings`。成功后只接受 Tavern 当前
+  `{ settings: JSON string }` 响应，经 16 MiB UTF-8 上限与有界 Zod schema 解码，再从持久层精确
+  确认当前角色唯一记录及目标 additional bindings；内存更新不再被误认成 durable success。
+- Ownership 扫描只打开当前绑定或 reserved-prefix 的候选 Worldbook；失效 reserved binding、重复
+  名称、控制词条损坏与 inventory ambiguity 继续 fail closed。普通无关 Worldbook 的总词条数、
+  读取异常和内容结构不再阻断 Workshop。普通 local modification 保留 warning 语义；八条 Regex
+  的自定义实现只限制该实现组的自动替换，不再全局阻断无关操作。
+- Runtime 与 Workshop capture 共用同一宽容 observation，因此一个编辑器保存出的 `NaN`、旧式
+  ID、缺省字段或无关本地 Regex 不再清空角色池和图片运行时。安全诊断保持字段级且不泄漏 Regex
+  表达式、替换文本、Worldbook 正文、名称或 marker 内容。
+
+### Verification
+
+- 聚焦真实边界的 5 个 Scripts 文件：`78/78` tests PASS；完整 Scripts：`46` files、`436/436`
+  tests PASS；Scripts typecheck、定向 ESLint 与 `git diff --check` PASS。
+- 根级 `pnpm check`：`43/43` tasks PASS；最终两个实现提交的 pre-commit affected gate 均为
+  `42/42` tasks PASS。Workshop unit/integration 为 `498` files、`3830/3830` tests，durable
+  workflow `8/8`，Workers `18/18`；module boundaries 覆盖 `3432` 个 production sources。
+- 独立 reviewer 在多轮复审中找出 raw owner CAS、unknown-field round-trip、managed order、reserved
+  binding、持久化确认和真实宿主 capability/response shape 等问题；每轮均修复后重审。最终对完整
+  protocol → adapter → Controller → owner → durable readback 链明确 PASS，未发现可操作的
+  correctness、数据完整性、并发或架构问题，并确认当前实现是单一 final-state contract。
+- 未部署、未发布 Scripts、未修改 ignored TauriTavern/JS-Slash-Runner checkout，也未写入真实 Tavern
+  数据。真实嵌入会话中的路由、事件与持久化时序仍属于上线前宿主验收边界。
 
 ## [S1] Problem
 
@@ -55,7 +99,7 @@ silently claim complete coverage.
 
 ### [S2.2] Read character Regex from the raw SillyTavern owner
 
-The Scripts bootstrap bridge reads current-character `regex_scripts` from
+The Scripts owner bridge reads current-character `regex_scripts` from
 `SillyTavern.getContext()` instead of using JS-Slash-Runner's lossy TavernRegex
 projection. The adapter still decodes the result from `unknown` and owns all defaults,
 bounds, enum mapping, and privacy-safe diagnostics. Global and current-preset Regex stay
@@ -71,7 +115,9 @@ bounded and fail closed.
 
 ### [S2.3] Replace lossy collection writes with owner-local targeted mutation
 
-Add two narrow bridge operations owned by Scripts:
+The Scripts owner bridge is the only layer allowed to translate Workshop mutations into
+Tavern raw writes. Bootstrap retains only discovery, loading, and registration. Add four
+narrow current-state operations:
 
 1. Character Regex mutation removes only previously Workshop-managed IDs, upserts only
    planned managed/generated targets, and patches only explicitly selected built-in
@@ -88,9 +134,18 @@ Add two narrow bridge operations owned by Scripts:
    trip unchanged. Complete replacement remains valid only for the Workshop-owned managed
    Worldbook.
 
-Controller readback verifies the targeted observable result and the bridge tests verify
-raw unknown-field preservation. No generic mutation command bus or arbitrary JSON patch
-API is introduced.
+3. Managed Worldbook replacement carries exact fresh raw state, or expected absence, to
+   the owner boundary. It performs CAS immediately before the host writer and then uses
+   the same durable event/server confirmation.
+4. Character Worldbook rebind pins the avatar and exact previous bindings, changes only
+   `additional`, explicitly persists through `builtin.saveSettings`, and confirms the
+   target from Tavern's bounded persisted settings snapshot.
+
+Controller readback verifies each targeted observable result and owner tests verify raw
+unknown-field preservation, unique locators, character identity, durable confirmation,
+and the boundary between pre-write stale and post-write partial failure. No generic
+mutation command bus, compatibility alias, dual path, or arbitrary JSON patch API is
+introduced.
 
 ### [S2.4] Scope concurrency and custom implementation handling to mutation targets
 
