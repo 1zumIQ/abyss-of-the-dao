@@ -34,6 +34,7 @@ export type WorkshopPreviewBootstrapFailureCode =
   ];
 
 export type WorkshopPreviewBootstrapErrorOptions = Readonly<{
+  cause?: unknown;
   workerFailure?: WorkshopPreviewWorkerFailure | null;
   registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
 }>;
@@ -50,8 +51,9 @@ const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
 } satisfies Record<WorkshopPreviewBootstrapStage, boolean>);
 
 /**
- * Privacy-safe client bootstrap diagnostic. Raw causes stay at the boundary
- * that observed them; only a stable Worker failure identity may cross realms.
+ * Privacy-safe client bootstrap diagnostic. Raw causes remain in the browser
+ * realm for Console inspection; only stable Worker failure identity crosses
+ * realm and protocol boundaries.
  */
 export class WorkshopPreviewBootstrapError extends Error {
   readonly code: WorkshopPreviewBootstrapFailureCode;
@@ -63,7 +65,10 @@ export class WorkshopPreviewBootstrapError extends Error {
     readonly stage: WorkshopPreviewBootstrapStage,
     options: WorkshopPreviewBootstrapErrorOptions = {},
   ) {
-    super('Workshop preview bootstrap could not be completed');
+    super(
+      'Workshop preview bootstrap could not be completed',
+      Object.hasOwn(options, 'cause') ? { cause: options.cause } : undefined,
+    );
     this.name = 'WorkshopPreviewBootstrapError';
     this.code = WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[stage];
     this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];

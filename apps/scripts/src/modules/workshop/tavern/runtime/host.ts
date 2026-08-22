@@ -30,6 +30,7 @@ import {
   createWorkshopContentRuntime,
   type WorkshopContentRuntime,
 } from './characters';
+import { reportWorkshopTavernFailure } from './console-diagnostics';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
@@ -963,11 +964,18 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
             return;
           }
           void controller.handleCharacterChange(postControllerMessage).catch(
-            () => failConnection(state, session),
+            (error: unknown) => {
+              reportWorkshopTavernFailure(
+                'character change handling',
+                error,
+              );
+              failConnection(state, session);
+            },
           );
         });
         attempt.stopCharacterChange = () => subscription.stop();
-      } catch {
+      } catch (error) {
+        reportWorkshopTavernFailure('lifecycle subscription', error);
         failConnection(state, session);
         return;
       }
@@ -979,7 +987,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       return;
     }
     void controller.handle(message, postControllerMessage).catch(
-      () => failConnection(state, session),
+      (error: unknown) => {
+        reportWorkshopTavernFailure('message handling', error);
+        failConnection(state, session);
+      },
     );
   };
   portChannel.port1.addEventListener('message', onMessage);

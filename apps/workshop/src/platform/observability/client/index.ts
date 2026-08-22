@@ -4,10 +4,15 @@ import * as Sentry from '@sentry/nextjs';
 
 import {
   createSanitizedWorkshopFailure,
+  reportCaughtWorkshopBrowserFailure,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
-const reportedErrors = new WeakSet<Error>();
+const capturedErrors = new WeakSet<Error>();
+
+export type WorkshopClientFailureReportOptions = Readonly<{
+  capture?: false | Error;
+}>;
 
 function hasServerDigest(error: Error): boolean {
   try {
@@ -18,14 +23,24 @@ function hasServerDigest(error: Error): boolean {
   }
 }
 
-export function captureWorkshopClientFailure(
-  error: Error,
+export function reportWorkshopClientFailure(
+  error: unknown,
   context: Omit<WorkshopFailureContext, 'boundary' | 'level'>,
+  options: WorkshopClientFailureReportOptions = {},
 ): void {
+  reportCaughtWorkshopBrowserFailure(error, context);
+
+  const capturedError = options.capture === undefined
+    ? error instanceof Error ? error : null
+    : options.capture === false ? null : options.capture;
+  if (capturedError === null) return;
+
   try {
-    if (hasServerDigest(error) || reportedErrors.has(error)) return;
-    reportedErrors.add(error);
-    const failure = createSanitizedWorkshopFailure(error, 'browser', {
+    if (hasServerDigest(capturedError) || capturedErrors.has(capturedError)) {
+      return;
+    }
+    capturedErrors.add(capturedError);
+    const failure = createSanitizedWorkshopFailure(capturedError, 'browser', {
       ...context,
       level: 'error',
       boundary: 'react',
@@ -42,7 +57,7 @@ export function captureWorkshopClientFailure(
         failure.operation,
         failure.error.reason ?? failure.error.code ?? failure.error.kind,
       ]);
-      Sentry.captureException(error);
+      Sentry.captureException(capturedError);
     });
   } catch {
     // Error UI must remain usable when observability is unavailable.

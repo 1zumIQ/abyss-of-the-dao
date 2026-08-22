@@ -37,6 +37,7 @@ import {
   type WorkshopTavernHostWorldbookEntryV1,
   type WorkshopTavernInstallationLedger,
 } from '../domain';
+import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 const SNAPSHOT_HASH_DOMAIN = 'daoyuan.workshop.tavern.snapshot.v1';
 const PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.plan.v1';
@@ -1010,7 +1011,8 @@ export class WorkshopTavernController {
       const characterId = await this.#adapter.getCurrentCharacterId();
       if (this.#closed) return;
       this.#sessionCharacterId = characterId;
-    } catch {
+    } catch (error) {
+      reportWorkshopTavernFailure('character pinning', error);
       this.#invalidateForCharacterChange(emit);
     }
   }
@@ -1026,7 +1028,8 @@ export class WorkshopTavernController {
       const characterId = await this.#adapter.getCurrentCharacterId();
       if (this.#closed || this.#sessionCharacterId !== pinned) return;
       if (characterId !== pinned) this.#invalidateForCharacterChange(emit);
-    } catch {
+    } catch (error) {
+      reportWorkshopTavernFailure('character change validation', error);
       this.#invalidateForCharacterChange(emit);
     }
   }
@@ -1238,6 +1241,7 @@ export class WorkshopTavernController {
         snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(capture.snapshot),
       });
     } catch (error) {
+      reportWorkshopTavernFailure('snapshot capture', error);
       this.#emitFailure(
         emit,
         message.actionId,
@@ -1290,6 +1294,7 @@ export class WorkshopTavernController {
         planHash,
       });
     } catch (error) {
+      reportWorkshopTavernFailure('apply preparation', error);
       this.#prepared = null;
       this.#emitFailure(
         emit,
@@ -1484,7 +1489,8 @@ export class WorkshopTavernController {
       this.#capture = finalCapture;
       try {
         await this.#onApplySucceeded();
-      } catch {
+      } catch (error) {
+        reportWorkshopTavernFailure('post-apply runtime refresh', error);
         // The durable apply is authoritative; runtime refresh fails closed
         // independently and must not turn a verified installation into partial.
       }
@@ -1500,6 +1506,7 @@ export class WorkshopTavernController {
         partial: false,
       });
     } catch (error) {
+      reportWorkshopTavernFailure('prepared apply', error);
       const diagnostic = safeFailureDiagnostic(
         error,
         failureDiagnostic,

@@ -898,11 +898,16 @@ describe('Workshop preview Worker runtime', () => {
 
   it('reports resolver infrastructure failures separately from domain diagnostics', async () => {
     const fixture = await createSignedFixture(1, '', true);
+    const resolverError = new LocalPreviewSolverFailureError(
+      'wasm-initialization',
+    );
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const harness = createHarness({
       fixture,
       resolverKernel: {
         solve: async () => {
-          throw new LocalPreviewSolverFailureError('wasm-initialization');
+          throw resolverError;
         },
         memoryByteLength: () => null,
       },
@@ -927,6 +932,11 @@ describe('Workshop preview Worker runtime', () => {
         stage: 'wasm-initialization',
       },
     }));
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('worker action'),
+      resolverError,
+    );
   });
 
   it('keeps direct removal package-level until ReleaseDocument verification', async () => {

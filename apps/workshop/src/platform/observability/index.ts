@@ -30,4 +30,8 @@ export {
   projectWorkshopError,
   wasWorkshopErrorReported,
 } from './sanitizer';
+export {
+  reportCaughtWorkshopBrowserFailure,
+  type WorkshopBrowserFailureContext,
+} from './browser-console';
 export { sanitizeWorkshopSentryEvent } from './sentry-privacy';

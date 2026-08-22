@@ -159,16 +159,19 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
   it('catches controller failures and renders safe stage and field details', async () => {
     const unhandled = vi.fn();
+    const controllerError = new WorkshopTavernBridgeActionError(
+      'host-incompatible',
+      false,
+      {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+    );
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     window.addEventListener('unhandledrejection', unhandled);
     testState.bridge = createBridge(() => Promise.reject(
-      new WorkshopTavernBridgeActionError(
-        'host-incompatible',
-        false,
-        {
-          stage: 'content-projection',
-          field: 'worldbook-entry.strategy.keys-secondary.logic',
-        },
-      ),
+      controllerError,
     ));
 
     renderPicker(createPreview());
@@ -180,12 +183,20 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(screen.getByRole('button', { name: '读取当前角色' }))
       .toBeEnabled();
     expect(unhandled).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('capture'),
+      controllerError,
+    );
     window.removeEventListener('unhandledrejection', unhandled);
   });
 
   it('does not expose unknown downstream error messages', async () => {
+    const workerError = new Error('secret正文 from Worker');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const importSnapshot = vi.fn(async () => {
-      throw new Error('secret正文 from Worker');
+      throw workerError;
     });
     testState.bridge = createBridge(async () => ({
       snapshotId: 'snapshot_0123456789',
@@ -199,6 +210,10 @@ describe('WorkshopTavernSnapshotPicker', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('操作未完成');
     });
     expect(screen.getByRole('alert')).not.toHaveTextContent('secret正文');
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('capture'),
+      workerError,
+    );
   });
 
   it('relabels the capture action after loading', () => {
@@ -299,12 +314,15 @@ describe('WorkshopTavernSnapshotPicker', () => {
   it('presents a prepare ownership failure as a Tavern action error', async () => {
     testState.bridge = createBridge(vi.fn());
     const preview = createApplicablePreview();
+    const prepareError = new WorkshopTavernBridgeActionError(
+      'ownership-ambiguous',
+      false,
+      { stage: 'action-input', field: 'plan' },
+    );
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     vi.spyOn(preview.actions, 'prepareTavernApply').mockRejectedValue(
-      new WorkshopTavernBridgeActionError(
-        'ownership-ambiguous',
-        false,
-        { stage: 'action-input', field: 'plan' },
-      ),
+      prepareError,
     );
 
     render(
@@ -325,5 +343,9 @@ describe('WorkshopTavernSnapshotPicker', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('无法唯一确认');
     expect(alert).not.toHaveTextContent('自动检查引擎');
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('prepare'),
+      prepareError,
+    );
   });
 });
