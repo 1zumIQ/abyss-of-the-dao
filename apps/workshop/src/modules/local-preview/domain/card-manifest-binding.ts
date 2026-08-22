@@ -27,7 +27,6 @@ import {
   type LocalEntryContentIdentityV1,
   type LocalRegexProjectionV1,
   type LocalSnapshotV1,
-  type LocalWorldbookProjectionV1,
 } from './local-snapshot';
 import {
   requireVerifiedPinnedRegistryIndexV1,
@@ -209,14 +208,21 @@ function parseField<Output>(
 }
 
 function createWorldbookCandidates(
-  projections: readonly LocalWorldbookProjectionV1[],
+  snapshot: LocalSnapshotV1,
 ): readonly LocalSourceCandidate[] {
-  return projections.map((projection) => {
+  const sources = snapshot.tavern?.worldbookSources ?? null;
+  return snapshot.projection.worldbooks.flatMap((projection) => {
+    // CardManifest locators belong to the card's primary Worldbook. Managed
+    // Worldbooks use independent UID namespaces and are bound by the ledger.
+    if (
+      sources !== null
+      && sources[projection.sourceIndex]?.source !== 'primary'
+    ) return [];
     const sourceRecord = projection.contentIdentity.kind === 'source-record'
       && isRecord(projection.contentIdentity.value)
       ? projection.contentIdentity.value
       : null;
-    return Object.freeze({
+    return [Object.freeze({
       sourceIndex: projection.sourceIndex,
       sourceId: sourceRecord === null
         ? projection.locator?.sourceId ?? null
@@ -229,7 +235,7 @@ function createWorldbookCandidates(
         ),
       enabled: projection.enabled,
       contentIdentity: projection.contentIdentity,
-    });
+    })];
   });
 }
 
@@ -726,9 +732,7 @@ export async function bindLocalSnapshotToCardManifest(
   ));
   if (!manifest) throw new TypeError('CardManifest exact-name index invariant failed');
 
-  const worldbookCandidateList = createWorldbookCandidates(
-    snapshot.projection.worldbooks,
-  );
+  const worldbookCandidateList = createWorldbookCandidates(snapshot);
   const regexCandidateList = createRegexCandidates(
     snapshot.projection.regexes,
   );

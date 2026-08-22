@@ -162,7 +162,12 @@ async function bind(
   );
 }
 
-function createTavernSnapshotFixture() {
+function createTavernSnapshotFixture(options: Readonly<{
+  managedWorldbooks?: readonly Readonly<{
+    sourceId: string;
+    entry: unknown;
+  }>[];
+}> = {}) {
   const worldbook = {
     uid: 7,
     name: 'Core Lore',
@@ -213,10 +218,15 @@ function createTavernSnapshotFixture() {
     installation: null,
     worldbookEntries: [{
       sourceId: 'worldbook_0123456789',
-      source: 'primary',
+      source: 'primary' as const,
       managed: null,
       entry: worldbook,
-    }],
+    }, ...(options.managedWorldbooks ?? []).map(({ sourceId, entry }) => ({
+      sourceId,
+      source: 'managed-additional' as const,
+      managed: null,
+      entry,
+    }))],
     regexes: [{
       sourceId: 'regex_0123456789',
       managed: null,
@@ -242,6 +252,37 @@ function createTavernSnapshotFixture() {
     diagnostics: [],
   });
   return { worldbook, regex, snapshot };
+}
+
+async function bindTavernSnapshotFixture(
+  fixture: ReturnType<typeof createTavernSnapshotFixture>,
+) {
+  const manifest = createManifest();
+  const manifestWithObservableHashes = {
+    ...manifest,
+    entries: await Promise.all(manifest.entries.map(async (entry, index) => ({
+      ...entry,
+      sourceBinding: {
+        ...entry.sourceBinding,
+        tavernObservableHash: await observableHash(
+          index === 0
+            ? projectWorkshopTavernWorldbookObservableV1(fixture.worldbook)
+            : projectWorkshopTavernRegexObservableV1(fixture.regex),
+        ),
+      },
+    }))),
+  };
+  const wire = decodeRegistryIndexWire({
+    schemaVersion: 1,
+    cardManifests: [manifestWithObservableHashes],
+    packages: [],
+  });
+  const encodedIndex = encodeRegistryCanonicalJson(
+    registryIndexWireSchemaV3,
+    wire,
+  );
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
+  return bindLocalSnapshotToCardManifest(fixture.snapshot, pinnedIndex);
 }
 
 function poolRegex(index: number, replaceString: string, enabled = false) {
@@ -612,39 +653,34 @@ describe('V1 exact local CardManifest binding', () => {
   });
 
   it('binds Tavern snapshots by observable behavior without reverse V1 reconstruction', async () => {
-    const { worldbook, regex, snapshot } = createTavernSnapshotFixture();
-    const manifest = createManifest();
-    const manifestWithObservableHashes = {
-      ...manifest,
-      entries: await Promise.all(manifest.entries.map(async (entry, index) => ({
-        ...entry,
-        sourceBinding: {
-          ...entry.sourceBinding,
-          tavernObservableHash: await observableHash(
-            index === 0
-              ? projectWorkshopTavernWorldbookObservableV1(worldbook)
-              : projectWorkshopTavernRegexObservableV1(regex),
-          ),
-        },
-      }))),
-    };
-    const wire = decodeRegistryIndexWire({
-      schemaVersion: 1,
-      cardManifests: [manifestWithObservableHashes],
-      packages: [],
-    });
-    const encodedIndex = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV3,
-      wire,
-    );
-    const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
-
-    const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+    const result = await bindTavernSnapshotFixture(createTavernSnapshotFixture());
 
     expect(result.entries).toMatchObject([
       { status: 'exact', enabled: false },
       { status: 'exact', enabled: true },
     ]);
+  });
+
+  it('keeps managed Worldbook locators out of built-in card binding', async () => {
+    const managedEntry = {
+      ...createTavernSnapshotFixture().worldbook,
+      name: 'Installed package entry',
+      content: 'managed package body',
+    };
+    const fixture = createTavernSnapshotFixture({
+      managedWorldbooks: [{
+        sourceId: 'managed_worldbook_0123456789',
+        entry: managedEntry,
+      }],
+    });
+    const result = await bindTavernSnapshotFixture(fixture);
+
+    expect(result.entries[0]).toMatchObject({
+      entryId: 'daoyuan.worldbook.core_lore',
+      status: 'exact',
+      sourceIndex: 0,
+      enabled: false,
+    });
   });
 
   it('does not misreport old Registry entries without Tavern hashes as modified', async () => {
