@@ -1012,6 +1012,7 @@ export class WorkshopTavernController {
       if (this.#closed) return;
       this.#sessionCharacterId = characterId;
     } catch (error) {
+      if (this.#closed) return;
       reportWorkshopTavernFailure('character pinning', error);
       this.#invalidateForCharacterChange(emit);
     }
@@ -1029,6 +1030,7 @@ export class WorkshopTavernController {
       if (this.#closed || this.#sessionCharacterId !== pinned) return;
       if (characterId !== pinned) this.#invalidateForCharacterChange(emit);
     } catch (error) {
+      if (this.#closed || this.#sessionCharacterId !== pinned) return;
       reportWorkshopTavernFailure('character change validation', error);
       this.#invalidateForCharacterChange(emit);
     }

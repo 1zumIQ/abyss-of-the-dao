@@ -566,6 +566,40 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)?.type).toBe('snapshot');
   });
 
+  it.each(['pin', 'change'] as const)(
+    'keeps a rejected in-flight character %s silent after teardown',
+    async (operation) => {
+      const harness = createHarness();
+      if (operation === 'change') {
+        await harness.controller.pinCurrentCharacter(
+          (event) => harness.emitted.push(event),
+        );
+      }
+      const consoleError = vi.spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      let rejectRead!: (error: unknown) => void;
+      harness.adapter.getCurrentCharacterId = vi.fn(() => new Promise<string>(
+        (_resolve, reject) => {
+          rejectRead = reject;
+        },
+      ));
+      const pending = operation === 'pin'
+        ? harness.controller.pinCurrentCharacter(
+            (event) => harness.emitted.push(event),
+          )
+        : harness.controller.handleCharacterChange(
+            (event) => harness.emitted.push(event),
+          );
+
+      harness.controller.invalidate();
+      rejectRead(new Error('session teardown'));
+      await pending;
+
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(harness.emitted).toEqual([]);
+    },
+  );
+
   it('derives snapshot coverage from the capabilities captured this time', async () => {
     const adapter = new FakeAdapter();
     adapter.failGlobalRegex = true;
