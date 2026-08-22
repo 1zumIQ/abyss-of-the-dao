@@ -1,14 +1,35 @@
 ---
 feature: node-inspector-content-diff
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: preview-cf
-commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..
+commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..b5bbb47e4
 ---
 
 # 节点检查器条目卡与内容差异面板重构
 
 ## Report
+
+**What was built** — 节点检查器的条目卡与内容差异展示按 S2 设计完成重构。条目卡提取为 `LocalPreviewEntryCard`，纯派生逻辑（标题/事实/开关文案）移入 `local-preview-entry.ts`；卡底部合并为单行——左侧变化事实、右下角紧凑动作组，「还原原版」与「查看内容变化」（披露按钮，`aria-expanded` + 旋转 chevron + `aria-controls`）不再独占整行。`LocalPreviewEntryContentDiff` 重写为卡内联展开面板：人类可读标题、「内容变化」徽章与信任说明、加载骨架（shimmer）、失败态 `role="alert"` + 重试按钮、按字段的版本窗格（已安装/原版/调整后）带语义状态点（本地修改 warning、待调整 gold）、UTF-8 字节数、缺失值淡色斜体占位与截断提示；展开卡片金色描边高亮，收起即卸载。
+
+展开选择改为 `{nodeId, entryId}` 对的派生态：仅当节点未变、条目仍存在且可构造详情请求时视为展开，回到原节点恢复阅读位置，条目/版本缺失时自动收敛，不会残留冻结或滚动状态。展开期间 `useEntryPageSize` 冻结自适应（含条目总数变化时的 reset），`.nodeInspector` 临时允许纵向滚动兜底桌面固定高列。CSS 模块整体重写：全部使用设计令牌（明暗两主题自动适配），无 px 布局尺寸，≤48rem 窗格纵向堆叠，动效遵循全局 reduced-motion 兜底。数据管线（worker 协议/session/view-model）未动。
+
+**Verification** —
+
+- `pnpm exec vitest run LocalPreviewNodeInspector.test.tsx LocalPreviewSelectedNodeInspector.test.tsx`（apps/workshop）：13/13 通过（含新增展开/收起、单开互斥、失败重试用例）。
+- `pnpm test:unit`（apps/workshop 全量单元测试）：497 文件 / 3822 用例全部通过。
+- `pnpm typecheck`（apps/workshop 四个 tsconfig）：通过。
+- `pnpm lint`（apps/workshop eslint --max-warnings=0）：通过。
+- `pnpm build:cloudflare`（apps/workshop 生产构建）：通过。
+- pre-commit 钩子全套（turbo 构建/测试 + module boundaries）：通过。
+- TSX↔module.css 类名交叉核对：无缺失引用。
+- 未做：浏览器视觉走查（双主题实际渲染留待人工作业确认）。
+
+**Journey log** —
+
+- jsdom 下 React act 环境会吞掉 act 外落地的状态更新：同步断言刚触发异步加载的面板会偶发找不到内容，测试必须在点击后 `await findBy*` 再断言，不能依赖同步 `getAllBy*`。
+- 分页自适应 hook 与内联展开面板存在高度反馈耦合：不冻结测量时，面板撑高列内容 → 容量收缩 → 展开条目被挤出当前页 → 面板消失。冻结 + 解冻重测是最小正确解。
+- `react-hooks/set-state-in-effect` 规则推动了两个更好的形态：retry 的 loading 复位放进事件处理器而非 effect；跨节点的展开选择用 `{nodeId, entryId}` 派生失效替代 effect 清除，顺带消除了 A→B→A 的状态丢失。
 
 ## [S1] Problem
 
@@ -59,9 +80,9 @@ commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..
 
 ## Tasks
 
-- [ ] T1: 提取 `local-preview-entry.ts` 纯函数模块与 `LocalPreviewEntryCard` 组件，NodeInspector 组合卡片 — acceptance: 卡片信息架构（标题/徽章/事实/开关）与既有语义等价，检查器仅做编排 (covers: S2)
-- [ ] T2: 条目卡底部行合并，动作组右下角对齐，「查看内容变化」为披露按钮（aria-expanded + chevron） — acceptance: 按钮不再独占整行，aria-expanded 正确翻转 (covers: S2)
-- [ ] T3: 重写 `LocalPreviewEntryContentDiff` 为卡内联展开面板：人类标题、骨架、失败重试、版本窗格与语义色调 — acceptance: 点击后面板在对应条目卡内展开，收起后 DOM 移除；失败可重试 (covers: S2)
-- [ ] T4: 展开期冻结分页自适应 + 检查器滚动兜底 + 展开选择随节点派生失效 — acceptance: 展开不改变每页条数；切节点/翻页/变更成功仍收起；条目或版本缺失时不残留展开态 (covers: S2)
-- [ ] T5: 重构 inspector CSS（卡片底部行、展开动效、面板与窗格、骨架 shimmer，双主题与 reduced-motion 适配） — acceptance: 明暗两主题视觉完整，动效遵循 reduced-motion (covers: S2)
-- [ ] T6: 更新与新增组件测试（展开/收起、单开互斥、失败重试、既有回归） — acceptance: workshop 相关 vitest 全绿 (covers: S2)
+- [x] T1: 提取 `local-preview-entry.ts` 纯函数模块与 `LocalPreviewEntryCard` 组件，NodeInspector 组合卡片 — acceptance: 卡片信息架构（标题/徽章/事实/开关）与既有语义等价，检查器仅做编排 (covers: S2)
+- [x] T2: 条目卡底部行合并，动作组右下角对齐，「查看内容变化」为披露按钮（aria-expanded + chevron） — acceptance: 按钮不再独占整行，aria-expanded 正确翻转 (covers: S2)
+- [x] T3: 重写 `LocalPreviewEntryContentDiff` 为卡内联展开面板：人类标题、骨架、失败重试、版本窗格与语义色调 — acceptance: 点击后面板在对应条目卡内展开，收起后 DOM 移除；失败可重试 (covers: S2)
+- [x] T4: 展开期冻结分页自适应 + 检查器滚动兜底 + 展开选择随节点派生失效 — acceptance: 展开不改变每页条数；切节点/翻页/变更成功仍收起；条目或版本缺失时不残留展开态 (covers: S2)
+- [x] T5: 重构 inspector CSS（卡片底部行、展开动效、面板与窗格、骨架 shimmer，双主题与 reduced-motion 适配） — acceptance: 明暗两主题视觉完整，动效遵循 reduced-motion (covers: S2)
+- [x] T6: 更新与新增组件测试（展开/收起、单开互斥、失败重试、既有回归） — acceptance: workshop 相关 vitest 全绿 (covers: S2)
