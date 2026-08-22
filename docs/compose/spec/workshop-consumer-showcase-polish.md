@@ -10,6 +10,28 @@ commits: 1ffa92c34..<head>
 
 ## Report
 
+**What was built** — 公开区展示页按六项反馈整体打磨。消费投影契约的条目项新增 `label`（投影时从已验签内容提取 worldbook/character `displayName`、regex `scriptName`），条目区改为按类型分组（世界书/角色/正则）的紧凑行卡，行标题为展示名，entry id 降级到「详细设置」抽屉元信息；有界分页保留。图片资源重写为横向虚拟条带画廊：统一视觉高度、宽度随宽高比自适应，左右圆形按钮按视口步进滚动，挂载即自动补齐全量资源清单（全集 ≤100，至多一次额外 worker 查询），灯箱以全集计数浏览且不跨过未就绪槽位；资源章节不再需要翻页器。
+
+目录卡片的安装命令重构为单一状态机编排：`c-pub-action-status` 移入卡片标题行右端（小号弱化文本、超长省略、`role="status"`），命令失败时主按钮位本身变为「重试」重放上一意图，失败前的自然主操作保留为 ghost 次操作，独立重试按钮删除；标题行状态与底部操作区通过会话级外部存储共享命令状态（`successToken` 仅在成功后自增，用于复位版本选择）。「锁定」词汇全部替换为 Pin 图标按钮语言：卡片版本选择器是 Pin 图标按钮（原生 select 覆层保证下拉可靠性），详情页为「固定此版本/取消固定」图标按钮。返回链接获得从容的留白与 focus 环，`.c-workshop-main` 增加桌面端底部留白，包页主栏顺序调整为 图片资源 → 条目 → 样式 → 版本说明，hero 内容芯片同步。
+
+**Verification** — 全部在最终代码状态上执行：
+
+- `pnpm vitest run src`（apps/workshop）— 463 files / 3577 tests PASS（含新增 label 投影契约测试、横向画廊/稀疏槽位灯箱测试、状态机重试编排测试）
+- `pnpm typecheck`（apps/workshop，4 个 tsconfig）— PASS
+- `pnpm lint`（apps/workshop，eslint --max-warnings=0）— PASS
+- 根 `pnpm check` — 43/43 PASS（含 module boundaries，3427 production sources）
+- 根 `pnpm build:cloudflare` — 5/5 PASS
+- Husky pre-commit（两次 amend）均完整跑通
+- 未做浏览器目测（本地无公开区种子数据）；CSS 视觉以代码审查覆盖
+
+**Journey log**
+
+- 卡片状态要放到标题行而操作区留在底部，两个区域需要同一份命令状态：把 pending/failed 提升到模块级外部存储（`useSyncExternalStore` 按 packageId 键）比 prop 钻孔或双挂载去抖都简单，且天然 SSR 安全。
+- 「重试」并入主按钮位后会吞掉自然主操作（pin 失败后无法直达自动选版安装）：用 `retryAlternates` 在意图不同时把自然主操作保留为 ghost 次操作，死路消失。
+- 版本选择的「成功才清空、失败保留」语义改用 `key={successToken}` 重挂载实现，避免 effect 内 setState 触发 react-hooks/set-state-in-effect；注意测试断言要在重挂载后重新查询元素。
+- eslint-plugin-react-hooks v7 对 TanStack Virtual 的 `useVirtualizer` 有内置 incompatible-library 标记（React Compiler 记忆化互操作提示，仓库未启用 Compiler）；仿照 `useWorkshopWindowVirtualizer` 把 API 形状隔离进 `useWorkshopElementVirtualizer` 并在该隔离层统一豁免。
+- 懒加载图片只增大轨道 scrollWidth、不改变视口尺寸：ResizeObserver 必须同时观察轨道元素，否则左右导航按钮在图片加载完成前不会出现。
+
 ## [S1] Problem
 
 上一轮交付的公开区展示页（`1ffa92c34`）遗留六类体验问题：
@@ -110,10 +132,10 @@ commits: 1ffa92c34..<head>
 
 ## Tasks
 
-- [ ] T1: 消费投影契约新增条目 `label` 并在投影时提取 — acceptance: overview 与条目页 items 携带 displayName/scriptName 提取的 label，缺失 label 的载荷无法通过当前版本 schema（covers: S2）
-- [ ] T2: `ReleaseImageGallery` 重写为横向虚拟条带画廊（左右按钮 + 挂载补齐全量 + 灯箱全集导航），controller 资源累积，资源章节移除翻页器 — acceptance: 画廊为横向条带与左右导航按钮，灯箱计数为全集位置，资源章节无「上一页/下一页」（covers: S2）
-- [ ] T3: 条目章节类型分组 + 展示名标题 + 抽屉内 entry id 元信息 — acceptance: 条目按世界书/角色/正则分组，行标题为展示名，entry id 仅出现在抽屉详情元信息中，分页语义不变（covers: S2; depends: T1）
-- [ ] T4: 卡片状态移至标题行右端 + 命令状态机编排（failed 时主按钮变「重试」重放 lastIntent，删除独立重试按钮） — acceptance: 卡片标题行右端显示状态文本；命令失败后主按钮为「重试」且点击重放上一意图；status 内无重试按钮（covers: S2）
-- [ ] T5: Pin/PinOff 图标按钮替换「锁定」词汇（卡片版本选择器 + 详情页固定/取消固定 + 全部消费区文案） — acceptance: 消费区 UI 不再出现「锁定」字样；卡片 Pin 按钮选中版本即固定；详情页为「固定此版本/取消固定」图标按钮（covers: S2; depends: T4）
-- [ ] T6: `c-pub-back` 留白调整 + `.c-workshop-main` 底部留白 + 章节/芯片顺序调整 — acceptance: 返回链接与页底留白符合设计；包页主栏顺序为图片资源→条目→样式→版本说明，芯片顺序一致（covers: S2）
-- [ ] T7: 测试更新与全量验证 — acceptance: 受影响 Vitest 套件改写后通过，`pnpm check` 与 Workshop 构建通过（covers: S2; depends: T1, T2, T3, T4, T5, T6）
+- [x] T1: 消费投影契约新增条目 `label` 并在投影时提取 — acceptance: overview 与条目页 items 携带 displayName/scriptName 提取的 label，缺失 label 的载荷无法通过当前版本 schema（covers: S2）
+- [x] T2: `ReleaseImageGallery` 重写为横向虚拟条带画廊（左右按钮 + 挂载补齐全量 + 灯箱全集导航），controller 资源累积，资源章节移除翻页器 — acceptance: 画廊为横向条带与左右导航按钮，灯箱计数为全集位置，资源章节无「上一页/下一页」（covers: S2）
+- [x] T3: 条目章节类型分组 + 展示名标题 + 抽屉内 entry id 元信息 — acceptance: 条目按世界书/角色/正则分组，行标题为展示名，entry id 仅出现在抽屉详情元信息中，分页语义不变（covers: S2; depends: T1）
+- [x] T4: 卡片状态移至标题行右端 + 命令状态机编排（failed 时主按钮变「重试」重放 lastIntent，删除独立重试按钮） — acceptance: 卡片标题行右端显示状态文本；命令失败后主按钮为「重试」且点击重放上一意图；status 内无重试按钮（covers: S2）
+- [x] T5: Pin/PinOff 图标按钮替换「锁定」词汇（卡片版本选择器 + 详情页固定/取消固定 + 全部消费区文案） — acceptance: 消费区 UI 不再出现「锁定」字样；卡片 Pin 按钮选中版本即固定；详情页为「固定此版本/取消固定」图标按钮（covers: S2; depends: T4）
+- [x] T6: `c-pub-back` 留白调整 + `.c-workshop-main` 底部留白 + 章节/芯片顺序调整 — acceptance: 返回链接与页底留白符合设计；包页主栏顺序为图片资源→条目→样式→版本说明，芯片顺序一致（covers: S2）
+- [x] T7: 测试更新与全量验证 — acceptance: 受影响 Vitest 套件改写后通过，`pnpm check` 与 Workshop 构建通过（covers: S2; depends: T1, T2, T3, T4, T5, T6）
