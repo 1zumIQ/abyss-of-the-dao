@@ -30,9 +30,34 @@
 }
 
 .trigger[data-size="compact"] {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.625rem;
+}
+
+.trigger[data-size="compact"] > span {
+  display: inline-flex;
   inline-size: 1.125rem;
   block-size: 1.125rem;
-  font-size: 0.625rem;
+  align-items: center;
+  justify-content: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+}
+
+.trigger[data-size="compact"]:hover,
+.trigger[data-size="compact"][data-state="open"] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.trigger[data-size="compact"]:hover > span,
+.trigger[data-size="compact"][data-state="open"] > span {
+  border-color: var(--line-strong);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
 }
 
 .content {
