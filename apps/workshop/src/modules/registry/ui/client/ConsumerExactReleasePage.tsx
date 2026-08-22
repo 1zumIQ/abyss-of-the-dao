@@ -5,6 +5,10 @@ import { useMemo } from 'react';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import {
+  packagePageRoute,
+  workshopDirectoryPath,
+} from '@/modules/registry/domain/presentation';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerReleaseView } from './ConsumerReleaseView';
 import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projection';
@@ -46,6 +50,7 @@ export function ConsumerExactReleasePage({
     );
   }
 
+  const isLatest = page.release.version === page.package.latestRelease?.version;
   return (
     <div data-registry-source={pinned.source}>
       <div className="l-container">
@@ -59,7 +64,16 @@ export function ConsumerExactReleasePage({
       <ConsumerReleaseView
         release={page.release}
         history={page.history}
-        isLatest={page.release.version === page.package.latestRelease?.version}
+        isLatest={isLatest}
+        back={isLatest
+          ? {
+            fallbackHref: workshopDirectoryPath({ query: null, type: 'all' }),
+            label: '返回目录',
+          }
+          : {
+            fallbackHref: packagePageRoute(page.release.packageId),
+            label: '返回作品页',
+          }}
         actions={(
           <ExactReleaseAction
             packageId={page.release.packageId}

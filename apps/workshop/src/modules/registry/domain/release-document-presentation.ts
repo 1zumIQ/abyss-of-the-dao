@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   draftStylePathSchemaV1,
   entryIdSchema,
+  labelSchema,
   normalizedTextSchema,
   packageVersionSchema,
 } from '@/modules/content/domain';
@@ -255,6 +256,31 @@ export const materializedReleaseDocumentProjectionSchemaV1 = z.strictObject({
 
 export const ConsumerReleaseContentSchemaVersion = 1 as const;
 
+/**
+ * 消费投影的条目项:公开条目字段之外附带从已验签内容提取的展示名
+ * (worldbook/character 的 displayName、regex 的 scriptName),供条目清单
+ * 直接呈现有意义的标题。发布 Index 与 SSR materialized 投影不受影响。
+ */
+export const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
+  label: labelSchema.max(256),
+});
+
+function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): string {
+  return entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
+}
+
+/** 为消费投影的条目页附加展示名;条目必然存在于已验签文档中。 */
+function withEntryLabels(
+  document: ReleaseDocumentWire,
+  items: readonly z.infer<typeof publicReleaseEntrySchemaV1>[],
+): z.infer<typeof consumerReleaseEntryItemSchemaV1>[] {
+  return items.map((item) => {
+    const entry = document.entries[item.entryId];
+    if (!entry) throw new ReleaseDocumentPresentationError();
+    return { ...item, label: releaseEntryLabel(entry) };
+  });
+}
+
 const consumerReleaseReadmeSchemaV1 = z.object({
   preview: publicReleaseReadmeSchemaV1.shape.preview,
   totalByteLength: z.number().int().nonnegative().safe(),
@@ -296,7 +322,7 @@ const consumerReleaseReadmeSchemaV1 = z.object({
 });
 
 const consumerReleaseEntriesSchemaV1 = z.object({
-  items: z.array(publicReleaseEntrySchemaV1)
+  items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
   totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
@@ -321,6 +347,7 @@ const consumerReleaseAssetsSchemaV1 = z.object({
     width: publicReleaseAssetSchemaV1.shape.width,
     height: publicReleaseAssetSchemaV1.shape.height,
     byteLength: publicReleaseAssetSchemaV1.shape.byteLength,
+    url: publicReleaseAssetSchemaV1.shape.url,
   }).superRefine((asset, context) => {
     if (asset.blobId !== `sha256:${asset.sha256}`) {
       context.addIssue({
@@ -546,7 +573,7 @@ export const consumerReleaseEntryPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   offset: consumerPageOffsetSchemaV1,
-  items: z.array(publicReleaseEntrySchemaV1)
+  items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
     .superRefine(addConsumerEntryPageIssues),
   totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
@@ -695,12 +722,16 @@ export type MaterializedReleaseDocumentProjectionV1 = z.infer<
 export type ConsumerReleaseContentV1 = z.infer<
   typeof consumerReleaseContentSchemaV1
 >;
+export type ConsumerReleaseEntryItemV1 = z.infer<
+  typeof consumerReleaseEntryItemSchemaV1
+>;
 export type ConsumerReleaseEntryPageV1 = z.infer<
   typeof consumerReleaseEntryPageSchemaV1
 >;
 export type ConsumerReleaseAssetPageV1 = z.infer<
   typeof consumerReleaseAssetPageSchemaV1
 >;
+export type ConsumerReleaseAssetItemV1 = ConsumerReleaseAssetPageV1['items'][number];
 export type ConsumerReleaseStylePageV1 = z.infer<
   typeof consumerReleaseStylePageSchemaV1
 >;
@@ -810,22 +841,6 @@ function projectReleaseAssets(
   });
 }
 
-function withoutAssetLocator(
-  asset: ReturnType<typeof projectAllReleaseAssets>[number],
-) {
-  return {
-    assetId: asset.assetId,
-    label: asset.label,
-    path: asset.path,
-    blobId: asset.blobId,
-    sha256: asset.sha256,
-    mimeType: asset.mimeType,
-    width: asset.width,
-    height: asset.height,
-    byteLength: asset.byteLength,
-  };
-}
-
 function projectAllReleaseStyles(document: ReleaseDocumentWire) {
   return document.ordering.styleOrder.map((path, ordinal) => {
     const source = document.styles[path];
@@ -907,7 +922,10 @@ export function projectConsumerReleaseEntryPage(
 ): ConsumerReleaseEntryPageV1 {
   const entries = projectAllReleaseEntries(document);
   requirePageOffset(offset, entries.length);
-  const items = entries.slice(offset, offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS);
+  const items = withEntryLabels(
+    document,
+    entries.slice(offset, offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS),
+  );
   return consumerReleaseEntryPageSchemaV1.parse({
     packageId,
     version,
@@ -920,7 +938,7 @@ export function projectConsumerReleaseEntryPage(
   });
 }
 
-/** Projects one bounded asset page without exposing an immutable locator. */
+/** Projects one bounded asset page with its immutable content URL. */
 export function projectConsumerReleaseAssetPage(
   contentBaseUrl: string,
   packageId: string,
@@ -930,9 +948,7 @@ export function projectConsumerReleaseAssetPage(
 ): ConsumerReleaseAssetPageV1 {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
   requirePageOffset(offset, assets.length);
-  const items = assets
-    .slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS)
-    .map(withoutAssetLocator);
+  const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
   return consumerReleaseAssetPageSchemaV1.parse({
     packageId,
     version,
@@ -1136,8 +1152,10 @@ export function projectMaterializedReleaseDocument(
 
 /**
  * Produces the bounded client view from one already verified Index/RD pair.
- * Locators, provider metadata, signing metadata, and install URLs stay inside
- * the Registry session and cannot cross this presentation boundary.
+ * Provider metadata, signing metadata, and install URLs stay inside the
+ * Registry session and cannot cross this presentation boundary; immutable
+ * asset content URLs are safe to expose because the session already holds
+ * the content base URL.
  */
 export function projectConsumerReleaseContent(
   contentBaseUrl: string,
@@ -1179,12 +1197,12 @@ export function projectConsumerReleaseContent(
       allowedImageUrls,
     },
     entries: {
-      items: entryProjection.entries,
+      items: withEntryLabels(document, entryProjection.entries),
       totalCount: entryProjection.totalCount,
       truncated: entryProjection.truncated,
     },
     assets: {
-      items: assetProjection.assets.map(withoutAssetLocator),
+      items: assetProjection.assets,
       totalCount: assetProjection.totalCount,
       truncated: assetProjection.truncated,
     },

@@ -428,7 +428,7 @@ export function LocalPreviewNodeInspector({
                             : { operation: 'pin', version: nextPackageVersion },
                         ),
                         node.hardPinned
-                          ? '已改为自动选择版本。'
+                          ? '已解除锁定。'
                           : `已锁定 v${nextPackageVersion}。`,
                       );
                     }}
@@ -457,7 +457,7 @@ export function LocalPreviewNodeInspector({
                         restoring
                           ? '已保留当前安装。'
                           : cancellingAddition
-                            ? '已取消加入。'
+                            ? '已取消安装。'
                             : '已准备移除该扩展。',
                       );
                     }}

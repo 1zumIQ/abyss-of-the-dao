@@ -7,7 +7,7 @@ import {
   type ConsumerReleaseReadmePageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import { formatBytes } from '@/modules/registry/domain/presentation';
-import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+import { ConsumerReleaseTextPager } from './ConsumerReleaseTextFragment';
 
 const SafeReadme = dynamic(() => (
   import('@/modules/registry/ui/SafeReadme').then((module) => (
@@ -34,25 +34,36 @@ export function ConsumerReleaseReadmeSection({
   regionId: string;
   visitedOffsetCount: number;
 }>) {
+  // 调用方(ConsumerReleaseShowcase)只在 preview 非空时渲染本章节。
+  if (readme.preview === null) return null;
+  const preview = readme.preview;
   return (
-    <section className="c-pub-content__section" aria-labelledby={`${regionId}-readme`}>
-      <h3 id={`${regionId}-readme`}>版本说明</h3>
-      {readme.preview === null ? (
-        <p className="c-pub-note">作者没有为这个版本提供说明。</p>
-      ) : page?.page ? (
-        <ConsumerReleaseTextFragment
-          caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
-          nextOffset={page.page.nextOffset}
-          pending={pending}
-          previousAvailable={visitedOffsetCount > 0}
-          source={page.page.source}
-          onPrevious={onPrevious}
-          onNext={onNext}
-        />
+    <section
+      className="c-pub-showcase__section"
+      aria-labelledby={`${regionId}-readme-title`}
+    >
+      <div className="c-pub-showcase__head">
+        <h2 id={`${regionId}-readme-title`}>版本说明</h2>
+      </div>
+      {page?.page ? (
+        <>
+          <SafeReadme
+            source={page.page.source}
+            allowedImageUrls={readme.allowedImageUrls}
+          />
+          <ConsumerReleaseTextPager
+            caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
+            nextOffset={page.page.nextOffset}
+            pending={pending}
+            previousAvailable={visitedOffsetCount > 0}
+            onPrevious={onPrevious}
+            onNext={onNext}
+          />
+        </>
       ) : (
         <>
           <SafeReadme
-            source={readme.preview}
+            source={preview}
             allowedImageUrls={readme.allowedImageUrls}
           />
           {readme.truncated ? (
@@ -60,7 +71,7 @@ export function ConsumerReleaseReadmeSection({
               className="c-button c-button--ghost c-button--sm"
               type="button"
               disabled={pending}
-              onClick={() => onContinue(readme.preview?.length ?? 0)}
+              onClick={() => onContinue(preview.length)}
             >
               继续查看版本说明
             </button>

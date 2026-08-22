@@ -311,6 +311,8 @@
   min-width: 0;
   max-width: 100%;
   flex: 1;
+  /* 页面内容与浏览器底边保持从容留白(移动端由标签栏避让规则接管)。 */
+  padding-block-end: clamp(var(--space-8), 7vh, var(--space-16));
 }
 
 /* ---- 移动端 ---- */

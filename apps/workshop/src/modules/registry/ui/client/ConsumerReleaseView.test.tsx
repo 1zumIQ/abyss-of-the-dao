@@ -1,0 +1,199 @@
+/** @vitest-environment jsdom */
+
+import { render, screen, within } from '@testing-library/react';
+import type { Route } from 'next';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  ConsumerReleaseContentV1,
+} from '@/modules/registry/domain/release-document-presentation';
+import type {
+  ConsumerExactReleaseV1,
+  ConsumerPackagePageV1,
+} from '@/modules/registry/domain/public-index-query';
+
+import {
+  ConsumerPackageWithoutInstallableReleaseView,
+  ConsumerReleaseView,
+} from './ConsumerReleaseView';
+
+const releaseContent = vi.hoisted(() => ({
+  open: vi.fn(),
+  query: vi.fn(),
+}));
+
+vi.mock('@/modules/registry/ui/client/session', () => ({
+  useWorkshopConsumerRegistry: () => ({ releaseContent }),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ back: vi.fn() }),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, href, ...props }: Readonly<{
+    children: ReactNode;
+    href: string;
+  }>) => <a {...props} href={href}>{children}</a>,
+}));
+
+const packageId = 'dlc:daoyuan.consumer_content';
+const version = '1.0.0';
+
+const release: ConsumerExactReleaseV1 = {
+  packageId,
+  type: 'dlc',
+  publisher: null,
+  version,
+  displayName: '消费者内容包',
+  summary: '一段简介',
+  publishedAt: '2026-07-20T00:00:00.000000Z',
+  availability: 'available',
+  contentCounts: { worldbook: 1, character: 0, regex: 0, styles: 1, assets: 1 },
+  relationCounts: { dependencies: 1, conflicts: 0 },
+  relations: {
+    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
+    conflicts: [],
+    totalCount: 1,
+    truncated: false,
+  },
+  artifact: {
+    sha256: 'a'.repeat(64),
+    byteLength: 2_048,
+    mediaType: 'application/vnd.daoyuan.dymod+zip',
+  },
+};
+
+const history: ConsumerPackagePageV1['history'] = {
+  packageId,
+  type: 'dlc',
+  releases: [{
+    version,
+    displayName: release.displayName,
+    summary: release.summary,
+    publishedAt: release.publishedAt,
+    availability: 'available',
+  }],
+};
+
+const overview: ConsumerReleaseContentV1 = {
+  packageId,
+  version,
+  availability: 'available',
+  readme: {
+    preview: '# Verified README',
+    totalByteLength: 17,
+    truncated: false,
+    allowedImageUrls: [],
+  },
+  entries: {
+    items: [{
+      entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+      kind: 'worldbook',
+      ordinal: 0,
+      defaultEnabled: true,
+      label: '示例条目',
+    }],
+    totalCount: 1,
+    truncated: false,
+  },
+  assets: {
+    items: [{
+      assetId: 'asset_018f0000-0000-7000-8000-000000000001',
+      label: '封面',
+      path: 'assets/cover.webp',
+      blobId: `sha256:${'b'.repeat(64)}`,
+      sha256: 'b'.repeat(64),
+      mimeType: 'image/webp',
+      width: 64,
+      height: 96,
+      byteLength: 128,
+      url: 'https://workshop-content.example/assets/cover.webp',
+    }],
+    totalCount: 1,
+    truncated: false,
+  },
+  styles: {
+    items: [{ path: 'assets/style-000.css', ordinal: 0, byteLength: 128 }],
+    totalCount: 1,
+    truncated: false,
+  },
+  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+};
+
+const back = { fallbackHref: '/workshop' as Route, label: '返回目录' };
+
+function renderReleaseView(
+  overrides: Readonly<Partial<ConsumerExactReleaseV1>> = {},
+) {
+  return render(
+    <ConsumerReleaseView
+      actions={<button type="button">安装 v1.0.0</button>}
+      back={back}
+      history={history}
+      isLatest
+      release={{ ...release, ...overrides }}
+    />,
+  );
+}
+
+describe('ConsumerReleaseView', () => {
+  beforeEach(() => {
+    releaseContent.open.mockReset();
+    releaseContent.query.mockReset();
+  });
+  it('renders hero content chips that jump to live showcase anchors', async () => {
+    releaseContent.open.mockResolvedValue(overview);
+    renderReleaseView();
+
+    const composition = screen.getByRole('navigation', { name: '内容构成' });
+    const chips = within(composition).getAllByRole('link');
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      '1图片资源',
+      '1世界书',
+      '1样式',
+    ]);
+
+    // 芯片来自 release.contentCounts,文档尚未加载完成时已可跳转。
+    await screen.findByRole('heading', { name: 'Verified README' });
+    for (const chip of chips) {
+      const href = chip.getAttribute('href');
+      expect(href).toMatch(/^#release-showcase-/u);
+      expect(document.getElementById(href!.slice(1))).not.toBeNull();
+    }
+    // 章节按 图片资源 → 条目 → 样式 → 版本说明 排列(getAllByRole 为文档顺序)。
+    const sectionNames = screen
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent)
+      .filter((name) => ['图片资源', '条目', '样式', '版本说明'].includes(name ?? ''));
+    expect(sectionNames).toEqual(['图片资源', '条目', '样式', '版本说明']);
+  });
+
+  it('uses uninstall wording for the yanked empty state', () => {
+    // 空态不依赖版本文档:让读取挂起,避免异步更新泄漏到测试外。
+    releaseContent.open.mockReturnValue(new Promise(() => undefined));
+    renderReleaseView({ availability: 'yanked' });
+
+    expect(screen.getByText(/仍可卸载/)).toBeInTheDocument();
+    expect(screen.queryByText(/本地预览中移除/)).not.toBeInTheDocument();
+  });
+
+  it('shares the hero structure without chips when no release is installable', () => {
+    render(
+      <ConsumerPackageWithoutInstallableReleaseView
+        actions={<button type="button">返回</button>}
+        back={back}
+        history={history}
+        packageId={packageId}
+        publisher={null}
+        type="dlc"
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: packageId })).toBeInTheDocument();
+    expect(screen.getByText(/不能再安装或固定这些版本/)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: '内容构成' }))
+      .not.toBeInTheDocument();
+  });
+});

@@ -1,54 +1,50 @@
 'use client';
 
-import {
-  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  type ConsumerReleaseAssetPageV1,
-} from '@/modules/registry/domain/release-document-presentation';
-import { formatBytes } from '@/modules/registry/domain/presentation';
+import { useEffect, useRef } from 'react';
+
+import type { ConsumerReleaseAssetItemV1 } from '@/modules/registry/domain/release-document-presentation';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
-import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
+import {
+  ReleaseImageGallery,
+  type ReleaseGalleryImage,
+} from './ReleaseImageGallery';
 
 export function ConsumerReleaseAssetsSection({
-  onPage,
-  page,
-  pending,
+  images,
+  onEnsure,
   regionId,
 }: Readonly<{
-  onPage(offset: number): void;
-  page: ConsumerReleaseAssetPageV1;
-  pending: boolean;
+  /** 全集顺序槽位;null 表示对应页尚未读取。 */
+  images: readonly (ConsumerReleaseAssetItemV1 | null)[];
+  onEnsure(): void;
   regionId: string;
 }>) {
+  const ensuredRef = useRef(false);
+  useEffect(() => {
+    if (ensuredRef.current) return;
+    ensuredRef.current = true;
+    onEnsure();
+  }, [onEnsure]);
+
   return (
-    <section className="c-pub-content__section" aria-labelledby={`${regionId}-assets`}>
-      <div className="c-pub-content__section-head">
-        <h3 id={`${regionId}-assets`}>图片资源</h3>
-        <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
+    <section
+      className="c-pub-showcase__section"
+      id={`${regionId}-assets`}
+      aria-labelledby={`${regionId}-assets-title`}
+    >
+      <div className="c-pub-showcase__head">
+        <h2 id={`${regionId}-assets-title`}>图片资源</h2>
+        <RegistryBadge tone="outline">{images.length} 项</RegistryBadge>
       </div>
-      <ul className="c-pub-content__assets">
-        {page.items.map((asset) => (
-          <li key={asset.assetId}>
-            <strong>{asset.label}</strong>
-            <code>{asset.path}</code>
-            <small>
-              {asset.width} × {asset.height} · {formatBytes(asset.byteLength)}
-            </small>
-          </li>
-        ))}
-      </ul>
-      <ConsumerReleaseInventoryPager
-        currentEnd={page.offset + page.items.length}
-        nextOffset={page.nextOffset}
-        pending={pending}
-        previousAvailable={page.offset > 0}
-        totalCount={page.totalCount}
-        onPrevious={() => onPage(Math.max(
-          0,
-          page.offset - CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-        ))}
-        onNext={() => {
-          if (page.nextOffset !== null) onPage(page.nextOffset);
-        }}
+      <ReleaseImageGallery
+        images={images.map((asset): ReleaseGalleryImage | null => (asset === null
+          ? null
+          : {
+            url: asset.url,
+            label: asset.label,
+            width: asset.width,
+            height: asset.height,
+          }))}
       />
     </section>
   );

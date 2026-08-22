@@ -8,13 +8,16 @@ import {
 import {
   publisherDirectoryPath,
   publisherPageRoute,
+  workshopDirectoryPath,
 } from '@/modules/registry/domain/presentation';
 import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 
+import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
+import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useRegistryCursorState } from './use-directory-query-state';
 import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
@@ -32,6 +35,7 @@ function ConsumerPublisherPageContent({
 }: ConsumerPublisherPageProps) {
   const {
     DirectoryPackageAction,
+    DirectoryPackageStatus,
     RegistryStatus,
   } = actionSlots;
   const { cursor, setCursor } = useRegistryCursorState();
@@ -87,8 +91,27 @@ function ConsumerPublisherPageContent({
         publisher={page.publisher}
         packages={page.packages.items}
         nextCursor={page.packages.nextCursor}
+        avatar={(
+          <PublisherAvatar
+            avatarUrl={page.publisher.currentAvatarUrl}
+            displayName={page.publisher.currentDisplayName}
+          />
+        )}
+        backLink={(
+          <ConsumerBackLink
+            fallbackHref={workshopDirectoryPath({ query: null, type: 'all' })}
+          >
+            返回目录
+          </ConsumerBackLink>
+        )}
         renderPackageAction={(item) => (
           <DirectoryPackageAction
+            item={item}
+            interactive={pinned.interactive}
+          />
+        )}
+        renderPackageStatus={(item) => (
+          <DirectoryPackageStatus
             item={item}
             interactive={pinned.interactive}
           />

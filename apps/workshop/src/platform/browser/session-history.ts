@@ -1,0 +1,62 @@
+/**
+ * Workshop 会话历史位置标记:layout 层安装的 history tracker 在
+ * pushState/replaceState/popstate 时维护 history.state 上的 marker,
+ * 供"返回上一页"类交互判断会话内是否确有前序条目(有则 router.back()
+ * 恢复滚动与筛选状态,无则退化为常规 Link 导航)。纯函数,无运行时依赖。
+ */
+
+const SESSION_HISTORY_STATE_KEY = '__daoyuanWorkshopDraftHistory';
+
+export type SessionHistoryMarker = Readonly<{
+  sessionId: string;
+  position: number;
+}>;
+
+export function sessionHistoryMarker(state: unknown): SessionHistoryMarker | null {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
+  const value = (state as Record<string, unknown>)[SESSION_HISTORY_STATE_KEY];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const candidate = value as Partial<SessionHistoryMarker>;
+  if (
+    typeof candidate.sessionId !== 'string'
+    || candidate.sessionId.length === 0
+    || !Number.isSafeInteger(candidate.position)
+    || (candidate.position as number) < 0
+  ) return null;
+  return {
+    sessionId: candidate.sessionId,
+    position: candidate.position as number,
+  };
+}
+
+export function withSessionHistoryMarker(
+  state: unknown,
+  marker: SessionHistoryMarker,
+): unknown {
+  // History accepts arbitrary structured-cloneable values. Only augment object
+  // states (including Next's __NA/router tree) so instrumentation never changes
+  // the native meaning of null, primitive, or array state.
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  return {
+    ...(state as Record<string, unknown>),
+    [SESSION_HISTORY_STATE_KEY]: marker,
+  };
+}
+
+export function sessionHistoryMarkersEqual(
+  left: SessionHistoryMarker | null,
+  right: SessionHistoryMarker | null,
+): boolean {
+  return left !== null
+    && right !== null
+    && left.sessionId === right.sessionId
+    && left.position === right.position;
+}
+
+export function sessionHistoryTraversalDelta(
+  origin: SessionHistoryMarker | null,
+  destination: SessionHistoryMarker | null,
+): number | null {
+  if (!origin || !destination || origin.sessionId !== destination.sessionId) return null;
+  return destination.position - origin.position;
+}
