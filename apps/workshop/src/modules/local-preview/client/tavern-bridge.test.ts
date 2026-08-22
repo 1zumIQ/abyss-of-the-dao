@@ -296,6 +296,8 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('keeps trusted modal control after the business port is invalidated', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
@@ -342,6 +344,11 @@ describe('Workshop Tavern iframe bridge', () => {
       reason: 'protocol',
       dismissible: true,
     });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('port_messageerror'),
+      expect.any(Error),
+    );
 
     bridge.dismissModal();
     expect(harness.parent.postMessage).toHaveBeenCalledTimes(1);
@@ -608,6 +615,8 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('ignores unrelated offers but fails closed on a future parent envelope', () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
@@ -639,12 +648,19 @@ describe('Workshop Tavern iframe bridge', () => {
       status: 'failed',
       reason: 'controller-incompatible',
     });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('window_message_decoding'),
+      expect.any(Error),
+    );
     disconnect();
     futureChannel.port2.close();
   });
 
   it('fails explicitly when a valid offer receives no controller ready', async () => {
     vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
@@ -664,6 +680,11 @@ describe('Workshop Tavern iframe bridge', () => {
       status: 'failed',
       reason: 'controller-incompatible',
     });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('connection_deadline'),
+      expect.any(Error),
+    );
 
     disconnect();
     channel.port2.close();
@@ -752,6 +773,8 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('fails the active attempt on a transferred-port messageerror', () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
@@ -771,6 +794,11 @@ describe('Workshop Tavern iframe bridge', () => {
       status: 'failed',
       reason: 'controller-incompatible',
     });
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('port_messageerror'),
+      expect.any(Error),
+    );
     disconnect();
     channel.port2.close();
   });

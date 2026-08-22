@@ -453,6 +453,8 @@ describe('LocalPreviewWorkspace', () => {
 
   it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
     vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
     Object.defineProperty(window, 'parent', {
       configurable: true,
@@ -483,6 +485,10 @@ describe('LocalPreviewWorkspace', () => {
 
       act(() => vi.advanceTimersByTime(5_000));
       expect(screen.queryByText('已自动调整。')).not.toBeInTheDocument();
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('connection_deadline'),
+        expect.any(Error),
+      );
     } finally {
       vi.useRealTimers();
       if (originalParent) {

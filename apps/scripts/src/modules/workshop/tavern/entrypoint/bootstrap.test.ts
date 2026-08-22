@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { controllerUrlForBootstrap } from './bootstrap';
+import {
+  controllerUrlForBootstrap,
+  runWorkshopTavernBootstrap,
+} from './bootstrap';
 
 describe('Workshop Tavern bootstrap URL', () => {
   it.each([
@@ -24,5 +27,27 @@ describe('Workshop Tavern bootstrap URL', () => {
     expect(() => controllerUrlForBootstrap(
       'https://cdn.example.com/scripts/prod/latest/other.js',
     )).toThrow('not canonical');
+  });
+
+  it('reports a rejected bootstrap promise at the entrypoint owner', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    runWorkshopTavernBootstrap({
+      sourceWindow: window,
+      moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+      registration: {
+        releaseId: 'release-1',
+        channel: 'preview',
+        workshopOrigin: 'https://workshop.example.com',
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('bootstrap'),
+        expect.any(TypeError),
+      );
+    });
   });
 });
