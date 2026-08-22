@@ -11,6 +11,7 @@ import {
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { registerWorkshopOpenButton } from './open-button';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
@@ -74,16 +75,18 @@ export async function bootstrapWorkshopTavern(
     createWorkshopTavernOwnerBridge(options.sourceWindow);
 
   const existing = hostApi(targetWindow);
-  if (existing) {
-    existing.registerBridge(options.registration);
-    return existing;
-  }
-  await injectWindowModule(
-    targetWindow,
-    `import ${JSON.stringify(options.moduleUrl)};`,
-    { daoyuanWorkshopController: '' },
-  );
-  return waitForHostApi(targetWindow);
+  existing?.registerBridge(options.registration);
+  const api = existing
+    ?? await (async () => {
+      await injectWindowModule(
+        targetWindow,
+        `import ${JSON.stringify(options.moduleUrl)};`,
+        { daoyuanWorkshopController: '' },
+      );
+      return waitForHostApi(targetWindow);
+    })();
+  registerWorkshopOpenButton(() => api.open());
+  return api;
 }
 
 /** Entrypoint-owned bootstrap: rejected setup is terminal and must stay visible locally. */
