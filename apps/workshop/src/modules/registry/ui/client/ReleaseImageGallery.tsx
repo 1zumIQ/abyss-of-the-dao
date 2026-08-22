@@ -82,6 +82,10 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
       ? null
       : new ResizeObserver(syncScrollState);
     observer?.observe(viewport);
+    // 懒加载图片会增大轨道宽度而不改变视口尺寸,轨道也要纳入观察,
+    // 否则导航按钮在图片加载完成前不会出现。
+    const track = viewport.firstElementChild;
+    if (track instanceof HTMLElement) observer?.observe(track);
     return () => observer?.disconnect();
   }, [images.length, isVirtualizing, syncScrollState]);
 

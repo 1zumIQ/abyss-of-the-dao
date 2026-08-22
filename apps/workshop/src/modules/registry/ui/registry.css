@@ -231,8 +231,7 @@
   gap: var(--space-2);
 }
 
-.c-pub-split-action__main,
-.c-pub-split-action__select {
+.c-pub-split-action__main {
   min-height: 2.25rem;
 }
 

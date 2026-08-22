@@ -5,7 +5,6 @@
 // 使「重试」能够编排进主按钮而不是独立控件。
 
 import { useCallback, useSyncExternalStore } from 'react';
-
 import {
   useWorkshopPreviewClient,
   type WorkshopPreviewPackageIntent,
@@ -59,9 +58,14 @@ function subscribeCommandState(packageId: string, listener: () => void): () => v
 
 export function usePackageIntentCommand(packageId: string) {
   const { actions } = useWorkshopPreviewClient();
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeCommandState(packageId, listener),
+    [packageId],
+  );
+  const getSnapshot = useCallback(() => getCommandState(packageId), [packageId]);
   const state = useSyncExternalStore(
-    (listener) => subscribeCommandState(packageId, listener),
-    () => getCommandState(packageId),
+    subscribe,
+    getSnapshot,
     () => INITIAL_COMMAND_STATE,
   );
   const execute = useCallback(async (
