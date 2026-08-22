@@ -1,9 +1,8 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: delivered
+status: in-progress
 updated: 2026-08-22
 branch: dev-cf
-commits: cc460d18a..5c80d2d92
 ---
 
 # Workshop CardComponent Installation Semantics
@@ -17,13 +16,14 @@ resolver 静默卸载的 retained install root；Package 和 CardComponent 即�
 候选保持“未安装”，不会再伪装成 installed-but-disabled。主图只投影 proposed 安装集合，未安装
 候选进入独立 inventory，entry/owner runtime actions 不调用 resolver，也不会改变安装 membership。
 
-角色池 override 仍是唯一的受评审物理替换例外：八条可定位但局部修改或 mixed 的 Regex 归于一个
-source-backed Legacy carrier，不产生 synthetic custom component，也不会与 Workshop peer 同时出现在
-主图。无关求解保留 carrier、正文和全部开关；Workshop Character Package 的安装依赖或显式安装
-Workshop 时，resolver 在一个 proposal transaction 中替换 carrier。apply plan 对 custom/mixed 或
-reviewed peer replacement 生成完整八成员 CAS，同时允许已经等于目标正文的成员留在组内；Scripts
-Controller 仍只执行一次物理 `regex_scripts` rewrite、持久化确认和完整 readback。自定义 carrier 的
-enabled-only 修改只改 `disabled`，不覆盖正文或未知宿主字段。
+角色池 override 仍是唯一的受评审物理替换例外：八条可定位但局部修改或 mixed 的 Regex 归于
+Legacy/Workshop 两个 reviewed peer 中证据更充分的 carrier，不产生 synthetic custom component，
+也不会与另一个 peer 同时出现在主图。`custom` 是 carrier 上的内容状态，不是组件身份；无关求解
+保留 carrier、正文和全部开关。Package 依赖或显式安装另一个 peer 时，resolver 在一个 proposal
+transaction 中替换 carrier。apply plan 对 custom 或 reviewed peer replacement 生成完整八成员 CAS，
+同时允许已经等于目标正文的成员留在组内；Scripts Controller 仍只执行一次物理
+`regex_scripts` rewrite、持久化确认和完整 readback。自定义 carrier 的 enabled-only 修改只改
+`disabled`，不覆盖正文或未知宿主字段。
 
 **Delivery and verification** — `5c80d2d92` 是真实双父 merge，父提交为当前语义基线
 `9f1b16f67` 与 `preview-cf@678e0b836`。focused Catalog/Workshop 回归为 `13/13` 与 `182/182`；
@@ -40,8 +40,8 @@ current-only codebase consistency 均给出 PASS；唯一 Low 是交付状态尚
    避免继续把 owner-level enabled 当成安装镜像。
 2. 合并前先对齐 local-content-safety；冲突根因不是自定义正文，而是旧分支把同一组物理 Regex 投影
    成两个逻辑安装节点。
-3. 合并采用一个 custom Legacy carrier 加一个 available Workshop candidate，并保留 targeted CAS、
-   未知字段 round-trip 与单次宿主整表写入。
+3. 合并后的 single-carrier 结构保留 targeted CAS、未知字段 round-trip 与单次宿主整表写入；本次
+   amendment 进一步纠正 custom carrier 不能永远降级为 Legacy 的身份缺失。
 4. test-first 回归先复现协议拒绝 mixed replacement 和真实 Worker 只识别一个成员，随后以完整链路
    修复并通过两套平台构建。
 
@@ -125,25 +125,30 @@ installation carrier and one proposed implementation selection.
 - Source-backed components are installed when every reviewed member has a unique usable locator;
   exact or content-modified bodies retain installation identity, while missing or ambiguous
   members fail closed for that component.
-- Character-injection binding separates member content match from installation membership. The
-  group observation is `reviewed(componentId)` when all eight bodies match one reviewed peer,
-  `custom` when all eight physical locators are uniquely readable but at least one body differs,
-  and `unavailable` only when the physical group cannot be targeted safely.
+- Character-injection binding separates carrier identity, member content match and installation
+  membership. The group observation is `reviewed(componentId)` when all eight bodies match one
+  reviewed peer, `custom(componentId)` when all eight physical locators are uniquely readable but
+  at least one body differs, and `unavailable` only when the physical group cannot be targeted
+  safely. `componentId` is always one of the reviewed Legacy/Workshop peers for an addressable
+  observation; `custom` never erases it.
 - The character-injection implementation group has exactly one installed carrier: the matching
-  reviewed peer, or the source-backed Legacy carrier for a custom observation. Only that carrier
-  contributes actual/proposed entries, runtime status and graph membership. Custom members use
-  ordinary exact/modified entry facts and member-level warnings; they do not create a synthetic
-  component, a second logical peer node or a group-level blocking diagnostic.
+  reviewed peer, or the closest reviewed peer for a custom observation. Exact source/generated
+  member matches are counted independently; the greater count selects Legacy/Workshop, and a tie
+  conservatively selects Legacy because Tavern stores no separate carrier marker. Only that
+  carrier contributes actual/proposed entries, runtime status and graph membership. Each member is
+  exact or modified relative to the selected carrier, so unaffected members keep exact facts and
+  only divergent members receive warnings. Custom content does not create a synthetic component,
+  a second logical peer node or a group-level blocking diagnostic.
 - With Legacy recognized, Workshop remains an available uninstalled candidate. A package's
   explicit dependency may select Workshop and replace the replaceable Legacy preference. Without
   such a dependency or explicit component-install action, the proposal retains Legacy.
 - Resolver selection may logically remove Legacy and install Workshop, but Tavern apply emits one
   atomic eight-member `builtinRegexChanges` rewrite over the existing locators, preserving the
   freshest `disabled` values and never materializing duplicate Regex rows.
-- Keeping the custom Legacy carrier preserves every current Regex body. An enabled-only edit emits
-  a field-only change under the existing member CAS. Selecting a different reviewed peer emits a
-  complete eight-member replacement whose source implementation is explicitly unknown when the
-  observed bodies are custom; the target remains a reviewed Legacy or Workshop implementation.
+- Keeping a custom carrier preserves every current Regex body. An enabled-only edit emits a
+  field-only change under the existing member CAS. Selecting the other reviewed peer emits a
+  complete eight-member replacement whose source carrier remains explicit even though its current
+  bodies are custom; the target remains a reviewed Legacy or Workshop implementation.
 - No package-content scan, implicit Character dependency, generic JSON patch framework, or new
   built-in ownership ledger is introduced.
 
@@ -189,10 +194,10 @@ and version batch are not boundaries.
   equal the Manifest inventory.
 - Retained CardComponents plus actual/user package selections are hard installation roots.
   Session solver-added packages remain removable when no root needs them. The character-injection
-  carrier is instead a replaceable preference: a custom observation prefers its source-backed
-  Legacy carrier without claiming reviewed content, while a dependency may choose one reviewed
-  peer. Every addressable implementation group resolves to exactly one carrier, and mutual
-  conflicts ensure no result can install both peers.
+  carrier is instead a replaceable preference: a custom observation prefers its inferred
+  Legacy/Workshop carrier without claiming reviewed content, while a dependency may choose the
+  other reviewed peer. Every addressable implementation group resolves to exactly one carrier,
+  and mutual conflicts ensure no result can install both peers.
 - Solver output contains only the selected installed component/package closure and load order. It
   never emits disabled owners or entry switches. TypeScript pre-publication resolution and the
   browser WASM adapter consume the same installation semantics.
@@ -204,9 +209,9 @@ and version batch are not boundaries.
 - Proposal owns runtime entry migration. Existing entry switches carry by stable `entryId`, new
   package/component entries use authenticated defaults, and removed owners disappear from the
   proposed install set.
-- A custom character-injection proposal starts with the one source-backed carrier and its observed
-  entry bodies. Resolver output or an explicit install action replaces that carrier in one
-  transaction; it never appends a peer beside it. Unrelated resolution retains the custom carrier.
+- A custom character-injection proposal starts with its inferred carrier and observed entry bodies.
+  Resolver output or an explicit install action replaces that carrier in one transaction; it never
+  appends a peer beside it. Unrelated resolution retains the custom carrier.
 - Runtime actions operate on installed/proposed owners only: owner activation sets all entries to
   off or restores reviewed defaults; individual entry actions edit one entry. Neither action
   changes component/package membership or calls the resolver.
@@ -223,9 +228,11 @@ and version batch are not boundaries.
 
 - The main graph is the proposed installed dependency graph. Runtime-disabled nodes remain visible
   and participate in relations; their badge reports runtime status only.
-- A custom character-injection carrier is displayed as one locally modified component. If the
-  proposal selects Workshop, the main graph displays Workshop as the sole proposed carrier and the
-  diff records the replacement; the actual custom carrier is not rendered as a second active node.
+- A custom character-injection carrier keeps the reviewed component title (`原版角色池注入` or
+  `Workshop 角色池注入`) and displays local modification only as status/diagnostics. The graph must
+  never replace component identity with `角色池 Regex（本地自定义）`. If the proposal selects the
+  other peer, the main graph displays that peer as the sole proposed carrier and the diff records
+  the replacement; the actual custom carrier is not rendered as a second active node.
 - Replace the inactive-alternative inventory with an uninstalled-components inventory derived
   from `Manifest candidates - actual/proposal installation`. It shows Workshop as uninstalled
   while Legacy is installed, and vice versa after successful replacement.
@@ -253,10 +260,11 @@ and version batch are not boundaries.
   describes activation as graph participation.
 - Focused regression proves: Legacy installed/Workshop uninstalled; all-off installed owner still
   satisfies dependencies and still conflicts; a Character package dependency replaces Legacy
-  with Workshop; one or several locally modified members retain one Legacy carrier and remain
-  editable; missing/duplicate locators are unavailable; runtime switch edits do not call or alter
-  solver selection; custom enabled-only changes preserve bodies; and replacement generates exactly
-  one eight-member physical rewrite.
+  with Workshop; seven exact Workshop members plus one local edit retain a custom Workshop carrier
+  while a source-majority group retains Legacy; missing/duplicate locators are unavailable;
+  runtime switch edits do not call or alter solver selection; custom enabled-only changes preserve
+  bodies; and replacement generates exactly one eight-member physical rewrite with an explicit
+  source carrier.
 - Run catalog manifest validation/build, resolver TypeScript and WASM suites, Local Preview domain/
   Worker/view-model/UI tests, shared Tavern codec and Scripts Controller tests, affected workspace
   typecheck/lint, module boundaries, full `pnpm check`, and both platform builds where the changed
@@ -283,38 +291,19 @@ and version batch are not boundaries.
 
 ## Tasks
 
-- [x] T1: Rebaseline reviewed CardManifest ownership and installation relations — acceptance: all
-  supported manifests validate with unique entry ownership, the functional split in S3.2, direct
-  truthful install dependencies, non-conflicting realm components, and exactly one Legacy/
-  Workshop physical implementation group (covers: S2.2, S3.1, S3.2)
-- [x] T2: Replace resolver activation contracts with installation selection — acceptance: both
-  TypeScript and WASM paths accept retained components/replaceable preference/package roots with no
-  owner enabled/disabled or entry policy fields; all-off installed nodes still satisfy dependencies
-  and participate in conflicts; obsolete readers/reasons are absent (covers: S2.2, S4.1; depends: T1)
-- [x] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
-  contains one source-backed carrier for an addressable custom role-pool group, exposes only
-  member-level modified warnings, keeps the peer in available inventory, and represents
-  missing/duplicate/unreadable groups as unavailable without a synthetic component (covers: S2.1,
-  S3.1; depends: T1)
-- [x] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
-  desired installation; ordinary CardComponents remain retained roots; a custom implementation is
-  one replaceable Legacy preference; entry/owner activation edits preserve membership without
-  solver work; and explicit or dependency-selected replacement is atomic, validated and undoable
-  (covers: S2.1, S4.1, S4.2; depends: T2, T3)
-- [x] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
-  owner appears once regardless of runtime switches; custom content has one source-backed owner;
-  no inactive-alternative/application-effect semantics or duplicate injection node remains;
-  enabled-only custom edits preserve bodies; and custom/Legacy-to-Workshop emits one exact
-  eight-member physical rewrite (covers: S3.1, S5; depends: T4)
-- [x] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
-  changed wires have one current writer/reader and reject stale versions, CardManifest/Registry/WASM
-  artifacts are regenerated, and owning architecture docs state installation-only relations and
-  activation-only switches without contradictory current guidance (covers: S6; depends: T1-T5)
-- [x] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
-  catalog build/validation, resolver WASM integrity, Workshop/Scripts/catalog typecheck and lint,
-  module boundaries, full check and required platform builds pass with command evidence (covers:
-  S6; depends: T6)
-- [x] T8: Complete independent review and local merge delivery — acceptance: reviewer separately
-  passes spec compliance, correctness and codebase consistency with no unresolved critical finding;
-  the feature document records the integrated range and no push, deploy, Registry publication or
-  Tavern mutation is performed without a separate request (covers: S6; depends: T7)
+- [ ] T9: Preserve carrier identity on custom observations — acceptance: every addressable custom
+  observation carries exactly one reviewed component ID; Workshop-majority and Legacy-majority
+  member evidence select the corresponding carrier, with a deterministic Legacy tie fallback
+  (covers: S3.1)
+- [ ] T10: Propagate the custom carrier through installation and mutation — acceptance: actual,
+  proposal and resolver preference retain the inferred carrier; enabled-only changes preserve
+  content, while peer replacement records the explicit source carrier and remains one atomic
+  eight-member rewrite (covers: S2.1, S4.1, S4.2, S5; depends: T9)
+- [ ] T11: Preserve CardComponent identity in every projection — acceptance: custom Workshop and
+  custom Legacy nodes use their CardManifest display names, expose local modification as status,
+  keep only the opposite peer in uninstalled inventory, and never display a synthetic custom title
+  (covers: S3.1, S5; depends: T9, T10)
+- [ ] T12: Verify and independently review the amendment — acceptance: focused regressions,
+  affected typecheck/lint/build and the real local Tavern flow pass; reviewer separately passes
+  spec compliance, correctness and codebase consistency; no remote publication or Tavern mutation
+  occurs (covers: S6; depends: T9-T11)

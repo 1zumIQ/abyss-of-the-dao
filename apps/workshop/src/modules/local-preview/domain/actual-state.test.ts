@@ -385,7 +385,10 @@ describe('local preview actual state', () => {
         )),
         regexImplementationGroups: [Object.freeze({
           ...binding.regexImplementationGroups[0]!,
-          observation: Object.freeze({ kind: 'custom' as const }),
+          observation: Object.freeze({
+            kind: 'custom' as const,
+            componentId: sourceComponentId,
+          }),
         })],
       },
       recognition: { markerCount: 0, releases: [] },
@@ -401,7 +404,7 @@ describe('local preview actual state', () => {
       .toEqual([expect.objectContaining({
         id: sourceComponentId,
         implementation: expect.objectContaining({
-          observation: { kind: 'custom' },
+          observation: { kind: 'custom', componentId: sourceComponentId },
         }),
         entries: [expect.objectContaining({
           bindingStatus: 'modified',
@@ -414,6 +417,55 @@ describe('local preview actual state', () => {
     expect(custom.availableComponents.filter(
       ({ id }) => id === sourceComponentId || id === generatedComponentId,
     ).map(({ id }) => id)).toEqual([sourceComponentId, generatedComponentId]);
+
+    const customWorkshop = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding: {
+        ...binding,
+        entries: binding.entries.map((entry) => entry.entryId !== sourceEntryId
+          || entry.sourceIndex === null
+          || entry.implementation === undefined
+          ? entry
+          : {
+              ...entry,
+              entryId: generatedEntryId,
+              status: 'modified' as const,
+              implementation: {
+                ...entry.implementation,
+                role: 'generated' as const,
+                peerEntryId: sourceEntryId,
+              },
+              diagnostics: [{
+                code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+              }],
+            }),
+        regexImplementationGroups: [Object.freeze({
+          ...binding.regexImplementationGroups[0]!,
+          observation: Object.freeze({
+            kind: 'custom' as const,
+            componentId: generatedComponentId,
+          }),
+        })],
+      },
+      recognition: { markerCount: 0, releases: [] },
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
+        releases: [],
+        withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
+    });
+    expect(customWorkshop.components.filter(
+      ({ implementation }) => implementation != null,
+    )).toEqual([expect.objectContaining({
+      id: generatedComponentId,
+      implementation: expect.objectContaining({
+        role: 'generated',
+        observation: { kind: 'custom', componentId: generatedComponentId },
+      }),
+      entries: [expect.objectContaining({ bindingStatus: 'modified' })],
+    })]);
   });
 
   it('projects exact imported versions and switches without changing local state', () => {

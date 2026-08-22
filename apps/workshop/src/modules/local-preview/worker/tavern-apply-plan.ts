@@ -200,7 +200,7 @@ function assertReviewedRegexImplementation(
   const valid = group.sourceComponentId === reviewed.componentIds.legacy
     && group.generatedComponentId === reviewed.componentIds.workshop
     && (
-      group.observation.kind !== 'reviewed'
+      group.observation.kind === 'unavailable'
       || group.observation.componentId === reviewed.componentIds.legacy
       || group.observation.componentId === reviewed.componentIds.workshop
     )
@@ -273,9 +273,9 @@ function builtinRegexImplementationChanges(
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
     }
     const targetComponent = selectedTargets[0]!;
-    const installedCarrierId = group.observation.kind === 'reviewed'
-      ? group.observation.componentId
-      : group.observation.kind === 'custom' ? group.sourceComponentId : null;
+    const installedCarrierId = group.observation.kind === 'unavailable'
+      ? null
+      : group.observation.componentId;
     const replacingImplementation = installedCarrierId !== targetComponent.id;
     assertReviewedRegexImplementation(input, group);
     if (group.observation.kind === 'unavailable' || group.members.length !== 8) {
@@ -290,11 +290,9 @@ function builtinRegexImplementationChanges(
     const implementation: WorkshopTavernBuiltinRegexChangeV1['implementation'] =
       replacingImplementation
         ? {
-            sourceComponentId: group.observation.kind === 'reviewed'
-              ? group.observation.componentId as NonNullable<
-                  WorkshopTavernBuiltinRegexChangeV1['implementation']
-                >['sourceComponentId']
-              : null,
+            sourceComponentId: group.observation.componentId as NonNullable<
+              WorkshopTavernBuiltinRegexChangeV1['implementation']
+            >['sourceComponentId'],
             targetComponentId: targetComponent.id as NonNullable<
               WorkshopTavernBuiltinRegexChangeV1['implementation']
             >['targetComponentId'],

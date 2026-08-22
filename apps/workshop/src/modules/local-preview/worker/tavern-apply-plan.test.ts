@@ -333,7 +333,12 @@ function installationWithUnknownEntityMetadata(
 function fixture(
   addressable = true,
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
-  observation: 'custom' | 'mixed' | 'source' | 'generated' = 'custom',
+  observation:
+    | 'custom'
+    | 'custom-generated'
+    | 'mixed'
+    | 'source'
+    | 'generated' = 'custom',
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
@@ -345,6 +350,10 @@ function fixture(
     ? sourceRegexes
     : observation === 'generated'
       ? targetRegexes
+      : observation === 'custom-generated'
+        ? targetRegexes.map((target, index) => (
+            index === 0 ? { ...target, replaceString: 'custom-0' } : target
+          ))
       : observation === 'mixed'
         ? sourceRegexes.map((source, index) => (
             index % 2 === 0 ? source : targetRegexes[index]!
@@ -449,6 +458,8 @@ function fixture(
         ? 'source' as const
         : observation === 'generated'
           ? 'generated' as const
+          : observation === 'custom-generated'
+            ? index === 0 ? 'modified' as const : 'generated' as const
           : observation === 'mixed'
             ? index % 2 === 0 ? 'source' as const : 'generated' as const
             : index === 0 ? 'modified' as const : 'source' as const,
@@ -459,21 +470,28 @@ function fixture(
     observation: !addressable
       ? { kind: 'unavailable' }
       : observation === 'source'
-        ? { kind: 'reviewed', componentId: SOURCE_COMPONENT_ID }
+          ? { kind: 'reviewed', componentId: SOURCE_COMPONENT_ID }
         : observation === 'generated'
           ? { kind: 'reviewed', componentId: TARGET_COMPONENT_ID }
-          : { kind: 'custom' },
+          : {
+              kind: 'custom',
+              componentId: observation === 'custom-generated'
+                ? TARGET_COMPONENT_ID
+                : SOURCE_COMPONENT_ID,
+            },
     members,
   };
   const installedRole = !addressable
     ? null
-    : observation === 'generated' ? 'generated' as const : 'source' as const;
+    : observation === 'generated' || observation === 'custom-generated'
+      ? 'generated' as const
+      : 'source' as const;
   const entries = installedRole === null
     ? []
     : sourceEntryIds.map((sourceEntryId, index) => ({
         entryId: installedRole === 'source' ? sourceEntryId : targetEntryIds[index]!,
         kind: 'regex' as const,
-        status: installedRole === 'source' && members[index]!.contentMatch !== 'source'
+        status: members[index]!.contentMatch !== installedRole
           ? 'modified' as const
           : 'exact' as const,
         sourceIndex: members[index]!.sourceIndex!,
@@ -486,8 +504,7 @@ function fixture(
             ? targetEntryIds[index]!
             : sourceEntryId,
         },
-        diagnostics: installedRole === 'source'
-          && members[index]!.contentMatch !== 'source'
+        diagnostics: members[index]!.contentMatch !== installedRole
           ? [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const }]
           : [],
       }));
@@ -599,7 +616,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       .toEqual([expect.objectContaining({
         id: SOURCE_COMPONENT_ID,
         implementation: expect.objectContaining({
-          observation: { kind: 'custom' },
+          observation: { kind: 'custom', componentId: SOURCE_COMPONENT_ID },
         }),
       })]);
     const proposal = await executeLocalPreviewProposalActionV1(baseline, {
@@ -615,7 +632,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     ).plan.builtinRegexChanges;
     expect(changes).toHaveLength(8);
     expect(changes.every(({ implementation }) => (
-      implementation?.sourceComponentId === null
+      implementation?.sourceComponentId === SOURCE_COMPONENT_ID
       && implementation.targetComponentId === TARGET_COMPONENT_ID
     ))).toBe(true);
     expect(changes.map(({ initial }) => initial.content)).toEqual(
@@ -626,39 +643,46 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     );
   });
 
-  it('preserves custom bodies for an enabled-only member change', () => {
-    const input = fixture();
-    const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
-    const initialEnabled = input.currentRegexes[0]!.enabled;
-    const proposal = applyLocalPreviewDirectSwitchActionV1(
-      createLocalPreviewProposalStateV1(input.actual),
-      {
-        actionId: 'toggle-custom-character-pool',
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'component', id: SOURCE_COMPONENT_ID },
-          entryId: member.sourceEntryId,
-          enabled: !initialEnabled,
+  it.each([
+    ['custom', SOURCE_COMPONENT_ID, 'sourceEntryId'],
+    ['custom-generated', TARGET_COMPONENT_ID, 'generatedEntryId'],
+  ] as const)(
+    'preserves %s bodies for an enabled-only member change',
+    (observation, componentId, entryIdKey) => {
+      const input = fixture(true, null, observation);
+      const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+      const entryId = member[entryIdKey];
+      const initialEnabled = input.currentRegexes[0]!.enabled;
+      const proposal = applyLocalPreviewDirectSwitchActionV1(
+        createLocalPreviewProposalStateV1(input.actual),
+        {
+          actionId: 'toggle-custom-character-pool',
+          action: {
+            kind: 'set-entry-enabled',
+            owner: { kind: 'component', id: componentId },
+            entryId,
+            enabled: !initialEnabled,
+          },
         },
-      },
-    );
+      );
 
-    expect(createWorkshopTavernApplyPlanDraft(
-      planInput(input, proposal),
-    ).plan.builtinRegexChanges).toEqual([expect.objectContaining({
-      sourceEntryId: member.sourceEntryId,
-      targetEntryId: member.sourceEntryId,
-      initial: {
-        enabled: initialEnabled,
-        content: regexContent(input.currentRegexes[0]!),
-      },
-      target: {
-        enabled: !initialEnabled,
-        content: regexContent(input.currentRegexes[0]!),
-      },
-      implementation: null,
-    })]);
-  });
+      expect(createWorkshopTavernApplyPlanDraft(
+        planInput(input, proposal),
+      ).plan.builtinRegexChanges).toEqual([expect.objectContaining({
+        sourceEntryId: entryId,
+        targetEntryId: entryId,
+        initial: {
+          enabled: initialEnabled,
+          content: regexContent(input.currentRegexes[0]!),
+        },
+        target: {
+          enabled: !initialEnabled,
+          content: regexContent(input.currentRegexes[0]!),
+        },
+        implementation: null,
+      })]);
+    },
+  );
 
   it('keeps all mixed members in one reviewed replacement CAS', async () => {
     const input = fixture(true, null, 'mixed');

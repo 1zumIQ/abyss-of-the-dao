@@ -132,11 +132,18 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
 }
 
 function actualWithRegexImplementation(
-  options: Readonly<{ custom?: boolean }> = {},
+  options: Readonly<{
+    custom?: boolean;
+    carrier?: 'source' | 'generated';
+  }> = {},
 ): LocalPreviewActualStateV1 {
   const baseline = actual({ includePackage: false });
   const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
   const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
+  const carrierRole = options.carrier ?? 'source';
+  const carrierComponentId = carrierRole === 'source'
+    ? sourceComponentId
+    : generatedComponentId;
   const switches = [false, true, false, true, false, true, false, true];
   const availableComponent = (
     id: string,
@@ -151,8 +158,8 @@ function actualWithRegexImplementation(
       generatedComponentId,
       role,
       observation: options.custom
-        ? { kind: 'custom' as const }
-        : { kind: 'reviewed' as const, componentId: sourceComponentId },
+        ? { kind: 'custom' as const, componentId: carrierComponentId }
+        : { kind: 'reviewed' as const, componentId: carrierComponentId },
     },
     entries: switches.map((_enabled, index) => ({
       entryId: role === 'source'
@@ -166,9 +173,9 @@ function actualWithRegexImplementation(
     })),
   });
   const installedComponent = {
-    ...availableComponent(sourceComponentId, 'source'),
+    ...availableComponent(carrierComponentId, carrierRole),
     entries: switches.map((enabled, index) => ({
-      ...availableComponent(sourceComponentId, 'source').entries[index]!,
+      ...availableComponent(carrierComponentId, carrierRole).entries[index]!,
       enabled,
       bindingStatus: options.custom && index === 0
         ? 'modified' as const
@@ -684,7 +691,7 @@ describe('local preview proposal state', () => {
     expect(workshop).toMatchObject({
       implementation: {
         role: 'generated',
-        observation: { kind: 'custom' },
+        observation: { kind: 'custom', componentId: legacyId },
       },
     });
     expect(workshop?.entries.map(({ enabled }) => enabled)).toEqual([
@@ -697,6 +704,40 @@ describe('local preview proposal state', () => {
     expect(undone.components).toEqual(before.components);
     expect(undone.packages).toEqual(before.packages);
     expect(undone.undoStack).toEqual([]);
+  });
+
+  it('retains a custom Workshop carrier as the resolver preference', async () => {
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const legacyId = 'daoyuan.regex.legacy_character_injection';
+    const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation({
+      custom: true,
+      carrier: 'generated',
+    }));
+    const ports = resolvedPorts([], [
+      { componentId: 'daoyuan.core', version: '5.2.0' },
+      { componentId: workshopId, version: '5.2.0' },
+    ]);
+    const after = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'retain-custom-workshop-implementation',
+      action: { kind: 'repair' },
+      ...ports,
+    });
+
+    expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
+      implementationPreferences: [{
+        preferredComponentId: workshopId,
+        version: '5.2.0',
+        candidateComponentIds: [legacyId, workshopId],
+      }],
+    }));
+    expect(after.components.filter(({ implementation }) => implementation != null))
+      .toEqual([expect.objectContaining({
+        id: workshopId,
+        implementation: expect.objectContaining({
+          role: 'generated',
+          observation: { kind: 'custom', componentId: workshopId },
+        }),
+      })]);
   });
 
   it('rejects a resolver result that selects both implementation peers', async () => {

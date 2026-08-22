@@ -359,12 +359,9 @@ function componentCatalogAndStates(
     (candidate): readonly LocalPreviewActualComponentV1[] => {
       const implementationProjection = implementationByComponentId.get(candidate.id);
       const installedComponentId = implementationProjection === undefined
+        || implementationProjection.group.observation.kind === 'unavailable'
         ? null
-        : implementationProjection.group.observation.kind === 'reviewed'
-          ? implementationProjection.group.observation.componentId
-          : implementationProjection.group.observation.kind === 'custom'
-            ? implementationProjection.group.sourceComponentId
-            : null;
+        : implementationProjection.group.observation.componentId;
       const installed = implementationProjection === undefined
         ? candidate.entries.length === 0
           ? candidate.required
