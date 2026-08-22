@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -749,7 +751,7 @@ describe('ReleaseDocument publication projector', () => {
       artifact: {
         sha256: artifactHash,
         byteLength: 8_192,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,

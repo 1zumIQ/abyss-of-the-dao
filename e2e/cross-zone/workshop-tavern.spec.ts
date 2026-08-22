@@ -11,6 +11,10 @@ import path from 'node:path';
 import { build } from 'esbuild';
 
 import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
@@ -111,7 +115,7 @@ function workshopClientHtml(): string {
                   artifact: {
                     sha256: '${'a'.repeat(64)}',
                     byteLength: 4,
-                    mediaType: 'application/vnd.daoyuan.dymod+zip',
+                    mediaType: '${DYMOD_ARTIFACT_MEDIA_TYPE}',
                   },
                   releaseDocumentSha256: '${'b'.repeat(64)}',
                   signingKeyId: 'test-signing-key',
@@ -293,7 +297,7 @@ test.beforeAll(async () => {
           artifact: {
             sha256: artifactSha256,
             byteLength: artifactBytes.byteLength,
-            mediaType: 'application/vnd.daoyuan.dymod+zip',
+            mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
           },
           signingKeyId,
           download: {
@@ -419,7 +423,7 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
         'Access-Control-Allow-Origin': clientServer.origin,
         'Cache-Control': 'no-store',
         'Content-Length': String(artifactBytes.byteLength),
-        'Content-Type': 'application/vnd.daoyuan.dymod+zip',
+        'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       },
       body: Buffer.from(artifactBytes),
     });
@@ -427,6 +431,7 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
   await page.goto(`${clientServer.origin}/private-client`);
 
   const output = await page.evaluate(async ({
+    artifactMediaType,
     expectedArtifactSha256,
     expectedReleaseDocumentSha256,
     packageId: selectedPackageId,
@@ -460,7 +465,7 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
         artifact: {
           sha256: expectedArtifactSha256,
           byteLength: 4,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: artifactMediaType,
         },
         releaseDocumentSha256: expectedReleaseDocumentSha256,
       },
@@ -471,6 +476,7 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
       releaseDocumentBytes: [...result.releaseDocumentBytes],
     };
   }, {
+    artifactMediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     expectedArtifactSha256: artifactSha256,
     expectedReleaseDocumentSha256: releaseDocumentSha256,
     packageId,

@@ -1,3 +1,8 @@
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -641,7 +646,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         ) values (
           $1, $2, 0, $3, $4, $5, '1.0.0', 'artifact', 'preview',
           'private', 'workshop-preview-blob-private', 'https://public.example', $6,
-          $7, $8, 'application/octet-stream', 'planned', $9, 1, $10
+          $7, $8, $9, 'planned', $10, 1, $11
         )
       `, [
         publicationObjectId,
@@ -652,6 +657,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         pathname,
         artifactSha256,
         artifactByteLength,
+        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         publicationAttemptId,
         workflowRunId,
       ]);
@@ -742,7 +748,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     artifact: {
       sha256: 'c'.repeat(64),
       byteLength: 1,
-      mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   };
   const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode({

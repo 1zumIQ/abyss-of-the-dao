@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { brotliDecompressSync } from 'node:zlib';
 
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -70,7 +72,7 @@ function release(
     artifact: {
       sha256: sha(hashCharacter === 'f' ? 'e' : 'f'),
       byteLength: 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
   return options.availability === 'yanked'

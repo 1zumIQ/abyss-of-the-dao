@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -110,7 +112,7 @@ const registryRelease = {
   artifact: {
     sha256: registryArtifactHash,
     byteLength: 1_024,
-    mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
 };
 

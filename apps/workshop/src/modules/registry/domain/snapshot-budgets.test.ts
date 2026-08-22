@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -68,7 +70,7 @@ function availableRelease(version: string, availability: 'available' | 'yanked')
           pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
           sha256: sha('c'),
           byteLength: 2_048,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
       } as const
     : {
@@ -76,7 +78,7 @@ function availableRelease(version: string, availability: 'available' | 'yanked')
         artifact: {
           sha256: sha('d'),
           byteLength: 2_048,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
       } as const;
 }

@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 import {
   projectWorkshopDymodWorldbookToTavernV1,
@@ -119,7 +121,7 @@ function releaseDocument(): ReleaseDocumentWireV2 {
     artifact: {
       sha256: HASH,
       byteLength: 1_024,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},

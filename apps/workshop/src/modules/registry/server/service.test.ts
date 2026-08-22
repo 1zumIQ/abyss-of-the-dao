@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 import type { PublishedCardManifestSnapshot } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
@@ -298,7 +299,7 @@ function exactReleaseFixture(
     artifactDownloadUrl: null,
     artifactSha256,
     artifactByteLength,
-    artifactContentType: 'application/octet-stream',
+    artifactContentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   };
   const exact: WorkshopRegistryExactReleaseRead = {
     release,

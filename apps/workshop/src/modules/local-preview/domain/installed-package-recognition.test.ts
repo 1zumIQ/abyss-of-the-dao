@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
@@ -65,7 +67,7 @@ function createAvailableRelease(input: Readonly<{
       artifact: {
         sha256: input.artifactSha256,
         byteLength: 2_048,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
     } as const;
   }
@@ -77,7 +79,7 @@ function createAvailableRelease(input: Readonly<{
         + '/artifact.dymod',
       sha256: input.artifactSha256,
       byteLength: 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
 }

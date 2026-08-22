@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -62,7 +64,7 @@ function release(
     artifact: {
       sha256: sha('b'),
       byteLength: 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
 }
@@ -163,7 +165,7 @@ function createFixture(overrides: Readonly<{
         artifact: {
           sha256: sha('b'),
           byteLength: 2_048,
-          mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
         signingKeyId: 'workshop-preview-v1',
       }
@@ -238,7 +240,7 @@ describe('materialized Registry private artifact HTTP handlers', () => {
       artifact: {
         sha256: sha('b'),
         byteLength: 2_048,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       signingKeyId: 'workshop-preview-v1',
       download: {

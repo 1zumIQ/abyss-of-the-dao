@@ -5,6 +5,11 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain';
+
 import { readDrizzlePrivateArtifactFact } from './private-artifact-fact';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -44,9 +49,9 @@ async function seedPrivateArtifact(): Promise<void> {
     ) values (
       $1, $2, 0, $3, $4, $5, '1.2.3', 'artifact',
       'preview', 'private', 'workshop-preview-blob-private',
-      'https://private.example', $6, $7, 2048, 'application/octet-stream',
-      'verified', $8, $9, 'application/octet-stream',
-      $10, 1, 'fixture-workflow', now(), now()
+      'https://private.example', $6, $7, 2048, $10,
+      'verified', $8, $9, $10,
+      $11, 1, 'fixture-workflow', now(), now()
     )
   `, [
     artifactObjectId,
@@ -58,6 +63,7 @@ async function seedPrivateArtifact(): Promise<void> {
     sha256,
     privateUrl,
     etag,
+    DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     '019b1022-8a8e-7a86-96e8-000000000005',
   ]);
   await testDatabase.database.query(`
@@ -115,7 +121,7 @@ describe('private artifact fact projection', () => {
       artifact: {
         sha256,
         byteLength: 2_048,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       signingKeyId: 'preview-key',
     });
@@ -124,17 +130,17 @@ describe('private artifact fact projection', () => {
   it('fails closed for incomplete, public, or cross-environment facts', async () => {
     await testDatabase.database.query(`
       update workshop_release_publication_objects
-      set content_type = 'application/vnd.daoyuan.dymod+zip'
+      set content_type = $2
       where object_id = $1
-    `, [artifactObjectId]);
+    `, [artifactObjectId, DYMOD_ARTIFACT_MEDIA_TYPE]);
     await expect(readFact()).resolves.toBeNull();
 
     await testDatabase.database.query(`
       update workshop_release_publication_objects
-      set content_type = 'application/octet-stream',
+      set content_type = $2,
           status = 'written', verified_at = null
       where object_id = $1
-    `, [artifactObjectId]);
+    `, [artifactObjectId, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE]);
     await expect(readFact()).resolves.toBeNull();
 
     await expect(testDatabase.database.query(`

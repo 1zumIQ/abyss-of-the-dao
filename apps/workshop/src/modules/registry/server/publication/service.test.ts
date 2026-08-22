@@ -10,6 +10,7 @@ import type {
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server';
 import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
@@ -78,7 +79,7 @@ vi.mock('./release-document-projector', async (importOriginal) => {
       artifact: {
         sha256: 'a'.repeat(64),
         byteLength: 1_024,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
       conflicts: {},

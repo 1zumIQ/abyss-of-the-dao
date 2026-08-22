@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain';
 import {
   artifactDownloadCapabilityResponseCodec,
   registryArtifactDownloadApiPath,
@@ -105,7 +108,7 @@ async function fixture() {
     artifact: {
       sha256: await sha256(artifactBytes),
       byteLength: artifactBytes.byteLength,
-      mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
     releaseDocumentSha256: await sha256(releaseDocumentBytes),
   };

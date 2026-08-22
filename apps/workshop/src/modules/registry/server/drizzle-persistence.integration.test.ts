@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -368,8 +370,8 @@ beforeEach(async () => {
       ) values (
         $1, $2, 1, $3, $4, $5, '2.0.0', 'artifact', 'preview',
         'private', 'workshop-preview-blob-private', 'https://public.example',
-        $6, $7, 4096, 'application/octet-stream', 'verified', $8, null,
-        'artifact-etag', 'application/octet-stream', $9, 1,
+        $6, $7, 4096, $9, 'verified', $8, null,
+        'artifact-etag', $9, $10, 1,
         'registry-fixture', statement_timestamp(), statement_timestamp()
       )
     `, [
@@ -381,6 +383,7 @@ beforeEach(async () => {
         artifactPathname,
         artifactSha256,
         artifactUrl,
+        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
         releaseAttemptId,
       ]);
       await testDatabase.database.query(`

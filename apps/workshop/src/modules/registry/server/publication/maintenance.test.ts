@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { generateKeyPairSync } from 'node:crypto';
 
 import {
@@ -153,7 +155,7 @@ async function packageFixture() {
         pathname: `packages/${IDS.packageRecord}/releases/1.0.0/artifact.dymod`,
         sha256: 'b'.repeat(64),
         byteLength: 2_048,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
     }],
   } as const;

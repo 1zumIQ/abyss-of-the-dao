@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 /** @vitest-environment jsdom */
 
 import {
@@ -83,7 +85,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
             + `/releases/${selectedVersion}/artifact.dymod`,
           sha256: 'a'.repeat(64),
           byteLength: 2_048,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
         dependencies: { 'daoyuan.core': '^5.2.0' },
         conflicts: {},

@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 /** @vitest-environment jsdom */
 
 import { render, screen, within } from '@testing-library/react';
@@ -61,7 +63,7 @@ const release: ConsumerExactReleaseV1 = {
   artifact: {
     sha256: 'a'.repeat(64),
     byteLength: 2_048,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
 };
 

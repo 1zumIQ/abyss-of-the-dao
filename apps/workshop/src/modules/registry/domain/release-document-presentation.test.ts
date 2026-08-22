@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import { releaseDocumentWireSchemaV2 } from './release-document';
@@ -73,7 +75,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     artifact: {
       sha256: artifactSha256,
       byteLength: 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
     dependencies,
     conflicts: {},

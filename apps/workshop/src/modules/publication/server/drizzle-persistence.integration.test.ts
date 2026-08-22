@@ -1,3 +1,8 @@
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -1227,7 +1232,7 @@ function registryReleaseSource() {
     artifact: {
       sha256: 'd'.repeat(64),
       byteLength: 1_024,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
 
@@ -2837,7 +2842,7 @@ describe('Drizzle Workshop publication runtime', () => {
       ) values (
         $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'private',
         'workshop-preview-blob-private', $7, $8, $9, 1024,
-        'application/octet-stream', 'planned', $10, 1, $11
+        $10, 'planned', $11, 1, $12
       )
     `, [
       ids.artifactObject,
@@ -2852,6 +2857,7 @@ describe('Drizzle Workshop publication runtime', () => {
         version: draft.version,
       }),
       artifactSha256,
+      DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       ids.initialAttempt,
       fence.workflowRunId,
     ]);
