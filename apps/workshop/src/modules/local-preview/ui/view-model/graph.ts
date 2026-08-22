@@ -206,6 +206,7 @@ type GraphSideNode = Readonly<{
   availability: string | null;
   required: boolean;
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+  implementationObservation: 'custom' | 'unavailable' | null;
 }>;
 
 type RelationFact = Readonly<{
@@ -255,6 +256,11 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       availability: null,
       required: component.required,
       diagnostics: component.diagnostics,
+      implementationObservation:
+        component.implementation?.role === 'source'
+        && component.implementation.observation.kind !== 'reviewed'
+          ? component.implementation.observation.kind
+          : null,
     })),
     ...state.actual.packages.map((pkg): GraphSideNode => ({
       nodeId: localPreviewViewModelNodeId('package', pkg.id),
@@ -266,6 +272,7 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       availability: pkg.selectedRelease?.availability ?? null,
       required: false,
       diagnostics: pkg.diagnostics,
+      implementationObservation: null,
     })),
   ];
 }
@@ -282,6 +289,11 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       availability: null,
       required: component.required,
       diagnostics: [],
+      implementationObservation:
+        component.implementation?.role === 'source'
+        && component.implementation.observation.kind !== 'reviewed'
+          ? component.implementation.observation.kind
+          : null,
     })),
     ...state.packages.map((pkg): GraphSideNode => ({
       nodeId: localPreviewViewModelNodeId('package', pkg.id),
@@ -293,6 +305,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       availability: pkg.availability,
       required: false,
       diagnostics: [],
+      implementationObservation: null,
     })),
   ];
 }
@@ -315,6 +328,12 @@ function nodeTitle(
   node: GraphSideNode,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): string {
+  if (node.implementationObservation === 'custom') {
+    return '角色池 Regex（本地自定义）';
+  }
+  if (node.implementationObservation === 'unavailable') {
+    return '角色池 Regex（本地状态待处理）';
+  }
   return localPreviewViewModelNodeTitle(
     node.kind,
     node.ownerId,
@@ -377,9 +396,12 @@ function uninstalledComponents(
         availability: null,
         required: candidate.required,
         diagnostics: [],
+        implementationObservation: null,
       };
       const title = nodeTitle(node, index);
-      const installable = candidate.implementation?.applicable === true;
+      const installable = candidate.implementation !== null
+        && candidate.implementation !== undefined
+        && candidate.implementation.observation.kind !== 'unavailable';
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,

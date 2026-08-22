@@ -728,6 +728,12 @@ function replacePackage(
   ].sort((left, right) => compareBinaryText(left.id, right.id)));
 }
 
+function implementationIsAddressable(
+  implementation: LocalPreviewComponentImplementationV1,
+): boolean {
+  return implementation.observation.kind !== 'unavailable';
+}
+
 function installAvailableImplementation(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
@@ -736,7 +742,7 @@ function installAvailableImplementation(
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
   const implementation = target.implementation ?? null;
-  if (implementation === null || !implementation.applicable) {
+  if (implementation === null || !implementationIsAddressable(implementation)) {
     fail('NODE_NOT_EDITABLE');
   }
   const groupIds = new Set([
@@ -750,7 +756,7 @@ function installAvailableImplementation(
       !== implementation.sourceComponentId
     || group[0]?.implementation?.generatedComponentId
       !== implementation.generatedComponentId
-    || !group[0].implementation.applicable
+    || !implementationIsAddressable(group[0].implementation)
   ) {
     fail('NODE_NOT_EDITABLE');
   }
@@ -1103,7 +1109,7 @@ function resolutionRequest(
   ][number]>();
   for (const component of direct.components) {
     const implementation = component.implementation ?? null;
-    if (implementation === null || !implementation.applicable) continue;
+    if (implementation === null || !implementationIsAddressable(implementation)) continue;
     const candidateComponentIds = [
       implementation.sourceComponentId,
       implementation.generatedComponentId,
@@ -1158,7 +1164,7 @@ function assertResolvedComponentSelections(
   const implementationCandidates = new Map<string, string>();
   for (const component of direct.components) {
     const implementation = component.implementation ?? null;
-    if (implementation === null || !implementation.applicable) continue;
+    if (implementation === null || !implementationIsAddressable(implementation)) continue;
     const key = implementationGroupKey(implementation);
     implementationCandidates.set(implementation.sourceComponentId, key);
     implementationCandidates.set(implementation.generatedComponentId, key);
@@ -1179,7 +1185,7 @@ function assertResolvedComponentSelections(
     selectedById.set(selection.componentId, selection);
 
     const implementation = component.implementation ?? null;
-    if (implementation?.applicable !== true) continue;
+    if (implementation === null || !implementationIsAddressable(implementation)) continue;
     const groupKey = implementationGroupKey(implementation);
     if (selectedImplementationGroups.has(groupKey)) fail('RESOLUTION_RESULT_INVALID');
     selectedImplementationGroups.add(groupKey);
@@ -1310,7 +1316,11 @@ function applyResolvedComponentSelections(
     const target = direct.actual?.availableComponents.find(
       ({ id }) => id === selection.componentId,
     );
-    if (target?.implementation?.applicable !== true) continue;
+    if (
+      target?.implementation === null
+      || target?.implementation === undefined
+      || !implementationIsAddressable(target.implementation)
+    ) continue;
     components = installAvailableImplementation(
       components,
       direct.actual?.availableComponents ?? [],

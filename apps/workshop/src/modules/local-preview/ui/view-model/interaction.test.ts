@@ -151,7 +151,10 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       sourceComponentId: LEGACY_COMPONENT_ID,
       generatedComponentId: WORKSHOP_COMPONENT_ID,
       role,
-      applicable: true,
+      observation: {
+        kind: 'reviewed' as const,
+        componentId: LEGACY_COMPONENT_ID,
+      },
     },
   });
   const availableComponents = [

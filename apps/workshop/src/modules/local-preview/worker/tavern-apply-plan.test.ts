@@ -331,9 +331,9 @@ function installationWithUnknownEntityMetadata(
 }
 
 function fixture(
-  applicable = true,
+  addressable = true,
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
-  selection: 'unrecognized' | 'source' | 'generated' = 'unrecognized',
+  observation: 'custom' | 'mixed' | 'source' | 'generated' = 'custom',
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
@@ -341,13 +341,17 @@ function fixture(
   const targetRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `workshop-${index}`)
   ));
-  const currentRegexes = selection === 'source'
+  const currentRegexes = observation === 'source'
     ? sourceRegexes
-    : selection === 'generated'
+    : observation === 'generated'
       ? targetRegexes
-      : Array.from({ length: 8 }, (_, index) => (
-          regex(index, `custom-${index}`)
-        ));
+      : observation === 'mixed'
+        ? sourceRegexes.map((source, index) => (
+            index % 2 === 0 ? source : targetRegexes[index]!
+          ))
+        : sourceRegexes.map((source, index) => (
+            index === 0 ? { ...source, replaceString: 'custom-0' } : source
+          ));
   const sourceEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
     ({ sourceEntryId }) => sourceEntryId,
   );
@@ -434,43 +438,58 @@ function fixture(
   const members = sourceEntryIds.map((sourceEntryId, index) => ({
     sourceEntryId,
     generatedEntryId: targetEntryIds[index]!,
-    sourceIndex: applicable || index > 0 ? index : null,
-    enabled: applicable || index > 0 ? currentRegexes[index]!.enabled : null,
-    currentContent: applicable || index > 0
+    sourceIndex: addressable || index > 0 ? index : null,
+    enabled: addressable || index > 0 ? currentRegexes[index]!.enabled : null,
+    currentContent: addressable || index > 0
       ? regexContent(currentRegexes[index]!)
       : null,
-    contentSelection: selection,
+    contentMatch: !addressable && index === 0
+      ? 'unavailable' as const
+      : observation === 'source'
+        ? 'source' as const
+        : observation === 'generated'
+          ? 'generated' as const
+          : observation === 'mixed'
+            ? index % 2 === 0 ? 'source' as const : 'generated' as const
+            : index === 0 ? 'modified' as const : 'source' as const,
   })) as LocalRegexImplementationGroupBindingV1['members'];
   const group: LocalRegexImplementationGroupBindingV1 = {
     sourceComponentId: SOURCE_COMPONENT_ID,
     generatedComponentId: TARGET_COMPONENT_ID,
-    selectedComponentId: selection === 'source'
-      ? SOURCE_COMPONENT_ID
-      : selection === 'generated' ? TARGET_COMPONENT_ID : null,
-    selection,
-    applicable,
+    observation: !addressable
+      ? { kind: 'unavailable' }
+      : observation === 'source'
+        ? { kind: 'reviewed', componentId: SOURCE_COMPONENT_ID }
+        : observation === 'generated'
+          ? { kind: 'reviewed', componentId: TARGET_COMPONENT_ID }
+          : { kind: 'custom' },
     members,
-    diagnostics: selection === 'unrecognized'
-      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' }]
-      : [],
   };
-  const entries = selection === 'unrecognized'
+  const installedRole = !addressable
+    ? null
+    : observation === 'generated' ? 'generated' as const : 'source' as const;
+  const entries = installedRole === null
     ? []
     : sourceEntryIds.map((sourceEntryId, index) => ({
-        entryId: selection === 'source' ? sourceEntryId : targetEntryIds[index]!,
+        entryId: installedRole === 'source' ? sourceEntryId : targetEntryIds[index]!,
         kind: 'regex' as const,
-        status: 'exact' as const,
+        status: installedRole === 'source' && members[index]!.contentMatch !== 'source'
+          ? 'modified' as const
+          : 'exact' as const,
         sourceIndex: members[index]!.sourceIndex!,
         enabled: currentRegexes[index]!.enabled,
         implementation: {
           sourceComponentId: SOURCE_COMPONENT_ID,
           generatedComponentId: TARGET_COMPONENT_ID,
-          role: selection,
-          peerEntryId: selection === 'source'
+          role: installedRole,
+          peerEntryId: installedRole === 'source'
             ? targetEntryIds[index]!
             : sourceEntryId,
         },
-        diagnostics: [],
+        diagnostics: installedRole === 'source'
+          && members[index]!.contentMatch !== 'source'
+          ? [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const }]
+          : [],
       }));
   const binding = {
     status: 'exact',
@@ -481,9 +500,7 @@ function fixture(
     manifest,
     entries,
     regexImplementationGroups: [group],
-    diagnostics: selection === 'unrecognized'
-      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' }]
-      : [],
+    diagnostics: [],
   } as LocalCardManifestBindingV1;
   const recognition = { markerCount: 0, releases: [] } as const;
   const closure = completeClosure();
@@ -565,7 +582,7 @@ function planInput(
 }
 
 describe('Workshop Tavern built-in Regex replacement plan', () => {
-  it('keeps unrecognized custom pools outside the installed component set', async () => {
+  it('keeps one locally modified source carrier until Workshop is selected', async () => {
     const input = fixture();
     const baseline = createLocalPreviewProposalStateV1(input.actual);
 
@@ -575,15 +592,92 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       closureComplete: true,
     })).toMatchObject({
       status: 'verdict',
-      verdict: 'invalid',
-      diagnosticCodes: ['CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED'],
+      verdict: 'valid-with-warnings',
+      diagnosticCodes: ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'],
     });
-    expect(baseline.components).toEqual([]);
-    await expect(executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'reject-unrecognized-character-pools',
+    expect(baseline.components.filter(({ implementation }) => implementation != null))
+      .toEqual([expect.objectContaining({
+        id: SOURCE_COMPONENT_ID,
+        implementation: expect.objectContaining({
+          observation: { kind: 'custom' },
+        }),
+      })]);
+    const proposal = await executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'replace-custom-character-pools',
       action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
       ...actionPorts(),
-    })).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
+    });
+    expect(proposal.components.filter(({ implementation }) => implementation != null))
+      .toEqual([expect.objectContaining({ id: TARGET_COMPONENT_ID })]);
+
+    const changes = createWorkshopTavernApplyPlanDraft(
+      planInput(input, proposal),
+    ).plan.builtinRegexChanges;
+    expect(changes).toHaveLength(8);
+    expect(changes.every(({ implementation }) => (
+      implementation?.sourceComponentId === null
+      && implementation.targetComponentId === TARGET_COMPONENT_ID
+    ))).toBe(true);
+    expect(changes.map(({ initial }) => initial.content)).toEqual(
+      input.currentRegexes.map(regexContent),
+    );
+    expect(changes.map(({ target }) => target.content)).toEqual(
+      input.targetRegexes.map(regexContent),
+    );
+  });
+
+  it('preserves custom bodies for an enabled-only member change', () => {
+    const input = fixture();
+    const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+    const initialEnabled = input.currentRegexes[0]!.enabled;
+    const proposal = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'toggle-custom-character-pool',
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'component', id: SOURCE_COMPONENT_ID },
+          entryId: member.sourceEntryId,
+          enabled: !initialEnabled,
+        },
+      },
+    );
+
+    expect(createWorkshopTavernApplyPlanDraft(
+      planInput(input, proposal),
+    ).plan.builtinRegexChanges).toEqual([expect.objectContaining({
+      sourceEntryId: member.sourceEntryId,
+      targetEntryId: member.sourceEntryId,
+      initial: {
+        enabled: initialEnabled,
+        content: regexContent(input.currentRegexes[0]!),
+      },
+      target: {
+        enabled: !initialEnabled,
+        content: regexContent(input.currentRegexes[0]!),
+      },
+      implementation: null,
+    })]);
+  });
+
+  it('keeps all mixed members in one reviewed replacement CAS', async () => {
+    const input = fixture(true, null, 'mixed');
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'replace-mixed-character-pools',
+        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        ...actionPorts(),
+      },
+    );
+
+    const changes = createWorkshopTavernApplyPlanDraft(
+      planInput(input, proposal),
+    ).plan.builtinRegexChanges;
+    expect(changes).toHaveLength(8);
+    expect(changes.filter(({ initial, target }) => (
+      initial.content.replaceString === target.content.replaceString
+    ))).toHaveLength(4);
   });
 
   it.each([

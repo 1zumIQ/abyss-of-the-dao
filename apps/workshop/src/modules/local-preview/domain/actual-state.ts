@@ -29,7 +29,6 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
   'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
   'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
@@ -95,7 +94,7 @@ export type LocalPreviewComponentImplementationV1 = Readonly<{
   sourceComponentId: string;
   generatedComponentId: string;
   role: 'source' | 'generated';
-  applicable: boolean;
+  observation: LocalRegexImplementationGroupBindingV1['observation'];
 }>;
 
 export type LocalPreviewAvailableEntryV1 = Readonly<{
@@ -161,14 +160,13 @@ export type LocalPreviewActualStateV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-const actualDiagnosticEffects = {
+export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'warning',
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'blocking',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
-  CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED: 'blocking',
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -236,7 +234,10 @@ export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value
 function diagnostic(
   code: LocalPreviewActualDiagnosticCode,
 ): LocalPreviewActualDiagnosticV1 {
-  return Object.freeze({ code, effect: actualDiagnosticEffects[code] });
+  return Object.freeze({
+    code,
+    effect: localPreviewActualDiagnosticEffectsV1[code],
+  });
 }
 
 function stableDiagnostics(
@@ -328,8 +329,7 @@ function componentCatalogAndStates(
               sourceComponentId: implementationProjection.group.sourceComponentId,
               generatedComponentId: implementationProjection.group.generatedComponentId,
               role: implementationProjection.role,
-              applicable: implementationProjection.group.applicable
-                && implementationProjection.group.selection !== 'unrecognized',
+              observation: implementationProjection.group.observation,
             });
       const entries = Object.freeze([...component.memberEntryIds]
         .sort(compareBinaryText)
@@ -358,6 +358,13 @@ function componentCatalogAndStates(
   const components = availableComponents.flatMap(
     (candidate): readonly LocalPreviewActualComponentV1[] => {
       const implementationProjection = implementationByComponentId.get(candidate.id);
+      const installedComponentId = implementationProjection === undefined
+        ? null
+        : implementationProjection.group.observation.kind === 'reviewed'
+          ? implementationProjection.group.observation.componentId
+          : implementationProjection.group.observation.kind === 'custom'
+            ? implementationProjection.group.sourceComponentId
+            : null;
       const installed = implementationProjection === undefined
         ? candidate.entries.length === 0
           ? candidate.required
@@ -365,7 +372,7 @@ function componentCatalogAndStates(
               const entryBinding = bindings.get(entryId);
               return entryBinding !== undefined && entryBinding.sourceIndex !== null;
             })
-        : implementationProjection.group.selectedComponentId === candidate.id;
+        : installedComponentId === candidate.id;
       if (!installed) return [];
       const entries = Object.freeze(candidate.entries.map(
         (entry): LocalPreviewActualEntryV1 => {
@@ -389,9 +396,6 @@ function componentCatalogAndStates(
       const diagnostics = stableDiagnostics([
         ...entries.flatMap(({ diagnostics: entryDiagnostics }) => (
           entryDiagnostics.map(({ code }) => code)
-        )),
-        ...(implementationProjection?.group.diagnostics ?? []).map(({ code }) => (
-          cardDiagnosticCode(code)
         )),
       ]);
       return [Object.freeze({
