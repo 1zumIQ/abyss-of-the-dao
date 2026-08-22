@@ -133,6 +133,7 @@ function renderReleaseView(
     <ConsumerReleaseView
       actions={<button type="button">安装 v1.0.0</button>}
       back={back}
+      downloadCount={null}
       history={history}
       isLatest
       release={{ ...release, ...overrides }}
@@ -186,6 +187,7 @@ describe('ConsumerReleaseView', () => {
       <ConsumerPackageWithoutInstallableReleaseView
         actions={<button type="button">返回</button>}
         back={back}
+        downloadCount={null}
         history={history}
         packageId={packageId}
         publisher={null}

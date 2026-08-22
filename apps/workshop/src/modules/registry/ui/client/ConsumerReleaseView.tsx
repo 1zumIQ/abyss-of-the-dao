@@ -13,6 +13,7 @@ import type {
   ConsumerPackagePageV1,
 } from '@/modules/registry/domain/public-index-query';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
+import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PublisherIdentity } from '@/modules/registry/ui/PublisherIdentity';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
@@ -72,12 +73,14 @@ function RelationsPanel({ release }: Readonly<{
 export function ConsumerReleaseView({
   actions,
   back,
+  downloadCount,
   history,
   isLatest,
   release,
 }: Readonly<{
   actions: ReactNode;
   back: ConsumerReleaseBackDestination;
+  downloadCount: number | null;
   history: ConsumerHistory;
   isLatest: boolean;
   release: ConsumerExactReleaseV1;
@@ -128,6 +131,7 @@ export function ConsumerReleaseView({
               {formatPublishedDate(release.publishedAt)}
             </time>
             <span>{formatBytes(release.artifact.byteLength)}</span>
+            <PackageDownloadCount count={downloadCount} />
           </div>
           <div className="c-pub-hero__actions">{actions}</div>
           {contentChips.length > 0 ? (
@@ -183,6 +187,7 @@ export function ConsumerReleaseView({
 export function ConsumerPackageWithoutInstallableReleaseView({
   actions,
   back,
+  downloadCount,
   history,
   packageId,
   publisher,
@@ -190,6 +195,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
 }: Readonly<{
   actions: ReactNode;
   back: ConsumerReleaseBackDestination;
+  downloadCount: number | null;
   history: ConsumerHistory;
   packageId: string;
   publisher: ConsumerPackagePageV1['detail']['publisher'];
@@ -213,6 +219,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         <div className="c-pub-hero__aside">
           <div className="c-pub-hero__meta">
             <PublisherIdentity publisher={publisher} variant="compact" />
+            <PackageDownloadCount count={downloadCount} />
           </div>
           <div className="c-pub-hero__actions">{actions}</div>
         </div>

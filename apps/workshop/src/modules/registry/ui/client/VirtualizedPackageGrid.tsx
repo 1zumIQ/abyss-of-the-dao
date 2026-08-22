@@ -12,13 +12,14 @@ import {
 
 import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
 
-import { PackageCard } from '@/modules/registry/ui';
+import { PackageCard } from '@/modules/registry/ui/PackageCard';
 import { useWorkshopWindowVirtualizer } from './useWorkshopWindowVirtualizer';
 
 export interface VirtualizedPackageGridProps<
   Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 > {
   items: readonly Item[];
+  downloadCounts: ReadonlyMap<string, number> | null;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
   /** 卡片标题行右端的安装状态。 */
@@ -107,6 +108,7 @@ export function VirtualizedPackageGrid<
   Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 >({
   items,
+  downloadCounts,
   showPublisher = true,
   renderAction,
   renderStatus,
@@ -189,6 +191,7 @@ export function VirtualizedPackageGrid<
   const renderCard = (item: Item) => (
     <PackageCard
       action={renderAction?.(item)}
+      downloadCount={downloadCounts?.get(item.packageId) ?? null}
       item={item}
       key={item.packageId}
       showPublisher={showPublisher}

@@ -149,9 +149,10 @@ controller 只接收并验证原始 bytes。
     不使用 best-effort analytics、异步补计或客户端完成 callback。
 19. 主排行按稳定 `packageId` 汇总全部 exact version/artifact 的有效计数，
     不建立 exact-version 排行。Patch 1 只提供接受 `ps/pn` 的匿名公开分页
-    `GET|HEAD` API，以及按 canonical `packageId` 单独读取下载量的
-    `GET|HEAD` API，不增加前端展示。
-20. 两个查询 API 直接复用 applause rankings 的缓存结构：durable aggregate
+    `GET|HEAD` API、按 canonical `packageId` 单独读取下载量的 `GET|HEAD` API，
+    以及供目录当前页使用的有界批量读取 API。目录卡片与 package 详情使用下载
+    图标和 compact 数字展示累计值，不改变默认排序，也不增加榜单页面。
+20. 三个查询 API 直接复用 applause rankings 的缓存结构：durable aggregate
     是唯一 authority；Runtime Cache 保存版本化规范快照并 singleflight，
     CDN 缓存最终页片/单包响应；二者共用从 `asOf` 起 15 秒传播预算，其中最多
     11 秒 shared cache、4 秒 headroom。缓存故障回源，不能改变 API 可用性。

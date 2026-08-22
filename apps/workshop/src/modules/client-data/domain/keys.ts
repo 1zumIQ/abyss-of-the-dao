@@ -86,6 +86,12 @@ function historySegments(query: HistoryIdentity) {
  * the provider cache scope and must never be added to these tuples.
  */
 export const workshopDataKeys = Object.freeze({
+  registryDownloadCounts: (packageIds: readonly string[]) => (
+    ['workshop-data', 'registry', 'download-counts', ...packageIds] as const
+  ),
+  registryPackageDownloadCount: (packageId: string) => (
+    ['workshop-data', 'registry', 'package-download-count', packageId] as const
+  ),
   authoringDashboard: () => (
     ['workshop-data', 'authoring', 'dashboard'] as const
   ),

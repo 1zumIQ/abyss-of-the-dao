@@ -2,13 +2,16 @@ import 'server-only';
 
 import {
   DownloadRankingSchemaVersion,
+  PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
   downloadRankingSnapshotDataSchemaV1,
   downloadRankingSnapshotCodec,
   packageDownloadCountDataSchemaV1,
+  packageDownloadCountsDataSchemaV1,
   type DownloadRankingPageDataV1,
   type DownloadRankingSnapshotDataV1,
   type PackageDownloadCountDataV1,
+  type PackageDownloadCountsDataV1,
 } from '@/modules/registry/domain';
 
 import type {
@@ -53,6 +56,10 @@ export type DownloadRankingService = Readonly<{
   }>>;
   readPackage(packageId: string): Promise<Readonly<{
     data: PackageDownloadCountDataV1;
+    cache: DownloadRankingSnapshotRead;
+  }>>;
+  readPackages(packageIds: readonly string[]): Promise<Readonly<{
+    data: PackageDownloadCountsDataV1;
     cache: DownloadRankingSnapshotRead;
   }>>;
 }>;
@@ -249,6 +256,31 @@ export function createDownloadRankingService(options: Readonly<{
           asOf: cache.snapshot.asOf,
           packageId,
           downloadCount,
+        }),
+        cache,
+      });
+    },
+    async readPackages(packageIds) {
+      if (
+        packageIds.length < 1
+        || packageIds.length > PackageDownloadCountsMaxItems
+        || packageIds.some((packageId, index) => (
+          index > 0 && packageIds[index - 1]! >= packageId
+        ))
+      ) {
+        throw new TypeError('Package download count selection is invalid');
+      }
+      const cache = await loadSnapshot();
+      const items = packageIds.flatMap((packageId) => {
+        const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
+        return downloadCount === undefined
+          ? []
+          : [{ packageId, downloadCount }];
+      });
+      return Object.freeze({
+        data: packageDownloadCountsDataSchemaV1.parse({
+          asOf: cache.snapshot.asOf,
+          items,
         }),
         cache,
       });

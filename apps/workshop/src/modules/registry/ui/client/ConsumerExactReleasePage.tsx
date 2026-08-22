@@ -11,6 +11,7 @@ import {
 } from '@/modules/registry/domain/presentation';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerReleaseView } from './ConsumerReleaseView';
+import { usePackageDownloadCount } from './use-package-download-counts';
 import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projection';
 
 export function ConsumerExactReleasePage({
@@ -38,6 +39,7 @@ export function ConsumerExactReleasePage({
     query,
     routeKey: `release:${packageId}@${version}`,
   });
+  const downloadCount = usePackageDownloadCount(packageId);
   const page = pinned.projection;
   if (page === null) {
     return (
@@ -62,6 +64,7 @@ export function ConsumerExactReleasePage({
         />
       </div>
       <ConsumerReleaseView
+        downloadCount={downloadCount}
         release={page.release}
         history={page.history}
         isLatest={isLatest}
