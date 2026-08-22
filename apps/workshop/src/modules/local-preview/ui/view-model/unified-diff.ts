@@ -3,10 +3,11 @@ import type {
   LocalPreviewEntryDiffV1,
   LocalPreviewPackageContentInventoryV1,
   LocalPreviewNodeDiffV1,
+  LocalPreviewRuntimeStatusV1,
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import type { LocalPreviewGraphViewModelV2 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -63,8 +64,8 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   groupId: LocalPreviewUnifiedDiffGroupIdV1;
   beforeVersion: string | null;
   afterVersion: string | null;
-  beforeEnabled: boolean | null;
-  afterEnabled: boolean | null;
+  beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
+  afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   hardPinned: boolean;
   hardExcluded: boolean;
   provenance: LocalPreviewNodeDiffV1['provenance'];
@@ -92,7 +93,7 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
 
 export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
-  graph?: LocalPreviewGraphViewModelV1 | null;
+  graph?: LocalPreviewGraphViewModelV2 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
@@ -117,7 +118,7 @@ function nodeGroupId(
 ): LocalPreviewUnifiedDiffGroupIdV1 | null {
   if (node.replacementToId) return null;
   if (node.change !== 'unchanged') return node.change;
-  return node.enabledChanged
+  return node.runtimeStatusChanged
     || hasContentChanges
     || node.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
@@ -214,6 +215,9 @@ function statusLabel(
   groupId: LocalPreviewUnifiedDiffGroupIdV1,
   node: LocalPreviewNodeDiffV1,
 ): string {
+  if (node.replacementFromId) {
+    return `将从 ${node.replacementFromId} 切换到当前组件`;
+  }
   if (groupId === 'added') {
     return node.afterVersion ? `准备加入 v${node.afterVersion}` : '准备加入';
   }
@@ -223,15 +227,19 @@ function statusLabel(
   if (groupId === 'version-changed') {
     return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
   }
-  if (node.replacementFromId) {
-    return `将从 ${node.replacementFromId} 切换到当前组件`;
-  }
-  if (node.replacementFromUnrecognized) {
-    return '将用当前组件替换未识别实现';
-  }
-  return node.enabledChanged
-    ? `将从${localPreviewEnabledLabel(node.beforeEnabled)}调整为${localPreviewEnabledLabel(node.afterEnabled)}`
+  return node.runtimeStatusChanged
+    ? `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus)}调整为${runtimeStatusLabel(node.afterRuntimeStatus)}`
     : '条目设置已调整';
+}
+
+function runtimeStatusLabel(
+  status: LocalPreviewRuntimeStatusV1 | null,
+): string {
+  if (status === 'enabled') return '已启用';
+  if (status === 'mixed') return '部分启用';
+  if (status === 'disabled') return '全部停用';
+  if (status === 'unknown') return '待确认';
+  return '未安装';
 }
 
 function nodeAccessibleText(
@@ -291,8 +299,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       groupId,
       beforeVersion: node.beforeVersion,
       afterVersion: node.afterVersion,
-      beforeEnabled: node.beforeEnabled,
-      afterEnabled: node.afterEnabled,
+      beforeRuntimeStatus: node.beforeRuntimeStatus,
+      afterRuntimeStatus: node.afterRuntimeStatus,
       hardPinned: node.hardPinned,
       hardExcluded: node.hardExcluded,
       provenance: node.provenance,

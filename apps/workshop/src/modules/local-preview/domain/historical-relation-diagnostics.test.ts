@@ -31,11 +31,33 @@ const CYCLE_B_ID = 'dlc:daoyuan.cycle_b';
 type PackageFixture = Readonly<{
   id: string;
   version?: string;
-  enabled?: boolean | null;
+  entryEnabled?: boolean | null;
   availability?: 'available' | 'yanked' | 'withdrawn' | 'artifact-mismatch';
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
 }>;
+
+function actualEntries(pkg: PackageFixture) {
+  return pkg.entryEnabled === undefined ? [] : [{
+    entryId: `${pkg.id}.fixture`,
+    kind: 'regex' as const,
+    enabled: pkg.entryEnabled,
+    defaultEnabled: true,
+    bindingStatus: 'recognized' as const,
+    diagnostics: [],
+  }];
+}
+
+function proposedEntries(pkg: PackageFixture) {
+  return pkg.entryEnabled === undefined ? [] : [{
+    entryId: `${pkg.id}.fixture`,
+    kind: 'regex' as const,
+    enabled: pkg.entryEnabled,
+    defaultEnabled: true,
+    editable: true,
+    source: 'actual' as const,
+  }];
+}
 
 function actualPackage(pkg: PackageFixture) {
   const version = pkg.version ?? '1.0.0';
@@ -53,8 +75,7 @@ function actualPackage(pkg: PackageFixture) {
       artifactSha256: 'a'.repeat(64),
       availability: pkg.availability ?? 'available',
     }],
-    enabled: pkg.enabled === undefined ? true : pkg.enabled,
-    entries: [],
+    entries: actualEntries(pkg),
     diagnostics: [],
   };
 }
@@ -67,8 +88,7 @@ function proposedPackage(pkg: PackageFixture) {
     version: pkg.version ?? '1.0.0',
     artifactSha256: 'a'.repeat(64),
     availability: pkg.availability ?? 'available',
-    enabled: pkg.enabled === undefined ? true : pkg.enabled,
-    entries: [],
+    entries: proposedEntries(pkg),
     provenance: 'actual' as const,
   };
 }
@@ -76,14 +96,12 @@ function proposedPackage(pkg: PackageFixture) {
 function proposalState(
   packages: readonly PackageFixture[],
   cardContext: LocalPreviewActualStateV1['cardContext'] = 'exact',
-  coreEnabled: boolean | null = true,
 ): LocalPreviewProposalStateV1 {
   const components = cardContext === 'exact' ? [{
     kind: 'component' as const,
     id: CORE_ID,
     version: '5.2.0',
     required: true,
-    enabled: coreEnabled,
     entries: [],
     diagnostics: [],
   }] : [];
@@ -93,6 +111,13 @@ function proposalState(
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,
     closureStatus: 'complete',
+    availableComponents: cardContext === 'exact' ? [{
+      kind: 'component' as const,
+      id: CORE_ID,
+      version: '5.2.0',
+      required: true,
+      entries: [],
+    }] : [],
     components,
     packages: packages.map(actualPackage),
     diagnostics: cardContext === 'exact' ? [] : [{
@@ -107,7 +132,6 @@ function proposalState(
       id: component.id,
       version: component.version,
       required: component.required,
-      enabled: component.enabled,
       entries: [],
     })),
     packages: packages.map(proposedPackage),
@@ -161,10 +185,9 @@ function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegis
 
 function analyze(
   packages: readonly PackageFixture[],
-  coreEnabled: boolean | null = true,
 ): LocalPreviewHistoricalRelationAnalysisV1 {
   return analyzeLocalPreviewHistoricalRelationsV1({
-    state: proposalState(packages, 'exact', coreEnabled),
+    state: proposalState(packages),
     registryIndex: registryIndex(packages),
   });
 }
@@ -174,11 +197,11 @@ describe('local preview historical relation diagnostics', () => {
     const result = analyze([{
       id: RANGE_SOURCE_ID,
       dependencies: { [CORE_ID]: '^5.2.0' },
-    }], null);
+    }]);
 
     expect(result.actual.relations).toContainEqual(expect.objectContaining({
       target: expect.objectContaining({ id: CORE_ID }),
-      activity: 'active',
+      presence: 'installed',
       satisfaction: 'satisfied',
     }));
     expect(result.proposed).toEqual(result.actual);
@@ -300,21 +323,21 @@ describe('local preview historical relation diagnostics', () => {
     ]);
   });
 
-  it('does not diagnose inactive or version-unverified relations', () => {
+  it('diagnoses installed all-off owners while keeping unverified versions non-blocking', () => {
     const disabledTargetId = 'dlc:daoyuan.disabled_target';
     const unknownTargetId = 'dlc:daoyuan.unknown_target';
     const untrustedTargetId = 'dlc:daoyuan.untrusted_target';
     const packages: readonly PackageFixture[] = [{
       id: 'dlc:daoyuan.disabled_source',
-      enabled: false,
+      entryEnabled: false,
       dependencies: { [MISSING_ID]: '^1.0.0' },
       conflicts: { [disabledTargetId]: '^1.0.0' },
     }, {
       id: disabledTargetId,
-      enabled: false,
+      entryEnabled: false,
     }, {
       id: unknownTargetId,
-      enabled: null,
+      entryEnabled: null,
       dependencies: { [MISSING_ID]: '^1.0.0' },
     }, {
       id: 'dlc:daoyuan.untrusted_source',
@@ -325,8 +348,11 @@ describe('local preview historical relation diagnostics', () => {
     }];
     const result = analyze(packages);
 
-    expect(result.proposed.diagnosticCodes).toEqual([]);
+    expect(result.proposed.diagnosticCodes).toEqual([
+      'DECLARED_CONFLICT',
+      'DEPENDENCY_MISSING',
+    ]);
     expect(result.proposed.relations.map(({ satisfaction }) => satisfaction))
-      .toEqual(expect.arrayContaining(['inactive', 'unverified']));
+      .toEqual(expect.arrayContaining(['conflicting', 'missing', 'unverified']));
   });
 });

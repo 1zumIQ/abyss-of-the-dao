@@ -37,6 +37,37 @@ const MVU_WORLD_BOOK_NAMES = new Set([
   '[initvar] 初始',
 ]);
 
+const MVU_REGEX_NAMES = new Set([
+  '[美化]变量更新中',
+  '[不发送]去除变量更新',
+  '[美化]完整变量更新',
+]);
+
+const XUANTIAN_REALM_WORLD_BOOK_NAMES = new Set([
+  '-内容控制开关-玄天界 (二选一)',
+  '玄天界介绍',
+  '玄天界主要势力与组织',
+  '玄天界关键人物',
+  '玄天界核心规则',
+  '玄天界周期性秘境',
+  '玄天界前期保护机制',
+  '玄天界宗门生成',
+  '玄天界城市生成',
+  '玄天界宗门体系',
+  '玄天界灵石体系',
+]);
+
+const IMMORTAL_REALM_WORLD_BOOK_NAMES = new Set([
+  '-内容控制开关-仙界 (二选一)',
+  '仙界介绍',
+  '仙界核心区域',
+  '仙界特殊区域',
+  '仙界天骄大比',
+  '仙界飞升',
+  '仙界关键人物',
+  '仙界宗门生成',
+]);
+
 const TREASURE_WORLD_BOOK_NAMES = new Set([
   '势力详情:万宝楼',
   '势力详情:黑金阁',
@@ -96,6 +127,21 @@ function classifyWorldBook(sourceName: string): Readonly<{
   if (MVU_WORLD_BOOK_NAMES.has(sourceName)) {
     return { kind, componentId: 'daoyuan.worldbook.core.mvu' };
   }
+  if (sourceName === '合理性审查') {
+    return { kind, componentId: 'daoyuan.logic_review' };
+  }
+  if (XUANTIAN_REALM_WORLD_BOOK_NAMES.has(sourceName)) {
+    return { kind, componentId: 'daoyuan.realm.xuantian' };
+  }
+  if (IMMORTAL_REALM_WORLD_BOOK_NAMES.has(sourceName)) {
+    return { kind, componentId: 'daoyuan.realm.immortal' };
+  }
+  if (sourceName === '玄天界动态人物相遇') {
+    return { kind, componentId: 'daoyuan.encounter.xuantian' };
+  }
+  if (sourceName === '仙界动态人物相遇') {
+    return { kind, componentId: 'daoyuan.encounter.immortal' };
+  }
   if (TREASURE_WORLD_BOOK_NAMES.has(sourceName)) {
     return { kind, componentId: 'daoyuan.聚宝乾坤' };
   }
@@ -103,6 +149,22 @@ function classifyWorldBook(sourceName: string): Readonly<{
     return { kind, componentId: 'daoyuan.桃花灼灼' };
   }
   return { kind, componentId: 'daoyuan.worldbook.core' };
+}
+
+function classifyRegex(sourceName: string): string {
+  if (sourceName === 'MVU状态栏') {
+    return 'daoyuan.regex.core.mvu.statusbar';
+  }
+  if (MVU_REGEX_NAMES.has(sourceName)) {
+    return 'daoyuan.worldbook.core.mvu';
+  }
+  if (sourceName === '不输出思考') {
+    return 'daoyuan.logic_review';
+  }
+  if (sourceName === '开局创造人物2') {
+    return 'daoyuan.character_creator';
+  }
+  return 'daoyuan.regex.core';
 }
 
 function logicalIdentityKey(locator: SourceLocator): string {
@@ -187,9 +249,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
       };
       addOccurrence(catalogVersion, sourceLocator, {
         kind: 'regex',
-        componentId: entry.scriptName === 'MVU状态栏'
-          ? 'daoyuan.regex.core.mvu.statusbar'
-          : 'daoyuan.regex.core',
+        componentId: classifyRegex(entry.scriptName),
       });
     }
   }

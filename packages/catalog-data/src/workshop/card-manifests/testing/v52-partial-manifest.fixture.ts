@@ -6,10 +6,6 @@ import {
 const DAOYUAN_CORE_DEPENDENCY = {
   'daoyuan.core': '>=4.9.0 <6.0.0',
 };
-const WORLD_BOOK_CORE_DEPENDENCY = {
-  'daoyuan.worldbook.core': '>=4.9.0 <6.0.0',
-};
-
 const components: CardComponentV1[] = [
   {
     id: 'daoyuan.core',
@@ -35,7 +31,7 @@ const components: CardComponentV1[] = [
     description: '',
     required: false,
     memberEntryIds: ['daoyuan.worldbook.mvu_update'],
-    dependencies: WORLD_BOOK_CORE_DEPENDENCY,
+    dependencies: DAOYUAN_CORE_DEPENDENCY,
     conflicts: {},
   },
   {
@@ -65,7 +61,7 @@ const components: CardComponentV1[] = [
     required: false,
     memberEntryIds: [],
     dependencies: {
-      'daoyuan.worldbook.core': '>=5.0.0 <6.0.0',
+      'daoyuan.core': '>=5.0.0 <6.0.0',
     },
     conflicts: {},
   },
@@ -76,7 +72,7 @@ const components: CardComponentV1[] = [
     required: false,
     memberEntryIds: ['daoyuan.character.桃幽'],
     dependencies: {
-      'daoyuan.worldbook.core': '>=5.2.0 <6.0.0',
+      'daoyuan.core': '>=5.2.0 <6.0.0',
     },
     conflicts: {},
   },

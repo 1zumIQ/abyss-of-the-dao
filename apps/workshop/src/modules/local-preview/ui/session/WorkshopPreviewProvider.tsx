@@ -47,7 +47,7 @@ import type {
   WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 import {
-  createEmptyLocalPreviewProjectionV1,
+  createEmptyLocalPreviewProjectionV2,
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
@@ -85,6 +85,10 @@ export type WorkshopPreviewDirectSwitchAction = Parameters<
   WorkshopPreviewSession['applyDirectSwitch']
 >[0];
 
+export type WorkshopPreviewInstallComponent = Parameters<
+  WorkshopPreviewSession['installComponent']
+>[0];
+
 export type WorkshopPreviewPackageContentAction = Parameters<
   WorkshopPreviewSession['applyPackageContent']
 >[2];
@@ -98,6 +102,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
+  installComponent(componentId: WorkshopPreviewInstallComponent): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
@@ -188,6 +193,9 @@ type WorkshopPreviewSessionPort = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<WorkshopPreviewWorkerViewState>;
+  installComponent(
+    componentId: WorkshopPreviewInstallComponent,
+  ): Promise<WorkshopPreviewWorkerViewState>;
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
   resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
@@ -262,7 +270,7 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV1(),
+  projection: createEmptyLocalPreviewProjectionV2(),
 };
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);
 Object.freeze(INITIAL_PREVIEW_STATE.installedReleases);
@@ -365,6 +373,10 @@ class WorkshopPreviewReactStore {
       setPackageIntent: (packageId, intent) => this.#runAction(
         'set_package_intent',
         (session) => session.setPackageIntent(packageId, intent),
+      ),
+      installComponent: (componentId) => this.#runAction(
+        'install_component',
+        (session) => session.installComponent(componentId),
       ),
       repair: () => this.#runRepairAction(),
       undo: () => this.#runAction('undo', (session) => session.undo()),

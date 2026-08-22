@@ -244,8 +244,8 @@ ADR 决策。
 
 - 用户可以启用或停用 package 中的条目。
 - 主世界书只承担既有条目的开关投影，不承担 package 正文安装。
-- package/CardComponent 总开关沿用 V1：关闭时全部成员条目关闭，重新开启
-  时按当前精确 Release/Manifest 的默认值重置，不记忆关闭前组合。
+- package/CardComponent 运行开关沿用 V1：停用时全部成员条目关闭，恢复
+  时按当前精确 Release/Manifest 的默认值重置，不记忆停用前组合；它不是独立持久化的 owner enabled 状态。
 - package 正文条目只在副世界书和角色级 Regex 中切换；主世界书只投影精确
   CardManifest + SourceBinding 已安全定位的既有 CardComponent 条目。
 - 多类 Tavern 资源不具有原子切换；失败按 D-007 首错停止并暴露 drift。
@@ -763,7 +763,7 @@ V2 不为 Tavern 跨资源写入增加 durable transaction journal：
 自动补偿事务。它们会为宿主没有提供的事务能力引入额外私有状态、迁移与恢复
 协议，不符合本阶段的简洁范围。
 
-### 8.10 D-008a：总开关与条目开关重置
+### 8.10 D-008a：运行开关与条目开关重置
 
 状态：**已确认**。
 
@@ -777,21 +777,21 @@ V2 不新增开关状态模型，完整沿用 V1 的 `actual`、`default`、`pro
 - `proposed` 是当前 preview 内存中的目标，apply 成功后必须重新 capture，
   不作为第二份持久配置。
 
-关闭 package 或 CardComponent 总开关会把其全部成员条目设为关闭，但节点仍
-保持安装。重新开启时，全部成员按当前精确 Release/Manifest 的
-`defaultEnabled` 重置；不恢复关闭前的逐条组合。节点开启时，用户仍可逐条
+停用 package 或 CardComponent 的运行开关会把其全部成员条目设为关闭，但节点仍
+保持安装。恢复时，全部成员按当前精确 Release/Manifest 的
+`defaultEnabled` 重置；不恢复停用前的逐条组合。节点恢复后，用户仍可逐条
 启停或显式恢复单条/整组默认。
 
 PackageRelease 升级或降级继续按稳定 `entryId` 迁移：新旧版本都存在的条目
 保留当前 `proposed.enabled`，新出现条目使用目标 release 默认值，删除条目从
-目标中移除。总开关关闭后再开启仍以目标 release 默认值为准，不恢复升级前
-组合。
+目标中移除。运行停用后再恢复仍以目标 release 默认值为准，不恢复升级前
+组合。运行开关只是批量编辑成员条目的动作，不形成独立的 owner enabled 事实。
 
-停用节点退出当前有效依赖/加载图，但 resolver 不得自动启用它、自动关闭其它
-节点或把停用变成卸载；需要该依赖时必须由用户显式开启并重新检查。
+停用只改变成员条目的运行状态；节点继续留在安装依赖/加载图，满足依赖并参与冲突。
+Resolver 不接收或修改运行开关，也不得自动移除其它安装节点来规避冲突。
 
-ledger 不保存总开关、逐条开关或“关闭前状态”的副本，只登记受控 inventory。
-已拒绝为了重新开启而在 ledger 中持久化隐藏的逐条组合；这会让 ledger 与
+ledger 不保存 owner 运行开关、逐条开关或“停用前状态”的副本，只登记受控 inventory。
+已拒绝为了恢复运行而在 ledger 中持久化隐藏的逐条组合；这会让 ledger 与
 Tavern `actual` 竞争并增加无必要的迁移规则。
 
 ### 8.11 D-008b：主世界书投影失配

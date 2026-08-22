@@ -4,8 +4,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  LocalPreviewGraphViewModelV1,
-  LocalPreviewInteractionNodeV1,
+  LocalPreviewGraphViewModelV2,
+  LocalPreviewInteractionNodeV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import {
@@ -16,7 +16,7 @@ import {
 const OWNER_ID = 'dlc:daoyuan.selected_node';
 const NODE_ID = `package:${OWNER_ID}`;
 
-function graph(): LocalPreviewGraphViewModelV1 {
+function graph(): LocalPreviewGraphViewModelV2 {
   return {
     nodes: [{
       nodeId: NODE_ID,
@@ -27,11 +27,9 @@ function graph(): LocalPreviewGraphViewModelV1 {
       required: false,
       membership: { actual: true, proposed: true },
       versions: { actual: '1.2.3', proposed: '1.2.3' },
-      enabled: { actual: true, proposed: true },
-      activity: { actual: 'active', proposed: 'active' },
+      runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
       availability: { actual: 'available', proposed: 'available' },
       change: 'preserved',
-      applicationEffect: 'none',
       changedEntryCount: 0,
       hardPinned: false,
       hardExcluded: false,
@@ -45,7 +43,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
     }],
     edges: [],
     unresolvedRelations: [],
-    inactiveComponents: [],
+    uninstalledComponents: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -66,7 +64,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
   };
 }
 
-function node(): LocalPreviewInteractionNodeV1 {
+function node(): LocalPreviewInteractionNodeV2 {
   return {
     nodeId: NODE_ID,
     kind: 'package',
@@ -80,7 +78,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     canPinVersion: true,
     canChangeMembership: true,
     required: false,
-    enabled: { installed: true, next: true },
+    runtimeStatus: { installed: 'enabled', next: 'enabled' },
     editable: false,
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: false,
@@ -137,7 +135,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
     const loadNodeDetail = vi.fn((
       _request: LocalPreviewNodeDetailRequestV1,
       _options: { signal: AbortSignal },
-    ) => new Promise<LocalPreviewInteractionNodeV1>(() => undefined));
+    ) => new Promise<LocalPreviewInteractionNodeV2>(() => undefined));
     const { rerender } = render(
       <LocalPreviewSelectedNodeInspector
         {...inertProps}
@@ -163,13 +161,13 @@ describe('LocalPreviewSelectedNodeInspector', () => {
   });
 
   it('waits for a mutation to finish before reloading the selected node', async () => {
-    const enabledNode: LocalPreviewInteractionNodeV1 = {
+    const enabledNode: LocalPreviewInteractionNodeV2 = {
       ...node(),
       editable: true,
     };
-    const disabledNode: LocalPreviewInteractionNodeV1 = {
+    const disabledNode: LocalPreviewInteractionNodeV2 = {
       ...enabledNode,
-      enabled: { installed: true, next: false },
+      runtimeStatus: { installed: 'enabled', next: 'disabled' },
     };
     const loadNodeDetail = vi.fn()
       .mockResolvedValueOnce(enabledNode)
@@ -219,6 +217,6 @@ describe('LocalPreviewSelectedNodeInspector', () => {
       name: '选择详情测试包开关',
     })).toHaveAttribute('aria-checked', 'false'));
     expect(screen.getByRole('switch', { name: '选择详情测试包开关' }))
-      .toHaveTextContent('已停用');
+      .toHaveTextContent('全部停用');
   });
 });

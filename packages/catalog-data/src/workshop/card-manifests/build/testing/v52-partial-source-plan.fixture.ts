@@ -28,7 +28,7 @@ const components: CardComponentV1[] = [
     description: '',
     required: false,
     memberEntryIds: ['daoyuan.worldbook.mvu_update'],
-    dependencies: { 'daoyuan.worldbook.core': '>=4.9.0 <6.0.0' },
+    dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
     conflicts: {},
   },
   {
@@ -55,7 +55,7 @@ const components: CardComponentV1[] = [
     description: '',
     required: false,
     memberEntryIds: [],
-    dependencies: { 'daoyuan.worldbook.core': '>=5.0.0 <6.0.0' },
+    dependencies: { 'daoyuan.core': '>=5.0.0 <6.0.0' },
     conflicts: {},
   },
   {
@@ -64,7 +64,7 @@ const components: CardComponentV1[] = [
     description: '',
     required: false,
     memberEntryIds: ['daoyuan.character.桃幽'],
-    dependencies: { 'daoyuan.worldbook.core': '>=5.2.0 <6.0.0' },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},
   },
 ];

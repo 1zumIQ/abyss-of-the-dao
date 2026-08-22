@@ -30,24 +30,18 @@ function versionLabel(
 function nodeState(
   node: LocalPreviewFlowNodeV1['data']['viewModel'],
 ): Readonly<{ label: string; tone: LocalPreviewStatusPointTone }> {
-  if (
-    node.membership.proposed === false
-    || node.enabled.proposed === false
-    || node.activity.proposed === 'inactive'
-  ) {
-    return {
-      label: node.membership.proposed === false ? '移除' : '停用',
-      tone: 'negative',
-    };
+  if (!node.membership.proposed) return { label: '将卸载', tone: 'negative' };
+  if (!node.membership.actual) return { label: '准备安装', tone: 'positive' };
+  if (node.runtimeStatus.proposed === 'enabled') {
+    return { label: '运行已启用', tone: 'positive' };
   }
-  if (
-    node.membership.proposed === true
-    && node.enabled.proposed !== null
-    && node.activity.proposed === 'active'
-  ) {
-    return { label: '已启用', tone: 'positive' };
+  if (node.runtimeStatus.proposed === 'mixed') {
+    return { label: '部分条目启用', tone: 'neutral' };
   }
-  return { label: '状态待确认', tone: 'neutral' };
+  if (node.runtimeStatus.proposed === 'disabled') {
+    return { label: '运行已停用', tone: 'neutral' };
+  }
+  return { label: '运行状态待确认', tone: 'neutral' };
 }
 
 export function LocalPreviewGraphNode({
@@ -61,7 +55,6 @@ export function LocalPreviewGraphNode({
     <article
       className={cn(styles.previewGraphNode, selected && styles.previewGraphNodeSelected)}
       data-attention={viewModel.attention}
-      data-application-effect={viewModel.applicationEffect}
       data-change={viewModel.change}
       data-highlighted={highlighted || undefined}
       data-kind={viewModel.kind}
@@ -94,19 +87,6 @@ export function LocalPreviewGraphNode({
               tone={state.tone}
             />
           </li>
-          {viewModel.applicationEffect === 'remove' ? (
-            <li>
-              <Badge
-                className={cn(
-                  styles.previewGraphNode__status,
-                  styles.previewGraphNode__applicationEffect,
-                )}
-                variant="outline"
-              >
-                应用后移除
-              </Badge>
-            </li>
-          ) : null}
           {secondaryStatusLabels.map((label) => (
             <li key={label}>
               <Badge

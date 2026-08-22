@@ -5,10 +5,7 @@ import {
   requireVerifiedPinnedRegistryIndexV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
-import {
-  localPreviewComponentResolutionEnabled,
-  type LocalPreviewProposalStateV1,
-} from './proposal';
+import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
 export type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
@@ -19,9 +16,8 @@ export type LocalPreviewHistoricalRelationVerificationV1 =
   | 'verified'
   | 'core-unverified';
 
-export type LocalPreviewHistoricalRelationActivityV1 =
-  | 'active'
-  | 'inactive'
+export type LocalPreviewHistoricalRelationPresenceV1 =
+  | 'installed'
   | 'unverified';
 
 export type LocalPreviewHistoricalRelationSatisfactionV1 =
@@ -29,7 +25,6 @@ export type LocalPreviewHistoricalRelationSatisfactionV1 =
   | 'missing'
   | 'range-unsatisfied'
   | 'conflicting'
-  | 'inactive'
   | 'unverified';
 
 export type LocalPreviewHistoricalRelationDiagnosticCodeV1 =
@@ -51,7 +46,7 @@ export type LocalPreviewHistoricalRelationV1 = Readonly<{
     version: string | null;
   }>;
   range: string;
-  activity: LocalPreviewHistoricalRelationActivityV1;
+  presence: LocalPreviewHistoricalRelationPresenceV1;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
   verification: LocalPreviewHistoricalRelationVerificationV1;
   diagnosticCode: Exclude<
@@ -80,7 +75,6 @@ type HistoricalRelationNode = Readonly<{
   kind: LocalPreviewHistoricalRelationNodeKindV1;
   id: string;
   version: string | null;
-  enabled: boolean | null;
   exactRelationAuthority: boolean;
 }>;
 
@@ -108,14 +102,12 @@ function actualNodes(state: LocalPreviewProposalStateV1): readonly HistoricalRel
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: localPreviewComponentResolutionEnabled(component),
       exactRelationAuthority: true,
     })),
     ...state.actual.packages.map((pkg): HistoricalRelationNode => ({
       kind: 'package',
       id: pkg.id,
       version: pkg.selectedRelease?.version ?? null,
-      enabled: pkg.enabled,
       exactRelationAuthority: pkg.selectedRelease !== null && (
         pkg.selectedRelease.availability === 'available'
         || pkg.selectedRelease.availability === 'yanked'
@@ -133,14 +125,12 @@ function proposedNodes(
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: localPreviewComponentResolutionEnabled(component),
       exactRelationAuthority: true,
     })),
     ...state.packages.map((pkg): HistoricalRelationNode => ({
       kind: 'package',
       id: pkg.id,
       version: pkg.version,
-      enabled: pkg.enabled,
       exactRelationAuthority: pkg.availability === 'available'
         || pkg.availability === 'yanked'
         || pkg.availability === 'withdrawn',
@@ -169,16 +159,10 @@ function relationMaps(
     : null;
 }
 
-function relationActivity(
-  kind: LocalPreviewHistoricalRelationKindV1,
+function relationPresence(
   source: HistoricalRelationNode,
-  target: HistoricalRelationNode | undefined,
-): LocalPreviewHistoricalRelationActivityV1 {
-  if (source.enabled === false) return 'inactive';
-  if (source.enabled === null) return 'unverified';
-  if (kind === 'dependency') return 'active';
-  if (!target || target.enabled === false) return 'inactive';
-  return target.enabled === null ? 'unverified' : 'active';
+): LocalPreviewHistoricalRelationPresenceV1 {
+  return source.exactRelationAuthority ? 'installed' : 'unverified';
 }
 
 function versionSatisfies(version: string | null, range: string): boolean | null {
@@ -194,17 +178,17 @@ function versionSatisfies(version: string | null, range: string): boolean | null
 
 function relationSatisfaction(
   kind: LocalPreviewHistoricalRelationKindV1,
-  activity: LocalPreviewHistoricalRelationActivityV1,
+  presence: LocalPreviewHistoricalRelationPresenceV1,
   target: HistoricalRelationNode | undefined,
   range: string,
   verification: LocalPreviewHistoricalRelationVerificationV1,
 ): LocalPreviewHistoricalRelationSatisfactionV1 {
   if (verification === 'core-unverified') return 'unverified';
-  if (activity === 'inactive' || activity === 'unverified') return activity;
+  if (presence === 'unverified') return presence;
 
   if (kind === 'dependency') {
-    if (!target || target.enabled === false) return 'missing';
-    if (target.enabled === null || !target.exactRelationAuthority) return 'unverified';
+    if (!target) return 'missing';
+    if (!target.exactRelationAuthority) return 'unverified';
     const satisfied = versionSatisfies(target.version, range);
     return satisfied === null
       ? 'unverified'
@@ -213,8 +197,8 @@ function relationSatisfaction(
         : 'range-unsatisfied';
   }
 
-  if (!target || target.enabled === false) return 'inactive';
-  if (target.enabled === null || !target.exactRelationAuthority) return 'unverified';
+  if (!target) return 'satisfied';
+  if (!target.exactRelationAuthority) return 'unverified';
   const conflicting = versionSatisfies(target.version, range);
   return conflicting === null
     ? 'unverified'
@@ -275,10 +259,10 @@ function buildRelations(
           && (source.kind === 'component' || relationTargetKind === 'component')
           ? 'core-unverified' as const
           : 'verified' as const;
-        const activity = relationActivity(kind, source, target);
+        const presence = relationPresence(source);
         const satisfaction = relationSatisfaction(
           kind,
-          activity,
+          presence,
           target,
           range,
           verification,
@@ -296,7 +280,7 @@ function buildRelations(
             version: target?.version ?? null,
           },
           range,
-          activity,
+          presence,
           satisfaction,
           verification,
           diagnosticCode: diagnosticCode(satisfaction),

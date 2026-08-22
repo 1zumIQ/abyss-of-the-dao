@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { NodeProps } from '@xyflow/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { LocalPreviewGraphNodeViewModelV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphNodeViewModelV2 } from '@/modules/local-preview/ui/view-model';
 
 import type { LocalPreviewFlowNodeV1 } from './local-preview-graph-layout';
 
@@ -15,7 +15,7 @@ vi.mock('@xyflow/react', () => ({
 
 import { LocalPreviewGraphNode } from './LocalPreviewGraphNode';
 
-const viewModel: LocalPreviewGraphNodeViewModelV1 = {
+const viewModel: LocalPreviewGraphNodeViewModelV2 = {
   nodeId: 'component:daoyuan.core',
   kind: 'component',
   ownerId: 'daoyuan.core',
@@ -24,11 +24,9 @@ const viewModel: LocalPreviewGraphNodeViewModelV1 = {
   required: true,
   membership: { actual: true, proposed: true },
   versions: { actual: '5.2.0', proposed: '5.2.0' },
-  enabled: { actual: true, proposed: true },
-  activity: { actual: 'active', proposed: 'active' },
+  runtimeStatus: { actual: 'enabled', proposed: 'mixed' },
   availability: { actual: null, proposed: null },
   change: 'settings-changed',
-  applicationEffect: 'none',
   changedEntryCount: 3,
   hardPinned: false,
   hardExcluded: false,
@@ -37,8 +35,8 @@ const viewModel: LocalPreviewGraphNodeViewModelV1 = {
   blocked: false,
   diagnosticCodes: [],
   statusTokens: ['actual', 'proposed'],
-  statusLabels: ['组件已启用', '关系待确认'],
-  accessibleText: '道源核心，组件已启用，关系待确认',
+  statusLabels: ['部分条目启用', '已安装', '关系待确认'],
+  accessibleText: '道源核心，部分条目启用，已安装，关系待确认',
 };
 
 describe('LocalPreviewGraphNode', () => {
@@ -50,39 +48,44 @@ describe('LocalPreviewGraphNode', () => {
 
     const statuses = screen.getByRole('list', { name: '节点状态' });
 
-    expect(screen.getByRole('img', { name: '已启用' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '部分条目启用' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '道源核心' })).toBeInTheDocument();
     expect(statuses).toHaveTextContent('关系待确认');
-    expect(statuses).not.toHaveTextContent('组件已启用');
+    expect(statuses).toHaveTextContent('已安装');
+    expect(statuses).not.toHaveTextContent('部分条目启用');
     expect(statuses).not.toHaveTextContent('+1');
     expect(screen.getByText('3 个条目变化')).toBeInTheDocument();
   });
 
-  it('uses a red state point instead of the pending-disable copy', () => {
+  it('reports runtime shutdown without turning it into uninstallation', () => {
     render(LocalPreviewGraphNode({
       data: {
         viewModel: {
           ...viewModel,
-          enabled: { actual: true, proposed: false },
-          activity: { actual: 'active', proposed: 'inactive' },
-          statusLabels: ['停用', '关系待确认'],
+          runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
+          statusLabels: ['运行已停用', '已安装', '关系待确认'],
         },
         highlighted: false,
       },
       selected: false,
     } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
 
-    expect(screen.getByRole('img', { name: '停用' })).toBeInTheDocument();
-    expect(screen.queryByText('将停用')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '运行已停用' })).toBeInTheDocument();
+    expect(screen.getByText('已安装')).toBeInTheDocument();
+    expect(screen.queryByText('将卸载')).not.toBeInTheDocument();
     expect(screen.getByText('关系待确认')).toBeInTheDocument();
   });
 
-  it('keeps an all-disabled draft visible with its post-apply effect', () => {
+  it('shows an installation candidate as pending install', () => {
     render(LocalPreviewGraphNode({
       data: {
         viewModel: {
           ...viewModel,
-          applicationEffect: 'remove',
+          membership: { actual: false, proposed: true },
+          versions: { actual: null, proposed: '5.2.0' },
+          runtimeStatus: { actual: null, proposed: 'disabled' },
+          change: 'added',
+          statusLabels: ['准备安装', '运行已停用'],
         },
         highlighted: false,
       },
@@ -90,6 +93,7 @@ describe('LocalPreviewGraphNode', () => {
     } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
 
     expect(screen.getByRole('heading', { name: '道源核心' })).toBeInTheDocument();
-    expect(screen.getByText('应用后移除')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '准备安装' })).toBeInTheDocument();
+    expect(screen.getByText('运行已停用')).toBeInTheDocument();
   });
 });

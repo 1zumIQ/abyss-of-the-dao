@@ -10,9 +10,9 @@ import {
   unusedAssetsRule,
 } from './rules';
 
-export const ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION = '2026-07-18.v1' as const;
+export const ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION = '2026-08-22.v1' as const;
 
-/** The only V1 executable ruleset: code review and deployment own activation. */
+/** The only executable ruleset: code review and deployment own activation. */
 export const activeWorkshopValidationRuleset = createValidationRulesetRegistry({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
   rules: [

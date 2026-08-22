@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { LocateFixed } from 'lucide-react';
 import {
@@ -27,8 +28,8 @@ import {
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphInactiveComponentV1,
-  LocalPreviewGraphViewModelV1,
+  LocalPreviewGraphUninstalledComponentV2,
+  LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
@@ -44,7 +45,7 @@ import {
 import styles from './local-preview-visuals.module.css';
 
 export interface LocalPreviewGraphProps {
-  graph: LocalPreviewGraphViewModelV1;
+  graph: LocalPreviewGraphViewModelV2;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   className?: string;
   compact?: boolean;
@@ -52,6 +53,7 @@ export interface LocalPreviewGraphProps {
   /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  installComponent?(componentId: string): Promise<boolean>;
 }
 
 export type LocalPreviewGraphHeaderStat = Readonly<{
@@ -113,26 +115,56 @@ function validSelection(
   return null;
 }
 
-function LocalPreviewInactiveComponents({
+function LocalPreviewUninstalledComponents({
   components,
+  installComponent,
 }: Readonly<{
-  components: readonly LocalPreviewGraphInactiveComponentV1[];
+  components: readonly LocalPreviewGraphUninstalledComponentV2[];
+  installComponent?: LocalPreviewGraphProps['installComponent'];
 }>) {
+  const [installingComponentId, setInstallingComponentId] = useState<string | null>(null);
   if (components.length === 0) return null;
+  const requestInstallation = (componentId: string) => {
+    if (!installComponent || installingComponentId !== null) return;
+    setInstallingComponentId(componentId);
+    void installComponent(componentId)
+      .catch(() => false)
+      .finally(() => {
+        setInstallingComponentId((current) => current === componentId ? null : current);
+      });
+  };
   return (
     <details
-      aria-label="未启用组件"
-      className={styles.previewGraph__inactiveComponents}
+      aria-label="未安装组件"
+      className={styles.previewGraph__uninstalledComponents}
     >
       <summary>
-        <span>未启用组件</span>
+        <span>未安装组件</span>
         <Badge variant="outline">{components.length}</Badge>
       </summary>
-      <ul aria-label="未启用组件列表">
+      <ul aria-label="未安装组件列表">
         {components.map((component) => (
           <li key={component.nodeId}>
-            <span>{component.title}</span>
-            <small>v{component.version}</small>
+            <span>
+              <span>{component.title}</span>
+              <small>v{component.version}</small>
+            </span>
+            {component.installable ? (
+              <Button
+                aria-label={`${
+                  installingComponentId === component.ownerId ? '正在安装' : '安装'
+                } ${component.title}`}
+                disabled={!installComponent || installingComponentId !== null}
+                onClick={() => requestInstallation(component.ownerId)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {installingComponentId === component.ownerId ? '正在安装' : '安装'}
+              </Button>
+            ) : (
+              <small>当前不可安装</small>
+            )}
           </li>
         ))}
       </ul>
@@ -144,9 +176,10 @@ function LocalPreviewGraphCanvas({
   graph,
   overlay,
   onSelectedNodeIdChange,
+  installComponent,
 }: Pick<
   LocalPreviewGraphProps,
-  'graph' | 'overlay' | 'onSelectedNodeIdChange'
+  'graph' | 'overlay' | 'onSelectedNodeIdChange' | 'installComponent'
 >) {
   const flowInstance = useRef<ReactFlowInstance<
     LocalPreviewFlowNodeV1,
@@ -310,7 +343,10 @@ function LocalPreviewGraphCanvas({
             </ControlButton>
           </Controls>
         </ReactFlow>
-        <LocalPreviewInactiveComponents components={graph.inactiveComponents} />
+        <LocalPreviewUninstalledComponents
+          components={graph.uninstalledComponents}
+          installComponent={installComponent}
+        />
       </div>
     </>
   );
@@ -334,11 +370,11 @@ function LocalPreviewGraphLinearSummary({
           <li key={relation.relationId}>{relation.accessibleText}</li>
         ))}
       </ul>
-      {graph.inactiveComponents.length > 0 ? (
+      {graph.uninstalledComponents.length > 0 ? (
         <>
-          <h4>未启用组件</h4>
+          <h4>未安装组件</h4>
           <ul>
-            {graph.inactiveComponents.map((component) => (
+            {graph.uninstalledComponents.map((component) => (
               <li key={component.nodeId}>{component.accessibleText}</li>
             ))}
           </ul>
@@ -354,6 +390,7 @@ export function LocalPreviewGraph({
   className,
   compact = false,
   headerStats = [],
+  installComponent,
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
@@ -397,13 +434,17 @@ export function LocalPreviewGraph({
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
           <h3>暂无有效依赖</h3>
-          <p>当前配置中没有已启用的依赖内容。</p>
-          <LocalPreviewInactiveComponents components={graph.inactiveComponents} />
+          <p>当前配置中没有已安装的依赖内容。</p>
+          <LocalPreviewUninstalledComponents
+            components={graph.uninstalledComponents}
+            installComponent={installComponent}
+          />
         </div>
       ) : (
         <ReactFlowProvider>
           <LocalPreviewGraphCanvas
             graph={graph}
+            installComponent={installComponent}
             onSelectedNodeIdChange={onSelectedNodeIdChange}
             overlay={overlay}
           />

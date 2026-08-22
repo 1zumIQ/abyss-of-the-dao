@@ -37,6 +37,7 @@ function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPrevie
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
     closureStatus: 'complete',
+    availableComponents: [],
     components: [],
     packages: [],
     diagnostics: [],
@@ -72,7 +73,6 @@ function actualWithBrokenPackage(): LocalPreviewActualStateV1 {
         artifactSha256: HASH_A,
         availability: 'available',
       }],
-      enabled: true,
       entries: [{
         entryId: ENTRY_ID,
         kind: 'regex',
@@ -270,7 +270,6 @@ describe('local preview verdict', () => {
             artifactSha256: 'b'.repeat(64),
             availability,
           }],
-          enabled: true,
           entries: [],
           diagnostics: [],
         }],

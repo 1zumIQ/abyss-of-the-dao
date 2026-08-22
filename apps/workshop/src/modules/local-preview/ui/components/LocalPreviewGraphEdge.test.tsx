@@ -5,7 +5,7 @@ import type { EdgeProps } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphEdgeViewModelV2 } from '@/modules/local-preview/ui/view-model';
 
 import type { LocalPreviewFlowEdgeV1 } from './local-preview-graph-layout';
 
@@ -20,9 +20,9 @@ vi.mock('@xyflow/react', () => ({
 import { LocalPreviewGraphEdge } from './LocalPreviewGraphEdge';
 
 function viewModel(
-  proposedActivity: LocalPreviewGraphEdgeViewModelV1['activity']['proposed'],
-  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
-): LocalPreviewGraphEdgeViewModelV1 {
+  proposedPresence: LocalPreviewGraphEdgeViewModelV2['presence']['proposed'],
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV2> = {},
+): LocalPreviewGraphEdgeViewModelV2 {
   return {
     edgeId: 'dependency:component:a->component:b',
     kind: 'dependency',
@@ -41,23 +41,23 @@ function viewModel(
       }],
     },
     change: 'preserved',
-    activity: { actual: 'active', proposed: proposedActivity },
+    presence: { actual: 'installed', proposed: proposedPresence },
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
-    statusLabels: [proposedActivity === 'inactive' ? '依赖未生效' : '依赖关系'],
+    statusLabels: ['依赖关系'],
     accessibleText: '依赖：组件 A 与组件 B',
     ...overrides,
   };
 }
 
 function props(
-  proposedActivity: LocalPreviewGraphEdgeViewModelV1['activity']['proposed'],
-  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
+  proposedPresence: LocalPreviewGraphEdgeViewModelV2['presence']['proposed'],
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV2> = {},
 ): EdgeProps<LocalPreviewFlowEdgeV1> {
   return {
     id: 'dependency:component:a->component:b',
-    data: { viewModel: viewModel(proposedActivity, overrides), highlighted: false },
+    data: { viewModel: viewModel(proposedPresence, overrides), highlighted: false },
     interactionWidth: 24,
     markerEnd: 'url(#arrow)',
     selected: false,
@@ -73,20 +73,12 @@ function props(
 }
 
 describe('LocalPreviewGraphEdge', () => {
-  it('replaces an inactive relation line and label with a red X mark', () => {
-    const { container } = render(<LocalPreviewGraphEdge {...props('inactive')} />);
-
-    expect(screen.getByTestId('base-edge')).not.toHaveAttribute('data-marker-end');
-    expect(screen.queryByText('依赖未生效')).not.toBeInTheDocument();
-    expect(container.querySelector('svg[viewBox="0 0 20 20"]')).toBeInTheDocument();
-  });
-
-  it('keeps the labeled line for an active relation', () => {
-    const { container } = render(<LocalPreviewGraphEdge {...props('active')} />);
+  it('keeps the labeled line for an installed relation', () => {
+    const { container } = render(<LocalPreviewGraphEdge {...props('installed')} />);
 
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-marker-end', 'url(#arrow)');
     expect(screen.getByText('依赖关系')).toBeInTheDocument();
-    expect(container.querySelector('svg[viewBox="0 0 20 20"]')).not.toBeInTheDocument();
+    expect(container.querySelector('svg')).not.toBeInTheDocument();
   });
 
   it('prioritizes the reason a relation needs attention over its change label', () => {

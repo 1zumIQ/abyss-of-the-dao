@@ -126,12 +126,40 @@ describe('reviewed built-in entry registry', () => {
         catalogVersion,
       ).components.find(({ id }) => id === componentId)?.memberEntryIds ?? [],
     );
-    const mvuWorldbookEntries = new Set([
+    const mvuEntries = new Set([
       'daoyuan.worldbook.mvu_update',
       'daoyuan.worldbook.变量列表',
       'daoyuan.worldbook.mvu_update_变量输出格式',
       'daoyuan.worldbook.mvu_update_变量输出格式强调',
       'daoyuan.worldbook.initvar_初始',
+      'daoyuan.regex.美化_变量更新中',
+      'daoyuan.regex.不发送_去除变量更新',
+      'daoyuan.regex.美化_完整变量更新',
+    ]);
+    const logicReviewEntries = new Set([
+      'daoyuan.worldbook.合理性审查',
+      'daoyuan.regex.不输出思考',
+    ]);
+    const xuantianRealmEntries = new Set([
+      'daoyuan.worldbook.内容控制开关_玄天界_二选一',
+      'daoyuan.worldbook.玄天界介绍',
+      'daoyuan.worldbook.玄天界主要势力与组织',
+      'daoyuan.worldbook.玄天界关键人物',
+      'daoyuan.worldbook.玄天界核心规则',
+      'daoyuan.worldbook.玄天界周期性秘境',
+      'daoyuan.worldbook.玄天界前期保护机制',
+      'daoyuan.worldbook.玄天界宗门生成',
+      'daoyuan.worldbook.玄天界城市生成',
+    ]);
+    const immortalRealmEntries = new Set([
+      'daoyuan.worldbook.内容控制开关_仙界_二选一',
+      'daoyuan.worldbook.仙界介绍',
+      'daoyuan.worldbook.仙界核心区域',
+      'daoyuan.worldbook.仙界特殊区域',
+      'daoyuan.worldbook.仙界天骄大比',
+      'daoyuan.worldbook.仙界飞升',
+      'daoyuan.worldbook.仙界关键人物',
+      'daoyuan.worldbook.仙界宗门生成',
     ]);
     const statusbarEntries = new Set(['daoyuan.regex.mvu_statusbar']);
     const treasureEntries = new Set([
@@ -145,7 +173,23 @@ describe('reviewed built-in entry registry', () => {
 
     for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
       expect(members(catalogVersion, 'daoyuan.worldbook.core.mvu'))
-        .toEqual(mvuWorldbookEntries);
+        .toEqual(mvuEntries);
+      expect(members(catalogVersion, 'daoyuan.logic_review'))
+        .toEqual(logicReviewEntries);
+      expect(members(catalogVersion, 'daoyuan.realm.xuantian'))
+        .toEqual(new Set([
+          ...xuantianRealmEntries,
+          ...(catalogVersion === 'v49'
+            ? []
+            : [
+                'daoyuan.worldbook.玄天界宗门体系',
+                'daoyuan.worldbook.玄天界灵石体系',
+              ]),
+        ]));
+      expect(members(catalogVersion, 'daoyuan.realm.immortal'))
+        .toEqual(immortalRealmEntries);
+      expect(members(catalogVersion, 'daoyuan.character_creator'))
+        .toEqual(new Set(['daoyuan.regex.开局创造人物2']));
       expect(members(catalogVersion, 'daoyuan.regex.core.mvu.statusbar'))
         .toEqual(new Set([
           ...statusbarEntries,
@@ -168,7 +212,60 @@ describe('reviewed built-in entry registry', () => {
         'daoyuan.character.颜小落',
         'daoyuan.character.桃夭诺',
       ]));
+      expect(members(catalogVersion, 'daoyuan.encounter.xuantian')).toEqual(
+        new Set(['daoyuan.worldbook.玄天界动态人物相遇']),
+      );
+      expect(members(catalogVersion, 'daoyuan.encounter.immortal')).toEqual(
+        new Set(['daoyuan.worldbook.仙界动态人物相遇']),
+      );
     }
+  });
+
+  it('publishes installation-only dependencies for the reviewed component split', () => {
+    const source = readSource('v52');
+    const plan = createReviewedCardManifestSourcePlan(source, 'v52');
+    const components = new Map<string, (typeof plan.components)[number]>(
+      plan.components.map(
+        (component) => [component.id, component] as const,
+      ),
+    );
+    const relations = (componentId: string) => {
+      const component = components.get(componentId);
+      expect(component).toBeDefined();
+      return component!;
+    };
+
+    expect(relations('daoyuan.worldbook.core.mvu').dependencies).toEqual({
+      'daoyuan.core': '>=4.9.0 <6.0.0',
+    });
+    expect(relations('daoyuan.logic_review').dependencies).toEqual({
+      'daoyuan.core': '>=4.9.0 <6.0.0',
+    });
+    expect(relations('daoyuan.realm.xuantian')).toMatchObject({
+      dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
+      conflicts: {},
+    });
+    expect(relations('daoyuan.realm.immortal')).toMatchObject({
+      dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
+      conflicts: {},
+    });
+    expect(relations('daoyuan.encounter.xuantian').dependencies).toEqual({
+      'daoyuan.realm.xuantian': '>=5.2.0 <6.0.0',
+      'daoyuan.worldbook.core.mvu': '>=5.2.0 <6.0.0',
+    });
+    expect(relations('daoyuan.encounter.immortal').dependencies).toEqual({
+      'daoyuan.realm.immortal': '>=5.2.0 <6.0.0',
+      'daoyuan.worldbook.core.mvu': '>=5.2.0 <6.0.0',
+    });
+    expect(relations('daoyuan.character_creator').dependencies).toEqual({
+      'daoyuan.worldbook.core.mvu': '>=4.9.0 <6.0.0',
+    });
+    expect(relations('daoyuan.聚宝乾坤').dependencies).toEqual({
+      'daoyuan.core': '>=5.0.0 <6.0.0',
+    });
+    expect(relations('daoyuan.桃花灼灼').dependencies).toEqual({
+      'daoyuan.core': '>=5.2.0 <6.0.0',
+    });
   });
 
   it.each(['v52', 'v53'] as const)(

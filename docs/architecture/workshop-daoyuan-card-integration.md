@@ -249,14 +249,14 @@ Regex，再比较 CardManifest 中两套规范内容：
   识别；只有用户显式选择目标组件后才形成可应用 repair；
 - 缺失、重复、定位矛盾或内容/开关不可观测：当前实现未可靠识别且不可应用。
 
-`disabled` 是运行配置，不参与两套实现的身份判断。命中一套实现时，另一组件是
-未选择的替代实现，不应因为 Tavern 中不存在第二组 Regex 而产生缺失诊断。该实现身份
-不等于组件总开关；八条运行配置的摘要决定 selected 是否参与，alternative 始终不参与，
-不能因为两套别名投影共享同一组物理 Regex 开关而同时进入有效依赖图。
+`disabled` 是运行配置，不参与两套实现的身份判断。命中一套实现时，只有该组件进入
+`actual` 安装集合；另一组件是 Manifest 中可用但未安装的候选，不应因为 Tavern 中不存在
+第二组 Regex 而产生缺失诊断，也不得获得 installed version。八条运行配置的摘要只用于
+展示 `enabled | mixed | disabled`，不决定 installed membership；即使八条全部关闭，已识别
+实现仍满足依赖并参与冲突。
 
-未可靠识别时保留实际内容并显示阻断诊断。可应用的 mixed/custom 组在用户显式选择
-目标后，以 `sourceComponentId: null` 表示“不伪称当前属于任一组件”，并整体 supersede
-同一组诊断；missing/duplicate 等 non-applicable 状态不能生成选择意图。用户确认包含
+未可靠识别时保留实际内容并显示阻断诊断，不安装任一候选，也不能生成实现选择意图。
+用户确认包含
 组件替换的方案后，统一差异视图显示组件变化，并可展开查看八条 Regex 的内容差异。
 
 ## 8. Tavern apply

@@ -79,7 +79,7 @@ function node() {
     canPinVersion: true,
     canChangeMembership: true,
     required: false,
-    enabled: { installed: true, next: true },
+    runtimeStatus: { installed: 'enabled' as const, next: 'enabled' as const },
     editable: true,
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: true,
@@ -145,7 +145,7 @@ describe('local preview selected-detail protocol', () => {
 
   it('strips same-version additions without admitting private fields', () => {
     const decoded = decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       ignoredEnvelopeField: true,
       data: {
         channel: 'local-preview-detail',
@@ -182,13 +182,17 @@ describe('local preview selected-detail protocol', () => {
     expect(decoded.result.detail.entry).not.toHaveProperty('sourceIndex');
   });
 
-  it('fails closed on future outer and nested versions', () => {
+  it('fails closed on stale, future outer, and future nested versions', () => {
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      schemaVersion: 2,
+      schemaVersion: 1,
+      data: {},
+    })).toThrow();
+    expect(() => decodeWorkshopLocalPreviewDetailRequest({
+      schemaVersion: 3,
       data: {},
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         channel: 'local-preview-detail',
         requestId: 'detail_request_3',

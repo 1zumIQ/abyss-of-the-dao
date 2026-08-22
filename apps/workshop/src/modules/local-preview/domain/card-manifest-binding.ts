@@ -35,7 +35,6 @@ import {
 
 export const localManagedEntryBindingStatuses = [
   'exact',
-  'alternative',
   'modified',
   'unverified',
   'ambiguous',
@@ -106,7 +105,7 @@ type LocalManagedEntryBindingBaseV1 = Readonly<{
 }>;
 
 export type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
-  status: 'exact' | 'alternative' | 'modified' | 'unverified';
+  status: 'exact' | 'modified' | 'unverified';
   sourceIndex: number;
   enabled: boolean | null;
 }>;
@@ -610,87 +609,57 @@ function bindRegexImplementationGroups(input: Readonly<{
   if (structureIsExact) {
     for (const [index, pair] of pairs.entries()) {
       const member = members[index]!;
-      const locatedBase = member.sourceIndex === null
-        ? pair.sourceBinding
-        : Object.freeze({
-            entryId: pair.source.entryId,
-            kind: 'regex' as const,
-            status: selection === 'source'
-              ? 'exact' as const
-              : selection === 'generated'
-                ? 'alternative' as const
-                : 'modified' as const,
-            sourceIndex: member.sourceIndex,
-            enabled: member.enabled,
-            diagnostics: selection === 'unrecognized'
-              ? diagnostics
-              : member.enabled === null
-                ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
-                : Object.freeze([]),
-          });
       const implementationBase = Object.freeze({
         sourceComponentId,
         generatedComponentId,
       });
-      implementationBindings.set(pair.source.entryId, Object.freeze({
-        ...locatedBase,
-        implementation: Object.freeze({
-          ...implementationBase,
-          role: 'source' as const,
-          peerEntryId: pair.generated.entryId,
-        }),
-      }));
-      implementationBindings.set(pair.generated.entryId, member.sourceIndex === null
-        ? Object.freeze({
-            entryId: pair.generated.entryId,
-            kind: 'regex' as const,
-            status: pair.sourceBinding.status === 'ambiguous'
-              ? 'ambiguous' as const
-              : 'unmatched' as const,
-            sourceIndex: null,
-            enabled: null,
-            implementation: Object.freeze({
-              ...implementationBase,
-              role: 'generated' as const,
-              peerEntryId: pair.source.entryId,
-            }),
-            diagnostics,
-          })
-        : Object.freeze({
-            entryId: pair.generated.entryId,
-            kind: 'regex' as const,
-            status: selection === 'generated'
-              ? 'exact' as const
-              : selection === 'source'
-                ? 'alternative' as const
-                : 'modified' as const,
-            sourceIndex: member.sourceIndex,
-            enabled: member.enabled,
-            implementation: Object.freeze({
-              ...implementationBase,
-              role: 'generated' as const,
-              peerEntryId: pair.source.entryId,
-            }),
-            diagnostics,
-          }));
+      if (selection === 'source') {
+        implementationBindings.set(pair.source.entryId, Object.freeze({
+          entryId: pair.source.entryId,
+          kind: 'regex' as const,
+          status: 'exact' as const,
+          sourceIndex: member.sourceIndex!,
+          enabled: member.enabled,
+          implementation: Object.freeze({
+            ...implementationBase,
+            role: 'source' as const,
+            peerEntryId: pair.generated.entryId,
+          }),
+          diagnostics: member.enabled === null
+            ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
+            : Object.freeze([]),
+        }));
+      } else if (selection === 'generated') {
+        implementationBindings.set(pair.generated.entryId, Object.freeze({
+          entryId: pair.generated.entryId,
+          kind: 'regex' as const,
+          status: 'exact' as const,
+          sourceIndex: member.sourceIndex!,
+          enabled: member.enabled,
+          implementation: Object.freeze({
+            ...implementationBase,
+            role: 'generated' as const,
+            peerEntryId: pair.source.entryId,
+          }),
+          diagnostics: member.enabled === null
+            ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
+            : Object.freeze([]),
+        }));
+      }
     }
   }
 
+  const implementationEntryIds = new Set<string>(reviewed.members.flatMap((member) => [
+    member.sourceEntryId,
+    member.generatedEntryId,
+  ]));
   return Object.freeze({
-    entries: Object.freeze(input.manifest.entries.map((entry) => {
-      const implementation = implementationBindings.get(entry.entryId);
-      if (implementation) return implementation;
-      const source = bindings.get(entry.entryId);
-      if (source) return source;
-      return Object.freeze({
-        entryId: entry.entryId,
-        kind: 'regex' as const,
-        status: 'unmatched' as const,
-        sourceIndex: null,
-        enabled: null,
-        diagnostics,
-      });
-    })),
+    entries: Object.freeze([
+      ...input.sourceBindings.filter(({ entryId }) => (
+        !implementationEntryIds.has(entryId)
+      )),
+      ...implementationBindings.values(),
+    ].sort((left, right) => left.entryId.localeCompare(right.entryId, 'en'))),
     groups: Object.freeze([group]),
     diagnostics,
   });

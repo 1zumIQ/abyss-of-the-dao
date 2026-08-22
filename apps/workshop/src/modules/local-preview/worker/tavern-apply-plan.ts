@@ -264,7 +264,7 @@ function builtinRegexImplementationChanges(
     const sourceProposal = proposalComponents.get(group.sourceComponentId);
     const generatedProposal = proposalComponents.get(group.generatedComponentId);
     const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
-      component?.implementation?.selection === 'selected'
+      component?.implementation?.applicable === true
     ));
     if (selectedTargets.length !== 1) {
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
@@ -373,8 +373,22 @@ function createBuiltinCardChanges(
   ][number][] = [];
   const sourceIds = new Set<string>();
 
-  for (const component of input.binding.manifest.components) {
-    const proposed = proposals.get(component.id);
+  const actualComponentIds = new Set(
+    input.proposal.actual?.components.map(({ id }) => id) ?? [],
+  );
+  if (input.proposal.components.some((component) => (
+    component.implementation == null && !actualComponentIds.has(component.id)
+  ))) {
+    return planFailure('card-recognition-invalid');
+  }
+
+  for (const actualComponent of input.proposal.actual?.components ?? []) {
+    if (actualComponent.implementation != null) continue;
+    const component = input.binding.manifest.components.find(
+      ({ id }) => id === actualComponent.id,
+    );
+    const proposed = proposals.get(actualComponent.id);
+    if (!component) return planFailure('card-recognition-invalid');
     if (!proposed) return planFailure('card-recognition-invalid');
     const targets = new Map(proposed.entries.map((entry) => (
       [entry.entryId, entry.enabled] as const

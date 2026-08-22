@@ -8,9 +8,9 @@ import {
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphEdgeViewModelV1,
-  LocalPreviewGraphNodeViewModelV1,
-  LocalPreviewGraphViewModelV1,
+  LocalPreviewGraphEdgeViewModelV2,
+  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
 export const localPreviewGraphLayoutSettingsV1 = Object.freeze({
@@ -30,12 +30,12 @@ export const localPreviewGraphNodeSizeV1 = Object.freeze({
 } as const);
 
 export type LocalPreviewFlowNodeDataV1 = Record<string, unknown> & Readonly<{
-  viewModel: LocalPreviewGraphNodeViewModelV1;
+  viewModel: LocalPreviewGraphNodeViewModelV2;
   highlighted: boolean;
 }>;
 
 export type LocalPreviewFlowEdgeDataV1 = Record<string, unknown> & Readonly<{
-  viewModel: LocalPreviewGraphEdgeViewModelV1;
+  viewModel: LocalPreviewGraphEdgeViewModelV2;
   highlighted: boolean;
 }>;
 
@@ -65,7 +65,7 @@ function roundedCoordinate(value: number): number {
 }
 
 function highlightedReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewGraphViewModelV2,
   overlay: LocalPreviewDiagnosticOverlayViewModelV1,
 ): Readonly<{
   nodeIds: ReadonlySet<string>;
@@ -94,7 +94,7 @@ function highlightedReferences(
  * Unresolved relations intentionally never become synthetic closure nodes.
  */
 export function layoutLocalPreviewGraphV1(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewGraphViewModelV2,
   overlay: LocalPreviewDiagnosticOverlayViewModelV1,
 ): LocalPreviewFlowLayoutV1 {
   const sortedNodes = [...graph.nodes].sort((left, right) => (

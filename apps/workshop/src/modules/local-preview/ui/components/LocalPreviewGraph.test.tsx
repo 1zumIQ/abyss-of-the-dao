@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphInactiveComponentV1,
-  LocalPreviewGraphNodeViewModelV1,
-  LocalPreviewGraphViewModelV1,
+  LocalPreviewGraphUninstalledComponentV2,
+  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import type {
@@ -124,7 +124,7 @@ import { LocalPreviewGraph } from './LocalPreviewGraph';
 function node(
   nodeId: string,
   kind: 'component' | 'package',
-): LocalPreviewGraphNodeViewModelV1 {
+): LocalPreviewGraphNodeViewModelV2 {
   return {
     nodeId,
     kind,
@@ -134,14 +134,12 @@ function node(
     required: kind === 'component',
     membership: { actual: true, proposed: true },
     versions: { actual: '1.0.0', proposed: '1.0.0' },
-    enabled: { actual: true, proposed: true },
-    activity: { actual: 'active', proposed: 'active' },
+    runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
     availability: {
       actual: kind === 'package' ? 'available' : null,
       proposed: kind === 'package' ? 'available' : null,
     },
     change: 'preserved',
-    applicationEffect: 'none',
     changedEntryCount: 0,
     hardPinned: false,
     hardExcluded: false,
@@ -150,15 +148,15 @@ function node(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: [kind === 'component' ? '组件已启用' : '已安装'],
-    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}，已启用`,
+    statusLabels: ['运行已启用', '已安装'],
+    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}，运行已启用，已安装`,
   };
 }
 
 function graphFixture(
-  nodesOverride?: readonly LocalPreviewGraphNodeViewModelV1[],
-  inactiveComponents: readonly LocalPreviewGraphInactiveComponentV1[] = [],
-): LocalPreviewGraphViewModelV1 {
+  nodesOverride?: readonly LocalPreviewGraphNodeViewModelV2[],
+  uninstalledComponents: readonly LocalPreviewGraphUninstalledComponentV2[] = [],
+): LocalPreviewGraphViewModelV2 {
   const nodes = nodesOverride ?? [
     node('component:daoyuan.core', 'component'),
     node('package:dlc:daoyuan.feature', 'package'),
@@ -177,7 +175,7 @@ function graphFixture(
       }],
     },
     change: 'added' as const,
-    activity: { actual: 'absent' as const, proposed: 'active' as const },
+    presence: { actual: 'absent' as const, proposed: 'installed' as const },
     satisfaction: { actual: 'absent' as const, proposed: 'conflicting' as const },
     verification: 'verified' as const,
     attention: 'conflict' as const,
@@ -188,7 +186,7 @@ function graphFixture(
     nodes,
     edges,
     unresolvedRelations: [],
-    inactiveComponents,
+    uninstalledComponents,
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -252,7 +250,9 @@ describe('LocalPreviewGraph', () => {
     expect(screen.getByRole('button', { name: '定位选中项' }))
       .toBeDisabled();
 
-    const graphNode = screen.getByRole('button', { name: '道源核心，已启用' });
+    const graphNode = screen.getByRole('button', {
+      name: '道源核心，运行已启用，已安装',
+    });
     graphNode.focus();
     expect(graphNode).toHaveFocus();
     fireEvent.keyDown(graphNode, { key: 'Enter' });
@@ -281,13 +281,14 @@ describe('LocalPreviewGraph', () => {
 
     expect(screen.getByText('正在检查')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByRole('button', { name: '道源核心，已启用' }))
-      .toHaveTextContent('道源核心 组件已启用');
-    expect(screen.getByRole('button', { name: '功能包，已启用' }))
-      .toHaveTextContent('功能包 已安装');
+    expect(screen.getByRole('button', { name: '道源核心，运行已启用，已安装' }))
+      .toHaveTextContent('道源核心 运行已启用 / 已安装');
+    expect(screen.getByRole('button', { name: '功能包，运行已启用，已安装' }))
+      .toHaveTextContent('功能包 运行已启用 / 已安装');
   });
 
-  it('keeps inactive components in a collapsed corner region outside graph counts', () => {
+  it('keeps uninstalled candidates outside graph counts and installs applicable peers', () => {
+    const installComponent = vi.fn(() => new Promise<boolean>(() => undefined));
     render(
       <LocalPreviewGraph
         graph={graphFixture(undefined, [{
@@ -295,21 +296,29 @@ describe('LocalPreviewGraph', () => {
           ownerId: 'daoyuan.regex.workshop_character_injection',
           title: 'Workshop 角色池注入',
           version: '5.3.0',
-          accessibleText: 'Workshop 角色池注入，版本 5.3.0，未启用',
+          installable: true,
+          accessibleText: 'Workshop 角色池注入，版本 5.3.0，未安装，可以安装',
         }])}
+        installComponent={installComponent}
         overlay={checkingOverlay()}
       />,
     );
 
-    const region = screen.getByRole('group', { name: '未启用组件' });
+    const region = screen.getByRole('group', { name: '未安装组件' });
     expect(region).not.toHaveAttribute('open');
     expect(screen.getByText('2 项内容')).toBeInTheDocument();
 
-    fireEvent.click(within(region).getByText('未启用组件'));
+    fireEvent.click(within(region).getByText('未安装组件'));
 
     expect(region).toHaveAttribute('open');
     expect(within(region).getByText('Workshop 角色池注入')).toBeInTheDocument();
     expect(within(region).getByText('v5.3.0')).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole('button', {
+      name: '安装 Workshop 角色池注入',
+    }));
+    expect(installComponent).toHaveBeenCalledWith(
+      'daoyuan.regex.workshop_character_injection',
+    );
   });
 
   it('renders an explicit empty state instead of an empty canvas', () => {
@@ -318,6 +327,6 @@ describe('LocalPreviewGraph', () => {
     expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
       .not.toBeInTheDocument();
     expect(screen.getByText('暂无有效依赖')).toBeInTheDocument();
-    expect(screen.getByText(/没有已启用的依赖内容/)).toBeInTheDocument();
+    expect(screen.getByText(/没有已安装的依赖内容/)).toBeInTheDocument();
   });
 });

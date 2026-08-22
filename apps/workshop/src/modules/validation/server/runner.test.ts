@@ -58,7 +58,7 @@ describe('validation ruleset runner', () => {
     expect(JSON.stringify(report)).not.toContain('database details');
   });
 
-  it('runs the complete active V1 ruleset against frozen catalog evidence', async () => {
+  it('runs the complete active ruleset against frozen catalog evidence', async () => {
     const report = await runValidationRuleset(runInput());
 
     expect(report).toMatchObject({

@@ -2,11 +2,11 @@ import semver from 'semver';
 
 import { parseCardNameCoreVersion } from './card-name';
 import type {
-  FailedResponseDataV1,
-  ResolverIssueV1,
-  ResolverRequestDataV1,
-  ResolverResponseDataV1,
-  ResolvedResponseDataV1,
+  FailedResponseDataV2,
+  ResolverIssueV2,
+  ResolverRequestDataV2,
+  ResolverResponseDataV2,
+  ResolvedResponseDataV2,
   SelectedNodeRefV1,
   TrustedCardManifestV1,
   TrustedCatalogSnapshotDataV2,
@@ -22,44 +22,29 @@ import {
 } from './graph';
 
 type CardComponent = TrustedCardManifestV1['components'][number];
-type AvailablePackage = Extract<TrustedPackageV2, { availability: 'available' }>;
-type RequestedPackage = ResolverRequestDataV1['packages'][number];
+type RequestedPackage = ResolverRequestDataV2['packages'][number];
 type PackageSelection = RequestedPackage['selection'];
-type DisabledPackageRequest = ResolverRequestDataV1['disabledPackages'][number];
-type RequestedEntryPolicy = ResolverRequestDataV1['entryPolicies'][number];
-type EntryPolicy = RequestedEntryPolicy['policy'];
-type ResolutionNodeId = RequestedEntryPolicy['ownerId'];
-type DependencyDeclaration = ResolverIssueV1['dependencyPath'][number];
-type ResolvedPackage = ResolvedResponseDataV1['packages'][number];
+type DependencyDeclaration = ResolverIssueV2['dependencyPath'][number];
+type ResolvedPackage = ResolvedResponseDataV2['packages'][number];
 type ResolvedPackageSelection = ResolvedPackage['selection'];
-type EntryDefinition = Readonly<{
-  entryId: string;
-  kind: 'worldbook' | 'character' | 'regex';
-  defaultEnabled: boolean;
-}>;
-type EntryStateMismatchReason = Extract<
-  ResolverIssueV1,
-  { code: 'ENTRY_STATE_MISMATCH' }
->['reason'];
 
 type SelectedPackage = Readonly<{
-  package: AvailablePackage;
+  package: TrustedPackageV2;
   release: TrustedPackageReleaseV2;
   selection: ResolvedPackageSelection;
 }>;
 
 type SolverContext = Readonly<{
-  request: ResolverRequestDataV1;
+  request: ResolverRequestDataV2;
   manifest: TrustedCardManifestV1;
   componentsById: ReadonlyMap<string, CardComponent>;
   packagesById: ReadonlyMap<string, TrustedPackageV2>;
   selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
-  disabledComponentIds: ReadonlySet<string>;
-  disabledPackagesById: ReadonlyMap<string, DisabledPackageRequest>;
+  excludedPackageIds: ReadonlySet<string>;
 }>;
 
 type SearchState = {
-  enabledComponents: Map<string, CardComponent>;
+  selectedComponents: Map<string, CardComponent>;
   expandedComponents: Set<string>;
   selectedPackages: Map<string, SelectedPackage>;
   pendingPackages: Set<string>;
@@ -71,11 +56,11 @@ type SearchState = {
 
 type SearchResult =
   | { success: true; state: SearchState; loadOrder: readonly string[] }
-  | { success: false; issues: ResolverIssueV1[] };
+  | { success: false; issues: ResolverIssueV2[] };
 
 type CandidateRejection = Readonly<{
   version: string;
-  issues: ResolverIssueV1[];
+  issues: ResolverIssueV2[];
 }>;
 
 const CORE_ID = 'daoyuan.core' as const;
@@ -107,7 +92,7 @@ function compareDeclarations(
 
 function cloneState(state: SearchState): SearchState {
   return {
-    enabledComponents: new Map(state.enabledComponents),
+    selectedComponents: new Map(state.selectedComponents),
     expandedComponents: new Set(state.expandedComponents),
     selectedPackages: new Map(state.selectedPackages),
     pendingPackages: new Set(state.pendingPackages),
@@ -145,13 +130,13 @@ function emptyIssueBase(message: string) {
 }
 
 function failure(
-  issues: readonly ResolverIssueV1[],
+  issues: readonly ResolverIssueV2[],
 ): Extract<SearchResult, { success: false }> {
   return { success: false, issues: [...issues] };
 }
 
-function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
-  const uniqueIssues = new Map<string, ResolverIssueV1>();
+function stableIssues(issues: readonly ResolverIssueV2[]): ResolverIssueV2[] {
+  const uniqueIssues = new Map<string, ResolverIssueV2>();
   for (const issue of issues) {
     uniqueIssues.set(JSON.stringify(issue), issue);
   }
@@ -163,7 +148,7 @@ function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
   ));
 }
 
-function sortedPackageVersions(packageRecord: AvailablePackage): string[] {
+function sortedPackageVersions(packageRecord: TrustedPackageV2): string[] {
   return packageRecord.releases
     .filter(({ availability }) => availability === 'available')
     .map(({ version }) => version)
@@ -231,7 +216,7 @@ function rangeIssue(
   state: SearchState,
   declaration: DependencyDeclaration,
   availableVersions: readonly string[],
-): ResolverIssueV1 {
+): ResolverIssueV2 {
   const dependencyPath = pathForDeclaration(state, declaration);
   return {
     ...issueBase(
@@ -248,7 +233,7 @@ function rangeIssue(
 function unavailableDependencyIssue(
   state: SearchState,
   declaration: DependencyDeclaration,
-): ResolverIssueV1 {
+): ResolverIssueV2 {
   return {
     ...issueBase(
       state,
@@ -260,8 +245,24 @@ function unavailableDependencyIssue(
   };
 }
 
+function excludedPackageIssue(
+  state: SearchState,
+  declaration: DependencyDeclaration,
+): ResolverIssueV2 {
+  return {
+    ...issueBase(
+      state,
+      `Dependency target ${declaration.targetId} is explicitly excluded`,
+      pathForDeclaration(state, declaration),
+    ),
+    code: 'PACKAGE_EXCLUDED',
+    packageId: declaration.targetId as ResolverRequestDataV2['excludedPackageIds'][number],
+    declaration,
+  };
+}
+
 function selectedVersion(state: SearchState, nodeId: string): string | null {
-  const component = state.enabledComponents.get(nodeId);
+  const component = state.selectedComponents.get(nodeId);
   if (component) {
     return null;
   }
@@ -271,13 +272,13 @@ function selectedVersion(state: SearchState, nodeId: string): string | null {
 function validateSelectedConstraints(
   context: SolverContext,
   state: SearchState,
-): ResolverIssueV1[] {
-  const issues: ResolverIssueV1[] = [];
+): ResolverIssueV2[] {
+  const issues: ResolverIssueV2[] = [];
 
   for (const [nodeId, declarations] of [...state.constraints].sort(([left], [right]) => (
     compareBinary(left, right)
   ))) {
-    const version = state.enabledComponents.has(nodeId)
+    const version = state.selectedComponents.has(nodeId)
       ? context.manifest.coreVersion
       : selectedVersion(state, nodeId);
     if (version === null) {
@@ -298,14 +299,14 @@ function validateSelectedConstraints(
   return stableIssues(issues);
 }
 
-function enableComponent(
+function selectComponent(
   context: SolverContext,
   state: SearchState,
   component: CardComponent,
   path: readonly DependencyDeclaration[],
-): ResolverIssueV1[] {
-  if (!state.enabledComponents.has(component.id)) {
-    state.enabledComponents.set(component.id, component);
+): ResolverIssueV2[] {
+  if (!state.selectedComponents.has(component.id)) {
+    state.selectedComponents.set(component.id, component);
     state.dependencyPaths.set(component.id, [...path]);
   }
 
@@ -327,8 +328,8 @@ function expandDependencies(
   state: SearchState,
   declaredById: string,
   dependencies: Readonly<Record<string, string>>,
-): ResolverIssueV1[] {
-  const issues: ResolverIssueV1[] = [];
+): ResolverIssueV2[] {
+  const issues: ResolverIssueV2[] = [];
   const parentPath = state.dependencyPaths.get(declaredById) ?? [];
 
   for (const targetId of Object.keys(dependencies).sort(compareBinary)) {
@@ -343,24 +344,13 @@ function expandDependencies(
     };
     addConstraint(state, declaration, parentPath);
 
-    if (context.disabledComponentIds.has(targetId)) {
-      issues.push(entryStateMismatchIssue(
-        state,
-        targetId as ResolutionNodeId,
-        'disabled_dependency_required',
-        `Active dependency closure requires explicitly disabled CardComponent ${targetId}`,
-        pathForDeclaration(state, declaration),
-      ));
-      continue;
-    }
-
     const component = context.componentsById.get(targetId);
     if (component) {
       if (!semver.satisfies(context.manifest.coreVersion, range)) {
         issues.push(rangeIssue(state, declaration, [context.manifest.coreVersion]));
         continue;
       }
-      issues.push(...enableComponent(
+      issues.push(...selectComponent(
         context,
         state,
         component,
@@ -369,19 +359,14 @@ function expandDependencies(
       continue;
     }
 
-    if (context.disabledPackagesById.has(targetId)) {
-      issues.push(entryStateMismatchIssue(
-        state,
-        targetId as ResolutionNodeId,
-        'disabled_dependency_required',
-        `Active dependency closure requires explicitly disabled package ${targetId}`,
-        pathForDeclaration(state, declaration),
-      ));
+    if (context.excludedPackageIds.has(targetId)) {
+      issues.push(excludedPackageIssue(state, declaration));
       continue;
     }
 
     const packageRecord = context.packagesById.get(targetId);
-    if (!packageRecord || packageRecord.availability !== 'available') {
+    const retainedDependency = context.selectionsByPackageId.get(targetId)?.kind === 'retain-exact';
+    if (!packageRecord || (packageRecord.availability !== 'available' && !retainedDependency)) {
       issues.push(unavailableDependencyIssue(state, declaration));
       continue;
     }
@@ -406,7 +391,7 @@ function selectedNodes(
   conflicts: Readonly<Record<string, string>>;
 }> {
   return [
-    ...[...state.enabledComponents.values()].map((component) => ({
+    ...[...state.selectedComponents.values()].map((component) => ({
       id: component.id,
       version: context.manifest.coreVersion,
       conflicts: component.conflicts,
@@ -422,7 +407,7 @@ function selectedNodes(
 function conflictIssues(
   context: SolverContext,
   state: SearchState,
-): ResolverIssueV1[] {
+): ResolverIssueV2[] {
   const nodes = selectedNodes(context, state);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const declarationsByPair = new Map<string, DependencyDeclaration[]>();
@@ -474,7 +459,7 @@ function graphNodes(
   state: SearchState,
 ): SelectedResolutionNode[] {
   return [
-    ...[...state.enabledComponents.values()].map((component) => ({
+    ...[...state.selectedComponents.values()].map((component) => ({
       id: component.id,
       kind: 'component' as const,
       version: context.manifest.coreVersion,
@@ -511,7 +496,7 @@ function validateCompleteGraph(
   }
 
   const analysis = analyzeSelectedDependencyGraph(graphNodes(context, state));
-  const issues: ResolverIssueV1[] = [];
+  const issues: ResolverIssueV2[] = [];
 
   for (const missing of analysis.missingDependencies) {
     const declaration = toDependencyDeclaration(missing.declaration);
@@ -558,9 +543,9 @@ function validateCompleteGraph(
 
 function candidateConstraintIssues(
   state: SearchState,
-  packageRecord: AvailablePackage,
+  packageRecord: TrustedPackageV2,
   release: TrustedPackageReleaseV2,
-): ResolverIssueV1[] {
+): ResolverIssueV2[] {
   return constraintsFor(state, packageRecord.id)
     .filter((declaration) => !semver.satisfies(release.version, declaration.range))
     .map((declaration) => rangeIssue(
@@ -573,7 +558,7 @@ function candidateConstraintIssues(
 function noCompatibleIssue(
   state: SearchState,
   packageId: string,
-): ResolverIssueV1 {
+): ResolverIssueV2 {
   return {
     ...issueBase(
       state,
@@ -589,6 +574,9 @@ function selectionForCandidate(
   requestedSelection: PackageSelection | undefined,
   rejectedHigherCandidates: readonly CandidateRejection[],
 ): ResolvedPackageSelection {
+  if (requestedSelection?.kind === 'retain-exact') {
+    return { kind: 'retained-exact' };
+  }
   if (requestedSelection?.kind === 'pin') {
     return { kind: 'pinned' };
   }
@@ -605,9 +593,16 @@ function selectionForCandidate(
 }
 
 function candidateReleases(
-  packageRecord: AvailablePackage,
+  packageRecord: TrustedPackageV2,
   requestedSelection: PackageSelection | undefined,
 ): TrustedPackageReleaseV2[] {
+  if (requestedSelection?.kind === 'retain-exact') {
+    return packageRecord.releases.filter(({ version, artifactSha256 }) => (
+      version === requestedSelection.version
+      && artifactSha256 === requestedSelection.artifactSha256
+    ));
+  }
+
   const sorted = [...packageRecord.releases]
     .filter(({ availability }) => availability === 'available')
     .sort((left, right) => semver.rcompare(left.version, right.version));
@@ -635,11 +630,38 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     .filter((id) => !state.selectedPackages.has(id))
     .sort(compareBinary)[0];
   if (pendingId === undefined) {
+    const unresolvedPreference = [...context.request.replaceableComponentPreferences]
+      .sort((left, right) => compareBinary(
+        left.preferredComponentId,
+        right.preferredComponentId,
+      ))
+      .find(({ candidateComponentIds }) => !candidateComponentIds.some((id) => (
+        state.selectedComponents.has(id)
+      )));
+    if (unresolvedPreference) {
+      const preferred = context.componentsById.get(unresolvedPreference.preferredComponentId);
+      if (!preferred) {
+        return failure([{
+          ...issueBase(
+            state,
+            `Replaceable CardComponent ${unresolvedPreference.preferredComponentId} is unavailable`,
+          ),
+          code: 'REPLACEABLE_COMPONENT_GROUP_INVALID',
+          componentIds: unresolvedPreference.candidateComponentIds,
+        }]);
+      }
+      const preferenceIssues = selectComponent(context, state, preferred, []);
+      return preferenceIssues.length > 0
+        ? failure(preferenceIssues)
+        : search(context, state);
+    }
     return validateCompleteGraph(context, state);
   }
 
   const packageRecord = context.packagesById.get(pendingId);
-  if (!packageRecord || packageRecord.availability !== 'available') {
+  const requestedSelection = context.selectionsByPackageId.get(pendingId);
+  const retainedExact = requestedSelection?.kind === 'retain-exact';
+  if (!packageRecord || (packageRecord.availability !== 'available' && !retainedExact)) {
     const declaration = constraintsFor(state, pendingId)[0];
     if (declaration) {
       return failure([unavailableDependencyIssue(state, declaration)]);
@@ -647,7 +669,6 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     return failure([noCompatibleIssue(state, pendingId)]);
   }
 
-  const requestedSelection = context.selectionsByPackageId.get(pendingId);
   const candidates = candidateReleases(packageRecord, requestedSelection);
   if (candidates.length === 0) {
     if (requestedSelection?.kind === 'pin') {
@@ -669,11 +690,29 @@ function search(context: SolverContext, state: SearchState): SearchResult {
         reason: matchingVersion ? 'artifact_mismatch' : 'version_missing',
       }]);
     }
+    if (requestedSelection?.kind === 'retain-exact') {
+      const retained = requestedSelection;
+      const matchingVersion = packageRecord.releases.find(({ version }) => (
+        version === retained.version
+      ));
+      return failure([{
+        ...issueBase(
+          state,
+          `Retained release ${pendingId}@${retained.version} is unavailable`,
+          state.dependencyPaths.get(pendingId) ?? [],
+        ),
+        code: 'RETAINED_RELEASE_UNAVAILABLE',
+        packageId: pendingId,
+        version: retained.version,
+        artifactSha256: retained.artifactSha256,
+        reason: matchingVersion ? 'artifact_mismatch' : 'version_missing',
+      }]);
+    }
     return failure([noCompatibleIssue(state, pendingId)]);
   }
 
   const rejectedHigherCandidates: CandidateRejection[] = [];
-  const allFailures: ResolverIssueV1[] = [];
+  const allFailures: ResolverIssueV2[] = [];
 
   for (const release of candidates) {
     const constraintIssues = candidateConstraintIssues(state, packageRecord, release);
@@ -728,8 +767,36 @@ function search(context: SolverContext, state: SearchState): SearchResult {
 function requestedPackageIssue(
   requestPackage: RequestedPackage,
   packageRecord: TrustedPackageV2 | undefined,
-): ResolverIssueV1 | null {
+): ResolverIssueV2 | null {
   const selection = requestPackage.selection;
+  if (selection.kind === 'retain-exact') {
+    const exactRelease = packageRecord?.releases.find(({ version, artifactSha256 }) => (
+      version === selection.version
+      && artifactSha256 === selection.artifactSha256
+    ));
+    if (exactRelease) {
+      return null;
+    }
+
+    const matchingVersion = packageRecord?.releases.find(({ version }) => (
+      version === selection.version
+    ));
+    return {
+      ...emptyIssueBase(
+        `Retained release ${requestPackage.id}@${selection.version} is unavailable`,
+      ),
+      code: 'RETAINED_RELEASE_UNAVAILABLE',
+      packageId: requestPackage.id,
+      version: selection.version,
+      artifactSha256: selection.artifactSha256,
+      reason: !packageRecord
+        ? 'package_unavailable'
+        : matchingVersion
+          ? 'artifact_mismatch'
+          : 'version_missing',
+    };
+  }
+
   if (selection.kind === 'pin' && (
     !packageRecord
     || packageRecord.availability !== 'available'
@@ -776,11 +843,53 @@ function requestedPackageIssue(
   return null;
 }
 
+function componentsConflictMutually(
+  coreVersion: string,
+  left: CardComponent,
+  right: CardComponent,
+): boolean {
+  const declaredConflict = left.conflicts[right.id];
+  const reciprocalConflict = right.conflicts[left.id];
+  return declaredConflict !== undefined
+    && reciprocalConflict !== undefined
+    && semver.satisfies(coreVersion, declaredConflict)
+    && semver.satisfies(coreVersion, reciprocalConflict);
+}
+
+function replaceableComponentPreferenceIssues(
+  context: SolverContext,
+): ResolverIssueV2[] {
+  return context.request.replaceableComponentPreferences.flatMap((preference) => {
+    const components = preference.candidateComponentIds.map((id) => (
+      context.componentsById.get(id)
+    ));
+    const complete = components.every((component): component is CardComponent => (
+      component !== undefined && !component.required
+    ));
+    const mutuallyExclusive = complete && components.every((component, index) => (
+      components.every((peer, peerIndex) => (
+        peerIndex === index
+        || componentsConflictMutually(context.manifest.coreVersion, component, peer)
+      ))
+    ));
+    if (complete && mutuallyExclusive) {
+      return [];
+    }
+    return [{
+      ...emptyIssueBase(
+        `Replaceable CardComponent group is not a complete mutually exclusive manifest group`,
+      ),
+      code: 'REPLACEABLE_COMPONENT_GROUP_INVALID' as const,
+      componentIds: preference.candidateComponentIds,
+    }];
+  });
+}
+
 function initialState(
   context: SolverContext,
 ): Extract<SearchResult, { success: false }> | SearchState {
   const state: SearchState = {
-    enabledComponents: new Map(),
+    selectedComponents: new Map(),
     expandedComponents: new Set(),
     selectedPackages: new Map(),
     pendingPackages: new Set(),
@@ -795,32 +904,24 @@ function initialState(
       requestPackage,
       context.packagesById.get(requestPackage.id),
     ))
-    .filter((issue): issue is ResolverIssueV1 => issue !== null);
-  const disabledRequiredComponentIssues = context.manifest.components
-    .filter(({ id, required }) => required && context.disabledComponentIds.has(id))
-    .map(({ id }) => entryStateMismatchIssue(
-      state,
-      id,
-      'disabled_dependency_required',
-      `Required CardComponent ${id} is explicitly disabled`,
-      [],
-    ));
-  if (requestedIssues.length > 0 || disabledRequiredComponentIssues.length > 0) {
+    .filter((issue): issue is ResolverIssueV2 => issue !== null);
+  const preferenceIssues = replaceableComponentPreferenceIssues(context);
+  if (requestedIssues.length > 0 || preferenceIssues.length > 0) {
     return failure(stableIssues([
       ...requestedIssues,
-      ...disabledRequiredComponentIssues,
+      ...preferenceIssues,
     ]));
   }
 
   const componentIds = new Set<string>([
     CORE_ID,
-    ...context.request.enabledComponentIds,
+    ...context.request.retainedComponentIds,
     ...context.manifest.components
       .filter(({ required }) => required)
       .map(({ id }) => id),
   ]);
 
-  const componentIssues: ResolverIssueV1[] = [];
+  const componentIssues: ResolverIssueV2[] = [];
   for (const componentId of [...componentIds].sort(compareBinary)) {
     const component = context.componentsById.get(componentId);
     if (!component) {
@@ -833,7 +934,7 @@ function initialState(
       componentIssues.push(unavailableDependencyIssue(state, declaration));
       continue;
     }
-    componentIssues.push(...enableComponent(context, state, component, []));
+    componentIssues.push(...selectComponent(context, state, component, []));
   }
   if (componentIssues.length > 0) {
     return failure(stableIssues(componentIssues));
@@ -851,299 +952,15 @@ function selectedNodeRef(
   state: SearchState,
   id: string,
 ): SelectedNodeRefV1 {
-  return state.enabledComponents.has(id)
+  return state.selectedComponents.has(id)
     ? { kind: 'component', id: id as CardComponent['id'] }
-    : { kind: 'package', id: id as AvailablePackage['id'] };
-}
-
-function explicitEntryPolicyOwnerIds(context: SolverContext): Set<string> {
-  return new Set([
-    ...context.request.enabledComponentIds,
-    ...context.request.packages.map(({ id }) => id),
-  ]);
-}
-
-function selectedEntryPolicyOwnerIds(state: SearchState): Set<string> {
-  return new Set([
-    ...state.enabledComponents.keys(),
-    ...state.selectedPackages.keys(),
-  ]);
-}
-
-function entryStateMismatchIssue(
-  state: SearchState,
-  ownerId: ResolutionNodeId,
-  reason: EntryStateMismatchReason,
-  message: string,
-  dependencyPath: readonly DependencyDeclaration[] = (
-    state.dependencyPaths.get(ownerId) ?? []
-  ),
-): ResolverIssueV1 {
-  return {
-    ...issueBase(
-      state,
-      message,
-      dependencyPath,
-    ),
-    code: 'ENTRY_STATE_MISMATCH',
-    ownerId,
-    reason,
-  };
-}
-
-function hasExactEntrySet(
-  entries: readonly { entryId: string }[],
-  definitions: readonly EntryDefinition[],
-): boolean {
-  if (entries.length !== definitions.length) {
-    return false;
-  }
-
-  const entryIds = entries.map(({ entryId }) => entryId).sort(compareBinary);
-  const definitionIds = definitions.map(({ entryId }) => entryId).sort(compareBinary);
-  return entryIds.every((entryId, index) => entryId === definitionIds[index]);
-}
-
-function validatePreserveCurrentPolicy(
-  context: SolverContext,
-  state: SearchState,
-  ownerId: ResolutionNodeId,
-  policy: Extract<EntryPolicy, { kind: 'preserve-current' }>,
-): ResolverIssueV1[] {
-  const issues: ResolverIssueV1[] = [];
-  const component = context.componentsById.get(ownerId);
-  const selectedPackage = state.selectedPackages.get(ownerId);
-  const definitions = component?.entries ?? selectedPackage?.release.entries;
-
-  const sourceMatches = component
-    ? policy.source.kind === 'component'
-      && policy.source.coreVersion === context.manifest.coreVersion
-      && policy.source.cardManifestHash === context.manifest.cardManifestHash
-    : selectedPackage
-      ? policy.source.kind === 'package'
-        && policy.source.version === selectedPackage.release.version
-        && policy.source.artifactSha256 === selectedPackage.release.artifactSha256
-      : false;
-  if (!sourceMatches) {
-    issues.push(entryStateMismatchIssue(
-      state,
-      ownerId,
-      'source_mismatch',
-      `Entry state source does not match the selected immutable source for ${ownerId}`,
-    ));
-  }
-
-  if (!definitions || !hasExactEntrySet(policy.entries, definitions)) {
-    issues.push(entryStateMismatchIssue(
-      state,
-      ownerId,
-      'entry_set_mismatch',
-      `Entry states do not exactly cover the selected source for ${ownerId}`,
-    ));
-  }
-
-  return issues;
-}
-
-function validatePackageMigrationPolicy(
-  context: SolverContext,
-  state: SearchState,
-  ownerId: ResolutionNodeId,
-  policy: Extract<EntryPolicy, { kind: 'migrate-package-release' }>,
-): ResolverIssueV1[] {
-  if (context.componentsById.has(ownerId)) {
-    return [entryStateMismatchIssue(
-      state,
-      ownerId,
-      'policy_not_applicable',
-      `Package release migration cannot be applied to CardComponent ${ownerId}`,
-    )];
-  }
-
-  const selectedPackage = state.selectedPackages.get(ownerId);
-  const sourceRelease = selectedPackage?.package.releases.find(({ version, artifactSha256 }) => (
-    version === policy.fromVersion
-    && artifactSha256 === policy.fromArtifactSha256
-  ));
-  if (!selectedPackage || !sourceRelease) {
-    return [entryStateMismatchIssue(
-      state,
-      ownerId,
-      'migration_source_unavailable',
-      `Migration source release is unavailable for ${ownerId}`,
-    )];
-  }
-
-  if (!semver.gt(selectedPackage.release.version, policy.fromVersion)) {
-    return [entryStateMismatchIssue(
-      state,
-      ownerId,
-      'migration_target_not_newer',
-      `Migration target must be newer than ${ownerId}@${policy.fromVersion}`,
-    )];
-  }
-
-  return hasExactEntrySet(policy.entries, sourceRelease.entries)
-    ? []
-    : [entryStateMismatchIssue(
-        state,
-        ownerId,
-        'entry_set_mismatch',
-        `Entry states do not exactly cover the migration source for ${ownerId}`,
-      )];
-}
-
-function disabledPackageSource(
-  context: SolverContext,
-  disabledPackage: DisabledPackageRequest,
-): Readonly<{
-  package: TrustedPackageV2;
-  release: TrustedPackageReleaseV2;
-}> | null {
-  const packageRecord = context.packagesById.get(disabledPackage.id);
-  if (
-    packageRecord?.availability === 'unavailable'
-    && packageRecord.reason === 'not_published'
-  ) {
-    return null;
-  }
-  const release = packageRecord?.releases.find(({ version, artifactSha256 }) => (
-    version === disabledPackage.version
-    && artifactSha256 === disabledPackage.artifactSha256
-  ));
-  return packageRecord && release ? { package: packageRecord, release } : null;
-}
-
-function validateDisabledPackages(
-  context: SolverContext,
-  state: SearchState,
-): ResolverIssueV1[] {
-  return [...context.request.disabledPackages]
-    .sort((left, right) => compareBinary(left.id, right.id))
-    .flatMap((disabledPackage) => disabledPackageSource(context, disabledPackage)
-      ? []
-      : [entryStateMismatchIssue(
-          state,
-          disabledPackage.id,
-          'disabled_source_unavailable',
-          `Disabled package source is unavailable for ${disabledPackage.id}`,
-        )]);
-}
-
-function validateEntryPolicies(
-  context: SolverContext,
-  state: SearchState,
-): ResolverIssueV1[] {
-  const expectedOwnerIds = explicitEntryPolicyOwnerIds(context);
-  const selectedOwnerIds = selectedEntryPolicyOwnerIds(state);
-  const policies = new Map(context.request.entryPolicies.map(({ ownerId, policy }) => (
-    [ownerId, policy]
-  )));
-  const issues: ResolverIssueV1[] = validateDisabledPackages(context, state);
-
-  for (const ownerId of [...expectedOwnerIds].sort(compareBinary)) {
-    if (!policies.has(ownerId)) {
-      issues.push(entryStateMismatchIssue(
-        state,
-        ownerId as ResolutionNodeId,
-        'missing_policy',
-        `Explicitly enabled owner ${ownerId} must declare an entry transition policy`,
-      ));
-    }
-  }
-
-  for (const { ownerId, policy } of [...context.request.entryPolicies]
-    .sort((left, right) => compareBinary(left.ownerId, right.ownerId))) {
-    if (!selectedOwnerIds.has(ownerId)) {
-      issues.push(entryStateMismatchIssue(
-        state,
-        ownerId,
-        'unexpected_policy',
-        `Entry transition policy is outside the final dependency graph for ${ownerId}`,
-      ));
-      continue;
-    }
-
-    if (policy.kind === 'preserve-current') {
-      issues.push(...validatePreserveCurrentPolicy(context, state, ownerId, policy));
-    } else if (policy.kind === 'migrate-package-release') {
-      issues.push(...validatePackageMigrationPolicy(context, state, ownerId, policy));
-    }
-  }
-
-  return stableIssues(issues);
-}
-
-function resolvedEntryStates(
-  context: SolverContext,
-  state: SearchState,
-): ResolvedResponseDataV1['entryStates'] {
-  const policies = new Map(context.request.entryPolicies.map(({ ownerId, policy }) => (
-    [ownerId, policy]
-  )));
-  const entries: ResolvedResponseDataV1['entryStates'] = [];
-
-  const addEntries = (
-    owner: SelectedNodeRefV1,
-    definitions: readonly EntryDefinition[],
-    ownerEnabled: boolean,
-  ) => {
-    const policy = policies.get(owner.id);
-    const carried = policy?.kind === 'preserve-current'
-      || policy?.kind === 'migrate-package-release'
-      ? new Map(policy.entries.map(({ entryId, enabled }) => [entryId, enabled]))
-      : new Map<string, boolean>();
-    for (const definition of definitions) {
-      entries.push({
-        owner,
-        entryId: definition.entryId,
-        kind: definition.kind,
-        enabled: ownerEnabled
-          ? carried.get(definition.entryId) ?? definition.defaultEnabled
-          : false,
-      });
-    }
-  };
-
-  for (const component of [...context.manifest.components]
-    .sort((left, right) => compareBinary(left.id, right.id))) {
-    addEntries(
-      { kind: 'component', id: component.id },
-      component.entries,
-      state.enabledComponents.has(component.id),
-    );
-  }
-  for (const [id, selected] of [...state.selectedPackages]
-    .sort(([left], [right]) => compareBinary(left, right))) {
-    addEntries(
-      { kind: 'package', id: id as AvailablePackage['id'] },
-      selected.release.entries,
-      true,
-    );
-  }
-  for (const disabledPackage of [...context.request.disabledPackages]
-    .sort((left, right) => compareBinary(left.id, right.id))) {
-    const source = disabledPackageSource(context, disabledPackage);
-    if (source) {
-      addEntries(
-        { kind: 'package', id: disabledPackage.id },
-        source.release.entries,
-        false,
-      );
-    }
-  }
-
-  return entries.sort((left, right) => (
-    compareBinary(left.owner.kind, right.owner.kind)
-    || compareBinary(left.owner.id, right.owner.id)
-    || compareBinary(left.entryId, right.entryId)
-  ));
+    : { kind: 'package', id: id as TrustedPackageV2['id'] };
 }
 
 function resolvedResponse(
   context: SolverContext,
   result: Extract<SearchResult, { success: true }>,
-): ResolvedResponseDataV1 {
+): ResolvedResponseDataV2 {
   const { state } = result;
   return {
     status: 'resolved',
@@ -1153,48 +970,31 @@ function resolvedResponse(
       version: context.manifest.coreVersion,
       cardManifestHash: context.manifest.cardManifestHash,
     },
-    components: [...context.manifest.components]
+    components: [...state.selectedComponents.values()]
       .sort((left, right) => compareBinary(left.id, right.id))
       .map((component) => ({
         id: component.id,
         required: component.required,
-        enabled: state.enabledComponents.has(component.id),
         effectiveVersion: context.manifest.coreVersion,
       })),
     packages: [...state.selectedPackages.entries()]
       .sort(([left], [right]) => compareBinary(left, right))
       .map(([id, selected]) => ({
-        id: id as AvailablePackage['id'],
+        id: id as TrustedPackageV2['id'],
         type: selected.package.type,
         version: selected.release.version,
         artifactSha256: selected.release.artifactSha256,
         blobIds: [...selected.release.blobIds].sort(compareBinary),
         selection: selected.selection,
       })),
-    disabledPackages: [...context.request.disabledPackages]
-      .sort((left, right) => compareBinary(left.id, right.id))
-      .map((disabledPackage) => {
-        const source = disabledPackageSource(context, disabledPackage);
-        if (!source) {
-          throw new Error(`Disabled package source is missing for ${disabledPackage.id}`);
-        }
-        return {
-          id: disabledPackage.id,
-          type: source.package.type,
-          version: source.release.version,
-          artifactSha256: source.release.artifactSha256,
-          blobIds: [...source.release.blobIds].sort(compareBinary),
-        };
-      }),
-    entryStates: resolvedEntryStates(context, state),
     loadOrder: result.loadOrder.map((id) => selectedNodeRef(state, id)),
   };
 }
 
 function failedResponse(
-  issues: readonly ResolverIssueV1[],
+  issues: readonly ResolverIssueV2[],
   manifest?: TrustedCardManifestV1,
-): FailedResponseDataV1 {
+): FailedResponseDataV2 {
   return {
     status: 'failed',
     resolverVersion: ResolverVersion,
@@ -1211,14 +1011,14 @@ function failedResponse(
 }
 
 /**
- * Resolves a decoded V1 request against a decoded, trusted immutable catalog
+ * Resolves a decoded V2 installation request against a decoded, trusted immutable catalog
  * snapshot. I/O, persistence, and schema decoding remain outside this pure
  * deterministic domain function.
  */
 export function resolveWorkshopConfiguration(
-  request: ResolverRequestDataV1,
+  request: ResolverRequestDataV2,
   catalog: TrustedCatalogSnapshotDataV2,
-): ResolverResponseDataV1 {
+): ResolverResponseDataV2 {
   const manifestsByVersion = new Map(catalog.cardManifests.map((manifest) => (
     [manifest.coreVersion, manifest]
   )));
@@ -1265,10 +1065,7 @@ export function resolveWorkshopConfiguration(
       ...request.packages,
       ...request.candidateSelections,
     ].map(({ id, selection }) => [id, selection])),
-    disabledComponentIds: new Set(request.disabledComponentIds),
-    disabledPackagesById: new Map(request.disabledPackages.map((disabledPackage) => (
-      [disabledPackage.id, disabledPackage]
-    ))),
+    excludedPackageIds: new Set(request.excludedPackageIds),
   };
 
   const initial = initialState(context);
@@ -1281,8 +1078,5 @@ export function resolveWorkshopConfiguration(
     return failedResponse(result.issues, manifest);
   }
 
-  const entryPolicyIssues = validateEntryPolicies(context, result.state);
-  return entryPolicyIssues.length > 0
-    ? failedResponse(entryPolicyIssues, manifest)
-    : resolvedResponse(context, result);
+  return resolvedResponse(context, result);
 }

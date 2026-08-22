@@ -18,13 +18,13 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import { createLocalPreviewGraphViewModelV1 } from './graph';
+import { createLocalPreviewGraphViewModelV2 } from './graph';
 import {
   LocalPreviewViewModelProfileError,
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-import { localPreviewProjectionSchemaV1 } from './contracts';
+import { localPreviewProjectionSchemaV2 } from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -39,6 +39,7 @@ const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
 const CHARACTER_PACKAGE_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.characters';
 const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
+const ENTRY_OPTIONAL = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
 function pinIndexFixture(current: unknown): VerifiedPinnedRegistryIndexV1 {
   return deepFreezeLocalPreviewValue({
@@ -71,12 +72,28 @@ function state(): LocalPreviewProposalStateV1 {
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
     closureStatus: 'complete' as const,
+    availableComponents: [{
+      kind: 'component' as const,
+      id: CORE_ID,
+      version: '5.2.0',
+      required: true,
+      entries: [],
+    }, {
+      kind: 'component' as const,
+      id: OPTIONAL_ID,
+      version: '5.2.0',
+      required: false,
+      entries: [{
+        entryId: ENTRY_OPTIONAL,
+        kind: 'regex' as const,
+        defaultEnabled: true,
+      }],
+    }],
     components: [{
       kind: 'component' as const,
       id: CORE_ID,
       version: '5.2.0',
       required: true,
-      enabled: true,
       entries: [],
       diagnostics: [],
     }, {
@@ -84,8 +101,14 @@ function state(): LocalPreviewProposalStateV1 {
       id: OPTIONAL_ID,
       version: '5.2.0',
       required: false,
-      enabled: true,
-      entries: [],
+      entries: [{
+        entryId: ENTRY_OPTIONAL,
+        kind: 'regex' as const,
+        enabled: true,
+        defaultEnabled: true,
+        bindingStatus: 'recognized' as const,
+        diagnostics: [],
+      }],
       diagnostics: [],
     }],
     packages: [CHANGED_ID, BLOCKED_ID, REMOVED_ID].map((id) => ({
@@ -102,7 +125,6 @@ function state(): LocalPreviewProposalStateV1 {
         artifactSha256: 'a'.repeat(64),
         availability: 'available' as const,
       }],
-      enabled: true,
       entries: id === CHANGED_ID ? [{
         entryId: ENTRY_OLD,
         kind: 'regex' as const,
@@ -122,15 +144,13 @@ function state(): LocalPreviewProposalStateV1 {
       id: CORE_ID,
       version: '5.2.0',
       required: true,
-      enabled: true,
       entries: [],
     }, {
       kind: 'component',
       id: OPTIONAL_ID,
       version: '5.2.0',
       required: false,
-      enabled: false,
-      entries: [],
+      entries: [entry(ENTRY_OPTIONAL, false)],
     }],
     packages: [{
       kind: 'package',
@@ -139,7 +159,6 @@ function state(): LocalPreviewProposalStateV1 {
       version: '2.0.0',
       artifactSha256: 'b'.repeat(64),
       availability: 'available',
-      enabled: true,
       entries: [entry(ENTRY_NEW, false)],
       provenance: 'actual',
     }, {
@@ -149,7 +168,6 @@ function state(): LocalPreviewProposalStateV1 {
       version: '1.0.0',
       artifactSha256: 'a'.repeat(64),
       availability: 'yanked',
-      enabled: true,
       entries: [],
       provenance: 'actual',
     }, {
@@ -159,7 +177,6 @@ function state(): LocalPreviewProposalStateV1 {
       version: '1.0.0',
       artifactSha256: 'c'.repeat(64),
       availability: 'available',
-      enabled: true,
       entries: [],
       provenance: 'user',
     }],
@@ -242,25 +259,28 @@ function dependencyChainIndex(): VerifiedPinnedRegistryIndexV1 {
 function characterImplementationState(
   selected: 'legacy' | 'workshop',
 ): LocalPreviewProposalStateV1 {
-  const actualComponents = [
-    { id: CORE_ID, required: true, enabled: true },
-    { id: LEGACY_INJECTION_ID, required: false, enabled: true },
-    { id: WORKSHOP_INJECTION_ID, required: false, enabled: false },
+  const implementation = {
+    sourceComponentId: LEGACY_INJECTION_ID,
+    generatedComponentId: WORKSHOP_INJECTION_ID,
+    applicable: true,
+  } as const;
+  const availableComponents = [
+    { id: CORE_ID, required: true, implementation: null },
+    { id: LEGACY_INJECTION_ID, required: false, implementation: { ...implementation, role: 'source' as const } },
+    { id: WORKSHOP_INJECTION_ID, required: false, implementation: { ...implementation, role: 'generated' as const } },
   ].map((component) => ({
     kind: 'component' as const,
     version: '5.3.0',
     entries: [],
-    diagnostics: [],
     ...component,
   }));
-  const proposedComponents = actualComponents.map(({ diagnostics: _diagnostics, ...component }) => ({
-    ...component,
-    enabled: component.id === LEGACY_INJECTION_ID
-      ? selected === 'legacy'
-      : component.id === WORKSHOP_INJECTION_ID
-        ? selected === 'workshop'
-        : component.enabled,
-  }));
+  const actualComponents = availableComponents
+    .filter(({ id }) => id !== WORKSHOP_INJECTION_ID)
+    .map((component) => ({ ...component, diagnostics: [] }));
+  const proposedComponents = availableComponents.filter(({ id }) => (
+    id === CORE_ID
+    || id === (selected === 'legacy' ? LEGACY_INJECTION_ID : WORKSHOP_INJECTION_ID)
+  ));
   return deepFreezeLocalPreviewValue({
     actual: {
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -268,6 +288,7 @@ function characterImplementationState(
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'e'.repeat(64)}`,
       closureStatus: 'complete',
+      availableComponents,
       components: actualComponents,
       packages: [],
       diagnostics: [],
@@ -280,7 +301,6 @@ function characterImplementationState(
       version: '1.0.0',
       artifactSha256: 'c'.repeat(64),
       availability: 'available',
-      enabled: true,
       entries: [],
       provenance: 'user',
     }] : [],
@@ -383,7 +403,6 @@ function contextState(
       artifactSha256: 'd'.repeat(64),
       availability: 'available' as const,
     }],
-    enabled: true,
     entries: [],
     diagnostics: [],
   };
@@ -393,6 +412,7 @@ function contextState(
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'complete' as const,
+    availableComponents: [],
     components: [],
     packages: [actualPackage],
     diagnostics: [{
@@ -410,7 +430,6 @@ function contextState(
       version: '1.0.0',
       artifactSha256: 'd'.repeat(64),
       availability: 'available',
-      enabled: true,
       entries: [],
       provenance: context === 'pending' ? 'user' : 'actual',
     }],
@@ -442,9 +461,9 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
-  it('keeps active card components visible without a package and folds inactive alternatives', () => {
+  it('keeps the installed implementation visible and reports its peer as uninstalled', () => {
     const proposal = characterImplementationState('legacy');
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
@@ -458,9 +477,10 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => (
       ownerId === WORKSHOP_INJECTION_ID
     ))).toBeUndefined();
-    expect(graph).toHaveProperty('inactiveComponents', [expect.objectContaining({
+    expect(graph).toHaveProperty('uninstalledComponents', [expect.objectContaining({
       ownerId: WORKSHOP_INJECTION_ID,
       title: 'Workshop 角色池注入',
+      installable: true,
     })]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual([
       `dependency:component:${LEGACY_INJECTION_ID}->component:${CORE_ID}`,
@@ -477,7 +497,7 @@ describe('local preview UI view models', () => {
     const proposal = characterImplementationState('workshop');
     const diff = createLocalPreviewDiffV1(proposal);
     const registryIndex = characterImplementationIndex();
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff,
       verdict,
@@ -492,21 +512,11 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => (
       ownerId === LEGACY_INJECTION_ID
     ))).toBeUndefined();
-    expect(graph).toHaveProperty('inactiveComponents', [expect.objectContaining({
-      ownerId: LEGACY_INJECTION_ID,
-      title: '原版角色池注入',
-    })]);
+    expect(graph.uninstalledComponents).toEqual([]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
       `dependency:package:${CHARACTER_PACKAGE_ID}->component:${WORKSHOP_INJECTION_ID}`,
       `dependency:component:${WORKSHOP_INJECTION_ID}->component:${CORE_ID}`,
     ]));
-    expect(createLocalPreviewUnifiedDiffViewModelV1({
-      diff,
-      graph,
-      registryIndex,
-    }).groups.flatMap(({ items }) => items).find(({ ownerId }) => (
-      ownerId === LEGACY_INJECTION_ID
-    ))).toMatchObject({ title: '原版角色池注入' });
   });
 
   it('keeps active component and package roots with conflicts between visible endpoints', () => {
@@ -518,7 +528,6 @@ describe('local preview UI view models', () => {
         id: CORE_ID,
         version: '5.2.0',
         required: true,
-        enabled: true,
         entries: [],
       }],
     }) as LocalPreviewProposalStateV1;
@@ -538,7 +547,7 @@ describe('local preview UI view models', () => {
         releases: [release('1.0.0', {}, { [CORE_ID]: '^5.2.0' })],
       }],
     });
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: {
@@ -561,17 +570,11 @@ describe('local preview UI view models', () => {
     ]);
   });
 
-  it('keeps transitive CardComponent dependencies of an active package', () => {
+  it('keeps transitive CardComponent dependencies when every member entry is off', () => {
     const baseline = state();
-    const proposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      components: baseline.components.map((component) => (
-        component.id === OPTIONAL_ID ? { ...component, enabled: true } : component
-      )),
-    }) as LocalPreviewProposalStateV1;
-    const graph = createLocalPreviewGraphViewModelV1({
-      state: proposal,
-      diff: createLocalPreviewDiffV1(proposal),
+    const graph = createLocalPreviewGraphViewModelV2({
+      state: baseline,
+      diff: createLocalPreviewDiffV1(baseline),
       verdict,
       registryIndex: dependencyChainIndex(),
     });
@@ -587,21 +590,9 @@ describe('local preview UI view models', () => {
     ]));
   });
 
-  it('keeps a structural component aggregate unknown while projecting active graph participation', () => {
-    const baseline = state();
-    const proposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      actual: {
-        ...baseline.actual!,
-        components: baseline.actual!.components.map((component) => (
-          component.id === CORE_ID ? { ...component, enabled: null } : component
-        )),
-      },
-      components: baseline.components.map((component) => (
-        component.id === CORE_ID ? { ...component, enabled: null } : component
-      )),
-    }) as LocalPreviewProposalStateV1;
-    const graph = createLocalPreviewGraphViewModelV1({
+  it('keeps an empty structural aggregate installed with unknown runtime status', () => {
+    const proposal = state();
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
@@ -609,14 +600,14 @@ describe('local preview UI view models', () => {
     });
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
-      enabled: { actual: null, proposed: null },
-      activity: { actual: 'active', proposed: 'active' },
+      membership: { actual: true, proposed: true },
+      runtimeStatus: { actual: 'unknown', proposed: 'unknown' },
     });
   });
 
   it('builds one deterministic proposed-selected graph with readable non-color states', () => {
     const proposal = state();
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
@@ -629,7 +620,6 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
       membership: { actual: false, proposed: true },
       change: 'added',
-      applicationEffect: 'none',
       statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
       statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
     });
@@ -637,15 +627,15 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
       versions: { actual: '1.0.0', proposed: '2.0.0' },
       change: 'version-changed',
-      applicationEffect: 'remove',
       hardPinned: true,
       attention: 'conflict',
       blocked: true,
     });
-    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
-    expect(graph.inactiveComponents).toEqual([
-      expect.objectContaining({ ownerId: OPTIONAL_ID, title: '可选组件' }),
-    ]);
+    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
+      membership: { actual: true, proposed: true },
+      runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
+    });
+    expect(graph.uninstalledComponents).toEqual([]);
     expect(graph.edges.some(({ kind, attention }) => (
       kind === 'conflict' && attention === 'conflict'
     ))).toBe(true);
@@ -688,7 +678,7 @@ describe('local preview UI view models', () => {
         'MODIFIED_LOCAL_CONTENT',
       ],
     };
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: contentVerdict,
@@ -714,7 +704,7 @@ describe('local preview UI view models', () => {
   it('groups one unified diff and keeps conflict evidence minimal and stable', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff,
       verdict,
@@ -770,7 +760,7 @@ describe('local preview UI view models', () => {
       reason: 'checking',
       diagnosticCodes: ['DECLARED_CONFLICT'],
     };
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: checkingVerdict,
@@ -797,7 +787,7 @@ describe('local preview UI view models', () => {
       reason: 'resolution-incomplete',
       diagnosticCodes: ['DEPENDENCY_MISSING'],
     };
-    const missingGraph = createLocalPreviewGraphViewModelV1({
+    const missingGraph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: missingVerdict,
@@ -828,7 +818,7 @@ describe('local preview UI view models', () => {
       reason: 'resolution-incomplete',
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_RANGE_UNSATISFIED'],
     };
-    const cyclicGraph = createLocalPreviewGraphViewModelV1({
+    const cyclicGraph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: cyclicVerdict,
@@ -859,15 +849,15 @@ describe('local preview UI view models', () => {
     });
   });
 
-  it('does not expand dependencies from an unverified reached package', () => {
+  it('keeps dependencies installed when a package runtime is fully disabled', () => {
     const proposal = state();
     const unverifiedProposal = deepFreezeLocalPreviewValue({
       ...proposal,
       packages: proposal.packages.map((pkg) => pkg.id === ADDED_ID
-        ? { ...pkg, enabled: null }
+        ? { ...pkg, entries: [entry(ENTRY_OPTIONAL, false)] }
         : pkg),
     }) as LocalPreviewProposalStateV1;
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: unverifiedProposal,
       diff: createLocalPreviewDiffV1(unverifiedProposal),
       verdict,
@@ -875,11 +865,12 @@ describe('local preview UI view models', () => {
     });
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
-      activity: { actual: 'absent', proposed: 'unverified' },
+      membership: { actual: false, proposed: true },
+      runtimeStatus: { actual: null, proposed: 'disabled' },
     });
     expect(graph.unresolvedRelations.find(
       ({ targetOwnerId }) => targetOwnerId === MISSING_ID,
-    )).toBeUndefined();
+    )).toBeDefined();
   });
 
   it.each([
@@ -897,7 +888,7 @@ describe('local preview UI view models', () => {
           ? ['CARD_MANIFEST_NAME_MISMATCH']
           : [],
       };
-      const graph = createLocalPreviewGraphViewModelV1({
+      const graph = createLocalPreviewGraphViewModelV2({
         state: proposal,
         diff: createLocalPreviewDiffV1(proposal),
         verdict: contextVerdict,
@@ -919,7 +910,7 @@ describe('local preview UI view models', () => {
 
   it('keeps machine IDs out of every accessibility announcement', () => {
     const proposal = state();
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
@@ -937,7 +928,7 @@ describe('local preview UI view models', () => {
       expect(node.accessibleText).not.toMatch(/(?:package|component):/u);
     }
 
-    for (const component of graph.inactiveComponents) {
+    for (const component of graph.uninstalledComponents) {
       expect(component.accessibleText).not.toContain(component.ownerId);
       expect(component.accessibleText).not.toMatch(/(?:package|component):/u);
     }
@@ -962,7 +953,7 @@ describe('local preview UI view models', () => {
       ),
       summary: {},
     } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
-    expect(() => createLocalPreviewGraphViewModelV1({
+    expect(() => createLocalPreviewGraphViewModelV2({
       state: contextState('pending'),
       diff: oversizedNodeDiff,
       verdict: {
@@ -978,7 +969,7 @@ describe('local preview UI view models', () => {
         kind: 'package',
         id: CONTEXT_ID,
         change: 'unchanged',
-        enabledChanged: false,
+        runtimeStatusChanged: false,
         entries: Array.from(
           { length: localPreviewViewModelProfileV1.diffEntryItems + 1 },
           (_, index) => ({ change: 'added', entryId: `entry_${index}` }),
@@ -991,7 +982,7 @@ describe('local preview UI view models', () => {
     })).toThrowError(LocalPreviewViewModelProfileError);
 
     const proposal = contextState('pending');
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: {
@@ -1020,7 +1011,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
     const registryIndex = verifiedIndex();
-    const graph = createLocalPreviewGraphViewModelV1({
+    const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
       diff,
       verdict,
@@ -1042,40 +1033,18 @@ describe('local preview UI view models', () => {
       overlay,
     };
 
-    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
+    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
+      runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
+    });
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
     )).toMatchObject({ title: '可选组件' });
-    expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
-    const inactiveComponent = graph.inactiveComponents[0];
-    const inactiveDiffItem = unified.groups
-      .flatMap(({ items }) => items)
-      .find(({ nodeId }) => nodeId === inactiveComponent?.nodeId);
-    if (!inactiveComponent || !inactiveDiffItem) {
-      throw new TypeError('Expected a changed inactive component');
-    }
-    for (const invalidItem of [
-      { ...inactiveDiffItem, title: '错误组件标题' },
-      { ...inactiveDiffItem, afterVersion: '9.9.9' },
-    ]) {
-      expect(() => localPreviewProjectionSchemaV1.parse({
-        ...resolved,
-        diff: {
-          ...unified,
-          groups: unified.groups.map((group) => ({
-            ...group,
-            items: group.items.map((item) => (
-              item === inactiveDiffItem ? invalidItem : item
-            )),
-          })),
-        },
-      })).toThrow();
-    }
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(localPreviewProjectionSchemaV2.parse(resolved).kind).toBe('resolved');
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       kind: 'actual-only',
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1085,7 +1054,7 @@ describe('local preview UI view models', () => {
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1105,7 +1074,7 @@ describe('local preview UI view models', () => {
       throw new TypeError('Expected an entry diff group');
     }
     const wrongEntryGroupId = entryGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1125,7 +1094,7 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1144,7 +1113,7 @@ describe('local preview UI view models', () => {
       .flatMap(({ items }) => items)
       .find(({ beforeVersion }) => beforeVersion !== null);
     if (!versionedItem) throw new TypeError('Expected a versioned diff item');
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1157,13 +1126,13 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       overlay: { ...overlay, state: 'clear' },
     })).toThrow();
     const firstOverlayItem = overlay.items[0];
     if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1175,7 +1144,7 @@ describe('local preview UI view models', () => {
           : item),
       },
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV1.parse({
+    expect(() => localPreviewProjectionSchemaV2.parse({
       ...resolved,
       graph: {
         ...graph,

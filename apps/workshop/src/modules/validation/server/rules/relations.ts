@@ -21,8 +21,8 @@ import {
 
 export const relationsGraphRule = defineHashedValidationRule({
   ruleId: 'relations.graph',
-  ruleVersion: '1',
-  semanticFingerprint: 'relation-release-only-policy-and-prepublication-full-solve-v2',
+  ruleVersion: '2',
+  semanticFingerprint: 'installation-relations-and-prepublication-full-solve-v3',
   target: 'relations',
   evaluate(snapshot) {
     const { dependencies, conflicts, entries } = snapshot.draft.data;
