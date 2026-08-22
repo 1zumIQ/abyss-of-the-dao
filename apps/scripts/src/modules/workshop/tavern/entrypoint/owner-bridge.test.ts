@@ -18,17 +18,20 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const rebindCharWorldbooks = vi.fn();
     const saveSettings = vi.fn(async () => true);
     let persistedAdditional = targetBindings.additional;
+    let persistedSettingsOverride: string | null = null;
     const fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({
-        world_info_settings: {
-          world_info: {
-            charLore: [{
-              name: 'character',
-              extraBooks: persistedAdditional,
-            }],
+        settings: persistedSettingsOverride ?? JSON.stringify({
+          world_info_settings: {
+            world_info: {
+              charLore: [{
+                name: 'character',
+                extraBooks: persistedAdditional,
+              }],
+            },
           },
-        },
+        }),
       }),
     }));
     const source = {
@@ -44,12 +47,16 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks,
-      saveSettings,
+      builtin: { saveSettings },
       SillyTavern: {
         getContext: () => ({ getRequestHeaders: () => ({}) }),
       },
     } as unknown as Window;
 
+    expect(() => createWorkshopTavernOwnerBridge({
+      ...(source as unknown as Record<string, unknown>),
+      builtin: {},
+    } as unknown as Window)).toThrow('builtin.saveSettings');
     const bridge = createWorkshopTavernOwnerBridge(source);
     const subscription = (
       bridge.onChatChanged as (callback: () => void) => { stop(): void }
@@ -83,6 +90,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
     )).rejects.toThrow('persistence was not confirmed');
     expect(rebindCharWorldbooks).toHaveBeenCalledTimes(2);
     expect(saveSettings).toHaveBeenCalledTimes(2);
+    persistedSettingsOverride = '{';
+    await expect(rebind(
+      'character.png',
+      currentBindings,
+      targetBindings,
+    )).rejects.toThrow('persistence was not confirmed');
+    persistedSettingsOverride = JSON.stringify({
+      world_info_settings: {
+        world_info: {
+          charLore: [
+            { name: 'character', extraBooks: targetBindings.additional },
+            { name: 'character', extraBooks: targetBindings.additional },
+          ],
+        },
+      },
+    });
+    await expect(rebind(
+      'character.png',
+      currentBindings,
+      targetBindings,
+    )).rejects.toThrow('persistence was not confirmed');
+    expect(rebindCharWorldbooks).toHaveBeenCalledTimes(4);
+    expect(saveSettings).toHaveBeenCalledTimes(4);
     getCharWorldbookNames.mockReturnValue({
       primary: 'Locally changed',
       additional: ['Existing'],
@@ -100,7 +130,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     )).rejects.toThrow(
       'binding target changed',
     );
-    expect(rebindCharWorldbooks).toHaveBeenCalledTimes(2);
+    expect(rebindCharWorldbooks).toHaveBeenCalledTimes(4);
   });
 
   it('reads and mutates the current raw character Regex collection without losing host data', async () => {
@@ -154,7 +184,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes,
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       SillyTavern: {
         getContext: () => ({
           characterId: 2,
@@ -287,7 +317,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       fetch: vi.fn(),
       SillyTavern: {
         getContext: () => ({
@@ -357,7 +387,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       SillyTavern: {
         getContext: () => ({
           characterId: 'current',
@@ -440,7 +470,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       SillyTavern: {
         getContext: () => ({
           characterId,
@@ -559,7 +589,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       SillyTavern: {
         getContext: () => ({
           characterId: 3,
@@ -661,7 +691,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       fetch: vi.fn(async () => ({
         ok: true,
         json: async () => persistedData,
@@ -728,7 +758,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       SillyTavern: {
         getContext: () => ({
           getRequestHeaders: () => ({}),
@@ -787,7 +817,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       fetch: vi.fn(async () => ({
         ok: true,
         json: async () => persistedData,
@@ -853,7 +883,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       fetch: readPersisted,
       SillyTavern: {
         getContext: () => ({
@@ -908,7 +938,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
       rebindCharWorldbooks: vi.fn(),
-      saveSettings: vi.fn(async () => true),
+      builtin: { saveSettings: vi.fn(async () => true) },
       fetch: vi.fn(async () => ({ ok: false })),
       SillyTavern: {
         getContext: () => ({
