@@ -1,14 +1,52 @@
 ---
 feature: workshop-action-button-language
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: codex/workshop-action-button-language
-commits: f78ca7202..<head>
+commits: f78ca7202dc203c2f88f615c054c5de9eace2f1a..70fa67fa25d87bbab40c25fa3c5cd2eacb8179da
 ---
 
 # Workshop 操作按钮图标语言
 
 ## Report
+
+### What built
+
+- 新增窄职责 `RefreshActionButton`，统一 Shell、Registry、Review 与 Local Preview 的刷新/
+  重试图标、pending、disabled、accessible name 与 title；主要空态使用图标 + 短文字，紧凑
+  Notice 使用 icon-only。
+- 新增 Authoring `LoadMoreFindingsButton` 与 `EditorBackButton`，让分页和 callback 返回入口共享
+  呈现契约；分页计数保持可见，并进入普通态与 pending 态的 accessible name。
+- 提取无状态 `LocalPreviewPackageIntentActions`：Pin + 版本号负责固定，Unlink +“解锁”负责
+  解除固定，Trash2 icon-only 负责已安装扩展移除，X/Undo2 分别负责取消添加与恢复保留。
+- 将 Tavern、Authoring、Review、Registry 的长业务按钮收敛为 Lucide 图标 + 精简文字，同时保留
+  原 callback、intent、确认流程、按钮顺序、pending/disabled 条件与状态反馈。
+- 24 个已确认长纯文本候选完成范围内收敛；保留的 Discord 连接文字是规格明确例外，另一个
+  静态命中是 Relations 表达式字符串而非按钮文案。
+
+### Verification
+
+- 定向行为测试：首轮 18 文件组合中 17 文件、135 项通过；ReactFlow 组合并发产生一次
+  `act` warning，受影响文件隔离复跑 13/13 通过，之后完整单元套件亦通过。reviewer 修复后
+  6 文件、32 项定向测试通过。
+- Workshop typecheck（4 套 TS 配置）、完整 lint 与 `git diff --check` 通过。
+- 两次提交门禁均通过；最终门禁为 42/42 affected tasks，Workshop unit 501 文件/3852 项、
+  workflow 8/8、Workers 18/18，模块边界 3446 个生产源码全部通过。
+- 独立 reviewer 首轮发现刷新家族漏收敛与分页计数 a11y 回归；修复后对
+  `5190c5661...70fa67fa2` 复审，确认两项 critical 均关闭，无新增 critical，spec compliance、
+  correctness、codebase consistency 全部通过。
+- 未执行浏览器像素级视觉检查；最终图标尺寸与颜色沿用已通过 lint/test 的现有 Button 设计
+  系统。本次未部署、未发布、未 push，也未写入任何远端数据。
+
+### Journey
+
+1. 只读审计确认 114 个高置信度纯文字按钮位置，并以其中 24 个长文案位置及同功能家族作为
+   有限改造范围。
+2. 先建立窄职责共享组件，再由各领域保留状态机与 callback 所有权，避免万能 ActionButton。
+3. 实现后通过定向测试、Workshop 静态检查、完整单元测试与仓库 affected 门禁。
+4. 独立审查指出刷新家族未完全复用及分页计数不可访问；补齐五类刷新入口并恢复完整 a11y
+   进度语义。
+5. 修复复审无 critical finding，以精确基线到修复提交区间封板交付。
 
 ## [S1] Problem
 
@@ -103,23 +141,23 @@ Workshop 生产界面有 114 个高置信度纯文字按钮渲染位置，其中
 
 ## Tasks
 
-- [ ] T1: 建立共享刷新按钮、Authoring 载入更多与返回按钮组件 — acceptance: 同类按钮复用
+- [x] T1: 建立共享刷新按钮、Authoring 载入更多与返回按钮组件 — acceptance: 同类按钮复用
   窄职责组件，icon-only 按钮均有可访问名称和 title，两个校验问题入口不再渲染长计数句
   (covers: S2.1, S2.2, S2.4)
-- [ ] T2: 提取并改造 Local Preview package 动作 — acceptance: 未固定显示 Pin + 版本号，
+- [x] T2: 提取并改造 Local Preview package 动作 — acceptance: 未固定显示 Pin + 版本号，
   已固定显示 Unlink +“解锁”，已安装移除显示 Trash 图标，取消添加与恢复移除使用各自正确
   图标且所有既有 intent/disabled 行为不变 (covers: S2.1, S2.2, S2.3)
-- [ ] T3: 收敛 Local Preview/Tavern 长动作 — acceptance: 公开目录重试为刷新图标按钮，自动
+- [x] T3: 收敛 Local Preview/Tavern 长动作 — acceptance: 公开目录重试为刷新图标按钮，自动
   处理与 Tavern 读取/验证/应用使用图标 + 精简文字且既有 action 状态机不变
   (covers: S2.1, S2.4; depends: T1)
-- [ ] T4: 收敛 Authoring 长动作 — acceptance: 返回、问题载入、类型转换与 package 删除使用
+- [x] T4: 收敛 Authoring 长动作 — acceptance: 返回、问题载入、类型转换与 package 删除使用
   设计中的图标语言，破坏性/转换语义保留短文字和原有确认流程 (covers: S2.1, S2.4;
   depends: T1)
-- [ ] T5: 收敛 Review/Registry/Shell 长动作 — acceptance: 刷新家族复用共享组件，差异展开、
+- [x] T5: 收敛 Review/Registry/Shell 长动作 — acceptance: 刷新家族复用共享组件，差异展开、
   定位问题、批准/驳回/发布重试等按设计使用纯图标或图标 + 短文字，业务状态与结果不变
   (covers: S2.1, S2.4; depends: T1)
-- [ ] T6: 增加并更新最窄行为测试 — acceptance: 可访问名称、disabled 与 package 动作状态
+- [x] T6: 增加并更新最窄行为测试 — acceptance: 可访问名称、disabled 与 package 动作状态
   映射有回归证据，不断言 SVG/CSS/私有 DOM (covers: S2.3, S2.5; depends: T1-T5)
-- [ ] T7: 完成 Workshop 验证与独立审查 — acceptance: 定向测试、Workshop typecheck/lint 和
+- [x] T7: 完成 Workshop 验证与独立审查 — acceptance: 定向测试、Workshop typecheck/lint 和
   适用完整检查通过，独立 reviewer 对 spec compliance、correctness、codebase consistency
   均无 critical finding (covers: S2.5; depends: T6)
