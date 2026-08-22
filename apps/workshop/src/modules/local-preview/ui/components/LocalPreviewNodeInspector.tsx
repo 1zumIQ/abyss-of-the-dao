@@ -15,7 +15,6 @@ import {
 
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
-  LocalPreviewInteractionEntryV1,
   LocalPreviewInteractionNodeV1,
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
@@ -23,13 +22,13 @@ import type {
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import {
+  LocalPreviewEntryCard,
+} from './LocalPreviewEntryCard';
+import {
   LocalPreviewEntryContentDiff,
   type LocalPreviewEntryContentDetailRequestV1,
 } from './LocalPreviewEntryContentDiff';
-import {
-  LocalPreviewStatusPoint,
-  type LocalPreviewStatusPointTone,
-} from './LocalPreviewStatusPoint';
+import { enabledLabel, entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
 
@@ -57,13 +56,6 @@ export interface LocalPreviewNodeInspectorProps {
   ): Promise<boolean>;
 }
 
-const entryKindLabels = Object.freeze({
-  worldbook: '世界书',
-  character: '角色',
-  regex: 'Regex',
-  unknown: '未知条目',
-});
-
 const ENTRY_PAGE_SIZE = 6;
 
 type EntryPageState = Readonly<{
@@ -71,89 +63,11 @@ type EntryPageState = Readonly<{
   page: number;
 }>;
 
-type EntryFact = Readonly<{
-  label: string;
-  value: string;
-  summary?: true;
+/** 展开的内容差异面板选择:与节点绑定,切换节点后自动失效。 */
+type DetailSelection = Readonly<{
+  nodeId: string;
+  entryId: string;
 }>;
-
-function enabledLabel(value: boolean | null): string {
-  if (value === true) return '已启用';
-  if (value === false) return '已停用';
-  return '待确认';
-}
-
-function enabledTone(value: boolean | null): LocalPreviewStatusPointTone {
-  if (value === true) return 'positive';
-  if (value === false) return 'negative';
-  return 'neutral';
-}
-
-function contentStatusLabel(
-  status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
-): string {
-  if (status === 'exact') return '与原版一致';
-  if (status === 'alternative') return '当前使用另一实现';
-  if (status === 'modified') return '本地内容已修改';
-  if (status === 'unverified-withdrawn') return '已撤回，无法确认内容';
-  if (status === 'pending-verification') return '内容检查中';
-  if (status === 'not-applicable') return '内容状态可用';
-  return '内容无法确认';
-}
-
-function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
-  const kindSeparator = `.${entry.kind}.`;
-  const kindIndex = entry.entryId.indexOf(kindSeparator);
-  if (kindIndex < 0) return entry.entryId;
-  const title = entry.entryId.slice(kindIndex + kindSeparator.length);
-  return title.length > 0 ? title : entry.entryId;
-}
-
-function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly EntryFact[] {
-  const facts: EntryFact[] = [];
-  const installed = entry.enabled.installed;
-  const next = entry.enabled.next;
-  const originalDefault = entry.enabled.default;
-
-  if (installed !== next) {
-    facts.push({
-      label: '开关',
-      value: `${enabledLabel(installed)} → ${enabledLabel(next)}`,
-    });
-  }
-  if (
-    originalDefault !== null
-    && originalDefault !== next
-    && (installed === next || originalDefault !== installed)
-  ) {
-    facts.push({
-      label: '原版默认',
-      value: enabledLabel(originalDefault),
-    });
-  }
-  if (entry.content.installedStatus !== entry.content.nextStatus) {
-    facts.push({
-      label: '内容',
-      value: `${contentStatusLabel(entry.content.installedStatus)} → ${
-        contentStatusLabel(entry.content.nextStatus)
-      }`,
-    });
-  } else if (entry.content.nextStatus !== 'exact') {
-    facts.push({
-      label: '内容',
-      value: contentStatusLabel(entry.content.nextStatus),
-    });
-  }
-
-  if (facts.length > 0) return facts;
-  return [{
-    label: '状态',
-    value: originalDefault !== null && originalDefault === next
-      ? '与原版一致'
-      : '内容与原版一致',
-    summary: true,
-  }];
-}
 
 function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
   if (node.kind === 'component') return '组件';
@@ -176,8 +90,13 @@ const NODE_INSPECTOR_RESERVE_PX = 16;
  * 大小再重新上调;无 ResizeObserver 环境(jsdom)时静默跳过。
  * 只有完整页可作为上调容量的测量样本;末页余量只补留白,避免容量变化
  * 反过来改变末页余数并形成反馈振荡。
+ * `frozen` 为真时跳过全部测量(内容差异面板展开期,高度反馈会把展开的
+ * 条目挤出当前页);解冻后立即重测一次。
  */
-function useEntryPageSize(totalEntries: number): Readonly<{
+function useEntryPageSize(
+  totalEntries: number,
+  frozen: boolean,
+): Readonly<{
   sectionRef: RefObject<HTMLElement | null>;
   entriesRef: RefObject<HTMLDivElement | null>;
   pageSize: number;
@@ -187,6 +106,16 @@ function useEntryPageSize(totalEntries: number): Readonly<{
   const pageSizeRef = useRef(ENTRY_PAGE_SIZE);
   const [pageSize, setPageSize] = useState(ENTRY_PAGE_SIZE);
   const appliedPadRef = useRef(0);
+  const frozenRef = useRef(frozen);
+  const applyRef = useRef<() => void>(() => {});
+
+  useIsomorphicLayoutEffect(() => {
+    frozenRef.current = frozen;
+  }, [frozen]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!frozen) applyRef.current();
+  }, [frozen]);
 
   useIsomorphicLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined') return undefined;
@@ -194,24 +123,21 @@ function useEntryPageSize(totalEntries: number): Readonly<{
     const column = section?.parentElement;
     if (!section || !column) return undefined;
 
-    // 条目总数变化(切节点):回到基准页大小,再由测量上调。
-    pageSizeRef.current = ENTRY_PAGE_SIZE;
-    setPageSize(ENTRY_PAGE_SIZE);
-    section.style.removeProperty('--node-inspector-pad-bottom');
-    appliedPadRef.current = 0;
+    const reset = () => {
+      pageSizeRef.current = ENTRY_PAGE_SIZE;
+      setPageSize(ENTRY_PAGE_SIZE);
+      section.style.removeProperty('--node-inspector-pad-bottom');
+      appliedPadRef.current = 0;
+    };
 
     const apply = () => {
+      if (frozenRef.current) return;
       const columnHeight = column.clientHeight;
       if (columnHeight <= 0) return;
       // 仅固定高度、无滚动列(桌面右列 overflow:hidden)做分页自适应;
       // 文档流/滚动容器(移动端、dock)回到基准页大小与自然高度。
       if (getComputedStyle(column).overflowY !== 'hidden') {
-        section.style.removeProperty('--node-inspector-pad-bottom');
-        appliedPadRef.current = 0;
-        if (pageSizeRef.current !== ENTRY_PAGE_SIZE) {
-          pageSizeRef.current = ENTRY_PAGE_SIZE;
-          setPageSize(ENTRY_PAGE_SIZE);
-        }
+        reset();
         return;
       }
       const natural = section.scrollHeight - appliedPadRef.current;
@@ -242,7 +168,11 @@ function useEntryPageSize(totalEntries: number): Readonly<{
       appliedPadRef.current = pad;
       section.style.setProperty('--node-inspector-pad-bottom', `${pad}px`);
     };
+    applyRef.current = apply;
 
+    // 条目总数变化(切节点):回到基准页大小,再由测量上调;
+    // 冻结期(差异面板展开)保持当前页大小,解冻后由重测接管。
+    if (!frozenRef.current) reset();
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(section);
@@ -264,14 +194,20 @@ export function LocalPreviewNodeInspector({
   const headingId = useId();
   const [pendingOperation, setPendingOperation] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [selectedDetailEntryId, setSelectedDetailEntryId] = useState<string | null>(null);
+  const [detailSelection, setDetailSelection] = useState<DetailSelection | null>(null);
   const [entryPageState, setEntryPageState] = useState<EntryPageState>({
     nodeId: '',
     page: 0,
   });
-  const selectedDetailEntry = node?.entries.find(({ entryId }) => (
-    entryId === selectedDetailEntryId
-  )) ?? null;
+  const inspectorNodeId = node?.nodeId ?? null;
+  const activeDetailEntryId = detailSelection !== null
+    && detailSelection.nodeId === inspectorNodeId
+    ? detailSelection.entryId
+    : null;
+  const selectedDetailEntry = node !== null && activeDetailEntryId !== null
+    ? node.entries.find(({ entryId }) => entryId === activeDetailEntryId) ?? null
+    : null;
+
   const detailRequest = useMemo<LocalPreviewEntryContentDetailRequestV1 | null>(() => {
     if (
       node?.kind !== 'package'
@@ -286,9 +222,13 @@ export function LocalPreviewNodeInspector({
       entryId: selectedDetailEntry.entryId,
     };
   }, [node, selectedDetailEntry]);
+  // 仅当条目仍存在且可构造详情请求时视为展开,避免刷新后残留
+  // 「展开中」的冻结/滚动状态却没有可见面板。
+  const detailOpen = selectedDetailEntry !== null && detailRequest !== null;
 
   const { sectionRef, entriesRef, pageSize } = useEntryPageSize(
     node?.entries.length ?? 0,
+    detailOpen,
   );
   const entryPageCount = Math.max(
     1,
@@ -315,7 +255,7 @@ export function LocalPreviewNodeInspector({
     setMessage(null);
     try {
       const applied = await operation();
-      if (applied) setSelectedDetailEntryId(null);
+      if (applied) setDetailSelection(null);
       setMessage(applied
         ? successMessage
         : '调整没有生效，请重试。');
@@ -355,6 +295,7 @@ export function LocalPreviewNodeInspector({
     <section
       aria-labelledby={headingId}
       className={styles.nodeInspector}
+      data-detail-open={detailOpen || undefined}
       ref={sectionRef}
     >
       <WorkshopSectionHead
@@ -528,153 +469,66 @@ export function LocalPreviewNodeInspector({
 
       <div className={styles.nodeInspector__entries} ref={entriesRef}>
         {visibleEntries.map((entry) => {
-          const entryMutationDisabled = mutationDisabled
-            || !entry.editable
-            || entry.enabled.next === null;
-          const title = entryTitle(entry);
-          const facts = entryFacts(entry);
-          const unchanged = facts.length === 1 && facts[0]?.summary === true;
+          const detailOpenForEntry = activeDetailEntryId === entry.entryId
+            && detailRequest !== null;
           return (
-            <article
-              className={styles.nodeInspectorEntry}
-              data-enabled={entry.enabled.next === null
-                ? 'unknown'
-                : entry.enabled.next ? 'true' : 'false'}
-              data-state={unchanged ? 'unchanged' : 'changed'}
+            <LocalPreviewEntryCard
+              detailOpen={detailOpenForEntry}
+              detailPanel={detailOpenForEntry && detailRequest ? (
+                <LocalPreviewEntryContentDiff
+                  loadDetail={loadEntryContentDetail}
+                  onClose={() => setDetailSelection(null)}
+                  request={detailRequest}
+                  title={entryTitle(entry)}
+                />
+              ) : null}
+              entry={entry}
               key={entry.entryId}
-            >
-              <div className={styles.nodeInspectorEntry__head}>
-                <div className={styles.nodeInspectorEntry__identity}>
-                  <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
-                    {entryKindLabels[entry.kind]}
-                  </Badge>
-                  <h4 title={entry.entryId}>{title}</h4>
-                </div>
-                <div className={styles.nodeInspectorEntry__headActions}>
-                  {entry.editable && entry.enabled.next !== null ? (
-                    <Button
-                      aria-checked={entry.enabled.next === true}
-                      aria-label={`${title}开关`}
-                      className={styles.nodeInspectorEntry__switch}
-                      disabled={entryMutationDisabled}
-                      onClick={() => {
-                        const checked = entry.enabled.next !== true;
-                        void runMutation(
-                          `entry-switch:${node.nodeId}:${entry.entryId}`,
-                          () => applySwitchAction({
-                            kind: 'set-entry-enabled',
-                            owner: { kind: node.kind, id: node.ownerId },
-                            entryId: entry.entryId,
-                            enabled: checked,
-                          }),
-                          checked ? '已启用条目。' : '已停用条目。',
-                        );
-                      }}
-                      role="switch"
-                      size="xs"
-                      type="button"
-                      variant="outline"
-                    >
-                      <LocalPreviewStatusPoint
-                        className={styles.nodeInspectorEntry__statePoint}
-                        decorative
-                        label={enabledLabel(entry.enabled.next)}
-                        tone={enabledTone(entry.enabled.next)}
-                      />
-                      {enabledLabel(entry.enabled.next)}
-                    </Button>
-                  ) : (
-                    <Badge
-                      className={`${styles.nodeInspector__switchStatus} ${styles.nodeInspectorEntry__switchStatus}`}
-                      variant="outline"
-                    >
-                      <LocalPreviewStatusPoint
-                        className={styles.nodeInspectorEntry__statePoint}
-                        decorative
-                        label={enabledLabel(entry.enabled.next)}
-                        tone={enabledTone(entry.enabled.next)}
-                      />
-                      {enabledLabel(entry.enabled.next)}
-                    </Badge>
-                  )}
-                  {entry.canResetSwitchDefault ? (
-                    <Button
-                      aria-label={`恢复${title}默认开关`}
-                      disabled={mutationDisabled}
-                      onClick={() => {
-                        void runMutation(
-                          `reset-entry:${node.nodeId}:${entry.entryId}`,
-                          () => applySwitchAction({
-                            kind: 'reset-entry-switch-default',
-                            owner: { kind: node.kind, id: node.ownerId },
-                            entryId: entry.entryId,
-                          }),
-                          '已恢复默认开关。',
-                        );
-                      }}
-                      size="xs"
-                      type="button"
-                      variant="outline"
-                    >
-                      恢复默认
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-
-              <dl className={styles.nodeInspectorEntry__facts}>
-                {facts.map((fact) => (
-                  <div key={fact.label}>
-                    <dt className={fact.summary ? 'sr-only' : undefined}>{fact.label}</dt>
-                    <dd className={fact.summary ? styles.nodeInspectorEntry__summary : undefined}>
-                      {fact.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-
-              <div className={styles.nodeInspectorEntry__actions}>
-                {node.kind === 'package' && entry.content.canRestoreOriginal ? (
-                  <Button
-                    disabled={mutationDisabled}
-                    onClick={() => {
-                      void runMutation(
-                        `restore-entry:${node.nodeId}:${entry.entryId}`,
-                        () => installedPackageVersion === null
-                          ? Promise.resolve(false)
-                          : applyPackageContentAction(
-                              node.ownerId,
-                              installedPackageVersion,
-                              {
-                                kind: 'restore-entry-original',
-                                entryId: entry.entryId,
-                              },
-                            ),
-                        '已还原内容。',
-                      );
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    还原原版
-                  </Button>
-                ) : null}
-                {entry.content.detailAvailable ? (
-                  <Button
-                    aria-expanded={selectedDetailEntry?.entryId === entry.entryId}
-                    onClick={() => setSelectedDetailEntryId((current) => (
-                      current === entry.entryId ? null : entry.entryId
-                    ))}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    查看内容变化
-                  </Button>
-                ) : null}
-              </div>
-            </article>
+              mutationDisabled={mutationDisabled}
+              onRestoreOriginal={() => {
+                void runMutation(
+                  `restore-entry:${node.nodeId}:${entry.entryId}`,
+                  () => installedPackageVersion === null
+                    ? Promise.resolve(false)
+                    : applyPackageContentAction(
+                        node.ownerId,
+                        installedPackageVersion,
+                        {
+                          kind: 'restore-entry-original',
+                          entryId: entry.entryId,
+                        },
+                      ),
+                  '已还原内容。',
+                );
+              }}
+              onResetSwitchDefault={() => {
+                void runMutation(
+                  `reset-entry:${node.nodeId}:${entry.entryId}`,
+                  () => applySwitchAction({
+                    kind: 'reset-entry-switch-default',
+                    owner: { kind: node.kind, id: node.ownerId },
+                    entryId: entry.entryId,
+                  }),
+                  '已恢复默认开关。',
+                );
+              }}
+              onSwitchToggle={(checked) => {
+                void runMutation(
+                  `entry-switch:${node.nodeId}:${entry.entryId}`,
+                  () => applySwitchAction({
+                    kind: 'set-entry-enabled',
+                    owner: { kind: node.kind, id: node.ownerId },
+                    entryId: entry.entryId,
+                    enabled: checked,
+                  }),
+                  checked ? '已启用条目。' : '已停用条目。',
+                );
+              }}
+              onToggleDetail={() => setDetailSelection(activeDetailEntryId === entry.entryId
+                ? null
+                : { nodeId: node.nodeId, entryId: entry.entryId })}
+              ownerKind={node.kind}
+            />
           );
         })}
       </div>
@@ -688,7 +542,7 @@ export function LocalPreviewNodeInspector({
                 nodeId: node.nodeId,
                 page: entryPage - 1,
               });
-              setSelectedDetailEntryId(null);
+              setDetailSelection(null);
             }}
             size="sm"
             type="button"
@@ -706,7 +560,7 @@ export function LocalPreviewNodeInspector({
                 nodeId: node.nodeId,
                 page: entryPage + 1,
               });
-              setSelectedDetailEntryId(null);
+              setDetailSelection(null);
             }}
             size="sm"
             type="button"
@@ -715,14 +569,6 @@ export function LocalPreviewNodeInspector({
             下一页
           </Button>
         </nav>
-      ) : null}
-
-      {detailRequest ? (
-        <LocalPreviewEntryContentDiff
-          loadDetail={loadEntryContentDetail}
-          onClose={() => setSelectedDetailEntryId(null)}
-          request={detailRequest}
-        />
       ) : null}
     </section>
   );
