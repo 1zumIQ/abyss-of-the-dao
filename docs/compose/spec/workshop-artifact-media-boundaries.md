@@ -5,6 +5,7 @@ updated: 2026-08-23
 branch: preview-cf
 commits:
   - e76626727fc6a9814a964f744e5324fe99ef532f..2c66c63d0d7bbcc5a65948da8c138207c3c8670d
+  - 84e4f31c7e34ea7e663a6911d38e9809fae9d30d
 ---
 
 # Workshop Artifact Media Boundaries
@@ -39,9 +40,34 @@ Fresh verification completed for the delivered range:
 - Cloudflare build: 5 of 5 workspace builds passed;
 - final implementation commit hook: 42 of 42 affected tasks passed.
 
-No Worker deployment, publication retry, Registry/R2/Neon mutation, or Production operation was
-performed. Runtime recovery of the failed Preview publication remains a separately authorized
-deployment and retry operation.
+After separate explicit Preview authorization, `dev-cf` commit
+`3795891b2029563dd25db6d9ae9010c2562a56d8` was merged as
+`84e4f31c7e34ea7e663a6911d38e9809fae9d30d`. The only conflict retained the shared storage
+`Content-Type` constant while accepting the newer Tavern protocol and open-button fixture behavior.
+Focused Scripts tests passed 24 of 24, the browser bridge and private Blob tests passed 2 of 2, and
+the merge hook passed 42 of 42 affected tasks plus module boundaries for 3,444 production sources.
+
+The repository Preview deployment check rebuilt the target and completed Wrangler dry-run before the
+generated config was confirmed to name only `daoyuan-workshop-preview` and its Preview routes,
+Hyperdrive, R2 buckets, Workflows, and Queues. Deployment
+`b92b972c-a263-4568-861c-ed193f57a4d4` then promoted Worker version
+`073e5686-21d9-4057-8793-215215a80237` to 100 percent. Public health returned 204.
+
+One idempotent manual retry was registered for release publication
+`01a02ad7-f19c-766b-a5db-54556bba1905`. Attempt
+`01a02ad8-7f10-7561-bcfa-61fe38784b4c` ran from 2026-08-22T20:07:20Z through
+2026-08-22T20:07:29Z and succeeded as release `01a02ad7-f19c-766b-a5db-5adb6cb51608`.
+Registry advanced atomically from generation 3 to generation 4. Its verified Index exposes both
+1.0.0 and 1.1.0 with logical media type `application/vnd.daoyuan.dymod+zip`; the 1.1.0
+ReleaseDocument bytes match frozen SHA-256
+`e079729202498c2f8018ccb9440f230dd64b49bae90e20c10057e2004f395a04`. Read-only Preview database
+evidence reports both artifact objects as private, verified, and stored with
+`mime_type = content_type = application/octet-stream`. The public 1.1.0 page renders the released
+assets, character entry, README, dependency, and two-version history.
+
+No migration, backfill, direct Registry/R2/Neon repair, Production operation, Scripts CDN release,
+or Git push was performed. Registry and R2 writes above were only the normal effects of the single
+authorized publication retry.
 
 ## [S1] Problem
 
@@ -99,9 +125,9 @@ and duplicate ownership. It adds no historical reader, migration, dual write, al
 retry workaround, or compatibility branch. Existing Preview facts are valid under the corrected
 contract and require no database or object mutation.
 
-This local delivery does not retry the failed publication, deploy a Worker, update Registry/R2/Neon,
-or operate Production. Any later Preview deployment or publication retry requires separate explicit
-authorization.
+Build and deployment commands must not implicitly retry a failed publication, rewrite Registry/R2/
+Neon facts, or operate Production. A Preview deployment and publication retry are separate explicit
+operator actions; the authorized follow-up and its readback evidence are recorded in the report.
 
 ## Tasks
 
