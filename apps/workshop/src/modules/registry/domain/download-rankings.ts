@@ -17,6 +17,15 @@ export const registryDownloadRankingsApiPath =
 export const registryPackageDownloadCountsApiPath =
   '/workshop/api/registry/downloads/counts' as const;
 
+const packageDownloadCountItemShapeV1 = {
+  packageId: packageIdSchemaV1,
+  downloadCount: downloadCountSchemaV1,
+};
+
+const packageDownloadCountItemSchemaV1 = z.object(
+  packageDownloadCountItemShapeV1,
+);
+
 export function registryPackageDownloadCountApiPath(packageId: string): string {
   return `/workshop/api/registry/packages/${
     encodeURIComponent(packageIdSchemaV1.parse(packageId))
@@ -50,13 +59,12 @@ export function registryPackageDownloadCountsApiUrl(
   return `${registryPackageDownloadCountsApiPath}?${search}`;
 }
 
-export const downloadRankingItemSchemaV1 = z.strictObject({
+export const downloadRankingItemSchemaV1 = z.object({
   rank: z.number().int().positive().safe(),
-  packageId: packageIdSchemaV1,
-  downloadCount: downloadCountSchemaV1,
+  ...packageDownloadCountItemShapeV1,
 });
 
-export const downloadRankingPageDataSchemaV1 = z.strictObject({
+export const downloadRankingPageDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   pn: z.number().int().positive().safe(),
   ps: z.number().int().positive().max(100).safe(),
@@ -76,10 +84,9 @@ export const downloadRankingPageCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const packageDownloadCountDataSchemaV1 = z.strictObject({
+export const packageDownloadCountDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
-  packageId: packageIdSchemaV1,
-  downloadCount: downloadCountSchemaV1,
+  ...packageDownloadCountItemShapeV1,
 });
 
 export const packageDownloadCountEnvelopeSchemaV1 = createEnvelopeSchema(
@@ -87,12 +94,10 @@ export const packageDownloadCountEnvelopeSchemaV1 = createEnvelopeSchema(
   packageDownloadCountDataSchemaV1,
 );
 
-export const packageDownloadCountsDataSchemaV1 = z.strictObject({
+export const packageDownloadCountsDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
-  items: z.array(z.strictObject({
-    packageId: packageIdSchemaV1,
-    downloadCount: downloadCountSchemaV1,
-  })).max(PackageDownloadCountsMaxItems),
+  items: z.array(packageDownloadCountItemSchemaV1)
+    .max(PackageDownloadCountsMaxItems),
 }).superRefine((data, context) => {
   data.items.forEach((item, index) => {
     const previous = data.items[index - 1];
@@ -125,13 +130,10 @@ export const packageDownloadCountCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const downloadRankingSnapshotDataSchemaV1 = z.strictObject({
+export const downloadRankingSnapshotDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   registryIdentity: z.string().regex(/^[0-9a-f]{64}$/u),
-  rankedItems: z.array(z.strictObject({
-    packageId: packageIdSchemaV1,
-    downloadCount: downloadCountSchemaV1,
-  })),
+  rankedItems: z.array(packageDownloadCountItemSchemaV1),
   visiblePackageCounts: z.record(packageIdSchemaV1, downloadCountSchemaV1),
 }).superRefine((snapshot, context) => {
   const rankedIds = new Set<string>();
