@@ -67,6 +67,7 @@ export type WorkshopTavernOwnershipScan = Readonly<{
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntryV1[];
+  rawFingerprint: string;
 }>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
@@ -130,11 +131,13 @@ export type WorkshopTavernAdapter = Readonly<{
   ): Promise<void>;
   replaceWorldbook(
     name: string,
+    expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntryV1[],
   ): Promise<void>;
   rebindCurrentCharacter(
     expectedCharacterId: string,
-    bindings: WorkshopTavernCharacterBindings,
+    expectedBindings: WorkshopTavernCharacterBindings,
+    targetBindings: WorkshopTavernCharacterBindings,
   ): Promise<void>;
 }>;
 
@@ -165,6 +168,7 @@ type SillyTavernHost = Readonly<{
   getWorldbookNames: HostFunction;
   getCharWorldbookNames: HostFunction;
   getWorldbook: HostFunction;
+  getWorkshopWorldbookRaw: HostFunction;
   getWorkshopCharacterRegexes: HostFunction;
   getTavernRegexes: HostFunction;
   mutateWorkshopCharacterRegexes: HostFunction;
@@ -195,6 +199,7 @@ function requireHost(value: unknown): SillyTavernHost {
     'getWorldbookNames',
     'getCharWorldbookNames',
     'getWorldbook',
+    'getWorkshopWorldbookRaw',
     'getWorkshopCharacterRegexes',
     'getTavernRegexes',
     'mutateWorkshopCharacterRegexes',
@@ -361,7 +366,11 @@ function normalizeRegex(
 }
 
 function normalizeOptionalDepth(value: unknown): unknown {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  return value;
 }
 
 function normalizePlacement(
@@ -449,6 +458,15 @@ function sameObservedRegex(
   right: WorkshopTavernObservedRegexV1,
 ): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
+}
+
+function sameWorldbookProjection(
+  left: WorkshopTavernWorldbookProjection,
+  right: WorkshopTavernWorldbookProjection,
+): boolean {
+  return left.name === right.name
+    && left.rawFingerprint === right.rawFingerprint
+    && requireCanonicalJson(left.entries) === requireCanonicalJson(right.entries);
 }
 
 async function readRawCharacterRegexes(
@@ -821,19 +839,37 @@ export function createSillyTavernWorkshopAdapter(
       return withDiagnostic(
         { stage: 'content-projection', field: 'worldbook-entry' },
         async () => {
-          const rawEntries = z.array(z.unknown())
+          const rawBefore = await withDeadline(
+            host.getWorkshopWorldbookRaw(parsedName as never),
+          );
+          if (rawBefore === null) {
+            throw new TypeError('SillyTavern Worldbook is unavailable');
+          }
+          const rawBeforeFingerprint = requireCanonicalJson(rawBefore);
+          const rawEntries = await withDeadline(
+            host.getWorldbook(parsedName as never),
+          );
+          const rawAfter = await withDeadline(
+            host.getWorkshopWorldbookRaw(parsedName as never),
+          );
+          const rawAfterFingerprint = rawAfter === null
+            ? null
+            : requireCanonicalJson(rawAfter);
+          if (rawBeforeFingerprint !== rawAfterFingerprint) {
+            throw new TypeError('SillyTavern Worldbook changed while reading');
+          }
+          const parsedEntries = z.array(z.unknown())
             .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
-            .parse(
-              await withDeadline(host.getWorldbook(parsedName as never)),
-            );
+            .parse(rawEntries);
           return Object.freeze({
             name: parsedName,
-            entries: Object.freeze(rawEntries.map((entry) => (
+            entries: Object.freeze(parsedEntries.map((entry) => (
               normalizeWorldbookEntry(entry, {
                 stage: 'content-projection',
                 field: 'worldbook-entry',
               })
             ))),
+            rawFingerprint: rawBeforeFingerprint,
           });
         },
       );
@@ -928,7 +964,10 @@ export function createSillyTavernWorkshopAdapter(
               : exactTarget(update.expected);
             if (
               target === null
-              && capture.observed.some((candidate) => candidate.id === regex.id)
+              && capture.observed.some((candidate) => (
+                candidate.id === regex.id
+                || candidate.scriptName === regex.scriptName
+              ))
             ) {
               throw new WorkshopTavernMutationConflictError();
             }
@@ -972,22 +1011,49 @@ export function createSillyTavernWorkshopAdapter(
 
     async replaceWorldbook(
       name: string,
+      expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntryV1[],
     ): Promise<void> {
-      await withDeadline(host.createOrReplaceWorldbook(
-        worldbookNameSchema.parse(name),
+      const parsedName = worldbookNameSchema.parse(name);
+      const raw = await withDiagnostic(
+        { stage: 'apply-write', field: 'worldbook-entry' },
+        async () => withDeadline(host.getWorkshopWorldbookRaw(parsedName)),
+      );
+      if (expected === null) {
+        if (raw !== null) throw new WorkshopTavernMutationConflictError();
+      } else {
+        if (raw === null) throw new WorkshopTavernMutationConflictError();
+        let fresh: WorkshopTavernWorldbookProjection;
+        try {
+          fresh = await this.readWorldbook(parsedName);
+        } catch (error) {
+          throw new WorkshopTavernMutationConflictError({ cause: error });
+        }
+        if (
+          expected.name !== parsedName
+          || !sameWorldbookProjection(fresh, expected)
+          || requireCanonicalJson(raw) !== expected.rawFingerprint
+        ) {
+          throw new WorkshopTavernMutationConflictError();
+        }
+      }
+      await withMutationConflict(() => host.createOrReplaceWorldbook(
+        parsedName,
         entries.map(toHostWorldbookEntry),
         { render: 'none' },
+        raw,
       ));
     },
 
     async rebindCurrentCharacter(
       expectedCharacterId: string,
-      bindings: WorkshopTavernCharacterBindings,
+      expectedBindings: WorkshopTavernCharacterBindings,
+      targetBindings: WorkshopTavernCharacterBindings,
     ): Promise<void> {
       await withMutationConflict(() => host.rebindWorkshopCharacterWorldbooks(
         characterIdSchema.parse(expectedCharacterId),
-        characterBindingsSchema.parse(bindings),
+        characterBindingsSchema.parse(expectedBindings),
+        characterBindingsSchema.parse(targetBindings),
       ));
     },
   });
