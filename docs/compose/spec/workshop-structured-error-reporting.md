@@ -3,7 +3,7 @@ feature: workshop-structured-error-reporting
 status: in-progress
 updated: 2026-08-22
 branch: dev-cf
-commits: 8959f9364..50ee57240
+commits: 8959f9364..fc10fe441
 ---
 
 # Workshop Error Observability
@@ -45,6 +45,24 @@ commits: 8959f9364..50ee57240
 - 未强占另一个 worktree 已占用的固定 3000/3001 preview 进程，因此没有在本 worktree 再跑浏览器
   upload E2E；失败前后的只读存储证据和针对原始 grant parse 路径的安全回归测试覆盖了本次根因。
   未部署、未修改远程 Sentry 项目，也未执行任何 source-map publishing。
+- S2.1 amendment 已由 `9910a97b0`、`038e9cc5f`、`66cfc0f50` 与 `fc10fe441`
+  完成本地交付：Scripts Controller/host、Local Preview Worker、Workshop bridge/UI 与 React boundary
+  在最终 caught owner 以固定 operation label 加原始 thrown value 的独立 Console 参数报告；对象保留
+  类型、stack、`cause` 和自定义字段，`throw undefined` 也原样可见。UI、Worker/MessagePort 协议、
+  Sentry/LogTape 和网络仍只接触既有安全投影。
+- 内容 runtime 刷新已拆为可抛核心与明确后台 owner：普通刷新失败由 host 报告，verified apply 后刷新
+  拒绝交给 Controller 报告，但均保持已验证应用成功。Tavern action 通过穷尽式 disposition 只报告
+  host/input/verification/write/integrity 等 actionable failure；`busy`、`cancelled`、`stale`、
+  `session-invalid`、ownership ambiguity、teardown 与 superseded lifecycle 保持静默。
+- S2.1 验证通过：聚焦红/绿回归，Scripts 45 files / 416 tests，Workshop 498 files / 3834 tests、
+  Workflow 8/8、Workers 18/18，Scripts/Workshop typecheck 与 lint，42/42 affected tasks，3433-source
+  module boundaries，Preview channel Scripts 实际 bundle 与 `pnpm build:cloudflare` 5/5。Production
+  channel Scripts build 在 Preview trust material 下按设计 fail closed，显式 `--channel preview` 构建
+  通过；构建生成的无关 Orama catalog drift 已按构建前快照撤回。
+- S2.1 独立 reviewer 首轮发现真实 post-apply refresh 吞错、host/bridge transport catch 漏报与预期
+  Tavern outcome 噪音，修复后复审又发现 in-flight character read 在 teardown 后误报；全部增加行为
+  回归并关闭。最终复审 `792ec5dd0..fc10fe441` 无 actionable finding。未部署、未发布 Scripts、未
+  修改远程数据，也未把本地 bundle/fixture 结果表述为真实 SillyTavern host acceptance。
 
 ## [S1] Problem
 
@@ -345,15 +363,39 @@ Cloudflare/vinext builds，以及可行的 `preview:workshop:vinext-auth` upload
   `GET|PUT`、`Content-Type|If-None-Match` 并暴露 `ETag`，Production 只生成只读计划；经单独远程写入
   授权后 Preview readback 为精确匹配，真实浏览器 upload 依次完成 intent、grant、R2 PUT、completion
   且 UI 显示新封面 (covers: S1, S2; depends: T6)
-- [ ] T9: 建立 browser caught-failure reporter 并接入 Local Preview/Tavern 最终 UI owner —
+- [x] T9: 建立 browser caught-failure reporter 并接入 Local Preview/Tavern 最终 UI owner —
   acceptance: 原始 `Error` 或非 Error thrown value 以同一对象进入一次 `console.error`，UI 继续显示
   既有标准化反馈；actionable failure 的 Sentry 安全投影与去重不变，expected/superseded/cleanup 不
   输出且不远程 capture (covers: S2.1)
-- [ ] T10: 补齐跨 realm 最终 owner 与同 realm cause chain — acceptance: Scripts Controller 和
+- [x] T10: 补齐跨 realm 最终 owner 与同 realm cause chain — acceptance: Scripts Controller 和
   Local Preview Worker 在安全协议投影前输出原始异常；宿主连接终止与 apply 后 runtime refresh 的
   原始失败可见；主线程包装异常保留 `cause`；所有 host/Worker 消息、应用成功/partial 语义及严格
   解码保持逐项不变 (covers: S2.1)
-- [ ] T11: 完成原始 Console 诊断回归与独立 review — acceptance: 测试从用户可观察行为证明 Regex
+- [x] T11: 完成原始 Console 诊断回归与独立 review — acceptance: 测试从用户可观察行为证明 Regex
   capture、prepare/apply、Worker action、非 Error throw、去重与预期控制流边界；聚焦测试、Scripts
   与 Workshop typecheck/lint、受影响完整 gate 通过，reviewer 分别确认 spec compliance、correctness
   和 codebase consistency 且无 critical finding (covers: S2.1; depends: T9, T10)
+
+## [S4] S2.1 Delivery Journey
+
+1. 先在 Scripts Controller、Local Preview Worker 与 Workshop Picker 的用户可观察边界加入回归，
+   证明 UI/协议虽然得到安全错误，但 `console.error` 调用为零，原始 Regex projection cause 已丢失。
+2. 建立 Workshop runtime-neutral browser reporter 与 Scripts Tavern reporter：固定 code-owned label 与
+   原始 thrown value 分参输出，对对象/function 做 identity 去重，primitive（包括 `undefined`）每次按
+   owner 输出；reporter 自身 never-throw。
+3. 第一版 Worker owner 对所有 domain result 报告，聚焦测试暴露预期控制流噪音；实现随即收敛到
+   resolver/internal final failure，Picker 进一步用穷尽式 Tavern disposition 区分 actionable failure
+   与 stable lifecycle/domain outcome，没有引入通用策略框架。
+4. 为同 realm 包装增加标准 `Error.cause`，并把 Scripts host、Workshop bridge、Worker 与 UI owner
+   补齐到信息丢失前；module-boundary 配置显式登记现有 observability owner，raw value 不进入跨 realm
+   codec、Sentry、LogTape、UI 或持久化状态。
+5. 独立 review 发现真实 host wiring 中 `refreshContentRuntime` 先吞异常，故将其重构为可抛核心加
+   background owner：on-apply callback 由 Controller 拥有，普通刷新由 host 拥有，generation stale
+   仍静默。同期补齐 modal/theme/result/offer、handshake/dismissal 等同步传输终止边界。
+6. 复审发现 teardown race：延迟角色读取在 Controller invalidation 后 rejection 会误报。catch 复用与
+   成功路径相同的 `#closed`/pinned identity fence；`pin`/`change` 参数化回归证明无 Console、无协议
+   invalidation。最终独立复审无 actionable finding。
+7. 验证按聚焦测试、package gate、affected gate、Preview bundle、Cloudflare full build 顺序完成。
+   默认 Production Scripts build 的 trust-domain 拒绝被保留为正确的 fail-closed 证据；只有显式
+   Preview channel build 计为当前本地配置的成功构建。整体 spec 继续保持 `in-progress`，因为无关且
+   需要单独远程写入授权的 T8 private R2 CORS 尚未完成。
