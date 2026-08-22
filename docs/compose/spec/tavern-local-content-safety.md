@@ -1,8 +1,9 @@
 ---
 feature: tavern-local-content-safety
-status: in-progress
-updated: 2026-08-22
+status: delivered
+updated: 2026-08-23
 branch: dev-cf
+commits: 91df51e45..e5764bbaf
 ---
 
 # Tavern Local Content Safety
@@ -23,12 +24,21 @@ carrier 由仍精确匹配两个 reviewed peer 的成员证据决定，内容状
 以 reviewed CardComponent 名称展示的角色池注入节点，同时没有削弱 custom 内容保留、target-scoped
 stale detection、Controller 单次写入或 readback 边界。
 
-**Delivery and verification** — 本地内容安全提交通过真实双父 merge `35c40bd9f` 集成到 `dev-cf`，
-第二父为 `preview-cf@b8980ac62`。独立 reviewer 抽查真实 Worker、binding/proposal、graph/detail、
-apply plan、共享协议、Controller 和 owner bridge 后，对 correctness、数据完整性、原子 mutation 与
-current-only 闭包均给出 PASS；唯一 Low 是本交付记录未更新，本次收尾闭合该项。完整验证证据与
-安装语义规格一致：focused `195/195`、affected `42/42`、根级 check `43/43`、两套平台 build
-各 `5/5`。没有部署、发布、远端数据写入或真实 Tavern mutation。
+**Delivery and verification** — 本地内容安全基线通过真实双父 merge `35c40bd9f` 集成到
+`dev-cf`；本次 reviewed amendment 为 `91df51e45..e5764bbaf`。`42096b1d1` 让 reviewed/custom
+都携带唯一 carrier，`e5764bbaf` 将 session wire 原子升级为 current-only Envelope v3：replacement
+source/target 都是非空 opposite reviewed peers，旧 v1/v2/null/future 输入没有 reader、alias 或
+fallback。carrier focused `113/113`、Catalog protocol `13/13`、Workshop apply-plan/Tavern bridge
+`40/40`、Scripts Controller `34/34`、根级 check `43/43`、affected gate `42/42`、3434 个生产源
+module boundaries 与 Cloudflare `5/5` build 均通过；Workshop/Wiki targeted Vercel build 和
+Scripts build 分别通过。根 Vercel 聚合的两次 Wiki Google Noto font 瞬时下载失败未表现为本变更的
+source/compiler regression。
+
+真实 SillyTavern v3 只读读取确认：custom Workshop 是唯一已安装 carrier，七个成员 exact、一个
+成员 modified；Legacy 仅为未安装候选，synthetic custom 标题为 `0`。没有点击 apply。全新 reviewer
+对 spec compliance、correctness/data integrity 与 codebase consistency 全部给出 PASS，并确认
+先前 nullable wire High 已关闭。没有部署、发布、push、Registry/R2/DB/workflow 写入、Scripts
+release 或真实 Tavern mutation。
 
 **Journey log**
 
@@ -38,7 +48,10 @@ current-only 闭包均给出 PASS；唯一 Low 是本交付记录未更新，本
    single-carrier membership 取代该模型，而没有新增第三种组件。
 3. reviewed、custom 和 mixed fixture 都覆盖 enabled-only、八成员 replacement、目标开关组合与
    no-op 防护；成员已经等于目标正文时仍保留在 CAS group。
-4. 两份规格共用同一安装/启停边界，local content safety 不再被描述为独立、未跟踪的设计。
+4. 第一轮独立 review 找到 nullable source wire 缺口；最终直接 bump Envelope v3，没有保留任何
+   v2/null compatibility，Controller 只接受显式 source/target carrier。
+5. 真实 Tavern 读取与全新独立 review 分别验证用户可见 single-carrier 结果和跨 realm 数据完整性，
+   两份规格在同一 reviewed range 上完成交付。
 
 ## [S1] Problem
 
@@ -267,17 +280,17 @@ Regression coverage must prove the real boundaries rather than helper text:
 
 ## Tasks
 
-- [ ] T9: Preserve the reviewed carrier on custom observations — acceptance: a seven-exact/
+- [x] T9: Preserve the reviewed carrier on custom observations — acceptance: a seven-exact/
   one-modified Workshop snapshot imports as custom Workshop with seven exact members and one
   warning; source-majority and tie cases deterministically retain Legacy; unavailable remains
   carrier-free (covers: S2.4)
-- [ ] T10: Carry identity through resolution and write planning — acceptance: unrelated resolution
+- [x] T10: Carry identity through resolution and write planning — acceptance: unrelated resolution
   prefers the inferred carrier, enabled-only edits preserve custom bodies on either peer, and peer
   replacement records the explicit source carrier under the existing eight-member CAS (covers:
   S2.3, S2.4; depends: T9)
-- [ ] T11: Keep content state out of component titles — acceptance: graph/detail use the selected
+- [x] T11: Keep content state out of component titles — acceptance: graph/detail use the selected
   peer's CardManifest display name, show custom content only as warning/status, and expose only the
   opposite peer as uninstalled (covers: S2.4, S2.5; depends: T9, T10)
-- [ ] T12: Verify the integrated amendment — acceptance: focused binding, proposal/resolver,
+- [x] T12: Verify the integrated amendment — acceptance: focused binding, proposal/resolver,
   apply-plan, projection/interaction and real local Tavern regressions pass without deployment,
   Scripts release, catalog-content mutation or Tavern writes (covers: S2.4, S2.5; depends: T9-T11)
