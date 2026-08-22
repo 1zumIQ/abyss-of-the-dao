@@ -14,6 +14,7 @@ import {
   getBasicSection,
 } from './basic';
 import { uploadAndAttachImage } from './image-upload';
+import { createNextVersionDraft } from './packages';
 import { submitDraft } from './release';
 import {
   presentWorkshopAuthoringFailure,
@@ -172,6 +173,36 @@ describe('Workshop authoring browser transport compatibility', () => {
 
     await expect(getBasicSection(draftId))
       .rejects.toThrow('服务器返回了不兼容的 Workshop 数据');
+  });
+});
+
+describe('Workshop published package editing transport', () => {
+  it('ends an unresponsive next-version command as an uncertain mutation', async () => {
+    const timeout = new AbortController();
+    const timeoutReason = new DOMException(
+      'The operation timed out.',
+      'TimeoutError',
+    );
+    const timeoutSignal = vi.spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(timeout.signal);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => (
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(init.signal?.reason);
+        }, { once: true });
+      })
+    ));
+
+    const request = createNextVersionDraft(
+      '01890d57-02d8-7cc1-98a1-123456789a05',
+    );
+    timeout.abort(timeoutReason);
+
+    await expect(request).rejects.toMatchObject({
+      name: 'DraftMutationRequestError',
+      uncertain: true,
+    });
+    expect(timeoutSignal).toHaveBeenCalledWith(15_000);
   });
 });
 

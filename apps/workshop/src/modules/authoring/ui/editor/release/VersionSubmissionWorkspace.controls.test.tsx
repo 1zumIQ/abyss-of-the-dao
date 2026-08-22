@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
@@ -33,8 +33,12 @@ const api = vi.hoisted(() => ({
   getValidationFindings: vi.fn(),
 }));
 
+const navigation = vi.hoisted(() => ({
+  push: vi.fn(),
+}));
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => navigation,
 }));
 
 vi.mock('next/link', () => ({
@@ -198,7 +202,53 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
   );
 }
 
+function deferred<Value>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void;
+  const promise = new Promise<Value>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  navigation.push.mockReset();
+  api.createNextVersionDraft.mockReset();
+});
+
 describe('VersionSubmissionWorkspace release controls', () => {
+  it('opens a published package as an edit outside dangerous operations and restores the action', async () => {
+    const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
+    const created = deferred<{ draftId: string }>();
+    api.createNextVersionDraft.mockReturnValue(created.promise);
+    renderWorkspace(editorModel({
+      permissions: {
+        ...editorModel().permissions,
+        canDeletePackage: false,
+        canCreateNextVersion: true,
+      },
+    }));
+
+    const packageActions = screen.getByRole('region', { name: '作品操作' });
+    expect(packageActions).toHaveTextContent('正式版本保持只读');
+    expect(packageActions).toContainElement(
+      screen.getByRole('button', { name: '编辑' }),
+    );
+    expect(screen.queryByRole('region', { name: '危险操作' }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+
+    created.resolve({ draftId: nextDraftId });
+
+    await waitFor(() => {
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/workshop/drafts/${nextDraftId}/basic`,
+      );
+    });
+    expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
+  });
+
   it('keeps the release actions enabled for an editable draft', () => {
     renderWorkspace();
 

@@ -411,8 +411,9 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        text: presentWorkshopAuthoringFailure(error, '无法创建下一版本'),
+        text: presentWorkshopAuthoringFailure(error, '无法打开编辑器'),
       });
+    } finally {
       setPending(null);
     }
   }
@@ -431,7 +432,8 @@ export function VersionSubmissionWorkspace({
   const showValidationDetails = isValidationStale
     || Boolean(pollFailure)
     || showFindingsSection;
-  const showDangerOps = editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage;
+  const showPackageActions = editor.permissions.canCreateNextVersion
+    || editor.permissions.canDeletePackage;
   const steps = releasePipelineSteps({
     validation: validationState.validation,
     currentRevision,
@@ -461,7 +463,7 @@ export function VersionSubmissionWorkspace({
         </div>
       </header>
 
-      <div className={`c-release__layout${showDangerOps ? '' : ' c-release__layout--solo'}`}>
+      <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
         <ReleaseCard
           badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>}
           className="c-release-pipeline"
@@ -671,11 +673,11 @@ export function VersionSubmissionWorkspace({
           </ReleaseCard>
         </div>
 
-        {showDangerOps ? (
+        {showPackageActions ? (
           <div className="c-release__aside">
-            <ReleaseCard danger title="危险操作" titleId="release-danger-title">
-              <div className="c-release-card__list">
-                {editor.permissions.canCreateNextVersion ? (
+            {editor.permissions.canCreateNextVersion ? (
+              <ReleaseCard title="作品操作" titleId="release-package-actions-title">
+                <div className="c-release-card__list">
                   <ReleaseActionRow
                     actions={(
                       <Button
@@ -685,14 +687,18 @@ export function VersionSubmissionWorkspace({
                         type="button"
                         variant="outline"
                       >
-                        {pending === 'next' ? '正在创建…' : '创建下一版本'}
+                        {pending === 'next' ? '正在打开…' : '编辑'}
                       </Button>
                     )}
-                    description="基于最新正式版本开启下一份草稿；不影响当前内容。"
-                    title="创建下一版本"
+                    description="正式版本保持只读；编辑会基于最新正式版本准备一份新草稿。"
+                    title="编辑作品"
                   />
-                ) : null}
-                {editor.permissions.canDeletePackage ? (
+                </div>
+              </ReleaseCard>
+            ) : null}
+            {editor.permissions.canDeletePackage ? (
+              <ReleaseCard danger title="危险操作" titleId="release-danger-title">
+                <div className="c-release-card__list">
                   <ReleaseActionRow
                     actions={(
                       <Button
@@ -708,9 +714,9 @@ export function VersionSubmissionWorkspace({
                     description="仅可删除从未发布的内容；删除后无法恢复。"
                     title="删除草稿与 package"
                   />
-                ) : null}
-              </div>
-            </ReleaseCard>
+                </div>
+              </ReleaseCard>
+            ) : null}
           </div>
         ) : null}
 

@@ -19,6 +19,8 @@ import {
   requestEnvelope,
 } from './request';
 
+const NEXT_VERSION_DRAFT_REQUEST_DEADLINE_MS = 15_000;
+
 export function createWorkshopPackage(input: Readonly<{
   type: 'mod' | 'dlc';
   displayName: string;
@@ -38,10 +40,13 @@ export function createNextVersionDraft(packageRecordId: string) {
   return requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
     createdNextVersionDraftSchemaV1,
-    jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { packageRecordId },
-    }),
+    {
+      ...jsonRequest('POST', {
+        schemaVersion: 1,
+        data: { packageRecordId },
+      }),
+      signal: AbortSignal.timeout(NEXT_VERSION_DRAFT_REQUEST_DEADLINE_MS),
+    },
   );
 }
 

@@ -69,7 +69,7 @@ const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'],
   revise: '处理驳回',
   publication: '查看发布状态',
   release: '查看正式版本',
-  next_version: '创建下一版本',
+  next_version: '编辑',
 };
 
 export interface DashboardPackageActionsProps {
@@ -109,7 +109,8 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       }
       router.push(draftEditorPath(draft.draftId, 'basic'));
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建下一版本'));
+      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法打开编辑器'));
+    } finally {
       setPending(null);
     }
   }
@@ -181,7 +182,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
             void revise(action.submissionId);
           }}
         >
-          {isPending ? '正在创建…' : ACTION_LABELS[action.kind]}
+          {isPending ? '正在打开…' : ACTION_LABELS[action.kind]}
         </Button>
       );
     }
@@ -217,7 +218,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
                 void nextVersion(nextVersionAction.packageRecordId);
               }}
             >
-              {pending === 'next_version' ? '正在创建…' : '创建下一版本'}
+              {pending === 'next_version' ? '正在打开…' : '编辑'}
             </DashboardActionMenuItem>
           ) : null}
           {createdByProfileId ? (
