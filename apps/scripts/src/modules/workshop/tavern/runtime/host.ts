@@ -36,7 +36,6 @@ import {
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
 
-const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
 const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
@@ -110,6 +109,7 @@ type HostState = {
   publicApi: DaoyuanWorkshopPublicApi;
   characterRefreshGeneration: number;
   stopCharacterRefresh: (() => void) | null;
+  disposed: boolean;
 };
 
 type WorkshopTavernLifecycleBridge = Readonly<{
@@ -177,26 +177,9 @@ function ensureStyles(document: Document): void {
   const style = document.createElement('style');
   style.id = WORKSHOP_TAVERN_STYLE_ID;
   style.textContent = `
-    .daoyuan-workshop-host-button {
-      position: fixed;
-      right: clamp(0.75rem, 2vw, 1.5rem);
-      bottom: clamp(0.75rem, 2vw, 1.5rem);
-      z-index: 2147483000;
-      min-height: 2.75rem;
-      padding: 0.625rem 1rem;
-      border: 0.0625rem solid color-mix(in srgb, currentColor 30%, transparent);
-      border-radius: 999rem;
-      color: inherit;
-      background: Canvas;
-      box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 25%);
-      cursor: pointer;
-      font: inherit;
-    }
-    .daoyuan-workshop-host-button[data-theme='light'],
     .daoyuan-workshop-host-modal[data-theme='light'] {
       color-scheme: light;
     }
-    .daoyuan-workshop-host-button[data-theme='dark'],
     .daoyuan-workshop-host-modal[data-theme='dark'] {
       color-scheme: dark;
     }
@@ -383,23 +366,6 @@ function revealFrame(
   iframe.focus({ preventScroll: true });
 }
 
-function ensureButton(document: Document, state: HostState): HTMLButtonElement {
-  const existing = document.getElementById(WORKSHOP_TAVERN_BUTTON_ID);
-  if (existing instanceof HTMLButtonElement) return existing;
-  const button = document.createElement('button');
-  button.id = WORKSHOP_TAVERN_BUTTON_ID;
-  button.type = 'button';
-  button.className = 'daoyuan-workshop-host-button';
-  button.dataset.theme = state.theme;
-  button.textContent = 'Workshop';
-  button.addEventListener('click', () => {
-    state.opener = button;
-    openModal(state);
-  });
-  document.body.append(button);
-  return button;
-}
-
 function disposeAttempt(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   try {
@@ -508,7 +474,6 @@ function postTheme(state: HostState): void {
 function applyHostTheme(state: HostState, theme: EmbedTheme): void {
   state.theme = theme;
   state.modal?.root.setAttribute('data-theme', theme);
-  document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.setAttribute('data-theme', theme);
   state.active?.iframe.setAttribute('data-theme', theme);
   postTheme(state);
 }
@@ -1182,6 +1147,7 @@ function createRuntime(
     publicApi: contentRuntime.publicApi,
     characterRefreshGeneration: 0,
     stopCharacterRefresh: null,
+    disposed: false,
   };
 
   const ensureThemeObservation = (): void => {
@@ -1213,8 +1179,8 @@ function createRuntime(
         );
       }
       ensureRuntimeMounts(state);
+      state.disposed = false;
       ensureStyles(document);
-      ensureButton(document, state);
       ensureLifecycleListener(state);
       ensureThemeObservation();
       const mutation = state.mutation;
@@ -1232,6 +1198,7 @@ function createRuntime(
       if (state.active) terminateSession(state, 'reloaded');
     },
     open(): void {
+      if (state.disposed) return;
       state.opener = document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
@@ -1242,6 +1209,7 @@ function createRuntime(
     },
     uninstall(): void {
       if (!state.dismissible || state.mutation !== null) return;
+      state.disposed = true;
       terminateSession(state, 'closed');
       state.modal?.dispose();
       state.modal?.root.remove();
@@ -1249,7 +1217,6 @@ function createRuntime(
       removeLifecycleListener(state);
       stopThemeObservation();
       uninstallRuntimeMounts(state);
-      document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },
     characters: contentRuntime.characters,
@@ -1261,7 +1228,6 @@ function createRuntime(
   state.runtime = runtime;
 
   ensureStyles(document);
-  ensureButton(document, state);
   ensureLifecycleListener(state);
   ensureThemeObservation();
 

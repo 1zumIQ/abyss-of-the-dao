@@ -16,6 +16,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 const packageId =
@@ -142,6 +143,7 @@ function workshopClientHtml(): string {
                 }],
                 worldbookEntries: [],
                 regexes: [],
+                builtinRegexChanges: [],
                 primarySwitches: [],
               }, [transfer]);
               return {
@@ -178,7 +180,7 @@ function bridgeHostHtml(): string {
               const message = event.data.data;
               if (message.type === 'handshake') {
                 channel.port1.postMessage({
-                  schemaVersion: 1,
+                  schemaVersion: ${WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION},
                   data: {
                     source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                     channelId: 'channel_0123456789',
@@ -198,7 +200,7 @@ function bridgeHostHtml(): string {
               state.artifactBytes =
                 Array.from(message.artifacts[0].artifactBytes);
               channel.port1.postMessage({
-                schemaVersion: 1,
+                schemaVersion: ${WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION},
                 data: {
                   source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                   channelId: 'channel_0123456789',
@@ -213,7 +215,7 @@ function bridgeHostHtml(): string {
             });
             channel.port1.start();
             iframe.contentWindow.postMessage({
-              schemaVersion: 1,
+              schemaVersion: ${WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION},
               data: {
                 source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                 channelId: 'channel_0123456789',
@@ -509,7 +511,32 @@ type TavernFixture = {
   characterId: string;
   calls: Record<string, number>;
   emitChatChanged(): void;
+  emitButtonClicked(name: string): void;
 };
+
+type ScriptButtonFixture = Readonly<{ name: string; visible: boolean }>;
+
+async function readScriptButtons(page: Page): Promise<ScriptButtonFixture[]> {
+  return page.evaluate(() => (
+    structuredClone((
+      window as typeof window & {
+        __workshopTavernFixture?: { buttons: ScriptButtonFixture[] };
+      }
+    ).__workshopTavernFixture?.buttons ?? [])
+  ));
+}
+
+async function clickScriptButton(page: Page, name: string): Promise<void> {
+  await page.evaluate((buttonName) => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: {
+        emitButtonClicked(name: string): void;
+      };
+    }).__workshopTavernFixture;
+    if (!fixture) throw new TypeError('Tavern fixture is unavailable');
+    fixture.emitButtonClicked(buttonName);
+  }, name);
+}
 
 async function installWorkshopBootstrap(
   page: Page,
@@ -523,11 +550,12 @@ async function installWorkshopBootstrap(
       listeners: Map<string, Set<(...args: unknown[]) => void>>;
       regexes: unknown[];
       worldbooks: Record<string, unknown[]>;
+      buttons: ScriptButtonFixture[];
     };
     const target = window as typeof window & {
       __workshopTavernFixture?: FixtureState;
     };
-    const fixture = target.__workshopTavernFixture ?? {
+    const fixture: FixtureState = target.__workshopTavernFixture ?? {
       characterId: 'character-avatar.png',
       cardName: '桃幽',
       bindings: { primary: null, additional: [] },
@@ -535,13 +563,20 @@ async function installWorkshopBootstrap(
       listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
       regexes: [],
       worldbooks: {},
+      buttons: [],
       emitChatChanged() {
         for (const listener of this.listeners.get('chat_id_changed') ?? []) {
           listener();
         }
       },
+      emitButtonClicked(name: string) {
+        for (const listener of this.listeners.get(`button-event:${name}`) ?? []) {
+          listener();
+        }
+      },
     };
     target.__workshopTavernFixture = fixture;
+    fixture.listeners.clear();
     const count = (name: string) => {
       fixture.calls[name] = (fixture.calls[name] ?? 0) + 1;
     };
@@ -602,12 +637,21 @@ async function installWorkshopBootstrap(
         count('rebindCharWorldbooks');
         fixture.bindings = structuredClone(bindings);
       },
+      builtin: {
+        saveSettings: async () => true,
+      },
       eventOn(
         event: string,
         listener: (...args: unknown[]) => void,
       ): Subscription {
         count('eventOn');
-        if (event !== 'chat_id_changed' && event !== 'worldinfo_updated') {
+        const isRegisteredButtonEvent = event.startsWith('button-event:')
+          && fixture.buttons.some((button) => `button-event:${button.name}` === event);
+        if (
+          event !== 'chat_id_changed'
+          && event !== 'worldinfo_updated'
+          && !isRegisteredButtonEvent
+        ) {
           throw new Error('Unexpected fixture event');
         }
         const listeners = fixture.listeners.get(event) ?? new Set();
@@ -620,6 +664,18 @@ async function installWorkshopBootstrap(
             if (listeners.size === 0) fixture.listeners.delete(event);
           },
         };
+      },
+      getButtonEvent(name: string) {
+        count('getButtonEvent');
+        return `button-event:${name}`;
+      },
+      appendInexistentScriptButtons(appended: ScriptButtonFixture[]) {
+        count('appendInexistentScriptButtons');
+        for (const button of appended) {
+          if (!fixture.buttons.some((existing) => existing.name === button.name)) {
+            fixture.buttons.push({ ...button });
+          }
+        }
       },
       SillyTavern: {
         getContext() {
@@ -696,9 +752,9 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
   bootstrapUrl.search = '?fixture=2';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  const button = page.locator('#daoyuan-workshop-open-button');
-  await expect(button).toHaveCount(1);
-  await expect(button).toBeVisible();
+  await expect.poll(() => readScriptButtons(page)).toEqual([
+    { name: '道渊工坊', visible: true },
+  ]);
   expect(await readWorkshopRuntimeMounts(page)).toEqual({
     runtime: true,
     publicApi: true,
@@ -706,7 +762,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     legacyCharacters: false,
   });
 
-  await button.click();
+  await clickScriptButton(page, '道渊工坊');
   const modal = page.locator('#daoyuan-workshop-modal');
   const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
   await expect(modal).toBeVisible();
@@ -757,13 +813,11 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await pageCloseButton.click();
   await expect(modal).toBeHidden();
   await expect(workshopFrame).toHaveCount(0);
-  await expect(button).toBeFocused();
-  await button.click();
+  await clickScriptButton(page, '道渊工坊');
   await expect(modal).toBeVisible();
   await expect(pageCloseButton).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
-  await expect(button).toBeFocused();
 
   await page.evaluate(() => {
     const runtime = (window as typeof window & {
@@ -772,7 +826,6 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     if (!runtime) throw new TypeError('Workshop Runtime is unavailable');
     runtime.uninstall();
   });
-  await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(0);
   await expect(page.locator('#daoyuan-workshop-modal')).toHaveCount(0);
   await expect(page.locator('#daoyuan-workshop-host-styles')).toHaveCount(0);
   expect(await readWorkshopRuntimeMounts(page)).toEqual({
@@ -784,11 +837,13 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
 
   bootstrapUrl.search = '?fixture=4';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(1);
-  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+  await expect.poll(() => readWorkshopRuntimeMounts(page)).toEqual({
     runtime: true,
     publicApi: true,
     legacyRuntime: false,
     legacyCharacters: false,
   });
+  expect(await readScriptButtons(page)).toEqual([
+    { name: '道渊工坊', visible: true },
+  ]);
 });
