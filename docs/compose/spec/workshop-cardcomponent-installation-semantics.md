@@ -1,17 +1,49 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
-commits:
-  - c8737b1799949bcc67ac9c3f19b967c8063ddf6b
-  - 565894af320ffab1753091df9710d1bd423c0084
-  - 24fa87c74328c5bcd304f4da4cb97176d574868f
+commits: 01d83fca1..35c40bd9f
 ---
 
 # Workshop CardComponent Installation Semantics
 
 ## Report
+
+**What was built** — Workshop Local Preview 现在以 actual/proposal 集合 membership 作为唯一
+安装事实，以 entry `enabled` 作为唯一运行时启停事实。普通 source-backed CardComponent 是不可被
+resolver 静默卸载的 retained install root；Package 和 CardComponent 即使所有条目关闭也仍留在
+安装闭包、满足依赖并参与冲突。CardManifest 只提供 available candidates，未解析进安装集合的
+候选保持“未安装”，不会再伪装成 installed-but-disabled。主图只投影 proposed 安装集合，未安装
+候选进入独立 inventory，entry/owner runtime actions 不调用 resolver，也不会改变安装 membership。
+
+角色池 override 仍是唯一的受评审物理替换例外：八条可定位但局部修改或 mixed 的 Regex 归于一个
+source-backed Legacy carrier，不产生 synthetic custom component，也不会与 Workshop peer 同时出现在
+主图。无关求解保留 carrier、正文和全部开关；Workshop Character Package 的安装依赖或显式安装
+Workshop 时，resolver 在一个 proposal transaction 中替换 carrier。apply plan 对 custom/mixed 或
+reviewed peer replacement 生成完整八成员 CAS，同时允许已经等于目标正文的成员留在组内；Scripts
+Controller 仍只执行一次物理 `regex_scripts` rewrite、持久化确认和完整 readback。自定义 carrier 的
+enabled-only 修改只改 `disabled`，不覆盖正文或未知宿主字段。
+
+**Delivery and verification** — `35c40bd9f` 是真实双父 merge，父提交为当前语义基线
+`4f2459d11` 与 `preview-cf@b8980ac62`。focused Catalog/Workshop 回归为 `13/13` 与 `182/182`；
+merge pre-commit affected gate 为 `42/42`，根级 `pnpm check` 为 `43/43`，CardManifest 可重现
+校验、3434 个生产源 module boundaries、Cloudflare `5/5` build 和 Vercel `5/5` build 均通过。
+全新独立 reviewer 对 spec compliance、correctness/data integrity/atomic Tavern mutation 和
+current-only codebase consistency 均给出 PASS；唯一 Low 是交付状态尚未回填，本次文档收尾将其
+闭合。没有 push、deploy、Registry/R2/DB/workflow 写入、Scripts release 或真实 Tavern mutation；
+真实受信 SillyTavern 会话仍是上线前 host acceptance 边界。
+
+**Journey log**
+
+1. 先把“安装、依赖、冲突”与“条目启用、停用”拆成正交契约，再拆分 CardComponent ownership，
+   避免继续把 owner-level enabled 当成安装镜像。
+2. 合并前先对齐 local-content-safety；冲突根因不是自定义正文，而是旧分支把同一组物理 Regex 投影
+   成两个逻辑安装节点。
+3. 合并采用一个 custom Legacy carrier 加一个 available Workshop candidate，并保留 targeted CAS、
+   未知字段 round-trip 与单次宿主整表写入。
+4. test-first 回归先复现协议拒绝 mixed replacement 和真实 Worker 只识别一个成员，随后以完整链路
+   修复并通过两套平台构建。
 
 ## [S1] Problem
 
@@ -259,30 +291,30 @@ and version batch are not boundaries.
   TypeScript and WASM paths accept retained components/replaceable preference/package roots with no
   owner enabled/disabled or entry policy fields; all-off installed nodes still satisfy dependencies
   and participate in conflicts; obsolete readers/reasons are absent (covers: S2.2, S4.1; depends: T1)
-- [ ] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
+- [x] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
   contains one source-backed carrier for an addressable custom role-pool group, exposes only
   member-level modified warnings, keeps the peer in available inventory, and represents
   missing/duplicate/unreadable groups as unavailable without a synthetic component (covers: S2.1,
   S3.1; depends: T1)
-- [ ] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
+- [x] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
   desired installation; ordinary CardComponents remain retained roots; a custom implementation is
   one replaceable Legacy preference; entry/owner activation edits preserve membership without
   solver work; and explicit or dependency-selected replacement is atomic, validated and undoable
   (covers: S2.1, S4.1, S4.2; depends: T2, T3)
-- [ ] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
+- [x] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
   owner appears once regardless of runtime switches; custom content has one source-backed owner;
   no inactive-alternative/application-effect semantics or duplicate injection node remains;
   enabled-only custom edits preserve bodies; and custom/Legacy-to-Workshop emits one exact
   eight-member physical rewrite (covers: S3.1, S5; depends: T4)
-- [ ] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
+- [x] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
   changed wires have one current writer/reader and reject stale versions, CardManifest/Registry/WASM
   artifacts are regenerated, and owning architecture docs state installation-only relations and
   activation-only switches without contradictory current guidance (covers: S6; depends: T1-T5)
-- [ ] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
+- [x] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
   catalog build/validation, resolver WASM integrity, Workshop/Scripts/catalog typecheck and lint,
   module boundaries, full check and required platform builds pass with command evidence (covers:
   S6; depends: T6)
-- [ ] T8: Complete independent review and local merge delivery — acceptance: reviewer separately
+- [x] T8: Complete independent review and local merge delivery — acceptance: reviewer separately
   passes spec compliance, correctness and codebase consistency with no unresolved critical finding;
   the feature document records the integrated range and no push, deploy, Registry publication or
   Tavern mutation is performed without a separate request (covers: S6; depends: T7)

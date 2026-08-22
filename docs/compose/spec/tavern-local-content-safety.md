@@ -1,14 +1,45 @@
 ---
 feature: tavern-local-content-safety
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
-commits: 01d83fca1..8b5bcd95b
+commits: 01d83fca1..35c40bd9f
 ---
 
 # Tavern Local Content Safety
 
 ## Report
+
+**What was built** — tolerant Tavern observation 和严格 Workshop write target 继续保持为两个边界：
+editor-shaped depth sentinel、旧宿主默认值和本地 Regex 正文可以被安全观察，但所有写入仍由 Scripts
+owner bridge 在 fresh locator/content CAS 后做 targeted mutation、未知字段 round-trip、单次
+`regex_scripts` rewrite 与持久化 readback。member content match、group
+`reviewed(componentId) / custom / unavailable` observation、以及 carrier installation membership
+彼此正交；本地修改只有 member-level warning，不再充当组级 resolver blocker 或写入 applicability。
+
+与 CardComponent 安装模型合并后，custom/mixed 八成员组只安装一个 source-backed Legacy carrier。
+它满足安装关系但不声称正文是 reviewed Legacy；Workshop peer 只是 available candidate。无关 resolver
+检查保持 carrier 和正文，enabled-only 动作只改一个物理成员的 `disabled` 且不触发求解；Package
+依赖或显式 Workshop installation 才以完整八成员 CAS 替换 carrier。proposal/main graph 因此始终只有
+一个角色池注入节点，修复了截图中的“本地自定义 + Workshop 注入”双节点，同时没有削弱 custom
+内容保留、target-scoped stale detection、Controller 单次写入或 readback 边界。
+
+**Delivery and verification** — 本地内容安全提交通过真实双父 merge `35c40bd9f` 集成到 `dev-cf`，
+第二父为 `preview-cf@b8980ac62`。独立 reviewer 抽查真实 Worker、binding/proposal、graph/detail、
+apply plan、共享协议、Controller 和 owner bridge 后，对 correctness、数据完整性、原子 mutation 与
+current-only 闭包均给出 PASS；唯一 Low 是本交付记录未更新，本次收尾闭合该项。完整验证证据与
+安装语义规格一致：focused `195/195`、affected `42/42`、根级 check `43/43`、两套平台 build
+各 `5/5`。没有部署、发布、远端数据写入或真实 Tavern mutation。
+
+**Journey log**
+
+1. 初始 local-content 修复证明自定义正文应是 warning 和可寻址 observation，而不是全局 blocking
+   implementation failure。
+2. 合并审查发现旧 nullable-target/two-peer proposal 会把一个物理组投影成两个安装节点；最终用
+   single-carrier membership 取代该模型，而没有新增第三种组件。
+3. reviewed、custom 和 mixed fixture 都覆盖 enabled-only、八成员 replacement、目标开关组合与
+   no-op 防护；成员已经等于目标正文时仍保留在 CAS group。
+4. 两份规格共用同一安装/启停边界，local content safety 不再被描述为独立、未跟踪的设计。
 
 ## [S1] Problem
 
@@ -237,8 +268,8 @@ Regression coverage must prove the real boundaries rather than helper text:
 
 ## Tasks
 
-- [ ] T4: Rebaseline member binding and implementation-group observation — acceptance: one unique modified physical Regex yields one member-level local modification, seven unaffected exact members, one addressable custom group, and exactly one source-backed installed carrier; missing, duplicate, crossed, or unreadable members yield `unavailable` without a synthetic component or group-level blocking diagnostic (covers: S2.4)
-- [ ] T5: Integrate proposal membership with custom/reviewed observation — acceptance: unrelated resolution retains one custom Legacy carrier, a Package dependency or direct install atomically replaces it with the reviewed Workshop carrier, the graph never contains both peers, and unavailable groups only make relations targeting them unsatisfiable (covers: S2.4; depends: T4)
-- [ ] T6: Produce target-scoped enabled and reviewed replacement plans — acceptance: a custom member switch emits one content-preserving enabled-only change; a custom or mixed carrier selected for replacement carries all eight reviewed members, preserves proposed enabled values, and remains guarded by target CAS (covers: S2.3, S2.4; depends: T4, T5)
-- [ ] T7: Unify diagnostic effect authority and add real projection regressions — acceptance: UI severity and projection invariants derive from domain effects, the overloaded group code is absent, a seven-exact/one-modified Tavern snapshot imports through the real Worker as one reviewable installed carrier, and unrelated graph/dependency facts remain available (covers: S2.5; depends: T4, T5)
-- [ ] T8: Verify the integrated contract end to end — acceptance: focused binding, proposal/resolver, apply-plan, projection/interaction, Worker runtime, affected typecheck/lint, and workspace checks pass without deployment, Scripts release, catalog-content mutation, or real Tavern writes (covers: S2.4, S2.5; depends: T6, T7)
+- [x] T4: Rebaseline member binding and implementation-group observation — acceptance: one unique modified physical Regex yields one member-level local modification, seven unaffected exact members, one addressable custom group, and exactly one source-backed installed carrier; missing, duplicate, crossed, or unreadable members yield `unavailable` without a synthetic component or group-level blocking diagnostic (covers: S2.4)
+- [x] T5: Integrate proposal membership with custom/reviewed observation — acceptance: unrelated resolution retains one custom Legacy carrier, a Package dependency or direct install atomically replaces it with the reviewed Workshop carrier, the graph never contains both peers, and unavailable groups only make relations targeting them unsatisfiable (covers: S2.4; depends: T4)
+- [x] T6: Produce target-scoped enabled and reviewed replacement plans — acceptance: a custom member switch emits one content-preserving enabled-only change; a custom or mixed carrier selected for replacement carries all eight reviewed members, preserves proposed enabled values, and remains guarded by target CAS (covers: S2.3, S2.4; depends: T4, T5)
+- [x] T7: Unify diagnostic effect authority and add real projection regressions — acceptance: UI severity and projection invariants derive from domain effects, the overloaded group code is absent, a seven-exact/one-modified Tavern snapshot imports through the real Worker as one reviewable installed carrier, and unrelated graph/dependency facts remain available (covers: S2.5; depends: T4, T5)
+- [x] T8: Verify the integrated contract end to end — acceptance: focused binding, proposal/resolver, apply-plan, projection/interaction, Worker runtime, affected typecheck/lint, and workspace checks pass without deployment, Scripts release, catalog-content mutation, or real Tavern writes (covers: S2.4, S2.5; depends: T6, T7)
