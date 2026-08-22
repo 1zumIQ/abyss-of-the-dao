@@ -22,6 +22,7 @@ import {
 } from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { reportWorkshopClientFailure } from '@/platform/observability/client';
 
 import styles from './workshop-preview-panel.module.css';
 
@@ -77,6 +78,10 @@ export function WorkshopTavernSnapshotPicker({
       const snapshot = await bridge.captureSnapshot();
       await preview.actions.importTavernSnapshot(snapshot);
     } catch (error) {
+      reportWorkshopClientFailure(error, {
+        subsystem: 'session',
+        operation: 'tavern_capture_snapshot',
+      }, { capture: false });
       setActionError(presentWorkshopTavernActionError('capture', error));
     } finally {
       setCapturing(false);
@@ -97,6 +102,10 @@ export function WorkshopTavernSnapshotPicker({
         generation: state.generation,
       } : null);
     } catch (error) {
+      reportWorkshopClientFailure(error, {
+        subsystem: 'session',
+        operation: 'tavern_prepare_apply',
+      }, { capture: false });
       setActionError(presentWorkshopTavernActionError('prepare', error));
     } finally {
       setPreparing(false);
@@ -116,6 +125,10 @@ export function WorkshopTavernSnapshotPicker({
         setPrepared(null);
       }
     } catch (error) {
+      reportWorkshopClientFailure(error, {
+        subsystem: 'session',
+        operation: 'tavern_apply_prepared',
+      }, { capture: false });
       setActionError(presentWorkshopTavernActionError('apply', error));
     } finally {
       setApplying(false);
@@ -129,6 +142,10 @@ export function WorkshopTavernSnapshotPicker({
     try {
       await preview.actions.cancelTavernPrepared();
     } catch (error) {
+      reportWorkshopClientFailure(error, {
+        subsystem: 'session',
+        operation: 'tavern_cancel_prepared',
+      }, { capture: false });
       setActionError(presentWorkshopTavernActionError('cancel', error));
     }
   }

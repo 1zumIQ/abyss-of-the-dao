@@ -8,7 +8,7 @@ import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 const observability = vi.hoisted(() => ({
-  captureWorkshopClientFailure: vi.fn(),
+  reportWorkshopClientFailure: vi.fn(),
 }));
 
 const tavernBridge = vi.hoisted(() => {
@@ -590,7 +590,7 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
       '公开目录内容校验未通过',
     ));
-    expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewBootstrapError),
       expect.objectContaining({
         subsystem: 'registry',
@@ -598,6 +598,9 @@ describe('Workshop preview React session boundary', () => {
           code: 'REGISTRY_INVALID',
           reason: 'INDEX_INTEGRITY_INVALID',
         }),
+      }),
+      expect.objectContaining({
+        capture: expect.any(WorkshopPreviewBootstrapError),
       }),
     );
 
@@ -754,7 +757,7 @@ describe('Workshop preview React session boundary', () => {
   ] as const)(
     'presents and reports safe %s diagnostics',
     async (stage, code, retryable, uiCode, message) => {
-      observability.captureWorkshopClientFailure.mockClear();
+      observability.reportWorkshopClientFailure.mockClear();
       const privateDetail = `https://private.example/${stage}?secret=value`;
       const createSession = () => {
         throw new WorkshopPreviewBootstrapError(stage);
@@ -784,7 +787,7 @@ describe('Workshop preview React session boundary', () => {
       expect(String(new WorkshopPreviewBootstrapError(stage)))
         .not.toContain(privateDetail);
       expect(document.body).not.toHaveTextContent(privateDetail);
-      expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({
           subsystem: stage === 'registry-load' ? 'registry' : 'session',
@@ -795,6 +798,7 @@ describe('Workshop preview React session boundary', () => {
             phase: stage,
           }),
         }),
+        expect.objectContaining({ capture: expect.any(Error) }),
       );
     },
   );
@@ -1173,7 +1177,7 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it('reports a failed resolver repair with its safe engine stage', async () => {
-    observability.captureWorkshopClientFailure.mockClear();
+    observability.reportWorkshopClientFailure.mockClear();
     const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
       createTestPreviewSessionPort({
         repair: async () => {
@@ -1197,7 +1201,7 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '自动检查引擎未能加载',
     );
-    expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
       expect.any(WorkshopPreviewWorkerActionError),
       expect.objectContaining({
         operation: 'local_preview_repair',
@@ -1206,6 +1210,9 @@ describe('Workshop preview React session boundary', () => {
           classification: 'resolver',
           phase: 'wasm-initialization',
         }),
+      }),
+      expect.objectContaining({
+        capture: expect.any(WorkshopPreviewWorkerActionError),
       }),
     );
   });

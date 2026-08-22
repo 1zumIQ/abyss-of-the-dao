@@ -84,6 +84,9 @@ import {
   type LocalPreviewInteractionProjectionV1,
   type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
+import {
+  reportCaughtWorkshopBrowserFailure,
+} from '@/platform/observability';
 
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -433,11 +436,18 @@ export class WorkshopPreviewWorkerRuntime {
       if (!this.#isCurrent(request)) return true;
       this.#restoreActionCheckpoint(checkpoint);
       this.#expireIfNecessary(true);
+      const failure = this.#classifyError(error);
+      if (failure.category === 'internal' || failure.category === 'resolver') {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'local-preview',
+          operation: 'worker action',
+        });
+      }
       this.#emit({
         kind: 'error',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
-        failure: this.#classifyError(error),
+        failure,
       });
     }
     return true;
@@ -510,6 +520,12 @@ export class WorkshopPreviewWorkerRuntime {
           )),
       );
     } catch (error) {
+      if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'tavern',
+          operation: 'worker apply planning',
+        });
+      }
       this.#emitTavernApply({
         source: request.source,
         type: 'error',
@@ -594,13 +610,17 @@ export class WorkshopPreviewWorkerRuntime {
         },
       });
     } catch (error) {
-      this.#emitLocalPreviewDetailError(
-        request,
-        error instanceof LocalPreviewViewModelProfileError
-          || error instanceof RegistryClientProfileLimitExceededError
-          ? 'CLIENT_PROFILE_LIMIT_EXCEEDED'
-          : 'INTERNAL',
-      );
+      const code = error instanceof LocalPreviewViewModelProfileError
+        || error instanceof RegistryClientProfileLimitExceededError
+        ? 'CLIENT_PROFILE_LIMIT_EXCEEDED'
+        : 'INTERNAL';
+      if (code === 'INTERNAL') {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'local-preview',
+          operation: 'worker detail projection',
+        });
+      }
+      this.#emitLocalPreviewDetailError(request, code);
     }
     return true;
   }

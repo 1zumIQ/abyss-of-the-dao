@@ -993,6 +993,7 @@ export class WorkshopPreviewSession {
       throw new WorkshopPreviewBootstrapError(
         'registry-load',
         {
+          cause: error,
           workerFailure: error instanceof RegistrySnapshotFreshnessError
             && error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
             ? workerFailureFromErrorCode('SNAPSHOT_EXPIRED')
@@ -1019,15 +1020,18 @@ export class WorkshopPreviewSession {
         throw error;
       }
       if (error instanceof WorkshopPreviewWorkerRuntimeError) {
-        throw new WorkshopPreviewBootstrapError(error.stage);
+        throw new WorkshopPreviewBootstrapError(error.stage, { cause: error });
       }
       if (error instanceof WorkshopPreviewWorkerProtocolError) {
-        throw new WorkshopPreviewBootstrapError('worker-communication');
+        throw new WorkshopPreviewBootstrapError('worker-communication', {
+          cause: error,
+        });
       }
       const workerFailure = error instanceof WorkshopPreviewWorkerActionError
         ? error.failure
         : null;
       throw new WorkshopPreviewBootstrapError('worker-bootstrap', {
+        cause: error,
         workerFailure,
         registryFailureReason: registryFailureReasonFromWorkerFailure(
           workerFailure,
@@ -1048,8 +1052,10 @@ export class WorkshopPreviewSession {
     let worker: WorkshopPreviewWorkerLike;
     try {
       worker = this.#workerFactory();
-    } catch {
-      throw new WorkshopPreviewBootstrapError('worker-construction');
+    } catch (error) {
+      throw new WorkshopPreviewBootstrapError('worker-construction', {
+        cause: error,
+      });
     }
     worker.addEventListener('message', this.#onWorkerMessage);
     worker.addEventListener('error', this.#onWorkerError);

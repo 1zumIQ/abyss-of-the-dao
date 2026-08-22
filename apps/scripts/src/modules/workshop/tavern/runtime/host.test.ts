@@ -671,6 +671,54 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('reports a lifecycle subscription exception before connection recovery', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    const lifecycleError = new Error('lifecycle subscription failure');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge(
+        undefined,
+        () => 'character.png',
+        () => {
+          throw lifecycleError;
+        },
+      );
+      installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+      const [offerEnvelope, , transferred] = calls.at(-1)!;
+      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+      if (offer.type !== 'ready') throw new TypeError('Expected offer');
+      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      childPort.start();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'handshake',
+        actionId: offer.actionId,
+        capabilities: { pageOwnedChrome: true },
+      }));
+
+      await vi.waitFor(() => expect(modal.querySelector('iframe')).toBeNull());
+      expect(modal.textContent).toContain('本地控制器连接失败');
+      expect(consoleError).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('lifecycle subscription'),
+        lifecycleError,
+      );
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('keeps a confirmed attempt while the controller acknowledgement is pending', async () => {
     vi.useFakeTimers();
     const originalMessageChannel = globalThis.MessageChannel;
