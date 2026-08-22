@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -109,6 +109,61 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
 }
 
 describe('LocalPreviewNodeInspector', () => {
+  it('coalesces resize notifications into one cancellable animation frame', () => {
+    let observerCallback: ResizeObserverCallback | null = null;
+    let observerInstance: ResizeObserver | null = null;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) {
+        observerCallback = callback;
+        observerInstance = this as unknown as ResizeObserver;
+      }
+
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 0;
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        const frameId = ++nextFrameId;
+        frames.set(frameId, callback);
+        return frameId;
+      });
+    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation((frameId) => {
+        frames.delete(frameId);
+      });
+
+    try {
+      const rendered = render(
+        <LocalPreviewNodeInspector
+          applyPackageContentAction={vi.fn(async () => true)}
+          applySwitchAction={vi.fn(async () => true)}
+          loadEntryContentDetail={vi.fn(async () => detail())}
+          node={node()}
+          setPackageIntent={vi.fn(async () => true)}
+        />,
+      );
+      expect(observerCallback).not.toBeNull();
+
+      act(() => {
+        observerCallback!([], observerInstance!);
+        observerCallback!([], observerInstance!);
+      });
+
+      expect(frames.size).toBe(1);
+
+      rendered.unmount();
+
+      expect(frames.size).toBe(0);
+    } finally {
+      requestFrame.mockRestore();
+      cancelFrame.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps switch resets and content restores as separate ID-only actions', async () => {
     const applySwitchAction = vi.fn(async () => true);
     const applyPackageContentAction = vi.fn(async () => true);

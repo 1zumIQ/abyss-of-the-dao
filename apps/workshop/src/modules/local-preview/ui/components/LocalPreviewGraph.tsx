@@ -13,6 +13,7 @@ import type {
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
+import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import styles from './local-preview-visuals.module.css';
 
@@ -54,7 +55,10 @@ function LocalPreviewUninstalledComponents({
   return (
     <details
       aria-label="未安装组件"
-      className={styles.previewGraph__uninstalledComponents}
+      className={cn(
+        disclosureStyles.disclosure,
+        styles.previewGraph__uninstalledComponents,
+      )}
     >
       <summary>
         <span>未安装组件</span>
