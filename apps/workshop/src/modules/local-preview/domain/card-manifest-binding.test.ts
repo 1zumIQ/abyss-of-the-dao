@@ -308,7 +308,14 @@ function poolRegex(index: number, replaceString: string, enabled = false) {
 }
 
 async function bindImplementationGroup(
-  mode: 'source' | 'generated' | 'mixed' | 'custom' | 'missing' | 'duplicate',
+  mode:
+    | 'source'
+    | 'generated'
+    | 'mixed'
+    | 'custom'
+    | 'custom-generated'
+    | 'missing'
+    | 'duplicate',
   structure: 'canonical' | 'alternate' | 'ninth' | 'wrong-owner' | 'wrong-components'
     = 'canonical',
 ) {
@@ -463,6 +470,10 @@ async function bindImplementationGroup(
       ? source.tavernRegex
       : mode === 'generated'
         ? generatedEntries[index]!.tavernRegex
+        : mode === 'custom-generated'
+          ? index === 0
+            ? { ...generatedEntries[index]!.tavernRegex, replaceString: 'custom-0' }
+            : generatedEntries[index]!.tavernRegex
         : mode === 'mixed'
           ? index % 2 === 0
             ? source.tavernRegex
@@ -538,15 +549,15 @@ describe('V1 exact local CardManifest binding', () => {
   );
 
   it.each([
-    ['custom', 7, 1],
-    ['mixed', 4, 4],
+    ['custom', 7, 1, 'daoyuan.regex.legacy_character_injection'],
+    ['mixed', 4, 4, 'daoyuan.regex.legacy_character_injection'],
   ] as const)(
-    'keeps one source-backed carrier for an addressable %s implementation',
-    async (mode, exactCount, modifiedCount) => {
+    'keeps one inferred carrier for an addressable %s implementation',
+    async (mode, exactCount, modifiedCount, componentId) => {
       const result = await bindImplementationGroup(mode);
 
       expect(result.regexImplementationGroups).toMatchObject([{
-        observation: { kind: 'custom' },
+        observation: { kind: 'custom', componentId },
       }]);
       expect(result.entries).toHaveLength(8);
       expect(result.entries.filter(({ status }) => status === 'exact'))
@@ -562,6 +573,24 @@ describe('V1 exact local CardManifest binding', () => {
       expect(result.diagnostics).toEqual([]);
     },
   );
+
+  it('retains Workshop identity when one member is locally modified', async () => {
+    const result = await bindImplementationGroup('custom-generated');
+    const componentId = 'daoyuan.regex.workshop_character_injection';
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: { kind: 'custom', componentId },
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.filter(({ status }) => status === 'exact')).toHaveLength(7);
+    expect(result.entries.filter(({ status }) => status === 'modified')).toHaveLength(1);
+    expect(result.entries.filter(({ diagnostics }) => diagnostics.some(
+      ({ code }) => code === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+    ))).toHaveLength(1);
+    expect(result.entries.every(({ implementation }) => (
+      implementation?.role === 'generated'
+    ))).toBe(true);
+  });
 
   it('blocks a missing implementation member and refuses replacement', async () => {
     const result = await bindImplementationGroup('missing');

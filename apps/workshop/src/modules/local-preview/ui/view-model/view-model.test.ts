@@ -258,14 +258,20 @@ function dependencyChainIndex(): VerifiedPinnedRegistryIndexV1 {
 
 function characterImplementationState(
   selected: 'legacy' | 'workshop',
+  observationKind: 'reviewed' | 'custom' = 'reviewed',
 ): LocalPreviewProposalStateV1 {
   const implementation = {
     sourceComponentId: LEGACY_INJECTION_ID,
     generatedComponentId: WORKSHOP_INJECTION_ID,
-    observation: {
-      kind: 'reviewed' as const,
-      componentId: LEGACY_INJECTION_ID,
-    },
+    observation: observationKind === 'reviewed'
+      ? {
+          kind: 'reviewed' as const,
+          componentId: LEGACY_INJECTION_ID,
+        }
+      : {
+          kind: 'custom' as const,
+          componentId: LEGACY_INJECTION_ID,
+        },
   } as const;
   const availableComponents = [
     { id: CORE_ID, required: true, implementation: null },
@@ -494,6 +500,22 @@ describe('local preview UI view models', () => {
       edgeCount: 1,
       unresolvedRelations: 0,
     });
+  });
+
+  it('keeps a custom carrier content warning out of its component title', () => {
+    const proposal = characterImplementationState('legacy', 'custom');
+    const graph = createLocalPreviewGraphViewModelV2({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: characterImplementationIndex(),
+    });
+
+    expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
+      .toMatchObject({ title: '原版角色池注入' });
+    expect(graph.nodes.some(({ title }) => (
+      title === '角色池 Regex（本地自定义）'
+    ))).toBe(false);
   });
 
   it('shows only the proposed Workshop implementation after a package selects it', () => {

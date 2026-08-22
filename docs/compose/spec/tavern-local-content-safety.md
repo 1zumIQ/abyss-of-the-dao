@@ -1,9 +1,8 @@
 ---
 feature: tavern-local-content-safety
-status: delivered
+status: in-progress
 updated: 2026-08-22
 branch: dev-cf
-commits: 01d83fca1..35c40bd9f
 ---
 
 # Tavern Local Content Safety
@@ -14,15 +13,15 @@ commits: 01d83fca1..35c40bd9f
 editor-shaped depth sentinel、旧宿主默认值和本地 Regex 正文可以被安全观察，但所有写入仍由 Scripts
 owner bridge 在 fresh locator/content CAS 后做 targeted mutation、未知字段 round-trip、单次
 `regex_scripts` rewrite 与持久化 readback。member content match、group
-`reviewed(componentId) / custom / unavailable` observation、以及 carrier installation membership
+`reviewed(componentId) / custom(componentId) / unavailable` observation、以及 carrier installation membership
 彼此正交；本地修改只有 member-level warning，不再充当组级 resolver blocker 或写入 applicability。
 
-与 CardComponent 安装模型合并后，custom/mixed 八成员组只安装一个 source-backed Legacy carrier。
-它满足安装关系但不声称正文是 reviewed Legacy；Workshop peer 只是 available candidate。无关 resolver
+与 CardComponent 安装模型合并后，custom/mixed 八成员组只安装一个 Legacy/Workshop carrier。
+carrier 由仍精确匹配两个 reviewed peer 的成员证据决定，内容状态不再抹掉组件身份。无关 resolver
 检查保持 carrier 和正文，enabled-only 动作只改一个物理成员的 `disabled` 且不触发求解；Package
-依赖或显式 Workshop installation 才以完整八成员 CAS 替换 carrier。proposal/main graph 因此始终只有
-一个角色池注入节点，修复了截图中的“本地自定义 + Workshop 注入”双节点，同时没有削弱 custom
-内容保留、target-scoped stale detection、Controller 单次写入或 readback 边界。
+依赖或显式 peer installation 才以完整八成员 CAS 替换 carrier。proposal/main graph 因此始终只有一个
+以 reviewed CardComponent 名称展示的角色池注入节点，同时没有削弱 custom 内容保留、target-scoped
+stale detection、Controller 单次写入或 readback 边界。
 
 **Delivery and verification** — 本地内容安全提交通过真实双父 merge `35c40bd9f` 集成到 `dev-cf`，
 第二父为 `preview-cf@b8980ac62`。独立 reviewer 抽查真实 Worker、binding/proposal、graph/detail、
@@ -160,44 +159,44 @@ orthogonal final-state contracts:
 1. Each reviewed physical Regex first uses the ordinary entry matcher. A unique readable
    locator records a source match, generated match, local modification, or unavailable
    observation. The one installed carrier projects ordinary `exact` or `modified` entry
-   facts; only a physically modified source-carrier member receives
+   facts; only a member modified relative to the selected carrier receives
    `CARD_MANIFEST_ENTRY_CONTENT_MODIFIED`; one custom member must not rewrite the other
    seven members' entry facts or diagnostics.
 2. The group observation is a discriminated fact: `reviewed(componentId)` when all eight
-   members equal one reviewed implementation, `custom` when all eight locators are unique
-   and readable but their contents are modified or mixed, and `unavailable` when the
-   reviewed structure, locator uniqueness, content, or enabled state is insufficient for
-   safe targeting. Custom is structurally addressable and is not itself a verdict
-   diagnostic. Unavailable retains precise locator/readability facts and is not promoted
-   into a global resolver failure.
+   members equal one reviewed implementation, `custom(componentId)` when all eight locators
+   are unique and readable but their contents are modified or mixed, and `unavailable` when
+   the reviewed structure, locator uniqueness, content, or enabled state is insufficient for
+   safe targeting. For custom content, exact source/generated member matches vote for their
+   corresponding carrier; the greater count wins and a tie defaults to Legacy. Custom is
+   structurally addressable and is not itself a verdict diagnostic. Unavailable retains
+   precise locator/readability facts and is not promoted into a global resolver failure.
 3. Installation membership names exactly one physical carrier. A reviewed observation
-   installs its matching peer; a custom observation installs the source-backed Legacy
-   carrier without claiming that its bodies are reviewed Legacy content; unavailable
-   installs neither peer. Proposal membership is the desired carrier, so no nullable
-   target field, synthetic custom component, or simultaneous logical peer nodes exist.
+   installs its matching peer; a custom observation installs its inferred Legacy/Workshop
+   carrier without claiming reviewed content; unavailable installs neither peer. Proposal
+   membership is the desired carrier, so no nullable target field, synthetic custom
+   component, or simultaneous logical peer nodes exist.
    The apply plan derives write applicability from actual/proposed carrier difference and
    fresh member CAS, never from a global diagnostic effect.
 
 Resolver input exposes the one addressable carrier as a replaceable implementation
-preference. A custom group prefers its source-backed Legacy carrier and therefore remains
-installed, satisfies installation-only relations, and preserves all local content when
-no selected Package requires a different peer. A Workshop Character Package dependency
-or explicit Workshop component installation selects the reviewed Workshop carrier and
-the proposal atomically replaces Legacy instead of appending a second node. Until the
-user applies that visible proposal, no Tavern write occurs. An unavailable group exposes
-neither installable peer, so a relation that requires it becomes normally unsatisfiable
-while unrelated packages and CardComponents still resolve.
+preference. A custom group prefers its inferred carrier and therefore remains installed,
+satisfies installation-only relations, and preserves all local content when no selected
+Package requires a different peer. A Package dependency or explicit component installation
+may select the other reviewed carrier, and the proposal atomically replaces the current peer
+instead of appending a second node. Until the user applies that visible proposal, no Tavern
+write occurs. An unavailable group exposes neither installable peer, so a relation that
+requires it becomes normally unsatisfiable while unrelated packages and CardComponents
+still resolve.
 
 Enabled-only edits are physical-entry mutations on the sole installed/proposed carrier,
-not implementation selection. For an addressable custom group, editing a Legacy carrier
-member emits one built-in Regex change with identical initial/target content and
-`implementation: null`. The owner bridge therefore patches only `disabled` under the
-existing locator/content CAS and preserves the local Regex body, substitute mode, unknown
-fields, other members, and order. Selecting the other reviewed carrier instead produces
-one complete reviewed eight-member intent; members already matching the target remain in
-the group CAS, while only final reviewed content and explicitly proposed enabled values
-are written. The implementation source is nullable for custom observations because the
-installed carrier is known while its current content implementation is deliberately not.
+not implementation selection. For an addressable custom group, editing either carrier emits
+one built-in Regex change with identical initial/target content and `implementation: null`.
+The owner bridge therefore patches only `disabled` under the existing locator/content CAS
+and preserves the local Regex body, substitute mode, unknown fields, other members, and
+order. Selecting the other reviewed carrier instead produces one complete reviewed
+eight-member intent; members already matching the target remain in the group CAS, while
+only final reviewed content and explicitly proposed enabled values are written. The
+replacement records the known source carrier even though its bodies are custom.
 
 The plan and Controller continue to reject an unreviewed target, unavailable group,
 duplicate or crossed ID/name locator, character drift, or fresh content drift in an
@@ -241,9 +240,9 @@ Regression coverage must prove the real boundaries rather than helper text:
 - seven exact members plus one unique locally modified member import through the real
   Worker projection, show local modification without an engine error, and leave an
   unrelated dependency visible and checkable;
-- a custom eight-member group remains one installed Legacy carrier under unrelated
-  resolution, does not claim reviewed Legacy content, and is replaced by Workshop only
-  when a selected dependency or direct install targets that carrier;
+- a custom eight-member group remains one installed inferred carrier under unrelated
+  resolution, does not claim reviewed content, and is replaced only when a selected
+  dependency or direct install targets the other peer;
 - custom enabled-only edits produce a field-only change and preserve content; reviewed
   replacement covers all eight members, including mixed or already-matching members;
 - unavailable groups make only dependencies or mutations that require that group fail;
@@ -268,8 +267,17 @@ Regression coverage must prove the real boundaries rather than helper text:
 
 ## Tasks
 
-- [x] T4: Rebaseline member binding and implementation-group observation — acceptance: one unique modified physical Regex yields one member-level local modification, seven unaffected exact members, one addressable custom group, and exactly one source-backed installed carrier; missing, duplicate, crossed, or unreadable members yield `unavailable` without a synthetic component or group-level blocking diagnostic (covers: S2.4)
-- [x] T5: Integrate proposal membership with custom/reviewed observation — acceptance: unrelated resolution retains one custom Legacy carrier, a Package dependency or direct install atomically replaces it with the reviewed Workshop carrier, the graph never contains both peers, and unavailable groups only make relations targeting them unsatisfiable (covers: S2.4; depends: T4)
-- [x] T6: Produce target-scoped enabled and reviewed replacement plans — acceptance: a custom member switch emits one content-preserving enabled-only change; a custom or mixed carrier selected for replacement carries all eight reviewed members, preserves proposed enabled values, and remains guarded by target CAS (covers: S2.3, S2.4; depends: T4, T5)
-- [x] T7: Unify diagnostic effect authority and add real projection regressions — acceptance: UI severity and projection invariants derive from domain effects, the overloaded group code is absent, a seven-exact/one-modified Tavern snapshot imports through the real Worker as one reviewable installed carrier, and unrelated graph/dependency facts remain available (covers: S2.5; depends: T4, T5)
-- [x] T8: Verify the integrated contract end to end — acceptance: focused binding, proposal/resolver, apply-plan, projection/interaction, Worker runtime, affected typecheck/lint, and workspace checks pass without deployment, Scripts release, catalog-content mutation, or real Tavern writes (covers: S2.4, S2.5; depends: T6, T7)
+- [ ] T9: Preserve the reviewed carrier on custom observations — acceptance: a seven-exact/
+  one-modified Workshop snapshot imports as custom Workshop with seven exact members and one
+  warning; source-majority and tie cases deterministically retain Legacy; unavailable remains
+  carrier-free (covers: S2.4)
+- [ ] T10: Carry identity through resolution and write planning — acceptance: unrelated resolution
+  prefers the inferred carrier, enabled-only edits preserve custom bodies on either peer, and peer
+  replacement records the explicit source carrier under the existing eight-member CAS (covers:
+  S2.3, S2.4; depends: T9)
+- [ ] T11: Keep content state out of component titles — acceptance: graph/detail use the selected
+  peer's CardManifest display name, show custom content only as warning/status, and expose only the
+  opposite peer as uninstalled (covers: S2.4, S2.5; depends: T9, T10)
+- [ ] T12: Verify the integrated amendment — acceptance: focused binding, proposal/resolver,
+  apply-plan, projection/interaction and real local Tavern regressions pass without deployment,
+  Scripts release, catalog-content mutation or Tavern writes (covers: S2.4, S2.5; depends: T9-T11)
