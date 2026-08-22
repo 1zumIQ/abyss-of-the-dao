@@ -12,7 +12,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
 
 import {
-  describeConsumerPackageSelection,
+  describePackageInstallState,
+  presentDirectoryPackageInstall,
+} from './package-install-model';
+import {
   DirectoryPackageIntentAction,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
@@ -120,7 +123,7 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '加入预览' }));
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'add-unlocked' },
@@ -160,14 +163,94 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '撤销移除' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销卸载' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'clear' },
     ));
   });
 
-  it('offers exact add, switch, lock and unlock without a version menu', async () => {
+  it('offers a directory-level cancel for planned packages and uninstall for installed ones', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      state: state({
+        proposed: '3.0.0',
+        intent: { operation: 'add-unlocked', version: null },
+      }),
+    };
+    const view = render(
+      <DirectoryPackageIntentAction
+        item={item}
+        interactive
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '将安装 v3.0.0' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'clear' },
+    ));
+
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      state: state({
+        proposed: '2.0.0',
+        hardPinned: true,
+        intent: { operation: 'pin', version: '2.0.0' },
+      }),
+    };
+    view.rerender(
+      <DirectoryPackageIntentAction
+        item={item}
+        interactive
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
+      packageId,
+      { operation: 'clear' },
+    ));
+
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      state: state({ actual: '3.0.0', proposed: '3.0.0' }),
+    };
+    view.rerender(
+      <DirectoryPackageIntentAction
+        item={item}
+        interactive
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '取消安装' }))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '卸载' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
+      packageId,
+      { operation: 'remove' },
+    ));
+
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      state: state({
+        actual: '3.0.0',
+        proposedMember: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    };
+    view.rerender(
+      <DirectoryPackageIntentAction
+        item={item}
+        interactive
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '取消安装' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '卸载' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('offers exact install, switch, lock and unlock without a version menu', async () => {
     const view = render(
       <ExactReleaseIntentActions
         packageId={packageId}
@@ -176,7 +259,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '加入 v2.0.0' }));
+    fireEvent.click(screen.getByRole('button', { name: '安装 v2.0.0' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'pin', version: '2.0.0' },
@@ -229,9 +312,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', {
-      name: '改为自动选择版本',
-    }));
+    fireEvent.click(screen.getByRole('button', { name: '解除锁定' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'add-unlocked' },
@@ -254,16 +335,39 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', {
-      name: '改为自动选择版本',
-    }));
+    fireEvent.click(screen.getByRole('button', { name: '解除锁定' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'clear' },
     ));
   });
 
-  it('keeps yanked releases readonly except for removing an actual install', async () => {
+  it('cancels a planned install from the exact release page', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      state: state({
+        proposed: '2.0.0',
+        intent: { operation: 'pin', version: '2.0.0' },
+      }),
+    };
+    render(
+      <ExactReleaseIntentActions
+        packageId={packageId}
+        version="2.0.0"
+        availability="available"
+        interactive
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '将安装 v2.0.0' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'clear' },
+    ));
+  });
+
+  it('keeps yanked releases readonly except for uninstalling an actual install', async () => {
     mockedPreview.value = {
       ...mockedPreview.value,
       state: state({ actual: '1.0.0', proposed: '1.0.0' }),
@@ -277,9 +381,8 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '移出配置' })).toBeInTheDocument();
-    expect(screen.queryByText(/加入|切换|锁定/u)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '移出配置' }));
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '卸载' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'remove' },
@@ -316,8 +419,8 @@ describe('consumer package intent actions', () => {
       />,
     );
     expect(screen.getByRole('button', { name: '切换到 v2.0.0' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '移出配置' })).toBeEnabled();
-    expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
+    expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
+    expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
       .toBeInTheDocument();
 
     view.rerender(
@@ -328,9 +431,8 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    expect(screen.getByRole('button', { name: '移出配置' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /加入|切换|锁定/u }))
-      .not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
   it('keeps controls busy with an explicit pending announcement', async () => {
@@ -347,12 +449,12 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    const add = screen.getByRole('button', { name: '加入预览' });
+    const add = screen.getByRole('button', { name: '安装' });
     fireEvent.click(add);
 
-    expect(screen.getByText('正在调整本地方案…')).toBeInTheDocument();
+    expect(screen.getByText('正在更新安装方案…')).toBeInTheDocument();
     expect(screen.getByRole('group', {
-      name: 'Actions Fixture 本地方案',
+      name: 'Actions Fixture 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('status')).not.toHaveAttribute('aria-busy');
     expect(add).toBeDisabled();
@@ -360,7 +462,7 @@ describe('consumer package intent actions', () => {
       .toBeDisabled();
 
     await act(async () => resolveIntent(true));
-    expect(screen.queryByText('正在调整本地方案…')).not.toBeInTheDocument();
+    expect(screen.queryByText('正在更新安装方案…')).not.toBeInTheDocument();
   });
 
   it('treats a false command result as a local failure and retries its intent', async () => {
@@ -374,9 +476,9 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '加入预览' }));
-    const retry = await screen.findByRole('button', { name: '重试调整' });
-    expect(screen.getByText('未能更新本地方案。')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    const retry = await screen.findByRole('button', { name: '重试' });
+    expect(screen.getByText('更新失败。')).toBeInTheDocument();
 
     fireEvent.click(retry);
     await waitFor(() => {
@@ -393,7 +495,7 @@ describe('consumer package intent actions', () => {
       { operation: 'add-unlocked' },
     );
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '重试调整' }))
+      expect(screen.queryByRole('button', { name: '重试' }))
         .not.toBeInTheDocument();
     });
   });
@@ -411,10 +513,10 @@ describe('consumer package intent actions', () => {
 
     const select = screen.getByLabelText('锁定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
-    await screen.findByRole('button', { name: '重试调整' });
+    await screen.findByRole('button', { name: '重试' });
     expect(select).toHaveValue('2.0.0');
 
-    fireEvent.click(screen.getByRole('button', { name: '重试调整' }));
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(() => expect(select).toHaveValue(''));
     expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
       1,
@@ -441,10 +543,10 @@ describe('consumer package intent actions', () => {
 
     const select = screen.getByLabelText('锁定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
-    await screen.findByRole('button', { name: '重试调整' });
+    await screen.findByRole('button', { name: '重试' });
     expect(select).toHaveValue('2.0.0');
 
-    fireEvent.click(screen.getByRole('button', { name: '加入预览' }));
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
     await waitFor(() => expect(select).toHaveValue(''));
     expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
@@ -465,7 +567,7 @@ describe('consumer package intent actions', () => {
 
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('目录快照已过期');
-    expect(status).toHaveTextContent('请刷新页面后再调整本地方案。');
+    expect(status).toHaveTextContent('请刷新页面后再调整安装方案。');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
   });
@@ -483,7 +585,7 @@ describe('consumer package intent actions', () => {
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('当前目录内容可以浏览');
     expect(status).toHaveTextContent(
-      '启用 JavaScript 后可检查并调整本地方案。',
+      '启用 JavaScript 后可检查并调整安装方案。',
     );
     expect(status).not.toHaveTextContent('正在');
     expect(status).not.toHaveTextContent('稍后');
@@ -501,18 +603,18 @@ describe('consumer package intent actions', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('公开目录内容校验未通过');
-    expect(alert).toHaveTextContent('本地方案调整已暂停');
+    expect(alert).toHaveTextContent('安装调整已暂停');
   });
 
-  it('describes actual and proposed sides without inventing a solver verdict', () => {
+  it('describes each install state without inventing a solver verdict', () => {
     const selection = selectConsumerPackageSelection(
       state({ actual: '1.0.0', proposed: '2.0.0' }) as never,
       packageId,
     );
-    expect(describeConsumerPackageSelection(selection)).toBe(
-      '当前 v1.0.0，调整后 v2.0.0',
+    expect(describePackageInstallState(selection)).toBe(
+      '已安装 v1.0.0，将切换到 v2.0.0',
     );
-    const unresolved = selectConsumerPackageSelection(
+    const unlocked = selectConsumerPackageSelection(
       state({
         proposed: null,
         proposedMember: true,
@@ -520,8 +622,50 @@ describe('consumer package intent actions', () => {
       }) as never,
       packageId,
     );
-    expect(describeConsumerPackageSelection(unresolved)).toBe(
-      '当前未安装，调整后版本待检查',
+    expect(describePackageInstallState(unlocked)).toBe('将安装（自动选择版本）');
+    const pendingCheck = selectConsumerPackageSelection(
+      state({
+        proposed: null,
+        proposedMember: true,
+        intent: { operation: 'pin', version: '2.0.0' },
+      }) as never,
+      packageId,
     );
+    expect(describePackageInstallState(pendingCheck)).toBe('将安装，版本待确认');
+    expect(describePackageInstallState(selectConsumerPackageSelection(
+      state() as never,
+      packageId,
+    ))).toBe('未安装');
+    expect(describePackageInstallState(selectConsumerPackageSelection(
+      state({ proposed: '2.0.0' }) as never,
+      packageId,
+    ))).toBe('将安装 v2.0.0');
+    expect(describePackageInstallState(selectConsumerPackageSelection(
+      state({ actual: '1.0.0', proposed: '1.0.0' }) as never,
+      packageId,
+    ))).toBe('已安装 v1.0.0');
+    expect(describePackageInstallState(selectConsumerPackageSelection(
+      state({
+        actual: '1.0.0',
+        proposedMember: false,
+        intent: { operation: 'remove', version: null },
+      }) as never,
+      packageId,
+    ))).toBe('已安装 v1.0.0，将卸载');
+  });
+
+  it('mirrors the status text on the directory primary when nothing is actionable', () => {
+    expect(presentDirectoryPackageInstall(selectConsumerPackageSelection(
+      state({
+        proposed: null,
+        proposedMember: true,
+        intent: { operation: 'add-unlocked', version: null },
+      }) as never,
+      packageId,
+    )).primary).toMatchObject({
+      label: '将安装（自动选择版本）',
+      intent: null,
+      disabled: true,
+    });
   });
 });

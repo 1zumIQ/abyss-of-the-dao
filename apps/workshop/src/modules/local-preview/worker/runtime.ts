@@ -96,6 +96,7 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -145,6 +146,7 @@ type PendingProposalCommit = Readonly<{
     intent: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'set-package-intent';
     }>['intent'];
+    direction: WorkshopPreviewPackageIntentDirection;
   }> | Readonly<{ kind: 'proposal' }>;
   undo: WorkshopPreviewProposalUndo;
 }>;
@@ -168,12 +170,41 @@ type WorkerExecutionOutcome =
   | Readonly<{
     kind: 'state';
     transition: WorkshopPreviewWorkerViewState['transition'];
+    packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
   }>
   | Readonly<{
     kind: 'release-document-fetch-plan';
     requestId: string;
     resources: readonly Readonly<{ url: string; byteLength: number }>[];
   }>;
+
+/**
+ * Direction of a committed set-package-intent, matching the proposal action it
+ * resolves to: clearing a never-installed addition removes the package
+ * ('uninstall'), while clearing an installed pin only unlocks it and keeps the
+ * install ('install'). Idempotent intents carry no direction at all.
+ */
+function packageIntentDirectionOf(input: Readonly<{
+  intent: Extract<WorkshopPreviewWorkerRequest, {
+    kind: 'set-package-intent';
+  }>['intent'];
+  previousIntent: WorkshopPreviewPackageIntent | undefined;
+  actual: boolean;
+}>): WorkshopPreviewPackageIntentDirection {
+  switch (input.intent.operation) {
+    case 'add-unlocked':
+    case 'pin':
+      return 'install';
+    case 'remove':
+      return 'uninstall';
+    case 'clear':
+      if (input.previousIntent?.operation === 'remove') return 'install';
+      if (input.previousIntent?.operation === 'pin' && input.actual) {
+        return 'install';
+      }
+      return 'uninstall';
+  }
+}
 
 export type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
   index: VerifiedPinnedRegistryIndexV1;
@@ -381,7 +412,11 @@ export class WorkshopPreviewWorkerRuntime {
         });
         return true;
       }
-      const state = this.#createViewState(outcome.transition, false);
+      const state = this.#createViewState(
+        outcome.transition,
+        false,
+        outcome.packageIntentDirection ?? null,
+      );
       if (this.#snapshotHasExpired()) {
         this.#restoreActionCheckpoint(checkpoint);
         this.#commitSnapshotExpiry(true);
@@ -858,8 +893,19 @@ export class WorkshopPreviewWorkerRuntime {
       ) {
         throw new PackageSelectionError();
       }
+      const direction = packageIntentDirectionOf({
+        intent: request.intent,
+        previousIntent: this.#packageIntentCoordinator.current.get(
+          request.packageId,
+        ),
+        actual: this.#actualReleases.has(request.packageId),
+      });
       this.#applyUnsupportedPackageIntent(request.packageId, request.intent);
-      return { kind: 'state', transition: 'intent-updated' };
+      return {
+        kind: 'state',
+        transition: 'intent-updated',
+        packageIntentDirection: direction,
+      };
     }
     if (
       request.intent.operation === 'add-unlocked'
@@ -892,8 +938,14 @@ export class WorkshopPreviewWorkerRuntime {
       request.packageId,
     );
     if (this.#packageIntentCoordinator.desiredMatchesCurrent(request.packageId)) {
+      // Idempotent intents change nothing and must not broadcast a direction.
       return { kind: 'state', transition: 'intent-updated' };
     }
+    const direction = packageIntentDirectionOf({
+      intent: request.intent,
+      previousIntent,
+      actual: this.#actualReleases.has(request.packageId),
+    });
     let action: LocalPreviewProposalActionV1;
     if (request.intent.operation === 'add-unlocked') {
       action = proposal.packages.some(({ id }) => id === request.packageId)
@@ -922,7 +974,11 @@ export class WorkshopPreviewWorkerRuntime {
         packageType,
       };
     } else if (previousIntent?.operation === 'pin') {
-      action = { kind: 'unlock-package', packageId: request.packageId };
+      // A pinned package that was never actually installed leaves the
+      // proposal entirely; an installed one only drops its hard pin.
+      action = this.#actualReleases.has(request.packageId)
+        ? { kind: 'unlock-package', packageId: request.packageId }
+        : { kind: 'remove-package', packageId: request.packageId };
     } else if (previousIntent?.operation === 'add-unlocked') {
       action = { kind: 'remove-package', packageId: request.packageId };
     } else {
@@ -936,6 +992,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'intent',
         packageId: request.packageId,
         intent: request.intent,
+        direction,
       }),
       actionEpoch,
     );
@@ -1007,7 +1064,13 @@ export class WorkshopPreviewWorkerRuntime {
 
     if (prepared.result.status !== 'resolved') {
       this.#commitProposalAction(pending, null);
-      return { kind: 'state', transition: 'intent-updated' };
+      return {
+        kind: 'state',
+        transition: 'intent-updated',
+        packageIntentDirection: pending.mutation.kind === 'intent'
+          ? pending.mutation.direction
+          : null,
+      };
     }
     const selections = prepared.result.packages.map(({ packageId, version }) => (
       Object.freeze({ packageId, version })
@@ -1532,6 +1595,7 @@ export class WorkshopPreviewWorkerRuntime {
   #createViewState(
     transition: WorkshopPreviewWorkerViewState['transition'],
     checking: boolean,
+    packageIntentDirection: WorkshopPreviewPackageIntentDirection | null = null,
   ): WorkshopPreviewWorkerViewState {
     const entryCounts = {
       exact: 0,
@@ -1627,6 +1691,7 @@ export class WorkshopPreviewWorkerRuntime {
       undoDepth: this.#undo.length,
       closure,
       transition,
+      packageIntentDirection,
       projection,
     });
     if (!checking) this.#lastStableProjection = state.projection;

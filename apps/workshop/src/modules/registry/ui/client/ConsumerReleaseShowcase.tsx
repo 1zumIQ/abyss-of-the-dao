@@ -2,10 +2,6 @@
 
 import { useEffect, useId, useRef } from 'react';
 
-import type {
-  ConsumerExactReleaseV1,
-} from '@/modules/registry/domain/public-index-query';
-
 import { ConsumerReleaseAssetsSection } from './ConsumerReleaseAssetsSection';
 import {
   useConsumerReleaseDocumentController,
@@ -18,7 +14,8 @@ export interface ConsumerReleaseShowcaseProps {
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
-  contentCounts: ConsumerExactReleaseV1['contentCounts'];
+  /** 分区锚点 id 前缀;hero 内容芯片跳转时传入,缺省内部生成。 */
+  regionId?: string;
 }
 
 /**
@@ -27,11 +24,12 @@ export interface ConsumerReleaseShowcaseProps {
  */
 export function ConsumerReleaseShowcase({
   availability,
-  contentCounts,
   packageId,
+  regionId: regionIdProp,
   version,
 }: ConsumerReleaseShowcaseProps) {
-  const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const generatedRegionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const regionId = regionIdProp ?? generatedRegionId;
   const controller = useConsumerReleaseDocumentController(packageId, version);
   const {
     entryDetail,
@@ -56,31 +54,8 @@ export function ConsumerReleaseShowcase({
     void controller.load();
   });
 
-  const chips = ([
-    ['世界书', contentCounts.worldbook, 'entries'],
-    ['角色', contentCounts.character, 'entries'],
-    ['正则', contentCounts.regex, 'entries'],
-    ['样式', contentCounts.styles, 'styles'],
-    ['图片资源', contentCounts.assets, 'assets'],
-  ] as const).filter(([, count]) => count > 0);
-
   return (
     <div className="c-pub-showcase">
-      {chips.length > 0 ? (
-        <nav className="c-pub-chips" aria-label="内容构成">
-          {chips.map(([label, count, anchor]) => (
-            <a
-              className="c-pub-chip"
-              href={`#${regionId}-${anchor}`}
-              key={`${label}-${anchor}`}
-            >
-              <strong>{count}</strong>
-              {label}
-            </a>
-          ))}
-        </nav>
-      ) : null}
-
       {loadState.status === 'loading' || loadState.status === 'idle' ? (
         <div className="c-pub-showcase__loading" role="status" aria-label="正在读取版本内容">
           <span className="c-skeleton c-pub-showcase__loading-line" />

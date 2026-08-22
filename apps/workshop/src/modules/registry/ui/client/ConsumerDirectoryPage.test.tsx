@@ -410,9 +410,9 @@ describe('consumer directory Registry takeover', () => {
     });
     expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '加入预览' }))
+    expect(screen.getAllByRole('button', { name: '安装' }))
       .toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: '加入预览' })[0])
+    expect(screen.getAllByRole('button', { name: '安装' })[0])
       .toBeDisabled();
     expect(screen.getAllByRole('button', { name: '重试公开目录' }))
       .toHaveLength(1);
@@ -509,10 +509,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
+      expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
         .toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: '加入预览' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
   });
 
   it('keeps removal available for an unsupported card with an installed yanked release', async () => {
@@ -548,12 +548,12 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
+      expect(screen.getByText('当前角色卡版本暂不支持安装扩展'))
         .toBeInTheDocument();
     });
-    const remove = screen.getByRole('button', { name: '移出配置' });
+    const remove = screen.getByRole('button', { name: '卸载' });
     expect(remove).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /加入|切换|锁定/ }))
+    expect(screen.queryByRole('button', { name: /安装|切换|锁定/ }))
       .not.toBeInTheDocument();
 
     fireEvent.click(remove);

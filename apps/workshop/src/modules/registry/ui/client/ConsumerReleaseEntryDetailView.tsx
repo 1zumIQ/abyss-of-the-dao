@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import {
   workshopDymodWorldbookEntitySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
@@ -17,6 +19,13 @@ import {
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+import { ReleaseImageGallery } from './ReleaseImageGallery';
+
+const SafeMarkdown = dynamic(() => (
+  import('@/modules/registry/ui/SafeMarkdown').then((module) => (
+    module.SafeMarkdown
+  ))
+));
 
 type WorldbookEntity = z.infer<typeof workshopDymodWorldbookEntitySchemaV1>;
 type RegexEntry = z.infer<typeof regexEntrySchemaV1>;
@@ -76,8 +85,25 @@ function KeywordRow({
   );
 }
 
+function EntryDetailSettings({ children }: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <details className="c-pub-entry-detail__settings">
+      <summary>详细设置</summary>
+      <dl className="c-facts">
+        {children}
+      </dl>
+    </details>
+  );
+}
+
 function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>) {
   const { worldbook } = entity;
+  const galleryImages = entity.images.map((image) => ({
+    url: image.url,
+    label: image.comment ?? image.theme,
+  }));
   return (
     <>
       <div className="c-pub-entry-detail__head">
@@ -94,8 +120,24 @@ function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>)
           ) : null}
         </div>
       </div>
-      <dl className="c-facts">
-        <KeywordRow keywords={worldbook.keys} label="主关键词" />
+      {worldbook.keys.length > 0 ? (
+        <div className="c-pub-chip-row">
+          {worldbook.keys.map((keyword) => (
+            <span className="c-pub-chip" key={keyword}>{keyword}</span>
+          ))}
+        </div>
+      ) : null}
+      {galleryImages.length > 0 ? (
+        <ReleaseImageGallery images={galleryImages} />
+      ) : null}
+      {worldbook.content.length > 0 ? (
+        <SafeMarkdown
+          className="c-pub-readme c-pub-entry-detail__content"
+          source={worldbook.content}
+          allowedImageUrls={entity.images.map((image) => image.url)}
+        />
+      ) : null}
+      <EntryDetailSettings>
         <KeywordRow keywords={worldbook.secondary_keys} label="次要关键词" />
         {worldbook.comment === '' ? null : (
           <div className="c-facts__row">
@@ -117,10 +159,7 @@ function WorldbookEntryDetail({ entity }: Readonly<{ entity: WorldbookEntity }>)
             <dd>{worldbook.extensions.probability}%</dd>
           </div>
         ) : null}
-      </dl>
-      {worldbook.content.length > 0 ? (
-        <p className="c-pub-entry-detail__content">{worldbook.content}</p>
-      ) : null}
+      </EntryDetailSettings>
     </>
   );
 }
@@ -145,7 +184,17 @@ function RegexEntryDetail({ regex }: Readonly<{ regex: RegexEntry }>) {
           ) : null}
         </div>
       </div>
-      <dl className="c-facts">
+      <div className="c-pub-entry-detail__field">
+        <h4>查找正则</h4>
+        <pre className="c-pub-content__source"><code>{regex.findRegex}</code></pre>
+      </div>
+      {regex.replaceString.length > 0 ? (
+        <div className="c-pub-entry-detail__field">
+          <h4>替换为</h4>
+          <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
+        </div>
+      ) : null}
+      <EntryDetailSettings>
         <div className="c-facts__row">
           <dt>作用于</dt>
           <dd>
@@ -158,17 +207,7 @@ function RegexEntryDetail({ regex }: Readonly<{ regex: RegexEntry }>) {
           <dt>深度范围</dt>
           <dd>{formatDepthRange(regex.minDepth, regex.maxDepth)}</dd>
         </div>
-      </dl>
-      <div className="c-pub-entry-detail__field">
-        <h4>查找正则</h4>
-        <pre className="c-pub-content__source"><code>{regex.findRegex}</code></pre>
-      </div>
-      {regex.replaceString.length > 0 ? (
-        <div className="c-pub-entry-detail__field">
-          <h4>替换为</h4>
-          <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
-        </div>
-      ) : null}
+      </EntryDetailSettings>
     </>
   );
 }

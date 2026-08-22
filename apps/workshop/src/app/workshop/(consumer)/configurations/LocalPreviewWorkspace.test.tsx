@@ -50,6 +50,7 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   undoDepth: 0,
   closure: null,
   transition: 'registry-ready',
+  packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 
@@ -147,6 +148,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     undoDepth: 1,
     closure: null,
     transition: 'intent-updated',
+    packageIntentDirection: null,
     projection,
   });
 }

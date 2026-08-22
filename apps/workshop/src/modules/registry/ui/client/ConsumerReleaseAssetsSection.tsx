@@ -4,9 +4,9 @@ import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
   type ConsumerReleaseAssetPageV1,
 } from '@/modules/registry/domain/release-document-presentation';
-import { formatBytes } from '@/modules/registry/domain/presentation';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
+import { ReleaseImageGallery } from './ReleaseImageGallery';
 
 export function ConsumerReleaseAssetsSection({
   onPage,
@@ -29,19 +29,14 @@ export function ConsumerReleaseAssetsSection({
         <h2 id={`${regionId}-assets-title`}>图片资源</h2>
         <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
       </div>
-      <ul className="c-pub-entry-list">
-        {page.items.map((asset) => (
-          <li className="c-pub-entry" key={asset.assetId}>
-            <div className="c-pub-entry__row">
-              <strong className="c-pub-entry__label">{asset.label}</strong>
-              <code className="c-pub-entry__id">{asset.path}</code>
-              <small className="c-pub-entry__size">
-                {asset.width} × {asset.height} · {formatBytes(asset.byteLength)}
-              </small>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <ReleaseImageGallery
+        images={page.items.map((asset) => ({
+          url: asset.url,
+          label: asset.label,
+          width: asset.width,
+          height: asset.height,
+        }))}
+      />
       <ConsumerReleaseInventoryPager
         currentEnd={page.offset + page.items.length}
         nextOffset={page.nextOffset}

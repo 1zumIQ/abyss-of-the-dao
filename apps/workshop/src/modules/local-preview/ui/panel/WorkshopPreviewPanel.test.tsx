@@ -82,6 +82,7 @@ function invalidVerdictProjection(): LocalPreviewProjectionV1 {
 function createPreview(
   transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
   reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
+  packageIntentDirection: WorkshopPreviewContextValue['state']['packageIntentDirection'] = null,
 ): WorkshopPreviewContextValue {
   const projection = createEmptyLocalPreviewProjectionV1(reason);
   return {
@@ -143,6 +144,7 @@ function createPreview(
       undoDepth: 0,
       closure: null,
       transition,
+      packageIntentDirection,
       projection,
     }),
   };
@@ -198,14 +200,38 @@ describe('WorkshopPreviewPanel', () => {
     expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
   });
 
-  it('automatically expands after a successful package intent transition', async () => {
+  it('expands only when a package intent broadcast installs something', async () => {
     const rendered = render(<WorkshopPreviewPanel />);
     expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
 
+    // Idempotent intent broadcasts carry no direction and change nothing.
     testState.preview = createPreview('intent-updated');
+    rendered.rerender(<WorkshopPreviewPanel />);
+    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+
+    // Uninstall-direction broadcasts (卸载/取消安装) never force the panel open.
+    testState.preview = createPreview(
+      'intent-updated',
+      'pending-card-context',
+      'uninstall',
+    );
+    rendered.rerender(<WorkshopPreviewPanel />);
+    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+
+    testState.preview = createPreview(
+      'intent-updated',
+      'pending-card-context',
+      'install',
+    );
     rendered.rerender(<WorkshopPreviewPanel />);
 
     await waitFor(() => {
@@ -214,6 +240,18 @@ describe('WorkshopPreviewPanel', () => {
         'true',
       );
     });
+
+    // An uninstall broadcast never collapses an already-expanded panel either.
+    testState.preview = createPreview(
+      'intent-updated',
+      'pending-card-context',
+      'uninstall',
+    );
+    rendered.rerender(<WorkshopPreviewPanel />);
+    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('runs dependency repair from the shared problem summary', async () => {

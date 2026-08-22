@@ -53,6 +53,7 @@ function createPreview(undoDepth: number): WorkshopPreviewContextValue {
       undoDepth,
       closure: null,
       transition: null,
+      packageIntentDirection: null,
       projection: createEmptyLocalPreviewProjectionV1(),
     }),
   };

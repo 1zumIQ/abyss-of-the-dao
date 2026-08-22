@@ -7,7 +7,7 @@ import {
   type ConsumerReleaseReadmePageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import { formatBytes } from '@/modules/registry/domain/presentation';
-import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+import { ConsumerReleaseTextPager } from './ConsumerReleaseTextFragment';
 
 const SafeReadme = dynamic(() => (
   import('@/modules/registry/ui/SafeReadme').then((module) => (
@@ -46,15 +46,20 @@ export function ConsumerReleaseReadmeSection({
         <h2 id={`${regionId}-readme-title`}>版本说明</h2>
       </div>
       {page?.page ? (
-        <ConsumerReleaseTextFragment
-          caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
-          nextOffset={page.page.nextOffset}
-          pending={pending}
-          previousAvailable={visitedOffsetCount > 0}
-          source={page.page.source}
-          onPrevious={onPrevious}
-          onNext={onNext}
-        />
+        <>
+          <SafeReadme
+            source={page.page.source}
+            allowedImageUrls={readme.allowedImageUrls}
+          />
+          <ConsumerReleaseTextPager
+            caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
+            nextOffset={page.page.nextOffset}
+            pending={pending}
+            previousAvailable={visitedOffsetCount > 0}
+            onPrevious={onPrevious}
+            onNext={onNext}
+          />
+        </>
       ) : (
         <>
           <SafeReadme
