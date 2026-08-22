@@ -1,14 +1,47 @@
 ---
 feature: workshop-artifact-media-boundaries
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: preview-cf
 commits:
+  - e76626727fc6a9814a964f744e5324fe99ef532f..2c66c63d0d7bbcc5a65948da8c138207c3c8670d
 ---
 
 # Workshop Artifact Media Boundaries
 
 ## Report
+
+Delivered a direct current-state repair for the complete Workshop DYMOD artifact media chain.
+Registry governance now treats Registry logical identity and private Blob storage metadata as two
+independent facts. One shared media contract owns both values, production consumers select the
+correct fact for their boundary, and Workshop only re-exports the contract. No schema version,
+historical reader, migration, dual write, compatibility branch, data rewrite, or retry workaround was
+added.
+
+The regression journey first reproduced the later-version failure with writer-faithful fixture data:
+the existing successful-history case failed with `data_integrity` against the old implementation.
+After repairing governance and the production consumers, the first independent review found two
+remaining fixture-chain defects: the real-browser private Blob response still advertised the logical
+media type, and related SQL/test fixtures still duplicated media literals. The follow-up centralized
+both facts in the shared contract, parameterized the relevant raw SQL fixtures, and corrected the
+browser storage response while retaining logical identity in capability and release data. The final
+independent review reported no findings.
+
+Fresh verification completed for the delivered range:
+
+- governance and related database integration coverage: 5 files, 71 tests passed;
+- Workshop unit/integration suite: 498 files, 3,841 tests passed;
+- Workshop durable Workflow suite: 8 tests passed;
+- Workshop Workers suite: 18 tests passed;
+- shared Catalog suite: 30 files, 189 tests passed;
+- focused real-browser private Blob hop: 1 test passed;
+- typecheck, lint, and module-boundary validation: 3,443 production sources passed;
+- Cloudflare build: 5 of 5 workspace builds passed;
+- final implementation commit hook: 42 of 42 affected tasks passed.
+
+No Worker deployment, publication retry, Registry/R2/Neon mutation, or Production operation was
+performed. Runtime recovery of the failed Preview publication remains a separately authorized
+deployment and retry operation.
 
 ## [S1] Problem
 
@@ -85,5 +118,5 @@ authorization.
 - [x] T4: Verify the complete affected chain — acceptance: focused governance/release projection/private
   artifact tests, Workshop and shared Catalog typecheck/lint/tests, broader Workshop tests, and relevant
   build or dependency-boundary checks pass with fresh output (covers: S2, S3, S4, S5; depends: T3)
-- [ ] T5: Complete independent review — acceptance: reviewer confirms spec compliance, correctness, and
+- [x] T5: Complete independent review — acceptance: reviewer confirms spec compliance, correctness, and
   codebase consistency with no unresolved critical finding (covers: S2, S3, S4, S5; depends: T4)
