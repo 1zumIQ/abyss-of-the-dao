@@ -122,6 +122,15 @@ export class WorkshopTavernBridgeActionError extends Error {
   }
 }
 
+export class WorkshopTavernSessionTerminatedError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
+
+  constructor() {
+    super('Workshop Tavern session has ended');
+    this.name = 'WorkshopTavernSessionTerminatedError';
+  }
+}
+
 export class WorkshopPreviewWorkerActionError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 

@@ -6,6 +6,7 @@ import {
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopTavernApplyPlanError,
+  WorkshopTavernSessionTerminatedError,
   WorkshopPrivateArtifactReadError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
@@ -372,7 +373,10 @@ export function classifyWorkshopPreviewFailure(
     );
     return reportableDisposition(error, presentation, error.code);
   }
-  if (error instanceof WorkshopPreviewSessionTerminatedError) {
+  if (
+    error instanceof WorkshopPreviewSessionTerminatedError
+    || error instanceof WorkshopTavernSessionTerminatedError
+  ) {
     return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.sessionEnded);
   }
   const presentation = withFailure(

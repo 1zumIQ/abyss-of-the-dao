@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopTavernApplyPlanError,
+  WorkshopTavernSessionTerminatedError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   WorkshopPrivateArtifactReadError,
@@ -52,6 +53,18 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       error: { code: 'artifact-unavailable', category: 'registry' },
     });
     expect(result.ui?.error.message).not.toContain('自动检查引擎');
+    expect(result.report).toBeNull();
+  });
+
+  it('keeps an already-owned Tavern connection end local and silent', () => {
+    const result = classifyWorkshopPreviewFailure(
+      new WorkshopTavernSessionTerminatedError(),
+    );
+
+    expect(result.ui).toMatchObject({
+      target: 'action',
+      error: { code: 'session-ended' },
+    });
     expect(result.report).toBeNull();
   });
 });

@@ -1726,14 +1726,16 @@ export class WorkshopTavernController {
         partial: false,
       });
     } catch (error) {
-      reportWorkshopTavernFailure('prepared apply', error);
+      const conflict = error instanceof WorkshopTavernMutationConflictError
+        && !mutated;
+      if (!conflict) {
+        reportWorkshopTavernFailure('prepared apply', error);
+      }
       const diagnostic = safeFailureDiagnostic(
         error,
         failureDiagnostic,
         false,
       );
-      const conflict = error instanceof WorkshopTavernMutationConflictError
-        && !mutated;
       const outcome: ApplyOutcome = {
         kind: 'failure',
         code: conflict ? 'stale' : mutated ? 'partial-apply' : 'write-failed',

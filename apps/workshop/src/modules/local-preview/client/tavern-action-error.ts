@@ -4,7 +4,10 @@ import type {
   WorkshopTavernFailureDiagnosticV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernSessionTerminatedError,
+} from './workshop-preview-errors';
 
 export type WorkshopTavernAction =
   | 'capture'
@@ -109,6 +112,7 @@ export function presentWorkshopTavernActionError(
 export function isActionableWorkshopTavernActionError(
   error: unknown,
 ): boolean {
+  if (error instanceof WorkshopTavernSessionTerminatedError) return false;
   if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
   switch (error.controllerCode) {
     case 'apply-outcome-unknown':

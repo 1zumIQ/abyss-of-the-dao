@@ -14,6 +14,9 @@ import {
   WorkshopTavernBridgeActionError,
   type WorkshopTavernBridgeClient,
 } from '@/modules/local-preview/client/tavern-bridge';
+import {
+  WorkshopTavernSessionTerminatedError,
+} from '@/modules/local-preview/client/workshop-preview-errors';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
@@ -355,6 +358,20 @@ describe('WorkshopTavernSnapshotPicker', () => {
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     testState.bridge = createBridge(() => Promise.reject(expectedOutcome));
+
+    renderPicker(createPreview());
+    fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
+
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('keeps an already-reported connection termination out of Console', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    testState.bridge = createBridge(() => Promise.reject(
+      new WorkshopTavernSessionTerminatedError(),
+    ));
 
     renderPicker(createPreview());
     fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));

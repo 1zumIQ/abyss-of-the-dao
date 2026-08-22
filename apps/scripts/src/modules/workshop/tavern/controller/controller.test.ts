@@ -1230,6 +1230,8 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('treats a primary Worldbook disappearing at the owner boundary as stale', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
@@ -1268,6 +1270,7 @@ describe('Workshop Tavern controller', () => {
     });
     expect(adapter.calls).toEqual(['worldbook-switch:User Primary']);
     expect(adapter.state.worldbooks).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it('changes one exact ordinary built-in Regex without touching its neighbors', async () => {

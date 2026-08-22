@@ -686,7 +686,7 @@ describe('Workshop Tavern parent host', () => {
       )).toBe(true);
       expect(consoleError).toHaveBeenCalledWith(
         expect.stringContaining('connection deadline'),
-        expect.any(Error),
+        expect.objectContaining({ code: 'connection-timeout' }),
       );
       expect(consoleError.mock.calls.filter(
         ([label]) => typeof label === 'string'
