@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 
 import {
-  localPreviewInteractionNodeSchemaV1,
-  type LocalPreviewGraphViewModelV1,
+  localPreviewInteractionNodeSchemaV2,
+  type LocalPreviewGraphViewModelV2,
   type LocalPreviewInteractionEntryContentDetailV1,
-  type LocalPreviewInteractionNodeV1,
+  type LocalPreviewInteractionNodeV2,
   type LocalPreviewInteractionPackageContentActionV1,
   type LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/ui/view-model';
@@ -27,7 +27,7 @@ export type LocalPreviewNodeDetailRequestV1 = Readonly<{
 
 export interface LocalPreviewSelectedNodeInspectorProps {
   selectedNodeId: string | null;
-  graph: LocalPreviewGraphViewModelV1;
+  graph: LocalPreviewGraphViewModelV2;
   revision: number;
   checking?: boolean;
   applySwitchAction(
@@ -41,7 +41,7 @@ export interface LocalPreviewSelectedNodeInspectorProps {
   loadNodeDetail(
     request: LocalPreviewNodeDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionNodeV1>;
+  ): Promise<LocalPreviewInteractionNodeV2>;
   loadEntryContentDetail(
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
@@ -54,7 +54,7 @@ type SelectedNodeState =
   | Readonly<{
     requestKey: string;
     status: 'ready';
-    node: LocalPreviewInteractionNodeV1;
+    node: LocalPreviewInteractionNodeV2;
   }>
   | Readonly<{ requestKey: string; status: 'failed'; node: null }>;
 
@@ -108,7 +108,7 @@ export function LocalPreviewSelectedNodeInspector({
     }, { signal: controller.signal }).then(
       (node) => {
         if (controller.signal.aborted) return;
-        const parsed = localPreviewInteractionNodeSchemaV1.safeParse(node);
+        const parsed = localPreviewInteractionNodeSchemaV2.safeParse(node);
         setState(parsed.success
           ? { requestKey, status: 'ready', node: parsed.data }
           : { requestKey, status: 'failed', node: null });

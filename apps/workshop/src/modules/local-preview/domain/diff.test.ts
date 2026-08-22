@@ -25,12 +25,18 @@ function actual(): LocalPreviewActualStateV1 {
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
     closureStatus: 'complete',
+    availableComponents: [{
+      kind: 'component',
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      required: true,
+      entries: [],
+    }],
     components: [{
       kind: 'component',
       id: 'daoyuan.core',
       version: '5.2.0',
       required: true,
-      enabled: true,
       entries: [],
       diagnostics: [],
     }],
@@ -48,7 +54,6 @@ function actual(): LocalPreviewActualStateV1 {
         artifactSha256: 'a'.repeat(64),
         availability: 'available',
       }],
-      enabled: true,
       entries: [{
         entryId: ENTRY_A,
         kind: 'regex',
@@ -142,7 +147,7 @@ describe('local preview unified diff', () => {
       addedNodes: 1,
       removedNodes: 0,
       versionChangedNodes: 1,
-      enabledChangedNodes: 0,
+      runtimeStatusChangedNodes: 1,
       changedEntries: 3,
     });
   });

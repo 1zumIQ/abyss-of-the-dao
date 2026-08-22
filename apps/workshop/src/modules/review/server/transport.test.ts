@@ -237,7 +237,7 @@ describe('Workshop review server transport', () => {
       reviewDetail().resolutionEvidence,
     );
     expect(projected).toEqual({
-      resolverVersion: 1,
+      resolverVersion: 2,
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
       attemptCount: 1,

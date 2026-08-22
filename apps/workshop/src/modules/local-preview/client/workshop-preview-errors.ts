@@ -6,7 +6,7 @@ import type {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import type {
-  WorkshopLocalPreviewDetailErrorCodeV1,
+  WorkshopLocalPreviewDetailErrorCodeV2,
   WorkshopPreviewWorkerFailure,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
@@ -180,7 +180,7 @@ export class WorkshopTavernApplyPlanError extends Error {
 export class WorkshopLocalPreviewDetailError extends Error {
   readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1) {
+  constructor(readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV2) {
     super('Workshop local preview detail could not be loaded');
     this.name = 'WorkshopLocalPreviewDetailError';
   }

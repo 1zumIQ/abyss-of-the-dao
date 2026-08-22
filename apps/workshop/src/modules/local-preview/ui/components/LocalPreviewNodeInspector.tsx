@@ -15,7 +15,7 @@ import {
 
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
-  LocalPreviewInteractionNodeV1,
+  LocalPreviewInteractionNodeV2,
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/ui/view-model';
@@ -28,12 +28,12 @@ import {
   LocalPreviewEntryContentDiff,
   type LocalPreviewEntryContentDetailRequestV1,
 } from './LocalPreviewEntryContentDiff';
-import { enabledLabel, entryTitle } from './local-preview-entry';
+import { entryTitle } from './local-preview-entry';
 import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewNodeInspectorProps {
-  node: LocalPreviewInteractionNodeV1 | null;
+  node: LocalPreviewInteractionNodeV2 | null;
   checking?: boolean;
   applySwitchAction(
     action: LocalPreviewInteractionSwitchActionV1,
@@ -58,6 +58,15 @@ export interface LocalPreviewNodeInspectorProps {
 
 const ENTRY_PAGE_SIZE = 6;
 
+function runtimeStatusLabel(
+  status: LocalPreviewInteractionNodeV2['runtimeStatus']['next'],
+): string {
+  if (status === 'enabled') return '全部启用';
+  if (status === 'mixed') return '部分启用';
+  if (status === 'disabled') return '全部停用';
+  return '待确认';
+}
+
 type EntryPageState = Readonly<{
   nodeId: string;
   page: number;
@@ -69,7 +78,7 @@ type DetailSelection = Readonly<{
   entryId: string;
 }>;
 
-function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
+function nodeKindLabel(node: LocalPreviewInteractionNodeV2): string {
   if (node.kind === 'component') return '组件';
   return node.packageType === 'dlc' ? 'DLC' : 'MOD';
 }
@@ -283,8 +292,10 @@ export function LocalPreviewNodeInspector({
     ? node.versions.next
     : null;
   const nodeSwitchAvailable = node.editable
-    && node.enabled.next !== null
-    && !(node.required && node.enabled.next === true);
+    && node.runtimeStatus.next !== null
+    && node.runtimeStatus.next !== 'unknown';
+  const nextRuntimeActive = node.runtimeStatus.next === 'enabled'
+    || node.runtimeStatus.next === 'mixed';
   const statusMessage = pendingOperation !== null
     ? '正在应用调整…'
     : checking
@@ -303,15 +314,15 @@ export function LocalPreviewNodeInspector({
           <>
             {nodeSwitchAvailable ? (
               <Button
-                aria-checked={node.enabled.next === true}
+                aria-checked={nextRuntimeActive}
                 aria-label={`${node.title}开关`}
                 disabled={mutationDisabled}
                 onClick={() => {
-                  const checked = node.enabled.next !== true;
+                  const checked = node.runtimeStatus.next === 'disabled';
                   void runMutation(
                     `node-switch:${node.nodeId}`,
                     () => applySwitchAction({
-                      kind: 'set-node-enabled',
+                      kind: 'set-owner-activation',
                       target: { kind: node.kind, id: node.ownerId },
                       enabled: checked,
                     }),
@@ -323,11 +334,11 @@ export function LocalPreviewNodeInspector({
                 type="button"
                 variant="outline"
               >
-                {enabledLabel(node.enabled.next)}
+                {runtimeStatusLabel(node.runtimeStatus.next)}
               </Button>
             ) : (
               <Badge variant="outline">
-                {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
+                {runtimeStatusLabel(node.runtimeStatus.next)}
               </Badge>
             )}
             {node.canResetSwitchDefaults ? (

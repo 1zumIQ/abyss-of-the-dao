@@ -14,14 +14,14 @@ import {
   localPreviewDiagnosticPresentationV1,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
-  type LocalPreviewGraphNodeViewModelV1,
+  type LocalPreviewGraphNodeViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './local-preview-visuals.module.css';
 
 export interface LocalPreviewDiagnosticOverlayProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
-  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'title'>[];
+  nodes: readonly Pick<LocalPreviewGraphNodeViewModelV2, 'nodeId' | 'title'>[];
   className?: string;
 }
 

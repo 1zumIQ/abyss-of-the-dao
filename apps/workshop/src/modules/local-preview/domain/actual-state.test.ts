@@ -7,11 +7,11 @@ import {
   type LocalSnapshotV1,
 } from './local-snapshot';
 import type { HydratedReleaseDocumentClosureV1 } from './release-document-closure';
-import { createLocalPreviewActualStateV1 } from './actual-state';
 import {
-  createLocalPreviewProposalStateV1,
-  localPreviewComponentResolutionEnabled,
-} from './proposal';
+  createLocalPreviewActualStateV1,
+  localPreviewRuntimeStatusV1,
+} from './actual-state';
+import { createLocalPreviewProposalStateV1 } from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -141,6 +141,7 @@ function exactBinding(): LocalCardManifestBindingV1 {
         diagnostics: Object.freeze([]),
       }),
     ]),
+    regexImplementationGroups: Object.freeze([]),
     diagnostics: Object.freeze([]),
   }) as unknown as LocalCardManifestBindingV1;
 }
@@ -217,8 +218,9 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.find(({ id }) => id === 'daoyuan.core'))
-      .toMatchObject({ required: true, enabled: null, entries: [] });
+    const core = actual.components.find(({ id }) => id === 'daoyuan.core');
+    expect(core).toMatchObject({ required: true, entries: [] });
+    expect(localPreviewRuntimeStatusV1(core?.entries ?? [])).toBe('unknown');
   });
 
   it('keeps recognized Regex identity separate from runtime participation', () => {
@@ -292,20 +294,6 @@ describe('local preview actual state', () => {
           }),
           diagnostics: Object.freeze([]),
         }),
-        Object.freeze({
-          entryId: generatedEntryId,
-          kind: 'regex',
-          status: 'alternative',
-          sourceIndex: 0,
-          enabled: true,
-          implementation: Object.freeze({
-            sourceComponentId,
-            generatedComponentId,
-            role: 'generated',
-            peerEntryId: sourceEntryId,
-          }),
-          diagnostics: Object.freeze([]),
-        }),
       ]),
       regexImplementationGroups: Object.freeze([Object.freeze({
         sourceComponentId,
@@ -333,20 +321,23 @@ describe('local preview actual state', () => {
 
     expect(actual.components.find(({ id }) => id === sourceComponentId))
       .toMatchObject({
-        enabled: true,
-        implementation: { selection: 'selected' },
+        implementation: {
+          sourceComponentId,
+          generatedComponentId,
+          role: 'source',
+          applicable: true,
+        },
         entries: [{ enabled: true, bindingStatus: 'exact' }],
       });
     expect(actual.components.find(({ id }) => id === generatedComponentId))
-      .toMatchObject({
-        enabled: false,
-        implementation: { selection: 'alternative' },
-        entries: [{ enabled: true, bindingStatus: 'alternative' }],
-      });
+      .toBeUndefined();
+    expect(actual.availableComponents.filter(({ implementation }) => implementation != null)
+      .map(({ id }) => id))
+      .toEqual([sourceComponentId, generatedComponentId]);
     expect(createLocalPreviewProposalStateV1(actual).components
       .filter(({ implementation }) => implementation != null)
-      .map((component) => localPreviewComponentResolutionEnabled(component)))
-      .toEqual([true, false]);
+      .map(({ id }) => id))
+      .toEqual([sourceComponentId]);
 
     const allDisabled = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
@@ -365,19 +356,46 @@ describe('local preview actual state', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
     });
-    expect(allDisabled.components.filter(({ implementation }) => implementation != null))
-      .toEqual([
-        expect.objectContaining({
-          id: sourceComponentId,
-          enabled: false,
-          implementation: expect.objectContaining({ selection: 'selected' }),
-        }),
-        expect.objectContaining({
-          id: generatedComponentId,
-          enabled: false,
-          implementation: expect.objectContaining({ selection: 'alternative' }),
-        }),
-      ]);
+    const installedImplementation = allDisabled.components.filter(
+      ({ implementation }) => implementation != null,
+    );
+    expect(installedImplementation).toEqual([
+      expect.objectContaining({
+        id: sourceComponentId,
+        entries: [expect.objectContaining({ enabled: false })],
+      }),
+    ]);
+    expect(localPreviewRuntimeStatusV1(installedImplementation[0]?.entries ?? []))
+      .toBe('disabled');
+
+    const unrecognized = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding: {
+        ...binding,
+        entries: binding.entries.filter((entry) => entry.implementation == null),
+        regexImplementationGroups: [Object.freeze({
+          ...binding.regexImplementationGroups[0]!,
+          selectedComponentId: null,
+          selection: 'unrecognized',
+          diagnostics: Object.freeze([Object.freeze({
+            code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+          })]),
+        })],
+      },
+      recognition: { markerCount: 0, releases: [] },
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
+        releases: [],
+        withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
+    });
+    expect(unrecognized.components.filter(({ implementation }) => implementation != null))
+      .toEqual([]);
+    expect(unrecognized.availableComponents.filter(
+      ({ id }) => id === sourceComponentId || id === generatedComponentId,
+    ).map(({ id }) => id)).toEqual([sourceComponentId, generatedComponentId]);
   });
 
   it('projects exact imported versions and switches without changing local state', () => {
@@ -392,10 +410,13 @@ describe('local preview actual state', () => {
       'daoyuan.core',
       'daoyuan.optional',
     ]);
-    expect(actual.components[0]).toMatchObject({ enabled: false, version: '5.2.0' });
+    expect(actual.components[0]).toMatchObject({ version: '5.2.0' });
+    expect(localPreviewRuntimeStatusV1(actual.components[0]?.entries ?? []))
+      .toBe('disabled');
+    expect(localPreviewRuntimeStatusV1(actual.components[1]?.entries ?? []))
+      .toBe('enabled');
     expect(actual.packages[0]).toMatchObject({
       id: PACKAGE_ID,
-      enabled: true,
       selectedRelease: { version: '1.0.0', artifactSha256: HASH },
     });
     expect(actual.packages[0]?.entries).toEqual([expect.objectContaining({
@@ -403,12 +424,44 @@ describe('local preview actual state', () => {
       enabled: true,
       defaultEnabled: false,
     })]);
+    expect(localPreviewRuntimeStatusV1(actual.packages[0]?.entries ?? []))
+      .toBe('enabled');
     expect(actual.diagnostics).toContainEqual({
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
       effect: 'warning',
     });
     expect(actual.closureStatus).toBe('complete');
     expect(JSON.stringify(actual)).not.toContain('private');
+  });
+
+  it('keeps a source-backed component uninstalled until every member has a locator', () => {
+    const baseline = exactBinding();
+    const binding = Object.freeze({
+      ...baseline,
+      entries: Object.freeze(baseline.entries.map((entry) => (
+        entry.entryId === 'daoyuan.regex.optional'
+          ? Object.freeze({
+              ...entry,
+              status: 'unmatched' as const,
+              sourceIndex: null,
+              enabled: null,
+              diagnostics: Object.freeze([Object.freeze({
+                code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const,
+              })]),
+            })
+          : entry
+      ))),
+    }) as LocalCardManifestBindingV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.availableComponents.map(({ id }) => id)).toContain('daoyuan.optional');
+    expect(actual.components.map(({ id }) => id)).not.toContain('daoyuan.optional');
   });
 
   it('turns controller ownership findings into blocking actual diagnostics', () => {

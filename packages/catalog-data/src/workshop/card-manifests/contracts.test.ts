@@ -333,6 +333,15 @@ describe('CardManifest V2 contracts', () => {
             },
           };
         }
+        if (component.id === 'daoyuan.worldbook.core.mvu') {
+          return {
+            ...component,
+            dependencies: {
+              'daoyuan.core': '>=4.9.0 <6.0.0',
+              'daoyuan.worldbook.core': '>=4.9.0 <6.0.0',
+            },
+          };
+        }
         return component;
       }),
     };

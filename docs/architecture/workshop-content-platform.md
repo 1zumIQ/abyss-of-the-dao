@@ -28,7 +28,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 
 第一阶段目标：
 
-1. 把 DaoYuan 角色卡内置的 Worldbook、Regex、Character、MVU 等内容投影为可识别、可关闭、可参与依赖解析的受控组件。
+1. 把 DaoYuan 角色卡内置的 Worldbook、Regex、Character、MVU 等内容投影为可识别安装、可独立控制运行状态、可参与安装依赖解析的受控组件。
 2. 为官方 DLC 与社区 MOD 建立统一、可版本化、可审核、可签名的内容模型。
 3. 提供人性化的 Web 创作器。作者通过表单填写 Worldbook 字段、词条、Regex 设置、注入深度、角色资料与文本资源，并直接上传图片二进制；作者不手写最终 manifest。
 4. 使用 SemVer 解析对 `daoyuan.core` 和其它节点的依赖范围、冲突与确定性加载顺序。
@@ -82,7 +82,7 @@ daoyuan.<官方组件名称>       # 门派等内置扩展，可关闭
 daoyuan.regex.<namespace...> # 正则注入与 MVU 状态栏等，可关闭
 ```
 
-所有 `CardComponent` 合在一起才是角色卡本身。除 `daoyuan.core` 外，组件可以关闭，也可以与第三方 MOD 形成依赖或冲突。
+`CardManifest` 中所有 `CardComponent` 是当前 core 的可用组件目录；真实角色卡只安装其中由完整物理实现识别出的集合。除必选安装根 `daoyuan.core` 外，组件可以由受支持动作安装/替换，其成员条目可以独立停用；与第三方 MOD 的依赖和冲突严格描述安装关系。
 
 ### 3.4 `WorkshopPackage`
 
@@ -252,7 +252,7 @@ WorkshopPublisherStatus
 
 ### 6.1 角色卡不是 Workshop 包
 
-`daoyuan.core`、门派扩展、正则注入和 MVU 状态栏等共同组成角色卡。Workshop 不安装或卸载它们；V1 浏览器在本地读取用户明确选择的完整角色卡 JSON，并用官方 `CardManifest` 为可控部分建立启用状态、依赖和冲突模型。
+`daoyuan.core`、realm/encounter、正则注入和 MVU 状态栏等共同组成角色卡。Workshop 从真实条目识别已安装集合，并用官方 `CardManifest` 建立安装依赖、安装冲突与独立运行状态；当前只为受评审的 Legacy/Workshop 角色注入实现组提供物理替换路径，不现场安装任意普通内置组件。
 
 `daoyuan.core` 具体代表 Worldbook、Regex 之外的基础角色卡本体，包括角色卡元数据、description、system prompt 与 first message 等源字段。这些字段可以留在本地快照中供真实只读预览，但 Workshop 不把它们复制到服务端、独立可编辑模型或临时方案写集。
 
@@ -789,7 +789,7 @@ manifest `files` 必须完整且无重复地覆盖 manifest 自身之外的所�
 
 解析图包含：
 
-- `CardComponent`：来自本地快照匹配的目标角色卡，不下载。图中只包含 `daoyuan.core`、当前 `proposed` 中总开关为开的组件及其依赖闭包；总开关为关的组件不会作为 inactive 节点保留在图中。
+- `CardComponent`：来自本地快照匹配或受评审内置实现替换，不作为独立下载包。图中包含 `proposal.components` 的完整安装集合；成员条目全部停用时仍保留节点、满足依赖并参与冲突。
 - `PackageRelease`：来自已发布 DLC/MOD，拥有精确 SemVer 与 artifact hash。
 
 DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼此之间的必需关系或冲突。
@@ -844,14 +844,14 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - `@dagrejs/graphlib` 负责最终已选版本图、完整循环诊断和拓扑排序；V1 不使用 `dependency-graph`。
 - 跨候选版本求解使用 Accepted Route A：固定 Rust `1.92.0`、`pubgrub 0.4.0` 与 `wasm-bindgen 0.2.126` 的 browser WASM kernel；Workshop 只维护 strict Zod/`semver` 离散候选 adapter、稳定偏好和领域原因映射，不手写通用 SAT/CDCL/PubGrub 内核。生成物提交到 `apps/workshop/generated/resolver`，普通 build（Cloudflare/Vercel）不安装 Rust。
 - Resolver 的可信候选只来自已验证 Index；默认值、顺序和正文只来自已验证 ReleaseDocument。Index/ReleaseDocument 的发布和浏览器读取都执行固定结构/字节 profile，超过上限失败关闭，不能截断。
-- 图节点只包含已经选定精确版本的 PackageRelease 和当前有效 CardComponent；版本求解完成前的候选不得混入最终加载图。
+- 图节点只包含已经选定精确版本的 PackageRelease 和拟议安装 CardComponent；版本求解完成前的候选不得混入最终加载图。
 - 依赖边决定的先后关系永远优先。当前同时可加载的无依赖节点按 `CardComponent -> DLC -> MOD -> 完整节点 ID 升序` 稳定排序。
 - tie-breaker 只保证确定性，不表达语义依赖；作者需要某节点先加载时必须声明 dependency，不能依赖类别或字典序巧合。
 
 浏览器本地生成结构化解析结果，至少包含：
 
 - `daoyuan.core` 精确版本。
-- 每个 CardComponent 的启用状态，以及继承自 core 的精确有效版本。
+- 每个已选择 CardComponent 的安装 membership、派生运行状态，以及继承自 core 的精确有效版本。
 - 每个 DLC/MOD 的精确版本。
 - release/artifact SHA-256。
 - ReleaseDocument SHA-256。
@@ -890,14 +890,14 @@ type EntryOrdering = {
 - V1 输入在领域匹配前执行有界解码：UTF-8 文件最多 16 MiB、JSON 深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB；超过任一项拒绝整份输入，不截断也不上传服务端。
 - V1 文件适配器用于本地、自动化测试和 Cloudflare Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
 - 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。
-- CardComponent 与 DLC/MOD 的依赖图开关粒度仍是完整节点；条目开关不参与依赖图，也不能绕过组件级冲突。节点总开关的既有重置语义只作用于内存中的 `proposed`。
+- CardComponent 与 DLC/MOD 的依赖和冲突只读取完整安装节点 membership；条目开关不参与依赖图，也不能绕过组件级冲突。节点运行开关的批量重置语义只作用于内存中的 `proposed` entries，不安装或移除 owner。
 - 候选在 hard pin、hard exclusion 和未经用户移除的 `actual` package presence 约束内先尝试当前精确版本，再按稳定 MRV/packageId/SemVer 顺序返回第一个兼容方案；不做全局最小变更优化。用户显式选择的 available exact version 形成 hard pin，withdrawn/yanked 或当前固定 Index 不存在的版本不得静默替换。
 - PackageRelease 版本变化在内存方案中按稳定 `entryId` 计算：同 ID 保留拟议开关，新增使用新 release 默认，删除从拟议闭包移除，语义替换必须使用新 ID。V1 不保存或应用这次迁移。
-- 解析器不得为了得到可行结果而静默关闭冲突一方，也不得自动启用已停用的现有 PackageRelease/CardComponent。候选依赖停用节点时先尝试其它版本；仍然需要时显示原因与“启用并重新检查”，只有用户点击后才改变启停状态。
+- 解析器不得为了得到可行结果而静默移除冲突一方。已安装且运行停用的 PackageRelease/CardComponent 仍满足安装依赖；依赖未安装目标时只能选择真实可安装候选。Resolver 不接收、返回或修改 owner/entry activation。
 - 用户添加、删除、升级或点击“修复依赖”的动作本身授权求解；成功结果原子更新内存 `proposed`，全部直接和传递变化进入同一预览并提供整次动作撤销，不再增加“接受完整修复”状态。无解时不提交部分 closure；保留上一份完整图，仅叠加直接动作与已证明的最小冲突关系。
 - 当前未应用动作可以临时区分用户加入与求解器加入，用于解释、撤销和清理。用户删除 package 是 hard exclusion，resolver 不得偷偷重加。repair 可以添加缺失传递依赖、改变未 pin 版本，并移除仅由本次会话求解器自动加入、尚未真实安装且现已无用的依赖；不能删除或停用任何 `actual` 节点、覆盖 pin 或撤销 exclusion。
 - 目录 package 卡片使用 split `+`：主按钮按 latest 偏好加入但不锁定，下拉列当前 Index 最新三个 `available` exact versions 并在选择后 hard-pin。固定 `available` release 详情只使用普通 `+` 或“切换到 vX.Y.Z”，不再重复版本下拉；同版本显示“已安装/已选择”。锁定、取消锁定和移除从 package/release 详情、预览图节点详情或配置详情显式执行；`yanked` release 没有新增、切换或锁定入口。
-- 可展开的“预览”面板不是候选篮子，而是 `actual + proposed` 的单一合并依赖图。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。停用、移除等节点和非活动边保留并弱化，但退出有效求解。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
+- 可展开的“预览”面板不是候选篮子，而是 `proposal` 的单一安装依赖图，并以 `actual` 提供 before 对照。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。运行停用节点仍在图中；未安装 CardManifest candidate 只进入独立“未安装组件”清单，不获得 installed version。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
 - 配置详情是同一状态和依赖图的展开视图，不创建左右窗口、第二面板或另一份 `actual/proposed`。真实本地正文和 PackageRelease 正文差异在同一节点或条目详情中展开。没有精确匹配 CardManifest 的本地角色卡时，只能给出 package-to-package 分析，并用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡。
 - 每个异步动作使用 `sessionRevision + actionId`；更换角色卡、撤销或后续动作后到达的旧 Worker 结果必须丢弃。V1 首次选择角色卡会合并之前加入的 package；更换角色卡会清空调整、锁定、排除与撤销历史后重建。
 - 完整结果只有 `valid`、`valid-with-warnings` 与 `invalid`。缺少硬依赖、核心不兼容、互斥、依赖环、PackageRelease 条目闭包矛盾、artifact hash prefix 矛盾、拟议结果仍包含 withdrawn/yanked 节点，或准备调整的组件无法唯一定位时必须阻断；用户修改、PackageRelease 非开关正文变化、外部作用域不可见和与本次调整无关的未匹配内容为 warning。

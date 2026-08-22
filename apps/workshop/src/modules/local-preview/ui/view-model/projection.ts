@@ -19,16 +19,16 @@ import {
 } from '@/modules/local-preview/domain';
 
 import {
-  localPreviewProjectionSchemaV1,
-  type LocalPreviewProjectionV1,
+  localPreviewProjectionSchemaV2,
+  type LocalPreviewProjectionV2,
 } from './contracts';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
 import {
-  createLocalPreviewGraphViewModelV1,
-  type LocalPreviewGraphViewModelV1,
+  createLocalPreviewGraphViewModelV2,
+  type LocalPreviewGraphViewModelV2,
 } from './graph';
 import {
   freezeLocalPreviewViewModel,
@@ -38,7 +38,7 @@ import {
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 export {
-  createEmptyLocalPreviewProjectionV1,
+  createEmptyLocalPreviewProjectionV2,
 } from './empty-projection';
 
 export type LocalPreviewDirectPackageIntentV1 = Readonly<{
@@ -46,7 +46,7 @@ export type LocalPreviewDirectPackageIntentV1 = Readonly<{
   version: string | null;
 }>;
 
-export type LocalPreviewProjectionInputV1 = Readonly<{
+export type LocalPreviewProjectionInputV2 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
   actual: LocalPreviewActualStateV1 | null;
   /** Worker-owned direct edits; omitted before actual-state verification. */
@@ -129,7 +129,6 @@ function proposedPackageForPin(
     version,
     artifactSha256,
     availability: release.availability,
-    enabled: current?.enabled ?? true,
     // Until the exact ReleaseDocument is verified, retain only already known
     // switches. This prevents a version choice from inventing entry defaults.
     entries: current?.entries ?? Object.freeze([]),
@@ -138,7 +137,7 @@ function proposedPackageForPin(
 }
 
 function createDirectProposalState(
-  input: LocalPreviewProjectionInputV1,
+  input: LocalPreviewProjectionInputV2,
 ): LocalPreviewProposalStateV1 {
   const base = input.proposalState ?? createLocalPreviewProposalStateV1(input.actual);
   if (base.actual !== input.actual) {
@@ -183,7 +182,6 @@ function createDirectProposalState(
         version: null,
         artifactSha256: null,
         availability: 'unresolved',
-        enabled: true,
         entries: Object.freeze([]),
         provenance: 'user',
       }));
@@ -212,7 +210,7 @@ function createDirectProposalState(
  * React views cannot drift into separate interpretations of direct intents.
  */
 export function createLocalPreviewEffectiveProposalStateV1(
-  input: LocalPreviewProjectionInputV1,
+  input: LocalPreviewProjectionInputV2,
 ): LocalPreviewProposalStateV1 {
   return createDirectProposalState(input);
 }
@@ -306,7 +304,7 @@ function exactClosureComplete(
 function proposalVerdict(
   state: LocalPreviewProposalStateV1,
   input: Pick<
-    LocalPreviewProjectionInputV1,
+    LocalPreviewProjectionInputV2,
     | 'checking'
     | 'readOnly'
     | 'missingActualReason'
@@ -393,7 +391,7 @@ function reasonNodeIds(reason: LocalPreviewResolutionReasonV1): readonly string[
 function evidenceForReasons(
   reasons: readonly LocalPreviewResolutionReasonV1[],
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewGraphViewModelV2,
 ): LocalPreviewDiagnosticEvidenceV1 {
   const nodeIds = new Set(reasons.flatMap(reasonNodeIds));
   const edgeIds = new Set<string>();
@@ -432,7 +430,7 @@ function evidenceForReasons(
 
 function resolutionEvidenceForState(
   state: LocalPreviewProposalStateV1,
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewGraphViewModelV2,
 ): LocalPreviewDiagnosticEvidenceV1 | null {
   if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
     return null;
@@ -446,7 +444,7 @@ function resolutionEvidenceForState(
 
 function minimumConflictForState(
   state: LocalPreviewProposalStateV1,
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewGraphViewModelV2,
 ): LocalPreviewDiagnosticEvidenceV1 | null {
   if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
     return null;
@@ -465,14 +463,14 @@ function minimumConflictForState(
 }
 
 function assembleProjection(
-  kind: LocalPreviewProjectionV1['kind'],
+  kind: LocalPreviewProjectionV2['kind'],
   state: LocalPreviewProposalStateV1,
   diff: LocalPreviewDiffV1,
   verdict: LocalPreviewVerdictResultV1,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
-): LocalPreviewProjectionV1 {
-  const graph = createLocalPreviewGraphViewModelV1({
+): LocalPreviewProjectionV2 {
+  const graph = createLocalPreviewGraphViewModelV2({
     state,
     diff,
     verdict,
@@ -481,7 +479,7 @@ function assembleProjection(
   });
   const diagnosticEvidence = resolutionEvidenceForState(state, graph);
   const minimumConflict = minimumConflictForState(state, graph);
-  const projection = localPreviewProjectionSchemaV1.parse({
+  const projection = localPreviewProjectionSchemaV2.parse({
     kind,
     graph,
     diff: createLocalPreviewUnifiedDiffViewModelV1({
@@ -497,12 +495,12 @@ function assembleProjection(
       minimumConflict,
     }),
   });
-  return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
+  return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV2;
 }
 
-export function createLocalPreviewProjectionV1(
-  input: LocalPreviewProjectionInputV1,
-): LocalPreviewProjectionV1 {
+export function createLocalPreviewProjectionV2(
+  input: LocalPreviewProjectionInputV2,
+): LocalPreviewProjectionV2 {
   const state = createLocalPreviewEffectiveProposalStateV1(input);
   const diff = removeUnverifiedEntryChanges(
     createLocalPreviewDiffV1(state),
@@ -510,7 +508,7 @@ export function createLocalPreviewProjectionV1(
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
   const verdict = proposalVerdict(state, input);
-  const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
+  const kind: LocalPreviewProjectionV2['kind'] = verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges
       ? 'intent-overlay'

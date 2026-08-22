@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
+  deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
-import { createLocalPreviewInteractionProjectionV1 } from './interaction';
+import type { LocalPreviewGraphViewModelV2 } from './graph';
+import { createLocalPreviewInteractionProjectionV2 } from './interaction';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction-test';
 const VERSION = '1.2.3';
@@ -30,6 +30,7 @@ function actual(
     closureStatus: availability === 'withdrawn'
       ? 'unverified-withdrawn'
       : 'complete',
+    availableComponents: [],
     components: [],
     packages: [{
       kind: 'package',
@@ -45,7 +46,6 @@ function actual(
         artifactSha256: `sha256:${'b'.repeat(64)}`,
         availability,
       }],
-      enabled: true,
       entries: [{
         entryId: ENTRY_ID,
         kind: availability === 'withdrawn' ? 'worldbook' : 'character',
@@ -64,7 +64,7 @@ function actual(
 
 function graph(
   availability: 'available' | 'withdrawn' = 'available',
-): LocalPreviewGraphViewModelV1 {
+): LocalPreviewGraphViewModelV2 {
   return {
     nodes: [{
       nodeId: `package:${PACKAGE_ID}`,
@@ -75,11 +75,9 @@ function graph(
       required: false,
       membership: { actual: true, proposed: true },
       versions: { actual: VERSION, proposed: VERSION },
-      enabled: { actual: true, proposed: true },
-      activity: { actual: 'active', proposed: 'active' },
+      runtimeStatus: { actual: 'disabled', proposed: 'disabled' },
       availability: { actual: availability, proposed: availability },
       change: 'preserved',
-      applicationEffect: 'none',
       changedEntryCount: 0,
       hardPinned: false,
       hardExcluded: false,
@@ -93,7 +91,7 @@ function graph(
     }],
     edges: [],
     unresolvedRelations: [],
-    inactiveComponents: [],
+    uninstalledComponents: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -141,48 +139,62 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
 }
 
 function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
-  const component = (
+  const implementation = (
     id: string,
     role: 'source' | 'generated',
-    selected: boolean,
   ) => ({
     kind: 'component' as const,
     id,
     version: '5.3.0',
     required: false,
-    enabled: selected,
     implementation: {
       sourceComponentId: LEGACY_COMPONENT_ID,
       generatedComponentId: WORKSHOP_COMPONENT_ID,
       role,
-      selection: selected ? 'selected' as const : 'alternative' as const,
       applicable: true,
     },
+  });
+  const availableComponents = [
+    {
+      ...implementation(LEGACY_COMPONENT_ID, 'source'),
+      entries: [{
+        entryId: LEGACY_REGEX_ENTRY_ID,
+        kind: 'regex' as const,
+        defaultEnabled: true,
+        implementationPeerEntryId: WORKSHOP_REGEX_ENTRY_ID,
+      }],
+    },
+    {
+      ...implementation(WORKSHOP_COMPONENT_ID, 'generated'),
+      entries: [{
+        entryId: WORKSHOP_REGEX_ENTRY_ID,
+        kind: 'regex' as const,
+        defaultEnabled: true,
+        implementationPeerEntryId: LEGACY_REGEX_ENTRY_ID,
+      }],
+    },
+  ];
+  const installed = availableComponents[0]!;
+  const component = {
+    ...installed,
     entries: [{
-      entryId: role === 'source'
-        ? LEGACY_REGEX_ENTRY_ID
-        : WORKSHOP_REGEX_ENTRY_ID,
+      ...installed.entries[0]!,
       kind: 'regex' as const,
       enabled: true,
       defaultEnabled: true,
-      bindingStatus: selected ? 'exact' as const : 'alternative' as const,
-      implementationPeerEntryId: role === 'source'
-        ? WORKSHOP_REGEX_ENTRY_ID
-        : LEGACY_REGEX_ENTRY_ID,
+      bindingStatus: 'exact' as const,
       diagnostics: [],
     }],
     diagnostics: [],
-  });
+  };
   return {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact',
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
     closureStatus: 'complete',
-    components: [
-      component(LEGACY_COMPONENT_ID, 'source', true),
-      component(WORKSHOP_COMPONENT_ID, 'generated', false),
-    ],
+    availableComponents,
+    components: [component],
     packages: [],
     diagnostics: [],
   };
@@ -190,8 +202,11 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
 
 function componentGraph(
   ownerId: string,
-  enabled: Readonly<{ actual: boolean | null; proposed: boolean | null }>,
-): LocalPreviewGraphViewModelV1 {
+  runtimeStatus: Readonly<{
+    actual: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
+    proposed: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
+  }>,
+): LocalPreviewGraphViewModelV2 {
   return {
     ...graph(),
     nodes: [{
@@ -201,18 +216,17 @@ function componentGraph(
       ownerId,
       packageType: null,
       title: 'Workshop 角色池注入',
-      versions: { actual: '5.3.0', proposed: '5.3.0' },
-      enabled,
-      activity: {
-        actual: enabled.actual === null
-          ? 'unverified'
-          : enabled.actual ? 'active' : 'inactive',
-        proposed: enabled.proposed === null
-          ? 'unverified'
-          : enabled.proposed ? 'active' : 'inactive',
+      membership: {
+        actual: runtimeStatus.actual !== null,
+        proposed: runtimeStatus.proposed !== null,
       },
+      versions: {
+        actual: runtimeStatus.actual === null ? null : '5.3.0',
+        proposed: runtimeStatus.proposed === null ? null : '5.3.0',
+      },
+      runtimeStatus,
       availability: { actual: null, proposed: null },
-      change: enabled.actual === enabled.proposed
+      change: runtimeStatus.actual === runtimeStatus.proposed
         ? 'preserved'
         : 'settings-changed',
       statusLabels: ['已调整'],
@@ -223,7 +237,7 @@ function componentGraph(
 
 describe('local preview interaction projection', () => {
   it('projects bounded switch and content capabilities without raw bodies', () => {
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -233,6 +247,7 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
+    expect(projection.schemaVersion).toBe(2);
     expect(projection.nodes[0]).toMatchObject({
       editable: true,
       packageType: 'dlc',
@@ -266,7 +281,7 @@ describe('local preview interaction projection', () => {
         title: '',
       })),
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -283,15 +298,16 @@ describe('local preview interaction projection', () => {
   });
 
   it('resolves titles from the proposed version inventory for uninstalled previews', () => {
-    const proposedOnlyGraph: LocalPreviewGraphViewModelV1 = {
+    const proposedOnlyGraph: LocalPreviewGraphViewModelV2 = {
       ...graph(),
       nodes: [{
         ...graph().nodes[0]!,
         versions: { actual: null, proposed: VERSION },
         membership: { actual: false, proposed: true },
+        runtimeStatus: { actual: null, proposed: 'disabled' },
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: proposedOnlyGraph,
       packageContent: new Map([[
@@ -308,7 +324,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('keeps withdrawn content unverified and non-restorable', () => {
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(actual('withdrawn')),
       graph: graph('withdrawn'),
       packageContent: new Map(),
@@ -332,7 +348,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('turns every mutation capability off after snapshot expiry', () => {
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -355,40 +371,44 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it('projects a verified implementation alternative as an exact planned replacement', () => {
-    const state = applyLocalPreviewDirectSwitchActionV1(
-      createLocalPreviewProposalStateV1(actualWithVerifiedAlternative()),
-      {
-        actionId: 'select-workshop-implementation',
-        action: {
-          kind: 'set-node-enabled',
-          target: { kind: 'component', id: WORKSHOP_COMPONENT_ID },
-          enabled: true,
-        },
-      },
-    );
+  it('projects an uninstalled implementation candidate as exact planned content', () => {
+    const baseline = createLocalPreviewProposalStateV1(actualWithVerifiedAlternative());
+    const candidate = baseline.actual!.availableComponents.find(
+      ({ id }) => id === WORKSHOP_COMPONENT_ID,
+    )!;
+    const state = deepFreezeLocalPreviewValue({
+      ...baseline,
+      components: [{
+        ...candidate,
+        entries: candidate.entries.map((entry) => ({
+          ...entry,
+          enabled: entry.defaultEnabled,
+          editable: true,
+          source: 'release-default' as const,
+        })),
+      }],
+    }) as typeof baseline;
 
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state,
       graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: false,
-        proposed: true,
+        actual: null,
+        proposed: 'enabled',
       }),
       packageContent: new Map(),
       readOnly: false,
     });
 
     expect(projection.nodes[0]).toMatchObject({
-      contentStatus: 'alternative',
+      membership: { installed: false, next: true },
+      contentStatus: 'not-applicable',
       entries: [{
         content: {
-          installedStatus: 'alternative',
+          installedStatus: 'not-applicable',
           nextStatus: 'exact',
           changedFromInstalled: true,
         },
-        accessibleText: expect.stringMatching(
-          /当前使用另一实现.*调整后与原版一致/u,
-        ),
+        accessibleText: expect.stringContaining('调整后与原版一致'),
       }],
     });
   });
@@ -401,7 +421,6 @@ describe('local preview interaction projection', () => {
         id: WORKSHOP_COMPONENT_ID,
         version: '5.3.0',
         required: false,
-        enabled: null,
         implementation: null,
         entries: [{
           entryId: WORKSHOP_REGEX_ENTRY_ID,
@@ -417,11 +436,11 @@ describe('local preview interaction projection', () => {
         diagnostics: [],
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(unknownActual),
       graph: componentGraph(WORKSHOP_COMPONENT_ID, {
-        actual: null,
-        proposed: null,
+        actual: 'unknown',
+        proposed: 'unknown',
       }),
       packageContent: new Map(),
       readOnly: false,

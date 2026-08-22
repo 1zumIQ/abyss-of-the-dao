@@ -12,7 +12,7 @@ vi.mock('lucide-react', async () => {
 });
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
@@ -30,6 +30,7 @@ function createPreview(undoDepth: number): WorkshopPreviewContextValue {
       resetChanges: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
+      installComponent: vi.fn(async () => true),
       applyPackageContent: vi.fn(async () => true),
       prepareTavernApply: vi.fn(async () => null),
       applyTavernPrepared: vi.fn(async () => true),
@@ -54,7 +55,7 @@ function createPreview(undoDepth: number): WorkshopPreviewContextValue {
       closure: null,
       transition: null,
       packageIntentDirection: null,
-      projection: createEmptyLocalPreviewProjectionV1(),
+      projection: createEmptyLocalPreviewProjectionV2(),
     }),
   };
 }

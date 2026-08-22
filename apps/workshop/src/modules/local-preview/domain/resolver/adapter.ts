@@ -1,15 +1,19 @@
 import semver from 'semver';
 
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import {
-  localPreviewResolutionRequestSchemaV2,
+  localPreviewResolutionRequestSchemaV3,
   localPreviewResolutionResultSchemaV2,
   type LocalPreviewResolutionDiagnosticCode,
-  type LocalPreviewResolutionRequestV2,
+  type LocalPreviewResolutionRequestV3,
   type LocalPreviewResolutionResultV2,
   type LocalPreviewResolvedComponentSelectionV2,
   type LocalPreviewResolvedPackageSelectionV1,
-  type LocalPreviewResolverPortV2,
+  type LocalPreviewResolverPortV3,
 } from '../proposal';
 import {
   localPreviewResolutionReasonSchemaV1,
@@ -44,6 +48,7 @@ import {
   localPreviewSolverInputSchemaV1,
   type LocalPreviewSolverInputV1,
   type LocalPreviewSolverMetricsV1,
+  type LocalPreviewSolverOutputV1,
   type LocalPreviewSolverReasonV1,
 } from './wire';
 
@@ -85,9 +90,8 @@ type CompiledSolverInput = Readonly<{
   wire: LocalPreviewSolverInputV1;
   nodes: ReadonlyMap<string, CatalogNode>;
   manifest: RegistryCardManifestV1 | null;
-  requestPackages: ReadonlyMap<string, LocalPreviewResolutionRequestV2['packages'][number]>;
-  requestComponents: ReadonlyMap<string, LocalPreviewResolutionRequestV2['components'][number]>;
-  disabledNodeIds: ReadonlySet<string>;
+  requestPackages: ReadonlyMap<string, LocalPreviewResolutionRequestV3['packages'][number]>;
+  implementationPreferences: LocalPreviewResolutionRequestV3['implementationPreferences'];
   excludedPackageIds: ReadonlySet<string>;
   relationRanges: ReadonlyMap<string, string>;
 }>;
@@ -96,16 +100,16 @@ export type LocalPreviewResolverExecutionMetricsV1 = LocalPreviewSolverMetricsV1
   wasmMemoryByteLength: number | null;
 }>;
 
-export type LocalPreviewResolverDetailedResultV2 = Readonly<{
+export type LocalPreviewResolverDetailedResultV3 = Readonly<{
   result: LocalPreviewResolutionResultV2;
   reasons: readonly LocalPreviewResolutionReasonV1[];
   metrics: LocalPreviewResolverExecutionMetricsV1 | null;
 }>;
 
-export type LocalPreviewResolverV2 = LocalPreviewResolverPortV2 & Readonly<{
+export type LocalPreviewResolverV3 = LocalPreviewResolverPortV3 & Readonly<{
   resolveDetailed(
-    request: LocalPreviewResolutionRequestV2,
-  ): Promise<LocalPreviewResolverDetailedResultV2>;
+    request: LocalPreviewResolutionRequestV3,
+  ): Promise<LocalPreviewResolverDetailedResultV3>;
   compilationMetrics(): Readonly<{
     catalogCompilations: 1;
     resolutions: number;
@@ -115,15 +119,6 @@ export type LocalPreviewResolverV2 = LocalPreviewResolverPortV2 & Readonly<{
 }>;
 
 class ResolverAdapterInputError extends Error {}
-
-type ResolutionComponentV2 = LocalPreviewResolutionRequestV2['components'][number];
-type FixedResolutionComponentV2 = Extract<ResolutionComponentV2, { mode: 'fixed' }>;
-
-function isFixedResolutionComponent(
-  component: ResolutionComponentV2,
-): component is FixedResolutionComponentV2 {
-  return component.mode === 'fixed';
-}
 
 function stableStrings(values: Iterable<string>): string[] {
   return [...new Set(values)].sort(compareBinaryText);
@@ -150,27 +145,51 @@ function relationKey(
 
 function selectedManifest(
   catalog: CompiledCatalog,
-  request: LocalPreviewResolutionRequestV2,
+  request: LocalPreviewResolutionRequestV3,
 ): CompiledManifest | null {
-  if (request.components.length === 0) return null;
-  const coreVersions = new Set(request.components.map(({ version }) => version));
-  if (coreVersions.size !== 1) {
-    throw new ResolverAdapterInputError('Component versions must share one core version');
+  if (request.coreVersion === null) {
+    if (
+      request.retainedComponents.length > 0
+      || request.implementationPreferences.length > 0
+    ) {
+      throw new ResolverAdapterInputError('Component intent requires a CardManifest');
+    }
+    return null;
   }
-  const coreVersion = request.components[0]?.version;
-  const compiledManifest = catalog.manifestsByCoreVersion.get(coreVersion ?? '');
+  const compiledManifest = catalog.manifestsByCoreVersion.get(request.coreVersion);
   if (!compiledManifest) {
     throw new ResolverAdapterInputError('Pinned Index has no matching CardManifest');
   }
-  const manifest = compiledManifest.manifest;
-  const expectedIds = manifest.components.map(({ id }) => id).sort(compareBinaryText);
-  const actualIds = request.components.map(({ componentId }) => componentId)
-    .sort(compareBinaryText);
-  if (
-    expectedIds.length !== actualIds.length
-    || expectedIds.some((componentId, indexValue) => componentId !== actualIds[indexValue])
-  ) {
-    throw new ResolverAdapterInputError('Proposal components do not match CardManifest');
+
+  const manifestIds = new Set(compiledManifest.manifest.components.map(({ id }) => id));
+  for (const component of request.retainedComponents) {
+    if (
+      component.version !== request.coreVersion
+      || !manifestIds.has(component.componentId)
+    ) {
+      throw new ResolverAdapterInputError('Retained component is not in the CardManifest');
+    }
+  }
+
+  const reviewedCandidates = [
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+  ].sort(compareBinaryText);
+  const implementationGroups = new Set<string>();
+  for (const preference of request.implementationPreferences) {
+    const candidateIds = [...preference.candidateComponentIds].sort(compareBinaryText);
+    const groupKey = candidateIds.join('\u0000');
+    if (
+      preference.version !== request.coreVersion
+      || implementationGroups.has(groupKey)
+      || candidateIds.some((componentId, index) => (
+        componentId !== reviewedCandidates[index]
+        || !manifestIds.has(componentId)
+      ))
+    ) {
+      throw new ResolverAdapterInputError('Implementation candidates are not reviewed');
+    }
+    implementationGroups.add(groupKey);
   }
   return compiledManifest;
 }
@@ -261,18 +280,25 @@ function unknownCatalogNode(nodeId: string): CatalogNode {
 function collectReachableCatalogNodes(
   catalog: CompiledCatalog,
   compiledManifest: CompiledManifest | null,
-  request: LocalPreviewResolutionRequestV2,
-  disabledNodeIds: ReadonlySet<string>,
+  request: LocalPreviewResolutionRequestV3,
   excludedPackageIds: ReadonlySet<string>,
 ): ReadonlyMap<string, CatalogNode> {
-  const manifest = compiledManifest?.manifest ?? null;
-  const availableNode = (nodeId: string): CatalogNode => (
-    compiledManifest?.componentNodes.get(nodeId)
-    ?? catalog.packageNodes.get(nodeId)
-    ?? unknownCatalogNode(nodeId)
-  );
-  const roots = [
-    ...request.components.map(({ componentId }) => componentId),
+  const installableComponentIds = new Set([
+    ...request.retainedComponents.map(({ componentId }) => componentId),
+    ...request.implementationPreferences.flatMap(({ candidateComponentIds }) => (
+      candidateComponentIds
+    )),
+  ]);
+  const availableNode = (nodeId: string): CatalogNode => {
+    if (isComponentId(nodeId)) {
+      return installableComponentIds.has(nodeId)
+        ? compiledManifest?.componentNodes.get(nodeId) ?? unknownCatalogNode(nodeId)
+        : unknownCatalogNode(nodeId);
+    }
+    return catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId);
+  };
+  const traversalSeeds = [
+    ...installableComponentIds,
     ...request.packages
       .filter((pkg) => (
         !excludedPackageIds.has(pkg.packageId)
@@ -281,17 +307,15 @@ function collectReachableCatalogNodes(
       .map(({ packageId }) => packageId),
   ];
   const nodes = new Map<string, CatalogNode>();
-  const pending = stableStrings(roots);
+  const pending = stableStrings(traversalSeeds);
   while (pending.length > 0) {
     const nodeId = pending.shift();
     if (nodeId === undefined || nodes.has(nodeId)) continue;
     const node = availableNode(nodeId);
     nodes.set(nodeId, node);
-    if (disabledNodeIds.has(nodeId) || excludedPackageIds.has(nodeId)) continue;
     for (const version of node.versions) {
       for (const relations of [version.dependencies, version.conflicts]) {
         for (const targetNodeId of Object.keys(relations).sort(compareBinaryText)) {
-          if (manifest === null && isComponentId(targetNodeId)) continue;
           if (!nodes.has(targetNodeId)) pending.push(targetNodeId);
         }
       }
@@ -304,9 +328,9 @@ function candidateIdsForRange(
   nodes: ReadonlyMap<string, CatalogNode>,
   targetNodeId: string,
   range: string,
-  blockedNodeIds: ReadonlySet<string>,
+  excludedPackageIds: ReadonlySet<string>,
 ): number[] {
-  if (blockedNodeIds.has(targetNodeId)) return [];
+  if (excludedPackageIds.has(targetNodeId)) return [];
   return (nodes.get(targetNodeId)?.versions ?? [])
     .filter(({ version }) => semver.satisfies(version, range))
     .map(({ versionId }) => versionId);
@@ -314,41 +338,19 @@ function candidateIdsForRange(
 
 function compileSolverInput(
   catalog: CompiledCatalog,
-  request: LocalPreviewResolutionRequestV2,
+  request: LocalPreviewResolutionRequestV3,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
   cancelRequested: boolean,
 ): CompiledSolverInput {
-  if (
-    request.components.some((component) => (
-      isFixedResolutionComponent(component) && component.enabled === null
-    ))
-    || request.packages.some(({ enabled }) => enabled === null)
-  ) {
-    throw new ResolverAdapterInputError('Ambiguous enabled state cannot enter resolution');
-  }
-
   const compiledManifest = selectedManifest(catalog, request);
   const manifest = compiledManifest?.manifest ?? null;
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
-  const requestComponents = new Map(request.components.map((component) => (
-    [component.componentId, component] as const
-  )));
-  const disabledNodeIds = new Set<string>([
-    ...request.packages.filter(({ enabled }) => enabled === false)
-      .map(({ packageId }) => packageId),
-    ...request.components.filter((component): component is FixedResolutionComponentV2 => (
-      isFixedResolutionComponent(component) && component.enabled === false
-    ))
-      .map(({ componentId }) => componentId),
-  ]);
   const excludedPackageIds = new Set(request.hardExclusions);
-  const blockedTargets = new Set([...disabledNodeIds, ...excludedPackageIds]);
 
   const nodes = collectReachableCatalogNodes(
     catalog,
     compiledManifest,
     request,
-    disabledNodeIds,
     excludedPackageIds,
   );
 
@@ -362,6 +364,7 @@ function compileSolverInput(
       const preferredVersionIds: number[] = [];
       for (const preferredVersion of [
         requestPackage?.hardPin,
+        requestPackage?.proposedVersion,
         requestPackage?.installedPreference,
       ]) {
         if (preferredVersion === null || preferredVersion === undefined) continue;
@@ -381,12 +384,7 @@ function compileSolverInput(
           const compileRelations = (
             kind: 'dependency' | 'conflict',
             relations: Readonly<Record<string, string>>,
-          ) => disabledNodeIds.has(node.nodeId)
-            ? []
-            : Object.entries(relations)
-                .filter(([targetNodeId]) => (
-                  manifest !== null || !isComponentId(targetNodeId)
-                ))
+          ) => Object.entries(relations)
                 .sort(([left], [right]) => compareBinaryText(left, right))
                 .map(([targetNodeId, range]) => {
                   relationRanges.set(
@@ -399,7 +397,7 @@ function compileSolverInput(
                       nodes,
                       targetNodeId,
                       range,
-                      blockedTargets,
+                      excludedPackageIds,
                     ),
                   };
                 });
@@ -414,10 +412,7 @@ function compileSolverInput(
     });
 
   const rootRequirements = [
-    ...request.components
-      .filter((component): component is FixedResolutionComponentV2 => (
-        isFixedResolutionComponent(component) && component.enabled === true
-      ))
+    ...request.retainedComponents
       .map(({ componentId }) => ({
         nodeId: componentId,
         allowedVersionIds: nodes.get(componentId)?.versions.map(({ versionId }) => versionId) ?? [],
@@ -456,8 +451,7 @@ function compileSolverInput(
     nodes,
     manifest,
     requestPackages,
-    requestComponents,
-    disabledNodeIds,
+    implementationPreferences: request.implementationPreferences,
     excludedPackageIds,
     relationRanges,
   });
@@ -612,9 +606,6 @@ function diagnosticsForUnsatisfiable(
     const targetId = reason.kind === 'dependency' || reason.kind === 'conflict'
       ? reason.targetNodeId
       : reason.kind === 'dependency-cycle' ? null : reason.nodeId;
-    if (targetId !== null && compiled.disabledNodeIds.has(targetId)) {
-      diagnostics.add('DISABLED_DEPENDENCY_REQUIRED');
-    }
     if (targetId !== null && compiled.excludedPackageIds.has(targetId)) {
       diagnostics.add('HARD_EXCLUSION_REQUIRED');
     }
@@ -624,6 +615,7 @@ function diagnosticsForUnsatisfiable(
 
 function validateSelectedAssignment(
   compiled: CompiledSolverInput,
+  wire: LocalPreviewSolverInputV1,
   selections: readonly Readonly<{ nodeId: string; versionId: number }>[],
 ): ReadonlyMap<string, CatalogVersion> {
   const selected = new Map<string, CatalogVersion>();
@@ -639,7 +631,7 @@ function validateSelectedAssignment(
     selectedVersionIds.set(selection.nodeId, selection.versionId);
   }
 
-  for (const root of compiled.wire.rootRequirements) {
+  for (const root of wire.rootRequirements) {
     const selectedVersionId = selectedVersionIds.get(root.nodeId);
     if (
       selectedVersionId === undefined
@@ -650,7 +642,7 @@ function validateSelectedAssignment(
   }
 
   const dependencyClosure = new Set(
-    compiled.wire.rootRequirements.map(({ nodeId }) => nodeId),
+    wire.rootRequirements.map(({ nodeId }) => nodeId),
   );
   const pending = [...dependencyClosure];
   while (pending.length > 0) {
@@ -663,10 +655,7 @@ function validateSelectedAssignment(
     if (compiled.excludedPackageIds.has(sourceNodeId)) {
       throw new ResolverAdapterInputError('Solver selected an excluded package');
     }
-    if (compiled.disabledNodeIds.has(sourceNodeId)) continue;
-
     for (const [targetNodeId, range] of Object.entries(sourceVersion.dependencies)) {
-      if (compiled.manifest === null && isComponentId(targetNodeId)) continue;
       const targetVersion = selected.get(targetNodeId);
       if (!targetVersion || !semver.satisfies(targetVersion.version, range)) {
         throw new ResolverAdapterInputError(
@@ -680,7 +669,6 @@ function validateSelectedAssignment(
     }
 
     for (const [targetNodeId, range] of Object.entries(sourceVersion.conflicts)) {
-      if (compiled.manifest === null && isComponentId(targetNodeId)) continue;
       const targetVersion = selected.get(targetNodeId);
       if (targetVersion && semver.satisfies(targetVersion.version, range)) {
         throw new ResolverAdapterInputError('Solver selected a conflicting version');
@@ -699,6 +687,7 @@ function validateSelectedAssignment(
 
 function resolvedPackagesAndGraph(
   compiled: CompiledSolverInput,
+  wire: LocalPreviewSolverInputV1,
   selections: readonly Readonly<{ nodeId: string; versionId: number }>[],
 ): Readonly<{
   components: readonly LocalPreviewResolvedComponentSelectionV2[];
@@ -706,7 +695,7 @@ function resolvedPackagesAndGraph(
   graphReasons: readonly LocalPreviewResolutionReasonV1[];
   valid: boolean;
 }> {
-  const selected = validateSelectedAssignment(compiled, selections);
+  const selected = validateSelectedAssignment(compiled, wire, selections);
 
   const packages = [...selected.entries()]
     .filter(([, version]) => version.release !== null)
@@ -735,14 +724,6 @@ function resolvedPackagesAndGraph(
       return { componentId: nodeId, version: version.version };
     })
     .sort((left, right) => compareBinaryText(left.componentId, right.componentId));
-
-  const selectedComponentIds = new Set(components.map(({ componentId }) => componentId));
-  for (const requestComponent of compiled.requestComponents.values()) {
-    if (!isFixedResolutionComponent(requestComponent)) continue;
-    if (selectedComponentIds.has(requestComponent.componentId) !== requestComponent.enabled) {
-      throw new ResolverAdapterInputError('Solver changed a fixed component selection');
-    }
-  }
 
   if (compiled.manifest === null) {
     return Object.freeze({
@@ -804,6 +785,101 @@ function metricsWithMemory(
   });
 }
 
+type SolverAttempt = Readonly<{
+  wire: LocalPreviewSolverInputV1;
+  output: LocalPreviewSolverOutputV1;
+}>;
+
+function mergeSolverMetrics(
+  current: LocalPreviewSolverMetricsV1 | null,
+  next: LocalPreviewSolverMetricsV1,
+): LocalPreviewSolverMetricsV1 {
+  if (current === null) return next;
+  return Object.freeze({
+    solverIterations: current.solverIterations + next.solverIterations,
+    decisions: current.decisions + next.decisions,
+    dependencyLookups: current.dependencyLookups + next.dependencyLookups,
+    prioritizations: current.prioritizations + next.prioritizations,
+    maxConflictCount: Math.max(current.maxConflictCount, next.maxConflictCount),
+    elapsedMs: current.elapsedMs + next.elapsedMs,
+  });
+}
+
+function wireWithComponentRoot(
+  compiled: CompiledSolverInput,
+  wire: LocalPreviewSolverInputV1,
+  componentId: string,
+): LocalPreviewSolverInputV1 {
+  const node = compiled.nodes.get(componentId);
+  const allowedVersionIds = node?.versions.map(({ versionId }) => versionId) ?? [];
+  return localPreviewSolverInputSchemaV1.parse({
+    ...wire,
+    rootRequirements: [
+      ...wire.rootRequirements,
+      { nodeId: componentId, allowedVersionIds },
+    ].sort((left, right) => compareBinaryText(left.nodeId, right.nodeId)),
+  });
+}
+
+/**
+ * Implementation selection is a preference, not an initial hard root. The
+ * unconstrained pass therefore lets package/component dependencies select a
+ * peer first. Only a group left absent from that closure is completed by
+ * trying its preferred peer and then the other reviewed implementation.
+ */
+async function solveWithImplementationPreferences(
+  compiled: CompiledSolverInput,
+  solve: (wire: LocalPreviewSolverInputV1) => Promise<LocalPreviewSolverOutputV1>,
+): Promise<Readonly<{
+  attempt: SolverAttempt;
+  metrics: LocalPreviewSolverMetricsV1 | null;
+}>> {
+  let metrics: LocalPreviewSolverMetricsV1 | null = null;
+
+  const search = async (wire: LocalPreviewSolverInputV1): Promise<SolverAttempt> => {
+    const output = await solve(wire);
+    if ('metrics' in output) metrics = mergeSolverMetrics(metrics, output.metrics);
+    const attempt = Object.freeze({ wire, output });
+    if (output.status !== 'resolved') return attempt;
+
+    const selectedIds = new Set(output.selections.map(({ nodeId }) => nodeId));
+    for (const preference of compiled.implementationPreferences) {
+      const selectedCandidates = preference.candidateComponentIds.filter((componentId) => (
+        selectedIds.has(componentId)
+      ));
+      if (selectedCandidates.length > 1) {
+        throw new ResolverAdapterInputError(
+          'Solver selected multiple implementations from one group',
+        );
+      }
+      if (selectedCandidates.length === 1) continue;
+
+      const candidates = [
+        preference.preferredComponentId,
+        ...preference.candidateComponentIds
+          .filter((componentId) => componentId !== preference.preferredComponentId)
+          .sort(compareBinaryText),
+      ];
+      let unsatisfiable: SolverAttempt | null = null;
+      for (const componentId of candidates) {
+        const candidateAttempt = await search(
+          wireWithComponentRoot(compiled, wire, componentId),
+        );
+        if (candidateAttempt.output.status === 'resolved') return candidateAttempt;
+        if (candidateAttempt.output.status !== 'unsatisfiable') return candidateAttempt;
+        unsatisfiable = candidateAttempt;
+      }
+      if (unsatisfiable === null) {
+        throw new ResolverAdapterInputError('Implementation group has no candidate');
+      }
+      return unsatisfiable;
+    }
+    return attempt;
+  };
+
+  return Object.freeze({ attempt: await search(compiled.wire), metrics });
+}
+
 function incompleteResult(
   reason: 'cancelled' | 'resource-exhausted' | 'resolution-incomplete',
   diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[] = [],
@@ -816,13 +892,13 @@ function incompleteResult(
   });
 }
 
-export function createLocalPreviewResolverV2(input: Readonly<{
+export function createLocalPreviewResolverV3(input: Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1;
   kernel: LocalPreviewSolverKernelV1;
   maxSolverIterations?: number;
   maxDurationMs?: number;
   isCancelled?: () => boolean;
-}>): LocalPreviewResolverV2 {
+}>): LocalPreviewResolverV3 {
   const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex).current;
   const catalog = compileCatalog(registryIndex);
   const limits = Object.freeze({
@@ -833,9 +909,9 @@ export function createLocalPreviewResolverV2(input: Readonly<{
   let reachableNodes = 0;
 
   const resolveDetailed = async (
-    requestInput: LocalPreviewResolutionRequestV2,
-  ): Promise<LocalPreviewResolverDetailedResultV2> => {
-    const request = localPreviewResolutionRequestSchemaV2.safeParse(requestInput);
+    requestInput: LocalPreviewResolutionRequestV3,
+  ): Promise<LocalPreviewResolverDetailedResultV3> => {
+    const request = localPreviewResolutionRequestSchemaV3.safeParse(requestInput);
     if (!request.success) {
       return Object.freeze({
         result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
@@ -862,21 +938,23 @@ export function createLocalPreviewResolverV2(input: Readonly<{
       });
     }
 
-    let rawOutput: unknown;
     try {
-      rawOutput = await input.kernel.solve(compiled.wire);
-    } catch (error) {
-      if (
-        error instanceof LocalPreviewSolverCancelledError
-        || error instanceof LocalPreviewSolverFailureError
-      ) {
-        throw error;
-      }
-      throw asLocalPreviewSolverFailureError(error, 'solver-execution');
-    }
-
-    try {
-      const output = decodeLocalPreviewSolverOutputV1(rawOutput);
+      const solved = await solveWithImplementationPreferences(compiled, async (wire) => {
+        let rawOutput: unknown;
+        try {
+          rawOutput = await input.kernel.solve(wire);
+        } catch (error) {
+          if (
+            error instanceof LocalPreviewSolverCancelledError
+            || error instanceof LocalPreviewSolverFailureError
+          ) {
+            throw error;
+          }
+          throw asLocalPreviewSolverFailureError(error, 'solver-execution');
+        }
+        return decodeLocalPreviewSolverOutputV1(rawOutput);
+      });
+      const { output, wire } = solved.attempt;
       if (output.status === 'rejected') {
         return Object.freeze({
           result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
@@ -884,7 +962,10 @@ export function createLocalPreviewResolverV2(input: Readonly<{
           metrics: null,
         });
       }
-      const metrics = metricsWithMemory(output.metrics, input.kernel);
+      if (solved.metrics === null) {
+        throw new ResolverAdapterInputError('Solver result omitted execution metrics');
+      }
+      const metrics = metricsWithMemory(solved.metrics, input.kernel);
       if (output.status === 'incomplete') {
         return Object.freeze({
           result: incompleteResult(
@@ -908,7 +989,7 @@ export function createLocalPreviewResolverV2(input: Readonly<{
         });
       }
 
-      const resolved = resolvedPackagesAndGraph(compiled, output.selections);
+      const resolved = resolvedPackagesAndGraph(compiled, wire, output.selections);
       if (!resolved.valid) {
         const reasons = resolved.graphReasons;
         return Object.freeze({
@@ -944,7 +1025,7 @@ export function createLocalPreviewResolverV2(input: Readonly<{
   };
 
   return deepFreezeLocalPreviewValue({
-    resolve: async (request: LocalPreviewResolutionRequestV2) => (
+    resolve: async (request: LocalPreviewResolutionRequestV3) => (
       (await resolveDetailed(request)).result
     ),
     resolveDetailed,
@@ -954,5 +1035,5 @@ export function createLocalPreviewResolverV2(input: Readonly<{
       catalogNodes: catalog.nodeCount,
       reachableNodes,
     }),
-  }) as LocalPreviewResolverV2;
+  }) as LocalPreviewResolverV3;
 }

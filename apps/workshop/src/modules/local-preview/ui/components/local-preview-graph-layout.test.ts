@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphEdgeViewModelV1,
-  LocalPreviewGraphNodeViewModelV1,
-  LocalPreviewGraphViewModelV1,
+  LocalPreviewGraphEdgeViewModelV2,
+  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import { layoutLocalPreviewGraphV1 } from './local-preview-graph-layout';
@@ -12,7 +12,7 @@ import { layoutLocalPreviewGraphV1 } from './local-preview-graph-layout';
 function node(
   nodeId: string,
   kind: 'component' | 'package',
-): LocalPreviewGraphNodeViewModelV1 {
+): LocalPreviewGraphNodeViewModelV2 {
   return {
     nodeId,
     kind,
@@ -22,14 +22,12 @@ function node(
     required: kind === 'component',
     membership: { actual: true, proposed: true },
     versions: { actual: '1.0.0', proposed: '1.0.0' },
-    enabled: { actual: true, proposed: true },
-    activity: { actual: 'active', proposed: 'active' },
+    runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
     availability: {
       actual: kind === 'package' ? 'available' : null,
       proposed: kind === 'package' ? 'available' : null,
     },
     change: 'preserved',
-    applicationEffect: 'none',
     changedEntryCount: 0,
     hardPinned: false,
     hardExcluded: false,
@@ -47,7 +45,7 @@ function edge(
   edgeId: string,
   sourceNodeId: string,
   targetNodeId: string,
-): LocalPreviewGraphEdgeViewModelV1 {
+): LocalPreviewGraphEdgeViewModelV2 {
   return {
     edgeId,
     kind: 'dependency',
@@ -58,7 +56,7 @@ function edge(
       proposed: [{ declaredByNodeId: sourceNodeId, targetNodeId, range: '^1.0.0' }],
     },
     change: 'preserved',
-    activity: { actual: 'active', proposed: 'active' },
+    presence: { actual: 'installed', proposed: 'installed' },
     satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
     verification: 'verified',
     attention: 'none',
@@ -68,7 +66,7 @@ function edge(
 }
 
 function fixture(): Readonly<{
-  graph: LocalPreviewGraphViewModelV1;
+  graph: LocalPreviewGraphViewModelV2;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
 }> {
   const nodes = [
@@ -98,7 +96,7 @@ function fixture(): Readonly<{
         attention: 'blocked',
         accessibleText: '功能包的依赖关系指向未识别的依赖目标；需要处理',
       }],
-      inactiveComponents: [],
+      uninstalledComponents: [],
       verdict: {
         status: 'verdict',
         verdict: 'invalid',

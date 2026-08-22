@@ -32,10 +32,18 @@ function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
   return `v${item.beforeVersion} → v${item.afterVersion}`;
 }
 
-function enabledTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
-  if (item.groupId === 'added') return `不存在 → ${enabledLabel(item.afterEnabled)}`;
-  if (item.groupId === 'removed') return `${enabledLabel(item.beforeEnabled)} → 移除`;
-  return `${enabledLabel(item.beforeEnabled)} → ${enabledLabel(item.afterEnabled)}`;
+function runtimeStatusLabel(
+  value: LocalPreviewUnifiedNodeDiffItemV1['afterRuntimeStatus'],
+): string {
+  if (value === 'enabled') return '已启用';
+  if (value === 'mixed') return '部分启用';
+  if (value === 'disabled') return '全部停用';
+  if (value === 'unknown') return '待确认';
+  return '未安装';
+}
+
+function runtimeTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
+  return `${runtimeStatusLabel(item.beforeRuntimeStatus)} → ${runtimeStatusLabel(item.afterRuntimeStatus)}`;
 }
 
 function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1): string {
@@ -116,8 +124,8 @@ export function LocalPreviewUnifiedDiff({
                         <dd>{versionTransition(item)}</dd>
                       </div>
                       <div>
-                        <dt>状态</dt>
-                        <dd>{enabledTransition(item)}</dd>
+                        <dt>运行状态</dt>
+                        <dd>{runtimeTransition(item)}</dd>
                       </div>
                     </dl>
                     {item.hardPinned || item.hardExcluded ? (

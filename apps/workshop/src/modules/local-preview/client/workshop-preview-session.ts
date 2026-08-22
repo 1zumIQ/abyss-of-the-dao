@@ -25,8 +25,8 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequestV2,
+  type WorkshopLocalPreviewDetailResponseV2,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
@@ -187,18 +187,18 @@ type PendingAction =
   | PendingFetchPlanAction
   | PendingResolutionAction;
 
-type WorkshopLocalPreviewDetailSuccessV1 = Extract<
-  WorkshopLocalPreviewDetailResponseV1,
+type WorkshopLocalPreviewDetailSuccessV2 = Extract<
+  WorkshopLocalPreviewDetailResponseV2,
   { status: 'success' }
 >['result'];
 
 export type WorkshopLocalPreviewNodeDetailV1 = Extract<
-  WorkshopLocalPreviewDetailSuccessV1,
+  WorkshopLocalPreviewDetailSuccessV2,
   { kind: 'node' }
 >['node'];
 
 export type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
-  WorkshopLocalPreviewDetailSuccessV1,
+  WorkshopLocalPreviewDetailSuccessV2,
   { kind: 'package-entry-content' }
 >['detail'];
 
@@ -219,7 +219,7 @@ type PendingLocalPreviewDetail = Readonly<{
   expected: LocalPreviewDetailExpectation;
   sessionRevision: number;
   detachExternalAbort(): void;
-  resolve(result: WorkshopLocalPreviewDetailSuccessV1): void;
+  resolve(result: WorkshopLocalPreviewDetailSuccessV2): void;
   reject(error: Error): void;
 }>;
 
@@ -231,7 +231,7 @@ type PendingTavernApplyPlan = Readonly<{
 
 function localPreviewDetailMatchesExpectation(
   expected: LocalPreviewDetailExpectation,
-  result: WorkshopLocalPreviewDetailSuccessV1,
+  result: WorkshopLocalPreviewDetailSuccessV2,
 ): boolean {
   if (expected.kind === 'node' && result.kind === 'node') {
     return result.node.kind === expected.nodeKind
@@ -609,6 +609,14 @@ export class WorkshopPreviewSession {
     });
   }
 
+  async installComponent(
+    componentId: string,
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    this.#supersedePendingCardImports();
+    await this.start();
+    return this.#resolveProposal({ kind: 'install-component', componentId });
+  }
+
   async undo(): Promise<WorkshopPreviewWorkerViewState> {
     this.#supersedePendingCardImports();
     await this.start();
@@ -759,7 +767,11 @@ export class WorkshopPreviewSession {
 
   async #resolveProposal(
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'set-package-intent' | 'apply-direct-switch' | 'repair';
+      kind:
+        | 'set-package-intent'
+        | 'install-component'
+        | 'apply-direct-switch'
+        | 'repair';
     }>,
   ): Promise<WorkshopPreviewWorkerViewState> {
     const outcome = await this.#dispatchForResolution(payload);
@@ -871,7 +883,7 @@ export class WorkshopPreviewSession {
   #dispatchLocalPreviewDetail(
     expected: LocalPreviewDetailExpectation,
     options: WorkshopLocalPreviewDetailRequestOptions,
-  ): Promise<WorkshopLocalPreviewDetailSuccessV1> {
+  ): Promise<WorkshopLocalPreviewDetailSuccessV2> {
     if (this.#terminated || this.#worker === null) {
       return Promise.reject(new WorkshopPreviewSessionTerminatedError());
     }
@@ -890,14 +902,14 @@ export class WorkshopPreviewSession {
       requestId,
       sessionRevision,
       ...expected,
-    } as WorkshopLocalPreviewDetailRequestV1);
+    } as WorkshopLocalPreviewDetailRequestV2);
     const onExternalAbort = (): void => {
       this.#cancelLocalPreviewDetail(requestId);
     };
     const detachExternalAbort = (): void => {
       options.signal?.removeEventListener('abort', onExternalAbort);
     };
-    const completion = new Promise<WorkshopLocalPreviewDetailSuccessV1>(
+    const completion = new Promise<WorkshopLocalPreviewDetailSuccessV2>(
       (resolve, reject) => {
         this.#pendingLocalPreviewDetails.set(requestId, {
           expected,
@@ -1080,7 +1092,11 @@ export class WorkshopPreviewSession {
 
   #dispatchForResolution(
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'set-package-intent' | 'apply-direct-switch' | 'repair';
+      kind:
+        | 'set-package-intent'
+        | 'install-component'
+        | 'apply-direct-switch'
+        | 'repair';
     }>,
   ): Promise<WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan> {
     return this.#dispatchInternal(

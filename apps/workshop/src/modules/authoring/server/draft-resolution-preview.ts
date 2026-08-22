@@ -15,7 +15,7 @@ import {
   resolvePrePublicationCandidate,
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
-  type ResolverIssueV1,
+  type ResolverIssueV2,
   type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 
@@ -106,9 +106,9 @@ function parseResolutionCandidate(
 }
 
 function projectInvalidVersionIssue(
-  issue: ResolverIssueV1,
+  issue: ResolverIssueV2,
   candidateId: string,
-): ResolverIssueV1 {
+): ResolverIssueV2 {
   const decisionTrail = issue.decisionTrail.filter(({ packageId }) => (
     packageId !== candidateId
   ));

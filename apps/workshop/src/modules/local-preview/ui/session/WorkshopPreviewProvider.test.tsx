@@ -56,7 +56,7 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
 } from '@/modules/local-preview/worker';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -83,7 +83,7 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV1(),
+  projection: createEmptyLocalPreviewProjectionV2(),
 });
 
 describe('Workshop artifact browser authorization', () => {
@@ -366,6 +366,7 @@ function createTestPreviewSessionPort(
     acceptCurrentState: async () => READY_STATE,
     hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
+    installComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
     createTavernApplyPlan: async () => {
       throw new Error('unused Tavern apply test seam');

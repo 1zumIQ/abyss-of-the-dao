@@ -1,7 +1,9 @@
 import {
   deepFreezeLocalPreviewValue,
+  localPreviewRuntimeStatusV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualStateV1,
+  type LocalPreviewRuntimeStatusV1,
 } from './actual-state';
 import type {
   LocalPreviewPackageProvenanceV1,
@@ -31,15 +33,14 @@ export type LocalPreviewNodeDiffV1 = Readonly<{
   change: 'unchanged' | 'added' | 'removed' | 'version-changed';
   beforeVersion: string | null;
   afterVersion: string | null;
-  beforeEnabled: boolean | null;
-  afterEnabled: boolean | null;
-  enabledChanged: boolean;
+  beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
+  afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
+  runtimeStatusChanged: boolean;
   hardPinned: boolean;
   hardExcluded: boolean;
   provenance: LocalPreviewPackageProvenanceV1 | null;
   replacementFromId?: string | null;
   replacementToId?: string | null;
-  replacementFromUnrecognized?: boolean;
   entries: readonly LocalPreviewEntryDiffV1[];
 }>;
 
@@ -49,7 +50,7 @@ export type LocalPreviewDiffV1 = Readonly<{
     addedNodes: number;
     removedNodes: number;
     versionChangedNodes: number;
-    enabledChangedNodes: number;
+    runtimeStatusChangedNodes: number;
     changedEntries: number;
   }>;
 }>;
@@ -66,13 +67,13 @@ type ComparableNode = Readonly<{
   kind: 'component' | 'package';
   id: string;
   version: string | null;
-  enabled: boolean | null;
+  runtimeStatus: LocalPreviewRuntimeStatusV1;
   entries: readonly ComparableEntry[];
   provenance: LocalPreviewPackageProvenanceV1 | null;
   implementation: Readonly<{
     sourceComponentId: string;
     generatedComponentId: string;
-    selection: 'selected' | 'alternative' | 'unrecognized';
+    role: 'source' | 'generated';
     applicable: boolean;
   }> | null;
 }>;
@@ -114,7 +115,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: component.enabled,
+      runtimeStatus: localPreviewRuntimeStatusV1(component.entries),
       entries: component.entries.map(actualEntry),
       provenance: null,
       implementation: component.implementation ?? null,
@@ -123,7 +124,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       kind: 'package',
       id: pkg.id,
       version: pkg.selectedRelease?.version ?? null,
-      enabled: pkg.enabled,
+      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
       entries: pkg.entries.map(actualEntry),
       provenance: 'actual',
       implementation: null,
@@ -137,7 +138,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: component.enabled,
+      runtimeStatus: localPreviewRuntimeStatusV1(component.entries),
       entries: component.entries.map(proposedEntry),
       provenance: null,
       implementation: component.implementation ?? null,
@@ -146,7 +147,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       kind: 'package',
       id: pkg.id,
       version: pkg.version,
-      enabled: pkg.enabled,
+      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
       entries: pkg.entries.map(proposedEntry),
       provenance: pkg.provenance,
       implementation: null,
@@ -244,22 +245,18 @@ export function createLocalPreviewDiffV1(
     if (!kind || !id) throw new TypeError('Local preview diff node invariant failed');
     const beforeGroupKey = implementationGroupKey(beforeNode?.implementation ?? null);
     const afterGroupKey = implementationGroupKey(afterNode?.implementation ?? null);
-    const replacementFrom = afterNode?.implementation?.selection === 'selected'
-      && beforeNode?.implementation?.selection !== 'selected'
+    const replacementFrom = beforeNode === undefined
       && afterGroupKey !== null
       ? [...before.values()].find((candidate) => (
           candidate.kind === 'component'
           && implementationGroupKey(candidate.implementation) === afterGroupKey
-          && candidate.implementation?.selection === 'selected'
         ))
       : undefined;
-    const replacementTo = beforeNode?.implementation?.selection === 'selected'
-      && afterNode?.implementation?.selection !== 'selected'
+    const replacementTo = afterNode === undefined
       && beforeGroupKey !== null
       ? [...after.values()].find((candidate) => (
           candidate.kind === 'component'
           && implementationGroupKey(candidate.implementation) === beforeGroupKey
-          && candidate.implementation?.selection === 'selected'
         ))
       : undefined;
     return Object.freeze({
@@ -268,24 +265,17 @@ export function createLocalPreviewDiffV1(
       change,
       beforeVersion: beforeNode?.version ?? null,
       afterVersion: afterNode?.version ?? null,
-      beforeEnabled: beforeNode?.enabled ?? null,
-      afterEnabled: afterNode?.enabled ?? null,
-      enabledChanged: beforeNode !== undefined
+      beforeRuntimeStatus: beforeNode?.runtimeStatus ?? null,
+      afterRuntimeStatus: afterNode?.runtimeStatus ?? null,
+      runtimeStatusChanged: beforeNode !== undefined
         && afterNode !== undefined
-        && beforeNode.enabled !== afterNode.enabled,
+        && beforeNode.runtimeStatus !== afterNode.runtimeStatus,
       hardPinned: kind === 'package' && pins.has(id),
       hardExcluded: kind === 'package' && exclusions.has(id),
       provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
       replacementFromId: replacementFrom?.id ?? null,
       replacementToId: replacementTo?.id ?? null,
-      replacementFromUnrecognized:
-        beforeNode?.implementation?.selection === 'unrecognized'
-        && afterNode?.implementation?.selection === 'selected',
       entries: replacementFrom !== undefined
-        || (
-          afterNode?.implementation?.selection === 'selected'
-          && beforeNode?.implementation?.selection === 'unrecognized'
-        )
         ? replacementEntryDiff(replacementFrom ?? beforeNode, afterNode!)
         : entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []),
     });
@@ -297,7 +287,9 @@ export function createLocalPreviewDiffV1(
       addedNodes: nodes.filter(({ change }) => change === 'added').length,
       removedNodes: nodes.filter(({ change }) => change === 'removed').length,
       versionChangedNodes: nodes.filter(({ change }) => change === 'version-changed').length,
-      enabledChangedNodes: nodes.filter(({ enabledChanged }) => enabledChanged).length,
+      runtimeStatusChangedNodes: nodes.filter(({ runtimeStatusChanged }) => (
+        runtimeStatusChanged
+      )).length,
       changedEntries: nodes.reduce((count, node) => count + node.entries.filter(
         ({ change }) => change !== 'unchanged',
       ).length, 0),

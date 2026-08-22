@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailRequestV2,
+  type WorkshopLocalPreviewDetailResponseV2,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -54,7 +54,7 @@ function viewState(
     closure: null,
     transition: null,
     packageIntentDirection: null,
-    projection: createEmptyLocalPreviewProjectionV1(),
+    projection: createEmptyLocalPreviewProjectionV2(),
     ...overrides,
   });
 }
@@ -67,7 +67,7 @@ function createFakeWorker() {
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
-  const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
+  const detailRequests: WorkshopLocalPreviewDetailRequestV2[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -110,7 +110,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitDetail(response: WorkshopLocalPreviewDetailResponseV1): void {
+    emitDetail(response: WorkshopLocalPreviewDetailResponseV2): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopLocalPreviewDetailResponse(response),
       });
@@ -224,6 +224,31 @@ describe('Workshop preview client session', () => {
     await expect(accept).resolves.toMatchObject({
       transition: 'current-state-accepted',
     });
+  });
+
+  it('dispatches component installation as a structural resolver action', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const componentId = 'daoyuan.regex.workshop_character_injection';
+    const install = session.installComponent(componentId);
+    await vi.waitFor(() => {
+      expect(fake.requests[1]).toMatchObject({
+        kind: 'install-component',
+        componentId,
+      });
+    });
+    fake.emit(responseFor(fake.requests[1]!));
+
+    await expect(install).resolves.toEqual(expect.any(Object));
   });
 
   it('automatically verifies actual ReleaseDocuments after a local import', async () => {
@@ -393,7 +418,7 @@ describe('Workshop preview client session', () => {
           canPinVersion: true,
           canChangeMembership: true,
           required: false,
-          enabled: { installed: true, next: true },
+          runtimeStatus: { installed: 'enabled', next: 'enabled' },
           editable: false,
           canResetSwitchDefaults: false,
           canRestoreAllOriginal: false,
@@ -1332,7 +1357,7 @@ describe('Workshop preview client session', () => {
         reason: 'snapshot-expired',
       },
       readOnly: true,
-      projection: createEmptyLocalPreviewProjectionV1('snapshot-expired'),
+      projection: createEmptyLocalPreviewProjectionV2('snapshot-expired'),
     });
     fake.emit({
       kind: 'snapshot-expired',

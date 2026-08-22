@@ -73,7 +73,7 @@ function assetSourcesForDraft(
   )));
 }
 
-describe('active Workshop V1 validation rules', () => {
+describe('active Workshop validation rules', () => {
   it('normalizes and reports multiple strict submission schema issues', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];

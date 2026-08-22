@@ -12,7 +12,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
@@ -39,7 +39,7 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV1(),
+  projection: createEmptyLocalPreviewProjectionV2(),
 });
 
 describe('Workshop preview Worker message protocol', () => {
@@ -127,7 +127,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(encoded.data).not.toHaveProperty('cardBytes');
   });
 
-  it('strips same-version additions and fails closed for future versions', () => {
+  it('strips same-version additions and fails closed for stale or future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       ignoredEnvelopeMember: 'ignored',
@@ -151,6 +151,17 @@ describe('Workshop preview Worker message protocol', () => {
       indexBytes: new Uint8Array([2]),
     });
     expect('trustRoot' in decoded).toBe(false);
+    expect(() => decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion - 1,
+      data: decoded,
+    })).toThrow();
+    expect(() => decodeWorkshopPreviewWorkerResponse({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion - 1,
+      data: {
+        kind: 'snapshot-expired',
+        state: emptyState,
+      },
+    })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion + 1,
       data: decoded,
@@ -183,7 +194,7 @@ describe('Workshop preview Worker message protocol', () => {
         sessionRevision: 9,
         actionId: 'switch_package',
         action: {
-          kind: 'set-node-enabled',
+          kind: 'set-owner-activation',
           target: {
             kind: 'package',
             id: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.clock',

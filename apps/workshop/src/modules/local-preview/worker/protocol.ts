@@ -33,20 +33,20 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV1,
-  localPreviewProjectionSchemaV1,
+  createEmptyLocalPreviewProjectionV2,
+  localPreviewProjectionSchemaV2,
 } from '@/modules/local-preview/ui/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 7 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 8 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
 ) {
-  return createEmptyLocalPreviewProjectionV1(reason);
+  return createEmptyLocalPreviewProjectionV2(reason);
 }
 
 const actionIdSchema = z.string()
@@ -150,6 +150,11 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
       kind: z.literal('set-package-intent'),
       packageId: publicPackageIdSchema,
       intent: packageIntentSchemaV1,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('install-component'),
+      componentId: z.string().min(1).max(160).regex(/^daoyuan\.[^\s:]+$/u),
     }),
     z.object({
       ...actionMetadataShape,
@@ -352,7 +357,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
 export const workshopPreviewWorkerCurrentViewStateSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
-    projection: localPreviewProjectionSchemaV1,
+    projection: localPreviewProjectionSchemaV2,
   });
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([

@@ -55,7 +55,7 @@ function manifestForCatalog(
       component.id === 'daoyuan.桃花灼灼'
         ? {
             ...component,
-            dependencies: { 'daoyuan.worldbook.core': '>=5.1.0 <6.0.0' },
+            dependencies: { 'daoyuan.core': '>=5.1.0 <6.0.0' },
           }
         : component
     )),

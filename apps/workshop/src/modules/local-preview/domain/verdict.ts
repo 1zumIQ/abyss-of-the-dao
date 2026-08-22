@@ -107,7 +107,6 @@ const resolutionDiagnosticEffects = {
   DEPENDENCY_UNSATISFIABLE: 'blocking',
   DEPENDENCY_CONFLICT: 'blocking',
   DEPENDENCY_CYCLE: 'blocking',
-  DISABLED_DEPENDENCY_REQUIRED: 'blocking',
   HARD_EXCLUSION_REQUIRED: 'blocking',
   HARD_PIN_UNAVAILABLE: 'blocking',
   RESOLUTION_RESULT_INVALID: 'blocking',
@@ -209,26 +208,6 @@ function proposedPackageSupersedesActualDiagnostics(
   });
 }
 
-function proposedComponentSupersedesActualDiagnostics(
-  actualComponent: NonNullable<
-    LocalPreviewProposalStateV1['actual']
-  >['components'][number],
-  proposedComponents: ReadonlyMap<
-    string,
-    LocalPreviewProposalStateV1['components'][number]
-  >,
-): boolean {
-  const implementation = actualComponent.implementation;
-  if (implementation?.selection !== 'unrecognized') return false;
-  return [
-    implementation.sourceComponentId,
-    implementation.generatedComponentId,
-  ].some((componentId) => {
-    const proposed = proposedComponents.get(componentId)?.implementation;
-    return proposed?.selection === 'selected' && proposed.applicable;
-  });
-}
-
 /**
  * Package findings describe the imported baseline. They stop affecting the
  * proposed verdict once that exact target has been removed, replaced, or
@@ -238,9 +217,6 @@ function scopedActualDiagnostics(
   state: LocalPreviewProposalStateV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   if (!state.actual) return Object.freeze([]);
-  const proposedComponents = new Map(state.components.map((component) => (
-    [component.id, component] as const
-  )));
   const allComponentDiagnostics = state.actual.components.flatMap(
     ({ diagnostics }) => diagnostics,
   );
@@ -255,14 +231,9 @@ function scopedActualDiagnostics(
     !nodeDiagnosticCodes.has(code)
   ));
   const proposedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
-  const componentDiagnostics = state.actual.components.flatMap((component) => (
-    proposedComponentSupersedesActualDiagnostics(
-      component,
-      proposedComponents,
-    )
-      ? []
-      : component.diagnostics
-  ));
+  const componentDiagnostics = state.actual.components.flatMap(
+    ({ diagnostics }) => diagnostics,
+  );
   const packageDiagnostics = state.actual.packages.flatMap((pkg) => (
     proposedPackageSupersedesActualDiagnostics(pkg, proposedPackages.get(pkg.id))
       ? []

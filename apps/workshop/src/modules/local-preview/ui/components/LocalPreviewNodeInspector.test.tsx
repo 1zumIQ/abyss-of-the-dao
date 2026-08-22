@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
-  LocalPreviewInteractionNodeV1,
+  LocalPreviewInteractionNodeV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
@@ -16,7 +16,7 @@ const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const NAMED_ENTRY_ID = 'daoyuan.character.检查器测试条目';
 const ENTRY_TITLE = '检查器测试条目';
 
-function node(): LocalPreviewInteractionNodeV1 {
+function node(): LocalPreviewInteractionNodeV2 {
   return {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
@@ -30,7 +30,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     canPinVersion: true,
     canChangeMembership: true,
     required: false,
-    enabled: { installed: true, next: true },
+    runtimeStatus: { installed: 'enabled', next: 'enabled' },
     editable: true,
     canResetSwitchDefaults: true,
     canRestoreAllOriginal: true,
@@ -125,7 +125,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: '检查器测试包开关' }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
-      kind: 'set-node-enabled',
+      kind: 'set-owner-activation',
       target: { kind: 'package', id: PACKAGE_ID },
       enabled: false,
     }));
@@ -203,7 +203,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('keeps at most one entry content diff expanded', async () => {
     const baseNode = node();
-    const twoEntryNode: LocalPreviewInteractionNodeV1 = {
+    const twoEntryNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,
       entries: [
         baseNode.entries[0]!,
@@ -280,7 +280,7 @@ describe('LocalPreviewNodeInspector', () => {
   });
 
   it('hides actions that cannot do anything', () => {
-    const unavailableNode: LocalPreviewInteractionNodeV1 = {
+    const unavailableNode: LocalPreviewInteractionNodeV2 = {
       ...node(),
       canChangeMembership: false,
       canPinVersion: false,
@@ -315,7 +315,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('paginates large entry sets without rendering every control at once', () => {
     const baseNode = node();
-    const paginatedNode: LocalPreviewInteractionNodeV1 = {
+    const paginatedNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,
       entries: Array.from({ length: 7 }, (_, index) => ({
         ...baseNode.entries[0]!,
@@ -390,7 +390,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('shows readable entry titles and collapses unchanged facts into one summary', () => {
     const baseNode = node();
-    const unchangedNode: LocalPreviewInteractionNodeV1 = {
+    const unchangedNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,
       entries: baseNode.entries.map((entry) => ({
         ...entry,
@@ -425,7 +425,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('prefers the projected entry title over the id-derived fallback', () => {
     const baseNode = node();
-    const titledNode: LocalPreviewInteractionNodeV1 = {
+    const titledNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,
       entries: baseNode.entries.map((entry) => ({
         ...entry,
@@ -447,19 +447,22 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText(ENTRY_ID)).not.toBeInTheDocument();
   });
 
-  it('presents a verified alternative as the current implementation content', () => {
+  it('presents an uninstalled candidate separately from its reviewed next content', () => {
     const baseNode = node();
-    const alternativeNode: LocalPreviewInteractionNodeV1 = {
+    const candidateNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,
       kind: 'component',
       nodeId: `component:${PACKAGE_ID}`,
       packageType: null,
-      contentStatus: 'alternative',
+      versions: { installed: null, next: VERSION },
+      membership: { installed: false, next: true },
+      runtimeStatus: { installed: null, next: 'disabled' },
+      contentStatus: 'not-applicable',
       entries: baseNode.entries.map((entry) => ({
         ...entry,
         content: {
           ...entry.content,
-          installedStatus: 'alternative',
+          installedStatus: 'not-applicable',
           nextStatus: 'exact',
           changedFromInstalled: true,
           detailAvailable: false,
@@ -472,12 +475,12 @@ describe('LocalPreviewNodeInspector', () => {
         applyPackageContentAction={vi.fn(async () => true)}
         applySwitchAction={vi.fn(async () => true)}
         loadEntryContentDetail={vi.fn(async () => detail())}
-        node={alternativeNode}
+        node={candidateNode}
         setPackageIntent={vi.fn(async () => true)}
       />,
     );
 
-    expect(screen.getByText('当前使用另一实现 → 与原版一致'))
+    expect(screen.getByText('内容状态可用 → 与原版一致'))
       .toBeInTheDocument();
     expect(screen.queryByText('内容无法确认')).not.toBeInTheDocument();
   });

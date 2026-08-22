@@ -57,8 +57,8 @@ import {
   type HydratedReleaseDocumentClosureV1,
 } from '@/modules/local-preview/domain/release-document-closure';
 import {
-  createLocalPreviewResolverV2,
-  type LocalPreviewResolverV2,
+  createLocalPreviewResolverV3,
+  type LocalPreviewResolverV3,
 } from '@/modules/local-preview/domain/resolver/adapter';
 import {
   LocalPreviewSolverFailureError,
@@ -76,13 +76,13 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV1,
+  createEmptyLocalPreviewProjectionV2,
   createLocalPreviewEffectiveProposalStateV1,
-  createLocalPreviewInteractionProjectionV1,
-  createLocalPreviewProjectionV1,
+  createLocalPreviewInteractionProjectionV2,
+  createLocalPreviewProjectionV2,
   LocalPreviewViewModelProfileError,
-  type LocalPreviewInteractionProjectionV1,
-  type LocalPreviewProjectionV1,
+  type LocalPreviewInteractionProjectionV2,
+  type LocalPreviewProjectionV2,
 } from '@/modules/local-preview/ui/view-model';
 import {
   reportCaughtWorkshopBrowserFailure,
@@ -91,9 +91,9 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
-  type WorkshopLocalPreviewDetailErrorCodeV1,
-  type WorkshopLocalPreviewDetailRequestV1,
-  type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopLocalPreviewDetailErrorCodeV2,
+  type WorkshopLocalPreviewDetailRequestV2,
+  type WorkshopLocalPreviewDetailResponseV2,
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
@@ -290,7 +290,7 @@ export class WorkshopPreviewWorkerRuntime {
   #sessionEpoch = 0;
   #expiryTimer: unknown = null;
   #registry: RegistryState | null = null;
-  #resolver: LocalPreviewResolverV2 | null = null;
+  #resolver: LocalPreviewResolverV3 | null = null;
   #registryAttempted = false;
   #snapshot: LocalSnapshotV1 | null = null;
   #hasImportedCard = false;
@@ -301,8 +301,8 @@ export class WorkshopPreviewWorkerRuntime {
   #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingReleaseDocumentHydration | null = null;
   #readOnly = false;
-  #lastStableProjection: LocalPreviewProjectionV1 =
-    createEmptyLocalPreviewProjectionV1();
+  #lastStableProjection: LocalPreviewProjectionV2 =
+    createEmptyLocalPreviewProjectionV2();
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -342,7 +342,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualReleases.clear();
     this.#proposedReleases.clear();
     this.#seenActionIds.clear();
-    this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
+    this.#lastStableProjection = createEmptyLocalPreviewProjectionV2(
       'snapshot-expired',
     );
   }
@@ -359,7 +359,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#handleTavernApplyRequest(tavernApplyRequest);
     }
 
-    let detailRequest: WorkshopLocalPreviewDetailRequestV1 | null = null;
+    let detailRequest: WorkshopLocalPreviewDetailRequestV2 | null = null;
     try {
       detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
     } catch {
@@ -541,7 +541,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #handleLocalPreviewDetailRequest(
-    request: WorkshopLocalPreviewDetailRequestV1,
+    request: WorkshopLocalPreviewDetailRequestV2,
   ): boolean {
     if (this.#disposed) return false;
     this.#expireIfNecessary(true);
@@ -746,6 +746,17 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.kind === 'set-package-intent') {
       return this.#executePackageIntent(request, actionEpoch);
     }
+    if (request.kind === 'install-component') {
+      return this.#executeProposalAction(
+        request,
+        Object.freeze({
+          kind: 'install-component',
+          componentId: request.componentId,
+        }),
+        Object.freeze({ kind: 'proposal' }),
+        actionEpoch,
+      );
+    }
     if (request.kind === 'undo') {
       this.#undoAction();
       return { kind: 'state', transition: 'undo-applied' };
@@ -764,16 +775,8 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state', transition: 'current-state-accepted' };
     }
     if (request.kind === 'apply-direct-switch') {
-      if (this.#binding?.status === 'unsupported-card') {
-        this.#applyUnsupportedCardSwitch(request, request.action);
-        return { kind: 'state', transition: 'intent-updated' };
-      }
-      return this.#executeProposalAction(
-        request,
-        request.action,
-        Object.freeze({ kind: 'proposal' }),
-        actionEpoch,
-      );
+      this.#applyDirectSwitch(request, request.action);
+      return { kind: 'state', transition: 'intent-updated' };
     }
     if (request.kind === 'repair') {
       return this.#executeProposalAction(
@@ -811,14 +814,14 @@ export class WorkshopPreviewWorkerRuntime {
     if (this.#registry !== null) throw new RegistryAcceptanceError();
     this.#registryAttempted = true;
     let accepted;
-    let resolver: LocalPreviewResolverV2;
+    let resolver: LocalPreviewResolverV3;
     try {
       accepted = await this.#acceptRegistrySnapshotBytes({
         descriptorBytes: request.descriptorBytes,
         indexBytes: request.indexBytes,
         observedAtEpochMilliseconds: this.#now(),
       });
-      resolver = createLocalPreviewResolverV2({
+      resolver = createLocalPreviewResolverV3({
         registryIndex: accepted.index,
         kernel: this.#resolverKernel,
         isCancelled: () => this.#disposed || this.#readOnly,
@@ -1202,7 +1205,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
   }
 
-  #applyUnsupportedCardSwitch(
+  #applyDirectSwitch(
     request: WorkshopPreviewWorkerRequest,
     action: LocalPreviewDirectSwitchActionV1,
   ): void {
@@ -1602,7 +1605,7 @@ export class WorkshopPreviewWorkerRuntime {
     return this.#registry;
   }
 
-  #requireResolver(): LocalPreviewResolverV2 {
+  #requireResolver(): LocalPreviewResolverV3 {
     if (!this.#resolver) throw new RegistryNotReadyError();
     return this.#resolver;
   }
@@ -1625,7 +1628,7 @@ export class WorkshopPreviewWorkerRuntime {
       unmatched: 0,
     };
     for (const entry of this.#binding?.entries ?? []) {
-      if (entry.status !== 'alternative') entryCounts[entry.status] += 1;
+      entryCounts[entry.status] += 1;
     }
 
     const card: WorkshopPreviewWorkerViewState['card'] = this.#snapshot === null
@@ -1718,8 +1721,8 @@ export class WorkshopPreviewWorkerRuntime {
     return state;
   }
 
-  #createProjection(): LocalPreviewProjectionV1 {
-    return createLocalPreviewProjectionV1(this.#createProjectionInput());
+  #createProjection(): LocalPreviewProjectionV2 {
+    return createLocalPreviewProjectionV2(this.#createProjectionInput());
   }
 
   #createProjectionInput() {
@@ -1744,10 +1747,10 @@ export class WorkshopPreviewWorkerRuntime {
     } as const;
   }
 
-  #createInteractionProjection(): LocalPreviewInteractionProjectionV1 {
+  #createInteractionProjection(): LocalPreviewInteractionProjectionV2 {
     const input = this.#createProjectionInput();
-    const projection = createLocalPreviewProjectionV1(input);
-    return createLocalPreviewInteractionProjectionV1({
+    const projection = createLocalPreviewProjectionV2(input);
+    return createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewEffectiveProposalStateV1(input),
       graph: projection.graph,
       packageContent: input.packageContent,
@@ -1843,7 +1846,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitLocalPreviewDetail(
-    response: WorkshopLocalPreviewDetailResponseV1,
+    response: WorkshopLocalPreviewDetailResponseV2,
   ): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
@@ -1861,8 +1864,8 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitLocalPreviewDetailError(
-    request: WorkshopLocalPreviewDetailRequestV1,
-    code: WorkshopLocalPreviewDetailErrorCodeV1,
+    request: WorkshopLocalPreviewDetailRequestV2,
+    code: WorkshopLocalPreviewDetailErrorCodeV2,
   ): void {
     this.#emitLocalPreviewDetail({
       channel: 'local-preview-detail',

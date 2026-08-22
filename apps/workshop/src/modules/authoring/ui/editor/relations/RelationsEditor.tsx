@@ -190,13 +190,15 @@ const ISSUE_COPY: Readonly<Record<string, string>> = {
   CORE_VERSION_UNSUPPORTED: '核心版本不受支持',
   REQUESTED_PACKAGE_UNAVAILABLE: '目标 package 不可用',
   PINNED_RELEASE_UNAVAILABLE: '固定版本不可用',
+  RETAINED_RELEASE_UNAVAILABLE: '已安装版本不可继续保留',
+  PACKAGE_EXCLUDED: '依赖目标已被排除',
+  REPLACEABLE_COMPONENT_GROUP_INVALID: '可替换组件组无效',
   DEPENDENCY_TARGET_UNAVAILABLE: '缺少依赖目标',
   DEPENDENCY_RANGE_UNSATISFIED: '没有版本满足依赖范围',
   NO_COMPATIBLE_RELEASE: '没有兼容的正式版本',
   NODE_CONFLICT: '依赖图存在冲突',
   DEPENDENCY_CYCLE: '依赖图存在循环',
   CORE_UNREACHABLE: '无法到达 daoyuan.core',
-  ENTRY_STATE_MISMATCH: '条目策略不兼容',
 };
 
 function RelationTargetName({ targetId }: Readonly<{ targetId: string }>) {

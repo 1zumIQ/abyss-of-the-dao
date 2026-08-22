@@ -1,6 +1,6 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: designed
+status: in-progress
 updated: 2026-08-22
 branch: dev-cf
 commits:
@@ -133,7 +133,8 @@ and version batch are not boundaries.
 - Retained components plus actual/user package selections are hard installation roots. Session
   solver-added packages remain removable when no root needs them. A replaceable implementation
   preference is retained when unconstrained, but is not a hard root; a dependency may choose one
-  reviewed peer, and the result is validated as zero-or-one selection for that group.
+  reviewed peer. Every active implementation group resolves to exactly one reviewed peer, while
+  mutual conflicts ensure no result can install both.
 - Solver output contains only the selected installed component/package closure and load order. It
   never emits disabled owners or entry switches. TypeScript pre-publication resolution and the
   browser WASM adapter consume the same installation semantics.
@@ -180,7 +181,9 @@ and version batch are not boundaries.
 - Bump every changed cross-worker/cross-realm schema version and update all producers/consumers in
   one checkout. Delete old readers, defaults, aliases, optional compatibility fields and legacy
   fixtures for these Workshop-only contracts. Unknown/stale versions fail closed.
-- Regenerate CardManifests, Registry projection fixtures and resolver WASM/integrity artifacts.
+- Regenerate CardManifests and Registry projection fixtures. Regenerate resolver WASM artifacts
+  only if its wire/kernel bytes changed; otherwise verify the existing current wire and integrity
+  output remain reproducible.
   Update `workshop-card-components.md`, `workshop-local-configuration-preview.md`,
   `workshop-content-platform.md`, and schema-evolution facts so current architecture no longer
   describes activation as graph participation.
@@ -212,31 +215,31 @@ and version batch are not boundaries.
 
 ## Tasks
 
-- [ ] T1: Rebaseline reviewed CardManifest ownership and installation relations — acceptance: all
+- [x] T1: Rebaseline reviewed CardManifest ownership and installation relations — acceptance: all
   supported manifests validate with unique entry ownership, the functional split in S3.2, direct
   truthful install dependencies, non-conflicting realm components, and exactly one Legacy/
   Workshop physical implementation group (covers: S2.2, S3.1, S3.2)
-- [ ] T2: Replace resolver activation contracts with installation selection — acceptance: both
+- [x] T2: Replace resolver activation contracts with installation selection — acceptance: both
   TypeScript and WASM paths accept retained components/replaceable preference/package roots with no
   owner enabled/disabled or entry policy fields; all-off installed nodes still satisfy dependencies
   and participate in conflicts; obsolete readers/reasons are absent (covers: S2.2, S4.1; depends: T1)
-- [ ] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
+- [x] T3: Rebuild binding and actual state around recognized installation — acceptance: actual
   contains only recognized installed components, Legacy recognition leaves Workshop in available
   uninstalled inventory, generated recognition reverses that state, and mixed/custom evidence
   installs neither while preserving blocking diagnostics (covers: S2.1, S3.1; depends: T1)
-- [ ] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
+- [x] T4: Refactor proposal and runtime actions — acceptance: proposal membership alone expresses
   desired installation; entry/owner activation edits preserve membership without solver work;
   explicit or dependency-selected implementation replacement is atomic, validated, undoable and
   uses reviewed defaults for newly installed entries (covers: S2.1, S4.2; depends: T2, T3)
-- [ ] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
+- [x] T5: Rebuild graph, diff, inspector and apply projection — acceptance: every proposed installed
   owner appears in the relation graph regardless of runtime switches; uninstalled and pending
   states derive from set differences; no inactive-alternative/application-effect semantics remain;
   Legacy-to-Workshop emits one exact eight-member physical rewrite (covers: S5; depends: T4)
-- [ ] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
+- [x] T6: Atomically rebaseline schemas, generated artifacts and architecture facts — acceptance:
   changed wires have one current writer/reader and reject stale versions, CardManifest/Registry/WASM
   artifacts are regenerated, and owning architecture docs state installation-only relations and
   activation-only switches without contradictory current guidance (covers: S6; depends: T1-T5)
-- [ ] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
+- [x] T7: Complete local and cross-delivery verification — acceptance: focused behavioral suites,
   catalog build/validation, resolver WASM integrity, Workshop/Scripts/catalog typecheck and lint,
   module boundaries, full check and required platform builds pass with command evidence (covers:
   S6; depends: T6)

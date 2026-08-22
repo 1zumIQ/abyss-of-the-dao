@@ -151,7 +151,7 @@
   background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
 }
 
-.previewGraph__inactiveComponents {
+.previewGraph__uninstalledComponents {
   position: absolute;
   z-index: 6;
   inset-block-end: var(--space-2);
@@ -165,7 +165,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.previewGraph__inactiveComponents summary {
+.previewGraph__uninstalledComponents summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -177,11 +177,11 @@
   list-style-position: inside;
 }
 
-.previewGraph__inactiveComponents[open] summary {
+.previewGraph__uninstalledComponents[open] summary {
   border-block-end: 0.0625rem solid var(--line);
 }
 
-.previewGraph__inactiveComponents ul {
+.previewGraph__uninstalledComponents ul {
   display: grid;
   max-height: min(12rem, 32dvh);
   gap: var(--space-1);
@@ -191,10 +191,10 @@
   list-style: none;
 }
 
-.previewGraph__inactiveComponents li {
+.previewGraph__uninstalledComponents li {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2);
@@ -203,14 +203,19 @@
   font-size: var(--text-xs);
 }
 
-.previewGraph__inactiveComponents li span {
+.previewGraph__uninstalledComponents li > span {
+  display: grid;
   min-width: 0;
+  gap: var(--space-1);
+}
+
+.previewGraph__uninstalledComponents li > span > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.previewGraph__inactiveComponents li small {
+.previewGraph__uninstalledComponents li small {
   flex: none;
   color: var(--text-faint);
   font-family: var(--font-mono);
@@ -333,11 +338,6 @@
   gap: var(--space-2);
 }
 
-.previewGraphNode__applicationEffect {
-  color: var(--warning);
-  border-color: currentcolor;
-}
-
 .previewGraphNode__meta {
   display: flex;
   min-width: 0;
@@ -457,11 +457,6 @@
   opacity: 0.65;
 }
 
-.previewGraphEdge.previewGraphEdgeInactive,
-.previewGraphEdgeInactive.previewGraphEdgeHighlighted {
-  stroke: transparent;
-}
-
 .previewGraphEdgeConflict {
   stroke: var(--error);
   stroke-dasharray: 0.625rem 0.3125rem 0.1875rem 0.3125rem;
@@ -500,37 +495,6 @@
   color: var(--text);
   border-color: var(--gold-bright);
   font-weight: 650;
-}
-
-.previewGraphEdge__inactiveMark {
-  position: absolute;
-  z-index: 2;
-  display: grid;
-  width: 1.4rem;
-  height: 1.4rem;
-  place-items: center;
-  border: 0.0625rem solid color-mix(in srgb, var(--error) 72%, transparent);
-  border-radius: 999rem;
-  color: var(--error);
-  background: var(--panel-soft);
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--panel-soft) 86%, transparent);
-  pointer-events: none;
-}
-
-.previewGraphEdge__inactiveMark svg {
-  width: 0.9rem;
-  height: 0.9rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2.25;
-}
-
-.previewGraphEdge__inactiveMarkHighlighted {
-  border-color: var(--gold-bright);
-  box-shadow:
-    0 0 0 0.1875rem var(--panel-soft),
-    0 0 0 0.3125rem var(--gold-bright);
 }
 
 .diagnosticOverlay {

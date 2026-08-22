@@ -30,10 +30,7 @@ const manifest: unknown = {
           "daoyuan.worldbook.秘境_遗迹生成",
           "daoyuan.worldbook.详细人物_林若悠",
           "daoyuan.worldbook.详细人物_宫银叶",
-          "daoyuan.worldbook.玄天界宗门生成",
-          "daoyuan.worldbook.仙界关键人物",
           "daoyuan.worldbook.详细人物_慕欣心",
-          "daoyuan.worldbook.玄天界城市生成",
           "daoyuan.worldbook.功法生成",
           "daoyuan.worldbook.机遇",
           "daoyuan.worldbook.境界",
@@ -48,11 +45,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.灵石",
           "daoyuan.worldbook.黑暗森林",
           "daoyuan.worldbook.时间",
-          "daoyuan.worldbook.合理性审查",
-          "daoyuan.worldbook.玄天界介绍",
-          "daoyuan.worldbook.玄天界主要势力与组织",
-          "daoyuan.worldbook.玄天界核心规则",
-          "daoyuan.worldbook.玄天界周期性秘境",
           "daoyuan.worldbook.地点详情_中央神州",
           "daoyuan.worldbook.势力详情_广寒宫",
           "daoyuan.worldbook.势力详情_天机阁",
@@ -62,7 +54,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.势力详情_万魂殿",
           "daoyuan.worldbook.势力详情_合欢宗",
           "daoyuan.worldbook.势力详情_尸魔宗",
-          "daoyuan.worldbook.玄天界关键人物",
           "daoyuan.worldbook.人物详情_幽悦",
           "daoyuan.worldbook.人物详情_凌月",
           "daoyuan.worldbook.人物详情_阴罗长老",
@@ -93,7 +84,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.人物详情_林欣",
           "daoyuan.worldbook.人物详情_慧空",
           "daoyuan.worldbook.人物详情_般若",
-          "daoyuan.worldbook.仙界天骄大比",
           "daoyuan.worldbook.人物详情_韩月灵",
           "daoyuan.worldbook.人物详情_林妙音",
           "daoyuan.worldbook.人物详情_广慧",
@@ -102,7 +92,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.遁术",
           "daoyuan.worldbook.突破丹药",
           "daoyuan.worldbook.识海_神魂_精血",
-          "daoyuan.worldbook.玄天界前期保护机制",
           "daoyuan.worldbook.势力详情_大周仙朝",
           "daoyuan.worldbook.势力详情_南梁古国",
           "daoyuan.worldbook.心魔劫",
@@ -119,7 +108,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.妖族势力_九尾天狐族",
           "daoyuan.worldbook.妖族势力_神猿族",
           "daoyuan.worldbook.妖族势力_蛟龙一族",
-          "daoyuan.worldbook.内容控制开关_玄天界_二选一",
           "daoyuan.worldbook.妖族人物_敖凌霜",
           "daoyuan.worldbook.妖族人物_袁琪",
           "daoyuan.worldbook.妖族势力_孔灵月",
@@ -154,8 +142,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.玄仙境",
           "daoyuan.worldbook.仙帝境",
           "daoyuan.worldbook.超脱境",
-          "daoyuan.worldbook.仙界介绍",
-          "daoyuan.worldbook.仙界核心区域",
           "daoyuan.worldbook.仙界地点详情_钧天仙域",
           "daoyuan.worldbook.仙界地点详情_青华仙域",
           "daoyuan.worldbook.仙界地点详情_炎极仙域",
@@ -163,8 +149,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.仙界地点详情_玄冥仙域",
           "daoyuan.worldbook.仙界人物详情_玖柒",
           "daoyuan.worldbook.仙界势力详情_云上瑶池",
-          "daoyuan.worldbook.仙界特殊区域",
-          "daoyuan.worldbook.仙界飞升",
           "daoyuan.worldbook.详细人物_韩立",
           "daoyuan.worldbook.详细人物_南宫婉",
           "daoyuan.worldbook.详细人物_银月",
@@ -181,7 +165,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.详细人物_古月方源",
           "daoyuan.worldbook.详细人物_宋文",
           "daoyuan.worldbook.详细人物设定_商心慈",
-          "daoyuan.worldbook.内容控制开关_仙界_二选一",
           "daoyuan.worldbook.详细_血海地印",
           "daoyuan.worldbook.详细_尸王转生决",
           "daoyuan.worldbook.详细_九大天雷秘术",
@@ -252,7 +235,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.修炼突破判定",
           "daoyuan.worldbook.详细人物_舞弦琴",
           "daoyuan.worldbook.法则劫",
-          "daoyuan.worldbook.仙界宗门生成",
           "daoyuan.worldbook.详细人物_星宿",
           "daoyuan.worldbook.详细人物_红莲",
           "daoyuan.worldbook.半步超脱",
@@ -300,17 +282,88 @@ const manifest: unknown = {
       {
         "id": "daoyuan.worldbook.core.mvu",
         "displayName": "MVU 数据协议",
-        "description": "MVU 变量、初始化与更新协议 Worldbook 条目。",
+        "description": "MVU 变量、初始化与更新协议 Worldbook 与 Regex 条目。",
         "required": false,
         "memberEntryIds": [
           "daoyuan.worldbook.mvu_update",
           "daoyuan.worldbook.变量列表",
           "daoyuan.worldbook.mvu_update_变量输出格式",
           "daoyuan.worldbook.mvu_update_变量输出格式强调",
-          "daoyuan.worldbook.initvar_初始"
+          "daoyuan.worldbook.initvar_初始",
+          "daoyuan.regex.美化_变量更新中",
+          "daoyuan.regex.不发送_去除变量更新",
+          "daoyuan.regex.美化_完整变量更新"
         ],
         "dependencies": {
-          "daoyuan.worldbook.core": ">=4.9.0 <6.0.0"
+          "daoyuan.core": ">=4.9.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.logic_review",
+        "displayName": "逻辑审查",
+        "description": "约束回复合理性并隐藏内部思考内容。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.worldbook.合理性审查",
+          "daoyuan.regex.不输出思考"
+        ],
+        "dependencies": {
+          "daoyuan.core": ">=4.9.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.realm.xuantian",
+        "displayName": "玄天界",
+        "description": "玄天界内容开关及其完整引用目标。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.worldbook.玄天界宗门生成",
+          "daoyuan.worldbook.玄天界城市生成",
+          "daoyuan.worldbook.玄天界介绍",
+          "daoyuan.worldbook.玄天界主要势力与组织",
+          "daoyuan.worldbook.玄天界核心规则",
+          "daoyuan.worldbook.玄天界周期性秘境",
+          "daoyuan.worldbook.玄天界关键人物",
+          "daoyuan.worldbook.玄天界前期保护机制",
+          "daoyuan.worldbook.内容控制开关_玄天界_二选一"
+        ],
+        "dependencies": {
+          "daoyuan.core": ">=4.9.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.realm.immortal",
+        "displayName": "仙界",
+        "description": "仙界内容开关及其完整引用目标。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.worldbook.仙界关键人物",
+          "daoyuan.worldbook.仙界天骄大比",
+          "daoyuan.worldbook.仙界介绍",
+          "daoyuan.worldbook.仙界核心区域",
+          "daoyuan.worldbook.仙界特殊区域",
+          "daoyuan.worldbook.仙界飞升",
+          "daoyuan.worldbook.内容控制开关_仙界_二选一",
+          "daoyuan.worldbook.仙界宗门生成"
+        ],
+        "dependencies": {
+          "daoyuan.core": ">=4.9.0 <6.0.0"
+        },
+        "conflicts": {}
+      },
+      {
+        "id": "daoyuan.character_creator",
+        "displayName": "开局人物创建",
+        "description": "开局创建人物并初始化 MVU 数据。",
+        "required": false,
+        "memberEntryIds": [
+          "daoyuan.regex.开局创造人物2"
+        ],
+        "dependencies": {
+          "daoyuan.worldbook.core.mvu": ">=4.9.0 <6.0.0"
         },
         "conflicts": {}
       },
@@ -321,13 +374,8 @@ const manifest: unknown = {
         "required": false,
         "memberEntryIds": [
           "daoyuan.regex.xml状态栏",
-          "daoyuan.regex.开局创造人物2",
           "daoyuan.regex.开局创造角色",
-          "daoyuan.regex.不输出思考",
-          "daoyuan.regex.仅输出最后三条状态栏",
-          "daoyuan.regex.美化_变量更新中",
-          "daoyuan.regex.不发送_去除变量更新",
-          "daoyuan.regex.美化_完整变量更新"
+          "daoyuan.regex.仅输出最后三条状态栏"
         ],
         "dependencies": {
           "daoyuan.core": ">=4.9.0 <6.0.0"

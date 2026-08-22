@@ -14,8 +14,8 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV1,
-  type LocalPreviewProjectionV1,
+  createEmptyLocalPreviewProjectionV2,
+  type LocalPreviewProjectionV2,
 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
@@ -65,8 +65,8 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 /** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
-function invalidVerdictProjection(): LocalPreviewProjectionV1 {
-  const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
+function invalidVerdictProjection(): LocalPreviewProjectionV2 {
+  const base = createEmptyLocalPreviewProjectionV2('resolution-incomplete');
   const verdict = {
     status: 'verdict' as const,
     verdict: 'invalid' as const,
@@ -76,7 +76,7 @@ function invalidVerdictProjection(): LocalPreviewProjectionV1 {
   return {
     ...base,
     graph: { ...base.graph, verdict },
-  } as LocalPreviewProjectionV1;
+  } as LocalPreviewProjectionV2;
 }
 
 function createPreview(
@@ -84,7 +84,7 @@ function createPreview(
   reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
   packageIntentDirection: WorkshopPreviewContextValue['state']['packageIntentDirection'] = null,
 ): WorkshopPreviewContextValue {
-  const projection = createEmptyLocalPreviewProjectionV1(reason);
+  const projection = createEmptyLocalPreviewProjectionV2(reason);
   return {
     actions: {
       activateTavernBridge: vi.fn(async () => undefined),
@@ -97,6 +97,7 @@ function createPreview(
       resetChanges: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
+      installComponent: vi.fn(async () => true),
       applyPackageContent: vi.fn(async () => true),
       prepareTavernApply: vi.fn(async () => null),
       applyTavernPrepared: vi.fn(async () => true),

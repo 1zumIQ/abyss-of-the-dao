@@ -31,14 +31,14 @@
 - 角色卡不是 Workshop 安装的包。
 - `daoyuan.core`、门派扩展、正则注入、MVU 状态栏等内容合在一起才是角色卡本身。
 - `daoyuan.core` 本身就是一个 `CardComponent`；它是必选解析根节点，不可关闭。
-- 其它内置组件可以关闭，也可以与 DLC/MOD 建立依赖或冲突。
+- 其它内置组件可以被识别为已安装或未安装，也可以与 DLC/MOD 建立安装依赖或安装冲突；成员条目可以独立启停。
 - 所有内置组件继承 `daoyuan.core` 版本，不单独维护 SemVer。
 - “不单独维护 SemVer”只表示组件不独立发版；解析时每个组件的有效版本等于当前 `daoyuan.core` 精确版本，所有依赖与冲突仍使用 SemVer 约束。
 - 如果某个内置功能未来可以独立下载和升级，它应成为 DLC，不再作为独立版本的 `CardComponent`。
-- 依赖图和冲突处理的用户开关粒度是完整 `CardComponent`，不能精确到某个条目。
+- 依赖图和冲突处理只读取完整 `CardComponent` 的安装集合，不能读取条目开关。
 - 依赖图有效后，统一差异视图允许预览并在内存临时方案中开关组件内的 Worldbook、Regex 与 Character 条目。
 - 条目级开关不参与依赖解析，也不能用来绕过组件级冲突。
-- CardComponent 总开关具有权威重置语义：在临时方案中关闭时全部成员条目关闭；重新开启时全部成员条目重置为目标 core `source.json` 的官方默认值。
+- CardComponent 运行开关只批量调整成员条目：停用时全部关闭，恢复时重置为目标 core `source.json` 的官方默认值；它不安装或卸载组件。
 - 既有 SillyTavern 条目名称保持不变；Workshop 只建立稳定投影和版本 binding。
 - V1 导入后的 `actual` 与初始 `proposed` 来自用户真实角色卡；目标版本 `source.json` 只提供构建期官方默认，用于对照、显式重置和新加入内容，不得在导入时覆盖用户现状。
 - `daoyuan.worldbook.core.mvu` 表示角色卡内置的 MVU 数据与更新协议 Worldbook 组件。
@@ -49,7 +49,7 @@
   core 构建的 Workshop 注入实现。两者继承相同 core 版本、使用相同 core 依赖并
   双向冲突。
 - `daoyuan.regex.core.mvu.statusbar` 表示角色卡内置的 MVU 状态栏 Regex 组件。
-- `daoyuan.core` 是唯一不可关闭的组件；其它所有 `CardComponent` 均允许用户关闭。
+- `daoyuan.core` 是唯一必选安装根；其它 `CardComponent` 是否进入安装集合由真实识别、显式安装动作或依赖闭包决定。
 
 ## 3. 模型层级
 
@@ -184,7 +184,7 @@ Worldbook 先按人工清单划入 MVU、门派等专项组件；完成专项划
 daoyuan.worldbook.core
 ```
 
-该组件默认开启并进入依赖图。开启总开关时，每个成员条目读取 `source.json.enabled`；关闭总开关时全部成员条目关闭。唯一归属构建校验必须保证专项条目不会同时残留在兜底组件中。
+该组件成员的官方运行默认值读取 `source.json.enabled`；当全部受评审成员在本地快照中唯一定位时，组件作为已安装节点进入依赖图，成员是否全部停用不改变该安装事实。运行恢复动作按官方默认重置每个成员，运行停用动作关闭全部成员。唯一归属构建校验必须保证专项条目不会同时残留在兜底组件中。
 
 ### 6.7 具体容器结构
 
@@ -263,9 +263,9 @@ daoyuan.桃花灼灼
     └── 人物详情：桃夭诺
 ```
 
-四个源条目当前均启用，因此该组件在新建配置中默认开启并进入依赖图。v52 相比 v51 的其它新增条目不因版本同期出现而自动归入本组件；未被人工指定的 Worldbook 条目继续由 `daoyuan.worldbook.core` 兜底。
+四个源条目当前均启用，因此该组件的官方运行摘要为 `enabled`；安装仍由四个成员在实际快照中全部唯一定位来证明，而不是由该摘要推导。v52 相比 v51 的其它新增条目不因版本同期出现而自动归入本组件；未被人工指定的 Worldbook 条目继续由 `daoyuan.worldbook.core` 兜底。
 
-`daoyuan.桃花灼灼` 从 core 5.2.0 的 `CardManifest` 开始存在，有效版本随该 manifest 为 5.2.0。它硬依赖 `"daoyuan.worldbook.core": ">=5.2.0 <6.0.0"`，从而通过基础 Worldbook 继续连接到 `daoyuan.core`。其它组件或 DLC/MOD 可以用 `"daoyuan.桃花灼灼": ">=5.2.0 <6.0.0"` 声明依赖；目标 core 中不存在该组件、组件总开关无法开启或继承版本不满足范围时，依赖失败。
+`daoyuan.桃花灼灼` 从 core 5.2.0 的 `CardManifest` 开始存在，有效版本随该 manifest 为 5.2.0。它硬依赖 `"daoyuan.worldbook.core": ">=5.2.0 <6.0.0"`，从而通过基础 Worldbook 继续连接到 `daoyuan.core`。其它组件或 DLC/MOD 可以用 `"daoyuan.桃花灼灼": ">=5.2.0 <6.0.0"` 声明依赖；目标 core 的 Manifest 不提供该组件、组件没有实际安装或继承版本不满足范围时，依赖失败。运行停用不构成依赖失败。
 
 ### 6.11 `daoyuan.聚宝乾坤`
 
@@ -334,53 +334,53 @@ daoyuan.聚宝乾坤
 - 边界：关闭状态栏组件不得连带关闭 MVU Worldbook 数据与更新协议。
 - 依赖：`daoyuan.regex.core.mvu.statusbar` 通过 SemVer 范围硬依赖 `daoyuan.worldbook.core.mvu`；依赖方向不可反转。
 
-### D5：只有 `daoyuan.core` 不可关闭
+### D5：只有 `daoyuan.core` 是必选安装根
 
 - 状态：已确认
-- 决策：`daoyuan.core` 是唯一 `required: true` 的组件；其它所有 `CardComponent` 都是 `required: false`，允许用户关闭。
-- 命名：组件 ID 中出现 `core` 只是命名空间的一部分，不赋予不可关闭语义；例如 `daoyuan.worldbook.core.mvu` 仍可关闭。
+- 决策：`daoyuan.core` 是唯一 `required: true` 的组件；其它 `CardComponent` 都是可选安装节点。运行开关可以停用任一非空组件的全部条目，但不会卸载它。
+- 命名：组件 ID 中出现 `core` 只是命名空间的一部分，不赋予必选安装语义；例如 `daoyuan.worldbook.core.mvu` 仍是可选安装节点。
 
-### D6：条目摘要三态，关闭的组件不进入有效求解图
+### D6：安装集合与运行摘要是两个独立事实
 
 - 状态：已确认
-- 条目摘要：组件按成员条目的有效开关汇总为 `enabled`、`mixed` 或 `disabled`；分别表示全部启用、部分启用和全部禁用。
+- 条目摘要：已安装组件按成员条目的有效开关派生为 `enabled`、`mixed`、`disabled` 或 `unknown`；它只描述运行状态。
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
-- 构图：有效求解与加载图不存在 `inactive` 节点。面向用户的默认预览图从当前 `proposed` 中所有活动 package 与 CardComponent 出发沿活动 dependency 展开；`actual` 只为拟议可见节点提供 before 对照，不把已移除或已被替换的节点带回主图。活动 dependency 指向的停用目标只作为直接阻断证据出现且不继续扩张；仅由 conflict 关联的停用组件不进入主图。其余已识别且明确停用的 CardComponent 进入默认折叠的“未启用组件”区域，不参与主图布局、统计或诊断高亮。
-- 初始总开关：导入后，可靠匹配成员的实际摘要为 `enabled` 或 `mixed` 时组件开启，为 `disabled` 时组件关闭。实现组使用相同摘要决定 selected owner 是否参与，alternative 保持停用，unrecognized 保持不确定；共享物理条目的运行开关不能同时启用两个实现。零成员的 `daoyuan.core` 通过 required 结构参与投影无条件参与。目标定位不唯一时，该组件保持原始内容并降级为不可调整，而不是猜测开关。
+- 构图：`proposal.components` 与 `proposal.packages` 的集合成员是唯一安装事实。每个拟议安装节点都进入依赖、冲突和加载图，即使其运行摘要为 `disabled`。`actual` 只提供真实已安装 before 对照；actual-only 节点表示待移除，proposal-only 节点表示待安装。
+- 初始安装：普通 source-backed 组件只有在所有受评审成员都能唯一定位时才进入 `actual`。角色注入实现组只有整组八条物理 Regex 精确识别为 Legacy 或 Workshop 时，才把对应一个 owner 投影为已安装；另一 candidate 只存在于可安装目录，不以任何停用或候补槽位进入 `actual`。mixed 或自定义整组内容不安装任一实现并产生 blocking diagnostic。零成员 `daoyuan.core` 由精确 CardManifest 身份确认为必选安装根。
 - 存储：组件集合只存在于当前 Workshop 消费者标签页会话的临时筛选结果，不进入服务端或浏览器持久存储。
-- 冲突：总开关为开且摘要为 `mixed` 的组件正常参与依赖与冲突解析，不能因部分条目关闭而绕过组件级关系。
-- 官方重置：用户显式恢复官方默认时，默认摘要为 `enabled` 或 `mixed` 的组件开启，为 `disabled` 时关闭；`daoyuan.core` 始终开启。
+- 冲突：所有已安装组件都参与依赖与冲突解析；`mixed` 或 `disabled` 都不能绕过组件级关系。
+- 官方重置：用户显式恢复官方默认只重置成员开关，不改变组件安装集合。
 
-### D7：条目开关不改变组件总开关
-
-- 状态：已确认
-- 决策：用户在统一差异视图中关闭组件内全部条目后，编辑态组件总开关保持原值，组件不会在应用前自动退出有效求解图；条目默认重置同样不得反向改写总开关。该规则统一适用于普通组件和实现组件，不按组件 ID 分支。
-- 展示：组件总开关可以为开，同时拟议条目摘要为 `disabled`；这表示组件在应用前仍参与依赖解析，但当前没有拟议成员条目生效。主图 card 必须以非纯颜色的“应用后移除”状态预告成功应用后的结果。
-- 边界：应用前只有显式组件总开关可以让组件进入或退出有效求解图；条目编辑不得隐式改写依赖或冲突结果。只有 Tavern apply 成功并通过会话身份校验后，接受当前状态才按已应用条目摘要统一重建总开关：全关组件此时退出主图并进入“未启用组件”。完整安装状态与所有变化保留在本地状态和统一差异中。
-
-### D8：组件总开关重置成员条目
+### D7：条目开关不改变组件安装集合
 
 - 状态：已确认
-- 关闭：关闭 CardComponent 总开关时，`proposed` 中所有 Worldbook、Character 和 Regex 成员条目都设为关闭；不保留一套仍显示为开启的隐藏条目偏好。
-- 开启：重新开启 CardComponent 总开关时，所有成员条目按精确 `CardManifest` 中从目标 core `source.json` 派生的官方默认重新初始化；不恢复关闭前的逐条调整，也不简单地全部开启。
-- 后续调整：总开关开启后，用户仍可在统一差异视图中逐项修改；这些变化只持续到下一次切换总开关或会话销毁。Workshop 不在不同 core 版本之间迁移临时方案。
-- 原子性：总开关、成员条目状态和本地依赖结果必须在一次内存状态变更中共同更新，不能渲染“组件已关闭但条目仍开启”的中间方案。
-- 依赖所需启用：若依赖闭包需要一个现有但已关闭的组件，resolver 不能自动开启；用户明确执行“启用并重新检查”后才按同一初始化规则开启，不存在绕过 source 默认值的第二条路径。
+- 决策：用户在统一差异视图中关闭组件内全部条目后，组件安装 membership 保持不变，组件不会在应用前自动退出求解图；条目默认重置同样不得反向改写安装集合。该规则统一适用于普通组件和实现组件，不按组件 ID 分支。
+- 展示：组件的拟议条目摘要可以为 `disabled`，但节点仍以“已安装、全部停用”留在主图并满足依赖、参与冲突；不得显示“应用后移除”。
+- 边界：条目编辑永远不得改写安装集合。只有显式安装/移除动作或 resolver 的完整安装闭包可以改变 `proposal` membership；成功 Tavern apply 接受这份既有集合，不从条目摘要重建安装状态。
 
-### D9：剩余 Regex 统一归入 `daoyuan.regex.core`
+### D8：组件运行开关批量重置成员条目
 
 - 状态：已确认
-- 归属：除 Regex `MVU状态栏` 外，v52 中其余全部 Regex 条目归属 `daoyuan.regex.core`，不再按变量美化、NPC 注入或其它用途继续拆分组件。
-- 总开关：`daoyuan.regex.core` 在默认配置中开启，因此默认进入依赖图。
-- 条目默认：每次开启组件总开关时，每条 Regex 独立读取目标 core 的 `source.json.disabled`，归一化为 `enabled = !disabled`；源禁用条目保持禁用。
-- 摘要：由于成员条目同时存在启用与禁用状态，v52 的 `daoyuan.regex.core` 默认摘要为 `mixed`。
+- 停用：停用 CardComponent 运行开关时，`proposed` 中所有 Worldbook、Character 和 Regex 成员条目都设为关闭；组件仍安装。
+- 恢复：恢复 CardComponent 运行开关时，所有成员条目按精确 `CardManifest` 中从目标 core `source.json` 派生的官方默认重新初始化；不恢复停用前的逐条调整，也不简单地全部开启。
+- 后续调整：运行恢复后，用户仍可在统一差异视图中逐项修改；这些变化只持续到下一次运行开关动作或会话销毁。Workshop 不在不同 core 版本之间迁移临时方案。
+- 原子性：运行开关与成员条目状态必须在一次内存状态变更中共同更新；该直接动作不调用 resolver，依赖结果保持不变。
+- 依赖所需安装：若依赖闭包需要一个未安装组件，resolver 只能从受支持的安装候选中选择它；运行开关无需开启。普通内置组件若没有受评审物理安装器，不得凭依赖现场合成。
+
+### D9：Regex 按独立功能与物理生命周期拆分
+
+- 状态：已确认
+- 归属：三条变量更新 Regex 归入 `daoyuan.worldbook.core.mvu`；`不输出思考` 归入 `daoyuan.logic_review`；两个动态相遇 Regex 分别归入对应 encounter 组件；`开局创造人物2` 归入 `daoyuan.character_creator`；角色池八条 Regex 由 Legacy/Workshop 实现组拥有；只有剩余非专项 Regex 归入 `daoyuan.regex.core`。MVU 状态栏保持独立且不在本次拆分范围。
+- 安装：`daoyuan.regex.core` 只有在全部受评审成员从实际快照中唯一定位时才进入安装图；运行摘要不参与该判断。
+- 条目默认：每次执行运行恢复动作时，每条 Regex 独立读取目标 core 的 `source.json.disabled`，归一化为 `enabled = !disabled`；源禁用条目保持禁用。
+- 摘要：各组件的默认运行摘要从自身成员默认值派生，不参与安装解析。
 
 ### D10：剩余 Worldbook 统一归入 `daoyuan.worldbook.core`
 
 - 状态：已确认
 - 归属：先按人工清单移出 MVU、门派等专项条目；其余全部 Worldbook 条目唯一归属 `daoyuan.worldbook.core`。
-- 总开关：`daoyuan.worldbook.core` 在默认配置中开启，因此默认进入依赖图。
-- 条目默认：每次开启组件总开关时，每条 Worldbook 独立读取目标 core 的 `source.json.enabled`；关闭总开关时全部成员条目关闭。
+- 安装：`daoyuan.worldbook.core` 只有在全部受评审成员从实际快照中唯一定位时才进入安装图；运行摘要不参与该判断。
+- 条目默认：每次执行运行恢复动作时，每条 Worldbook 独立读取目标 core 的 `source.json.enabled`；运行停用动作关闭全部成员条目。
 - 校验：构建必须拒绝专项组件与兜底组件之间的重复归属，并拒绝没有归属的 Worldbook 条目。
 
 ### D11：Worldbook 与 Character 共享完整实体结构
@@ -411,7 +411,7 @@ daoyuan.聚宝乾坤
 - 内容：`daoyuan.core` 代表 Worldbook、Regex 之外的基础角色卡字段，并作为目标 core 版本与依赖图根节点。
 - 存储：官方 `CardManifest` 记录版本、源定位和规范内容哈希；用户实际基础正文只留在当前浏览器内存，不复制到服务端或独立可编辑模型。
 - 编辑：V1 允许本地只读预览，但不允许编辑或覆盖 description、system prompt、first message 等基础角色卡字段。
-- 组件关系：`daoyuan.worldbook.core` 与 `daoyuan.regex.core` 是独立的可关闭组件，不属于 `daoyuan.core` 的内部子对象。
+- 组件关系：`daoyuan.worldbook.core` 与 `daoyuan.regex.core` 是可独立运行停用的安装节点，不属于 `daoyuan.core` 的内部子对象。
 
 ### D14：功能扩展使用官方 CardComponent 名称
 
@@ -426,7 +426,7 @@ daoyuan.聚宝乾坤
 - 状态：已确认
 - Worldbook：`势力详情：桃花宗`。
 - Character：`人物详情：桃幽`、`人物详情：颜小落`、`人物详情：桃夭诺`。
-- 默认：四个源条目均启用，因此组件总开关默认开启，条目摘要为 `enabled`。
+- 默认：四个源条目均启用，因此官方运行摘要为 `enabled`；该摘要不决定安装 membership。
 - 依赖：`daoyuan.桃花灼灼` 硬依赖 `"daoyuan.worldbook.core": ">=5.2.0 <6.0.0"`，不能成为与角色卡根断开的孤立节点。
 - 排除：v52 的其它同期新增条目不自动归入本组件，仍由 `daoyuan.worldbook.core` 兜底，除非后续人工划入其它组件。
 
@@ -435,7 +435,7 @@ daoyuan.聚宝乾坤
 - 状态：已确认
 - 有效版本：每个 `CardComponent` 的有效版本等于当前选中 `daoyuan.core` 的精确版本；组件没有独立 release 或独立版本号。
 - 关系：依赖和冲突 CardComponent 时仍必须声明 SemVer 约束，解析器用目标组件继承的 core 版本进行匹配。
-- 示例：依赖 `daoyuan.桃花灼灼` 的包可以声明 `"daoyuan.桃花灼灼": ">=5.2.0 <6.0.0"`，从而要求该组件存在、开启且其继承版本满足范围。
+- 示例：依赖 `daoyuan.桃花灼灼` 的包可以声明 `"daoyuan.桃花灼灼": ">=5.2.0 <6.0.0"`，从而要求该组件已安装且其继承版本满足范围；成员运行开关不参与判断。
 - 根版本门禁：每个正式包与非根 CardComponent 都必须沿硬依赖路径最终连接到 `daoyuan.core`；可以直接依赖 core，也可以通过其它节点间接到达，不再设置独立 `compatibility` 字段。
 
 ### D17：`daoyuan.聚宝乾坤` 的成员边界
@@ -445,7 +445,7 @@ daoyuan.聚宝乾坤
 - Worldbook：`势力详情:万宝楼`、`势力详情:黑金阁`。
 - Character：从 5.0.0 起包含 `人物详情:金玉满`、`人物详情:小翠`、`人物详情:万金柝`、`人物详情:万璇玑`；从 5.2.0 起增加 `人物详情：百铃`。
 - 版本清单：5.0、5.1、5.2 各自拥有独立 `CardManifest`；同一组件 ID 在不同清单中可以拥有不同成员。Workshop 不把 5.1 配置升级或迁移成 5.2 配置。
-- 默认：所有成员在各自引入版本的源状态均为启用，因此组件总开关默认开启，条目摘要为 `enabled`。
+- 默认：所有成员在各自引入版本的源状态均为启用，因此官方运行摘要为 `enabled`；该摘要不决定安装 membership。
 - 依赖：硬依赖 `"daoyuan.worldbook.core": ">=5.0.0 <6.0.0"`，并由基础 Worldbook 继续连接到 `daoyuan.core`。
 - 排除：与万宝楼、黑金阁无明确归属关系的同期新增角色不进入本组件。
 
@@ -498,9 +498,9 @@ daoyuan.core
 ### D21：V1 CardComponent 清单收敛
 
 - 状态：已确认
-- V1 只定义七个组件：`daoyuan.core`、`daoyuan.worldbook.core`、`daoyuan.worldbook.core.mvu`、`daoyuan.regex.core`、`daoyuan.regex.core.mvu.statusbar`、`daoyuan.聚宝乾坤`、`daoyuan.桃花灼灼`。
-- Worldbook 兜底：除 MVU、聚宝乾坤与桃花灼灼的已确认成员外，其余内置 Worldbook 和 Character 条目全部归入 `daoyuan.worldbook.core`。
-- Regex 兜底：除 `MVU状态栏` 外，其余内置 Regex 全部归入 `daoyuan.regex.core`。
+- 当前受支持版本按实际条目存在性最多定义十五个组件：七个既有基础/内容组件、`daoyuan.logic_review`、两个 realm、两个 encounter、`daoyuan.character_creator`，以及 Legacy/Workshop 两个角色注入实现。
+- Worldbook 兜底：除 MVU、logic review、realm、聚宝乾坤与桃花灼灼的已确认成员外，其余内置 Worldbook/Character 条目归入 `daoyuan.worldbook.core`。
+- Regex 兜底：除 MVU 状态栏、MVU 变量更新、logic review、encounter、character creator 与角色注入实现的已确认成员外，其余内置 Regex 归入 `daoyuan.regex.core`。
 - 禁止猜测：V1 不再根据势力、角色关系、条目名称或同版本新增批次自动拆出更多组件。
 - 后续拆分：只有出现明确的独立关闭、依赖或冲突需求时，才在新版本 `CardManifest` 中人工建立稳定组件并调整该版本成员归属；不得在运行时动态分组。
 
@@ -596,15 +596,15 @@ type BuiltinEntryConfig = {
 };
 ```
 
-### D27：DLC/MOD 包总开关与 CardComponent 同构
+### D27：DLC/MOD 与 CardComponent 共用运行开关语义
 
 - 状态：已确认
-- 对称语义：DLC/MOD 包总开关与 CardComponent 总开关采用相同的退出图、关闭全部成员和重新开启重置行为。
-- 关闭：包退出有效求解与加载图，包内全部条目的 `proposed` 状态在同一次内存变更中设为关闭；统一预览图仍保留该节点和非活动边并弱化展示。
+- 对称语义：DLC/MOD 与 CardComponent 的运行开关都只批量关闭成员或恢复正式默认；节点仍留在安装图中。Package 的安装/移除继续由 ledger-owned membership 与 resolver selection 表达，CardComponent 安装由真实识别或受评审实现替换表达。
+- 停用：包内全部条目的 `proposed` 状态在同一次内存变更中设为关闭；package membership、依赖、冲突与 load order 保持不变，统一预览图继续展示该已安装节点及其安装关系，并用运行摘要弱化展示。
 - 明确删除：用户删除 package 会形成当前会话 hard exclusion；resolver 不得为了满足其它依赖把它偷偷重新加入，也不得自动级联删除依赖者。
-- 开启：包内全部条目按当前精确 PackageRelease 的已验证 ReleaseDocument `defaultEnabled` 重置，不恢复关闭前的逐条临时调整。
-- 后续调整：包重新进入有效图后，用户可以再次逐条调整；条目开关不影响包节点是否存在。
-- 版本边界：PackageRelease 版本变化是独立的内存方案变换，不复用总开关的重置逻辑。
+- 恢复：包内全部条目按当前精确 PackageRelease 的已验证 ReleaseDocument `defaultEnabled` 重置，不恢复停用前的逐条临时调整。
+- 后续调整：恢复后用户可以再次逐条调整；条目开关始终不影响包节点是否存在。
+- 版本边界：PackageRelease 版本变化是独立的内存方案变换，不复用运行开关的重置逻辑。
 
 ### D28：PackageRelease 版本变化按稳定 entryId 生成拟议差异
 
@@ -651,7 +651,7 @@ type BuiltinEntryConfig = {
 - 目录：交互式求解只读取当前会话已验证并固定的完整 Registry Index；服务端不接收本地开关或临时方案，也不返回用户专属求解结果。
 - 求解语义：使用 constraint propagation、incompatibility learning 与 non-chronological backjumping；先排除 withdrawn package、yanked Release 和用户 hard exclusion，再优先选择剩余候选最少的 package，平局按完整 ID，候选偏好为 exact pin、V1 名称识别或未来 V2 登记的当前安装版本、SemVer 降序，并解释非最高候选。
 - 结果语义：返回上述稳定顺序找到的第一个兼容方案，不执行全局最小变更优化，也不得把结果表述为“最优”；UI 只展示“需要处理”“将更换版本”“建议调整”等面向用户的结果，不暴露求解器内部术语。
-- 构图时机：只有已经选定精确版本的 PackageRelease 和当前有效 CardComponent 才进入最终加载图。
+- 构图时机：只有已经选定精确版本的 PackageRelease 和 proposal 中已安装的 CardComponent 才进入最终加载图；成员运行摘要不参与节点筛选。
 - 确定性：无依赖关系节点的顺序由 Workshop 显式 tie-breaker 决定，不依赖 graphlib 的插入顺序。
 - 不完整边界：取消、Worker 终止或 operational watchdog 只返回 `resolution-incomplete`，不得冒充无解；协议不设置任意 candidate-decision correctness cap。
 
@@ -741,8 +741,8 @@ type BuiltinEntryConfig = {
 - 触发与提交：用户添加、删除、升级 DLC/MOD 或点击“修复依赖”的动作本身授权本地求解；成功结果原子替换内存 `proposed`，不再增加“接受完整修复”的状态，并提供整次动作撤销。所有直接和传递变化都先进入同一个差异视图，不得静默修改。
 - 临时来源：只在尚未应用的当前动作中记录“用户加入”或“求解器加入”，用于解释、整次撤销和清理本次会话求解器自动加入、尚未真实安装且现已无用的节点；重新读取后这一来源消失。
 - 无解：保留用户直接意图并展示已证明的最小冲突集，不提交任何部分求解结果。预览保留上一份完整依赖图，只叠加直接动作与冲突关系，不能把部分 closure 冒充当前结果。
-- Repair 权限：可以添加缺失传递依赖、改变未 pin 版本，并执行上述会话内自动清理；不能删除或停用任何 `actual` 节点、覆盖 pin 或撤销 hard exclusion。必须删除或停用已有节点才可能有效时，只解释冲突并等待用户显式动作。
-- 启停边界：若候选依赖一个已停用的现有 package/CardComponent，先尝试其它允许版本；仍然需要时返回 `disabled_dependency_required` 并提供“启用并重新检查”。只有用户点击后才改变 `proposed.enabled`；resolver 也不得自动停用其它已有节点。
+- Repair 权限：可以添加缺失传递依赖、改变未 pin 版本，并执行上述会话内自动清理；不能删除任何 `actual` 安装根、覆盖 pin 或撤销 hard exclusion。必须移除已有安装节点才可能有效时，只解释冲突并等待用户显式动作。
+- 安装边界：resolver 只选择安装集合，不读取或修改 entry activation。依赖目标已安装时，无论条目是否全关都已满足；目标未安装时只能按受评审安装能力加入，不能用“启用”伪装安装，也不能自动移除其它安装根规避冲突。
 - 删除：用户删除是 hard exclusion；resolver 不能重加，也不能自动级联删除其它已安装 package。
 
 ### D43：Workshop 消费者界面共享安装状态与依赖预览
@@ -752,7 +752,7 @@ type BuiltinEntryConfig = {
 - Registry 所有权：浏览器首次进入消费者界面时自行读取、验签并固定 RegistrySnapshot；水合后的目录、详情、交互与预览都按这份 Index 统一投影。公开 SSR 可以读取另一代首屏事实，但不能在客户端接管后继续形成第二套交互状态；不使用 URL generation、Cookie、服务端 session 或页面 Lease 强制共享。
 - 目录快捷动作：每个 package 卡片使用 split `+`。主按钮以 latest 偏好加入但不锁定；下拉只列当前 Index 中最新三个 `available` exact versions，选择后形成 hard pin。已经安装或已选择时显示对应状态，不用 `+` 暗示重复加入或升级。
 - 精确详情动作：package 详情切换到固定 `available` release 后只显示普通 `+`；加入该 exact release 会 hard-pin。已安装其它版本时显示“切换到 vX.Y.Z”，同版本则显示“已安装”或“已选择”。锁定/取消锁定与移除可从 release/package 详情、预览图节点详情和配置详情显式执行，目录卡片不以 `+` 承担移除；`yanked` release 只有撤回与历史状态，没有新增、切换或锁定入口。
-- 预览图：可展开的“预览”面板直接展示解析后的单一 proposed-selected 有向图，而不是 package 候选或 CardManifest 组件库存。所有活动 package 与 CardComponent 都可作为根，每个可达 `packageId` 或 CardComponent 只出现一个可视节点；package 节点携带当前与拟议的精确 PackageRelease 对照，换版不复制节点，共享依赖由多条入边自然表达。没有活动 package 时，角色卡当前活动 CardComponent 仍正常显示；conflict 不扩张闭包。已移除或已被替换的节点只进入统一差异，已识别的停用 CardComponent 则进入画布边角的默认折叠区。图使用确定性只读布局，可平移、缩放、聚焦和选择，但不能拖拽节点或编辑依赖关系；键盘和非颜色状态提示属于必须能力。
+- 预览图：可展开的“预览”面板直接展示解析后的单一 proposed-installed 有向图，而不是 package 候选或 CardManifest 全库存。所有拟议安装 package 与 CardComponent 都可作为根，每个 `packageId` 或 CardComponent 只出现一个可视节点；运行状态只作为 badge，不改变图 membership。已移除或被替换的节点进入统一差异；`Manifest candidates - (actual ∪ proposal)` 进入“未安装组件”区域，只有具备受评审安装路径的 candidate 提供安装动作。
 - Card 上下文：未选择且精确匹配 CardManifest 的本地角色卡时，仍可展示 package-to-package 分析，但必须用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡，正文不出浏览器。V1 首次选择会与此前加入的 package 合并，更换则重建。
 - 视图边界：配置详情是同一安装状态与图的展开视图，不建立第二份状态、第二个窗口或当前/拟议双面板；原始值与拟议值在同一节点或条目详情中展示差异。
 - 生命周期：固定 snapshot 到期后不静默续签；求解与变更能力停用、既有公共内容和结果只读，完整刷新后建立新会话。

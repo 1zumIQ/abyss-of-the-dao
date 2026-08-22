@@ -17,8 +17,8 @@ import {
 } from '@/modules/registry/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV1,
-  createLocalPreviewProjectionV1,
+  createEmptyLocalPreviewProjectionV2,
+  createLocalPreviewProjectionV2,
 } from '@/modules/local-preview/ui/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -51,7 +51,7 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   closure: null,
   transition: 'registry-ready',
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV1(),
+  projection: createEmptyLocalPreviewProjectionV2(),
 });
 
 async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
@@ -99,7 +99,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
   });
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
-  const projection = createLocalPreviewProjectionV1({
+  const projection = createLocalPreviewProjectionV2({
     registryIndex: pinnedIndex,
     actual: null,
     closure: null,
@@ -170,6 +170,7 @@ function createPreview(
     resetChanges: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),
+    installComponent: vi.fn(async () => true),
     applyPackageContent: vi.fn(async () => true),
     prepareTavernApply: vi.fn(async () => null),
     applyTavernPrepared: vi.fn(async () => true),

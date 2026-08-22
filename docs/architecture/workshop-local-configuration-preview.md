@@ -60,7 +60,7 @@ V2 尚未实现。未来插件实现与 V1 文件适配器同一语义的版本�
 - 当前角色实际生效的角色级、全局级和预设级 Regex，用于完整冲突检查。
 - 插件安装的精确 DLC/MOD 与 PackageRelease 来源登记。
 
-Mod 世界书词条安装在插件统一管理的额外世界书中。插件不得新增、改写或删除主世界书词条；对于已经安全匹配到 `CardManifest` 的主世界书条目，只能有限修改 `enabled`，用于用户明确选择的 DLC 开关或冲突处理。
+Mod 世界书词条安装在插件统一管理的额外世界书中。插件不得新增、改写或删除主世界书词条；对于已经安全匹配到 `CardManifest` 的主世界书条目，只能在用户明确调整运行配置时有限修改 `enabled`。安装冲突必须通过安装集合变化解决，不能靠关闭条目绕过。
 
 Mod 自带 Regex 只安装到角色级作用域并由插件管理。其它已有的角色级、全局级和预设级 Regex 可以进入本地冲突检查，但插件不得修改或删除非插件受控 Regex。
 
@@ -187,16 +187,15 @@ override。
 
 LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardManifest 中的
 整组规范内容识别当前是原版、Workshop 版或未可靠识别；`disabled` 不参与实现身份。
-命中一套时另一套是未选择的替代组件，不产生条目缺失诊断。组件替换进入统一差异
+命中一套时另一套是 Manifest 中可用但未安装的候选，不产生条目缺失诊断，也没有 installed version。组件替换进入统一差异
 视图，apply 保留当前 `disabled`，并受同一 snapshot CAS 约束。详细规则以
 [`workshop-daoyuan-card-integration.md`](./workshop-daoyuan-card-integration.md)
 为准。
 
 构建生成能力只接纳共享 reviewed contract 的精确八对 relation 与精确组件 owner。
-八个 locator 唯一且内容、开关可观测但正文 mixed/custom 时，actual 仍显示 blocking
-unrecognized；用户显式选择目标后可生成来源为空的 repair，并在统一差异中呈现一个
-组件替换与八项内容变化。缺失、重复、定位矛盾、额外派生或不可观测状态一律
-`applicable=false`，不能由 UI 生成 apply intent。
+八个 locator 唯一且内容、开关可观测但正文 mixed/custom 时，actual 不安装任一实现并显示 blocking
+unrecognized；这不是可替换的已知来源，不能由 UI 生成 apply intent。缺失、重复、定位矛盾、额外派生或不可观测状态同样
+`applicable=false`。
 
 ## 5. 实际状态、官方默认与临时方案
 
@@ -220,9 +219,9 @@ unrecognized；用户显式选择目标后可生成来源为空的 repair，并�
 
 “修复依赖”只能添加缺失传递依赖、调整未 hard-pin package 的版本，以及清理本次会话自动加入、尚未真实安装且已经不再需要的依赖。它不得删除或关闭任何 `actual` package、覆盖 hard pin/hard exclusion，或根据冲突静默关闭节点。若必须删除或关闭既有内容才有解，页面展示最小冲突集合，等待用户显式操作。
 
-已安装但停用的 package 或 CardComponent 继续属于完整安装状态，但退出当前有效依赖闭包。若一个候选 Release 依赖明确停用的既有节点，resolver 应先尝试不需要它的其它允许候选；仍无法满足时返回 `disabled_dependency_required`。点击 `+` 或“尝试修复”不能替用户自动启用它，图中必须提供明确的“启用并重新检查”操作；只有用户点击后才改变 `proposed.enabled` 并重新求解。resolver 在任何情况下都不得为规避冲突自动停用既有节点。
+已安装但运行停用的 package 或 CardComponent 仍留在完整安装闭包，并正常满足依赖、参与冲突与加载顺序。resolver 不接收 owner/entry activation，也不会返回 disabled-dependency 原因；运行开关是安装求解之外的直接 proposal 编辑。若依赖目标未安装，resolver 只能选择 Registry/Manifest 中可实际安装的候选；不能把“停用/启用”当作安装状态，也不得为规避冲突自动移除既有安装根。
 
-首次加入 DLC/MOD 时使用被选 PackageRelease 的默认开关。组件或包总开关继续遵守既有重置语义：关闭使节点退出有效求解与加载图并关闭其条目，但合并预览图仍弱化保留该节点和非活动边；重新开启按精确 Manifest/Release 默认值初始化。V1 的所有变化都只作用于 `proposed`。
+首次加入 DLC/MOD 时使用被选 PackageRelease 的默认开关。组件或包运行开关只批量关闭成员或按精确 Manifest/Release 默认值恢复，不改变安装 membership，也不触发依赖求解。V1 的所有变化都只作用于 `proposed`。
 
 ### 5.1 共享“预览”面板、公开入口与配置完整视图
 
@@ -237,10 +236,10 @@ unrecognized；用户显式选择目标后可生成来源为空的 repair，并�
 
 面板主体是一张单一、合并的有向依赖图：
 
-- 默认图从 `proposed` 中所有活动 package 与 CardComponent 出发，只沿活动 dependency 展开传递闭包。`actual` 只为仍在拟议有效图中的节点和关系提供 before 对照；actual-only、已移除或已被替换的节点不进入主图，完整变化保留在统一差异中。因此没有 package 时仍显示角色卡当前生效的 CardComponent，但不会把 CardManifest 中未选中的替代实现当成有效依赖。
-- 已识别、明确停用且没有作为直接阻断目标进入主图的 CardComponent 统一进入画布边角的“未启用组件”折叠区。折叠区默认关闭，不参与主图布局、节点/关系统计或诊断高亮；组件因用户拟议切换而活动，或被新 package 的活动 dependency 直接要求时，从折叠区退出并进入主图。主图与折叠区不得重复同一组件。
+- 默认图直接展示 `proposal` 的完整安装集合及其 dependency/conflict/load-order 关系。`actual` 只为同一 owner 提供 before 对照；actual-only、已移除或已被替换的节点不进入主图，完整变化保留在统一差异中。所有拟议安装节点都显示，成员条目全关时仍在图中，并以运行状态 badge 表示 `disabled`。
+- 画布边角的折叠区是“未安装组件”，由 `CardManifest candidates - (actual.components ∪ proposal.components)` 派生。Legacy 已安装时 Workshop 在这里显示未安装且没有 installed version；Workshop 已安装时反向成立。只有具备受评审物理安装路径且适用于当前实现组的 candidate 提供安装动作，普通内置组件不得现场合成。
 - 每个可达 `packageId` 或 CardComponent 只有一个可视节点；package 节点同时携带 `actual` 与 `proposed` 的精确 PackageRelease 版本，换版不复制成两个节点。共享依赖通过多条入边自然表达，不复制节点，也不增加“同时被谁依赖”的冗余说明。条目正文不成为依赖节点。
-- 节点和边直接区分保留、准备安装、换版、将移除、已停用、将启用、版本已锁定与冲突。活动 dependency 可以把已停用或缺失的目标作为阻断证据带入，但该目标的非活动 dependency 不继续扩张闭包；conflict 只有两个端点已经可达时才展示，不能把仅有冲突声明的组件拉入默认图。
+- 节点直接区分保留、准备安装、换版、已停用、将恢复、版本已锁定与冲突；actual-only 的将移除节点只出现在统一差异，不进入 proposed 主图。dependency 始终按安装 membership 扩张：已安装但全部停用的目标正常满足依赖并继续扩张，未安装且无法选择安装候选的目标形成阻断证据；conflict 只有两个已安装端点都在 proposed 图中时才展示，不能把仅有冲突声明的组件拉入默认图。
 - 图布局是确定性的只读分析结果。用户可以平移、缩放、聚焦和选择节点，但不得拖拽节点或边来暗示依赖、加载顺序或配置已经改变；所有状态改变通过明确操作完成。
 - 求解无解时保留调整前最后一张完整图，只叠加用户刚发起的直接操作与已经证明的最小冲突关系。不得渲染求解器中途候选或不完整 closure。
 - “尝试修复”可以从面板问题摘要直接执行。成功结果原子更新同一张图并提供整次撤销；无解遵守上一条。配置完整视图只增加完整原因、开关和正文差异，不拥有第二份状态。
@@ -436,7 +435,7 @@ Package/Release 详情都针对同一固定 Index 读取；它不加载 Solver�
 用户专属结果；只在正式发布门禁和 RegistrySnapshot 构建中针对公共目录运行
 同语义验证，不在用户打开或调整时现场求解。
 
-导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，不运行会改变选择的版本搜索。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。只有用户添加、删除、升级、锁定/解锁版本、显式启用/停用或触发“修复依赖”后，才执行下面的拟议求解流程：
+导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，不运行会改变选择的版本搜索。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。只有用户添加、删除、升级、锁定/解锁版本、显式安装受支持 CardComponent 或触发“修复依赖”后，才执行下面的拟议求解流程。条目/owner 运行激活动作直接编辑既有 proposal，不调用 resolver：
 
 一次调整依次经过：
 
@@ -515,7 +514,7 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
 - Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch rebaseline v1 只转移 `snapshotBytes`，不读取或迁移旧对象 wire。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
-- 外层 Preview Worker 使用当前 Envelope v6 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure；它只解码 current v6，未知、损坏或未来 Envelope 一律失败关闭。创建它的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Preview Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
+- 外层 Preview Worker 使用当前 Envelope v8 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure；它只解码 current v8，未知、损坏或未来 Envelope 一律失败关闭。创建它的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Preview Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。
 - V1 重新选择角色卡时，Worker 先使全部进行中结果失效，再清除 `actual/proposed`、pin/exclusion、action provenance 与撤销历史，然后从新文件完整重建；不能把旧卡调整迁移过去。
@@ -529,9 +528,8 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 每个组件或包节点展示：
 
 - 来源与匹配状态。
-- 当前开关、拟议开关和变化类型。
-- 拟议条目已全部关闭但 owner 总开关仍开启时，节点在应用前留在图中，并以 card 样式和
-  “应用后移除”标识预告成功应用后的退出；条目编辑本身不改写 owner 总开关。
+- 当前与拟议的安装 membership、运行状态摘要和变化类型。
+- 拟议条目全部关闭时，节点仍以“已安装、全部停用”留在安装图中；不得显示“应用后移除”。
 - 新增、移除、保留或版本变化。
 - 自动引入的依赖及原因。
 - 冲突、用户修改、未匹配和覆盖范围诊断。

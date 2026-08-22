@@ -13,6 +13,7 @@ import type {
 
 import {
   createLocalPreviewActualStateV1,
+  applyLocalPreviewDirectSwitchActionV1,
   deepFreezeLocalPreviewValue,
   createLocalPreviewProposalStateV1,
   createLocalSnapshotFromWorkshopTavern,
@@ -453,50 +454,24 @@ function fixture(
       ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' }]
       : [],
   };
-  const entries = sourceEntryIds.flatMap((sourceEntryId, index) => {
-    const sourceIndex = members[index]!.sourceIndex;
-    const base = sourceIndex === null
-      ? {
-          status: 'unmatched' as const,
-          sourceIndex: null,
-          enabled: null,
-        }
-      : {
-          status: selection === 'source'
-            ? 'exact' as const
-            : selection === 'generated'
-              ? 'alternative' as const
-              : 'modified' as const,
-          sourceIndex,
-          enabled: currentRegexes[index]!.enabled,
-        };
-    const diagnostics = selection === 'unrecognized'
-      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' as const }]
-      : [];
-    return [{
-      ...base,
-      entryId: sourceEntryId,
-      kind: 'regex' as const,
-      implementation: {
-        sourceComponentId: SOURCE_COMPONENT_ID,
-        generatedComponentId: TARGET_COMPONENT_ID,
-        role: 'source' as const,
-        peerEntryId: targetEntryIds[index]!,
-      },
-      diagnostics,
-    }, {
-      ...base,
-      entryId: targetEntryIds[index]!,
-      kind: 'regex' as const,
-      implementation: {
-        sourceComponentId: SOURCE_COMPONENT_ID,
-        generatedComponentId: TARGET_COMPONENT_ID,
-        role: 'generated' as const,
-        peerEntryId: sourceEntryId,
-      },
-      diagnostics,
-    }];
-  });
+  const entries = selection === 'unrecognized'
+    ? []
+    : sourceEntryIds.map((sourceEntryId, index) => ({
+        entryId: selection === 'source' ? sourceEntryId : targetEntryIds[index]!,
+        kind: 'regex' as const,
+        status: 'exact' as const,
+        sourceIndex: members[index]!.sourceIndex!,
+        enabled: currentRegexes[index]!.enabled,
+        implementation: {
+          sourceComponentId: SOURCE_COMPONENT_ID,
+          generatedComponentId: TARGET_COMPONENT_ID,
+          role: selection,
+          peerEntryId: selection === 'source'
+            ? targetEntryIds[index]!
+            : sourceEntryId,
+        },
+        diagnostics: [],
+      }));
   const binding = {
     status: 'exact',
     coverage: snapshot.coverage,
@@ -530,12 +505,15 @@ function fixture(
   };
 }
 
-function actionPorts() {
+function actionPorts(targetComponentId: string = TARGET_COMPONENT_ID) {
   return {
     resolver: {
       resolve: async () => ({
         status: 'resolved' as const,
-        components: [],
+        components: [{
+          componentId: targetComponentId,
+          version: '5.2.0',
+        }],
         packages: [],
         diagnosticCodes: [],
       }),
@@ -587,7 +565,7 @@ function planInput(
 }
 
 describe('Workshop Tavern built-in Regex replacement plan', () => {
-  it('turns an explicit repair of uniquely located custom pools into a null-source intent', async () => {
+  it('keeps unrecognized custom pools outside the installed component set', async () => {
     const input = fixture();
     const baseline = createLocalPreviewProposalStateV1(input.actual);
 
@@ -597,62 +575,15 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       closureComplete: true,
     })).toMatchObject({
       status: 'verdict',
-      verdict: 'valid-with-warnings',
+      verdict: 'invalid',
       diagnosticCodes: ['CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED'],
     });
-
-    const proposal = await executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'select-workshop-character-pools',
-      action: {
-        kind: 'set-node-enabled',
-        target: { kind: 'component', id: TARGET_COMPONENT_ID },
-        enabled: true,
-      },
+    expect(baseline.components).toEqual([]);
+    await expect(executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'reject-unrecognized-character-pools',
+      action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
       ...actionPorts(),
-    });
-
-    expect(proposal.resolution.status).toBe('resolved');
-    expect(evaluateLocalPreviewVerdictV1({
-      state: proposal,
-      phase: 'complete',
-      closureComplete: true,
-    })).toEqual({
-      status: 'verdict',
-      verdict: 'valid',
-      reason: null,
-      diagnosticCodes: [],
-    });
-
-    const result = createWorkshopTavernApplyPlanDraft(planInput(input, proposal));
-
-    expect(result.plan).toMatchObject({
-      packages: [],
-      regexes: [],
-      primarySwitches: [],
-      builtinRegexChanges: Array.from({ length: 8 }, () => ({
-        implementation: {
-          sourceComponentId: null,
-          targetComponentId: TARGET_COMPONENT_ID,
-        },
-      })),
-    });
-    const changes = result.plan.builtinRegexChanges;
-    expect(changes.map(({ sourceEntryId, targetEntryId }) => ({
-      sourceEntryId,
-      targetEntryId,
-    }))).toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((member) => ({
-      sourceEntryId: member.sourceEntryId,
-      targetEntryId: member.generatedEntryId,
-    })));
-    expect(changes.map(({ sourceId }) => sourceId)).toEqual(
-      Array.from({ length: 8 }, (_, index) => `regex-source-${index + 1}`),
-    );
-    expect(changes.map(({ initial }) => initial.content)).toEqual(
-      input.currentRegexes.map(regexContent),
-    );
-    expect(changes.map(({ target }) => target.content)).toEqual(
-      input.targetRegexes.map(regexContent),
-    );
+    })).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
   });
 
   it.each([
@@ -666,12 +597,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         createLocalPreviewProposalStateV1(input.actual),
         {
           actionId: `switch-reviewed-${selection}-implementation`,
-          action: {
-            kind: 'set-node-enabled',
-            target: { kind: 'component', id: targetComponentId },
-            enabled: true,
-          },
-          ...actionPorts(),
+          action: { kind: 'install-component', componentId: targetComponentId },
+          ...actionPorts(targetComponentId),
         },
       );
 
@@ -685,6 +612,32 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         && change.implementation.targetComponentId === targetComponentId
         && change.initial.enabled === change.target.enabled
       ))).toBe(true);
+      expect(changes.map(({ initial }) => initial.enabled)).toEqual(
+        input.currentRegexes.map(({ enabled }) => enabled),
+      );
+      expect(changes.map(({ target }) => target.enabled)).toEqual(
+        input.currentRegexes.map(({ enabled }) => enabled),
+      );
+      if (selection === 'source') {
+        expect(changes.map(({ sourceEntryId, targetEntryId }) => ({
+          sourceEntryId,
+          targetEntryId,
+        }))).toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+          ({ sourceEntryId, generatedEntryId }) => ({
+            sourceEntryId,
+            targetEntryId: generatedEntryId,
+          }),
+        ));
+        expect(changes.map(({ sourceId }) => sourceId)).toEqual(
+          Array.from({ length: 8 }, (_, index) => `regex-source-${index + 1}`),
+        );
+        expect(changes.map(({ initial }) => initial.content)).toEqual(
+          input.currentRegexes.map(regexContent),
+        );
+        expect(changes.map(({ target }) => target.content)).toEqual(
+          input.targetRegexes.map(regexContent),
+        );
+      }
     },
   );
 
@@ -695,27 +648,19 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'reject-unlocated-character-pools',
-        action: {
-          kind: 'set-node-enabled',
-          target: { kind: 'component', id: TARGET_COMPONENT_ID },
-          enabled: true,
-        },
+        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
   });
 
   it('rejects a forged implementation group at the plan boundary', async () => {
-    const input = fixture();
+    const input = fixture(true, null, 'source');
     const proposal = await executeLocalPreviewProposalActionV1(
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'select-workshop-before-forged-plan',
-        action: {
-          kind: 'set-node-enabled',
-          target: { kind: 'component', id: TARGET_COMPONENT_ID },
-          enabled: true,
-        },
+        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     );
@@ -796,16 +741,12 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     'requires a verified transfer when $label',
     async ({ kind, installation, expectedTransfers }) => {
       const release = entityReleaseFixture(kind);
-      const input = fixture(true, installation);
+      const input = fixture(true, installation, 'source');
       const withTarget = await executeLocalPreviewProposalActionV1(
         createLocalPreviewProposalStateV1(input.actual),
         {
           actionId: 'select-workshop-for-character-name',
-          action: {
-            kind: 'set-node-enabled',
-            target: { kind: 'component', id: TARGET_COMPONENT_ID },
-            enabled: true,
-          },
+          action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
           ...actionPorts(),
         },
       );
@@ -815,7 +756,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         resolver: {
           resolve: async () => ({
             status: 'resolved' as const,
-            components: [],
+            components: [{
+              componentId: TARGET_COMPONENT_ID,
+              version: '5.2.0',
+            }],
             packages: [{
               packageId: CHARACTER_PACKAGE_ID,
               packageType: 'dlc' as const,
@@ -932,63 +876,6 @@ function structuralCoreRegex(enabled: boolean): WorkshopTavernRegexV1 {
   };
 }
 
-function structuralCoreProposal(
-  peachEnabled: boolean,
-  regexEnabled: boolean,
-  resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
-): LocalPreviewProposalStateV1 {
-  return deepFreezeLocalPreviewValue({
-    actual: null,
-    components: [{
-      kind: 'component',
-      id: CORE_ID,
-      version: '5.3.0',
-      required: true,
-      enabled: null,
-      entries: [],
-    }, {
-      kind: 'component',
-      id: PEACH_COMPONENT_ID,
-      version: '5.3.0',
-      required: false,
-      enabled: peachEnabled,
-      entries: [{
-        entryId: PEACH_ENTRY_ID,
-        kind: 'character',
-        enabled: peachEnabled,
-        defaultEnabled: true,
-        editable: true,
-        source: 'actual',
-      }],
-    }, {
-      kind: 'component',
-      id: REGEX_COMPONENT_ID,
-      version: '5.3.0',
-      required: false,
-      enabled: regexEnabled,
-      entries: [{
-        entryId: REGEX_ENTRY_ID,
-        kind: 'regex',
-        enabled: regexEnabled,
-        defaultEnabled: true,
-        editable: true,
-        source: 'actual',
-      }],
-    }],
-    packages: [],
-    hardPins: [],
-    hardExclusions: [],
-    resolution: {
-      status: resolutionStatus,
-      diagnosticCodes: [],
-      incompleteReason: null,
-    },
-    sessionRevision: 1,
-    usedActionIds: [],
-    undoStack: [],
-  }) as LocalPreviewProposalStateV1;
-}
-
 function structuralCorePlan(
   peachEnabled: boolean,
   regexEnabled: boolean,
@@ -1064,6 +951,7 @@ function structuralCorePlan(
     entries: [{
       entryId: PEACH_ENTRY_ID,
       kind: 'character',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -1085,55 +973,83 @@ function structuralCorePlan(
       },
     }],
   };
+  const binding = {
+    status: 'exact',
+    coverage: snapshot.coverage,
+    coreVersion: '5.3.0',
+    cardManifestHash: `sha256:${'f'.repeat(64)}`,
+    matchedNameKind: 'formal',
+    manifest,
+    entries: [{
+      entryId: PEACH_ENTRY_ID,
+      kind: 'character',
+      status: 'exact',
+      sourceIndex: 0,
+      enabled: true,
+      diagnostics: [],
+    }, {
+      entryId: REGEX_ENTRY_ID,
+      kind: 'regex',
+      status: 'exact',
+      sourceIndex: 0,
+      enabled: true,
+      diagnostics: [],
+    }],
+    regexImplementationGroups: [],
+    diagnostics: [],
+  } as LocalCardManifestBindingV1;
+  const recognition = { markerCount: 0, releases: [] } as const;
+  const closure = completeClosure();
+  const actual = createLocalPreviewActualStateV1({
+    snapshot,
+    binding,
+    recognition,
+    closure,
+  });
+  let proposal = createLocalPreviewProposalStateV1(actual);
+  for (const [entryId, enabled] of [
+    [PEACH_ENTRY_ID, peachEnabled],
+    [REGEX_ENTRY_ID, regexEnabled],
+  ] as const) {
+    if (enabled) continue;
+    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
+      actionId: `disable-${entryId === PEACH_ENTRY_ID ? 'peach' : 'regex'}`,
+      action: {
+        kind: 'set-entry-enabled',
+        owner: {
+          kind: 'component',
+          id: entryId === PEACH_ENTRY_ID ? PEACH_COMPONENT_ID : REGEX_COMPONENT_ID,
+        },
+        entryId,
+        enabled: false,
+      },
+    });
+  }
+  if (resolutionStatus === 'resolved') {
+    proposal = deepFreezeLocalPreviewValue({
+      ...proposal,
+      resolution: {
+        status: 'resolved',
+        diagnosticCodes: [],
+        incompleteReason: null,
+      },
+    }) as LocalPreviewProposalStateV1;
+  }
   const input = {
     requestId: 'request_0123456789',
     snapshotId: SNAPSHOT_ID,
-    sessionRevision: 1,
+    sessionRevision: proposal.sessionRevision,
     descriptor: {
       trustDomain: 'preview',
       generation: '1',
       indexSha256: 'a'.repeat(64),
     },
     index: { cardManifests: [manifest], packages: [] },
-    binding: {
-      status: 'exact',
-      coverage: snapshot.coverage,
-      coreVersion: '5.3.0',
-      cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      matchedNameKind: 'formal',
-      manifest,
-      entries: [{
-        entryId: PEACH_ENTRY_ID,
-        kind: 'character',
-        status: 'exact',
-        sourceIndex: 0,
-        enabled: true,
-        diagnostics: [],
-      }, {
-        entryId: REGEX_ENTRY_ID,
-        kind: 'regex',
-        status: 'exact',
-        sourceIndex: 0,
-        enabled: true,
-        diagnostics: [],
-      }],
-      regexImplementationGroups: [],
-      diagnostics: [],
-    },
+    binding,
     snapshot,
-    recognition: { markerCount: 0, releases: [] },
-    proposal: structuralCoreProposal(
-      peachEnabled,
-      regexEnabled,
-      resolutionStatus,
-    ),
-    closure: {
-      status: 'complete',
-      registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
-      releases: [],
-      withdrawn: [],
-      usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
-    },
+    recognition,
+    proposal,
+    closure,
   } as unknown as Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
   return createWorkshopTavernApplyPlanDraft(input).plan;
 }

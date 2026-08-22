@@ -11,7 +11,7 @@ import {
   localPreviewDiagnosticPresentationV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
 } from './diagnostic-overlay';
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import type { LocalPreviewGraphViewModelV2 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
@@ -113,10 +113,10 @@ const graphNodeChangeSchema = z.enum([
   'settings-changed',
 ]);
 const graphAttentionSchema = z.enum(['none', 'warning', 'blocked', 'conflict']);
-const graphSideActivitySchema = z.enum(['absent', 'active', 'inactive', 'unverified']);
+const graphSidePresenceSchema = z.enum(['absent', 'installed', 'unverified']);
+const runtimeStatusSchema = z.enum(['enabled', 'mixed', 'disabled', 'unknown']);
 const relationSatisfactionSchema = z.enum([
   'absent',
-  'inactive',
   'satisfied',
   'unsatisfied',
   'conflicting',
@@ -145,17 +145,15 @@ const graphNodeSchema = z.object({
     actual: versionSchema.nullable(),
     proposed: versionSchema.nullable(),
   }),
-  enabled: z.object({ actual: optionalBooleanSchema, proposed: optionalBooleanSchema }),
-  activity: z.object({
-    actual: graphSideActivitySchema,
-    proposed: graphSideActivitySchema,
+  runtimeStatus: z.object({
+    actual: runtimeStatusSchema.nullable(),
+    proposed: runtimeStatusSchema.nullable(),
   }),
   availability: z.object({
     actual: packageAvailabilitySchema.nullable(),
     proposed: packageAvailabilitySchema.nullable(),
   }),
   change: graphNodeChangeSchema,
-  applicationEffect: z.enum(['none', 'remove']),
   changedEntryCount: safeCountSchema,
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
@@ -195,19 +193,14 @@ const graphNodeSchema = z.object({
       message: 'Graph nodes must belong to at least one side',
     });
   }
-  if (
-    node.applicationEffect === 'remove'
-    && (
-      !node.membership.proposed
-      || node.enabled.proposed !== true
-      || node.activity.proposed !== 'active'
-    )
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['applicationEffect'],
-      message: 'Post-apply removal requires an active proposed node',
-    });
+  for (const side of ['actual', 'proposed'] as const) {
+    if (node.membership[side] !== (node.runtimeStatus[side] !== null)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['runtimeStatus', side],
+        message: 'Only installed graph nodes can carry runtime status',
+      });
+    }
   }
 });
 
@@ -233,9 +226,9 @@ const graphEdgeSchema = z.object({
     proposed: relationDeclarationsSchema,
   }),
   change: graphEdgeChangeSchema,
-  activity: z.object({
-    actual: graphSideActivitySchema,
-    proposed: graphSideActivitySchema,
+  presence: z.object({
+    actual: graphSidePresenceSchema,
+    proposed: graphSidePresenceSchema,
   }),
   satisfaction: z.object({
     actual: relationSatisfactionSchema,
@@ -283,18 +276,19 @@ const graphUnresolvedRelationSchema = z.object({
   }
 });
 
-const graphInactiveComponentSchema = z.object({
+const graphUninstalledComponentSchema = z.object({
   nodeId: viewModelIdSchema,
   ownerId: ownerIdSchema,
   title: viewModelLabelSchema,
   version: versionSchema,
+  installable: z.boolean(),
   accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((component, context) => {
   if (component.nodeId !== `component:${component.ownerId}`) {
     context.addIssue({
       code: 'custom',
       path: ['nodeId'],
-      message: 'Inactive component ID must match its owner ID',
+      message: 'Uninstalled component ID must match its owner ID',
     });
   }
 });
@@ -314,17 +308,17 @@ const graphUnresolvedRelationsSchema = boundedArray(
   localPreviewViewModelProfileV1.graphUnresolvedRelations,
   'Unresolved graph relations',
 );
-const graphInactiveComponentsSchema = boundedArray(
-  graphInactiveComponentSchema,
+const graphUninstalledComponentsSchema = boundedArray(
+  graphUninstalledComponentSchema,
   localPreviewViewModelProfileV1.graphNodes,
-  'Inactive graph components',
+  'Uninstalled graph components',
 );
 
-export const localPreviewGraphViewModelSchemaV1 = z.object({
+export const localPreviewGraphViewModelSchemaV2 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
-  inactiveComponents: graphInactiveComponentsSchema,
+  uninstalledComponents: graphUninstalledComponentsSchema,
   verdict: localPreviewVerdictViewModelSchemaV1,
   summary: z.object({
     nodeCount: safeCountSchema,
@@ -364,23 +358,23 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     'Unresolved relation IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.inactiveComponents.map(({ nodeId }) => nodeId),
+    graph.uninstalledComponents.map(({ nodeId }) => nodeId),
     context,
-    ['inactiveComponents'],
-    'Inactive component IDs must be unique',
+    ['uninstalledComponents'],
+    'Uninstalled component IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.inactiveComponents.map(({ ownerId }) => ownerId),
+    graph.uninstalledComponents.map(({ ownerId }) => ownerId),
     context,
-    ['inactiveComponents'],
-    'Inactive component owner IDs must be unique',
+    ['uninstalledComponents'],
+    'Uninstalled component owner IDs must be unique',
   );
-  graph.inactiveComponents.forEach((component, componentIndex) => {
+  graph.uninstalledComponents.forEach((component, componentIndex) => {
     if (nodeIds.has(component.nodeId)) {
       context.addIssue({
         code: 'custom',
-        path: ['inactiveComponents', componentIndex, 'nodeId'],
-        message: 'Inactive components cannot also appear in the dependency graph',
+        path: ['uninstalledComponents', componentIndex, 'nodeId'],
+        message: 'Uninstalled components cannot also appear in the dependency graph',
       });
     }
   });
@@ -453,8 +447,6 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
   const expectedSummary = {
     nodeCount: graph.nodes.length,
     edgeCount: graph.edges.length,
-    addedNodes: graph.nodes.filter(({ change }) => change === 'added').length,
-    removedNodes: graph.nodes.filter(({ change }) => change === 'removed').length,
     changedNodes: graph.nodes.filter(({ change }) => (
       change === 'version-changed' || change === 'settings-changed'
     )).length,
@@ -471,7 +463,7 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
       });
     }
   }
-}) satisfies z.ZodType<LocalPreviewGraphViewModelV1>;
+}) satisfies z.ZodType<LocalPreviewGraphViewModelV2>;
 
 const diffEntryItemSchema = z.object({
   entryId: ownerIdSchema,
@@ -512,8 +504,8 @@ const diffNodeItemSchema = z.object({
   groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
   beforeVersion: versionSchema.nullable(),
   afterVersion: versionSchema.nullable(),
-  beforeEnabled: optionalBooleanSchema,
-  afterEnabled: optionalBooleanSchema,
+  beforeRuntimeStatus: runtimeStatusSchema.nullable(),
+  afterRuntimeStatus: runtimeStatusSchema.nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
@@ -658,24 +650,24 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
   );
 }) satisfies z.ZodType<LocalPreviewDiagnosticOverlayViewModelV1>;
 
-export const localPreviewProjectionKindsV1 = [
+export const localPreviewProjectionKindsV2 = [
   'empty',
   'actual-only',
   'intent-overlay',
   'resolved',
 ] as const;
 
-const localPreviewProjectionShapeV1 = {
-  graph: localPreviewGraphViewModelSchemaV1,
+const localPreviewProjectionShapeV2 = {
+  graph: localPreviewGraphViewModelSchemaV2,
   diff: localPreviewUnifiedDiffViewModelSchemaV1,
   overlay: localPreviewDiagnosticOverlayViewModelSchemaV1,
 } as const;
 
-export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV1 }),
-  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV1 }),
-  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV1 }),
-  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV1 }),
+export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV2 }),
+  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV2 }),
+  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV2 }),
+  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV2 }),
 ]).superRefine((projection, context) => {
   if (
     projection.kind !== 'resolved'
@@ -691,7 +683,7 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     projection.graph.nodes.length > 0
     || projection.graph.edges.length > 0
     || projection.graph.unresolvedRelations.length > 0
-    || projection.graph.inactiveComponents.length > 0
+    || projection.graph.uninstalledComponents.length > 0
     || projection.diff.summary.hasChanges
   )) {
     context.addIssue({
@@ -725,21 +717,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
       message: 'Every changed graph node must have a diff item',
     });
   }
-  projection.graph.inactiveComponents.forEach((component, componentIndex) => {
-    const diffItem = diffNodeItems.find(({ nodeId }) => nodeId === component.nodeId);
-    if (!diffItem) return;
-    if (
-      diffItem.kind !== 'component'
-      || diffItem.title !== component.title
-      || diffItem.afterVersion !== component.version
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['graph', 'inactiveComponents', componentIndex],
-        message: 'Changed inactive components must match their component diff',
-      });
-    }
-  });
   projection.diff.groups.forEach((group, groupIndex) => {
     group.items.forEach((item, itemIndex) => {
       const graphNode = graphNodesById.get(item.nodeId);
@@ -760,8 +737,8 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
         ['title', item.title, graphNode.title],
         ['beforeVersion', item.beforeVersion, graphNode.versions.actual],
         ['afterVersion', item.afterVersion, graphNode.versions.proposed],
-        ['beforeEnabled', item.beforeEnabled, graphNode.enabled.actual],
-        ['afterEnabled', item.afterEnabled, graphNode.enabled.proposed],
+        ['beforeRuntimeStatus', item.beforeRuntimeStatus, graphNode.runtimeStatus.actual],
+        ['afterRuntimeStatus', item.afterRuntimeStatus, graphNode.runtimeStatus.proposed],
         ['hardPinned', item.hardPinned, graphNode.hardPinned],
         ['hardExcluded', item.hardExcluded, graphNode.hardExcluded],
         ['provenance', item.provenance, graphNode.provenance],
@@ -938,6 +915,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
   );
 });
 
-export type LocalPreviewProjectionV1 = Readonly<z.infer<
-  typeof localPreviewProjectionSchemaV1
+export type LocalPreviewProjectionV2 = Readonly<z.infer<
+  typeof localPreviewProjectionSchemaV2
 >>;

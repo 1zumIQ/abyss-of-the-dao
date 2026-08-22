@@ -21,9 +21,8 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalResolutionStateV1,
   type LocalPreviewProposalSnapshotV1,
-  type LocalPreviewResolverPortV2,
+  type LocalPreviewResolverPortV3,
 } from './proposal';
-import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
 const PACKAGE_ID = 'dlc:daoyuan.actual';
 const DEPENDENCY_ID = 'dlc:daoyuan.dependency';
@@ -57,12 +56,22 @@ function actual(options: Readonly<{
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${HASH_C}`,
     closureStatus: 'complete',
+    availableComponents: [{
+      kind: 'component',
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      required: true,
+      entries: [{
+        entryId: 'daoyuan.worldbook.core',
+        kind: 'worldbook',
+        defaultEnabled: true,
+      }],
+    }],
     components: [{
       kind: 'component',
       id: 'daoyuan.core',
       version: '5.2.0',
       required: true,
-      enabled: true,
       entries: [{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
@@ -87,7 +96,6 @@ function actual(options: Readonly<{
         artifactSha256: HASH_A,
         availability: 'available',
       }],
-      enabled: true,
       entries: [{
         entryId: ENTRY_A,
         kind: 'regex',
@@ -128,45 +136,50 @@ function actualWithRegexImplementation(): LocalPreviewActualStateV1 {
   const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
   const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
   const switches = [false, true, false, true, false, true, false, true];
-  const component = (
+  const availableComponent = (
     id: string,
     role: 'source' | 'generated',
-    selected: boolean,
   ) => ({
     kind: 'component' as const,
     id,
     version: '5.2.0',
     required: false,
-    enabled: selected,
     implementation: {
       sourceComponentId,
       generatedComponentId,
       role,
-      selection: selected ? 'selected' as const : 'alternative' as const,
       applicable: true,
     },
-    entries: switches.map((enabled, index) => ({
+    entries: switches.map((_enabled, index) => ({
       entryId: role === 'source'
         ? `daoyuan.regex.pool_${index + 1}`
         : `daoyuan.regex.pool_${index + 1}.workshop`,
       kind: 'regex' as const,
-      enabled,
       defaultEnabled: false,
-      bindingStatus: selected ? 'exact' as const : 'alternative' as const,
       implementationPeerEntryId: role === 'source'
         ? `daoyuan.regex.pool_${index + 1}.workshop`
         : `daoyuan.regex.pool_${index + 1}`,
+    })),
+  });
+  const installedComponent = {
+    ...availableComponent(sourceComponentId, 'source'),
+    entries: switches.map((enabled, index) => ({
+      ...availableComponent(sourceComponentId, 'source').entries[index]!,
+      enabled,
+      bindingStatus: 'exact' as const,
       diagnostics: [],
     })),
     diagnostics: [],
-  });
+  };
+  const availableComponents = [
+    ...baseline.availableComponents,
+    availableComponent(sourceComponentId, 'source'),
+    availableComponent(generatedComponentId, 'generated'),
+  ];
   return deepFreezeLocalPreviewValue({
     ...baseline,
-    components: [
-      ...baseline.components,
-      component(sourceComponentId, 'source', true),
-      component(generatedComponentId, 'generated', false),
-    ],
+    availableComponents,
+    components: [...baseline.components, installedComponent],
   }) as LocalPreviewActualStateV1;
 }
 
@@ -174,12 +187,22 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
   const baseline = actual();
   return deepFreezeLocalPreviewValue({
     ...baseline,
+    availableComponents: [{
+      kind: 'component',
+      id: 'daoyuan.optional',
+      version: '5.2.0',
+      required: false,
+      entries: [{
+        entryId: 'daoyuan.worldbook.unlocated',
+        kind: 'worldbook',
+        defaultEnabled: true,
+      }],
+    }],
     components: [{
       kind: 'component',
       id: 'daoyuan.optional',
       version: '5.2.0',
       required: false,
-      enabled: true,
       entries: [{
         entryId: 'daoyuan.worldbook.unlocated',
         kind: 'worldbook',
@@ -208,12 +231,28 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
     ...actual({ includePackage: false }),
     coverage: COMPLETE_TAVERN_COVERAGE,
     coreVersion: '5.3.0',
+    availableComponents: [{
+      kind: 'component',
+      id: 'daoyuan.core',
+      version: '5.3.0',
+      required: true,
+      entries: [],
+    }, {
+      kind: 'component',
+      id: PEACH_COMPONENT_ID,
+      version: '5.3.0',
+      required: false,
+      entries: [{
+        entryId: PEACH_ENTRY_ID,
+        kind: 'character',
+        defaultEnabled: true,
+      }],
+    }],
     components: [{
       kind: 'component',
       id: 'daoyuan.core',
       version: '5.3.0',
       required: true,
-      enabled: null,
       entries: [],
       diagnostics: [],
     }, {
@@ -221,7 +260,6 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
       id: PEACH_COMPONENT_ID,
       version: '5.3.0',
       required: false,
-      enabled: true,
       entries: [{
         entryId: PEACH_ENTRY_ID,
         kind: 'character',
@@ -239,12 +277,22 @@ function actualWithUnknownRequiredComponent(): LocalPreviewActualStateV1 {
   const baseline = actualWithStructuralCore();
   return deepFreezeLocalPreviewValue({
     ...baseline,
+    availableComponents: [baseline.availableComponents[0]!, {
+      kind: 'component',
+      id: 'daoyuan.worldbook.core',
+      version: '5.3.0',
+      required: true,
+      entries: [{
+        entryId: 'daoyuan.worldbook.core',
+        kind: 'worldbook',
+        defaultEnabled: true,
+      }],
+    }, baseline.availableComponents[1]!],
     components: [baseline.components[0], {
       kind: 'component',
       id: 'daoyuan.worldbook.core',
       version: '5.3.0',
       required: true,
-      enabled: null,
       entries: [{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
@@ -302,7 +350,7 @@ function resolvedPorts(
     { componentId: 'daoyuan.core', version: '5.2.0' },
   ],
 ): Readonly<{
-  resolver: LocalPreviewResolverPortV2;
+  resolver: LocalPreviewResolverPortV3;
   releaseDefaults: Parameters<typeof executeLocalPreviewProposalActionV1>[1]['releaseDefaults'];
 }> {
   return {
@@ -324,128 +372,80 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
-  it('resolves a v5.3 entry change with a required zero-member structural core', async () => {
-    const resolve = vi.fn(async (
-      request: Parameters<LocalPreviewResolverPortV2['resolve']>[0],
-    ) => ({
-      status: 'resolved' as const,
-      components: request.components
-        .filter((component) => component.mode === 'fixed' && component.enabled === true)
-        .map(({ componentId, version }) => ({ componentId, version })),
-      packages: [],
-      diagnosticCodes: [],
-    }));
-    const result = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(actualWithStructuralCore()),
-      {
-        actionId: 'disable-peach-entry',
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'component', id: PEACH_COMPONENT_ID },
-          entryId: PEACH_ENTRY_ID,
-          enabled: false,
-        },
-        resolver: { resolve },
-        releaseDefaults: resolvedPorts([]).releaseDefaults,
+  it('changes runtime activation without invoking installation resolution', () => {
+    const resolve = vi.fn();
+    const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());
+    const result = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'disable-peach-entry',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: PEACH_COMPONENT_ID },
+        entryId: PEACH_ENTRY_ID,
+        enabled: false,
       },
-    );
+    });
 
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
-      components: [{
-        componentId: 'daoyuan.core',
-        version: '5.3.0',
-        mode: 'fixed',
-        enabled: true,
-      }, {
-        componentId: PEACH_COMPONENT_ID,
-        version: '5.3.0',
-        mode: 'fixed',
-        enabled: true,
-      }],
-    }));
-    expect(result.resolution.status).toBe('resolved');
-    expect(evaluateLocalPreviewVerdictV1({
-      state: result,
-      phase: 'complete',
-      closureComplete: true,
-    })).toMatchObject({ status: 'verdict', verdict: 'valid' });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(result.resolution).toEqual(before.resolution);
     expect(result.components.find(({ id }) => id === 'daoyuan.core'))
-      .toMatchObject({ enabled: null, entries: [] });
+      .toMatchObject({ entries: [] });
     expect(result.components.find(({ id }) => id === PEACH_COMPONENT_ID))
       .toMatchObject({
-        enabled: true,
         entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: false })],
       });
     const undone = undoLocalPreviewProposalActionV1(result);
     expect(undone.components.find(({ id }) => id === 'daoyuan.core'))
-      .toMatchObject({ enabled: null, entries: [] });
+      .toMatchObject({ entries: [] });
     expect(undone.components.find(({ id }) => id === PEACH_COMPONENT_ID))
       .toMatchObject({
-        enabled: true,
         entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true })],
       });
   });
 
-  it('keeps a required component with an unknown member fail-closed', async () => {
-    const resolve = vi.fn(async () => ({
-      status: 'incomplete' as const,
-      packages: [],
-      diagnosticCodes: [],
-      reason: 'resolution-incomplete' as const,
-    }));
-    const result = await executeLocalPreviewProposalActionV1(
+  it('keeps a required component with an ambiguous member activation immutable', () => {
+    const resolve = vi.fn();
+    expect(() => applyLocalPreviewDirectSwitchActionV1(
       createLocalPreviewProposalStateV1(actualWithUnknownRequiredComponent()),
       {
-        actionId: 'disable-peach-with-unknown-required-component',
+        actionId: 'disable-unknown-required-entry',
         action: {
           kind: 'set-entry-enabled',
-          owner: { kind: 'component', id: PEACH_COMPONENT_ID },
-          entryId: PEACH_ENTRY_ID,
+          owner: { kind: 'component', id: 'daoyuan.worldbook.core' },
+          entryId: 'daoyuan.worldbook.core',
           enabled: false,
         },
-        resolver: { resolve },
-        releaseDefaults: resolvedPorts([]).releaseDefaults,
       },
-    );
-
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
-      components: expect.arrayContaining([expect.objectContaining({
-        componentId: 'daoyuan.worldbook.core',
-        enabled: null,
-      })]),
-    }));
-    expect(result.resolution).toMatchObject({
-      status: 'incomplete',
-      incompleteReason: 'resolution-incomplete',
-    });
+    )).toThrowError(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
+    expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('switches a Regex implementation component without changing its eight runtime switches', () => {
+  it('explicitly installs the Workshop implementation without changing its eight switches', async () => {
     const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
-    const after = applyLocalPreviewDirectSwitchActionV1(before, {
+    const legacyId = 'daoyuan.regex.legacy_character_injection';
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const ports = resolvedPorts([], [
+      { componentId: 'daoyuan.core', version: '5.2.0' },
+      { componentId: workshopId, version: '5.2.0' },
+    ]);
+    const after = await executeLocalPreviewProposalActionV1(before, {
       actionId: 'select-workshop-regex-implementation',
-      action: {
-        kind: 'set-node-enabled',
-        target: {
-          kind: 'component',
-          id: 'daoyuan.regex.workshop_character_injection',
-        },
-        enabled: true,
-      },
+      action: { kind: 'install-component', componentId: workshopId },
+      ...ports,
     });
 
-    expect(after.components.find(({ id }) => (
-      id === 'daoyuan.regex.legacy_character_injection'
-    ))).toMatchObject({
-      enabled: false,
-      implementation: { selection: 'alternative' },
-    });
-    const selected = after.components.find(({ id }) => (
-      id === 'daoyuan.regex.workshop_character_injection'
-    ));
+    expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
+      schemaVersion: 3,
+      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      implementationPreferences: [{
+        preferredComponentId: workshopId,
+        version: '5.2.0',
+        candidateComponentIds: [legacyId, workshopId],
+      }],
+    }));
+    expect(after.components.some(({ id }) => id === legacyId)).toBe(false);
+    const selected = after.components.find(({ id }) => id === workshopId);
     expect(selected).toMatchObject({
-      enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: { role: 'generated', applicable: true },
     });
     expect(selected?.entries.map(({ enabled }) => enabled)).toEqual([
       false, true, false, true, false, true, false, true,
@@ -464,21 +464,10 @@ describe('local preview proposal state', () => {
       change === 'content-changed'
     ))).toBe(true);
     expect(diff.nodes.find(({ id }) => (
-      id === 'daoyuan.regex.legacy_character_injection'
+      id === legacyId
     ))).toMatchObject({
-      replacementToId: 'daoyuan.regex.workshop_character_injection',
+      replacementToId: workshopId,
     });
-    expect(() => applyLocalPreviewDirectSwitchActionV1(after, {
-      actionId: 'disable-selected-regex-implementation',
-      action: {
-        kind: 'set-node-enabled',
-        target: {
-          kind: 'component',
-          id: 'daoyuan.regex.workshop_character_injection',
-        },
-        enabled: false,
-      },
-    })).toThrowError(expect.objectContaining({ code: 'NODE_REQUIRED' }));
   });
 
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
@@ -486,7 +475,7 @@ describe('local preview proposal state', () => {
     const disabled = applyLocalPreviewDirectSwitchActionV1(before, {
       actionId: 'disable-installed-package',
       action: {
-        kind: 'set-node-enabled',
+        kind: 'set-owner-activation',
         target: { kind: 'package', id: PACKAGE_ID },
         enabled: false,
       },
@@ -494,22 +483,17 @@ describe('local preview proposal state', () => {
 
     expect(disabled.packages[0]).toMatchObject({
       id: PACKAGE_ID,
-      enabled: false,
       entries: [
         expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
         expect.objectContaining({ entryId: ENTRY_B, enabled: false }),
       ],
     });
-    expect(disabled.resolution).toEqual({
-      status: 'incomplete',
-      diagnosticCodes: [],
-      incompleteReason: 'resolution-incomplete',
-    });
+    expect(disabled.resolution).toEqual(before.resolution);
     expect(disabled.sessionRevision).toBe(1);
     expect(undoLocalPreviewProposalActionV1(disabled).packages).toEqual(before.packages);
   });
 
-  it('keeps switch-default reset separate from node enablement', () => {
+  it('keeps switch-default reset separate from owner activation', () => {
     const before = createLocalPreviewProposalStateV1(actual({ entryEnabled: false }));
     const resetEntry = applyLocalPreviewDirectSwitchActionV1(before, {
       actionId: 'reset-entry-switch',
@@ -528,7 +512,7 @@ describe('local preview proposal state', () => {
     const disabled = applyLocalPreviewDirectSwitchActionV1(resetEntry, {
       actionId: 'disable-before-reset-all',
       action: {
-        kind: 'set-node-enabled',
+        kind: 'set-owner-activation',
         target: { kind: 'package', id: PACKAGE_ID },
         enabled: false,
       },
@@ -541,7 +525,6 @@ describe('local preview proposal state', () => {
       },
     });
     expect(resetAll.packages[0]).toMatchObject({
-      enabled: false,
       entries: [
         expect.objectContaining({ entryId: ENTRY_A, enabled: true }),
         expect.objectContaining({ entryId: ENTRY_B, enabled: true }),
@@ -555,14 +538,15 @@ describe('local preview proposal state', () => {
       {
         actionId: 'unsupported-history-disable',
         action: {
-          kind: 'set-node-enabled',
+          kind: 'set-owner-activation',
           target: { kind: 'package', id: PACKAGE_ID },
           enabled: false,
         },
       },
     );
 
-    expect(changed.packages[0]).toMatchObject({ enabled: false });
+    expect(changed.packages[0]?.entries.every(({ enabled }) => enabled === false))
+      .toBe(true);
     expect(changed.resolution.status).toBe('incomplete');
   });
 
@@ -573,7 +557,6 @@ describe('local preview proposal state', () => {
       packages: baseline.packages.map((pkg) => ({
         ...pkg,
         entries: [],
-        enabled: null,
       })),
     }) as LocalPreviewActualStateV1;
 
@@ -582,7 +565,7 @@ describe('local preview proposal state', () => {
       {
         actionId: 'unhydrated-disable',
         action: {
-          kind: 'set-node-enabled',
+          kind: 'set-owner-activation',
           target: { kind: 'package', id: PACKAGE_ID },
           enabled: false,
         },
@@ -657,28 +640,34 @@ describe('local preview proposal state', () => {
     });
   });
 
-  it('atomically commits a resolver-selected implementation with its package', async () => {
+  it('atomically commits a dependency-selected implementation peer with its package', async () => {
     const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
     const target = release();
     const workshopId = 'daoyuan.regex.workshop_character_injection';
     const legacyId = 'daoyuan.regex.legacy_character_injection';
+    const ports = resolvedPorts([target], [
+      { componentId: 'daoyuan.core', version: '5.2.0' },
+      { componentId: workshopId, version: '5.2.0' },
+    ]);
     const after = await executeLocalPreviewProposalActionV1(before, {
       actionId: 'install-with-workshop-implementation',
       action: { kind: 'select-exact-release', release: target },
-      ...resolvedPorts([target], [
-        { componentId: 'daoyuan.core', version: '5.2.0' },
-        { componentId: workshopId, version: '5.2.0' },
-      ]),
+      ...ports,
     });
 
-    expect(after.components.find(({ id }) => id === legacyId)).toMatchObject({
-      enabled: false,
-      implementation: { selection: 'alternative' },
-    });
+    expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
+      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      implementationPreferences: [{
+        preferredComponentId: legacyId,
+        version: '5.2.0',
+        candidateComponentIds: [legacyId, workshopId],
+      }],
+    }));
+    expect(after.undoStack).toHaveLength(1);
+    expect(after.components.some(({ id }) => id === legacyId)).toBe(false);
     const workshop = after.components.find(({ id }) => id === workshopId);
     expect(workshop).toMatchObject({
-      enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: { role: 'generated', applicable: true },
     });
     expect(workshop?.entries.map(({ enabled }) => enabled)).toEqual([
       false, true, false, true, false, true, false, true,
@@ -686,8 +675,6 @@ describe('local preview proposal state', () => {
     expect(after.packages).toEqual([
       expect.objectContaining({ id: PACKAGE_ID, version: '2.0.0', provenance: 'user' }),
     ]);
-    expect(after.undoStack).toHaveLength(1);
-
     const undone = undoLocalPreviewProposalActionV1(after);
     expect(undone.components).toEqual(before.components);
     expect(undone.packages).toEqual(before.packages);
@@ -722,9 +709,21 @@ describe('local preview proposal state', () => {
     expect(state.undoStack).toEqual([]);
   });
 
+  it('rejects a resolver result that omits the installed implementation group', async () => {
+    const state = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
+    await expect(executeLocalPreviewProposalActionV1(state, {
+      actionId: 'reject-missing-implementation',
+      action: { kind: 'repair' },
+      ...resolvedPorts([], [
+        { componentId: 'daoyuan.core', version: '5.2.0' },
+      ]),
+    })).rejects.toMatchObject({ code: 'RESOLUTION_RESULT_INVALID' });
+    expect(state.undoStack).toEqual([]);
+  });
+
   it('keeps an unsatisfiable direct removal as a hard exclusion with no partial result', async () => {
     const before = createLocalPreviewProposalStateV1(actual());
-    const resolver: LocalPreviewResolverPortV2 = {
+    const resolver: LocalPreviewResolverPortV3 = {
       resolve: vi.fn(async () => ({
         status: 'unsatisfiable' as const,
         packages: [],
@@ -772,17 +771,7 @@ describe('local preview proposal state', () => {
       { kind: 'select-exact-release', release: release() },
       { kind: 'remove-package', packageId: PACKAGE_ID },
       { kind: 'unlock-package', packageId: PACKAGE_ID },
-      {
-        kind: 'set-node-enabled',
-        target: { kind: 'package', id: PACKAGE_ID },
-        enabled: false,
-      },
-      {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: PACKAGE_ID },
-        entryId: ENTRY_A,
-        enabled: true,
-      },
+      { kind: 'install-component', componentId: 'daoyuan.optional' },
       { kind: 'repair' },
     ];
 
@@ -797,22 +786,20 @@ describe('local preview proposal state', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('keeps ambiguous component bindings immutable without invoking the resolver', async () => {
+  it('keeps ambiguous component activations immutable without invoking the resolver', () => {
     const state = createLocalPreviewProposalStateV1(actualWithUnlocatedComponent());
     const resolve = vi.fn();
 
     expect(state.components[0]?.entries[0]).toMatchObject({ editable: false });
-    await expect(executeLocalPreviewProposalActionV1(state, {
+    expect(() => applyLocalPreviewDirectSwitchActionV1(state, {
       actionId: 'ambiguous-node',
       action: {
-        kind: 'set-node-enabled',
+        kind: 'set-owner-activation',
         target: { kind: 'component', id: 'daoyuan.optional' },
         enabled: false,
       },
-      resolver: { resolve },
-      releaseDefaults: resolvedPorts([]).releaseDefaults,
-    })).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
-    await expect(executeLocalPreviewProposalActionV1(state, {
+    })).toThrowError(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+    expect(() => applyLocalPreviewDirectSwitchActionV1(state, {
       actionId: 'ambiguous-entry',
       action: {
         kind: 'set-entry-enabled',
@@ -820,9 +807,7 @@ describe('local preview proposal state', () => {
         entryId: 'daoyuan.worldbook.unlocated',
         enabled: false,
       },
-      resolver: { resolve },
-      releaseDefaults: resolvedPorts([]).releaseDefaults,
-    })).rejects.toMatchObject({ code: 'ENTRY_NOT_EDITABLE' });
+    })).toThrowError(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -942,7 +927,7 @@ describe('local preview proposal state', () => {
   it('sends only stable public facts through the resolver port', async () => {
     const exactRelease = release({ version: '1.0.0', artifactSha256: HASH_A });
     const resolve = vi.fn(async (
-      _request: Parameters<LocalPreviewResolverPortV2['resolve']>[0],
+      _request: Parameters<LocalPreviewResolverPortV3['resolve']>[0],
     ) => ({
       status: 'resolved' as const,
       components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
@@ -959,8 +944,27 @@ describe('local preview proposal state', () => {
       },
     );
 
-    const serialized = JSON.stringify(resolve.mock.calls[0]?.[0]);
+    const request = resolve.mock.calls[0]?.[0];
+    expect(request).toEqual({
+      schemaVersion: 3,
+      actionId: 'repair-1',
+      sessionRevision: 1,
+      operation: 'repair',
+      coreVersion: '5.2.0',
+      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      implementationPreferences: [],
+      packages: [{
+        packageId: PACKAGE_ID,
+        installedPreference: '1.0.0',
+        proposedVersion: '1.0.0',
+        hardPin: null,
+        provenance: 'actual',
+      }],
+      hardExclusions: [],
+    });
+    const serialized = JSON.stringify(request);
     expect(serialized).toContain(PACKAGE_ID);
+    expect(serialized).not.toContain('enabled');
     expect(serialized).not.toContain('comment');
     expect(serialized).not.toContain('content');
     expect(serialized).not.toContain('sourceIndex');
@@ -987,7 +991,7 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
 });
 
 describe('acceptCurrentLocalPreviewProposalStateV1', () => {
-  it('keeps applied entries while establishing their participation baseline', async () => {
+  it('keeps the applied installation and entries while clearing history', async () => {
     const committed = await executeLocalPreviewProposalActionV1(
       createLocalPreviewProposalStateV1(actual()),
       {
@@ -1000,15 +1004,12 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
     const accepted = acceptCurrentLocalPreviewProposalStateV1(committed);
 
     expect(accepted.undoStack).toHaveLength(0);
-    expect(accepted.packages[0]).toMatchObject({
-      enabled: false,
-      entries: committed.packages[0]?.entries,
-    });
+    expect(accepted.packages).toEqual(committed.packages);
     expect(accepted.resolution).toEqual(committed.resolution);
     expect(undoLocalPreviewProposalActionV1(accepted)).toBe(accepted);
   });
 
-  it('commits all-disabled entries as the applied owner participation state', () => {
+  it('does not infer package uninstallation from all-disabled entries', () => {
     const edited = applyLocalPreviewDirectSwitchActionV1(
       createLocalPreviewProposalStateV1(actual()),
       {
@@ -1023,7 +1024,6 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
     );
 
     expect(edited.packages[0]).toMatchObject({
-      enabled: true,
       entries: [
         expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
         expect.objectContaining({ entryId: ENTRY_B, enabled: false }),
@@ -1032,11 +1032,14 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
 
     const accepted = acceptCurrentLocalPreviewProposalStateV1(edited);
 
-    expect(accepted.packages[0]).toMatchObject({ enabled: false });
+    expect(accepted.packages).toHaveLength(1);
+    expect(accepted.packages[0]).toMatchObject({ id: PACKAGE_ID });
+    expect(accepted.packages[0]?.entries.every(({ enabled }) => enabled === false))
+      .toBe(true);
     expect(accepted.undoStack).toHaveLength(0);
   });
 
-  it('uses the same applied participation rule for implementation components', () => {
+  it('does not infer implementation uninstallation from all-disabled entries', () => {
     const initial = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
     const selectedId = 'daoyuan.regex.legacy_character_injection';
     const edited = initial.components
@@ -1053,31 +1056,31 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
       }), initial);
 
     expect(edited.components.find(({ id }) => id === selectedId)).toMatchObject({
-      enabled: true,
-      implementation: { selection: 'selected' },
+      implementation: { role: 'source' },
     });
 
     expect(acceptCurrentLocalPreviewProposalStateV1(edited).components.find(
       ({ id }) => id === selectedId,
     )).toMatchObject({
-      enabled: false,
-      implementation: { selection: 'selected' },
+      id: selectedId,
+      implementation: { role: 'source' },
+      entries: expect.arrayContaining([
+        expect.objectContaining({ enabled: false }),
+      ]),
     });
   });
 
-  it('keeps only the selected implementation participating after acceptance', () => {
-    const switched = applyLocalPreviewDirectSwitchActionV1(
+  it('keeps only the explicitly installed implementation after acceptance', async () => {
+    const workshopId = 'daoyuan.regex.workshop_character_injection';
+    const switched = await executeLocalPreviewProposalActionV1(
       createLocalPreviewProposalStateV1(actualWithRegexImplementation()),
       {
         actionId: 'select-workshop-before-acceptance',
-        action: {
-          kind: 'set-node-enabled',
-          target: {
-            kind: 'component',
-            id: 'daoyuan.regex.workshop_character_injection',
-          },
-          enabled: true,
-        },
+        action: { kind: 'install-component', componentId: workshopId },
+        ...resolvedPorts([], [
+          { componentId: 'daoyuan.core', version: '5.2.0' },
+          { componentId: workshopId, version: '5.2.0' },
+        ]),
       },
     );
 
@@ -1086,14 +1089,8 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
     expect(accepted.components.filter(({ implementation }) => implementation != null))
       .toEqual([
         expect.objectContaining({
-          id: 'daoyuan.regex.legacy_character_injection',
-          enabled: false,
-          implementation: expect.objectContaining({ selection: 'alternative' }),
-        }),
-        expect.objectContaining({
-          id: 'daoyuan.regex.workshop_character_injection',
-          enabled: true,
-          implementation: expect.objectContaining({ selection: 'selected' }),
+          id: workshopId,
+          implementation: expect.objectContaining({ role: 'generated' }),
         }),
       ]);
   });
@@ -1113,7 +1110,6 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
         id: 'daoyuan.core',
         version: '5.2.0',
         required: true,
-        enabled: true,
         entries: [{
           entryId: ENTRY_A,
           kind: 'regex',
@@ -1130,7 +1126,6 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
         version: '1.0.0',
         artifactSha256: HASH_A,
         availability: 'available',
-        enabled: true,
         entries: [{
           entryId: ENTRY_A,
           kind: 'regex',

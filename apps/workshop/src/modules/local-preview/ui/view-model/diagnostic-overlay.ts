@@ -62,8 +62,8 @@ export type LocalPreviewDiagnosticGraphV1 = Readonly<{
   nodes: readonly Readonly<{
     nodeId: string;
     diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-    activity: Readonly<{
-      proposed: 'absent' | 'active' | 'inactive' | 'unverified';
+    membership: Readonly<{
+      proposed: boolean;
     }>;
     availability: Readonly<{
       proposed: string | null;
@@ -79,7 +79,7 @@ export type LocalPreviewDiagnosticGraphV1 = Readonly<{
       proposed: readonly unknown[];
     }>;
     satisfaction: Readonly<{
-      proposed: 'absent' | 'inactive' | 'satisfied' | 'unsatisfied'
+      proposed: 'absent' | 'satisfied' | 'unsatisfied'
         | 'conflicting' | 'unverified';
     }>;
   }>[];
@@ -310,7 +310,7 @@ export const localPreviewDiagnosticPresentationV1 = {
     category: 'relation',
     severity: 'blocked',
     title: '找不到兼容的版本组合',
-    description: '请更换版本、取消移除或调整开关。',
+    description: '请更换版本、恢复需要的安装项或调整选择。',
   },
   DEPENDENCY_CONFLICT: {
     category: 'relation',
@@ -323,12 +323,6 @@ export const localPreviewDiagnosticPresentationV1 = {
     severity: 'blocked',
     title: '这些扩展互相依赖',
     description: '无法确定加载顺序，请调整选择。',
-  },
-  DISABLED_DEPENDENCY_REQUIRED: {
-    category: 'relation',
-    severity: 'blocked',
-    title: '需要的前置内容已停用',
-    description: '请先启用它，再重新检查。',
   },
   HARD_EXCLUSION_REQUIRED: {
     category: 'relation',
@@ -454,7 +448,6 @@ function derivedDependencyReferences(
   const cycleNodeIds = new Set(graph.nodes
     .filter(({ diagnosticCodes }) => diagnosticCodes.includes('DEPENDENCY_CYCLE'))
     .map(({ nodeId }) => nodeId));
-  const nodeById = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
   const edges = graph.edges.filter((edge) => {
     if (edge.kind !== 'dependency') return false;
     if (code === 'DEPENDENCY_CYCLE') {
@@ -462,11 +455,8 @@ function derivedDependencyReferences(
         && cycleNodeIds.has(edge.targetNodeId)
         && edge.declarations.proposed.length > 0;
     }
-    if (edge.satisfaction.proposed !== 'unsatisfied') return false;
-    const targetActivity = nodeById.get(edge.targetNodeId)?.activity.proposed;
-    return code === 'DEPENDENCY_MISSING'
-      ? targetActivity !== 'active'
-      : targetActivity === 'active';
+    return code === 'DEPENDENCY_RANGE_UNSATISFIED'
+      && edge.satisfaction.proposed === 'unsatisfied';
   });
   const unresolved = code === 'DEPENDENCY_MISSING'
     ? graph.unresolvedRelations.filter((relation) => (

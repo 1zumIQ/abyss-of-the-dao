@@ -85,7 +85,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界宗门生成",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -105,7 +105,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界关键人物",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -145,7 +145,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界城市生成",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -442,7 +442,7 @@
     {
       "entryId": "daoyuan.worldbook.合理性审查",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.logic_review",
       "bindings": [
         {
           "catalogVersions": [
@@ -462,7 +462,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界介绍",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -482,7 +482,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界主要势力与组织",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -502,7 +502,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界核心规则",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -522,7 +522,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界周期性秘境",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -722,7 +722,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界关键人物",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -1342,7 +1342,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界天骄大比",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -1522,7 +1522,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界前期保护机制",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -1862,7 +1862,7 @@
     {
       "entryId": "daoyuan.worldbook.内容控制开关_玄天界_二选一",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -2562,7 +2562,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界介绍",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -2582,7 +2582,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界核心区域",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -2742,7 +2742,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界特殊区域",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -2762,7 +2762,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界飞升",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -3112,7 +3112,7 @@
     {
       "entryId": "daoyuan.worldbook.内容控制开关_仙界_二选一",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -4532,7 +4532,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界宗门生成",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.immortal",
       "bindings": [
         {
           "catalogVersions": [
@@ -5478,7 +5478,7 @@
     {
       "entryId": "daoyuan.regex.开局创造人物2",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.character_creator",
       "bindings": [
         {
           "catalogVersions": [
@@ -5527,7 +5527,7 @@
     {
       "entryId": "daoyuan.regex.不输出思考",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.logic_review",
       "bindings": [
         {
           "catalogVersions": [
@@ -5567,7 +5567,7 @@
     {
       "entryId": "daoyuan.regex.美化_变量更新中",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.worldbook.core.mvu",
       "bindings": [
         {
           "catalogVersions": [
@@ -5587,7 +5587,7 @@
     {
       "entryId": "daoyuan.regex.不发送_去除变量更新",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.worldbook.core.mvu",
       "bindings": [
         {
           "catalogVersions": [
@@ -5607,7 +5607,7 @@
     {
       "entryId": "daoyuan.regex.美化_完整变量更新",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.worldbook.core.mvu",
       "bindings": [
         {
           "catalogVersions": [
@@ -5627,7 +5627,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界灵石体系",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -5646,7 +5646,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界宗门体系",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.realm.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -5965,7 +5965,7 @@
     {
       "entryId": "daoyuan.worldbook.玄天界动态人物相遇",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.encounter.xuantian",
       "bindings": [
         {
           "catalogVersions": [
@@ -5982,7 +5982,7 @@
     {
       "entryId": "daoyuan.worldbook.仙界动态人物相遇",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.encounter.immortal",
       "bindings": [
         {
           "catalogVersions": [

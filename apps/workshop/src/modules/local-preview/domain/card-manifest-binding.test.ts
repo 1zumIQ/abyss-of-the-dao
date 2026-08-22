@@ -528,9 +528,13 @@ describe('V1 exact local CardManifest binding', () => {
         members: Array.from({ length: 8 }, () => ({ enabled: false })),
         diagnostics: [],
       }]);
-      expect(result.entries.filter(({ status }) => status === 'exact')).toHaveLength(8);
-      expect(result.entries.filter(({ status }) => status === 'alternative'))
-        .toHaveLength(8);
+      const selectedEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+        (member) => mode === 'source' ? member.sourceEntryId : member.generatedEntryId,
+      );
+      expect(result.entries).toHaveLength(8);
+      expect(result.entries.map(({ entryId }) => entryId))
+        .toEqual(expect.arrayContaining(selectedEntryIds));
+      expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
     },
   );
 
@@ -550,6 +554,7 @@ describe('V1 exact local CardManifest binding', () => {
       expect(result.diagnostics).toEqual([{
         code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
       }]);
+      expect(result.entries).toEqual([]);
     },
   );
 
@@ -561,6 +566,7 @@ describe('V1 exact local CardManifest binding', () => {
       selectedComponentId: null,
       applicable: false,
     }]);
+    expect(result.entries).toEqual([]);
   });
 
   it('blocks duplicate physical locators and refuses replacement', async () => {
@@ -571,10 +577,7 @@ describe('V1 exact local CardManifest binding', () => {
       selectedComponentId: null,
       applicable: false,
     }]);
-    expect(result.entries).toContainEqual(expect.objectContaining({
-      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId,
-      status: 'ambiguous',
-    }));
+    expect(result.entries).toEqual([]);
   });
 
   it.each([

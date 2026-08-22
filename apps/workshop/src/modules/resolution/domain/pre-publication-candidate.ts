@@ -9,11 +9,11 @@ import {
   packageTypeSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
-  resolverRequestDataSchemaV1,
-  resolverIssueSchemaV1,
+  resolverRequestDataSchemaV2,
+  resolverIssueSchemaV2,
   trustedCatalogSnapshotDataSchemaV2,
   trustedPackageReleaseSchemaV1,
-  type ResolvedResponseDataV1,
+  type ResolvedResponseDataV2,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
@@ -126,7 +126,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
     z.strictObject({
       coreVersion: trustedPackageReleaseSchemaV1.shape.version,
       status: z.literal('failed'),
-      issues: z.array(resolverIssueSchemaV1).min(1),
+      issues: z.array(resolverIssueSchemaV2).min(1),
     }),
   ],
 ).superRefine((attempt, context) => {
@@ -230,11 +230,10 @@ function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
   catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponseDataV2,
 ): readonly SelectedResolutionNode[] {
   const components = new Map(manifest.components.map((component) => [component.id, component]));
   const componentNodes = response.components
-    .filter(({ enabled }) => enabled)
     .map((selected): SelectedResolutionNode => {
       const component = components.get(selected.id);
       if (!component || selected.effectiveVersion !== manifest.coreVersion) {
@@ -292,7 +291,7 @@ function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
   catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponseDataV2,
 ): PrePublicationCandidateResolutionAttemptV1 {
   const nodes = selectedGraphNodes(candidate, catalog, manifest, response);
   const analysis = analyzeSelectedDependencyGraph(nodes);
@@ -334,15 +333,13 @@ export function resolvePrePublicationCandidate(
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
-      const request = resolverRequestDataSchemaV1.parse({
+      const request = resolverRequestDataSchemaV2.parse({
         cardDataName: `《道渊》v${manifest.coreVersion}`,
-        enabledComponentIds: [],
+        retainedComponentIds: [],
+        replaceableComponentPreferences: [],
         packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
-        disabledPackages: [],
-        entryPolicies: [{
-          ownerId: candidate.id,
-          policy: { kind: 'reset-to-defaults' },
-        }],
+        candidateSelections: [],
+        excludedPackageIds: [],
       });
       const response = resolveWorkshopConfiguration(request, catalog);
       return response.status === 'resolved'

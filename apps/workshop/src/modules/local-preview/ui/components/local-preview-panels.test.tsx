@@ -126,8 +126,8 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
         groupId: 'version-changed',
         beforeVersion: '1.0.0',
         afterVersion: '2.0.0',
-        beforeEnabled: true,
-        afterEnabled: false,
+        beforeRuntimeStatus: 'enabled',
+        afterRuntimeStatus: 'disabled',
         hardPinned: true,
         hardExcluded: false,
         provenance: 'user',
@@ -265,7 +265,8 @@ describe('LocalPreviewUnifiedDiff', () => {
 
     expect(screen.getByRole('heading', { name: '将更换版本' })).toBeInTheDocument();
     expect(screen.getByText('v1.0.0 → v2.0.0')).toBeInTheDocument();
-    expect(screen.getAllByText('启用 → 停用')).toHaveLength(2);
+    expect(screen.getByText('已启用 → 全部停用')).toBeInTheDocument();
+    expect(screen.getByText('启用 → 停用')).toBeInTheDocument();
     expect(screen.getByText('版本已锁定')).toBeInTheDocument();
     expect(screen.getByText('entry_01890d57-02d8-7cc1-98a1-123456789aba'))
       .toBeInTheDocument();
@@ -283,8 +284,8 @@ describe('LocalPreviewUnifiedDiff', () => {
         ...group,
         items: [{
           ...item,
-          beforeEnabled: true,
-          afterEnabled: true,
+          beforeRuntimeStatus: 'enabled',
+          afterRuntimeStatus: 'enabled',
           entryGroups: [{
             ...entryGroup,
             items: [{
