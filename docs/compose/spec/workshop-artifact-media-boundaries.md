@@ -26,10 +26,10 @@ logical media type literal instead of consuming one owner.
 
 ## [S2] Media contract ownership
 
-The shared Workshop DYMOD protocol owns the logical artifact media type constant because Workshop
-and Scripts both consume that protocol. The Workshop DYMOD domain owns the private storage
-`Content-Type` constant because publication, Registry delivery, and local preview all consume the
-same opaque storage representation.
+The shared Workshop DYMOD media contract owns two distinct constants: the logical artifact media
+type consumed by Workshop and Scripts, and the opaque private storage/transfer `Content-Type`
+consumed by publication, Registry delivery, local preview, and cross-zone verification. Workshop's
+DYMOD domain re-exports that contract for application modules without defining another fact.
 
 Publication object schemas and writers, Registry private-artifact admission, download clients, and
 cleanup use only the storage constant. Registry Index, ReleaseDocument, capability, and Tavern
@@ -76,8 +76,9 @@ authorization.
   acceptance: the successful-history integration case uses distinct logical and storage media values
   and fails on the old implementation for `data_integrity` (covers: S1, S4)
 - [x] T2: Centralize logical and storage media contracts — acceptance: shared DYMOD protocol owns the
-  logical constant, Workshop DYMOD domain owns the storage constant, production consumers use the
-  correct owner, and superseded duplicate constant names are absent (covers: S2, S5; depends: T1)
+  distinct logical and storage constants, Workshop DYMOD domain re-exports them, production and
+  fixture consumers use the correct fact, and superseded duplicate constant names are absent
+  (covers: S2, S5; depends: T1)
 - [x] T3: Repair governance reconstruction — acceptance: valid historical releases with opaque private
   storage reconstruct successfully, invalid storage metadata fails closed, and logical media identity
   remains the Registry source value (covers: S3, S4; depends: T2)

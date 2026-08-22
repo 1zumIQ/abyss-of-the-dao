@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -29,7 +31,7 @@ import {
 } from './release-document-closure';
 
 const utf8Encoder = new TextEncoder();
-const artifactMediaType = 'application/vnd.daoyuan.dymod+zip' as const;
+const artifactMediaType = DYMOD_ARTIFACT_MEDIA_TYPE;
 const releaseDocumentMediaType = 'application/json' as const;
 const dependencies = { 'daoyuan.core': '>=5.2.0 <6.0.0' } as const;
 

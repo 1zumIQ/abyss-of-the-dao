@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -74,7 +76,7 @@ async function registryFixture(
       artifact: {
         sha256: artifactSha256,
         byteLength: 2_048,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
       conflicts: {},

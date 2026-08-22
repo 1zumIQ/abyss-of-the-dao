@@ -1,29 +1,8 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dependencies = vi.hoisted(() => {
-  const packageId = 'dlc:daoyuan.example';
-  const version = '1.0.0';
-  const artifact = Object.freeze({
-    sha256: 'a'.repeat(64),
-    byteLength: 1_024,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
-  });
-  const downloadableSnapshot = Object.freeze({
-    index: Object.freeze({
-      packages: Object.freeze([Object.freeze({
-        availability: 'available',
-        packageId,
-        releases: Object.freeze([Object.freeze({
-          availability: 'available',
-          version,
-          artifact,
-        })]),
-      })]),
-    }),
-  });
-  const emptySnapshot = Object.freeze({
-    index: Object.freeze({ packages: Object.freeze([]) }),
-  });
   const databaseExecute = vi.fn(async () => undefined);
   const transaction = Object.freeze({ kind: 'transaction' });
   const databaseTransaction = vi.fn(async (
@@ -44,13 +23,6 @@ const dependencies = vi.hoisted(() => {
     databaseTransaction,
     transaction,
     privateBlobHead,
-    fixtures: {
-      artifact,
-      downloadableSnapshot,
-      emptySnapshot,
-      packageId,
-      version,
-    },
     createArtifactConsumerDpopVerifier: vi.fn(() => vi.fn()),
     createArtifactDpopReplayPort: vi.fn(() => ({ claimProof: vi.fn() })),
     createPrivateArtifactSigner: vi.fn(() => vi.fn()),
@@ -92,13 +64,29 @@ const dependencies = vi.hoisted(() => {
   };
 });
 
-const {
-  artifact,
-  downloadableSnapshot,
-  emptySnapshot,
-  packageId,
-  version,
-} = dependencies.fixtures;
+const packageId = 'dlc:daoyuan.example';
+const version = '1.0.0';
+const artifact = Object.freeze({
+  sha256: 'a'.repeat(64),
+  byteLength: 1_024,
+  mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+});
+const downloadableSnapshot = Object.freeze({
+  index: Object.freeze({
+    packages: Object.freeze([Object.freeze({
+      availability: 'available',
+      packageId,
+      releases: Object.freeze([Object.freeze({
+        availability: 'available',
+        version,
+        artifact,
+      })]),
+    })]),
+  }),
+});
+const emptySnapshot = Object.freeze({
+  index: Object.freeze({ packages: Object.freeze([]) }),
+});
 
 vi.mock('@daoyuan/auth/session/config', () => ({
   parseAuthOriginRuntimeConfigSchema:

@@ -4,6 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
@@ -284,7 +285,7 @@ function createRelease(input: Readonly<{
       storeIdentity: 'workshop-preview-blob-private',
       pathname: artifactPathname,
       etag: `etag-${input.slug}`,
-      contentType: 'application/octet-stream',
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
       sha256: artifactSha256,
       byteLength: 4_096,
     },

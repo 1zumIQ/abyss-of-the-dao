@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import {
   encodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -183,7 +185,7 @@ function plan(): WorkshopTavernApplyPlanV1 {
         artifact: {
           sha256: artifactSha256,
           byteLength: 4,
-          mediaType: 'application/vnd.daoyuan.dymod+zip',
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
         releaseDocumentSha256,
       },

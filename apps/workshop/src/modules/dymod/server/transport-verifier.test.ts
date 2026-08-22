@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash } from 'node:crypto';
 
 import {
@@ -129,7 +131,7 @@ async function createVerifierFixture(
   const artifact = {
     sha256: built.artifactSha256,
     byteLength: built.artifactBytes.byteLength,
-    mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   };
   const assets = Object.fromEntries(Object.entries(
     buildInput.manifestPayloadSource.assets,

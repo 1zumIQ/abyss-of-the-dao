@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,7 +14,7 @@ const data = {
   artifact: {
     sha256: 'b'.repeat(64),
     byteLength: 2_048,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
   signingKeyId: 'preview-key',
   download: {

@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -95,7 +97,7 @@ function releasePublishedSource(
     artifact: {
       sha256: artifactSha256,
       byteLength: 1_024,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
   return registrySnapshotPublicationSourceCodec.encode({

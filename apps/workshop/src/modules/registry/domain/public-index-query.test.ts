@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
@@ -66,7 +68,7 @@ function release(
     artifact: {
       sha256: sha('a'),
       byteLength: 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
     releaseDocument: {
       pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,

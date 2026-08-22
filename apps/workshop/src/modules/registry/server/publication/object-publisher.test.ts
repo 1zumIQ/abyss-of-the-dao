@@ -1,3 +1,8 @@
+import {
+  DYMOD_ARTIFACT_MEDIA_TYPE,
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
@@ -72,7 +77,7 @@ const releaseDocument = {
   artifact: {
     sha256: sha('b'),
     byteLength: 1_024,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
   dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
   conflicts: {},
@@ -460,7 +465,7 @@ describe('Registry immutable canonical object publisher', () => {
 
   it.each([
     ['pathname', { pathname: 'workshop-static/registry/v1/indexes/tampered.json' }],
-    ['content type', { contentType: 'application/octet-stream' }],
+    ['content type', { contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE }],
     ['byte length', { size: 1 }],
     ['cache policy', { cacheControl: 'public, max-age=60' }],
   ] as const)('rejects tampered readback %s metadata', async (_label, overrides) => {

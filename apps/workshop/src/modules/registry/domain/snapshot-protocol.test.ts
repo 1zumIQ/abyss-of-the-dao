@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
@@ -84,7 +86,7 @@ const releaseDocument = {
   artifact: {
     sha256: sha('b'),
     byteLength: 1_024,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
   dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
   conflicts: {},
@@ -180,7 +182,7 @@ const index = {
       artifact: {
         sha256: sha('d'),
         byteLength: 900,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
       releaseDocument: {
         ...releaseDocumentLocator,

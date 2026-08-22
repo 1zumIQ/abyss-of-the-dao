@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -100,7 +102,7 @@ const exactRelease: PublicReleaseOverviewV1 = {
   artifact: {
     sha256: 'c'.repeat(64),
     byteLength: 4_096,
-    contentType: 'application/octet-stream',
+    contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     downloadUrl: registryArtifactDownloadApiPath(packageId, latestRelease.version),
   },
   signingKeyId: 'workshop-production-2026-01',

@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -43,7 +45,7 @@ function document(version: string, label: string): ReleaseDocumentWireV2 {
     artifact: {
       sha256: version === '2.0.0' ? sha('c') : sha('d'),
       byteLength: version === '2.0.0' ? 4_096 : 2_048,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},

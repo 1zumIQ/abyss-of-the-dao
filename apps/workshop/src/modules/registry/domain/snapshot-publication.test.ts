@@ -1,3 +1,5 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -54,7 +56,7 @@ const release = {
   artifact: {
     sha256: sha('c'),
     byteLength: 2_048,
-    mediaType: 'application/vnd.daoyuan.dymod+zip',
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
   },
 } as const;
 
