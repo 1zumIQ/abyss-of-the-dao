@@ -9,9 +9,7 @@ import {
   FieldLabel,
 } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
-import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { useSWRConfig } from 'swr';
 
 import {
   packageTitleSchema,
@@ -21,19 +19,16 @@ import {
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
 } from '@/modules/authoring/domain';
-import { workshopDataInvalidations } from '@/modules/client-data';
-
 import { createWorkshopPackage } from '../api/packages';
 import { presentWorkshopAuthoringFailure } from '../api/request';
-import { draftEditorPath } from '../routes';
+import { useOpenCreatedDraft } from '../open-created-draft';
 
 export interface PackageCreateFormProps {
   type: 'mod' | 'dlc';
 }
 
 export function PackageCreateForm({ type }: PackageCreateFormProps) {
-  const router = useRouter();
-  const { mutate } = useSWRConfig();
+  const openCreatedDraft = useOpenCreatedDraft();
   const [displayName, setDisplayName] = useState('');
   const [slug, setSlug] = useState('');
   const [pending, setPending] = useState(false);
@@ -57,20 +52,17 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
     }
     setPending(true);
     try {
-      const created = await createWorkshopPackage({
+      await openCreatedDraft(() => createWorkshopPackage({
         type,
         displayName: displayNameResult.data,
         slug: slugResult.data,
-      });
-      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
-        void mutate(key);
-      }
-      router.push(draftEditorPath(created.draftId, 'basic'));
+      }));
     } catch (error) {
       setMessage(presentWorkshopAuthoringFailure(
         error,
         '暂时无法创建，请稍后重试。',
       ));
+    } finally {
       setPending(false);
     }
   }

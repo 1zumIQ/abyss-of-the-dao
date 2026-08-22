@@ -1,6 +1,6 @@
 ---
 feature: workshop-published-package-editing
-status: delivered
+status: in-progress
 updated: 2026-08-22
 branch: dev-cf
 commits: 52af8edf162fd82035120cc1058293bee02bdb35
@@ -122,6 +122,18 @@ Worldbook。
 - 运行 Workshop 聚焦测试、typecheck、lint、`git diff --check`，再用当前 cwd 匹配的 3001
   Development 服务做只读浏览器验收。创建真实草稿、修改远端内容与发布新版本仍需单独授权。
 
+### [S2.5] Package → Draft 事务归属
+
+Workshop 尚未上线，不保留“某个入口修好、同类入口继续依赖路由卸载”的开发阶段分叉。创建 package、
+基于正式版本编辑和处理驳回都属于同一个 package → Draft UI 事务：command 成功后失效 authoring
+dashboard，并只导航到由本地 route builder 生成的 Draft editor pathname。该事务由 authoring UI 的
+一个窄 owner 复用；各组件仍拥有自己的表单校验、pending kind 与错误呈现。
+
+`packages.ts` 中的短 package request 共享同一个 browser deadline policy，使初次创建、读取驳回 CAS、
+创建修订、基于正式版本编辑与删除均有终态。它不是全局 request timeout framework，也不改变服务端
+事务、幂等性或 uncertain mutation 语义。所有触发 package → Draft 导航的 handler 都在 `finally`
+恢复 pending，不能把组件卸载当作生命周期的一部分。
+
 ## [S3] Out of Scope
 
 - 不修改或删除 `勇敢妞妞@1.0.0`，不创建真实下一版本，不转换远端条目，不发布、部署、写 Registry、
@@ -140,3 +152,4 @@ Worldbook。
 - [x] T2: 收敛已发布作品的编辑语义与命令生命周期 — acceptance: 两个入口统一显示编辑语义；next-version command 有 deadline、uncertain outcome 不重试；两处 handler 都无条件恢复 pending，正式 Release 仍只读（covers: S2.1, S2.2; depends: T1）
 - [x] T3: 固化勇敢妞妞类型根因与安全修复路径 — acceptance: 规格和现行代码/页面证据证明 v1.0.0 从作者草稿开始就是 Worldbook、后续各层原样投影，并明确用新草稿的既有原位转换修复而不改远端数据（covers: S1, S2.3, S3）
 - [x] T4: 完成聚焦验证与独立审查 — acceptance: 相关 tests、Workshop typecheck/lint、diff check 和只读浏览器验收有新鲜结果；review 分别确认规格符合性、正确性与代码库一致性，无未解决 critical finding（covers: S2.4; depends: T1, T2, T3）
+- [ ] T5: 收敛 package → Draft 事务与同类 pending 生命周期 — acceptance: 初次创建、正式版本编辑和驳回修订复用同一缓存失效/受信任导航 owner；package 短请求共享 deadline；成功导航不卸载组件时所有入口仍恢复可操作（covers: S2.5; depends: T2）

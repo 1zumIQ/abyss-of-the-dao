@@ -19,7 +19,14 @@ import {
   requestEnvelope,
 } from './request';
 
-const NEXT_VERSION_DRAFT_REQUEST_DEADLINE_MS = 15_000;
+const PACKAGE_REQUEST_DEADLINE_MS = 15_000;
+
+function packageRequest(init?: RequestInit): RequestInit {
+  return {
+    ...init,
+    signal: AbortSignal.timeout(PACKAGE_REQUEST_DEADLINE_MS),
+  };
+}
 
 export function createWorkshopPackage(input: Readonly<{
   type: 'mod' | 'dlc';
@@ -29,10 +36,10 @@ export function createWorkshopPackage(input: Readonly<{
   return requestData(
     `/workshop/api/authoring/${input.type === 'mod' ? 'mods' : 'dlcs'}`,
     createdPackageDraftSchemaV1,
-    jsonRequest('POST', {
+    packageRequest(jsonRequest('POST', {
       schemaVersion: 1,
       data: { displayName: input.displayName, slug: input.slug },
-    }),
+    })),
   );
 }
 
@@ -40,13 +47,12 @@ export function createNextVersionDraft(packageRecordId: string) {
   return requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
     createdNextVersionDraftSchemaV1,
-    {
-      ...jsonRequest('POST', {
+    packageRequest(
+      jsonRequest('POST', {
         schemaVersion: 1,
         data: { packageRecordId },
       }),
-      signal: AbortSignal.timeout(NEXT_VERSION_DRAFT_REQUEST_DEADLINE_MS),
-    },
+    ),
   );
 }
 
@@ -56,6 +62,7 @@ export async function getSubmissionRejection(
   const response = await requestEnvelope(
     `/workshop/api/authoring/submissions/${encoded(submissionId)}/rejection`,
     authorSubmissionRejectionTransportResponseSchemaV1,
+    packageRequest(),
   );
   return response.data;
 }
@@ -67,10 +74,10 @@ export async function createRejectedRevision(
   const response = await requestEnvelope(
     `/workshop/api/authoring/submissions/${encoded(submissionId)}/revision`,
     authorRejectedRevisionTransportResponseSchemaV1,
-    jsonRequest('POST', {
+    packageRequest(jsonRequest('POST', {
       schemaVersion: 1,
       data: { submissionId, revisionCasToken },
-    }),
+    })),
   );
   return response.data;
 }
@@ -79,9 +86,9 @@ export function deleteUnpublishedPackage(packageRecordId: string) {
   return requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}`,
     deletedUnpublishedPackageSchemaV1,
-    jsonRequest('DELETE', {
+    packageRequest(jsonRequest('DELETE', {
       schemaVersion: 1,
       data: { packageRecordId },
-    }),
+    })),
   );
 }

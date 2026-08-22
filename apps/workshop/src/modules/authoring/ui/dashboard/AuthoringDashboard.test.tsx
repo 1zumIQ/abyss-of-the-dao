@@ -340,6 +340,44 @@ describe('AuthoringDashboard', () => {
     expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
   });
 
+  it('opens a rejected revision and restores the action after navigation starts', async () => {
+    const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac39006';
+    const nextDraftId = '019b1022-8a8e-7a86-96e8-3d458ac3900b';
+    const created = deferred<{ draftId: string }>();
+    packageApi.getSubmissionRejection.mockResolvedValue({
+      revisionCasToken: `rejection_cas_v1_${'a'.repeat(43)}`,
+    });
+    packageApi.createRejectedRevision.mockReturnValue(created.promise);
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({
+            stage: 'rejected',
+            isReadOnly: true,
+            latestRejection: {
+              reasonExcerpt: '简介需要补充安装说明。',
+              decidedAt: '2026-07-18T01:00:00.000Z',
+            },
+            actions: [{ kind: 'revise', submissionId }],
+          })],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '处理驳回' }));
+    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+
+    created.resolve({ draftId: nextDraftId });
+
+    await waitFor(() => {
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/workshop/drafts/${nextDraftId}/basic`,
+      );
+    });
+    expect(screen.getByRole('button', { name: '处理驳回' })).toBeEnabled();
+  });
+
   it('copies a package ID from its row', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', {

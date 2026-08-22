@@ -32,7 +32,8 @@ import {
   submitDraft,
 } from '../../api/release';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
+import { useOpenCreatedDraft } from '../../open-created-draft';
+import { authoringDashboardPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
@@ -295,6 +296,7 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
+  const openCreatedDraft = useOpenCreatedDraft();
   const currentRevision = useDraftCoordinatorSelector(
     (snapshot) => snapshot.revision,
   );
@@ -405,9 +407,9 @@ export function VersionSubmissionWorkspace({
     setPending('next');
     setNotice(null);
     try {
-      const created = await createNextVersionDraft(editor.package.packageRecordId);
-      revalidateAuthoringDashboard();
-      router.push(draftEditorPath(created.draftId, 'basic'));
+      await openCreatedDraft(() => createNextVersionDraft(
+        editor.package.packageRecordId,
+      ));
     } catch (error) {
       setNotice({
         tone: 'error',
