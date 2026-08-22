@@ -354,6 +354,13 @@ describe('Workshop Tavern parent host', () => {
       expect(iframe.hidden).toBe(true);
       expect(iframe.hasAttribute('inert')).toBe(true);
       expect(iframe.getAttribute('tabindex')).toBe('-1');
+      expect(iframe.getAttribute('allow')?.split('; ')).toEqual([
+        'clipboard-write',
+        'storage-access',
+        'local-network-access',
+        'local-network',
+        'loopback-network',
+      ]);
       expect((status as HTMLElement).hidden).toBe(false);
       expect(status.textContent).toContain('正在连接本地控制器');
     } finally {
