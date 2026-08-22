@@ -2328,6 +2328,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile: 'apps/workshop/src/modules/registry/ui/SafeReadme.tsx',
         importPath: '@/modules/registry/ui/SafeReadme',
       },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/SafeMarkdown.tsx',
+        importPath: '@/modules/registry/ui/SafeMarkdown',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -4032,6 +4036,7 @@ const catalogDataAllowedEdges = [
     to: 'catalog.modal.embed.protocol',
   },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
+  { from: 'workshop.registry.ui.client', to: 'ui.dialog' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
   { from: 'workshop.registry.ui.client', to: 'workshop.content.domain' },
   { from: 'workshop.registry.ui.client', to: 'workshop.session-history' },

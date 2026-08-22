@@ -39,14 +39,14 @@ export function WorkshopPreviewPanel() {
   const preview = useWorkshopPreview();
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [panelState, setPanelState] = useState<WorkshopPreviewPanelState>(() => ({
-    expanded: preview.state.transition === 'intent-updated',
+    expanded: preview.state.packageIntentDirection === 'install',
     observedPreviewState: preview.state,
   }));
   const repairFeedback = useRepairFeedback();
 
   if (panelState.observedPreviewState !== preview.state) {
     setPanelState({
-      expanded: preview.state.transition === 'intent-updated'
+      expanded: preview.state.packageIntentDirection === 'install'
         ? true
         : panelState.expanded,
       observedPreviewState: preview.state,

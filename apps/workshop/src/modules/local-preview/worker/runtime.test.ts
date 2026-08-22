@@ -570,6 +570,99 @@ describe('Workshop preview Worker runtime', () => {
     expect(firstMerge).toHaveBeenCalledTimes(1);
   });
 
+  it('removes a pinned package that was never installed when its intent is cleared', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+
+    const pinned = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version },
+    });
+    expect(finalState(pinned).projection.graph.nodes).toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        ownerId: packageId,
+        membership: { actual: false, proposed: true },
+      })]),
+    );
+    expect(finalState(pinned).packageIntentDirection).toBe('install');
+
+    // Repeating the committed intent is idempotent and carries no direction.
+    const repeated = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version },
+    });
+    expect(finalState(repeated)).toMatchObject({
+      transition: 'intent-updated',
+      packageIntentDirection: null,
+    });
+
+    const cleared = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'clear' },
+    });
+    const clearedState = finalState(cleared);
+    expect(clearedState.packageIntentDirection).toBe('uninstall');
+    expect(clearedState.packageIntents).toEqual([]);
+    expect(clearedState.locks).toBe(0);
+    expect(clearedState.projection.graph.nodes).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ ownerId: packageId })]),
+    );
+  });
+
+  it('keeps an installed package and only drops the lock when a pin is cleared', async () => {
+    const fixture = await createSignedFixture(1, '', true);
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes('ALPHA', true),
+    });
+
+    const pinned = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version },
+    });
+    expect(finalState(pinned).projection.graph.nodes).toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        ownerId: packageId,
+        membership: { actual: true, proposed: true },
+        hardPinned: true,
+      })]),
+    );
+    expect(finalState(pinned).packageIntentDirection).toBe('install');
+
+    const cleared = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'clear' },
+    });
+    const clearedState = finalState(cleared);
+    // Unlocking keeps the package installed, so the direction stays 'install'.
+    expect(clearedState.packageIntentDirection).toBe('install');
+    expect(clearedState.packageIntents).toEqual([]);
+    expect(clearedState.locks).toBe(0);
+    expect(clearedState.projection.graph.nodes).toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        ownerId: packageId,
+        membership: { actual: true, proposed: true },
+        hardPinned: false,
+      })]),
+    );
+  });
+
   it('atomically commits a real WASM selection after document hydration', async () => {
     const fixture = await createSignedFixture(1, '', true);
     const harness = createHarness({ fixture, resolverKernel });

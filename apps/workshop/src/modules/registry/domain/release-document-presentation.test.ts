@@ -237,7 +237,6 @@ describe('consumer ReleaseDocument presentation', () => {
     const keys = collectKeys(consumerReleaseContentCodec.encode(projection));
     expect(keys).not.toContain('releaseDocument');
     expect(keys).not.toContain('pathname');
-    expect(keys).not.toContain('url');
     expect(keys).not.toContain('rawUrl');
     expect(keys).not.toContain('completeArtifactUrl');
     expect(keys).not.toContain('signingKeyId');
@@ -290,7 +289,10 @@ describe('consumer ReleaseDocument presentation', () => {
       nextOffset: null,
     });
     expect(secondAssetPage.items).toHaveLength(1);
-    expect(collectKeys(secondAssetPage)).not.toContain('url');
+    expect(secondAssetPage.items[0]?.url).toBe(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
+        + `/assets/${assetSha(60)}.webp`,
+    );
     expect(collectKeys(secondAssetPage)).not.toContain('pathname');
     expect(consumerReleaseAssetPageCodec.decode(
       consumerReleaseAssetPageCodec.encode(secondAssetPage),

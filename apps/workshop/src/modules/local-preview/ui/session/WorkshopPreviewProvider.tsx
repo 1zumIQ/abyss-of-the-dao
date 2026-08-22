@@ -261,6 +261,7 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   undoDepth: 0,
   closure: null,
   transition: null,
+  packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV1(),
 };
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);

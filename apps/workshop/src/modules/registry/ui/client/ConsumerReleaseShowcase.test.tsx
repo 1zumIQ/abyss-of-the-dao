@@ -41,13 +41,6 @@ vi.mock('@daoyuan/ui/badge', () => ({
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 const styleNextOffset = 40_000;
-const contentCounts = {
-  worldbook: 0,
-  character: 0,
-  regex: 81,
-  styles: 81,
-  assets: 51,
-} as const;
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
@@ -77,6 +70,7 @@ function asset(ordinal: number) {
     width: 64,
     height: 96,
     byteLength: 128,
+    url: `https://workshop-content.example/assets/image-${ordinal}.webp`,
   };
 }
 
@@ -237,7 +231,6 @@ function renderShowcase(
   return render(
     <ConsumerReleaseShowcase
       availability={availability}
-      contentCounts={contentCounts}
       key={key}
       packageId={packageId}
       version={version}
@@ -300,10 +293,6 @@ describe('ConsumerReleaseShowcase', () => {
       signal: expect.any(AbortSignal),
     });
     await screen.findByRole('heading', { name: 'Verified README' });
-
-    const composition = screen.getByRole('navigation', { name: '内容构成' });
-    const entryChip = within(composition).getByRole('link', { name: /正则/ });
-    expect(entryChip.getAttribute('href')).toContain('-entries');
 
     const entriesSection = await section('条目');
     fireEvent.click(within(entriesSection).getByRole('button', {
@@ -449,7 +438,6 @@ describe('ConsumerReleaseShowcase', () => {
     view.rerender(
       <ConsumerReleaseShowcase
         availability="available"
-        contentCounts={contentCounts}
         key={`${packageId}@2.0.0`}
         packageId={packageId}
         version="2.0.0"

@@ -6,14 +6,12 @@ import {
   useCallback,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 
 import {
   useWorkshopPreviewClient,
   useWorkshopPreviewPackageSelection,
   type WorkshopPreviewPackageIntent,
-  type WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
@@ -24,6 +22,16 @@ import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+
+import {
+  describePackageInstallState,
+  packageInstallIntentNeedsSupportedCard,
+  presentDirectoryPackageInstall,
+  presentReleasePackageInstall,
+  type ConsumerPackageSelection,
+  type PackageInstallSecondaryAction,
+} from './package-install-model';
+import styles from './package-intent-actions.module.css';
 
 type PackageNode = WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
 type PackageIntentCommandStatus = 'idle' | 'pending' | 'failed';
@@ -38,10 +46,7 @@ const INITIAL_COMMAND_STATE: PackageIntentCommandState = Object.freeze({
   status: 'idle',
 });
 
-export type ConsumerPackageSelection = Omit<
-  WorkshopPreviewPackageSelection,
-  'unsupportedCard'
->;
+export type { ConsumerPackageSelection };
 
 export function selectConsumerPackageSelection(
   state: WorkshopPreviewWorkerViewState,
@@ -61,20 +66,6 @@ export function selectConsumerPackageSelection(
     hardPinned: node?.hardPinned ?? false,
     intent,
   });
-}
-
-export function describeConsumerPackageSelection(
-  selection: ConsumerPackageSelection,
-): string {
-  const actual = selection.actual
-    ? `当前 v${selection.actualVersion ?? '未知'}`
-    : '当前未安装';
-  const proposed = selection.proposed
-    ? selection.proposedVersion === null
-      ? '调整后版本待检查'
-      : `调整后 v${selection.proposedVersion}`
-    : '调整后不安装';
-  return `${actual}，${proposed}`;
 }
 
 function usePackageIntentCommand(packageId: string) {
@@ -124,17 +115,17 @@ function PackageIntentCommandFeedback({
       aria-atomic="true"
       aria-live="polite"
     >
-      {pending ? '正在调整本地方案…' : null}
+      {pending ? '正在更新安装方案…' : null}
       {state.status === 'failed' ? (
         <>
-          未能更新本地方案。
+          更新失败。
           {' '}
           <button
             className="c-button c-button--ghost c-button--sm"
             type="button"
             onClick={onRetry}
           >
-            重试调整
+            重试
           </button>
         </>
       ) : null}
@@ -147,7 +138,7 @@ function CatalogActionNote({
 }: Readonly<{
   unsupportedCard: boolean;
 }>) {
-  if (unsupportedCard) return <span>当前角色卡版本暂不支持调整扩展</span>;
+  if (unsupportedCard) return <span>当前角色卡版本暂不支持安装扩展</span>;
   return null;
 }
 
@@ -177,7 +168,7 @@ export function PackageIntentRegistryStatus({
         title={failure.title}
         tone="error"
       >
-        {failure.description} 本地方案调整已暂停。
+        {failure.description} 安装调整已暂停。
       </WorkshopNotice>
     );
   }
@@ -189,10 +180,20 @@ export function PackageIntentRegistryStatus({
       tone={loading ? 'info' : 'warning'}
     >
       {loading
-        ? '启用 JavaScript 后可检查并调整本地方案。'
-        : '请刷新页面后再调整本地方案。'}
+        ? '启用 JavaScript 后可检查并调整安装方案。'
+        : '请刷新页面后再调整安装方案。'}
     </WorkshopNotice>
   );
+}
+
+function secondaryActionClassName(
+  action: PackageInstallSecondaryAction,
+  size: 'sm' | 'md',
+): string {
+  const tone = action.tone === 'outline'
+    ? 'c-button--outline'
+    : 'c-button--ghost';
+  return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
 export function DirectoryPackageIntentAction({
@@ -205,62 +206,42 @@ export function DirectoryPackageIntentAction({
   const selection = useWorkshopPreviewPackageSelection(item.packageId);
   const command = usePackageIntentCommand(item.packageId);
   const [selectedVersion, setSelectedVersion] = useState('');
-  const addUnlocked = selection.intent?.operation === 'add-unlocked';
+  const model = presentDirectoryPackageInstall(selection);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
-  const removed = selection.actual && !selection.proposed;
-  let mainIntent: WorkshopPreviewPackageIntent | null = null;
-  let mainLabel: string;
-  if (removed) {
-    mainIntent = { operation: 'clear' };
-    mainLabel = '撤销移除';
-  } else if (selection.hardPinned) {
-    mainIntent = selection.actual
-      ? { operation: 'clear' }
-      : { operation: 'add-unlocked' };
-    mainLabel = '改为自动选择版本';
-  } else if (addUnlocked) {
-    mainLabel = '已加入，自动选择版本';
-  } else if (selection.actual) {
-    mainLabel = `已安装 v${selection.actualVersion ?? '未知'}`;
-  } else if (selection.proposed) {
-    mainLabel = selection.proposedVersion === null
-      ? '已加入，版本待检查'
-      : `已加入 v${selection.proposedVersion}`;
-  } else {
-    mainIntent = { operation: 'add-unlocked' };
-    mainLabel = '加入预览';
-  }
+  const primary = model.primary;
+  const primaryDisabled = primary === null
+    || primary.disabled
+    || primary.intent === null
+    || disabled
+    || (
+      primary.intent !== null
+      && packageInstallIntentNeedsSupportedCard(primary.intent)
+      && candidateDisabled
+    );
 
   return (
     <div className="c-pub-card-action">
       <div
         className="c-pub-split-action"
         role="group"
-        aria-label={`${item.latestRelease.displayName} 本地方案`}
+        aria-label={`${item.latestRelease.displayName} 安装方案`}
         aria-busy={pending}
       >
         <button
           className="c-button c-pub-split-action__main"
           type="button"
-          disabled={
-            disabled
-            || mainIntent === null
-            || (
-              mainIntent.operation === 'add-unlocked'
-              && candidateDisabled
-            )
-          }
+          disabled={primaryDisabled}
           onClick={() => {
-            if (mainIntent !== null) {
-              void command.execute(mainIntent).then((succeeded) => {
+            if (primary?.intent != null) {
+              void command.execute(primary.intent).then((succeeded) => {
                 if (succeeded) setSelectedVersion('');
               });
             }
           }}
         >
-          {mainLabel}
+          {primary?.label}
         </button>
         <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
           锁定 {item.latestRelease.displayName} 的版本
@@ -290,8 +271,23 @@ export function DirectoryPackageIntentAction({
           ))}
         </select>
       </div>
+      {model.secondary.map((action) => (
+        <button
+          key={action.label}
+          className={`${secondaryActionClassName(action, 'sm')} ${styles.secondaryAction}`}
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            void command.execute(action.intent).then((succeeded) => {
+              if (succeeded) setSelectedVersion('');
+            });
+          }}
+        >
+          {action.label}
+        </button>
+      ))}
       <p className="c-pub-action-status">
-        <span>{describeConsumerPackageSelection(selection)}</span>
+        <span>{model.statusText}</span>
         <CatalogActionNote
           unsupportedCard={selection.unsupportedCard}
         />
@@ -321,95 +317,58 @@ export function ExactReleaseIntentActions({
 }>) {
   const selection = useWorkshopPreviewPackageSelection(packageId);
   const command = usePackageIntentCommand(packageId);
+  const model = presentReleasePackageInstall(selection, { version, availability });
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;
-  const selected = selection.proposed && selection.proposedVersion === version;
-  const installed = selection.actual && selection.actualVersion === version;
-  const removing = selection.intent?.operation === 'remove';
-
-  let primary: ReactNode = null;
-  if (availability === 'available') {
-    if (selection.hardPinned && selected) {
-      primary = (
-        <button
-          className="c-button c-button--lg"
-          type="button"
-          disabled={selection.actual ? disabled : candidateDisabled}
-          onClick={() => void command.execute(
-            selection.actual
-              ? { operation: 'clear' }
-              : { operation: 'add-unlocked' },
-          )}
-        >
-          改为自动选择版本
-        </button>
-      );
-    } else if (selected) {
-      primary = (
-        <button className="c-button c-button--lg" type="button" disabled>
-          {installed ? `已安装 v${version}` : `已选择 v${version}`}
-        </button>
-      );
-    } else {
-      primary = (
-        <button
-          className="c-button c-button--lg"
-          type="button"
-          disabled={candidateDisabled}
-          onClick={() => void command.execute({ operation: 'pin', version })}
-        >
-          {selection.actual || selection.proposed
-            ? `切换到 v${version}`
-            : `加入 v${version}`}
-        </button>
-      );
-    }
-  }
+  const primary = model.primary;
+  const primaryDisabled = primary === null
+    || primary.disabled
+    || primary.intent === null
+    || (
+      packageInstallIntentNeedsSupportedCard(primary.intent)
+        ? candidateDisabled
+        : disabled
+    );
 
   return (
     <div className="c-pub-release-actions">
       <div
         className="c-pub-release-actions__buttons"
         role="group"
-        aria-label="此版本的本地方案"
+        aria-label="此版本的安装方案"
         aria-busy={pending}
       >
-        {primary}
-        {availability === 'available' && selected && !selection.hardPinned ? (
+        {primary === null ? null : (
           <button
-            className="c-button c-button--outline"
+            className="c-button c-button--lg"
             type="button"
-            disabled={candidateDisabled}
-            onClick={() => void command.execute({ operation: 'pin', version })}
+            disabled={primaryDisabled}
+            onClick={() => {
+              if (primary.intent != null) void command.execute(primary.intent);
+            }}
           >
-            锁定此版本
+            {primary.label}
           </button>
-        ) : null}
-        {selection.actual ? (
+        )}
+        {model.secondary.map((action) => (
           <button
-            className="c-button c-button--ghost"
+            key={action.label}
+            className={secondaryActionClassName(action, 'md')}
             type="button"
-            disabled={disabled}
-            onClick={() => void command.execute({
-              operation: removing ? 'clear' : 'remove',
-            })}
+            disabled={
+              packageInstallIntentNeedsSupportedCard(action.intent)
+                ? candidateDisabled
+                : disabled
+            }
+            onClick={() => void command.execute(action.intent)}
           >
-            {removing ? '撤销移除' : '移出配置'}
+            {action.label}
           </button>
-        ) : selection.proposed ? (
-          <button
-            className="c-button c-button--ghost"
-            type="button"
-            disabled={disabled}
-            onClick={() => void command.execute({ operation: 'clear' })}
-          >
-            取消加入
-          </button>
-        ) : null}
+        ))}
       </div>
       <p className="c-pub-action-status">
-        <span>{describeConsumerPackageSelection(selection)}</span>
+        <span>{model.statusText}</span>
         <CatalogActionNote
           unsupportedCard={selection.unsupportedCard}
         />
@@ -437,7 +396,7 @@ export function UnavailablePackageIntentActions({
     <div
       className="c-pub-release-actions"
       role="group"
-      aria-label="此扩展的本地方案"
+      aria-label="此扩展的安装方案"
       aria-busy={pending}
     >
       {selection.actual ? (
@@ -449,11 +408,11 @@ export function UnavailablePackageIntentActions({
             operation: removing ? 'clear' : 'remove',
           })}
         >
-          {removing ? '撤销移除' : '移出配置'}
+          {removing ? '撤销卸载' : '卸载'}
         </button>
       ) : null}
       <p className="c-pub-action-status">
-        <span>{describeConsumerPackageSelection(selection)}</span>
+        <span>{describePackageInstallState(selection)}</span>
         <CatalogActionNote
           unsupportedCard={selection.unsupportedCard}
         />

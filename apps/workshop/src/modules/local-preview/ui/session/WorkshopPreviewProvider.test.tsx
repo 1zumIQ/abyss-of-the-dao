@@ -82,6 +82,7 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   undoDepth: 0,
   closure: null,
   transition: null,
+  packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 

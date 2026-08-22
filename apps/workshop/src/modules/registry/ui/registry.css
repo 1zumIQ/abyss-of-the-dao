@@ -403,9 +403,17 @@ a.c-pub-byline:hover strong {
   }
 }
 
-/* ---- 展示页页首(徽标 + 标题 + 摘要 + 元信息 + 操作) ---- */
+/* ---- 展示页页首(左列: 徽标 + 标题 + 摘要;右列: 元信息 + 操作 + 内容芯片) ---- */
 .c-pub-hero {
   display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.c-pub-hero__main,
+.c-pub-hero__aside {
+  display: grid;
+  min-width: 0;
   justify-items: start;
   gap: var(--space-3);
 }
@@ -823,12 +831,27 @@ a.c-pub-chip:hover {
 .c-pub-entry-detail__content {
   max-block-size: min(24rem, 50dvh);
   overflow-y: auto;
-  margin: 0;
-  color: color-mix(in srgb, var(--text) 92%, transparent);
-  font-size: var(--text-sm);
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+}
+
+/* ---- 条目次要设置折叠区 ---- */
+.c-pub-entry-detail__settings {
+  min-width: 0;
+}
+
+.c-pub-entry-detail__settings summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.c-pub-entry-detail__settings summary:hover {
+  color: var(--gold-bright);
+}
+
+.c-pub-entry-detail__settings[open] summary {
+  margin-bottom: var(--space-2);
 }
 
 .c-pub-entry-detail__field {
@@ -842,6 +865,170 @@ a.c-pub-chip:hover {
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 500;
+}
+
+/* ---- 图片画廊(缩略图网格) ---- */
+.c-pub-gallery {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-pub-gallery__item {
+  min-width: 0;
+}
+
+.c-pub-gallery__thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: zoom-in;
+  background: var(--panel-soft);
+  aspect-ratio: 4 / 3;
+  transition: border-color 160ms ease;
+}
+
+.c-pub-gallery__thumb:hover {
+  border-color: var(--line-gold);
+}
+
+.c-pub-gallery__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.c-pub-gallery__label {
+  position: absolute;
+  overflow: hidden;
+  padding: var(--space-6) var(--space-2) var(--space-2);
+  color: var(--text);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.72));
+  font-size: var(--text-xs);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  inset-inline: 0;
+  inset-block-end: 0;
+  transition: opacity 160ms ease;
+}
+
+.c-pub-gallery__thumb:hover .c-pub-gallery__label,
+.c-pub-gallery__thumb:focus-visible .c-pub-gallery__label {
+  opacity: 1;
+}
+
+/* ---- 图片灯箱(全屏查看) ---- */
+.c-pub-lightbox {
+  display: grid;
+  width: min(calc(100vw - 2rem), 72rem);
+  height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: var(--space-3);
+  gap: var(--space-3);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.c-pub-lightbox .c-dialog__close {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+}
+
+.c-pub-lightbox__stage {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-pub-lightbox__image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.c-pub-lightbox__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-pub-lightbox__caption {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.c-pub-lightbox__label {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.c-pub-lightbox__size {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-pub-lightbox__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-pub-lightbox__nav {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  place-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  cursor: pointer;
+  background: var(--panel-soft);
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.c-pub-lightbox__nav:hover:not(:disabled) {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+}
+
+.c-pub-lightbox__nav:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.c-pub-lightbox__nav svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.c-pub-lightbox__counter {
+  min-width: 3.5rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* ---- 按需验证的精确版本正文 ---- */
@@ -1070,6 +1257,8 @@ a.c-pub-chip:hover {
   .c-pub-profile,
   .c-pub-entry,
   .c-pub-chip,
+  .c-pub-gallery__thumb,
+  .c-pub-lightbox__nav,
   .c-pub-filter-sheet__option {
     border-color: CanvasText;
   }
@@ -1098,6 +1287,12 @@ a.c-pub-chip:hover {
     position: sticky;
     top: 4.5rem;
   }
+
+  .c-pub-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+    align-items: start;
+    column-gap: var(--space-6);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1108,6 +1303,9 @@ a.c-pub-chip:hover {
   .c-pub-chip,
   .c-pub-entry__toggle,
   .c-pub-entry__chevron,
+  .c-pub-gallery__thumb,
+  .c-pub-gallery__label,
+  .c-pub-lightbox__nav,
   .c-pub-history__item {
     transition: none;
   }

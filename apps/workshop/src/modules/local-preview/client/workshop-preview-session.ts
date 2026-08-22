@@ -287,6 +287,7 @@ function createEmptyState(): WorkshopPreviewWorkerViewState {
     undoDepth: 0,
     closure: null,
     transition: null,
+    packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection(),
   }));
 }
@@ -307,6 +308,7 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
     undoDepth: 0,
     closure: null,
     transition: null,
+    packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection('snapshot-expired'),
   }));
 }

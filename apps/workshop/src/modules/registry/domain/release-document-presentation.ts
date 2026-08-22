@@ -321,6 +321,7 @@ const consumerReleaseAssetsSchemaV1 = z.object({
     width: publicReleaseAssetSchemaV1.shape.width,
     height: publicReleaseAssetSchemaV1.shape.height,
     byteLength: publicReleaseAssetSchemaV1.shape.byteLength,
+    url: publicReleaseAssetSchemaV1.shape.url,
   }).superRefine((asset, context) => {
     if (asset.blobId !== `sha256:${asset.sha256}`) {
       context.addIssue({
@@ -810,22 +811,6 @@ function projectReleaseAssets(
   });
 }
 
-function withoutAssetLocator(
-  asset: ReturnType<typeof projectAllReleaseAssets>[number],
-) {
-  return {
-    assetId: asset.assetId,
-    label: asset.label,
-    path: asset.path,
-    blobId: asset.blobId,
-    sha256: asset.sha256,
-    mimeType: asset.mimeType,
-    width: asset.width,
-    height: asset.height,
-    byteLength: asset.byteLength,
-  };
-}
-
 function projectAllReleaseStyles(document: ReleaseDocumentWire) {
   return document.ordering.styleOrder.map((path, ordinal) => {
     const source = document.styles[path];
@@ -920,7 +905,7 @@ export function projectConsumerReleaseEntryPage(
   });
 }
 
-/** Projects one bounded asset page without exposing an immutable locator. */
+/** Projects one bounded asset page with its immutable content URL. */
 export function projectConsumerReleaseAssetPage(
   contentBaseUrl: string,
   packageId: string,
@@ -930,9 +915,7 @@ export function projectConsumerReleaseAssetPage(
 ): ConsumerReleaseAssetPageV1 {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
   requirePageOffset(offset, assets.length);
-  const items = assets
-    .slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS)
-    .map(withoutAssetLocator);
+  const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
   return consumerReleaseAssetPageSchemaV1.parse({
     packageId,
     version,
@@ -1136,8 +1119,10 @@ export function projectMaterializedReleaseDocument(
 
 /**
  * Produces the bounded client view from one already verified Index/RD pair.
- * Locators, provider metadata, signing metadata, and install URLs stay inside
- * the Registry session and cannot cross this presentation boundary.
+ * Provider metadata, signing metadata, and install URLs stay inside the
+ * Registry session and cannot cross this presentation boundary; immutable
+ * asset content URLs are safe to expose because the session already holds
+ * the content base URL.
  */
 export function projectConsumerReleaseContent(
   contentBaseUrl: string,
@@ -1184,7 +1169,7 @@ export function projectConsumerReleaseContent(
       truncated: entryProjection.truncated,
     },
     assets: {
-      items: assetProjection.assets.map(withoutAssetLocator),
+      items: assetProjection.assets,
       totalCount: assetProjection.totalCount,
       truncated: assetProjection.truncated,
     },

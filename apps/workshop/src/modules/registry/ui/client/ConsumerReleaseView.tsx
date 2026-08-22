@@ -2,6 +2,7 @@
 
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
+import { useId } from 'react';
 
 import {
   formatBytes,
@@ -84,6 +85,15 @@ export function ConsumerReleaseView({
   const latestAvailableVersion = history.releases.find(({ availability }) => (
     availability === 'available'
   ))?.version ?? null;
+  // 内容芯片与 showcase 分区共享同一锚点前缀,点击芯片即跳转对应分区。
+  const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const contentChips = ([
+    ['世界书', release.contentCounts.worldbook, 'entries'],
+    ['角色', release.contentCounts.character, 'entries'],
+    ['正则', release.contentCounts.regex, 'entries'],
+    ['样式', release.contentCounts.styles, 'styles'],
+    ['图片资源', release.contentCounts.assets, 'assets'],
+  ] as const).filter(([, count]) => count > 0);
 
   return (
     <div className="l-container l-stack l-stack--lg">
@@ -94,36 +104,54 @@ export function ConsumerReleaseView({
       </nav>
 
       <header className="c-pub-hero">
-        <div className="c-pub-hero__badges">
-          <PackageTypeBadge type={release.type} />
-          <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
-          {release.availability === 'yanked' ? (
-            <RegistryBadge tone="secondary">已撤回</RegistryBadge>
-          ) : isLatest ? (
-            <RegistryBadge tone="secondary">当前版本</RegistryBadge>
-          ) : (
-            <RegistryBadge tone="secondary">历史版本</RegistryBadge>
-          )}
+        <div className="c-pub-hero__main">
+          <div className="c-pub-hero__badges">
+            <PackageTypeBadge type={release.type} />
+            <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
+            {release.availability === 'yanked' ? (
+              <RegistryBadge tone="secondary">已撤回</RegistryBadge>
+            ) : isLatest ? (
+              <RegistryBadge tone="secondary">当前版本</RegistryBadge>
+            ) : (
+              <RegistryBadge tone="secondary">历史版本</RegistryBadge>
+            )}
+          </div>
+          <h1 className="c-pub-hero__title">{release.displayName}</h1>
+          {release.summary.length > 0 ? (
+            <p className="c-pub-hero__summary">{release.summary}</p>
+          ) : null}
         </div>
-        <h1 className="c-pub-hero__title">{release.displayName}</h1>
-        {release.summary.length > 0 ? (
-          <p className="c-pub-hero__summary">{release.summary}</p>
-        ) : null}
-        <div className="c-pub-hero__meta">
-          <PublisherIdentity publisher={release.publisher} variant="compact" />
-          <time dateTime={release.publishedAt}>
-            {formatPublishedDate(release.publishedAt)}
-          </time>
-          <span>{formatBytes(release.artifact.byteLength)}</span>
+        <div className="c-pub-hero__aside">
+          <div className="c-pub-hero__meta">
+            <PublisherIdentity publisher={release.publisher} variant="compact" />
+            <time dateTime={release.publishedAt}>
+              {formatPublishedDate(release.publishedAt)}
+            </time>
+            <span>{formatBytes(release.artifact.byteLength)}</span>
+          </div>
+          <div className="c-pub-hero__actions">{actions}</div>
+          {contentChips.length > 0 ? (
+            <nav className="c-pub-chips" aria-label="内容构成">
+              {contentChips.map(([label, count, anchor]) => (
+                <a
+                  className="c-pub-chip"
+                  href={`#${regionId}-${anchor}`}
+                  key={`${label}-${anchor}`}
+                >
+                  <strong>{count}</strong>
+                  {label}
+                </a>
+              ))}
+            </nav>
+          ) : null}
         </div>
-        <div className="c-pub-hero__actions">{actions}</div>
       </header>
 
       {release.availability === 'yanked' ? (
         <section className="c-empty c-pub-empty" role="status" aria-label="版本安装状态">
           <h2 className="c-empty__title">这个版本已撤回</h2>
           <p className="c-empty__description">
-            不能再选择这个版本。如果已经安装，仍可在本地预览中移除。
+            不能再选择这个版本。如果已经安装，仍可卸载。
           </p>
         </section>
       ) : null}
@@ -135,7 +163,7 @@ export function ConsumerReleaseView({
             packageId={release.packageId}
             version={release.version}
             availability={release.availability}
-            contentCounts={release.contentCounts}
+            regionId={regionId}
           />
         </div>
 
@@ -175,20 +203,24 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         </ConsumerBackLink>
       </nav>
       <header className="c-pub-hero">
-        <div className="c-pub-hero__badges">
-          <PackageTypeBadge type={type} />
-          <RegistryBadge tone="secondary">没有可选择版本</RegistryBadge>
+        <div className="c-pub-hero__main">
+          <div className="c-pub-hero__badges">
+            <PackageTypeBadge type={type} />
+            <RegistryBadge tone="secondary">没有可选择版本</RegistryBadge>
+          </div>
+          <h1 className="c-pub-hero__title">{packageId}</h1>
         </div>
-        <h1 className="c-pub-hero__title">{packageId}</h1>
-        <div className="c-pub-hero__meta">
-          <PublisherIdentity publisher={publisher} variant="compact" />
+        <div className="c-pub-hero__aside">
+          <div className="c-pub-hero__meta">
+            <PublisherIdentity publisher={publisher} variant="compact" />
+          </div>
+          <div className="c-pub-hero__actions">{actions}</div>
         </div>
-        <div className="c-pub-hero__actions">{actions}</div>
       </header>
       <section className="c-empty" role="status">
         <h2 className="c-empty__title">没有可选择版本</h2>
         <p className="c-empty__description">
-          你仍可查看版本历史，但不能再加入或锁定这些版本。
+          你仍可查看版本历史，但不能再安装或锁定这些版本。
         </p>
       </section>
       <ReleaseHistory
