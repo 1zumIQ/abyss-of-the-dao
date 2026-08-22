@@ -36,6 +36,11 @@ import {
 } from '@/modules/registry/domain';
 
 import {
+  decodeWorkshopLocalPreviewDetailResponse,
+  encodeWorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponseV1,
+} from './local-preview-detail-protocol';
+import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerRequest,
@@ -164,6 +169,8 @@ async function tavernRegexObservableHash(
 async function customRegexCardFixture(): Promise<Readonly<{
   manifest: CardManifestDataV2;
   regexes: readonly WorkshopTavernRegexV1[];
+  legacyComponentId: string;
+  modifiedEntryId: string;
   unrelatedComponentId: string;
   unrelatedEntryId: string;
 }>> {
@@ -267,6 +274,8 @@ async function customRegexCardFixture(): Promise<Readonly<{
       ...sourceRegexes.slice(1),
       unrelatedRegex,
     ],
+    legacyComponentId: reviewed.componentIds.legacy,
+    modifiedEntryId: reviewed.members[0]!.sourceEntryId,
     unrelatedComponentId,
     unrelatedEntryId,
   };
@@ -573,11 +582,16 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
+  const detailResponses: WorkshopLocalPreviewDetailResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
-      const response = decodeWorkshopPreviewWorkerResponse(message);
-      responses.push(response);
-      options.onResponse?.(response);
+      try {
+        const response = decodeWorkshopPreviewWorkerResponse(message);
+        responses.push(response);
+        options.onResponse?.(response);
+      } catch {
+        detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(message));
+      }
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
@@ -618,6 +632,20 @@ function createHarness(options: Readonly<{
       } as WorkshopPreviewWorkerRequest));
     },
     currentRevision: () => revision,
+    async detailNode(
+      ownerId: string,
+    ): Promise<readonly WorkshopLocalPreviewDetailResponseV1[]> {
+      detailResponses.length = 0;
+      await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
+        channel: 'local-preview-detail',
+        requestId: `detail_${revision}`,
+        sessionRevision: revision,
+        kind: 'node',
+        nodeKind: 'component',
+        ownerId,
+      }));
+      return [...detailResponses];
+    },
   };
 }
 
@@ -1483,20 +1511,46 @@ describe('Workshop preview Worker runtime', () => {
       status: 'exact',
       coverage: 'complete',
     });
-    expect(state.card?.managedEntries.modified).toBeGreaterThan(0);
+    expect(state.card?.managedEntries).toMatchObject({
+      exact: 8,
+      modified: 1,
+    });
     expect(state.projection.graph.verdict).toMatchObject({
       status: 'no-verdict',
       diagnosticCodes: expect.arrayContaining([
         'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
       ]),
     });
+    expect(state.projection.graph.nodes.map(({ ownerId }) => ownerId)).toContain(
+      card.legacyComponentId,
+    );
+    expect(await harness.detailNode(card.legacyComponentId)).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            contentStatus: 'modified',
+            entries: expect.arrayContaining([expect.objectContaining({
+              entryId: card.modifiedEntryId,
+              title: 'Worker pool 1',
+              editable: true,
+              content: expect.objectContaining({
+                installedStatus: 'modified',
+                nextStatus: 'modified',
+              }),
+            })]),
+          }),
+        }),
+      }),
+    );
 
     const checking = await harness.send({
       kind: 'apply-direct-switch',
       action: {
         kind: 'set-entry-enabled',
-        owner: { kind: 'component', id: card.unrelatedComponentId },
-        entryId: card.unrelatedEntryId,
+        owner: { kind: 'component', id: card.legacyComponentId },
+        entryId: card.modifiedEntryId,
         enabled: false,
       },
     });
@@ -1524,6 +1578,21 @@ describe('Workshop preview Worker runtime', () => {
         severity: 'warning',
       })]),
     });
+    expect(checked.projection.diff.summary.changedEntries).toBe(1);
+    expect(await harness.detailNode(card.legacyComponentId)).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            entries: expect.arrayContaining([expect.objectContaining({
+              entryId: card.modifiedEntryId,
+              enabled: expect.objectContaining({ next: false }),
+            })]),
+          }),
+        }),
+      }),
+    );
     const unrelated = checked.projection.graph.nodes.find(({ ownerId }) => (
       ownerId === card.unrelatedComponentId
     ));

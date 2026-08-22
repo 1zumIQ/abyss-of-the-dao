@@ -1625,7 +1625,9 @@ export class WorkshopPreviewWorkerRuntime {
       unmatched: 0,
     };
     for (const entry of this.#binding?.entries ?? []) {
-      if (entry.status !== 'alternative') entryCounts[entry.status] += 1;
+      if (entry.implementation?.role === 'generated') continue;
+      const status = entry.status === 'alternative' ? 'exact' : entry.status;
+      entryCounts[status] += 1;
     }
 
     const card: WorkshopPreviewWorkerViewState['card'] = this.#snapshot === null
@@ -1751,6 +1753,7 @@ export class WorkshopPreviewWorkerRuntime {
       state: createLocalPreviewEffectiveProposalStateV1(input),
       graph: projection.graph,
       packageContent: input.packageContent,
+      registryIndex: input.registryIndex,
       readOnly: this.#readOnly,
     });
   }

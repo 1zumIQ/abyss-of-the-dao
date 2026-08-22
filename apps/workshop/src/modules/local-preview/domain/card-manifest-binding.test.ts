@@ -557,6 +557,8 @@ describe('V1 exact local CardManifest binding', () => {
     expect(sourceEntries.filter(({ diagnostics }) => diagnostics.some(
       ({ code }) => code === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
     ))).toHaveLength(1);
+    expect(generatedEntries.every(({ diagnostics }) => diagnostics.length === 0))
+      .toBe(true);
     expect(result.diagnostics).toEqual([]);
   });
 

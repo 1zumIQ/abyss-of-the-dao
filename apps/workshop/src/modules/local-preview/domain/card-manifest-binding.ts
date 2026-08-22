@@ -661,7 +661,7 @@ function bindRegexImplementationGroups(input: Readonly<{
               role: 'generated' as const,
               peerEntryId: pair.source.entryId,
             }),
-            diagnostics: pair.sourceBinding.diagnostics,
+            diagnostics: Object.freeze([]),
           })
         : Object.freeze({
             entryId: pair.generated.entryId,
@@ -680,7 +680,7 @@ function bindRegexImplementationGroups(input: Readonly<{
               role: 'generated' as const,
               peerEntryId: pair.source.entryId,
             }),
-            diagnostics: memberDiagnostics,
+            diagnostics: Object.freeze([]),
           }));
     }
   }
