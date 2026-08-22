@@ -1,5 +1,23 @@
+import { z } from 'zod';
+
 const WORLD_INFO_COMMIT_TIMEOUT_MS = 20_000;
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
+const SETTINGS_SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024;
+
+const persistedSettingsEnvelopeSchema = z.object({
+  settings: z.string(),
+});
+
+const persistedCharacterBindingsSchema = z.object({
+  world_info_settings: z.object({
+    world_info: z.object({
+      charLore: z.array(z.object({
+        name: z.string().max(1_024),
+        extraBooks: z.array(z.string().max(1_024)).max(256).optional(),
+      }).passthrough()).max(4_096).optional(),
+    }).passthrough(),
+  }).passthrough(),
+}).passthrough();
 
 /**
  * The only module allowed to translate Workshop mutations into Tavern-owned
@@ -20,7 +38,6 @@ const requiredBridgeFunctions = [
 const requiredOwnerFunctions = [
   ...requiredBridgeFunctions,
   'rebindCharWorldbooks',
-  'saveSettings',
 ] as const;
 
 const optionalBridgeFunctions = [
@@ -636,6 +653,35 @@ async function postTavernJson(
   return response.json.call(response);
 }
 
+function decodePersistedCharacterBindings(input: unknown): Readonly<{
+  charLore: readonly Readonly<{
+    name: string;
+    extraBooks?: readonly string[];
+  }>[];
+}> {
+  const envelopeResult = persistedSettingsEnvelopeSchema.safeParse(input);
+  if (!envelopeResult.success) {
+    throw new TypeError('SillyTavern settings persistence was not confirmed');
+  }
+  const envelope = envelopeResult.data;
+  const bytes = new TextEncoder().encode(envelope.settings).byteLength;
+  if (bytes === 0 || bytes > SETTINGS_SNAPSHOT_MAX_BYTES) {
+    throw new TypeError('SillyTavern settings persistence was not confirmed');
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(envelope.settings) as unknown;
+  } catch {
+    throw new TypeError('SillyTavern settings persistence was not confirmed');
+  }
+  const settingsResult = persistedCharacterBindingsSchema.safeParse(decoded);
+  if (!settingsResult.success) {
+    throw new TypeError('SillyTavern settings persistence was not confirmed');
+  }
+  const settings = settingsResult.data;
+  return { charLore: settings.world_info_settings.world_info.charLore ?? [] };
+}
+
 async function mutateWorkshopCharacterRegexes(
   sourceWindow: Window,
   input: unknown,
@@ -885,27 +931,16 @@ async function rebindWorkshopCharacterWorldbooks(
   await rebindCharWorldbooks.call(sourceWindow, 'current', {
     additional: targetBindings.additional,
   });
-  if (await saveSettings.call(sourceWindow) !== true) {
+  if (await saveSettings() !== true) {
     throw new TypeError('SillyTavern settings persistence failed');
   }
-  const persisted = await postTavernJson(
+  const persisted = decodePersistedCharacterBindings(await postTavernJson(
     sourceWindow,
     getSillyTavernContext(sourceWindow),
     '/api/settings/get',
     {},
-  );
-  if (!isRecord(persisted)) {
-    throw new TypeError('SillyTavern settings persistence was not confirmed');
-  }
-  const worldInfoSettings = isRecord(persisted.world_info_settings)
-    ? persisted.world_info_settings
-    : undefined;
-  const worldInfo = isRecord(worldInfoSettings?.world_info)
-    ? worldInfoSettings.world_info
-    : undefined;
-  const charLore = Array.isArray(worldInfo?.charLore)
-    ? worldInfo.charLore
-    : [];
+  ));
+  const { charLore } = persisted;
   const characterName = expectedCharacterId.replace(/\.[^/.]+$/u, '');
   const matches = charLore.filter((entry) => (
     isRecord(entry) && entry.name === characterName
@@ -956,7 +991,15 @@ export function createWorkshopTavernOwnerBridge(
   const createOrReplaceWorldbook = createOrReplaceWorldbookCandidate as (
     ...args: unknown[]
   ) => unknown;
-  const saveSettings = source.saveSettings as (...args: unknown[]) => unknown;
+  const builtin = source.builtin;
+  if (!isRecord(builtin) || typeof builtin.saveSettings !== 'function') {
+    throw new TypeError(
+      'JS-Slash-Runner capability is missing: builtin.saveSettings',
+    );
+  }
+  const saveSettings = builtin.saveSettings.bind(builtin) as (
+    ...args: unknown[]
+  ) => unknown;
   const readPersistedWorldbook = createPersistedWorldbookReader(sourceWindow);
   const readTargetWorldbook = createTargetWorldbookReader(sourceWindow);
   bridge.getWorkshopWorldbookRaw = (name: unknown) => (
