@@ -3,6 +3,7 @@ export {
   type ParentWindowPredicate,
 } from './parent-window';
 export { injectWindowModule } from './window-module';
+export { IFRAME_LOCAL_NETWORK_PERMISSIONS } from './iframe-permissions';
 export {
   createExternalAuthHostBridge,
   isAllowedExternalAuthStartUrl,

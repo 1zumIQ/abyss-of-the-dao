@@ -16,6 +16,7 @@ import {
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { getHostThemeObserver } from '@/modules/catalog/embed';
+import { IFRAME_LOCAL_NETWORK_PERMISSIONS } from '@/platform/embedded';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
@@ -1031,7 +1032,11 @@ function startSession(state: HostState): void {
   iframe.className = 'daoyuan-workshop-host-frame';
   iframe.title = 'DaoYuan Workshop';
   iframe.referrerPolicy = 'no-referrer';
-  iframe.allow = 'clipboard-write; storage-access';
+  iframe.setAttribute('allow', [
+    'clipboard-write',
+    'storage-access',
+    ...IFRAME_LOCAL_NETWORK_PERMISSIONS,
+  ].join('; '));
   iframe.dataset.theme = state.theme;
   isolateFrame(iframe);
 

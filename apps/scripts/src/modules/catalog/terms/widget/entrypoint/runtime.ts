@@ -58,6 +58,7 @@ import { createStreamingHighlightPainter } from '../highlighting/streaming-highl
 import { z } from 'zod';
 import {
   createExternalAuthHostBridge,
+  IFRAME_LOCAL_NETWORK_PERMISSIONS,
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 
@@ -159,10 +160,7 @@ const EMBED_IFRAME_ALLOW = [
   'fullscreen',
   'storage-access',
   'web-share',
-  // Chrome 142 shipped the combined alias; newer implementations split it.
-  'local-network-access',
-  'local-network',
-  'loopback-network',
+  ...IFRAME_LOCAL_NETWORK_PERMISSIONS,
 ].join('; ');
 
 let configuredDefaultVersion: string | undefined;
