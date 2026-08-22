@@ -396,18 +396,18 @@ describe('Workshop Next build structural invariants', () => {
         'github.com/remarkjs/react-markdown',
         '/@xyflow/react/',
         '/@codemirror/view/',
-        '/@dagrejs/dagre/',
+        '/elkjs@0.12.0/lib/elk.bundled.js',
       ].join('\n'),
     );
 
     const report = readWorkshopNextBuildReport(appRoot);
 
     expect(report.directoryForbiddenDependencies.map(({ dependency }) => dependency))
-      .toEqual(['CodeMirror', 'Dagre', 'react-markdown', 'XYFlow']);
+      .toEqual(['CodeMirror', 'ELK', 'react-markdown', 'XYFlow']);
     expect(collectWorkshopNextBuildViolations(report))
       .toEqual(expect.arrayContaining([
         'directory initial JS contains CodeMirror (static/chunks/public.js)',
-        'directory initial JS contains Dagre (static/chunks/public.js)',
+        'directory initial JS contains ELK (static/chunks/public.js)',
         'directory initial JS contains react-markdown (static/chunks/public.js)',
         'directory initial JS contains XYFlow (static/chunks/public.js)',
       ]));

@@ -1,0 +1,241 @@
+import {
+  MarkerType,
+  Position,
+  type Edge,
+  type Node,
+} from '@xyflow/react';
+import type { ElkExtendedEdge, ElkNode } from 'elkjs';
+import ELK from 'elkjs/lib/elk.bundled.js';
+
+import type {
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphEdgeViewModelV2,
+  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphViewModelV2,
+} from '@/modules/local-preview/ui/view-model';
+
+import { overlayHighlightReferences } from './dependency-graph-focus';
+
+/** 紧凑节点的画布几何尺寸(布局坐标,非移动布局尺寸)。 */
+export const dependencyGraphNodeSize = Object.freeze({
+  width: 188,
+  height: 48,
+} as const);
+
+export type DependencyGraphPoint = Readonly<{
+  x: number;
+  y: number;
+}>;
+
+export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
+  viewModel: LocalPreviewGraphNodeViewModelV2;
+  highlighted: boolean;
+  unresolvedCount: number;
+  dimmed: boolean;
+}>;
+
+export type DependencyGraphEdgeData = Record<string, unknown> & Readonly<{
+  viewModel: LocalPreviewGraphEdgeViewModelV2;
+  highlighted: boolean;
+  dimmed: boolean;
+  /** ELK 正交路由折线(含起止点),画布坐标系。 */
+  points: readonly DependencyGraphPoint[];
+  sourceTitle: string;
+  targetTitle: string;
+}>;
+
+export type DependencyGraphFlowNode = Node<DependencyGraphNodeData, 'dependency-graph'> & {
+  data: DependencyGraphNodeData;
+};
+export type DependencyGraphFlowEdge = Edge<DependencyGraphEdgeData, 'dependency-graph'> & {
+  data: DependencyGraphEdgeData;
+};
+
+export type DependencyGraphLayout = Readonly<{
+  nodes: readonly DependencyGraphFlowNode[];
+  edges: readonly DependencyGraphFlowEdge[];
+}>;
+
+const elkLayoutOptions = Object.freeze({
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.cycleBreaking.strategy': 'GREEDY',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  // 输入顺序参与同层排序决断:按 id 排序后布局结果确定。
+  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+  'elk.spacing.nodeNode': '14',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '48',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '10',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '8',
+  'elk.spacing.edgeNode': '10',
+  'elk.spacing.edgeEdge': '8',
+  'elk.spacing.componentComponent': '28',
+  'elk.padding': '[top=12,left=12,bottom=12,right=12]',
+} as const);
+
+type ElkInstance = InstanceType<typeof ELK>;
+
+let sharedElk: ElkInstance | null = null;
+
+function elkInstance(): ElkInstance {
+  sharedElk ??= new ELK();
+  return sharedElk;
+}
+
+function compareText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function roundedCoordinate(value: number): number {
+  return Math.round(value * 1_000) / 1_000;
+}
+
+function sectionPoints(edge: ElkExtendedEdge): readonly DependencyGraphPoint[] | null {
+  const section = edge.sections?.[0];
+  if (!section) return null;
+  return Object.freeze([
+    section.startPoint,
+    ...(section.bendPoints ?? []),
+    section.endPoint,
+  ].map(({ x, y }) => Object.freeze({
+    x: roundedCoordinate(x),
+    y: roundedCoordinate(y),
+  })));
+}
+
+/** 边路由缺失时退化为源右侧到目标左侧的直线。 */
+function fallbackPoints(
+  positions: ReadonlyMap<string, DependencyGraphPoint>,
+  sourceNodeId: string,
+  targetNodeId: string,
+): readonly DependencyGraphPoint[] {
+  const source = positions.get(sourceNodeId);
+  const target = positions.get(targetNodeId);
+  if (!source || !target) return Object.freeze([]);
+  return Object.freeze([
+    Object.freeze({
+      x: source.x + dependencyGraphNodeSize.width,
+      y: source.y + dependencyGraphNodeSize.height / 2,
+    }),
+    Object.freeze({
+      x: target.x,
+      y: target.y + dependencyGraphNodeSize.height / 2,
+    }),
+  ]);
+}
+
+/**
+ * 一次确定性 ELK layered 布局:真实节点与真实边按 id 排序后输入,正交路由
+ * 让高扇入共享依赖的连线汇入整齐通道。未解析关系不会成为合成节点。
+ */
+export async function layoutDependencyGraph(
+  graph: LocalPreviewGraphViewModelV2,
+  overlay: LocalPreviewDiagnosticOverlayViewModelV1,
+): Promise<DependencyGraphLayout> {
+  const sortedNodes = [...graph.nodes].sort((left, right) => (
+    compareText(left.nodeId, right.nodeId)
+  ));
+  const sortedEdges = [...graph.edges].sort((left, right) => (
+    compareText(left.edgeId, right.edgeId)
+  ));
+  const highlighted = overlayHighlightReferences(graph, overlay);
+  const unresolvedCountByNodeId = new Map<string, number>();
+  for (const relation of graph.unresolvedRelations) {
+    unresolvedCountByNodeId.set(
+      relation.declaredByNodeId,
+      (unresolvedCountByNodeId.get(relation.declaredByNodeId) ?? 0) + 1,
+    );
+  }
+  const titleByNodeId = new Map(sortedNodes.map((node) => [node.nodeId, node.title]));
+
+  if (sortedNodes.length === 0) {
+    return Object.freeze({ nodes: Object.freeze([]), edges: Object.freeze([]) });
+  }
+
+  const result = await elkInstance().layout({
+    id: 'dependency-graph',
+    layoutOptions: { ...elkLayoutOptions },
+    children: sortedNodes.map((node) => ({
+      id: node.nodeId,
+      width: dependencyGraphNodeSize.width,
+      height: dependencyGraphNodeSize.height,
+    })),
+    edges: sortedEdges.map((edge) => ({
+      id: edge.edgeId,
+      sources: [edge.sourceNodeId],
+      targets: [edge.targetNodeId],
+    })),
+  } satisfies ElkNode);
+
+  const positions = new Map<string, DependencyGraphPoint>();
+  for (const child of result.children ?? []) {
+    positions.set(child.id, Object.freeze({
+      x: roundedCoordinate(child.x ?? 0),
+      y: roundedCoordinate(child.y ?? 0),
+    }));
+  }
+  const routedPoints = new Map<string, readonly DependencyGraphPoint[]>();
+  for (const edge of result.edges ?? []) {
+    const points = sectionPoints(edge)
+      ?? fallbackPoints(positions, edge.sources[0] ?? '', edge.targets[0] ?? '');
+    routedPoints.set(edge.id, points);
+  }
+
+  const nodes = sortedNodes.map((viewModel): DependencyGraphFlowNode => ({
+    id: viewModel.nodeId,
+    type: 'dependency-graph',
+    position: positions.get(viewModel.nodeId) ?? { x: 0, y: 0 },
+    width: dependencyGraphNodeSize.width,
+    height: dependencyGraphNodeSize.height,
+    initialWidth: dependencyGraphNodeSize.width,
+    initialHeight: dependencyGraphNodeSize.height,
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
+    draggable: false,
+    connectable: false,
+    selectable: true,
+    deletable: false,
+    focusable: true,
+    ariaRole: 'group',
+    ariaLabel: viewModel.accessibleText,
+    data: {
+      viewModel,
+      highlighted: highlighted.nodeIds.has(viewModel.nodeId),
+      unresolvedCount: unresolvedCountByNodeId.get(viewModel.nodeId) ?? 0,
+      dimmed: false,
+    },
+  }));
+  const edges = sortedEdges.map((viewModel): DependencyGraphFlowEdge => ({
+    id: viewModel.edgeId,
+    type: 'dependency-graph',
+    source: viewModel.sourceNodeId,
+    target: viewModel.targetNodeId,
+    markerEnd: viewModel.kind === 'dependency'
+      ? { type: MarkerType.ArrowClosed }
+      : undefined,
+    reconnectable: false,
+    selectable: true,
+    deletable: false,
+    focusable: true,
+    ariaRole: 'group',
+    ariaLabel: viewModel.accessibleText,
+    interactionWidth: 16,
+    data: {
+      viewModel,
+      highlighted: highlighted.edgeIds.has(viewModel.edgeId),
+      dimmed: false,
+      points: routedPoints.get(viewModel.edgeId) ?? [],
+      sourceTitle: titleByNodeId.get(viewModel.sourceNodeId) ?? viewModel.sourceNodeId,
+      targetTitle: titleByNodeId.get(viewModel.targetNodeId) ?? viewModel.targetNodeId,
+    },
+  }));
+
+  return Object.freeze({
+    nodes: Object.freeze(nodes),
+    edges: Object.freeze(edges),
+  });
+}
