@@ -9,7 +9,7 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
-  type WorkshopTavernRegexV1,
+  type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -17,8 +17,10 @@ import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernCharacterBindings,
+  WorkshopTavernCharacterRegexMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookProjection,
+  WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
 import { WorkshopTavernAdapterError } from '../adapters';
 import {
@@ -50,7 +52,7 @@ function builtinRegex(
   index: number,
   replaceString: string,
   enabled = true,
-): WorkshopTavernRegexV1 {
+): WorkshopTavernObservedRegexV1 {
   return {
     id: `123e4567-e89b-42d3-a456-42661417401${index}`,
     scriptName: `Built-in random pool ${index}`,
@@ -67,12 +69,13 @@ function builtinRegex(
     },
     destination: { display: true, prompt: true },
     runOnEdit: false,
+    substituteRegex: 0,
     minDepth: null,
     maxDepth: null,
   };
 }
 
-function regexContent(regex: WorkshopTavernRegexV1) {
+function regexContent(regex: WorkshopTavernObservedRegexV1) {
   const observable = projectWorkshopTavernRegexObservableV1(regex);
   if (observable.kind !== 'regex') throw new TypeError('Expected Regex content');
   return observable.content;
@@ -197,18 +200,18 @@ class FakeAdapter implements WorkshopTavernAdapter {
     return clone(worldbook);
   }
 
-  async readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+  async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
     return clone(this.state.regexes);
   }
 
-  async readGlobalRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+  async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
     return clone(this.state.externalRegexes
       .filter(({ scope }) => scope === 'global')
       .map(({ regex }) => regex));
   }
 
-  async readPresetRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+  async readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
     return clone(this.state.externalRegexes
       .filter(({ scope }) => scope === 'preset')
       .map(({ regex }) => regex));
@@ -224,11 +227,48 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  async replaceCharacterRegexes(
-    regexes: readonly WorkshopTavernRegexV1[],
+  async mutateCharacterRegexes(
+    mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void> {
     this.calls.push('regex');
-    this.state = { ...this.state, regexes: clone([...regexes]) };
+    const removeIds = new Set(mutation.removeIds);
+    const regexes = this.state.regexes.filter((regex) => !removeIds.has(regex.id));
+    for (const update of mutation.updates) {
+      const target = update.kind === 'enabled'
+        ? {
+          ...regexes.find((regex) => regex.id === update.id),
+          enabled: update.enabled,
+        }
+        : update.regex;
+      const index = regexes.findIndex((regex) => regex.id === target.id);
+      if (index === -1) regexes.push(clone(target as WorkshopTavernObservedRegexV1));
+      else regexes[index] = clone(target as WorkshopTavernObservedRegexV1);
+    }
+    this.state = { ...this.state, regexes };
+  }
+
+  async setWorldbookEntriesEnabled(
+    name: string,
+    changes: readonly WorkshopTavernWorldbookEnabledChange[],
+  ): Promise<void> {
+    this.calls.push(`worldbook-switch:${name}`);
+    const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
+    if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
+    const byUid = new Map(changes.map((change) => [change.uid, change]));
+    this.state = {
+      ...this.state,
+      worldbooks: this.state.worldbooks.map((candidate) => candidate.name === name
+        ? {
+          ...candidate,
+          entries: candidate.entries.map((entry) => {
+            const change = byUid.get(entry.uid);
+            if (!change) return entry;
+            if (entry.enabled !== change.expectedEnabled) throw new Error('stale fixture');
+            return { ...entry, enabled: change.enabled };
+          }),
+        }
+        : candidate),
+    };
   }
 
   async replaceWorldbook(
@@ -416,7 +456,7 @@ type BuiltinRegexImplementation = NonNullable<WorkshopTavernApplyPlanV1[
 
 function implementationChanges(
   snapshot: Awaited<ReturnType<typeof capture>>,
-  regexes: readonly WorkshopTavernRegexV1[],
+  regexes: readonly WorkshopTavernObservedRegexV1[],
   options: Readonly<{
     sourceComponentId: BuiltinRegexImplementation['sourceComponentId'];
     targetComponentId: BuiltinRegexImplementation['targetComponentId'];
@@ -451,7 +491,7 @@ function implementationChanges(
 
 function ordinaryRegexChange(
   snapshot: Awaited<ReturnType<typeof capture>>,
-  regex: WorkshopTavernRegexV1,
+  regex: WorkshopTavernObservedRegexV1,
   enabled: boolean,
 ): WorkshopTavernApplyPlanV1['builtinRegexChanges'][number] {
   const source = snapshot.regexes.find(
@@ -756,6 +796,14 @@ describe('Workshop Tavern controller', () => {
     const snapshot = await capture(harness);
     const selectedPlan = characterPlan(snapshot.snapshotId);
     await apply(harness, selectedPlan, 'action_apply_character_01');
+    adapter.state = {
+      ...adapter.state,
+      regexes: [{
+        ...builtinRegex(9, 'locally edited'),
+        id: 'LEGACY-IMPORTED-ID',
+        substituteRegex: 2,
+      }],
+    };
 
     expect(await readWorkshopTavernRuntimeEntities(adapter))
       .toEqual([{
@@ -838,7 +886,7 @@ describe('Workshop Tavern controller', () => {
       name: 'User-owned primary lore',
       content: 'private primary content',
     };
-    const uncontrolledRegex: WorkshopTavernRegexV1 = {
+    const uncontrolledRegex: WorkshopTavernObservedRegexV1 = {
       id: uncontrolledRegexId,
       scriptName: 'User-owned Regex',
       enabled: true,
@@ -857,6 +905,7 @@ describe('Workshop Tavern controller', () => {
         prompt: false,
       },
       runOnEdit: false,
+      substituteRegex: 2,
       minDepth: null,
       maxDepth: null,
     };
@@ -1118,13 +1167,18 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).toEqual([]);
   });
 
-  it('rejects preflight drift before the first mutation', async () => {
+  it('preserves unrelated Regex drift during target-scoped preflight', async () => {
     const harness = createHarness();
+    const unrelated = { ...builtinRegex(9, 'local'), id: uncontrolledRegexId };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      regexes: [unrelated],
+    };
     const snapshot = await capture(harness);
     const prepared = await prepare(harness, plan(snapshot.snapshotId));
     harness.adapter.state = {
       ...harness.adapter.state,
-      cardName: 'Changed Character',
+      regexes: [{ ...unrelated, findRegex: '/changed-locally/gu' }],
     };
 
     await harness.send({
@@ -1135,11 +1189,13 @@ describe('Workshop Tavern controller', () => {
     });
 
     expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'stale',
-      partial: false,
+      type: 'result',
     });
-    expect(harness.adapter.calls).toEqual([]);
+    expect(harness.adapter.calls).not.toEqual([]);
+    expect(harness.adapter.state.regexes).toEqual([{
+      ...unrelated,
+      findRegex: '/changed-locally/gu',
+    }]);
   });
 
   it('never mutates Tavern state when artifact verification fails', async () => {

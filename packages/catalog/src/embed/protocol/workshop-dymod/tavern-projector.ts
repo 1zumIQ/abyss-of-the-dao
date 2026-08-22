@@ -150,8 +150,8 @@ export function projectWorkshopDymodWorldbookObservableV1(
 }
 
 /**
- * Regex substitution mode is not exposed by the normalized Tavern reader and
- * therefore does not participate in observable identity.
+ * The raw character reader exposes substitution mode, so it participates in
+ * behavior identity even though the baseline package writer still supports 0.
  */
 export function projectWorkshopDymodRegexObservableV1(
   rawSource: unknown,
@@ -159,7 +159,10 @@ export function projectWorkshopDymodRegexObservableV1(
   const source = workshopDymodRegexObservableSourceSchemaV1.parse(rawSource);
   return createWorkshopTavernObservableEntryV1({
     kind: 'regex',
-    content: projectRegexFields(source),
+    content: {
+      ...projectRegexFields(source),
+      substituteRegex: source.substituteRegex,
+    },
   });
 }
 

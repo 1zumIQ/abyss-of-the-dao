@@ -5,7 +5,7 @@ import {
   workshopTavernRegistryIdentitySchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernCapturedInstallationSummaryV1,
-  type WorkshopTavernWorldbookEntryV1,
+  type WorkshopTavernObservedWorldbookEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   imageCommentSchema,
@@ -364,7 +364,7 @@ export type WorkshopTavernInstallationLedger =
   DecodedWorkshopTavernInstallationLedger;
 
 export type WorkshopTavernHostWorldbookEntryV1 =
-  WorkshopTavernWorldbookEntryV1 & Readonly<{
+  WorkshopTavernObservedWorldbookEntryV1 & Readonly<{
     extra?: Readonly<Record<string, unknown>>;
   }>;
 

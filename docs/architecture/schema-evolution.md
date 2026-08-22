@@ -108,6 +108,12 @@ v1-v4 schema、migration、adapter 或双写。这个窄例外只覆盖 `apps/wo
 `apps/scripts` 与共享 codec 共同拥有的 Tavern session 消息，不改变 ownership/ledger、
 Registry、Scripts release metadata 或其它 durable/public 契约的历史读取规则。
 
+该 session snapshot 明确区分第三方宿主观察值与 Workshop 写入目标：观察 schema 有界接受
+Tavern 运行时实际使用的有限数值、历史本地 Regex 身份及 substitution mode；Scripts 在宿主
+owner 边界把非有限的空深度 sentinel 归一为 `null`。package、生成目标、managed inventory 与
+完整 managed Worldbook 写入继续使用 UUID/整数等严格 write schema，不能借 observation reader
+放宽 Workshop 自己产生的数据。
+
 新 v1 不增加第二套协议版本。host 在 window 上发送的 `ready` 是连接 offer，其
 `actionId` 就是 attempt identity；frame `handshake` 与 Controller 在 port 上返回的
 `ready` 必须原样回显同一个 `actionId + channelId + sessionNonce`，且 ready/handshake

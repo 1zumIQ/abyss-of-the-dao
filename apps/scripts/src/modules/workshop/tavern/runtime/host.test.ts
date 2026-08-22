@@ -81,8 +81,10 @@ function installBridge(
       getWorldbookNames: noArgs,
       getCharWorldbookNames: noArgs,
       getWorldbook: noArgs,
+      getWorkshopCharacterRegexes: () => [],
       getTavernRegexes: noArgs,
-      replaceTavernRegexes: noArgs,
+      mutateWorkshopCharacterRegexes: noArgs,
+      setWorkshopWorldbookEntriesEnabled: noArgs,
       createOrReplaceWorldbook: noArgs,
       rebindCharWorldbooks: noArgs,
       onChatChanged: (listener: () => void) => {

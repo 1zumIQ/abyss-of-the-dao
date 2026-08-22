@@ -15,8 +15,12 @@ import {
   workshopTavernApplyPlanSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV1,
+  workshopTavernObservedRegexSchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernPlanPackageSchemaV1,
+  workshopTavernRegexSchemaV1,
   workshopTavernSnapshotSchemaV1,
+  workshopTavernWorldbookEntrySchemaV1,
 } from './workshop-tavern';
 
 const channelId = 'channel_0123456789';
@@ -281,6 +285,73 @@ describe('Workshop Tavern protocol codecs', () => {
       scriptName: 'Managed marker',
       enabled: false,
     })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
+    expect(projectWorkshopTavernRegexObservableV1({
+      ...regex,
+      substituteRegex: 2,
+    })).not.toEqual(projectWorkshopTavernRegexObservableV1(regex));
+  });
+
+  it('separates finite host observations from strict Workshop writes', () => {
+    const observedRegex = {
+      id: 'legacy-imported-id',
+      scriptName: 'Imported Regex',
+      enabled: true,
+      findRegex: '/foo/g',
+      replaceString: 'bar',
+      trimStrings: [],
+      source: {
+        userInput: true,
+        aiOutput: false,
+        slashCommand: false,
+        worldInfo: false,
+        reasoning: false,
+      },
+      destination: { display: true, prompt: false },
+      runOnEdit: false,
+      substituteRegex: 2,
+      minDepth: 1.5,
+      maxDepth: null,
+    };
+    const observedWorldbook = {
+      uid: 1,
+      name: 'Imported Worldbook entry',
+      enabled: true,
+      strategy: {
+        type: 'selective' as const,
+        keys: [],
+        keysSecondary: { logic: 'and_any' as const, keys: [] },
+        scanDepth: 2.5,
+      },
+      position: {
+        type: 'at_depth' as const,
+        role: 'system' as const,
+        depth: -3.5,
+        order: 10.5,
+      },
+      content: 'body',
+      probability: 125.5,
+      recursion: {
+        preventIncoming: false,
+        preventOutgoing: false,
+        delayUntil: 1.5,
+      },
+      effect: { sticky: 2.5, cooldown: null, delay: null },
+    };
+
+    expect(workshopTavernObservedRegexSchemaV1.safeParse(observedRegex).success)
+      .toBe(true);
+    expect(workshopTavernRegexSchemaV1.safeParse(observedRegex).success)
+      .toBe(false);
+    expect(workshopTavernObservedWorldbookEntrySchemaV1.safeParse(
+      observedWorldbook,
+    ).success).toBe(true);
+    expect(workshopTavernWorldbookEntrySchemaV1.safeParse(
+      observedWorldbook,
+    ).success).toBe(false);
+    expect(workshopTavernObservedRegexSchemaV1.safeParse({
+      ...observedRegex,
+      minDepth: Number.NaN,
+    }).success).toBe(false);
   });
 
   it('accepts ordinary switches and one exact eight-member implementation change', () => {

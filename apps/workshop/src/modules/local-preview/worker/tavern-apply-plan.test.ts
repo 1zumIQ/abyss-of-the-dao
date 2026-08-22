@@ -597,7 +597,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       closureComplete: true,
     })).toMatchObject({
       status: 'verdict',
-      verdict: 'invalid',
+      verdict: 'valid-with-warnings',
       diagnosticCodes: ['CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED'],
     });
 
