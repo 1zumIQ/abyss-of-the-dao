@@ -55,7 +55,7 @@ import {
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
-import { captureWorkshopClientFailure } from '@/platform/observability/client';
+import { reportWorkshopClientFailure } from '@/platform/observability/client';
 import {
   loadBrowserWorkshopPreviewSession,
 } from './load-workshop-preview-session';
@@ -529,7 +529,9 @@ class WorkshopPreviewReactStore {
           return await this.#createSession();
         } catch (error) {
           if (error instanceof WorkshopPreviewBootstrapError) throw error;
-          throw new WorkshopPreviewBootstrapError('session-create');
+          throw new WorkshopPreviewBootstrapError('session-create', {
+            cause: error,
+          });
         }
       })
       .then((session) => {
@@ -757,13 +759,15 @@ class WorkshopPreviewReactStore {
   ): void {
     const disposition = classifyWorkshopPreviewFailure(error);
     if (disposition.report !== null) {
-      captureWorkshopClientFailure(disposition.report.error, {
+      reportWorkshopClientFailure(error, {
         subsystem: disposition.ui?.target === 'registry'
           ? 'registry'
           : 'session',
         operation: `local_preview_${operation}`,
         retryable: disposition.ui?.error.retryable,
         errorProjection: disposition.report.projection,
+      }, {
+        capture: disposition.report.error,
       });
     }
     if (disposition.ui === null || !this.#mounted || !this.#pageActive) return;

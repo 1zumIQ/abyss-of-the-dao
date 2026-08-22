@@ -3846,6 +3846,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.local-preview.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.worker' },
+  { from: 'workshop.local-preview.client', to: 'workshop.observability' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.shell.ui' },
@@ -3863,6 +3864,7 @@ const catalogDataAllowedEdges = [
   },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.domain' },
+  { from: 'workshop.local-preview.worker', to: 'workshop.observability' },
   {
     from: 'workshop.local-preview.view-model',
     to: 'workshop.local-preview.domain',
@@ -3898,6 +3900,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.client' },
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.session' },
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.view-model' },
+  { from: 'workshop.local-preview.panel', to: 'workshop.observability.client' },
   { from: 'workshop.local-preview.panel', to: 'ui.badge' },
   { from: 'workshop.local-preview.panel', to: 'ui.button' },
   { from: 'workshop.local-preview.panel', to: 'ui.mobile-shell' },

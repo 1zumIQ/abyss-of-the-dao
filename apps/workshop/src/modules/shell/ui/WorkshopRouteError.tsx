@@ -4,7 +4,7 @@ import { Button } from '@daoyuan/ui/button';
 import { useEffect } from 'react';
 
 import { StatePanel } from '@/modules/shell/static-ui';
-import { captureWorkshopClientFailure } from '@/platform/observability/client';
+import { reportWorkshopClientFailure } from '@/platform/observability/client';
 import type { WorkshopFailureSubsystem } from '@/platform/observability';
 
 export interface WorkshopRouteErrorProps {
@@ -27,7 +27,7 @@ export function WorkshopRouteError({
   operation,
 }: Readonly<WorkshopRouteErrorProps>) {
   useEffect(() => {
-    captureWorkshopClientFailure(error, { subsystem, operation });
+    reportWorkshopClientFailure(error, { subsystem, operation });
   }, [error, operation, subsystem]);
 
   return (

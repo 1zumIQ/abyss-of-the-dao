@@ -31,8 +31,10 @@ export async function loadBrowserWorkshopPreviewSession(input: Readonly<{
       input.loadModule(),
       input.loadWorkerFactory(),
     ]);
-  } catch {
-    throw new WorkshopPreviewBootstrapError('session-module-load');
+  } catch (error) {
+    throw new WorkshopPreviewBootstrapError('session-module-load', {
+      cause: error,
+    });
   }
 
   try {
@@ -40,7 +42,7 @@ export async function loadBrowserWorkshopPreviewSession(input: Readonly<{
       input.registryBytes,
       workerFactory,
     );
-  } catch {
-    throw new WorkshopPreviewBootstrapError('session-create');
+  } catch (error) {
+    throw new WorkshopPreviewBootstrapError('session-create', { cause: error });
   }
 }

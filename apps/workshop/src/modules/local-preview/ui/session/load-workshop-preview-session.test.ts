@@ -46,6 +46,23 @@ describe('Workshop preview session module bootstrap', () => {
     expect(String(error)).not.toMatch(/private|secret|file:|https:/u);
   });
 
+  it('preserves the original same-realm cause for console inspection', async () => {
+    const cause = new Error('original session construction failure');
+
+    const error = await loadBrowserWorkshopPreviewSession({
+      loadModule: async () => ({
+        createBrowserWorkshopPreviewSession: () => {
+          throw cause;
+        },
+      }),
+      loadWorkerFactory: async () => workerFactory,
+      registryBytes,
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect((error as Error).cause).toBe(cause);
+  });
+
   it('forwards only the narrow Registry and Worker factory ports', async () => {
     const session = {} as WorkshopPreviewSession;
     const createBrowserWorkshopPreviewSession = vi.fn(() => session);

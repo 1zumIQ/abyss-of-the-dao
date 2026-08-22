@@ -669,6 +669,88 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it('reports the original handshake delivery failure before invalidation', () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    const handshakeError = new Error('detached handshake port');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    vi.spyOn(channel.port1, 'postMessage').mockImplementationOnce(() => {
+      throw handshakeError;
+    });
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'failed',
+      reason: 'controller-incompatible',
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('handshake_delivery'),
+      handshakeError,
+    );
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('reports the original dismissal delivery failure before recovery', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    const dismissalError = new Error('host window unavailable');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(true),
+    } as unknown as MessageEvent<unknown>);
+    vi.mocked(harness.parent.postMessage).mockImplementationOnce(() => {
+      throw dismissalError;
+    });
+
+    bridge.dismissModal();
+
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'protocol',
+      dismissible: true,
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('dismissal_delivery'),
+      dismissalError,
+    );
+    disconnect();
+    channel.port2.close();
+  });
+
   it('fails the active attempt on a transferred-port messageerror', () => {
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
