@@ -40,122 +40,11 @@
   white-space: nowrap;
 }
 
-/* 「选择一项查看详情。」提示:悬浮于画布顶部居中,不占文档流;
-   选中节点/边后由组件隐藏。 */
-.previewGraph__hint {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: var(--space-2);
-  inset-inline: 0;
-  width: fit-content;
-  padding: 0.2rem 0.75rem;
-  margin: 0 auto;
-  border-radius: 999rem;
-  color: var(--text-faint);
-  background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  pointer-events: none;
-}
-
-.previewGraph__canvas {
-  position: relative;
-  width: 100%;
-  height: clamp(10rem, var(--preview-graph-canvas-block, 24rem), 24rem);
-  overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--panel-soft);
-}
-
-.previewGraph[data-compact="true"] {
-  gap: var(--space-3);
-}
-
-.previewGraph[data-compact="true"] .previewGraph__canvas {
-  height: clamp(18rem, 42dvh, 28rem);
-}
-
-.previewGraph__canvas :global(.react-flow) {
-  background: var(--panel-soft);
-}
-
-.previewGraph__canvas :global(.react-flow__pane) {
-  cursor: grab;
-}
-
-.previewGraph__canvas :global(.react-flow__pane:active) {
-  cursor: grabbing;
-}
-
-.previewGraph__canvas :global(.react-flow__node:focus-visible),
-.previewGraph__canvas :global(.react-flow__edge:focus-visible) {
-  outline: 0.125rem solid var(--gold-bright);
-  outline-offset: 0.1875rem;
-}
-
-.previewGraph__canvas :global(.react-flow__edge:focus-visible) {
-  outline-offset: 0.375rem;
-}
-
-.previewGraph__canvas :global(.react-flow__controls) {
-  overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--panel-raised);
-  box-shadow: var(--shadow-sm);
-}
-
-.previewGraph__canvas :global(.react-flow__controls-button) {
-  width: 2rem;
-  height: 2rem;
-  border: 0;
-  border-inline-end: 0.0625rem solid var(--line);
-  color: var(--text);
-  background: var(--panel-raised);
-}
-
-.previewGraph__canvas :global(.react-flow__controls-button:last-child) {
-  border-inline-end: 0;
-}
-
-.previewGraph__canvas :global(.react-flow__controls-button:hover) {
-  background: var(--panel-hover);
-}
-
-.previewGraph__canvas :global(.react-flow__controls-button).previewGraph__locate:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* 定位选中项:准星为描边式图标(lucide),与内置实心图标区分;
-   需放开 xyflow base 对控件图标的 12px 上限。 */
-.previewGraph__canvas :global(.react-flow__controls-button) .previewGraph__locateIcon {
-  width: 1rem;
-  height: 1rem;
-  max-width: none;
-  max-height: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.previewGraph__canvas :global(.react-flow__controls-button svg) {
-  fill: currentColor;
-}
-
-.previewGraph__canvas :global(.react-flow__attribution) {
-  color: var(--text-faint);
-  background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
-}
-
 .previewGraph__uninstalledComponents {
   position: absolute;
   z-index: 6;
-  inset-block-end: var(--space-2);
-  inset-inline-start: var(--space-2);
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
   width: min(20rem, calc(100% - 2 * var(--space-4)));
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
@@ -264,237 +153,6 @@
   clip: rect(0 0 0 0);
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.previewGraphNode {
-  position: relative;
-  display: grid;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  align-content: start;
-  gap: 0.4rem;
-  padding: 0.65rem 0.75rem;
-  overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  background: var(--panel-raised);
-  box-shadow: var(--shadow-sm);
-}
-
-.previewGraphNode[data-kind="component"] {
-  border-inline-start: 0.25rem double var(--text-muted);
-  border-radius: var(--radius-lg) var(--radius-sm) var(--radius-lg) var(--radius-sm);
-}
-
-.previewGraphNode[data-kind="package"] {
-  border-block-start: 0.25rem solid var(--text-muted);
-}
-
-.previewGraphNode[data-change="added"] {
-  border-block-start-style: solid;
-  border-block-start-color: var(--success);
-}
-
-.previewGraphNode[data-change="removed"] {
-  border-style: dashed;
-  opacity: 0.84;
-}
-
-.previewGraphNode[data-change="version-changed"],
-.previewGraphNode[data-change="settings-changed"] {
-  border-width: 0.1875rem;
-  border-style: double;
-}
-
-.previewGraphNode[data-application-effect="remove"] {
-  border-style: dashed;
-  border-color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 8%, var(--panel-raised));
-}
-
-.previewGraphNode[data-attention="warning"] {
-  border-color: var(--warning);
-}
-
-.previewGraphNode[data-attention="blocked"],
-.previewGraphNode[data-attention="conflict"] {
-  border-color: var(--error);
-}
-
-.previewGraphNode[data-highlighted="true"],
-.previewGraphNodeSelected {
-  box-shadow:
-    0 0 0 0.1875rem var(--bg),
-    0 0 0 0.3125rem var(--gold-bright);
-}
-
-.previewGraphNode__head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.previewGraphNode__meta {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--space-1);
-  overflow: hidden;
-}
-
-.previewGraphNode__kind {
-  flex: 0 0 auto;
-  border-radius: var(--radius-sm);
-}
-
-.previewGraphNode__version {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.previewGraphNode__titleRow {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.previewGraphNode__title {
-  min-width: 0;
-  flex: 1 1 auto;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--text-sm);
-  font-weight: 650;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.previewGraphNode__statuses {
-  display: flex;
-  min-width: 0;
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  padding: 0;
-  margin: 0;
-  overflow: hidden;
-  list-style: none;
-}
-
-.previewGraphNode__statuses li {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.previewGraphNode__statePoint {
-  display: block;
-  width: 0.55rem;
-  height: 0.55rem;
-  flex: 0 0 auto;
-  border: 0.0625rem solid color-mix(in srgb, currentColor 68%, transparent);
-  border-radius: 999rem;
-  background: currentColor;
-  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, currentColor 14%, transparent);
-}
-
-.previewGraphNode__statePoint[data-tone="positive"] {
-  color: var(--success);
-}
-
-.previewGraphNode__statePoint[data-tone="negative"] {
-  color: var(--error);
-}
-
-.previewGraphNode__statePoint[data-tone="neutral"] {
-  color: var(--text-faint);
-}
-
-.previewGraphNode__status {
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-  height: 1.15rem;
-  padding-inline: 0.4rem;
-  overflow: hidden;
-  font-size: 0.625rem;
-  text-overflow: ellipsis;
-}
-
-.previewGraphNode__handle {
-  width: 0.25rem;
-  height: 0.25rem;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.previewGraphEdge {
-  stroke: var(--text-faint);
-  stroke-width: 0.125rem;
-}
-
-.previewGraphEdgeAdded {
-  stroke-dasharray: 0.1875rem 0.3125rem;
-}
-
-.previewGraphEdgeRemoved {
-  stroke-dasharray: 0.75rem 0.375rem;
-  opacity: 0.65;
-}
-
-.previewGraphEdgeConflict {
-  stroke: var(--error);
-  stroke-dasharray: 0.625rem 0.3125rem 0.1875rem 0.3125rem;
-}
-
-.previewGraphEdgeHighlighted {
-  stroke: var(--gold-bright);
-  stroke-width: 0.25rem;
-}
-
-.previewGraphEdge__label {
-  position: absolute;
-  z-index: 1;
-  padding: 0.125rem 0.375rem;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  background: var(--panel-raised);
-  font-size: var(--text-xs);
-  line-height: 1.25;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.previewGraphEdge__label[data-kind="conflict"] {
-  border-style: dashed;
-}
-
-.previewGraphEdge__label[data-attention="blocked"],
-.previewGraphEdge__label[data-attention="conflict"] {
-  color: var(--error);
-  border-color: var(--error);
-}
-
-.previewGraphEdge__labelHighlighted {
-  color: var(--text);
-  border-color: var(--gold-bright);
-  font-weight: 650;
 }
 
 .diagnosticOverlay {
@@ -610,7 +268,7 @@
 }
 
 /* 桌面(≥64rem)非 compact 图卡(配置预览页左列):卡片占满列高,
-   画布吸收剩余高度,fitView 居中内容;compact(dock)不受影响。 */
+   画布(dependency-graph 模块)吸收剩余高度;compact(dock)不受影响。 */
 @media (min-width: 64rem) {
   .previewGraph:not([data-compact="true"]) {
     display: flex;
@@ -618,12 +276,10 @@
     flex: 1;
     flex-direction: column;
   }
+}
 
-  .previewGraph:not([data-compact="true"]) .previewGraph__canvas {
-    min-height: 10rem;
-    height: auto;
-    flex: 1;
-  }
+.previewGraph[data-compact="true"] {
+  gap: var(--space-3);
 }
 
 .unifiedDiff__groups {
@@ -801,10 +457,6 @@
     margin-inline-start: auto;
   }
 
-  .previewGraph__canvas {
-    height: clamp(10rem, var(--preview-graph-canvas-block, 26rem), 34rem);
-  }
-
   .diagnosticOverlay {
     padding: var(--space-3);
   }
@@ -835,12 +487,5 @@
 
   .unifiedDiffEntries strong {
     grid-column: 1 / -1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .previewGraph__canvas :global(*) {
-    scroll-behavior: auto;
-    transition-duration: 0s;
   }
 }

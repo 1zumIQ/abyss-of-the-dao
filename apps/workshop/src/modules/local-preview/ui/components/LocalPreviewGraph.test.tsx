@@ -6,15 +6,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphUninstalledComponentV2,
+  LocalPreviewGraphEdgeViewModelV2,
   LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphUninstalledComponentV2,
   LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
 import type {
-  LocalPreviewFlowEdgeV1,
-  LocalPreviewFlowNodeV1,
-} from './local-preview-graph-layout';
+  DependencyGraphFlowEdge,
+  DependencyGraphFlowNode,
+} from './dependency-graph/dependency-graph-layout';
 
 type NodeChangeHandler = (changes: readonly Readonly<{
   type: 'select';
@@ -23,8 +24,8 @@ type NodeChangeHandler = (changes: readonly Readonly<{
 }>[]) => void;
 
 type CapturedReactFlowProps = Readonly<{
-  nodes: readonly LocalPreviewFlowNodeV1[];
-  edges: readonly LocalPreviewFlowEdgeV1[];
+  nodes: readonly DependencyGraphFlowNode[];
+  edges: readonly DependencyGraphFlowEdge[];
   nodesDraggable: boolean;
   nodesConnectable: boolean;
   nodesFocusable: boolean;
@@ -35,8 +36,11 @@ type CapturedReactFlowProps = Readonly<{
   multiSelectionKeyCode: null;
   ariaLabelConfig: Readonly<Record<string, unknown>>;
   nodeTypes: Readonly<Record<string, ComponentType>>;
-  onInit?: (instance: Readonly<{ fitView: typeof mocks.fitView }>) => void;
   onNodesChange?: NodeChangeHandler;
+  onEdgeMouseEnter?: (event: unknown, edge: DependencyGraphFlowEdge) => void;
+  onEdgeMouseLeave?: (event: unknown, edge: DependencyGraphFlowEdge) => void;
+  onEdgeClick?: (event: unknown, edge: DependencyGraphFlowEdge) => void;
+  onPaneClick?: () => void;
   children?: ReactNode;
   'aria-label'?: string;
 }>;
@@ -51,16 +55,11 @@ vi.mock('@xyflow/react', async () => {
 
   function ReactFlow(props: CapturedReactFlowProps) {
     mocks.latestProps = props;
-    const { onInit } = props;
-    React.useEffect(() => {
-      onInit?.({ fitView: mocks.fitView });
-    }, [onInit]);
     return (
       <div aria-label={props['aria-label']} role="application">
         {props.nodes.map((node) => (
           <button
             aria-label={node.ariaLabel}
-            data-node-id={node.id}
             key={node.id}
             onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
               if (event.key === 'Enter') {
@@ -74,9 +73,17 @@ vi.mock('@xyflow/react', async () => {
             type="button"
           >
             {node.data.viewModel.title}
-            {' '}
-            {node.data.viewModel.statusLabels.join(' / ')}
           </button>
+        ))}
+        {props.edges.map((edge) => (
+          <button
+            aria-label={edge.ariaLabel}
+            key={edge.id}
+            onClick={(event) => props.onEdgeClick?.(event, edge)}
+            onMouseEnter={(event) => props.onEdgeMouseEnter?.(event, edge)}
+            onMouseLeave={(event) => props.onEdgeMouseLeave?.(event, edge)}
+            type="button"
+          />
         ))}
         {props.children}
       </div>
@@ -109,13 +116,16 @@ vi.mock('@xyflow/react', async () => {
         {children}
       </div>
     ),
-    EdgeLabelRenderer: ({ children }: Readonly<{ children?: ReactNode }>) => children,
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
+    MiniMap: ({ 'aria-label': ariaLabel }: Readonly<{ 'aria-label'?: string }>) => (
+      <div aria-label={ariaLabel} role="img" />
+    ),
+    Panel: ({ children }: Readonly<{ children?: ReactNode }>) => children,
     Position: { Left: 'left', Right: 'right' },
     ReactFlow,
     ReactFlowProvider: ({ children }: Readonly<{ children?: ReactNode }>) => children,
-    getSmoothStepPath: () => ['M 0 0 L 1 1', 0, 0, 0, 0],
+    useReactFlow: () => ({ fitView: mocks.fitView }),
   };
 });
 
@@ -161,9 +171,9 @@ function graphFixture(
     node('component:daoyuan.core', 'component'),
     node('package:dlc:daoyuan.feature', 'package'),
   ];
-  const edges = nodes.length < 2 ? [] : [{
+  const edges: readonly LocalPreviewGraphEdgeViewModelV2[] = nodes.length < 2 ? [] : [{
     edgeId: 'conflict:component:daoyuan.core<->package:dlc:daoyuan.feature',
-    kind: 'conflict' as const,
+    kind: 'conflict',
     sourceNodeId: nodes[0]!.nodeId,
     targetNodeId: nodes[1]!.nodeId,
     declarations: {
@@ -174,11 +184,11 @@ function graphFixture(
         range: '^1.0.0',
       }],
     },
-    change: 'added' as const,
-    presence: { actual: 'absent' as const, proposed: 'installed' as const },
-    satisfaction: { actual: 'absent' as const, proposed: 'conflicting' as const },
-    verification: 'verified' as const,
-    attention: 'conflict' as const,
+    change: 'added',
+    presence: { actual: 'absent', proposed: 'installed' },
+    satisfaction: { actual: 'absent', proposed: 'conflicting' },
+    verification: 'verified',
+    attention: 'conflict',
     statusLabels: ['存在冲突'],
     accessibleText: '冲突：道源核心与功能包；存在冲突',
   }];
@@ -222,16 +232,24 @@ function checkingOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   };
 }
 
+async function renderGraph(
+  props?: Partial<Parameters<typeof LocalPreviewGraph>[0]>,
+) {
+  render(
+    <LocalPreviewGraph
+      graph={graphFixture()}
+      overlay={checkingOverlay()}
+      {...props}
+    />,
+  );
+  // 画布布局(ELK)是异步的;门禁并发负载下放宽等待超时。
+  return screen.findByRole('application', { name: '本地配置依赖图' }, { timeout: 15_000 });
+}
+
 describe('LocalPreviewGraph', () => {
-  it('keeps the graph read-only while preserving keyboard focus and selection', () => {
+  it('keeps the graph read-only while preserving keyboard focus and selection', async () => {
     const onSelectedNodeIdChange = vi.fn();
-    render(
-      <LocalPreviewGraph
-        graph={graphFixture()}
-        onSelectedNodeIdChange={onSelectedNodeIdChange}
-        overlay={checkingOverlay()}
-      />,
-    );
+    await renderGraph({ onSelectedNodeIdChange });
 
     const props = mocks.latestProps;
     expect(props).not.toBeNull();
@@ -267,27 +285,40 @@ describe('LocalPreviewGraph', () => {
     }));
   });
 
-  it('shows readable labels and the checking state without color-only meaning', () => {
-    render(
-      <LocalPreviewGraph
-        graph={graphFixture()}
-        headerStats={[
-          { label: '角色卡', value: '已读取' },
-          { label: '核心', value: 'v5.2.0' },
-        ]}
-        overlay={checkingOverlay()}
-      />,
-    );
+  it('renders no permanent edge text labels on the canvas', async () => {
+    const canvas = await renderGraph();
 
-    expect(screen.getByText('正在检查')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByRole('button', { name: '道源核心，运行已启用，已安装' }))
-      .toHaveTextContent('道源核心 运行已启用 / 已安装');
-    expect(screen.getByRole('button', { name: '功能包，运行已启用，已安装' }))
-      .toHaveTextContent('功能包 运行已启用 / 已安装');
+    // 边仍可聚焦选择并有可访问名称,但画布上不再有常驻「依赖关系」文字标签。
+    expect(within(canvas).getByRole('button', {
+      name: '冲突：道源核心与功能包；存在冲突',
+    })).toBeInTheDocument();
+    expect(within(canvas).queryByText('依赖关系')).not.toBeInTheDocument();
+    expect(within(canvas).getByText('图例')).toBeInTheDocument();
+    expect(within(canvas).getByText('依赖(箭头指向被依赖方)')).toBeInTheDocument();
+    expect(within(canvas).getByText('冲突')).toBeInTheDocument();
   });
 
-  it('keeps uninstalled candidates outside graph counts and installs applicable peers', () => {
+  it('reveals edge details on demand through a hover tooltip', async () => {
+    const canvas = await renderGraph();
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(within(canvas).getByRole('button', {
+      name: '冲突：道源核心与功能包；存在冲突',
+    }));
+
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('道源核心 → 功能包');
+    expect(tooltip).toHaveTextContent('存在冲突');
+    expect(tooltip).toHaveTextContent('^1.0.0');
+
+    fireEvent.mouseLeave(within(canvas).getByRole('button', {
+      name: '冲突：道源核心与功能包；存在冲突',
+    }));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('keeps uninstalled candidates outside graph counts and installs applicable peers', async () => {
     const installComponent = vi.fn(() => new Promise<boolean>(() => undefined));
     render(
       <LocalPreviewGraph
@@ -319,6 +350,20 @@ describe('LocalPreviewGraph', () => {
     expect(installComponent).toHaveBeenCalledWith(
       'daoyuan.regex.workshop_character_injection',
     );
+  });
+
+  it('shows the checking state and header stats without color-only meaning', async () => {
+    await renderGraph({
+      headerStats: [
+        { label: '角色卡', value: '已读取' },
+        { label: '核心', value: 'v5.2.0' },
+      ],
+    });
+
+    expect(screen.getByText('正在检查')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText('角色卡')).toBeInTheDocument();
+    expect(screen.getByText('v5.2.0')).toBeInTheDocument();
   });
 
   it('renders an explicit empty state instead of an empty canvas', () => {
