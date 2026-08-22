@@ -1,6 +1,8 @@
-import { ChevronDown, LoaderCircle } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 import { Button } from '@daoyuan/ui/button';
+
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 
 export interface LoadMoreFindingsButtonProps {
   displayed: number;
@@ -29,7 +31,7 @@ export function LoadMoreFindingsButton({
       variant="outline"
     >
       {pending ? (
-        <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+        <LoadingIcon data-icon="inline-start" />
       ) : (
         <ChevronDown aria-hidden="true" data-icon="inline-start" />
       )}

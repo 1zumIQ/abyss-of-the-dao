@@ -1,3 +1,5 @@
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+
 import styles from './dependency-graph.module.css';
 
 function LegendSample({
@@ -38,29 +40,33 @@ export function DependencyGraphLegend({
   defaultOpen,
 }: Readonly<{ defaultOpen: boolean }>) {
   return (
-    <details className={styles.dependencyGraphLegend} open={defaultOpen}>
-      <summary>图例</summary>
-      <ul>
-        <li>
-          <LegendSample />
-          <span>依赖(箭头指向被依赖方)</span>
-        </li>
-        <li>
-          <LegendSample dashed tone="var(--error)" />
-          <span>冲突</span>
-        </li>
-        <li>
-          <LegendSample marker tone="var(--warning)" />
-          <span>需要注意的关系</span>
-        </li>
-        <li>
-          <LegendSample tone="var(--gold-bright)" width={2.5} />
-          <span>诊断关注</span>
-        </li>
-        <li className={styles.dependencyGraphLegend__note}>
+    <div className={styles.dependencyGraphLegendShell}>
+      <details className={styles.dependencyGraphLegend} open={defaultOpen}>
+        <summary>图例</summary>
+        <ul>
+          <li>
+            <LegendSample />
+            <span>依赖(箭头指向被依赖方)</span>
+          </li>
+          <li>
+            <LegendSample dashed tone="var(--error)" />
+            <span>冲突</span>
+          </li>
+          <li>
+            <LegendSample marker tone="var(--warning)" />
+            <span>需要注意的关系</span>
+          </li>
+          <li>
+            <LegendSample tone="var(--gold-bright)" width={2.5} />
+            <span>诊断关注</span>
+          </li>
+        </ul>
+      </details>
+      <span className={styles.dependencyGraphLegend__help}>
+        <WorkshopHelpHint label="图例交互">
           悬停或选中可聚焦依赖链
-        </li>
-      </ul>
-    </details>
+        </WorkshopHelpHint>
+      </span>
+    </div>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { LoaderCircle, RotateCcw } from 'lucide-react';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
@@ -150,7 +151,7 @@ export function PublicationRetry({
           variant="outline"
         >
           {pending ? (
-            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+            <LoadingIcon data-icon="inline-start" />
           ) : (
             <RotateCcw aria-hidden="true" data-icon="inline-start" />
           )}
