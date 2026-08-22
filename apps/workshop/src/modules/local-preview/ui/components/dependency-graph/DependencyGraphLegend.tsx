@@ -1,0 +1,66 @@
+import styles from './dependency-graph.module.css';
+
+function LegendSample({
+  dashed = false,
+  marker = false,
+  tone,
+  width = 1.5,
+}: Readonly<{
+  dashed?: boolean;
+  marker?: boolean;
+  tone?: string;
+  width?: number;
+}>) {
+  const stroke = tone ?? 'var(--text-faint)';
+  return (
+    <svg
+      aria-hidden
+      className={styles.dependencyGraphLegend__sample}
+      height={10}
+      width={28}
+    >
+      <line
+        stroke={stroke}
+        strokeDasharray={dashed ? '5 3' : undefined}
+        strokeWidth={width}
+        x1={1}
+        x2={27}
+        y1={5}
+        y2={5}
+      />
+      {marker ? <circle cx={14} cy={5} fill={stroke} r={3} /> : null}
+    </svg>
+  );
+}
+
+/** 线型与颜色语义的常驻说明,替代被移除的边文字标签。 */
+export function DependencyGraphLegend({
+  defaultOpen,
+}: Readonly<{ defaultOpen: boolean }>) {
+  return (
+    <details className={styles.dependencyGraphLegend} open={defaultOpen}>
+      <summary>图例</summary>
+      <ul>
+        <li>
+          <LegendSample />
+          <span>依赖(箭头指向被依赖方)</span>
+        </li>
+        <li>
+          <LegendSample dashed tone="var(--error)" />
+          <span>冲突</span>
+        </li>
+        <li>
+          <LegendSample marker tone="var(--warning)" />
+          <span>需要注意的关系</span>
+        </li>
+        <li>
+          <LegendSample tone="var(--gold-bright)" width={2.5} />
+          <span>诊断关注</span>
+        </li>
+        <li className={styles.dependencyGraphLegend__note}>
+          悬停或选中可聚焦依赖链
+        </li>
+      </ul>
+    </details>
+  );
+}

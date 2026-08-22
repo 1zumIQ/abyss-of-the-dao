@@ -98,7 +98,7 @@ export type ClientChunkMeasurement = Readonly<{
 export type ClientChunkMarkerViolation = Readonly<{
   dependency:
     | 'CodeMirror'
-    | 'Dagre'
+    | 'ELK'
     | 'PostCSS'
     | 'react-markdown'
     | 'transport verifier'
@@ -179,8 +179,8 @@ const DIRECTORY_FORBIDDEN_MARKERS = Object.freeze([
     patterns: ['/@codemirror/', '@codemirror+'],
   },
   {
-    dependency: 'Dagre',
-    patterns: ['/@dagrejs/', '@dagrejs+'],
+    dependency: 'ELK',
+    patterns: ['/elkjs/', 'elkjs@', 'elkjs+'],
   },
 ] as const satisfies readonly Readonly<{
   dependency: ClientChunkMarkerViolation['dependency'];

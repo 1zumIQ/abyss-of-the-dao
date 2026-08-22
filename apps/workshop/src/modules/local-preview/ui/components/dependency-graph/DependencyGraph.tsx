@@ -1,0 +1,445 @@
+'use client';
+
+import {
+  ControlButton,
+  Controls,
+  MiniMap,
+  Panel,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type AriaLabelConfig,
+  type EdgeTypes,
+  type NodeTypes,
+  type OnEdgesChange,
+  type OnNodesChange,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { LocateFixed } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+
+import type {
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphViewModelV2,
+} from '@/modules/local-preview/ui/view-model';
+
+import {
+  focusNeighborhood,
+  overlayHighlightReferences,
+  type DependencyGraphFocus,
+} from './dependency-graph-focus';
+import {
+  dependencyGraphNodeSize,
+  type DependencyGraphFlowEdge,
+  type DependencyGraphFlowNode,
+  type DependencyGraphLayout,
+} from './dependency-graph-layout';
+import { DependencyGraphEdge } from './DependencyGraphEdge';
+import { DependencyGraphLegend } from './DependencyGraphLegend';
+import { DependencyGraphNode } from './DependencyGraphNode';
+import {
+  dependencyGraphEdgeTooltip,
+  DependencyGraphTooltip,
+} from './DependencyGraphTooltip';
+import styles from './dependency-graph.module.css';
+import { useDependencyGraphLayout } from './useDependencyGraphLayout';
+
+export interface DependencyGraphProps {
+  graph: LocalPreviewGraphViewModelV2;
+  overlay: LocalPreviewDiagnosticOverlayViewModelV1;
+  compact?: boolean;
+  onSelectedNodeIdChange?(nodeId: string | null): void;
+  /** 画布叠层追加内容(未安装组件折叠区)。 */
+  children?: ReactNode;
+}
+
+const nodeTypes = Object.freeze({
+  'dependency-graph': DependencyGraphNode,
+}) satisfies NodeTypes;
+
+const edgeTypes = Object.freeze({
+  'dependency-graph': DependencyGraphEdge,
+}) satisfies EdgeTypes;
+
+const fitViewOptions = Object.freeze({
+  padding: 0.14,
+  minZoom: 0.3,
+  maxZoom: 1,
+  duration: 0,
+});
+
+const ariaLabelConfig = Object.freeze({
+  'node.a11yDescription.default': '按 Enter 或空格选择节点,使用 Tab 在节点之间移动焦点。',
+  'node.a11yDescription.keyboardDisabled': '依赖图节点。',
+  'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => (
+    `已移动到${direction}方向的节点`
+  ),
+  'edge.a11yDescription.default': '按 Enter 选择关系。',
+  'controls.ariaLabel': '依赖图视图控制',
+  'controls.zoomIn.ariaLabel': '放大依赖图',
+  'controls.zoomOut.ariaLabel': '缩小依赖图',
+  'controls.fitView.ariaLabel': '显示完整依赖图',
+  'controls.interactive.ariaLabel': '切换图交互',
+  'minimap.ariaLabel': '依赖图缩略图',
+  'handle.ariaLabel': '关系连接点',
+}) satisfies Partial<AriaLabelConfig>;
+
+type TooltipState = Readonly<{
+  edgeId: string;
+  x: number;
+  y: number;
+  below: boolean;
+}>;
+
+function sameFocus(left: DependencyGraphFocus | null, right: DependencyGraphFocus | null): boolean {
+  return left?.kind === right?.kind && left?.id === right?.id;
+}
+
+function validFocus(
+  focus: DependencyGraphFocus | null,
+  layout: DependencyGraphLayout,
+): DependencyGraphFocus | null {
+  if (focus?.kind === 'node' && layout.nodes.some(({ id }) => id === focus.id)) {
+    return focus;
+  }
+  if (focus?.kind === 'edge' && layout.edges.some(({ id }) => id === focus.id)) {
+    return focus;
+  }
+  return null;
+}
+
+function DependencyGraphFlow({
+  graph,
+  layout,
+  overlay,
+  compact,
+  onSelectedNodeIdChange,
+}: Readonly<{
+  graph: LocalPreviewGraphViewModelV2;
+  layout: DependencyGraphLayout;
+  overlay: LocalPreviewDiagnosticOverlayViewModelV1;
+  compact: boolean;
+  onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
+}>) {
+  const flow = useReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
+  const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+
+  // 诊断高亮是同步映射,不触发布局重算;布局因 graph 变化异步到达时,
+  // 旧帧继续渲染,选择与视口都不会丢失。
+  const highlighted = useMemo(
+    () => overlayHighlightReferences(graph, overlay),
+    [graph, overlay],
+  );
+  const highlightedLayout = useMemo<DependencyGraphLayout>(() => ({
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      data: { ...node.data, highlighted: highlighted.nodeIds.has(node.id) },
+    })),
+    edges: layout.edges.map((edge) => ({
+      ...edge,
+      data: { ...edge.data, highlighted: highlighted.edgeIds.has(edge.id) },
+    })),
+  }), [highlighted, layout]);
+
+  const currentSelection = validFocus(selection, highlightedLayout);
+  const activeFocus = hovered ?? currentSelection;
+  const neighborhood = useMemo(
+    () => (activeFocus ? focusNeighborhood(activeFocus, highlightedLayout.edges) : null),
+    [activeFocus, highlightedLayout.edges],
+  );
+
+  const nodes = useMemo(() => highlightedLayout.nodes.map((node) => ({
+    ...node,
+    selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
+    data: {
+      ...node.data,
+      dimmed: neighborhood !== null && !neighborhood.nodeIds.has(node.id),
+    },
+  })), [currentSelection, highlightedLayout.nodes, neighborhood]);
+  const edges = useMemo(() => highlightedLayout.edges.map((edge) => ({
+    ...edge,
+    selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,
+    data: {
+      ...edge.data,
+      dimmed: neighborhood !== null && !neighborhood.edgeIds.has(edge.id),
+    },
+  })), [currentSelection, highlightedLayout.edges, neighborhood]);
+
+  // 仅在图结构(节点/边集合)变化时重新取景;高亮、悬停与 overlay 状态
+  // 切换不重置用户视口。首次取景由 ReactFlow 的 fitView 完成。
+  const structureSignature = useMemo(() => (
+    `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
+  ), [layout]);
+  useEffect(() => {
+    void flow.fitView(fitViewOptions);
+  }, [flow, structureSignature]);
+
+  const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
+    const selected = [...changes].reverse().find((change) => (
+      change.type === 'select' && change.selected
+    ));
+    if (selected?.type === 'select') {
+      onSelectedNodeIdChange?.(selected.id);
+    } else if (changes.some((change) => (
+      change.type === 'select' && !change.selected
+    ))) {
+      onSelectedNodeIdChange?.(null);
+    }
+    setSelection((current) => {
+      if (selected?.type === 'select') {
+        const next = { kind: 'node' as const, id: selected.id };
+        return sameFocus(current, next) ? current : next;
+      }
+      return current?.kind === 'node' && changes.some((change) => (
+        change.type === 'select' && change.id === current.id && !change.selected
+      ))
+        ? null
+        : current;
+    });
+  }, [onSelectedNodeIdChange]);
+
+  const selectEdge = useCallback((edgeId: string) => {
+    onSelectedNodeIdChange?.(null);
+    setSelection((current) => {
+      const next = { kind: 'edge' as const, id: edgeId };
+      return sameFocus(current, next) ? current : next;
+    });
+  }, [onSelectedNodeIdChange]);
+
+  const handleEdgesChange: OnEdgesChange<DependencyGraphFlowEdge> = useCallback((changes) => {
+    const selected = [...changes].reverse().find((change) => (
+      change.type === 'select' && change.selected
+    ));
+    if (selected?.type === 'select') {
+      selectEdge(selected.id);
+      return;
+    }
+    setSelection((current) => (
+      current?.kind === 'edge' && changes.some((change) => (
+        change.type === 'select' && change.id === current.id && !change.selected
+      ))
+        ? null
+        : current
+    ));
+  }, [selectEdge]);
+
+  const tooltipPosition = useCallback((event: MouseEvent, edgeId: string): TooltipState => {
+    const bounds = containerRef.current?.getBoundingClientRect();
+    const x = event.clientX - (bounds?.left ?? 0);
+    const y = event.clientY - (bounds?.top ?? 0);
+    return { edgeId, x, y, below: y < 72 };
+  }, []);
+
+  const handleEdgeEnter = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
+    setHovered({ kind: 'edge', id: edge.id });
+    setTooltip(tooltipPosition(event, edge.id));
+  }, [tooltipPosition]);
+
+  const handleEdgeMove = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
+    setTooltip((current) => (current?.edgeId === edge.id
+      ? tooltipPosition(event, edge.id)
+      : current));
+  }, [tooltipPosition]);
+
+  const clearHover = useCallback(() => {
+    setHovered(null);
+    setTooltip(null);
+  }, []);
+
+  const handleNodeEnter = useCallback((_: MouseEvent, node: DependencyGraphFlowNode) => {
+    setHovered({ kind: 'node', id: node.id });
+  }, []);
+
+  const handleEdgeClick = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
+    // 选择状态由 onEdgesChange 承载;点击只补充触屏友好的详情浮层。
+    setTooltip(tooltipPosition(event, edge.id));
+  }, [tooltipPosition]);
+
+  const clearSelection = useCallback(() => {
+    setSelection(null);
+    setTooltip(null);
+    onSelectedNodeIdChange?.(null);
+  }, [onSelectedNodeIdChange]);
+
+  const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
+    if (event.key === 'Escape') clearSelection();
+  }, [clearSelection]);
+
+  const handlePaneClick = clearSelection;
+
+  const focusSelection = useCallback(() => {
+    if (!currentSelection) return;
+    const focusNodes = currentSelection.kind === 'node'
+      ? [{ id: currentSelection.id }]
+      : layout.edges
+          .filter(({ id }) => id === currentSelection.id)
+          .flatMap(({ source, target }) => [{ id: source }, { id: target }]);
+    if (focusNodes.length === 0) return;
+    void flow.fitView({
+      nodes: focusNodes,
+      padding: 0.8,
+      minZoom: 0.55,
+      maxZoom: 1.15,
+      duration: 0,
+    });
+  }, [currentSelection, flow, layout.edges]);
+
+  const tooltipEdge = tooltip
+    ? layout.edges.find(({ id }) => id === tooltip.edgeId) ?? null
+    : null;
+
+  return (
+    <div
+      className={styles.dependencyGraph__viewport}
+      onKeyDown={handleKeyDown}
+      onMouseLeave={clearHover}
+      ref={containerRef}
+    >
+      {currentSelection ? null : (
+        <p className={styles.dependencyGraph__hint}>选择一项查看详情。</p>
+      )}
+      <ReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>
+        aria-label="本地配置依赖图"
+        ariaLabelConfig={ariaLabelConfig}
+        autoPanOnNodeFocus
+        colorMode="dark"
+        defaultMarkerColor="var(--text-faint)"
+        deleteKeyCode={null}
+        edges={edges}
+        edgesFocusable
+        edgesReconnectable={false}
+        edgeTypes={edgeTypes}
+        elementsSelectable
+        fitView
+        fitViewOptions={fitViewOptions}
+        maxZoom={1.8}
+        minZoom={0.2}
+        multiSelectionKeyCode={null}
+        nodes={nodes}
+        nodesConnectable={false}
+        nodesDraggable={false}
+        nodesFocusable
+        nodeTypes={nodeTypes}
+        onEdgeClick={handleEdgeClick}
+        onEdgeMouseEnter={handleEdgeEnter}
+        onEdgeMouseLeave={clearHover}
+        onEdgeMouseMove={handleEdgeMove}
+        onEdgesChange={handleEdgesChange}
+        onNodeMouseEnter={handleNodeEnter}
+        onNodeMouseLeave={clearHover}
+        onNodesChange={handleNodesChange}
+        onPaneClick={handlePaneClick}
+        panOnDrag
+        panOnScroll={false}
+        selectNodesOnDrag={false}
+        selectionOnDrag={false}
+        zoomOnDoubleClick={false}
+        zoomOnPinch
+        zoomOnScroll
+      >
+        <Panel position="top-left">
+          <DependencyGraphLegend defaultOpen={!compact} />
+        </Panel>
+        <Controls
+          aria-label="依赖图视图控制"
+          orientation="horizontal"
+          position="bottom-right"
+          showInteractive={false}
+        >
+          <ControlButton
+            aria-label="定位选中项"
+            className={styles.dependencyGraph__locate}
+            disabled={!currentSelection}
+            onClick={focusSelection}
+            title="定位选中项"
+          >
+            <LocateFixed className={styles.dependencyGraph__locateIcon} size={16} />
+          </ControlButton>
+        </Controls>
+        <MiniMap
+          aria-label="依赖图缩略图"
+          nodeColor={(node: DependencyGraphFlowNode) => (
+            node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
+          )}
+          nodeStrokeColor="var(--line-strong)"
+          pannable
+          position="bottom-left"
+          zoomable
+        />
+      </ReactFlow>
+      {tooltip && tooltipEdge ? (
+        <DependencyGraphTooltip
+          below={tooltip.below}
+          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data)}
+          x={tooltip.x}
+          y={tooltip.y}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function DependencyGraph({
+  graph,
+  overlay,
+  compact = false,
+  onSelectedNodeIdChange,
+  children,
+}: DependencyGraphProps) {
+  const layout = useDependencyGraphLayout(graph);
+
+  // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标,上下限由 CSS clamp 控制。
+  const canvasBlockSize = useMemo(() => {
+    if (!layout || layout.nodes.length === 0) return null;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const node of layout.nodes) {
+      const height = node.height ?? dependencyGraphNodeSize.height;
+      top = Math.min(top, node.position.y);
+      bottom = Math.max(bottom, node.position.y + height);
+    }
+    return Math.ceil((bottom - top) * 1.36);
+  }, [layout]);
+
+  const canvasStyle = canvasBlockSize === null
+    ? undefined
+    : ({ '--dependency-graph-canvas-block': `${canvasBlockSize}px` } as CSSProperties);
+
+  return (
+    <div
+      className={styles.dependencyGraph__canvas}
+      data-compact={compact || undefined}
+      style={canvasStyle}
+    >
+      {layout ? (
+        <ReactFlowProvider>
+          <DependencyGraphFlow
+            compact={compact}
+            graph={graph}
+            layout={layout}
+            onSelectedNodeIdChange={onSelectedNodeIdChange}
+            overlay={overlay}
+          />
+        </ReactFlowProvider>
+      ) : (
+        <p className={styles.dependencyGraph__loading} role="status">
+          正在布局依赖图…
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}

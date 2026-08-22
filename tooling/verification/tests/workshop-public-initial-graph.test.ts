@@ -40,8 +40,8 @@ const forbiddenRuntimeBarrels = new Set([
 
 const forbiddenRuntimePackages = new Set([
   '#resolver-wasm',
-  '@dagrejs/dagre',
   '@xyflow/react',
+  'elkjs',
 ]);
 
 const forbiddenRuntimeFiles = [

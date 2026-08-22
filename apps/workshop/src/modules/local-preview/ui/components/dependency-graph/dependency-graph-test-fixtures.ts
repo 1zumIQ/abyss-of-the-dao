@@ -1,0 +1,119 @@
+import type {
+  LocalPreviewGraphEdgeViewModelV2,
+  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphViewModelV2,
+} from '@/modules/local-preview/ui/view-model';
+
+export function dependencyGraphNodeFixture(
+  nodeId: string,
+  kind: 'component' | 'package',
+): LocalPreviewGraphNodeViewModelV2 {
+  return {
+    nodeId,
+    kind,
+    ownerId: nodeId.split(':').slice(1).join(':'),
+    packageType: kind === 'package' ? 'dlc' : null,
+    title: nodeId,
+    required: kind === 'component',
+    membership: { actual: true, proposed: true },
+    versions: { actual: '1.0.0', proposed: '1.0.0' },
+    runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
+    availability: {
+      actual: kind === 'package' ? 'available' : null,
+      proposed: kind === 'package' ? 'available' : null,
+    },
+    change: 'preserved',
+    changedEntryCount: 0,
+    hardPinned: false,
+    hardExcluded: false,
+    provenance: kind === 'package' ? 'actual' : null,
+    attention: 'none',
+    blocked: false,
+    diagnosticCodes: [],
+    statusTokens: ['actual', 'proposed'],
+    statusLabels: ['已安装'],
+    accessibleText: `${nodeId}，已安装`,
+  };
+}
+
+export function dependencyGraphEdgeFixture(
+  edgeId: string,
+  sourceNodeId: string,
+  targetNodeId: string,
+  kind: 'dependency' | 'conflict' = 'dependency',
+): LocalPreviewGraphEdgeViewModelV2 {
+  return {
+    edgeId,
+    kind,
+    sourceNodeId,
+    targetNodeId,
+    declarations: {
+      actual: [{ declaredByNodeId: sourceNodeId, targetNodeId, range: '^1.0.0' }],
+      proposed: [{ declaredByNodeId: sourceNodeId, targetNodeId, range: '^1.0.0' }],
+    },
+    change: 'preserved',
+    presence: { actual: 'installed', proposed: 'installed' },
+    satisfaction: { actual: 'satisfied', proposed: 'satisfied' },
+    verification: 'verified',
+    attention: 'none',
+    statusLabels: ['依赖关系'],
+    accessibleText: `${sourceNodeId} 依赖 ${targetNodeId}`,
+  };
+}
+
+/** 两个包共同依赖同一个核心组件:共享依赖高扇入的最小代表。 */
+export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV2 {
+  const nodes = [
+    dependencyGraphNodeFixture('package:dlc:daoyuan.alpha', 'package'),
+    dependencyGraphNodeFixture('package:dlc:daoyuan.beta', 'package'),
+    dependencyGraphNodeFixture('component:daoyuan.core', 'component'),
+    dependencyGraphNodeFixture('package:dlc:daoyuan.unrelated', 'package'),
+  ];
+  const edges = [
+    dependencyGraphEdgeFixture(
+      'dependency:package:dlc:daoyuan.alpha->component:daoyuan.core',
+      'package:dlc:daoyuan.alpha',
+      'component:daoyuan.core',
+    ),
+    dependencyGraphEdgeFixture(
+      'dependency:package:dlc:daoyuan.beta->component:daoyuan.core',
+      'package:dlc:daoyuan.beta',
+      'component:daoyuan.core',
+    ),
+  ];
+  return {
+    nodes,
+    edges,
+    unresolvedRelations: [{
+      relationId: 'dependency:package:dlc:daoyuan.alpha->package:dlc:missing',
+      kind: 'dependency',
+      declaredByNodeId: 'package:dlc:daoyuan.alpha',
+      targetOwnerId: 'dlc:missing',
+      targetKind: 'package',
+      targetNodeId: 'package:dlc:missing',
+      ranges: { actual: null, proposed: '^1.0.0' },
+      change: 'added',
+      verification: 'verified',
+      attention: 'blocked',
+      accessibleText: '依赖关系指向未识别的依赖目标；需要处理',
+    }],
+    uninstalledComponents: [],
+    verdict: {
+      status: 'verdict',
+      verdict: 'invalid',
+      reason: null,
+      diagnosticCodes: ['DEPENDENCY_CONFLICT'],
+    },
+    summary: {
+      nodeCount: nodes.length,
+      edgeCount: edges.length,
+      addedNodes: 0,
+      removedNodes: 0,
+      changedNodes: 0,
+      conflictNodes: 2,
+      blockedNodes: 2,
+      unresolvedRelations: 1,
+      accessibleText: '依赖图共 4 个节点、2 条关系',
+    },
+  };
+}
