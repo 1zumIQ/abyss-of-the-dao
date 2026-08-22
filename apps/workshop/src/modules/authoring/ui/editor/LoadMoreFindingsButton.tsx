@@ -16,9 +16,12 @@ export function LoadMoreFindingsButton({
   pending,
   onLoad,
 }: LoadMoreFindingsButtonProps) {
+  const progressLabel = `已显示 ${displayed}，共 ${total}`;
   return (
     <Button
-      aria-label={pending ? '正在载入更多问题' : '载入更多问题'}
+      aria-label={pending
+        ? `正在载入更多问题，${progressLabel}`
+        : `载入更多问题，${progressLabel}`}
       disabled={pending}
       onClick={onLoad}
       size="sm"

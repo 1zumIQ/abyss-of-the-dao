@@ -18,7 +18,9 @@ describe('Authoring editor action buttons', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '载入更多问题' }));
+    fireEvent.click(screen.getByRole('button', {
+      name: '载入更多问题，已显示 3，共 8',
+    }));
 
     expect(onLoad).toHaveBeenCalledOnce();
     expect(screen.getByText('3 / 8')).toBeVisible();
@@ -35,7 +37,9 @@ describe('Authoring editor action buttons', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: '正在载入更多问题' });
+    const button = screen.getByRole('button', {
+      name: '正在载入更多问题，已显示 3，共 8',
+    });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(onLoad).not.toHaveBeenCalled();

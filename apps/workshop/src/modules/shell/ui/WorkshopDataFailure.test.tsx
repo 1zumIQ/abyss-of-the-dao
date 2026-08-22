@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@/modules/client-data';
@@ -142,5 +142,23 @@ describe('WorkshopDataFailure', () => {
     expect(screen.getByText('当前账号不能审核。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '使用 Discord 登录' }))
       .not.toBeInTheDocument();
+  });
+
+  it('retries a recoverable data failure through the shared action', () => {
+    const retry = vi.fn();
+    render(
+      <WorkshopDataFailure
+        error={new WorkshopDataError('network', 'offline')}
+        forbiddenDescription="当前账号不能审核。"
+        forbiddenTitle="当前账号没有审核权限"
+        onRetry={retry}
+        returnTo="/workshop/review"
+        scopeLabel="审核工作台"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+
+    expect(retry).toHaveBeenCalledOnce();
   });
 });

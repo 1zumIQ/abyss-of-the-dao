@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef } from 'react';
 
+import { RefreshActionButton } from '@/modules/shell/ui';
+
 import { ConsumerReleaseAssetsSection } from './ConsumerReleaseAssetsSection';
 import {
   useConsumerReleaseDocumentController,
@@ -68,13 +70,12 @@ export function ConsumerReleaseShowcase({
         <div role="alert">
           <p className="c-pub-note">
             暂时无法读取版本内容。{' '}
-            <button
-              className="c-button c-button--ghost c-button--sm"
-              type="button"
-              onClick={() => void controller.load()}
-            >
-              重新读取
-            </button>
+            <RefreshActionButton
+              label="重新读取"
+              onClick={controller.load}
+              size="icon-sm"
+              variant="ghost"
+            />
           </p>
         </div>
       ) : null}
