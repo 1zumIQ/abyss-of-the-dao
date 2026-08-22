@@ -467,7 +467,9 @@ async function bindImplementationGroup(
           ? index % 2 === 0
             ? source.tavernRegex
             : generatedEntries[index]!.tavernRegex
-          : { ...source.tavernRegex, replaceString: `custom-${index}` },
+          : mode === 'custom' && index > 0
+            ? source.tavernRegex
+            : { ...source.tavernRegex, replaceString: `custom-${index}` },
   }));
   if (mode === 'missing') regexes.pop();
   if (mode === 'duplicate') {
@@ -514,19 +516,16 @@ async function bindImplementationGroup(
 
 describe('V1 exact local CardManifest binding', () => {
   it.each([
-    ['source', 'source', 'daoyuan.regex.legacy_character_injection'],
-    ['generated', 'generated', 'daoyuan.regex.workshop_character_injection'],
+    ['source', 'daoyuan.regex.legacy_character_injection'],
+    ['generated', 'daoyuan.regex.workshop_character_injection'],
   ] as const)(
     'recognizes the complete %s implementation independently of disabled switches',
-    async (mode, selection, selectedComponentId) => {
+    async (mode, componentId) => {
       const result = await bindImplementationGroup(mode);
 
       expect(result.regexImplementationGroups).toMatchObject([{
-        selection,
-        selectedComponentId,
-        applicable: true,
+        observation: { kind: 'reviewed', componentId },
         members: Array.from({ length: 8 }, () => ({ enabled: false })),
-        diagnostics: [],
       }]);
       expect(result.entries.filter(({ status }) => status === 'exact')).toHaveLength(8);
       expect(result.entries.filter(({ status }) => status === 'alternative'))
@@ -534,32 +533,47 @@ describe('V1 exact local CardManifest binding', () => {
     },
   );
 
-  it.each(['mixed', 'custom'] as const)(
-    'blocks an applicable but unrecognized %s implementation without guessing',
-    async (mode) => {
-      const result = await bindImplementationGroup(mode);
+  it('keeps one local member modification scoped inside an addressable custom group', async () => {
+    const result = await bindImplementationGroup('custom');
+    const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+    const sourceEntryIds = new Set<string>(
+      reviewed.members.map(({ sourceEntryId }) => sourceEntryId),
+    );
+    const generatedEntryIds = new Set<string>(
+      reviewed.members.map(({ generatedEntryId }) => generatedEntryId),
+    );
+    const sourceEntries = result.entries.filter(({ entryId }) => sourceEntryIds.has(entryId));
+    const generatedEntries = result.entries.filter(
+      ({ entryId }) => generatedEntryIds.has(entryId),
+    );
 
-      expect(result.regexImplementationGroups).toMatchObject([{
-        selection: 'unrecognized',
-        selectedComponentId: null,
-        applicable: true,
-        diagnostics: [{
-          code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-        }],
-      }]);
-      expect(result.diagnostics).toEqual([{
-        code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-      }]);
-    },
-  );
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: { kind: 'custom' },
+    }]);
+    expect(sourceEntries.filter(({ status }) => status === 'modified')).toHaveLength(1);
+    expect(sourceEntries.filter(({ status }) => status === 'exact')).toHaveLength(7);
+    expect(generatedEntries.filter(({ status }) => status === 'modified')).toHaveLength(1);
+    expect(generatedEntries.filter(({ status }) => status === 'alternative')).toHaveLength(7);
+    expect(sourceEntries.filter(({ diagnostics }) => diagnostics.some(
+      ({ code }) => code === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+    ))).toHaveLength(1);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('classifies a readable mixed implementation without poisoning member facts', async () => {
+    const result = await bindImplementationGroup('mixed');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: { kind: 'custom' },
+    }]);
+    expect(result.diagnostics).toEqual([]);
+  });
 
   it('blocks a missing implementation member and refuses replacement', async () => {
     const result = await bindImplementationGroup('missing');
 
     expect(result.regexImplementationGroups).toMatchObject([{
-      selection: 'unrecognized',
-      selectedComponentId: null,
-      applicable: false,
+      observation: { kind: 'unavailable' },
     }]);
   });
 
@@ -567,9 +581,7 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bindImplementationGroup('duplicate');
 
     expect(result.regexImplementationGroups).toMatchObject([{
-      selection: 'unrecognized',
-      selectedComponentId: null,
-      applicable: false,
+      observation: { kind: 'unavailable' },
     }]);
     expect(result.entries).toContainEqual(expect.objectContaining({
       entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId,
@@ -591,16 +603,9 @@ describe('V1 exact local CardManifest binding', () => {
           WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
         generatedComponentId:
           WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
-        selection: 'unrecognized',
-        selectedComponentId: null,
-        applicable: false,
-        diagnostics: [{
-          code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-        }],
+        observation: { kind: 'unavailable' },
       }]);
-      expect(result.diagnostics).toEqual([{
-        code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-      }]);
+      expect(result.diagnostics).toEqual([]);
     },
   );
 

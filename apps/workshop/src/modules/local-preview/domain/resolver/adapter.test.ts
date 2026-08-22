@@ -25,6 +25,7 @@ import {
 } from './kernel';
 
 const CORE_ID = 'daoyuan.core';
+const OPTIONAL_COMPONENT_ID = 'daoyuan.optional';
 const A_ID = 'dlc:daoyuan.a';
 const B_ID = 'dlc:daoyuan.b';
 const C_ID = 'dlc:daoyuan.c';
@@ -66,17 +67,18 @@ function kernel() {
 
 function pinnedIndex(
   packages: readonly PackageFixture[],
+  componentIds: readonly string[] = [CORE_ID],
 ): VerifiedPinnedRegistryIndexV1 {
   const current = {
     schemaVersion: 2,
     cardManifests: [{
       coreVersion: '5.2.0',
-      components: [{
-        id: CORE_ID,
-        displayName: '道源核心',
+      components: componentIds.map((componentId) => ({
+        id: componentId,
+        displayName: componentId === CORE_ID ? '道源核心' : '可选组件',
         dependencies: {},
         conflicts: {},
-      }],
+      })),
       entries: [],
       source: {
         catalogVersion: 'test',
@@ -340,6 +342,58 @@ describe('local PubGrub resolver adapter', () => {
       packages: [],
       diagnosticCodes: ['RESOLUTION_RESULT_INVALID'],
       reason: 'resolution-incomplete',
+    });
+  });
+
+  it('scopes an unavailable component to relations that actually require it', async () => {
+    const packages = [{
+      packageId: A_ID,
+      releases: [release('1.0.0')],
+    }, {
+      packageId: B_ID,
+      releases: [release('1.0.0', { [OPTIONAL_COMPONENT_ID]: '^5.2.0' })],
+    }];
+    const subject = createLocalPreviewResolverV2({
+      registryIndex: pinnedIndex(packages, [CORE_ID, OPTIONAL_COMPONENT_ID]),
+      kernel: kernel(),
+    });
+    const unavailableOptionalComponent = {
+      componentId: OPTIONAL_COMPONENT_ID,
+      version: '5.2.0',
+      mode: 'unavailable' as const,
+    };
+    const components = [
+      {
+        componentId: CORE_ID,
+        version: '5.2.0',
+        mode: 'fixed' as const,
+        enabled: true,
+      },
+      unavailableOptionalComponent,
+    ];
+
+    await expect(subject.resolve({
+      ...request({
+        packages: [{ packageId: A_ID, proposedVersion: '1.0.0' }],
+      }),
+      components,
+    })).resolves.toMatchObject({
+      status: 'resolved',
+      components: [{ componentId: CORE_ID, version: '5.2.0' }],
+      packages: [expect.objectContaining({ packageId: A_ID })],
+    });
+
+    await expect(subject.resolve({
+      ...request({
+        packages: [{ packageId: B_ID, proposedVersion: '1.0.0' }],
+      }),
+      components,
+    })).resolves.toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: [
+        'DEPENDENCY_UNSATISFIABLE',
+        'UNAVAILABLE_DEPENDENCY_REQUIRED',
+      ],
     });
   });
 

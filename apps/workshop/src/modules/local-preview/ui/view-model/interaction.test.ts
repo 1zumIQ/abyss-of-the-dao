@@ -155,8 +155,10 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       sourceComponentId: LEGACY_COMPONENT_ID,
       generatedComponentId: WORKSHOP_COMPONENT_ID,
       role,
-      selection: selected ? 'selected' as const : 'alternative' as const,
-      applicable: true,
+      observation: {
+        kind: 'reviewed' as const,
+        componentId: LEGACY_COMPONENT_ID,
+      },
     },
     entries: [{
       entryId: role === 'source'
@@ -185,6 +187,35 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
     ],
     packages: [],
     diagnostics: [],
+  };
+}
+
+function actualWithCustomModification(): LocalPreviewActualStateV1 {
+  const baseline = actualWithVerifiedAlternative();
+  const diagnostic = {
+    code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+    effect: 'warning' as const,
+  };
+  return {
+    ...baseline,
+    components: baseline.components.map((component) => ({
+      ...component,
+      enabled: null,
+      implementation: component.implementation === null
+        || component.implementation === undefined
+        ? null
+        : {
+            ...component.implementation,
+            observation: { kind: 'custom' as const },
+          },
+      entries: component.entries.map((entry) => ({
+        ...entry,
+        bindingStatus: 'modified' as const,
+        diagnostics: [diagnostic],
+      })),
+      diagnostics: [diagnostic],
+    })),
+    diagnostics: [diagnostic],
   };
 }
 
@@ -389,6 +420,31 @@ describe('local preview interaction projection', () => {
         accessibleText: expect.stringMatching(
           /当前使用另一实现.*调整后与原版一致/u,
         ),
+      }],
+    });
+  });
+
+  it('shows a custom implementation member as an editable local modification', () => {
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(actualWithCustomModification()),
+      graph: componentGraph(LEGACY_COMPONENT_ID, {
+        actual: null,
+        proposed: null,
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      contentStatus: 'modified',
+      entries: [{
+        editable: true,
+        content: {
+          installedStatus: 'modified',
+          nextStatus: 'modified',
+          changedFromInstalled: false,
+        },
+        accessibleText: expect.stringContaining('有本地修改'),
       }],
     });
   });

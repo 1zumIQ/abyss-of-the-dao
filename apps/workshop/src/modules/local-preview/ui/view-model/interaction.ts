@@ -215,18 +215,18 @@ function componentContentStatus(
 function componentNextContentStatus(
   installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
   proposedEntry: ComparableEntry | undefined,
-  implementationSelection: 'selected' | 'alternative' | 'unrecognized' | null,
+  implementationTarget: 'selected' | 'alternative' | 'preserve' | null,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
   if (
-    installedStatus === 'alternative'
-    && implementationSelection === 'selected'
+    (installedStatus === 'alternative' || installedStatus === 'modified')
+    && implementationTarget === 'selected'
   ) {
     return 'exact';
   }
   if (
     installedStatus === 'exact'
-    && implementationSelection === 'alternative'
+    && implementationTarget === 'alternative'
   ) {
     return 'alternative';
   }
@@ -307,7 +307,12 @@ function nodeEntries(
   const contentByEntryId = new Map(inventory?.entries.map((entry) => (
     [entry.entryId, entry] as const
   )) ?? []);
-  const nodeAllowsEntryEdit = proposedNode?.enabled === true;
+  const nodeAllowsEntryEdit = proposedNode?.enabled === true
+    || (
+      proposedNode?.kind === 'component'
+      && proposedNode.implementation?.observation.kind === 'custom'
+      && proposedNode.implementation.targetComponentId === null
+    );
   const entryIds = [...new Set([
     ...actualEntries.keys(),
     ...proposedEntries.keys(),
@@ -326,8 +331,12 @@ function nodeEntries(
       ? componentNextContentStatus(
           installedStatus,
           proposed,
-          proposedNode?.kind === 'component'
-            ? proposedNode.implementation?.selection ?? null
+          proposedNode?.kind === 'component' && proposedNode.implementation
+            ? proposedNode.implementation.targetComponentId === null
+              ? 'preserve'
+              : proposedNode.implementation.targetComponentId === proposedNode.id
+                ? 'selected'
+                : 'alternative'
             : null,
         )
       : content

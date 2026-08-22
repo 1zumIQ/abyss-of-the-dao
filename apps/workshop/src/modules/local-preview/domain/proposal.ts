@@ -14,7 +14,7 @@ import {
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
-  type LocalPreviewComponentImplementationV1,
+  type LocalPreviewComponentImplementationObservationV1,
   type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
 import {
@@ -44,6 +44,7 @@ export const localPreviewResolutionDiagnosticCodes = [
   'DEPENDENCY_CONFLICT',
   'DEPENDENCY_CYCLE',
   'DISABLED_DEPENDENCY_REQUIRED',
+  'UNAVAILABLE_DEPENDENCY_REQUIRED',
   'HARD_EXCLUSION_REQUIRED',
   'HARD_PIN_UNAVAILABLE',
   'RESOLUTION_RESULT_INVALID',
@@ -74,13 +75,19 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
   source: 'actual' | 'release-default';
 }>;
 
+export type LocalPreviewProposedComponentImplementationV1 =
+  LocalPreviewComponentImplementationObservationV1 & Readonly<{
+    /** Final reviewed implementation target; null preserves custom local content. */
+    targetComponentId: string | null;
+  }>;
+
 export type LocalPreviewProposedComponentV1 = Readonly<{
   kind: 'component';
   id: string;
   version: string;
   required: boolean;
   enabled: boolean | null;
-  implementation?: LocalPreviewComponentImplementationV1 | null;
+  implementation?: LocalPreviewProposedComponentImplementationV1 | null;
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
@@ -271,6 +278,11 @@ const localPreviewResolutionComponentSchemaV2 = z.discriminatedUnion('mode', [
     componentId: componentIdSchema,
     version: packageVersionSchema,
     mode: z.literal('implementation-choice'),
+  }),
+  z.strictObject({
+    componentId: componentIdSchema,
+    version: packageVersionSchema,
+    mode: z.literal('unavailable'),
   }),
 ]);
 
@@ -513,9 +525,14 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
 
 function proposedEntryFromActual(
   entry: LocalPreviewActualEntryV1,
+  implementation: LocalPreviewComponentImplementationObservationV1 | null,
 ): LocalPreviewProposedEntryV1 {
   const editable = entry.bindingStatus === 'exact'
     || entry.bindingStatus === 'modified'
+    || (
+      implementation?.observation.kind === 'custom'
+      && entry.bindingStatus === 'alternative'
+    )
     || (entry.bindingStatus === 'recognized' && entry.enabled !== null);
   return Object.freeze({
     entryId: entry.entryId,
@@ -531,14 +548,25 @@ function proposedEntryFromActual(
 function proposedComponentFromActual(
   component: LocalPreviewActualComponentV1,
 ): LocalPreviewProposedComponentV1 {
+  const observedImplementation = component.implementation ?? null;
+  const implementation = observedImplementation === null
+    ? null
+    : Object.freeze({
+        ...observedImplementation,
+        targetComponentId: observedImplementation.observation.kind === 'reviewed'
+          ? observedImplementation.observation.componentId
+          : null,
+      });
   return Object.freeze({
     kind: 'component',
     id: component.id,
     version: component.version,
     required: component.required,
     enabled: component.enabled,
-    implementation: component.implementation ?? null,
-    entries: Object.freeze(component.entries.map(proposedEntryFromActual)),
+    implementation,
+    entries: Object.freeze(component.entries.map((entry) => (
+      proposedEntryFromActual(entry, observedImplementation)
+    ))),
   });
 }
 
@@ -553,7 +581,9 @@ function proposedPackageFromActual(
     artifactSha256: pkg.selectedRelease?.artifactSha256 ?? null,
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
     enabled: pkg.enabled,
-    entries: Object.freeze(pkg.entries.map(proposedEntryFromActual)),
+    entries: Object.freeze(pkg.entries.map((entry) => (
+      proposedEntryFromActual(entry, null)
+    ))),
     provenance: 'actual',
   });
 }
@@ -771,8 +801,16 @@ function proposedOwnerEnabled(
   entries: readonly LocalPreviewProposedEntryV1[],
 ): boolean | null {
   return owner.kind === 'component' && owner.implementation != null
-    ? owner.implementation.selection === 'selected'
+    ? owner.implementation.targetComponentId === null
+      ? null
+      : owner.implementation.targetComponentId === owner.id
     : deriveProposedNodeEnabled(entries);
+}
+
+function implementationIsAddressable(
+  implementation: LocalPreviewProposedComponentImplementationV1,
+): boolean {
+  return implementation.observation.kind !== 'unavailable';
 }
 
 function selectComponentImplementation(
@@ -780,7 +818,7 @@ function selectComponentImplementation(
   target: LocalPreviewProposedComponentV1,
 ): readonly LocalPreviewProposedComponentV1[] {
   const implementation = target.implementation ?? null;
-  if (implementation === null || !implementation.applicable) {
+  if (implementation === null || !implementationIsAddressable(implementation)) {
     fail('NODE_NOT_EDITABLE');
   }
   const groupIds = new Set([
@@ -796,7 +834,7 @@ function selectComponentImplementation(
         !== implementation.sourceComponentId
       || component.implementation.generatedComponentId
         !== implementation.generatedComponentId
-      || !component.implementation.applicable
+      || !implementationIsAddressable(component.implementation)
     ))
   ) {
     fail('NODE_NOT_EDITABLE');
@@ -818,7 +856,7 @@ function selectComponentImplementation(
       }))),
       implementation: Object.freeze({
         ...component.implementation,
-        selection: selected ? 'selected' as const : 'alternative' as const,
+        targetComponentId: target.id,
       }),
     });
   }));
@@ -869,6 +907,62 @@ function replaceOwnerEntries(
             : pkg
         )),
       };
+}
+
+function replacePhysicalImplementationEntryEnabled(
+  state: Pick<LocalPreviewProposalSnapshotV1, 'components' | 'packages'>,
+  owner: LocalPreviewProposedComponentV1,
+  entry: LocalPreviewProposedEntryV1,
+  enabled: boolean,
+): Pick<LocalPreviewProposalSnapshotV1, 'components' | 'packages'> {
+  const implementation = owner.implementation ?? null;
+  const peerEntryId = entry.implementationPeerEntryId ?? null;
+  if (
+    implementation === null
+    || implementation.observation.kind !== 'custom'
+    || peerEntryId === null
+  ) {
+    return replaceOwnerEntries(
+      state,
+      { kind: 'component', id: owner.id },
+      (entries) => entries.map((candidate) => (
+        candidate.entryId === entry.entryId
+          ? Object.freeze({ ...candidate, enabled })
+          : candidate
+      )),
+    );
+  }
+
+  const groupIds = new Set([
+    implementation.sourceComponentId,
+    implementation.generatedComponentId,
+  ]);
+  const group = state.components.filter(({ id }) => groupIds.has(id));
+  if (group.length !== 2) fail('ENTRY_NOT_EDITABLE');
+  const physicalEntryIds = new Set([entry.entryId, peerEntryId]);
+  if (group.some((component) => (
+    component.implementation?.observation.kind !== 'custom'
+    || !component.entries.some(({ entryId }) => physicalEntryIds.has(entryId))
+  ))) {
+    fail('ENTRY_NOT_EDITABLE');
+  }
+
+  return {
+    components: state.components.map((component) => {
+      if (!groupIds.has(component.id)) return component;
+      const entries = Object.freeze(component.entries.map((candidate) => (
+        physicalEntryIds.has(candidate.entryId)
+          ? Object.freeze({ ...candidate, enabled })
+          : candidate
+      )));
+      return Object.freeze({
+        ...component,
+        enabled: proposedOwnerEnabled(component, entries),
+        entries,
+      });
+    }),
+    packages: state.packages,
+  };
 }
 
 function applyDirectAction(
@@ -981,7 +1075,9 @@ function applyDirectAction(
         if (!current) fail('NODE_UNKNOWN');
         if (current.implementation != null) {
           if (!action.enabled) {
-            if (current.implementation.selection === 'selected') fail('NODE_REQUIRED');
+            if (current.implementation.targetComponentId === current.id) {
+              fail('NODE_REQUIRED');
+            }
             break;
           }
           components = selectComponentImplementation(components, current);
@@ -1022,21 +1118,30 @@ function applyDirectAction(
       const collection = action.owner.kind === 'component' ? components : packages;
       const owner = collection.find(({ id }) => id === action.owner.id);
       if (!owner) fail('NODE_UNKNOWN');
-      if (owner.enabled !== true) fail('NODE_NOT_EDITABLE');
+      const customImplementation = owner.kind === 'component'
+        && owner.implementation?.observation.kind === 'custom';
+      if (owner.enabled !== true && !customImplementation) fail('NODE_NOT_EDITABLE');
       const entry = owner.entries.find(({ entryId }) => entryId === action.entryId);
       if (!entry) fail('ENTRY_UNKNOWN');
       if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
         fail('ENTRY_NOT_EDITABLE');
       }
-      ({ components, packages } = replaceOwnerEntries(
-        { components, packages },
-        action.owner,
-        (entries) => entries.map((candidate) => (
-          candidate.entryId === action.entryId
-            ? Object.freeze({ ...candidate, enabled: action.enabled })
-            : candidate
-        )),
-      ));
+      ({ components, packages } = owner.kind === 'component'
+        ? replacePhysicalImplementationEntryEnabled(
+            { components, packages },
+            owner,
+            entry,
+            action.enabled,
+          )
+        : replaceOwnerEntries(
+            { components, packages },
+            action.owner,
+            (entries) => entries.map((candidate) => (
+              candidate.entryId === action.entryId
+                ? Object.freeze({ ...candidate, enabled: action.enabled })
+                : candidate
+            )),
+          ));
       break;
     }
     case 'reset-node-switch-defaults': {
@@ -1044,6 +1149,10 @@ function applyDirectAction(
       const collection = owner.kind === 'component' ? components : packages;
       const current = collection.find(({ id }) => id === owner.id);
       if (!current) fail('NODE_UNKNOWN');
+      if (
+        current.kind === 'component'
+        && current.implementation?.targetComponentId === null
+      ) fail('NODE_NOT_EDITABLE');
       requireEditableEntries(current.entries);
       ({ components, packages } = replaceOwnerEntries(
         { components, packages },
@@ -1065,15 +1174,22 @@ function applyDirectAction(
       if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
         fail('ENTRY_NOT_EDITABLE');
       }
-      ({ components, packages } = replaceOwnerEntries(
-        { components, packages },
-        owner,
-        (entries) => entries.map((candidate) => (
-          candidate.entryId === action.entryId
-            ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
-            : candidate
-        )),
-      ));
+      ({ components, packages } = current.kind === 'component'
+        ? replacePhysicalImplementationEntryEnabled(
+            { components, packages },
+            current,
+            entry,
+            entry.defaultEnabled,
+          )
+        : replaceOwnerEntries(
+            { components, packages },
+            owner,
+            (entries) => entries.map((candidate) => (
+              candidate.entryId === action.entryId
+                ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
+                : candidate
+            )),
+          ));
       break;
     }
     case 'repair':
@@ -1153,19 +1269,26 @@ function resolutionRequest(
       'components'
     ][number] => {
       const implementation = component.implementation ?? null;
-      return implementation?.applicable === true
-        && implementation.selection !== 'unrecognized'
+      return implementation !== null
+        && implementationIsAddressable(implementation)
         ? {
             componentId: component.id,
             version: component.version,
             mode: 'implementation-choice',
           }
-        : {
-            componentId: component.id,
-            version: component.version,
-            mode: 'fixed',
-            enabled: localPreviewComponentResolutionEnabled(component),
-          };
+        : implementation?.observation.kind === 'unavailable'
+          || localPreviewComponentResolutionEnabled(component) === null
+          ? {
+              componentId: component.id,
+              version: component.version,
+              mode: 'unavailable',
+            }
+          : {
+              componentId: component.id,
+              version: component.version,
+              mode: 'fixed',
+              enabled: localPreviewComponentResolutionEnabled(component),
+            };
     }),
     packages: direct.packages.map((pkg) => ({
       packageId: pkg.id,
@@ -1180,7 +1303,10 @@ function resolutionRequest(
 }
 
 function implementationGroupKey(
-  implementation: LocalPreviewComponentImplementationV1,
+  implementation: Pick<
+    LocalPreviewProposedComponentImplementationV1,
+    'generatedComponentId' | 'sourceComponentId'
+  >,
 ): string {
   return `${implementation.sourceComponentId}\u0000${implementation.generatedComponentId}`;
 }
@@ -1204,7 +1330,7 @@ function assertResolvedComponentSelections(
     selectedById.set(selection.componentId, selection);
 
     const implementation = component.implementation ?? null;
-    if (implementation?.applicable !== true || implementation.selection === 'unrecognized') {
+    if (implementation === null || !implementationIsAddressable(implementation)) {
       continue;
     }
     const groupKey = implementationGroupKey(implementation);
@@ -1217,8 +1343,8 @@ function assertResolvedComponentSelections(
       group.length !== 2
       || group.some((member) => {
         const memberImplementation = member.implementation ?? null;
-        return memberImplementation?.applicable !== true
-          || memberImplementation.selection === 'unrecognized'
+        return memberImplementation === null
+          || !implementationIsAddressable(memberImplementation)
           || implementationGroupKey(memberImplementation) !== groupKey;
       })
     ) {
@@ -1229,10 +1355,12 @@ function assertResolvedComponentSelections(
 
   for (const component of direct.components) {
     const implementation = component.implementation ?? null;
-    if (implementation?.applicable === true && implementation.selection !== 'unrecognized') {
+    if (implementation !== null && implementationIsAddressable(implementation)) {
       continue;
     }
-    const expected = localPreviewComponentResolutionEnabled(component);
+    const expected = implementation?.observation.kind === 'unavailable'
+      ? false
+      : localPreviewComponentResolutionEnabled(component);
     if (expected === null || selectedById.has(component.id) !== expected) {
       fail('RESOLUTION_RESULT_INVALID');
     }
@@ -1353,8 +1481,8 @@ function applyResolvedComponentSelections(
     const implementation = target?.implementation ?? null;
     if (
       !target
-      || implementation?.applicable !== true
-      || implementation.selection === 'unrecognized'
+      || implementation === null
+      || !implementationIsAddressable(implementation)
     ) {
       continue;
     }

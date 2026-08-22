@@ -39,7 +39,7 @@ export type LocalPreviewNodeDiffV1 = Readonly<{
   provenance: LocalPreviewPackageProvenanceV1 | null;
   replacementFromId?: string | null;
   replacementToId?: string | null;
-  replacementFromUnrecognized?: boolean;
+  replacementFromCustom?: boolean;
   entries: readonly LocalPreviewEntryDiffV1[];
 }>;
 
@@ -60,6 +60,7 @@ type ComparableEntry = Readonly<{
   enabled: boolean | null;
   defaultEnabled: boolean | null;
   implementationPeerEntryId: string | null;
+  bindingStatus: LocalPreviewActualEntryV1['bindingStatus'] | null;
 }>;
 
 type ComparableNode = Readonly<{
@@ -72,8 +73,10 @@ type ComparableNode = Readonly<{
   implementation: Readonly<{
     sourceComponentId: string;
     generatedComponentId: string;
-    selection: 'selected' | 'alternative' | 'unrecognized';
-    applicable: boolean;
+    observation:
+      | Readonly<{ kind: 'reviewed'; componentId: string }>
+      | Readonly<{ kind: 'custom' | 'unavailable' }>;
+    targetComponentId: string | null;
   }> | null;
 }>;
 
@@ -94,6 +97,7 @@ function actualEntry(entry: LocalPreviewActualEntryV1): ComparableEntry {
     enabled: entry.enabled,
     defaultEnabled: entry.defaultEnabled,
     implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
+    bindingStatus: entry.bindingStatus,
   };
 }
 
@@ -104,6 +108,7 @@ function proposedEntry(entry: LocalPreviewProposedEntryV1): ComparableEntry {
     enabled: entry.enabled,
     defaultEnabled: entry.defaultEnabled,
     implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
+    bindingStatus: null,
   };
 }
 
@@ -117,7 +122,16 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       enabled: component.enabled,
       entries: component.entries.map(actualEntry),
       provenance: null,
-      implementation: component.implementation ?? null,
+      implementation: component.implementation === null
+        || component.implementation === undefined
+        ? null
+        : {
+            ...component.implementation,
+            targetComponentId:
+              component.implementation.observation.kind === 'reviewed'
+                ? component.implementation.observation.componentId
+                : null,
+          },
     })),
     ...actual.packages.map((pkg): ComparableNode => ({
       kind: 'package',
@@ -206,11 +220,17 @@ function replacementEntryDiff(
         ?? (afterEntry.implementationPeerEntryId === null
           ? undefined
           : beforeEntries.get(afterEntry.implementationPeerEntryId));
+      const contentUnchanged = beforeEntry?.entryId === afterEntry.entryId
+        && beforeEntry.bindingStatus === 'exact';
       return Object.freeze({
         entryId: afterEntry.entryId,
         beforeEntryId: beforeEntry?.entryId ?? null,
         kind: afterEntry.kind,
-        change: 'content-changed',
+        change: contentUnchanged
+          ? beforeEntry.enabled === afterEntry.enabled
+            ? 'unchanged' as const
+            : 'enabled-changed' as const
+          : 'content-changed' as const,
         beforeEnabled: beforeEntry?.enabled ?? null,
         afterEnabled: afterEntry.enabled,
         beforeDefaultEnabled: beforeEntry?.defaultEnabled ?? null,
@@ -244,24 +264,26 @@ export function createLocalPreviewDiffV1(
     if (!kind || !id) throw new TypeError('Local preview diff node invariant failed');
     const beforeGroupKey = implementationGroupKey(beforeNode?.implementation ?? null);
     const afterGroupKey = implementationGroupKey(afterNode?.implementation ?? null);
-    const replacementFrom = afterNode?.implementation?.selection === 'selected'
-      && beforeNode?.implementation?.selection !== 'selected'
+    const replacementFrom = afterNode?.implementation?.targetComponentId === afterNode?.id
+      && beforeNode?.implementation?.targetComponentId !== beforeNode?.id
       && afterGroupKey !== null
       ? [...before.values()].find((candidate) => (
           candidate.kind === 'component'
           && implementationGroupKey(candidate.implementation) === afterGroupKey
-          && candidate.implementation?.selection === 'selected'
+          && candidate.implementation?.targetComponentId === candidate.id
         ))
       : undefined;
-    const replacementTo = beforeNode?.implementation?.selection === 'selected'
-      && afterNode?.implementation?.selection !== 'selected'
+    const replacementTo = beforeNode?.implementation?.targetComponentId === beforeNode?.id
+      && afterNode?.implementation?.targetComponentId !== afterNode?.id
       && beforeGroupKey !== null
       ? [...after.values()].find((candidate) => (
           candidate.kind === 'component'
           && implementationGroupKey(candidate.implementation) === beforeGroupKey
-          && candidate.implementation?.selection === 'selected'
+          && candidate.implementation?.targetComponentId === candidate.id
         ))
       : undefined;
+    const replacementFromCustom = beforeNode?.implementation?.observation.kind === 'custom'
+      && afterNode?.implementation?.targetComponentId === afterNode?.id;
     return Object.freeze({
       kind,
       id,
@@ -278,14 +300,9 @@ export function createLocalPreviewDiffV1(
       provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
       replacementFromId: replacementFrom?.id ?? null,
       replacementToId: replacementTo?.id ?? null,
-      replacementFromUnrecognized:
-        beforeNode?.implementation?.selection === 'unrecognized'
-        && afterNode?.implementation?.selection === 'selected',
+      replacementFromCustom,
       entries: replacementFrom !== undefined
-        || (
-          afterNode?.implementation?.selection === 'selected'
-          && beforeNode?.implementation?.selection === 'unrecognized'
-        )
+        || replacementFromCustom
         ? replacementEntryDiff(replacementFrom ?? beforeNode, afterNode!)
         : entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []),
     });
