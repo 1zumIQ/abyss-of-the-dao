@@ -10,8 +10,20 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
 
+const navigation = vi.hoisted(() => ({
+  push: vi.fn(),
+  refresh: vi.fn(),
+}));
+
+const packageApi = vi.hoisted(() => ({
+  createNextVersionDraft: vi.fn(),
+  createRejectedRevision: vi.fn(),
+  deleteUnpublishedPackage: vi.fn(),
+  getSubmissionRejection: vi.fn(),
+}));
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => navigation,
 }));
 vi.mock('next/link', () => ({
   default: ({
@@ -39,6 +51,8 @@ vi.mock('#workshop/image-components', () => ({
     );
   },
 }));
+
+vi.mock('../api/packages', () => packageApi);
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
 let hasTransientDashboardStage:
@@ -77,8 +91,22 @@ function dashboardPackage(
   };
 }
 
+function deferred<Value>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void;
+  const promise = new Promise<Value>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   mockedImage.props = null;
+  navigation.push.mockReset();
+  navigation.refresh.mockReset();
+  packageApi.createNextVersionDraft.mockReset();
+  packageApi.createRejectedRevision.mockReset();
+  packageApi.deleteUnpublishedPackage.mockReset();
+  packageApi.getSubmissionRejection.mockReset();
 });
 
 describe('AuthoringDashboard', () => {
@@ -270,6 +298,46 @@ describe('AuthoringDashboard', () => {
 
     expect(screen.getByRole('link', { name: '继续编辑' }))
       .toHaveAttribute('data-next-link');
+  });
+
+  it('opens a published package as an edit and restores the action after navigation starts', async () => {
+    const nextDraftId = '019b1022-8a8e-7a86-96e8-3d458ac3900a';
+    const created = deferred<{
+      draftId: string;
+    }>();
+    packageApi.createNextVersionDraft.mockReturnValue(created.promise);
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({
+            stage: 'published',
+            isReadOnly: true,
+            latestRelease: {
+              releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
+              version: '1.0.0',
+              publishedAt: '2026-07-18T00:00:00.000Z',
+            },
+            actions: [{
+              kind: 'next_version',
+              packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+            }],
+          })],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+
+    created.resolve({ draftId: nextDraftId });
+
+    await waitFor(() => {
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/workshop/drafts/${nextDraftId}/basic`,
+      );
+    });
+    expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
   });
 
   it('copies a package ID from its row', async () => {
