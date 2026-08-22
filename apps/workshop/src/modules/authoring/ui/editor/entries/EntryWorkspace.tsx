@@ -4,8 +4,9 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { BookOpen, LoaderCircle } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
@@ -244,7 +245,7 @@ function EntryEditor({
               onClick={() => void convert('worldbook').catch(() => undefined)}
             >
               {pending === 'convert' ? (
-                <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+                <LoadingIcon data-icon="inline-start" />
               ) : (
                 <BookOpen aria-hidden="true" data-icon="inline-start" />
               )}

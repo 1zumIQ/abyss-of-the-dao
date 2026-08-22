@@ -183,8 +183,14 @@ function DependencyGraphFlow({
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
+  const previousStructureSignature = useRef(structureSignature);
   useEffect(() => {
-    void flow.fitView(fitViewOptions);
+    if (previousStructureSignature.current === structureSignature) return;
+    previousStructureSignature.current = structureSignature;
+    const frame = window.requestAnimationFrame(() => {
+      void flow.fitView(fitViewOptions);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [flow, structureSignature]);
 
   const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
