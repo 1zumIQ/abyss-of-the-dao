@@ -163,6 +163,8 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   detailId: entryIdSchema,
   entryId: entryIdSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
+  /** 条目展示标题(worldbook/character=comment,regex=scriptName);可为空串。 */
+  title: z.string().max(256),
   actualContentStatus: z.enum(localPreviewPackageContentStatuses),
   proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
   contentChangedFromActual: z.boolean(),
@@ -902,6 +904,14 @@ function changedFromActual(
   );
 }
 
+function inventoryEntryTitle(
+  entry: LocalPreviewPackageContentEntryStateV1,
+): string {
+  return entry.kind === 'regex'
+    ? (entry.originalSource as RegexEntryV1).scriptName
+    : (entry.originalSource as WorldbookEntryV1).comment;
+}
+
 function projectInventoryEntry(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): LocalPreviewPackageContentInventoryV1['entries'][number] {
@@ -909,6 +919,7 @@ function projectInventoryEntry(
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
+    title: inventoryEntryTitle(entry),
     actualContentStatus: entry.actual.contentStatus,
     proposedContentStatus: entry.proposed.contentStatus,
     contentChangedFromActual: changedFromActual(entry),
@@ -922,7 +933,8 @@ function projectInventoryEntry(
 
 /**
  * Bounded, privacy-safe inventory. It intentionally excludes raw records,
- * marker titles/locators, local source indexes, and content values.
+ * local source indexes, and content values; only the entry display label
+ * (comment/scriptName) is surfaced for presentation.
  */
 export function projectLocalPreviewPackageContentInventoryV1(
   state: LocalPreviewPackageContentStateV1,
@@ -1065,8 +1077,9 @@ function projectFieldPreview(
 
 /**
  * Projects only one explicitly selected entry. Controlled values are rendered
- * as bounded canonical-JSON previews; locator/title/switch fields and the full
- * local record cannot enter this cross-Worker envelope.
+ * as bounded canonical-JSON previews; locators, switches, and the full local
+ * record cannot enter this cross-Worker envelope. Only the entry display title
+ * (comment/scriptName) is surfaced, via the shared inventory projection.
  */
 export function projectLocalPreviewPackageContentEntryDetailV1(
   state: LocalPreviewPackageContentStateV1,

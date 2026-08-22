@@ -21,6 +21,7 @@ function detail() {
       detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'regex' as const,
+      title: '详情协议测试正则',
       actualContentStatus: 'modified-package-content' as const,
       proposedContentStatus: 'exact' as const,
       contentChangedFromActual: true,

@@ -55,6 +55,7 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
       detailId: ENTRY_ID,
       entryId: ENTRY_ID,
       kind: 'worldbook',
+      title: 'Markdown 渲染测试条目',
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'exact',
       contentChangedFromActual: true,

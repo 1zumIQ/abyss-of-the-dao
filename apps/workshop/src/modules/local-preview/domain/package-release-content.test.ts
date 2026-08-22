@@ -363,6 +363,7 @@ describe('local PackageRelease controlled content', () => {
     expect(inventory.entries).toEqual([
       expect.objectContaining({
         entryId: WORLDBOOK_ENTRY_ID,
+        title: 'Release title',
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
@@ -375,6 +376,7 @@ describe('local PackageRelease controlled content', () => {
       }),
       expect.objectContaining({
         entryId: REGEX_ENTRY_ID,
+        title: 'Release title',
         actualContentStatus: 'modified-package-content',
         actualEnabled: false,
       }),

@@ -28,8 +28,13 @@ export function contentStatusLabel(
   return '内容无法确认';
 }
 
-/** 从 entryId 派生人类可读标题(`.<kind>.` 之后的段);无段时退回完整 id。 */
+/**
+ * 条目卡展示标题:优先使用 PackageRelease 原始条目标题(worldbook comment /
+ * regex scriptName,由 view-model 投影提供);缺失时退回从 entryId 派生
+ * (`.<kind>.` 之后的段),再退回完整 id。
+ */
 export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
+  if (entry.title !== null) return entry.title;
   const kindSeparator = `.${entry.kind}.`;
   const kindIndex = entry.entryId.indexOf(kindSeparator);
   if (kindIndex < 0) return entry.entryId;
