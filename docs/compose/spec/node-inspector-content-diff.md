@@ -3,7 +3,7 @@ feature: node-inspector-content-diff
 status: delivered
 updated: 2026-08-22
 branch: preview-cf
-commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..b5bbb47e4
+commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..b5bbb47e4, 330de08be..fde673bf5
 ---
 
 # 节点检查器条目卡与内容差异面板重构
@@ -46,8 +46,9 @@ commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..b5bbb47e4
 
 条目卡提取为独立组件 `LocalPreviewEntryCard`，结构自上而下：
 
-- **头部**：条目标题（由 `entryId` 派生的人类可读名，完整 id 保留为原生 tooltip）+ kind 徽章 + 开关/状态徽章 + 恢复默认按钮。
+- **头部**：条目标题（优先 PackageRelease 原始条目标题，见下方「标题来源」；完整 id 保留为原生 tooltip）+ kind 徽章 + 开关/状态徽章 + 恢复默认按钮。
 - **底部行（合并行）**：左侧为变化事实 `dl`，右侧（右下角）为紧凑动作组——「还原原版」（条件出现）与「查看内容变化」披露按钮（`aria-expanded` + 旋转 chevron）。动作组与事实同行右对齐，无分隔线；两者皆无内容时整行不渲染。纯派生逻辑（`entryTitle`/`entryFacts`/`enabledLabel` 等）移入共享纯函数模块 `local-preview-entry.ts`。
+- **标题来源（同日修订）**：世界书类条目使用不透明 `entry_<ulid>` id，id 派生会退回原始 id。真实标题存在于 worker 侧 `originalSource`（发布文档原始记录：世界书 `comment` / Regex `scriptName`；本地已安装副本的 comment 可能已被标记串替换，不可用）。贯通路径：清单条目契约新增 `title`（≤256 字符，可为空串）→ 交互条目视图模型新增可空 `title`（已装版本清单优先、建议版本清单次之、空串跳过、缺失为 null）→ UI `entryTitle()` 优先投影标题。Workshop 未发布，两条 worker→UI postMessage 契约随本修订原子更新，无历史读取方与迁移。
 
 ### 从属展开（差异面板）
 
