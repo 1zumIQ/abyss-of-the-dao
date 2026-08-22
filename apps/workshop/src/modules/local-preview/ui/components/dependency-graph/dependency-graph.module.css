@@ -149,32 +149,16 @@
 
 .dependencyGraphLegendShell {
   position: relative;
-  width: max-content;
+  inline-size: max-content;
   max-width: 72vw;
 }
 
 .dependencyGraphLegend {
-  width: 100%;
-  overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  background: color-mix(in srgb, var(--panel-raised) 94%, transparent);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--text-xs);
+  max-inline-size: 72vw;
 }
 
-.dependencyGraphLegend summary {
-  padding-block: 0.3rem;
-  padding-inline: 0.6rem 2.4rem;
-  font-weight: 650;
-  cursor: pointer;
-  list-style-position: inside;
-  user-select: none;
-}
-
-.dependencyGraphLegend[open] summary {
-  border-block-end: 0.0625rem solid var(--line);
+.dependencyGraphLegend[open] {
+  inline-size: max-content;
 }
 
 .dependencyGraphLegend ul {
@@ -205,8 +189,8 @@
 .dependencyGraphLegend__help {
   position: absolute;
   z-index: 1;
-  inset-block-start: 0.18rem;
-  inset-inline-start: 3.85rem;
+  inset-block-start: 0.5625rem;
+  inset-inline-start: 4rem;
   display: inline-flex;
 }
 

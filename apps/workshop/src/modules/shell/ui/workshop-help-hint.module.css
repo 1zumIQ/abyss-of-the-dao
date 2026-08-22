@@ -29,6 +29,12 @@
   outline-offset: 0.0625rem;
 }
 
+.trigger[data-size="compact"] {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  font-size: 0.625rem;
+}
+
 .content {
   display: grid;
   gap: var(--space-1);

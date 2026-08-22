@@ -1,0 +1,61 @@
+.disclosure {
+  box-sizing: border-box;
+  inline-size: min(10rem, calc(100vw - 2 * var(--space-4)));
+  overflow: hidden;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel-raised) 94%, transparent);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-xs);
+}
+
+.disclosure > summary {
+  position: relative;
+  display: flex;
+  min-block-size: 2.25rem;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  padding-inline: 2rem var(--space-3);
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border-inline-end: 0.09375rem solid currentColor;
+  border-block-end: 0.09375rem solid currentColor;
+  color: var(--text-faint);
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
+}
+
+.disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.disclosure > summary:hover {
+  background: var(--panel-soft);
+}
+
+.disclosure > summary:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.disclosure[open] > summary {
+  border-block-end: 0.0625rem solid var(--line);
+}

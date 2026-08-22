@@ -6,7 +6,7 @@ export const dynamic = 'force-static';
 export const revalidate = false;
 
 export const metadata: Metadata = {
-  title: '本地配置预览 · DaoYuan Workshop',
+  title: '配置 · DaoYuan Workshop',
   description: '选择角色卡，查看已安装内容、依赖关系和调整结果。',
   robots: { index: false, follow: false, noarchive: true },
 };

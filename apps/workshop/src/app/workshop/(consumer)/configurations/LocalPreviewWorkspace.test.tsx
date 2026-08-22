@@ -230,10 +230,10 @@ describe('LocalPreviewWorkspace', () => {
       .not.toBeInTheDocument();
     expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '查看本地配置预览说明' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看配置说明' }));
     expect(await screen.findByText('选择角色卡，查看已安装内容和可以进行的调整。'))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '查看本地配置预览说明' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看配置说明' }));
     fireEvent.click(screen.getByRole('button', { name: '查看JSON 文件说明' }));
     expect(await screen.findByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .toBeInTheDocument();
@@ -256,9 +256,9 @@ describe('LocalPreviewWorkspace', () => {
     );
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1, name: '本地配置预览' }))
+    expect(screen.getByRole('heading', { level: 1, name: '配置' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '本地配置预览' }))
+    expect(screen.getByRole('region', { name: '配置' }))
       .toBeInTheDocument();
     expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
   });

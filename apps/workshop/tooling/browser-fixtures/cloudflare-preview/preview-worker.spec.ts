@@ -61,9 +61,9 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle(/本地配置预览/u);
+  await expect(page).toHaveTitle(/配置/u);
   await expect(
-    page.getByRole('heading', { level: 1, name: '本地配置预览', exact: true }),
+    page.getByRole('heading', { level: 1, name: '配置', exact: true }),
   ).toBeVisible();
   await expect(page.getByText('请选择角色卡', { exact: true }).first())
     .toBeVisible();

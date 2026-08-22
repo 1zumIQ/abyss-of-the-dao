@@ -296,8 +296,14 @@ describe('LocalPreviewGraph', () => {
     })).toBeInTheDocument();
     expect(within(canvas).queryByText('依赖关系')).not.toBeInTheDocument();
     expect(within(canvas).getByText('图例')).toBeInTheDocument();
-    expect(within(canvas).getByText('依赖(箭头指向被依赖方)')).toBeInTheDocument();
+    expect(within(canvas).getByText('依赖')).toBeInTheDocument();
     expect(within(canvas).getByText('冲突')).toBeInTheDocument();
+    expect(within(canvas).getByText('警告')).toBeInTheDocument();
+    expect(within(canvas).getByText('诊断关注')).toBeInTheDocument();
+    expect(within(canvas).queryByText('依赖(箭头指向被依赖方)'))
+      .not.toBeInTheDocument();
+    expect(within(canvas).queryByText('需要注意的关系'))
+      .not.toBeInTheDocument();
   });
 
   it('keeps dependency-chain guidance beside the legend title on demand', async () => {
