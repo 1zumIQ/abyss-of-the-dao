@@ -298,11 +298,11 @@ describe('local preview actual state', () => {
       regexImplementationGroups: Object.freeze([Object.freeze({
         sourceComponentId,
         generatedComponentId,
-        selectedComponentId: sourceComponentId,
-        selection: 'source',
-        applicable: true,
+        observation: Object.freeze({
+          kind: 'reviewed' as const,
+          componentId: sourceComponentId,
+        }),
         members: Object.freeze([]),
-        diagnostics: Object.freeze([]),
       })]),
     }) as unknown as LocalCardManifestBindingV1;
 
@@ -325,7 +325,7 @@ describe('local preview actual state', () => {
           sourceComponentId,
           generatedComponentId,
           role: 'source',
-          applicable: true,
+          observation: { kind: 'reviewed', componentId: sourceComponentId },
         },
         entries: [{ enabled: true, bindingStatus: 'exact' }],
       });
@@ -368,18 +368,24 @@ describe('local preview actual state', () => {
     expect(localPreviewRuntimeStatusV1(installedImplementation[0]?.entries ?? []))
       .toBe('disabled');
 
-    const unrecognized = createLocalPreviewActualStateV1({
+    const custom = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
       binding: {
         ...binding,
-        entries: binding.entries.filter((entry) => entry.implementation == null),
+        entries: binding.entries.map((entry) => (
+          entry.implementation == null || entry.sourceIndex == null
+          ? entry
+          : {
+              ...entry,
+              status: 'modified' as const,
+              diagnostics: Object.freeze([Object.freeze({
+                code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const,
+              })]),
+            }
+        )),
         regexImplementationGroups: [Object.freeze({
           ...binding.regexImplementationGroups[0]!,
-          selectedComponentId: null,
-          selection: 'unrecognized',
-          diagnostics: Object.freeze([Object.freeze({
-            code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-          })]),
+          observation: Object.freeze({ kind: 'custom' as const }),
         })],
       },
       recognition: { markerCount: 0, releases: [] },
@@ -391,9 +397,21 @@ describe('local preview actual state', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
     });
-    expect(unrecognized.components.filter(({ implementation }) => implementation != null))
-      .toEqual([]);
-    expect(unrecognized.availableComponents.filter(
+    expect(custom.components.filter(({ implementation }) => implementation != null))
+      .toEqual([expect.objectContaining({
+        id: sourceComponentId,
+        implementation: expect.objectContaining({
+          observation: { kind: 'custom' },
+        }),
+        entries: [expect.objectContaining({
+          bindingStatus: 'modified',
+          diagnostics: [expect.objectContaining({
+            code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+            effect: 'warning',
+          })],
+        })],
+      })]);
+    expect(custom.availableComponents.filter(
       ({ id }) => id === sourceComponentId || id === generatedComponentId,
     ).map(({ id }) => id)).toEqual([sourceComponentId, generatedComponentId]);
   });

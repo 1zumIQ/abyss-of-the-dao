@@ -200,9 +200,9 @@ function assertReviewedRegexImplementation(
   const valid = group.sourceComponentId === reviewed.componentIds.legacy
     && group.generatedComponentId === reviewed.componentIds.workshop
     && (
-      group.selectedComponentId === null
-      || group.selectedComponentId === reviewed.componentIds.legacy
-      || group.selectedComponentId === reviewed.componentIds.workshop
+      group.observation.kind !== 'reviewed'
+      || group.observation.componentId === reviewed.componentIds.legacy
+      || group.observation.componentId === reviewed.componentIds.workshop
     )
     && group.members.length === reviewed.members.length
     && sourceComponent !== undefined
@@ -264,29 +264,37 @@ function builtinRegexImplementationChanges(
     const sourceProposal = proposalComponents.get(group.sourceComponentId);
     const generatedProposal = proposalComponents.get(group.generatedComponentId);
     const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
-      component?.implementation?.applicable === true
+      component !== undefined
+      && component.implementation !== null
+      && component.implementation !== undefined
+      && component.implementation.observation.kind !== 'unavailable'
     ));
     if (selectedTargets.length !== 1) {
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
     }
     const targetComponent = selectedTargets[0]!;
-    const replacingImplementation = group.selectedComponentId !== targetComponent.id;
+    const installedCarrierId = group.observation.kind === 'reviewed'
+      ? group.observation.componentId
+      : group.observation.kind === 'custom' ? group.sourceComponentId : null;
+    const replacingImplementation = installedCarrierId !== targetComponent.id;
     assertReviewedRegexImplementation(input, group);
-    if (!group.applicable || group.members.length !== 8) {
+    if (group.observation.kind === 'unavailable' || group.members.length !== 8) {
       throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
     }
 
     const targetUsesSource = targetComponent.id === group.sourceComponentId;
-    const currentUsesSource = group.selectedComponentId === group.sourceComponentId;
+    const currentUsesSource = installedCarrierId === group.sourceComponentId;
     const targetEntries = new Map(targetComponent.entries.map((entry) => (
       [entry.entryId, entry] as const
     )));
     const implementation: WorkshopTavernBuiltinRegexChangeV1['implementation'] =
       replacingImplementation
         ? {
-            sourceComponentId: group.selectedComponentId as NonNullable<
-              WorkshopTavernBuiltinRegexChangeV1['implementation']
-            >['sourceComponentId'],
+            sourceComponentId: group.observation.kind === 'reviewed'
+              ? group.observation.componentId as NonNullable<
+                  WorkshopTavernBuiltinRegexChangeV1['implementation']
+                >['sourceComponentId']
+              : null,
             targetComponentId: targetComponent.id as NonNullable<
               WorkshopTavernBuiltinRegexChangeV1['implementation']
             >['targetComponentId'],

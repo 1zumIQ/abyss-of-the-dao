@@ -1,58 +1,14 @@
 ---
 feature: tavern-local-content-safety
-status: delivered
+status: in-progress
 updated: 2026-08-22
-branch: preview-cf
-commits: 08f884774,e4f7bfd7c,98b46f7a5,7e235db03,889f2ba09,bc3d749b3
+branch: dev-cf
+commits: 01d83fca1..8b5bcd95b
 ---
 
 # Tavern Local Content Safety
 
 ## Report
-
-### Delivered
-
-- Tavern observation 与 Workshop write contract 已彻底分离。角色 Regex 读取按真实宿主语义容忍
-  缺失集合、历史 ID、旧字段和编辑器产生的非有限 depth；只把 `undefined`、`null` 与非有限
-  number 归一为不限深度，字符串等未知类型仍安全拒绝。严格 UUID、整数和完整行为约束只用于
-  package、managed inventory 与真正的写入目标。
-- Bootstrap 只负责父窗口发现、controller 加载与 bridge 注册；所有接触 Tavern 原始对象的写入
-  集中在唯一 `owner-bridge`。该边界提供 Regex targeted mutation、primary Worldbook enabled
-  switch、managed Worldbook replacement 与 character additional Worldbook rebind 四类窄操作，
-  没有旧整表 writer、兼容 alias、双写、历史 session reader、通用 command bus 或 JSON Patch。
-- Regex 写入以 current character avatar 加 `id OR expected scriptName` 做 owner-local CAS；新目标要求
-  ID 与 marker 均不存在。只更新目标项并保留无关 Regex 的原始对象、未知字段、
-  `substituteRegex` 与相对顺序，同时兑现 release 的 managed Regex 顺序。角色切换、目标漂移、
-  locator 重复和 marker 碰撞均在第一笔宿主写入前成为 `stale + partial:false`。
-- Primary Worldbook switch 只修改目标 raw entry 的 `disable`；managed Worldbook replacement 以
-  exact raw fingerprint/absence 做写前 CAS。两者都复用 `worldinfo_updated` 与后端直读确认，
-  保留所有未建模字段；缺失、重复 UID、expected state 漂移在写前判 stale，写入开始后的持久化
-  不确定性才判 partial。
-- Additional Worldbook rebind 固定当前 avatar 与完整旧 bindings，只向宿主写发生变化的
-  `additional`，然后调用真实 `builtin.saveSettings`。成功后只接受 Tavern 当前
-  `{ settings: JSON string }` 响应，经 16 MiB UTF-8 上限与有界 Zod schema 解码，再从持久层精确
-  确认当前角色唯一记录及目标 additional bindings；内存更新不再被误认成 durable success。
-- Ownership 扫描只打开当前绑定或 reserved-prefix 的候选 Worldbook；失效 reserved binding、重复
-  名称、控制词条损坏与 inventory ambiguity 继续 fail closed。普通无关 Worldbook 的总词条数、
-  读取异常和内容结构不再阻断 Workshop。普通 local modification 保留 warning 语义；八条 Regex
-  的自定义实现只限制该实现组的自动替换，不再全局阻断无关操作。
-- Runtime 与 Workshop capture 共用同一宽容 observation，因此一个编辑器保存出的 `NaN`、旧式
-  ID、缺省字段或无关本地 Regex 不再清空角色池和图片运行时。安全诊断保持字段级且不泄漏 Regex
-  表达式、替换文本、Worldbook 正文、名称或 marker 内容。
-
-### Verification
-
-- 聚焦真实边界的 5 个 Scripts 文件：`78/78` tests PASS；完整 Scripts：`46` files、`436/436`
-  tests PASS；Scripts typecheck、定向 ESLint 与 `git diff --check` PASS。
-- 根级 `pnpm check`：`43/43` tasks PASS；最终两个实现提交的 pre-commit affected gate 均为
-  `42/42` tasks PASS。Workshop unit/integration 为 `498` files、`3830/3830` tests，durable
-  workflow `8/8`，Workers `18/18`；module boundaries 覆盖 `3432` 个 production sources。
-- 独立 reviewer 在多轮复审中找出 raw owner CAS、unknown-field round-trip、managed order、reserved
-  binding、持久化确认和真实宿主 capability/response shape 等问题；每轮均修复后重审。最终对完整
-  protocol → adapter → Controller → owner → durable readback 链明确 PASS，未发现可操作的
-  correctness、数据完整性、并发或架构问题，并确认当前实现是单一 final-state contract。
-- 未部署、未发布 Scripts、未修改 ignored TauriTavern/JS-Slash-Runner checkout，也未写入真实 Tavern
-  数据。真实嵌入会话中的路由、事件与持久化时序仍属于上线前宿主验收边界。
 
 ## [S1] Problem
 
@@ -71,6 +27,17 @@ unrelated edits stale; complete Regex and primary-Worldbook rewrites discard hos
 that the Workshop projection does not model. Editing one of the reviewed eight Regex
 members also turns the complete implementation group into a blocking diagnostic, even
 when the requested operation does not mutate that group.
+
+The delivered custom-group model still conflates three independent facts. A uniquely
+located Regex whose observable content differs from both reviewed implementations is an
+ordinary local modification; the eight-member aggregate is then custom; and only a
+concrete mutation can determine whether overwriting it is applicable. Today one
+`unrecognized` value and one diagnostic code represent all three. Domain verdict and UI
+presentation assign that code different effects, so a real Tavern import reaches a
+`valid-with-warnings` verdict and is then rejected by the final projection schema as
+`Final verdict must match its fixed diagnostic effects`. Even if that presentation drift
+were patched, the resolver receives custom components as `fixed` with `enabled: null`
+and rejects the whole dependency check instead of producing a normal dependency result.
 
 ## [S2] Design
 
@@ -156,13 +123,56 @@ observable behavior, primary Worldbook UID entries, and the current managed inve
 being replaced. Unrelated character Regex, unrelated Worldbooks, card display name,
 optional global/preset Regex, and environment discovery do not make the plan stale.
 
-An eight-member Regex group whose content is neither the reviewed source nor generated
-implementation becomes a warning with `selectedComponentId: null`, not a global blocking
-diagnostic. The group is never auto-rewritten. Unrelated valid operations can proceed;
-an explicit user selection of either reviewed implementation produces the existing
-reviewed eight-member replacement plan from the custom state. The plan and Controller
-continue to reject partial groups, ambiguous locators, unreviewed targets, or background
-content drift in any member actually being replaced.
+Replace the current `selection + selectedComponentId + applicable` model with three
+orthogonal final-state contracts:
+
+1. Each reviewed physical Regex first uses the ordinary entry matcher. A unique readable
+   locator records a source match, generated match, local modification, or unavailable
+   observation. The one installed carrier projects ordinary `exact` or `modified` entry
+   facts; only a physically modified source-carrier member receives
+   `CARD_MANIFEST_ENTRY_CONTENT_MODIFIED`; one custom member must not rewrite the other
+   seven members' entry facts or diagnostics.
+2. The group observation is a discriminated fact: `reviewed(componentId)` when all eight
+   members equal one reviewed implementation, `custom` when all eight locators are unique
+   and readable but their contents are modified or mixed, and `unavailable` when the
+   reviewed structure, locator uniqueness, content, or enabled state is insufficient for
+   safe targeting. Custom is structurally addressable and is not itself a verdict
+   diagnostic. Unavailable retains precise locator/readability facts and is not promoted
+   into a global resolver failure.
+3. Installation membership names exactly one physical carrier. A reviewed observation
+   installs its matching peer; a custom observation installs the source-backed Legacy
+   carrier without claiming that its bodies are reviewed Legacy content; unavailable
+   installs neither peer. Proposal membership is the desired carrier, so no nullable
+   target field, synthetic custom component, or simultaneous logical peer nodes exist.
+   The apply plan derives write applicability from actual/proposed carrier difference and
+   fresh member CAS, never from a global diagnostic effect.
+
+Resolver input exposes the one addressable carrier as a replaceable implementation
+preference. A custom group prefers its source-backed Legacy carrier and therefore remains
+installed, satisfies installation-only relations, and preserves all local content when
+no selected Package requires a different peer. A Workshop Character Package dependency
+or explicit Workshop component installation selects the reviewed Workshop carrier and
+the proposal atomically replaces Legacy instead of appending a second node. Until the
+user applies that visible proposal, no Tavern write occurs. An unavailable group exposes
+neither installable peer, so a relation that requires it becomes normally unsatisfiable
+while unrelated packages and CardComponents still resolve.
+
+Enabled-only edits are physical-entry mutations on the sole installed/proposed carrier,
+not implementation selection. For an addressable custom group, editing a Legacy carrier
+member emits one built-in Regex change with identical initial/target content and
+`implementation: null`. The owner bridge therefore patches only `disabled` under the
+existing locator/content CAS and preserves the local Regex body, substitute mode, unknown
+fields, other members, and order. Selecting the other reviewed carrier instead produces
+one complete reviewed eight-member intent; members already matching the target remain in
+the group CAS, while only final reviewed content and explicitly proposed enabled values
+are written. The implementation source is nullable for custom observations because the
+installed carrier is known while its current content implementation is deliberately not.
+
+The plan and Controller continue to reject an unreviewed target, unavailable group,
+duplicate or crossed ID/name locator, character drift, or fresh content drift in an
+actual mutation target before the first host write. These conditions scope the failed
+operation; they do not make snapshot import, browsing, or unrelated dependency checking
+an engine failure.
 
 The runtime character/image projection consumes the same tolerant raw character Regex
 observation. Therefore editor-produced `NaN`, legacy optional fields, custom substitute
@@ -177,6 +187,16 @@ content, script name, or entry marker is emitted. Where a host value remains
 unrepresentable, use stable field-level diagnostics (for example Regex identity,
 placement, or depth) instead of folding every issue into the generic collection field.
 
+Diagnostic business effect has one domain-owned authority. Actual, resolution, and
+check diagnostics resolve their `warning`, `blocking`, or `no-verdict` effect from that
+authority. UI presentation owns only category and copy; overlay severity is derived from
+the domain effect. The final projection schema continues to reject an internally
+inconsistent verdict, but validates it against the same domain effect rather than a
+second hand-maintained presentation table. Remove
+`CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED`: member-level modified/locator
+diagnostics describe the observable facts, while group classification and mutation
+applicability remain typed state rather than overloaded verdict codes.
+
 Regression coverage must prove the real boundaries rather than helper text:
 
 - editor-shaped `NaN` depths and legacy character Regex values produce a valid bounded
@@ -187,8 +207,15 @@ Regression coverage must prove the real boundaries rather than helper text:
   `substituteRegex`, unrelated objects, and order;
 - unrelated edits between prepare and apply are preserved, while mutation-target drift
   is stale before the first write;
-- a custom eight-member implementation permits unrelated apply and can only be replaced
-  after explicit selection of a reviewed implementation;
+- seven exact members plus one unique locally modified member import through the real
+  Worker projection, show local modification without an engine error, and leave an
+  unrelated dependency visible and checkable;
+- a custom eight-member group remains one installed Legacy carrier under unrelated
+  resolution, does not claim reviewed Legacy content, and is replaced by Workshop only
+  when a selected dependency or direct install targets that carrier;
+- custom enabled-only edits produce a field-only change and preserve content; reviewed
+  replacement covers all eight members, including mixed or already-matching members;
+- unavailable groups make only dependencies or mutations that require that group fail;
 - runtime refresh survives the representative locally edited Regex values.
 
 ## [S3] Out of Scope
@@ -202,13 +229,16 @@ Regression coverage must prove the real boundaries rather than helper text:
   4,096-entry, string, node, or collection hard limits.
 - Installing CSS or JavaScript package assets, changing Regex execution semantics, or
   compiling user Regex during capture.
+- Correcting the catalog source expression `\\[RANDOM_NPC\\]/g`, rebuilding published
+  CardManifest/Registry bytes for that content change, or deciding its intended Tavern
+  execution semantics.
 - Adding a generalized host mutation framework, migration layer, historical session
   protocol reader, deployment, Scripts release, or real Tavern data mutation.
 
 ## Tasks
 
-- [x] T1: Split observed and writable Tavern schemas and update current-only codecs — acceptance: representative legacy/finite host values decode into bounded snapshots, `NaN` depth normalizes to `null`, substitute mode participates in observable identity, and strict package/managed writes retain their existing integer/UUID constraints (covers: S2.1, S2.5)
-- [x] T2: Add raw character-Regex observation and targeted Regex mutation to the Scripts bridge/adapter — acceptance: adapter capture accepts editor-shaped values; enabled-only and reviewed replacement mutations preserve unrelated raw objects, ordering, substitute mode, and unknown fields while strict managed targets write canonical behavior (covers: S2.2, S2.3; depends: T1)
-- [x] T3: Scope ownership scanning and primary Worldbook writes — acceptance: only bound/reserved ownership candidates are opened; unrelated books cannot exhaust the ownership entry budget or fail its reads; primary switches change only the target raw `disable` field and retain durable event/server confirmation (covers: S2.2, S2.3; depends: T1)
-- [x] T4: Replace full-snapshot CAS and global custom-group blocking with target-scoped behavior — acceptance: unrelated local edits survive apply, drift of every actual mutation target fails before writing, custom eight-member content permits unrelated plans, and only an explicit reviewed selection generates its replacement (covers: S2.4; depends: T1, T2, T3)
-- [x] T5: Verify protocol, adapter, Controller, Workshop planning/verdict, and runtime behavior — acceptance: focused regression suites, affected typechecks/lint/module-boundary checks, and the real adapter probe pass; no external publish/deploy or real Tavern mutation is performed (covers: S2.5; depends: T2, T3, T4)
+- [ ] T4: Rebaseline member binding and implementation-group observation — acceptance: one unique modified physical Regex yields one member-level local modification, seven unaffected exact members, one addressable custom group, and exactly one source-backed installed carrier; missing, duplicate, crossed, or unreadable members yield `unavailable` without a synthetic component or group-level blocking diagnostic (covers: S2.4)
+- [ ] T5: Integrate proposal membership with custom/reviewed observation — acceptance: unrelated resolution retains one custom Legacy carrier, a Package dependency or direct install atomically replaces it with the reviewed Workshop carrier, the graph never contains both peers, and unavailable groups only make relations targeting them unsatisfiable (covers: S2.4; depends: T4)
+- [ ] T6: Produce target-scoped enabled and reviewed replacement plans — acceptance: a custom member switch emits one content-preserving enabled-only change; a custom or mixed carrier selected for replacement carries all eight reviewed members, preserves proposed enabled values, and remains guarded by target CAS (covers: S2.3, S2.4; depends: T4, T5)
+- [ ] T7: Unify diagnostic effect authority and add real projection regressions — acceptance: UI severity and projection invariants derive from domain effects, the overloaded group code is absent, a seven-exact/one-modified Tavern snapshot imports through the real Worker as one reviewable installed carrier, and unrelated graph/dependency facts remain available (covers: S2.5; depends: T4, T5)
+- [ ] T8: Verify the integrated contract end to end — acceptance: focused binding, proposal/resolver, apply-plan, projection/interaction, Worker runtime, affected typecheck/lint, and workspace checks pass without deployment, Scripts release, catalog-content mutation, or real Tavern writes (covers: S2.4, S2.5; depends: T6, T7)

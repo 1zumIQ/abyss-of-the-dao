@@ -681,16 +681,6 @@ export const workshopTavernBuiltinRegexChangeSchemaV1 = z.strictObject({
 }).superRefine((change, context) => {
   const contentUnchanged = canonicalizeJson(change.initial.content)
     === canonicalizeJson(change.target.content);
-  if (
-    change.initial.enabled === change.target.enabled
-    && contentUnchanged
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['target'],
-      message: 'Built-in Regex change must not be a no-op',
-    });
-  }
   if (change.implementation === null) {
     if (
       change.sourceEntryId !== change.targetEntryId
@@ -708,7 +698,6 @@ export const workshopTavernBuiltinRegexChangeSchemaV1 = z.strictObject({
   if (
     change.implementation.sourceComponentId
       === change.implementation.targetComponentId
-    || contentUnchanged
   ) {
     context.addIssue({
       code: 'custom',
@@ -766,10 +755,17 @@ function addBuiltinRegexImplementationIssues(
       && change.targetEntryId === expectedTargetEntryId
     ));
   });
+  const hasMutation = implementationChanges.some((change) => (
+    change.sourceEntryId !== change.targetEntryId
+    || change.initial.enabled !== change.target.enabled
+    || canonicalizeJson(change.initial.content)
+      !== canonicalizeJson(change.target.content)
+  ));
   if (
     implementationChanges.length !== expectedMembers.length
     || !sameImplementation
     || !membersAreReviewed
+    || !hasMutation
   ) {
     context.addIssue({
       code: 'custom',

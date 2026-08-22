@@ -1,5 +1,6 @@
 import {
   deepFreezeLocalPreviewValue,
+  localPreviewActualDiagnosticEffectsV1,
   type LocalPreviewActualDiagnosticCode,
   type LocalPreviewActualDiagnosticV1,
   type LocalPreviewActualDiagnosticEffect,
@@ -114,6 +115,24 @@ const resolutionDiagnosticEffects = {
   LocalPreviewResolutionDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
+
+export type LocalPreviewVerdictDiagnosticEffectV1 =
+  LocalPreviewActualDiagnosticEffect;
+
+/** One semantic effect authority shared by verdict and presentation layers. */
+export function localPreviewVerdictDiagnosticEffectV1(
+  code: LocalPreviewVerdictDiagnosticCode,
+): LocalPreviewVerdictDiagnosticEffectV1 {
+  if (code in checkDiagnosticEffects) {
+    return checkDiagnosticEffects[code as LocalPreviewCheckDiagnosticCode];
+  }
+  if (code in resolutionDiagnosticEffects) {
+    return resolutionDiagnosticEffects[code as LocalPreviewResolutionDiagnosticCode];
+  }
+  return localPreviewActualDiagnosticEffectsV1[
+    code as LocalPreviewActualDiagnosticCode
+  ];
+}
 
 function compareBinaryText(left: string, right: string): number {
   if (left < right) return -1;

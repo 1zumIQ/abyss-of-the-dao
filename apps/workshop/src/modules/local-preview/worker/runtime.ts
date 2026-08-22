@@ -1754,6 +1754,7 @@ export class WorkshopPreviewWorkerRuntime {
       state: createLocalPreviewEffectiveProposalStateV1(input),
       graph: projection.graph,
       packageContent: input.packageContent,
+      registryIndex: input.registryIndex,
       readOnly: this.#readOnly,
     });
   }

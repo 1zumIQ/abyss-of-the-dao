@@ -1,6 +1,6 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: designed
+status: in-progress
 updated: 2026-08-22
 branch: dev-cf
 commits:

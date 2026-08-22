@@ -51,7 +51,6 @@ export const localCardManifestBindingDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
 ] as const;
 
 export type LocalCardManifestBindingDiagnosticCode =
@@ -61,10 +60,18 @@ export type LocalCardManifestBindingDiagnostic = Readonly<{
   code: LocalCardManifestBindingDiagnosticCode;
 }>;
 
-export type LocalRegexImplementationSelectionV1 =
+export type LocalRegexImplementationContentMatchV1 =
   | 'source'
   | 'generated'
-  | 'unrecognized';
+  | 'modified'
+  | 'unavailable';
+
+export type LocalRegexImplementationObservationV1 =
+  | Readonly<{
+    kind: 'reviewed';
+    componentId: string;
+  }>
+  | Readonly<{ kind: 'custom' | 'unavailable' }>;
 
 type LocalRegexObservableContentV1 = Extract<
   WorkshopTavernObservableEntryV1,
@@ -77,17 +84,14 @@ export type LocalRegexImplementationMemberBindingV1 = Readonly<{
   sourceIndex: number | null;
   enabled: boolean | null;
   currentContent: LocalRegexObservableContentV1 | null;
-  contentSelection: LocalRegexImplementationSelectionV1;
+  contentMatch: LocalRegexImplementationContentMatchV1;
 }>;
 
 export type LocalRegexImplementationGroupBindingV1 = Readonly<{
   sourceComponentId: string;
   generatedComponentId: string;
-  selectedComponentId: string | null;
-  selection: LocalRegexImplementationSelectionV1;
-  applicable: boolean;
+  observation: LocalRegexImplementationObservationV1;
   members: readonly LocalRegexImplementationMemberBindingV1[];
-  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
 export type LocalManagedEntryImplementationV1 = Readonly<{
@@ -561,63 +565,60 @@ function bindRegexImplementationGroups(input: Readonly<{
       : regexObservableContent(located.contentIdentity);
     const sourceContent = manifestRegexObservableContent(pair.source);
     const generatedContent = manifestRegexObservableContent(pair.generated);
-    const contentSelection = observableContentEqual(currentContent, sourceContent)
-      ? 'source' as const
-      : observableContentEqual(currentContent, generatedContent)
-        ? 'generated' as const
-        : 'unrecognized' as const;
+    const contentMatch = currentContent === null
+      ? 'unavailable' as const
+      : observableContentEqual(currentContent, sourceContent)
+        ? 'source' as const
+        : observableContentEqual(currentContent, generatedContent)
+          ? 'generated' as const
+          : 'modified' as const;
     return Object.freeze({
       sourceEntryId: pair.source.entryId,
       generatedEntryId: pair.generated.entryId,
       sourceIndex: located?.sourceIndex ?? null,
       enabled: located?.enabled ?? null,
       currentContent,
-      contentSelection,
+      contentMatch,
     });
   });
   const sourceIndexes = members.flatMap(({ sourceIndex }) => (
     sourceIndex === null ? [] : [sourceIndex]
   ));
-  const applicable = structureIsExact
+  const addressable = structureIsExact
     && members.every(({ sourceIndex, currentContent, enabled }) => (
       sourceIndex !== null && currentContent !== null && enabled !== null
     ))
     && new Set(sourceIndexes).size === reviewed.members.length;
-  const selection = applicable
-    && members.every(({ contentSelection }) => contentSelection === 'source')
-    ? 'source' as const
-    : applicable
-      && members.every(({ contentSelection }) => contentSelection === 'generated')
-      ? 'generated' as const
-      : 'unrecognized' as const;
-  const diagnostics = selection === 'unrecognized'
-    ? Object.freeze([diagnostic('CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED')])
-    : Object.freeze([]);
-  const selectedComponentId = selection === 'source'
-    ? sourceComponentId
-    : selection === 'generated' ? generatedComponentId : null;
+  const observation: LocalRegexImplementationObservationV1 = !addressable
+    ? Object.freeze({ kind: 'unavailable' as const })
+    : members.every(({ contentMatch }) => contentMatch === 'source')
+      ? Object.freeze({ kind: 'reviewed' as const, componentId: sourceComponentId })
+      : members.every(({ contentMatch }) => contentMatch === 'generated')
+        ? Object.freeze({ kind: 'reviewed' as const, componentId: generatedComponentId })
+        : Object.freeze({ kind: 'custom' as const });
   const group = Object.freeze({
     sourceComponentId,
     generatedComponentId,
-    selectedComponentId,
-    selection,
-    applicable,
+    observation,
     members: Object.freeze(members),
-    diagnostics,
   });
 
-  if (structureIsExact) {
+  const installedComponentId = observation.kind === 'reviewed'
+    ? observation.componentId
+    : observation.kind === 'custom' ? sourceComponentId : null;
+  if (installedComponentId !== null) {
     for (const [index, pair] of pairs.entries()) {
       const member = members[index]!;
       const implementationBase = Object.freeze({
         sourceComponentId,
         generatedComponentId,
       });
-      if (selection === 'source') {
+      if (installedComponentId === sourceComponentId) {
+        const contentModified = member.contentMatch !== 'source';
         implementationBindings.set(pair.source.entryId, Object.freeze({
           entryId: pair.source.entryId,
           kind: 'regex' as const,
-          status: 'exact' as const,
+          status: contentModified ? 'modified' as const : 'exact' as const,
           sourceIndex: member.sourceIndex!,
           enabled: member.enabled,
           implementation: Object.freeze({
@@ -625,11 +626,16 @@ function bindRegexImplementationGroups(input: Readonly<{
             role: 'source' as const,
             peerEntryId: pair.generated.entryId,
           }),
-          diagnostics: member.enabled === null
-            ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
-            : Object.freeze([]),
+          diagnostics: Object.freeze([
+            ...(contentModified
+              ? [diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED')]
+              : []),
+            ...(member.enabled === null
+              ? [diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')]
+              : []),
+          ]),
         }));
-      } else if (selection === 'generated') {
+      } else {
         implementationBindings.set(pair.generated.entryId, Object.freeze({
           entryId: pair.generated.entryId,
           kind: 'regex' as const,
@@ -661,7 +667,7 @@ function bindRegexImplementationGroups(input: Readonly<{
       ...implementationBindings.values(),
     ].sort((left, right) => left.entryId.localeCompare(right.entryId, 'en'))),
     groups: Object.freeze([group]),
-    diagnostics,
+    diagnostics: Object.freeze([]),
   });
 }
 

@@ -74,7 +74,10 @@ type ComparableNode = Readonly<{
     sourceComponentId: string;
     generatedComponentId: string;
     role: 'source' | 'generated';
-    applicable: boolean;
+    observation: Readonly<{
+      kind: 'reviewed' | 'custom' | 'unavailable';
+      componentId?: string;
+    }>;
   }> | null;
 }>;
 

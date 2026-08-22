@@ -262,7 +262,10 @@ function characterImplementationState(
   const implementation = {
     sourceComponentId: LEGACY_INJECTION_ID,
     generatedComponentId: WORKSHOP_INJECTION_ID,
-    applicable: true,
+    observation: {
+      kind: 'reviewed' as const,
+      componentId: LEGACY_INJECTION_ID,
+    },
   } as const;
   const availableComponents = [
     { id: CORE_ID, required: true, implementation: null },

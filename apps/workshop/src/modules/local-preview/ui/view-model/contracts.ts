@@ -5,12 +5,10 @@ import {
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
   localPreviewResolutionDiagnosticCodes,
+  localPreviewVerdictDiagnosticEffectV1,
 } from '@/modules/local-preview/domain';
 
-import {
-  localPreviewDiagnosticPresentationV1,
-  type LocalPreviewDiagnosticOverlayViewModelV1,
-} from './diagnostic-overlay';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
 import type { LocalPreviewGraphViewModelV2 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
@@ -781,28 +779,38 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
     });
   }
   projection.overlay.items.forEach((item, itemIndex) => {
-    if (item.severity !== localPreviewDiagnosticPresentationV1[item.code].severity) {
+    const expectedSeverity = localPreviewVerdictDiagnosticEffectV1(item.code)
+      === 'warning' ? 'warning' : 'blocked';
+    if (item.severity !== expectedSeverity) {
       context.addIssue({
         code: 'custom',
         path: ['overlay', 'items', itemIndex, 'severity'],
-        message: 'Overlay diagnostic severity must match its fixed presentation',
+        message: 'Overlay diagnostic severity must match its domain effect',
       });
     }
   });
 
-  const verdictSeverities = projection.graph.verdict.diagnosticCodes.map(
-    (code) => localPreviewDiagnosticPresentationV1[code].severity,
+  const verdictEffects = projection.graph.verdict.diagnosticCodes.map(
+    localPreviewVerdictDiagnosticEffectV1,
   );
-  const hasBlockingDiagnostic = verdictSeverities.includes('blocked');
+  const hasBlockingDiagnostic = verdictEffects.includes('blocking');
+  const hasNoVerdictDiagnostic = verdictEffects.includes('no-verdict');
   if (projection.graph.verdict.status === 'verdict') {
     const { verdict } = projection.graph.verdict;
     if (
-      (verdict === 'valid' && verdictSeverities.length > 0)
+      (verdict === 'valid' && verdictEffects.length > 0)
       || (
         verdict === 'valid-with-warnings'
-        && (verdictSeverities.length === 0 || hasBlockingDiagnostic)
+        && (
+          verdictEffects.length === 0
+          || hasBlockingDiagnostic
+          || hasNoVerdictDiagnostic
+        )
       )
-      || (verdict === 'invalid' && !hasBlockingDiagnostic)
+      || (
+        verdict === 'invalid'
+        && (!hasBlockingDiagnostic || hasNoVerdictDiagnostic)
+      )
     ) {
       context.addIssue({
         code: 'custom',

@@ -4,8 +4,16 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,
+  projectWorkshopTavernRegexObservableV1,
+  workshopTavernObservableHashPayloadV1,
+  type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  canonicalizeJson,
+  type CardManifestDataV2,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
   createJsonLocalPreviewSolverKernelV1,
@@ -27,6 +35,11 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
+import {
+  decodeWorkshopLocalPreviewDetailResponse,
+  encodeWorkshopLocalPreviewDetailRequest,
+  type WorkshopLocalPreviewDetailResponseV2,
+} from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
@@ -118,10 +131,161 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   )).join('');
 }
 
+function workerRegex(
+  index: number,
+  replaceString: string,
+): WorkshopTavernRegexV1 {
+  return {
+    id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
+    scriptName: `Worker pool ${index + 1}`,
+    enabled: true,
+    findRegex: `WORKER_POOL_${index + 1}`,
+    replaceString,
+    trimStrings: [],
+    source: {
+      userInput: true,
+      aiOutput: false,
+      slashCommand: false,
+      worldInfo: false,
+      reasoning: false,
+    },
+    destination: { display: false, prompt: true },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+
+async function tavernRegexObservableHash(
+  regex: WorkshopTavernRegexV1,
+): Promise<`sha256:${string}`> {
+  const observable = projectWorkshopTavernRegexObservableV1(regex);
+  const canonical = canonicalizeJson(
+    workshopTavernObservableHashPayloadV1(observable),
+  );
+  return `sha256:${await sha256(encoder.encode(canonical))}`;
+}
+
+async function customRegexCardFixture(): Promise<Readonly<{
+  manifest: CardManifestDataV2;
+  regexes: readonly WorkshopTavernRegexV1[];
+  legacyComponentId: string;
+  modifiedEntryId: string;
+  unrelatedComponentId: string;
+  unrelatedEntryId: string;
+}>> {
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
+    workerRegex(index, `source-${index}`)
+  ));
+  const generatedRegexes = Array.from({ length: 8 }, (_, index) => (
+    workerRegex(index, `generated-${index}`)
+  ));
+  const sourceEntries = await Promise.all(reviewed.members.map(
+    async ({ sourceEntryId }, index) => {
+      const tavernRegex = sourceRegexes[index]!;
+      return {
+        entryId: sourceEntryId,
+        kind: 'regex' as const,
+        provenance: 'source-backed' as const,
+        defaultEnabled: true,
+        sourceBinding: {
+          sourceType: 'regex' as const,
+          sourceId: tavernRegex.id,
+          sourceName: tavernRegex.scriptName,
+          contentHash: `sha256:${String(index + 1).repeat(64).slice(0, 64)}` as const,
+          tavernObservableHash: await tavernRegexObservableHash(tavernRegex),
+        },
+        tavernRegex,
+      };
+    },
+  ));
+  const generatedEntries = reviewed.members.map((member, index) => ({
+    entryId: member.generatedEntryId,
+    kind: 'regex' as const,
+    provenance: 'build-generated' as const,
+    defaultEnabled: true,
+    derivedFromEntryId: member.sourceEntryId,
+    tavernRegex: generatedRegexes[index]!,
+  }));
+  const unrelatedRegex = workerRegex(8, 'unrelated-exact');
+  const unrelatedEntryId = 'daoyuan.regex.worker_unrelated';
+  const unrelatedComponentId = 'daoyuan.regex.worker_unrelated_component';
+  const unrelatedEntry = {
+    entryId: unrelatedEntryId,
+    kind: 'regex' as const,
+    provenance: 'source-backed' as const,
+    defaultEnabled: true,
+    sourceBinding: {
+      sourceType: 'regex' as const,
+      sourceId: unrelatedRegex.id,
+      sourceName: unrelatedRegex.scriptName,
+      contentHash: `sha256:${'9'.repeat(64)}` as const,
+      tavernObservableHash: await tavernRegexObservableHash(unrelatedRegex),
+    },
+  };
+  const manifest: CardManifestDataV2 = {
+    coreVersion: '5.2.0',
+    source: {
+      catalogVersion: 'v52',
+      formalName: 'Worker Custom Regex Card',
+      aliases: [],
+      contentHash: `sha256:${'f'.repeat(64)}`,
+    },
+    components: [{
+      id: 'daoyuan.core',
+      displayName: '道源核心',
+      description: '',
+      required: true,
+      memberEntryIds: [],
+      dependencies: {},
+      conflicts: {},
+    }, {
+      id: reviewed.componentIds.legacy,
+      displayName: 'Source pools',
+      description: '',
+      required: false,
+      memberEntryIds: sourceEntries.map(({ entryId }) => entryId),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { [reviewed.componentIds.workshop]: '^5.2.0' },
+    }, {
+      id: reviewed.componentIds.workshop,
+      displayName: 'Workshop pools',
+      description: '',
+      required: false,
+      memberEntryIds: generatedEntries.map(({ entryId }) => entryId),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { [reviewed.componentIds.legacy]: '^5.2.0' },
+    }, {
+      id: unrelatedComponentId,
+      displayName: 'Unrelated Regex',
+      description: '',
+      required: false,
+      memberEntryIds: [unrelatedEntryId],
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+    }],
+    entries: [...sourceEntries, ...generatedEntries, unrelatedEntry],
+  };
+  return {
+    manifest,
+    regexes: [
+      { ...sourceRegexes[0]!, replaceString: 'locally-modified' },
+      ...sourceRegexes.slice(1),
+      unrelatedRegex,
+    ],
+    legacyComponentId: reviewed.componentIds.legacy,
+    modifiedEntryId: reviewed.members[0]!.sourceEntryId,
+    unrelatedComponentId,
+    unrelatedEntryId,
+  };
+}
+
 async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
   includeCardManifest = false,
+  cardManifest: CardManifestDataV2 | null = null,
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
@@ -226,7 +390,8 @@ async function createSignedFixture(
   });
   const index = {
     schemaVersion: 3,
-    cardManifests: includeCardManifest ? [{
+    cardManifests: cardManifest === null
+      ? includeCardManifest ? [{
       coreVersion: '5.2.0',
       source: {
         catalogVersion: 'v52',
@@ -255,7 +420,8 @@ async function createSignedFixture(
           contentHash: `sha256:${'e'.repeat(64)}`,
         },
       }],
-    }] : [],
+        }] : []
+      : [cardManifest],
     packages,
   } satisfies RegistryIndex;
   const indexIdentity = await identifyRegistryIndex(index);
@@ -416,11 +582,16 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
+  const detailResponses: WorkshopLocalPreviewDetailResponseV2[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
-      const response = decodeWorkshopPreviewWorkerResponse(message);
-      responses.push(response);
-      options.onResponse?.(response);
+      try {
+        const response = decodeWorkshopPreviewWorkerResponse(message);
+        responses.push(response);
+        options.onResponse?.(response);
+      } catch {
+        detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(message));
+      }
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
@@ -461,6 +632,20 @@ function createHarness(options: Readonly<{
       } as WorkshopPreviewWorkerRequest));
     },
     currentRevision: () => revision,
+    async detailNode(
+      ownerId: string,
+    ): Promise<readonly WorkshopLocalPreviewDetailResponseV2[]> {
+      detailResponses.length = 0;
+      await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
+        channel: 'local-preview-detail',
+        requestId: `detail_${revision}`,
+        sessionRevision: revision,
+        kind: 'node',
+        nodeKind: 'component',
+        ownerId,
+      }));
+      return [...detailResponses];
+    },
   };
 }
 
@@ -1270,6 +1455,166 @@ describe('Workshop preview Worker runtime', () => {
       coverage: 'complete',
     });
     expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
+  });
+
+  it('imports one locally modified reviewed Regex without blocking unrelated checks', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_custom_regex';
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId,
+      cardName: card.manifest.source.formalName,
+      installation: null,
+      worldbookEntries: [],
+      regexes: card.regexes.map((regex, index) => ({
+        sourceId: `worker-regex-source-${index + 1}`,
+        managed: null,
+        regex,
+      })),
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
+      diagnostics: [],
+    });
+
+    const imported = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes,
+    });
+
+    expect(imported).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+    const state = finalState(imported);
+    expect(state.card).toMatchObject({
+      status: 'exact',
+      coverage: 'complete',
+    });
+    expect(state.card?.managedEntries).toMatchObject({
+      exact: 8,
+      modified: 1,
+    });
+    expect(state.projection.graph.verdict).toMatchObject({
+      status: 'no-verdict',
+      diagnosticCodes: expect.arrayContaining([
+        'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+      ]),
+    });
+    expect(state.projection.graph.nodes.map(({ ownerId }) => ownerId)).toContain(
+      card.legacyComponentId,
+    );
+    expect(await harness.detailNode(card.legacyComponentId)).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            contentStatus: 'modified',
+            entries: expect.arrayContaining([expect.objectContaining({
+              entryId: card.modifiedEntryId,
+              title: 'Worker pool 1',
+              editable: true,
+              content: expect.objectContaining({
+                installedStatus: 'modified',
+                nextStatus: 'modified',
+              }),
+            })]),
+          }),
+        }),
+      }),
+    );
+
+    const checking = await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: card.legacyComponentId },
+        entryId: card.modifiedEntryId,
+        enabled: false,
+      },
+    });
+    const locallyEdited = finalState(checking);
+    expect(locallyEdited.projection.graph.verdict).toMatchObject({
+      status: 'no-verdict',
+      diagnosticCodes: expect.arrayContaining([
+        'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+      ]),
+    });
+    const dependencyCheck = await harness.send({ kind: 'repair' });
+    const plan = dependencyCheck.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!plan || plan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected an empty dependency-check hydration plan');
+    }
+    expect(plan.resources).toEqual([]);
+    const checked = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: [],
+    }));
+    expect(checked.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+      diagnosticCodes: expect.arrayContaining([
+        'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+      ]),
+    });
+    expect(checked.projection.overlay).toMatchObject({
+      state: 'warning',
+      items: expect.arrayContaining([expect.objectContaining({
+        code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+        severity: 'warning',
+      })]),
+    });
+    expect(checked.projection.diff.summary.changedEntries).toBe(1);
+    expect(await harness.detailNode(card.legacyComponentId)).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            entries: expect.arrayContaining([expect.objectContaining({
+              entryId: card.modifiedEntryId,
+              enabled: expect.objectContaining({ next: false }),
+            })]),
+          }),
+        }),
+      }),
+    );
+    const unrelated = checked.projection.graph.nodes.find(({ ownerId }) => (
+      ownerId === card.unrelatedComponentId
+    ));
+    const core = checked.projection.graph.nodes.find(({ ownerId }) => (
+      ownerId === 'daoyuan.core'
+    ));
+    expect(unrelated).toBeDefined();
+    expect(core).toBeDefined();
+    expect(checked.projection.graph.edges).toContainEqual(expect.objectContaining({
+      sourceNodeId: unrelated?.nodeId,
+      targetNodeId: core?.nodeId,
+    }));
   });
 
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {
