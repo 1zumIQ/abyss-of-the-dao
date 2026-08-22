@@ -16,6 +16,7 @@ import {
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
 import { presentWorkshopTavernActionError } from './tavern-action-error';
+import { WorkshopTavernSessionTerminatedError } from './workshop-preview-errors';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -111,6 +112,19 @@ function theme(themeMode: 'light' | 'dark', actionId = 'connect_0123456789') {
     type: 'theme',
     actionId,
     theme: themeMode,
+  });
+}
+
+function sessionInvalidated(
+  reason: 'character-changed' | 'closed' | 'reloaded',
+) {
+  return workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'session-invalidated',
+    actionId: 'action_invalidated_0123456789',
+    reason,
   });
 }
 
@@ -683,7 +697,7 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('connection_deadline'),
-      expect.any(Error),
+      expect.objectContaining({ code: 'connection-timeout' }),
     );
 
     disconnect();
@@ -797,10 +811,109 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('port_messageerror'),
-      expect.any(Error),
+      expect.objectContaining({ code: 'port-messageerror' }),
     );
     disconnect();
     channel.port2.close();
+  });
+
+  it('rejects pending work as an already-owned session termination', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => 'capture_pending_0123456789',
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const pending = bridge.captureSnapshot().catch((error: unknown) => error);
+    channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+
+    await expect(pending).resolves.toBeInstanceOf(
+      WorkshopTavernSessionTerminatedError,
+    );
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('port_messageerror'),
+      expect.objectContaining({ code: 'port-messageerror' }),
+    );
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('keeps expected invalidation stable after delayed window signals', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    channel.port2.postMessage(sessionInvalidated('character-changed'));
+    await waitForBridgeStatus(bridge, 'invalidated');
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(false),
+    } as unknown as MessageEvent<unknown>);
+
+    const delayed = new MessageChannel();
+    const closeDelayedPort = vi.spyOn(delayed.port1, 'close');
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [delayed.port1],
+      data: ready('delayed_ready_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+    harness.dispatch('messageerror', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+    } as unknown as MessageEvent<unknown>);
+
+    expect(closeDelayedPort).toHaveBeenCalledOnce();
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'character-changed',
+      dismissible: false,
+    });
+    expect(consoleError).not.toHaveBeenCalled();
+    disconnect();
+    channel.port2.close();
+    delayed.port2.close();
   });
 
   it('transfers artifact buffers exactly once without cloning them into the iframe', async () => {

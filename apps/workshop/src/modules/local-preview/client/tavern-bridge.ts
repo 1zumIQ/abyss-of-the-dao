@@ -15,7 +15,10 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
-import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernSessionTerminatedError,
+} from './workshop-preview-errors';
 import {
   reportWorkshopTavernClientFailure,
   WorkshopTavernClientRuntimeError,
@@ -212,10 +215,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     for (const listener of listeners) listener();
   }
 
-  function rejectPending(message: string): void {
+  function rejectPending(): void {
     for (const pending of pendingActions.values()) {
       clearTimer(pending.timer);
-      pending.reject(new Error(message));
+      pending.reject(new WorkshopTavernSessionTerminatedError());
     }
     pendingActions.clear();
   }
@@ -235,7 +238,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     next: WorkshopTavernBridgeState = UNAVAILABLE_STATE,
   ): void {
     cancelConnectionDeadline();
-    rejectPending('Workshop Tavern session ended');
+    rejectPending();
     discardAttempt();
     publish(next);
   }
@@ -455,12 +458,16 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     ) {
       return;
     }
+    const connectionIsLive = state.status === 'connecting'
+      || connection !== null;
     if (parentOrigin !== null && event.origin !== parentOrigin) {
       event.ports[0]?.close();
-      failConnection(
-        'window_message_identity',
-        new WorkshopTavernClientRuntimeError('window-message-mismatched'),
-      );
+      if (connectionIsLive) {
+        failConnection(
+          'window_message_identity',
+          new WorkshopTavernClientRuntimeError('window-message-mismatched'),
+        );
+      }
       return;
     }
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
@@ -483,6 +490,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (event.ports.length !== 1) return;
+    if (!connectionIsLive) {
+      event.ports[0].close();
+      return;
+    }
     if (applyOutcomeUnknown) {
       event.ports[0]?.close();
       return;
@@ -557,6 +568,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       || !isExactHttpOrigin(event.origin)
       || (parentOrigin !== null && event.origin !== parentOrigin)
     ) {
+      return;
+    }
+    if (state.status !== 'connecting' && connection === null) {
+      event.ports[0]?.close();
       return;
     }
     failConnection(
