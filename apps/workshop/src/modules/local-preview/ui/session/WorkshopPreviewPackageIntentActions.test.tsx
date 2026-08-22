@@ -564,12 +564,13 @@ describe('consumer package intent actions', () => {
     expect(status).not.toHaveTextContent('稍后');
   });
 
-  it('keeps a classified integrity failure while pausing local changes', () => {
+  it('keeps a classified integrity failure and offers the shared retry action', () => {
+    const onRetry = vi.fn();
     render(
       <PackageIntentRegistryStatus
         failureCategory="integrity"
         interactive={false}
-        onRetry={vi.fn()}
+        onRetry={onRetry}
         status="failed"
       />,
     );
@@ -577,6 +578,10 @@ describe('consumer package intent actions', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('公开目录内容校验未通过');
     expect(alert).toHaveTextContent('安装调整已暂停');
+    const retry = screen.getByRole('button', { name: '重试公开目录' });
+    expect(retry).toHaveAttribute('title', '重试公开目录');
+    fireEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 
   it('describes each install state without inventing a solver verdict', () => {

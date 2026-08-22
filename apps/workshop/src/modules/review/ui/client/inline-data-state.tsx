@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
+import { RefreshActionButton } from '@/modules/shell/ui';
 
 export function ReviewInlineDataState({
   error,
@@ -39,9 +39,10 @@ export function ReviewInlineDataState({
         </p>
         {failed ? (
           <div className="c-review-actions">
-            <Button onClick={onRetry} type="button" variant="outline">
-              重新读取{label}
-            </Button>
+            <RefreshActionButton
+              label={`重新读取${label}`}
+              onClick={onRetry}
+            />
           </div>
         ) : null}
       </div>

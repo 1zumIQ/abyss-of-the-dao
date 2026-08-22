@@ -1,10 +1,9 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
-
 import type {
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+import { RefreshActionButton } from '@/modules/shell/ui';
 import {
   ReviewEntryView,
   reviewEntryTypeLabels,
@@ -54,13 +53,10 @@ export function ReviewEntryInspector({
           </p>
           {failed ? (
             <div className="c-review-actions">
-              <Button
-                onClick={() => { void state.mutate(); }}
-                type="button"
-                variant="outline"
-              >
-                重新读取条目
-              </Button>
+              <RefreshActionButton
+                label="重新读取条目"
+                onClick={state.mutate}
+              />
             </div>
           ) : null}
         </>

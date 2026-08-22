@@ -1,15 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('lucide-react', async () => {
-  const { createElement } = await import('react');
-  return {
-    RotateCcw: () => createElement('span', { 'data-testid': 'reset-icon' }),
-    Undo2: () => createElement('span', { 'data-testid': 'undo-icon' }),
-  };
-});
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
@@ -17,7 +9,13 @@ import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-pre
 
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 
-function createPreview(undoDepth: number): WorkshopPreviewContextValue {
+function createPreview(
+  undoDepth: number,
+  repairable = false,
+): WorkshopPreviewContextValue {
+  const reason = repairable
+    ? 'resolution-incomplete' as const
+    : 'pending-card-context' as const;
   return {
     actions: {
       activateTavernBridge: vi.fn(async () => undefined),
@@ -44,9 +42,21 @@ function createPreview(undoDepth: number): WorkshopPreviewContextValue {
     revision: 1,
     registry: { status: 'available', source: 'current', error: null },
     state: workshopPreviewWorkerCurrentViewStateSchema.parse({
-      analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
+      analysis: { status: 'no-verdict', verdict: null, reason },
       readOnly: false,
-      card: null,
+      card: repairable ? {
+        status: 'exact',
+        coverage: 'partial',
+        coreVersion: '5.2.0',
+        managedEntries: {
+          exact: 1,
+          modified: 0,
+          unverified: 0,
+          ambiguous: 0,
+          unmatched: 0,
+        },
+        diagnostics: [],
+      } : null,
       installedReleases: [],
       packageIntents: [],
       locks: 0,
@@ -55,7 +65,7 @@ function createPreview(undoDepth: number): WorkshopPreviewContextValue {
       closure: null,
       transition: null,
       packageIntentDirection: null,
-      projection: createEmptyLocalPreviewProjectionV2(),
+      projection: createEmptyLocalPreviewProjectionV2(reason),
     }),
   };
 }
@@ -72,8 +82,6 @@ describe('WorkshopPreviewActions', () => {
 
     const undo = screen.getByRole('button', { name: '撤销调整，可撤销 3 次' });
     const reset = screen.getByRole('button', { name: '重置全部调整，共 3 次' });
-    expect(within(undo).getByTestId('undo-icon')).toBeInTheDocument();
-    expect(within(reset).getByTestId('reset-icon')).toBeInTheDocument();
 
     fireEvent.click(undo);
     fireEvent.click(reset);
@@ -107,5 +115,21 @@ describe('WorkshopPreviewActions', () => {
 
     expect(screen.queryByRole('region', { name: '预览操作' }))
       .not.toBeInTheDocument();
+  });
+
+  it('runs automatic repair through its concise action', async () => {
+    const preview = createPreview(0, true);
+    const onRepairFeedback = vi.fn();
+    render(
+      <WorkshopPreviewActions
+        onRepairFeedback={onRepairFeedback}
+        preview={preview}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
+
+    expect(preview.actions.repair).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onRepairFeedback).toHaveBeenCalledWith('unchanged'));
   });
 });

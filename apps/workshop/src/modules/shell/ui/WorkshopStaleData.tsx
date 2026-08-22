@@ -1,8 +1,8 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
 import { useId, type ReactNode } from 'react';
 
+import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopNotice } from './WorkshopNotice';
 
 export function WorkshopStaleData({
@@ -26,9 +26,10 @@ export function WorkshopStaleData({
       <div id={descriptionId}>
         <WorkshopNotice
           action={(
-            <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
-              重新读取最新状态
-            </Button>
+            <RefreshActionButton
+              label="重新读取最新状态"
+              onClick={onRetry}
+            />
           )}
           role="alert"
           title="当前显示的是上次成功读取的数据"

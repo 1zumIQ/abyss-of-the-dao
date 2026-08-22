@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -237,25 +238,34 @@ describe('WorkshopTavernSnapshotPicker', () => {
       </WorkshopTavernSnapshotPicker>,
     );
 
-    expect(screen.getByRole('button', { name: '重新加载' }))
+    expect(screen.getByRole('button', { name: '重新读取' }))
       .toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tavern 当前角色' }))
       .not.toBeInTheDocument();
   });
 
-  it('allows warning-only previews and keeps apply last in the action row', async () => {
+  it('allows warning-only previews through prepare and apply states', async () => {
     testState.bridge = createBridge(vi.fn());
     const preview = createApplicablePreview();
-    vi.spyOn(preview.actions, 'prepareTavernApply').mockResolvedValue({
+    const preparedApply = {
       snapshotId: 'snapshot_0123456789',
       previewId: 'preview_0123456789',
       planHash: 'a'.repeat(64),
-    });
+    };
+    let resolvePrepare!: (prepared: typeof preparedApply) => void;
+    vi.spyOn(preview.actions, 'prepareTavernApply')
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolvePrepare = resolve;
+      }))
+      .mockResolvedValue(preparedApply);
+    let resolveApply!: (applied: boolean) => void;
     vi.spyOn(preview.actions, 'applyTavernPrepared').mockImplementation(
-      async (_previewId, onState) => {
+      (_previewId, onState) => {
         if (!onState) throw new Error('Expected apply state observer');
         onState({ state: 'verifying', dismissible: false });
-        return true;
+        return new Promise((resolve) => {
+          resolveApply = resolve;
+        });
       },
     );
 
@@ -274,37 +284,43 @@ describe('WorkshopTavernSnapshotPicker', () => {
     );
 
     const headerActions = screen.getByLabelText('预览页头操作');
-    expect(within(headerActions).getAllByRole('button').map((button) => (
-      button.textContent
-    ))).toEqual(['重新加载', '准备应用到 Tavern']);
+    expect(within(headerActions).getByRole('button', { name: '重新读取' }))
+      .toBeEnabled();
+    expect(within(headerActions).getByRole('button', { name: '应用到 Tavern' }))
+      .toBeEnabled();
     expect(screen.queryByRole('region', { name: 'Tavern 应用状态' }))
       .not.toBeInTheDocument();
 
     fireEvent.click(within(headerActions).getByRole('button', {
-      name: '准备应用到 Tavern',
+      name: '应用到 Tavern',
     }));
+    expect(within(headerActions).getByRole('button', { name: '验证中' }))
+      .toBeDisabled();
+    await act(async () => resolvePrepare(preparedApply));
 
     await waitFor(() => {
-      expect(within(headerActions).getAllByRole('button').map((button) => (
-        button.textContent
-      ))).toEqual(['重新加载', '取消', '确认应用']);
+      expect(within(headerActions).getByRole('button', { name: '取消' }))
+        .toBeEnabled();
+      expect(within(headerActions).getByRole('button', { name: '确认应用' }))
+        .toBeEnabled();
     });
-    expect(within(headerActions).getAllByRole('button').at(-1))
-      .toHaveAccessibleName('确认应用');
     expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
       .toHaveTextContent('共 2 项调整，其中 2 个条目发生变化');
 
     fireEvent.click(within(headerActions).getByRole('button', {
       name: '确认应用',
     }));
+    expect(within(headerActions).getByRole('button', { name: '应用中' }))
+      .toBeDisabled();
+    await act(async () => resolveApply(true));
     await waitFor(() => {
       expect(within(headerActions).getByRole('button', {
-        name: '准备应用到 Tavern',
+        name: '应用到 Tavern',
       })).toBeEnabled();
     });
 
     fireEvent.click(within(headerActions).getByRole('button', {
-      name: '准备应用到 Tavern',
+      name: '应用到 Tavern',
     }));
     await waitFor(() => {
       expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
@@ -340,7 +356,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     );
 
     fireEvent.click(screen.getByRole('button', {
-      name: '准备应用到 Tavern',
+      name: '应用到 Tavern',
     }));
 
     const alert = await screen.findByRole('alert');

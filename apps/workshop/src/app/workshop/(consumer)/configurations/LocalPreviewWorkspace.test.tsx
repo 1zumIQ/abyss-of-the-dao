@@ -447,7 +447,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: '尝试自动处理',
+      name: '自动处理',
     }));
 
     // 反馈短暂替换 detail 行而不是叠加,布局高度不受影响。
@@ -486,7 +486,7 @@ describe('LocalPreviewWorkspace', () => {
       vi.useFakeTimers();
 
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: '尝试自动处理' }));
+        fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
       });
       expect(screen.getByText('已自动调整。')).toHaveAttribute('role', 'status');
 

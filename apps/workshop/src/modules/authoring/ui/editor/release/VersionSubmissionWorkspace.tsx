@@ -2,6 +2,7 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -39,6 +40,7 @@ import { ConfirmDialog } from '../../components/confirm-dialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
+import { LoadMoreFindingsButton } from '../LoadMoreFindingsButton';
 import {
   draftProjectionRevision,
 } from '../data/projection-state';
@@ -656,17 +658,12 @@ export function VersionSubmissionWorkspace({
                       <p className="c-release-error" role="alert">{findingsError}</p>
                     ) : null}
                     {hasMoreFindings ? (
-                      <Button
-                        disabled={validationState.loadingMore}
-                        onClick={() => void validationState.loadMoreFindings()}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        {validationState.loadingMore
-                          ? '正在载入…'
-                          : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
-                      </Button>
+                      <LoadMoreFindingsButton
+                        displayed={validationState.findings.length}
+                        total={validationState.totalFindings}
+                        pending={validationState.loadingMore}
+                        onLoad={() => void validationState.loadMoreFindings()}
+                      />
                     ) : null}
                   </div>
                 ) : null}
@@ -704,13 +701,15 @@ export function VersionSubmissionWorkspace({
                   <ReleaseActionRow
                     actions={(
                       <Button
+                        aria-label="删除草稿与 package"
                         disabled={pending !== null}
                         onClick={() => setDeleteDialogOpen(true)}
                         size="sm"
                         type="button"
                         variant="destructive"
                       >
-                        删除草稿与 package
+                        <Trash2 aria-hidden="true" data-icon="inline-start" />
+                        删除作品
                       </Button>
                     )}
                     description="仅可删除从未发布的内容；删除后无法恢复。"

@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { LoaderCircle, RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
@@ -17,6 +18,7 @@ import {
 import {
   HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
+  RefreshActionButton,
   sendWorkshopMutation,
   WorkshopMutationError,
 } from '@/modules/shell/ui';
@@ -147,18 +149,21 @@ export function PublicationRetry({
           type="button"
           variant="outline"
         >
+          {pending ? (
+            <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <RotateCcw aria-hidden="true" data-icon="inline-start" />
+          )}
           {pending ? '正在登记重试…' : committed ? '发布重试已登记' : '重试发布'}
         </Button>
         {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
         {committed && refreshFailed ? (
-          <Button
-            disabled={refreshing}
-            onClick={() => { void refreshCommittedPublication(); }}
-            type="button"
-            variant="outline"
-          >
-            {refreshing ? '正在重新读取…' : '重新读取发布状态'}
-          </Button>
+          <RefreshActionButton
+            label="重新读取发布状态"
+            onClick={refreshCommittedPublication}
+            pending={refreshing}
+            pendingLabel="正在重新读取发布状态"
+          />
         ) : null}
       </div>
       <HighRiskConfirmDialog

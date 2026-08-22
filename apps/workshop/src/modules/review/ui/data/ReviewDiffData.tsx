@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { LoaderCircle, Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 
 import type {
@@ -50,6 +51,7 @@ export function ReviewDiffData({
       <ReviewDiffSummary
         action={(
           <Button onClick={() => setRequested(true)} type="button" variant="outline">
+            <Maximize2 aria-hidden="true" data-icon="inline-start" />
             查看完整差异
           </Button>
         )}
@@ -97,7 +99,8 @@ export function ReviewDiffData({
     <ReviewDiffSummary
       action={(
         <Button disabled type="button" variant="outline">
-          正在读取完整差异…
+          <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+          读取中
         </Button>
       )}
       diff={metadata}
