@@ -19,7 +19,6 @@ import * as workshopController from '../controller';
 import type { WorkshopRuntimeEntity } from './characters';
 import { installWorkshopTavernHost } from './host';
 
-const buttonId = 'daoyuan-workshop-open-button';
 const modalId = 'daoyuan-workshop-modal';
 
 class FakeMessagePort extends EventTarget {
@@ -286,7 +285,6 @@ afterEach(() => {
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
-  document.getElementById(buttonId)?.remove();
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
@@ -310,11 +308,9 @@ describe('Workshop Tavern parent host', () => {
     try {
       document.documentElement.dataset.theme = 'light';
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
+      const api = installWorkshopTavernHost(registration('release-1'));
 
-      const button = document.getElementById(buttonId)!;
-      expect(button.getAttribute('data-theme')).toBe('light');
-      button.click();
+      api.open();
       const modalBeforeConnection = document.getElementById(modalId)!;
       const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
       expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
@@ -344,8 +340,8 @@ describe('Workshop Tavern parent host', () => {
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const dialog = modal.querySelector('[role="dialog"]')!;
@@ -376,36 +372,41 @@ describe('Workshop Tavern parent host', () => {
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      const opener = document.getElementById(buttonId)!;
-      opener.focus();
-      opener.click();
-      const { modal, iframe, frameWindow, offer } = await connectOpenModal();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      try {
+        opener.focus();
+        api.open();
+        const { modal, iframe, frameWindow, offer } = await connectOpenModal();
 
-      expect(iframe.hidden).toBe(false);
-      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
-        .toBe(true);
-      const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
-        .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
-        .filter((decoded) => decoded.success)
-        .map((decoded) => decoded.data.data);
-      expect(lifecycleMessages).toContainEqual(expect.objectContaining({
-        type: 'modal-state',
-        actionId: offer.actionId,
-        dismissible: true,
-      }));
+        expect(iframe.hidden).toBe(false);
+        expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+          .toBe(true);
+        const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
+          .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
+          .filter((decoded) => decoded.success)
+          .map((decoded) => decoded.data.data);
+        expect(lifecycleMessages).toContainEqual(expect.objectContaining({
+          type: 'modal-state',
+          actionId: offer.actionId,
+          dismissible: true,
+        }));
 
-      dispatchFrameMessage(frameWindow, workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        type: 'dismiss-modal',
-        actionId: offer.actionId,
-      }));
+        dispatchFrameMessage(frameWindow, workshopTavernFrameMessageCodec.encode({
+          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+          channelId: offer.channelId,
+          sessionNonce: offer.sessionNonce,
+          type: 'dismiss-modal',
+          actionId: offer.actionId,
+        }));
 
-      expect(modal.hidden).toBe(true);
-      expect(document.activeElement).toBe(opener);
-      expect(modal.querySelector('iframe')).toBeNull();
+        expect(modal.hidden).toBe(true);
+        expect(document.activeElement).toBe(opener);
+        expect(modal.querySelector('iframe')).toBeNull();
+      } finally {
+        opener.remove();
+      }
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
@@ -417,8 +418,8 @@ describe('Workshop Tavern parent host', () => {
     const controller = deferControllerMutation();
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
       const dismissEnvelope = workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -495,7 +496,7 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      api.open();
       const { modal, childPort, offer } = await connectOpenModal();
       const closeButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === '关闭')!;
@@ -514,7 +515,7 @@ describe('Workshop Tavern parent host', () => {
       api.close();
       api.uninstall();
       expect(modal.hidden).toBe(false);
-      expect(document.getElementById(buttonId)).not.toBeNull();
+      expect(document.getElementById(modalId)).not.toBeNull();
       expect(reloadButton.disabled).toBe(true);
 
       controller.finishMutation();
@@ -539,7 +540,7 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      api.open();
       const { modal, childPort, offer } = await connectOpenModal();
       const closeButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === '关闭')!;
@@ -571,7 +572,7 @@ describe('Workshop Tavern parent host', () => {
       });
       reloadButton.click();
       api.uninstall();
-      expect(document.getElementById(buttonId)).not.toBeNull();
+      expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
@@ -600,8 +601,8 @@ describe('Workshop Tavern parent host', () => {
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const iframe = modal.querySelector('iframe')!;
@@ -666,8 +667,8 @@ describe('Workshop Tavern parent host', () => {
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const iframe = modal.querySelector('iframe')!;
@@ -699,8 +700,8 @@ describe('Workshop Tavern parent host', () => {
 
   it('reports the original iframe error event before connection recovery', () => {
     installBridge();
-    installWorkshopTavernHost(registration('release-1'));
-    document.getElementById(buttonId)?.click();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
     const modal = document.getElementById(modalId)!;
     const iframe = modal.querySelector('iframe')!;
@@ -726,8 +727,8 @@ describe('Workshop Tavern parent host', () => {
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const iframe = modal.querySelector('iframe')!;
@@ -762,8 +763,8 @@ describe('Workshop Tavern parent host', () => {
           throw lifecycleError;
         },
       );
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const iframe = modal.querySelector('iframe')!;
@@ -806,8 +807,8 @@ describe('Workshop Tavern parent host', () => {
     });
     try {
       installBridge(undefined, () => character);
-      installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
 
       const modal = document.getElementById(modalId)!;
       const iframe = modal.querySelector('iframe')!;
@@ -965,7 +966,7 @@ describe('Workshop Tavern parent host', () => {
         displayName,
       );
 
-      document.getElementById(buttonId)?.click();
+      runtime.open();
       const { modal, childPort, offer } = await connectOpenModal();
       beginDeferredMutation(childPort, offer);
       const closeButton = [...modal.querySelectorAll('button')]
@@ -1007,7 +1008,6 @@ describe('Workshop Tavern parent host', () => {
 
     expect(second).toBe(first);
     expect(runtime).toBe(first);
-    expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.characters)).toBe(true);
     expect(Object.isFrozen(publicApi)).toBe(true);
@@ -1017,7 +1017,6 @@ describe('Workshop Tavern parent host', () => {
       .toBeUndefined();
 
     first.uninstall();
-    expect(document.getElementById(buttonId)).toBeNull();
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
     ]).toBeUndefined();
@@ -1025,7 +1024,6 @@ describe('Workshop Tavern parent host', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     first.registerBridge(registration('release-3'));
-    expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
     ]).toBe(first);
@@ -1034,13 +1032,13 @@ describe('Workshop Tavern parent host', () => {
     ]).toBe(publicApi);
 
     document.documentElement.dataset.theme = 'dark';
-    await vi.waitFor(() => {
-      expect(document.getElementById(buttonId)?.getAttribute('data-theme'))
-        .toBe('dark');
-    });
-
     first.open();
-    const frame = document.getElementById(modalId)?.querySelector('iframe');
+    const modal = document.getElementById(modalId)!;
+    await vi.waitFor(() => expect(modal.getAttribute('data-theme')).toBe('dark'));
+
+    first.close();
+    first.open();
+    const frame = modal.querySelector('iframe');
     expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
   });
 
@@ -1055,7 +1053,7 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
     ]).toBeUndefined();
-    expect(document.getElementById(buttonId)).toBeNull();
+    expect(document.getElementById(modalId)).toBeNull();
   });
 
   it('leaves no host side effects when remount ownership changes', () => {
@@ -1078,7 +1076,6 @@ describe('Workshop Tavern parent host', () => {
       expect((window as unknown as Record<string, unknown>)[
         DAOYUAN_WORKSHOP_PUBLIC_API_KEY
       ]).toBe(foreignPublicApi);
-      expect(document.getElementById(buttonId)).toBeNull();
       expect(document.getElementById(modalId)).toBeNull();
       expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
       expect(addEventListener).not.toHaveBeenCalled();
@@ -1093,7 +1090,7 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      api.open();
 
       const modal = document.getElementById(modalId);
       expect(modal?.hidden).toBe(false);
@@ -1131,7 +1128,7 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge(() => stopped.push('stopped'));
       const api = installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      api.open();
 
       const iframe = document.querySelector<HTMLIFrameElement>(
         `#${modalId} iframe`,
@@ -1177,7 +1174,7 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
-      document.getElementById(buttonId)?.click();
+      api.open();
 
       api.uninstall();
       api.registerBridge(registration('release-2'));
@@ -1186,9 +1183,27 @@ describe('Workshop Tavern parent host', () => {
         'keydown',
         expect.any(Function),
       );
-      expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
     } finally {
       removeEventListener.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('stays inert while uninstalled and reopens after the next registration', () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+
+      api.uninstall();
+      api.open();
+      expect(document.getElementById(modalId)).toBeNull();
+
+      api.registerBridge(registration('release-2'));
+      api.open();
+      expect(document.getElementById(modalId)).not.toBeNull();
+    } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
