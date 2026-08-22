@@ -166,8 +166,78 @@ describe('LocalPreviewNodeInspector', () => {
     ));
   });
 
-  it('loads only the selected entry bounded content detail', async () => {
+  it('loads only the selected entry bounded content detail and collapses on toggle', async () => {
     const loadEntryContentDetail = vi.fn(async () => detail());
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={loadEntryContentDetail}
+        node={node()}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', { name: '查看内容变化' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(loadEntryContentDetail).toHaveBeenCalledWith(
+      { packageId: PACKAGE_ID, version: VERSION, entryId: ENTRY_ID },
+      { signal: expect.any(AbortSignal) },
+    ));
+    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+    expect(screen.getByText('local')).toBeInTheDocument();
+    expect(screen.getByText('original')).toBeInTheDocument();
+    expect(screen.queryByText(/sourceIndex|locator|marker/u)).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: '正文' })).not.toBeInTheDocument();
+    expect(loadEntryContentDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps at most one entry content diff expanded', async () => {
+    const baseNode = node();
+    const twoEntryNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: [
+        baseNode.entries[0]!,
+        { ...baseNode.entries[0]!, entryId: `${ENTRY_ID}-2` },
+      ],
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={twoEntryNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    const [firstToggle, secondToggle] = screen.getAllByRole('button', {
+      name: '查看内容变化',
+    });
+    fireEvent.click(firstToggle!);
+    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+
+    fireEvent.click(secondToggle!);
+
+    expect(await screen.findAllByRole('heading', { name: '正文' })).toHaveLength(1);
+    expect(firstToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(secondToggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('offers a retry after a failed content detail load', async () => {
+    let calls = 0;
+    const loadEntryContentDetail = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('transient');
+      return detail();
+    });
     render(
       <LocalPreviewNodeInspector
         applyPackageContentAction={vi.fn(async () => true)}
@@ -180,14 +250,13 @@ describe('LocalPreviewNodeInspector', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '查看内容变化' }));
 
-    await waitFor(() => expect(loadEntryContentDetail).toHaveBeenCalledWith(
-      { packageId: PACKAGE_ID, version: VERSION, entryId: ENTRY_ID },
-      { signal: expect.any(AbortSignal) },
-    ));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '正文' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
     expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
-    expect(screen.getByText('local')).toBeInTheDocument();
-    expect(screen.getByText('original')).toBeInTheDocument();
-    expect(screen.queryByText(/sourceIndex|locator|marker/u)).not.toBeInTheDocument();
+    expect(loadEntryContentDetail).toHaveBeenCalledTimes(2);
   });
 
   it('disables mutations while checking without presenting a verdict', () => {
