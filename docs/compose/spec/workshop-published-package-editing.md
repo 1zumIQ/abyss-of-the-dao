@@ -1,9 +1,9 @@
 ---
 feature: workshop-published-package-editing
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
-commits: 8b17b5abb46367841cfc36f3248a09e36ca679f2
+commits: ce7e1e622fdd4dd52b96da95b7e937d401038220..cc5cef8d54e9641c304fabd0fae5e98d79dce723
 ---
 
 # Workshop Published Package Editing
@@ -16,11 +16,11 @@ commits: 8b17b5abb46367841cfc36f3248a09e36ca679f2
 command handler 的 `finally` 中恢复 pending，不再依赖路由卸载组件；Release workspace 将编辑动作
 从危险操作中拆到独立“作品操作”卡片，并明确正式版本保持只读。
 
-`createNextVersionDraft` 这个短 POST command 现在有 15 秒 browser deadline。超时沿用现有 uncertain
-mutation failure，提示作者重新读取最新状态，不自动重试或乐观创建第二个 workflow。Dashboard 与
-Release workspace 回归均证明：悬空请求期间按钮 disabled，成功返回后导航到受信任 Draft route，
-即使 router 测试桩不卸载组件也会恢复为可用“编辑”。transport 回归使用原生同义的
-`TimeoutError` reason 并固定 `AbortSignal.timeout(15_000)`。
+package → Draft 成功事务现在由窄 `useOpenCreatedDraft` owner 统一执行 dashboard invalidation 与受信任
+Draft route 导航，初次创建、正式版本编辑和驳回修订不再各自复制。`packages.ts` 内所有短 package
+请求共享 15 秒 browser deadline；GET 保持读取失败语义，POST/DELETE 超时保持 uncertain mutation，
+不自动重试。四个入口都在自己的 `finally` 恢复 pending，即使导航没有卸载组件也有终态；各组件仍
+拥有表单校验、pending kind 与错误文案，没有引入通用 mutation 或 timeout framework。
 
 调查同时闭合了勇敢妞妞类型根因。Development 正式页的当前只读证据是
 `勇敢妞妞@1.0.0 = 1 Worldbook / 0 Character`；Authoring Draft → Submission → Release inventory →
@@ -31,19 +31,20 @@ Registry/Tavern plan/controller 全部原样传递 `entry.type`/`kind`，Runtime
 
 **Verification** — PASS：
 
-- test-first 首次运行稳定复现 3 个失败：Dashboard/Release workspace 暴露旧文案与危险操作归属，
-  悬空 next-version fetch 在 30 秒测试上限仍无终态；修复后聚焦 5 files / 67 tests 通过，覆盖
-  next-version transaction、Worldbook ↔ Character 原位转换、两个 UI 入口与 transport deadline；
+- test-first 首次运行稳定复现 3 个 published-edit 失败；amendment 又以初次创建和驳回修订稳定复现
+  2 个同类 pending 失败。最终聚焦 6 files / 69 tests 通过，覆盖 next-version transaction、
+  Worldbook ↔ Character 原位转换、三个 package → Draft 场景、两个正式版本入口与 transport deadline；
 - Workshop typecheck（default、Cloudflare、test、Workers test 四份配置）与 lint 通过；Workshop 完整
-  unit 497 files / 3,823 tests、durable workflow 8/8、Workers 6 files / 18 tests、Rust resolver 7/7
+  unit 498 files / 3,825 tests、durable workflow 8/8、Workers 6 files / 18 tests、Rust resolver 7/7
   通过；
 - pre-commit affected suite 42/42 tasks 通过，包含相关 workspace typecheck/lint/test；模块边界验证
-  通过 3,428 个 production sources；`git diff --check` 通过；
+  通过 3,429 个 production sources；`git diff --check` 通过；
 - 当前 cwd 匹配的 localhost:3001 Development 服务经 Chrome 硬刷新后，勇敢妞妞更多菜单真实显示
   “编辑”；只读公开页仍报告 1 Worldbook / 0 Character，未触发 mutation；
 - 独立 reviewer 首轮没有 correctness/data-integrity finding，只提出 1 个 medium 与 1 个 low 测试
   证据缺口；补齐 Release workspace 成功终态与真实 TimeoutError/15 秒断言后复核确认全部关闭，
-  Spec compliance、Correctness/data integrity、Codebase consistency/test quality 均无 finding。
+  Spec compliance、Correctness/data integrity、Codebase consistency/test quality 均无 finding；amendment
+  reviewer 对 S2.5/T5、deadline/失败映射、路由信任和 owner 边界复核后 critical/high/medium/low 均为 0。
 
 **Journey log**
 
@@ -55,6 +56,8 @@ Registry/Tavern plan/controller 全部原样传递 `entry.type`/`kind`，Runtime
    Draft/Submission。修复内容必须走新 Draft 和新 Release，不能篡改旧版本。
 4. reviewer 促使 Release workspace 与 Dashboard 获得同等强度的成功终态测试，并让 timeout 测试从
    手工 AbortError 收敛为原生同义 TimeoutError；没有为了测试引入通用 timeout framework。
+5. amendment 发现初次创建和驳回修订仍保留同一种卸载依赖；最终把完整成功事务收敛到一个窄 owner，
+   并把 deadline 留在 package API owner，而不是继续逐入口打补丁或扩成全局框架。
 
 ## [S1] Problem
 
@@ -144,7 +147,7 @@ dashboard，并只导航到由本地 route builder 生成的 Draft editor pathna
   alias、自动重试或乐观创建。
 - 不改变 Worldbook、Character、ReleaseDocument、Tavern plan、ledger 或 Runtime 的协议；它们保留
   当前失败关闭与类型原样投影语义。
-- 不为所有 Workshop 网络请求引入统一 timeout framework；本功能只界定创建下一草稿这个短命令。
+- 不为所有 Workshop 网络请求引入统一 timeout framework；deadline 只属于本模块的短 package 请求。
 
 ## Tasks
 
@@ -152,4 +155,4 @@ dashboard，并只导航到由本地 route builder 生成的 Draft editor pathna
 - [x] T2: 收敛已发布作品的编辑语义与命令生命周期 — acceptance: 两个入口统一显示编辑语义；next-version command 有 deadline、uncertain outcome 不重试；两处 handler 都无条件恢复 pending，正式 Release 仍只读（covers: S2.1, S2.2; depends: T1）
 - [x] T3: 固化勇敢妞妞类型根因与安全修复路径 — acceptance: 规格和现行代码/页面证据证明 v1.0.0 从作者草稿开始就是 Worldbook、后续各层原样投影，并明确用新草稿的既有原位转换修复而不改远端数据（covers: S1, S2.3, S3）
 - [x] T4: 完成聚焦验证与独立审查 — acceptance: 相关 tests、Workshop typecheck/lint、diff check 和只读浏览器验收有新鲜结果；review 分别确认规格符合性、正确性与代码库一致性，无未解决 critical finding（covers: S2.4; depends: T1, T2, T3）
-- [ ] T5: 收敛 package → Draft 事务与同类 pending 生命周期 — acceptance: 初次创建、正式版本编辑和驳回修订复用同一缓存失效/受信任导航 owner；package 短请求共享 deadline；成功导航不卸载组件时所有入口仍恢复可操作（covers: S2.5; depends: T2）
+- [x] T5: 收敛 package → Draft 事务与同类 pending 生命周期 — acceptance: 初次创建、正式版本编辑和驳回修订复用同一缓存失效/受信任导航 owner；package 短请求共享 deadline；成功导航不卸载组件时所有入口仍恢复可操作（covers: S2.5; depends: T2）
