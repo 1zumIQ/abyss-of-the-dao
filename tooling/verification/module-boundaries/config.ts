@@ -2318,8 +2318,8 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/PackageDirectory.tsx',
-        importPath: '@/modules/registry/ui/PackageDirectory',
+          'apps/workshop/src/modules/registry/ui/PackageDownloadCount.tsx',
+        importPath: '@/modules/registry/ui/PackageDownloadCount',
       },
       {
         entryFile:
@@ -2335,6 +2335,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
         importPath: '@/modules/registry/ui/PublisherProfile',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/PublisherPagination.tsx',
+        importPath: '@/modules/registry/ui/PublisherPagination',
       },
       {
         entryFile:
@@ -2622,6 +2627,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopHelpHint.tsx',
         importPath: '@/modules/shell/ui/WorkshopHelpHint',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/LoadingIcon.tsx',
+        importPath: '@/modules/shell/ui/LoadingIcon',
       },
       {
         entryFile:
@@ -4063,6 +4073,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.dialog' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.client-data' },
   { from: 'workshop.registry.ui.client', to: 'workshop.content.domain' },
   { from: 'workshop.registry.ui.client', to: 'workshop.session-history' },
   { from: 'workshop.registry.ui.client', to: 'workshop.shell.ui' },

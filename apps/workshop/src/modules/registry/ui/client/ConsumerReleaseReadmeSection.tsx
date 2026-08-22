@@ -1,7 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { ChevronDown, LoaderCircle } from 'lucide-react';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { ChevronDown } from 'lucide-react';
 
 import {
   type ConsumerReleaseContentV1,
@@ -75,8 +76,7 @@ export function ConsumerReleaseReadmeSection({
               onClick={() => onContinue(preview.length)}
             >
               {pending ? (
-                <LoaderCircle
-                  aria-hidden="true"
+                <LoadingIcon
                   className="c-button__glyph"
                   data-icon="inline-start"
                 />

@@ -8,7 +8,8 @@ import {
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { Check, LoaderCircle, MessageSquarePlus, X } from 'lucide-react';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { Check, MessageSquarePlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
@@ -263,7 +264,7 @@ export function ReviewDecisionForm({
                 type="submit"
               >
                 {pendingAction === 'approve' ? (
-                  <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+                  <LoadingIcon data-icon="inline-start" />
                 ) : (
                   <Check aria-hidden="true" data-icon="inline-start" />
                 )}
@@ -350,7 +351,7 @@ export function ReviewDecisionForm({
                 variant="destructive"
               >
                 {pendingAction === 'reject' ? (
-                  <LoaderCircle aria-hidden="true" data-icon="inline-start" />
+                  <LoadingIcon data-icon="inline-start" />
                 ) : (
                   <X aria-hidden="true" data-icon="inline-start" />
                 )}

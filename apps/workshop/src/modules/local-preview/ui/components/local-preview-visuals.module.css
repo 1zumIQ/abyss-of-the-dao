@@ -45,7 +45,7 @@
   z-index: 6;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
-  width: min(20rem, calc(100% - 2 * var(--space-4)));
+  width: min(18rem, calc(100% - 2 * var(--space-4)));
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-md);

@@ -99,4 +99,28 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
       return Promise.resolve(response);
     }
   },
+  packageCounts(request: Request) {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND'));
+    }
+    try {
+      return getRuntime().packageCounts(request);
+    } catch (error) {
+      const response = new Response(null, {
+        status: 503,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': '5',
+          ...createWorkshopProviderCacheHeaders('no-store'),
+        },
+      });
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'initialize_package_download_counts',
+        httpStatus: response.status,
+      }, request);
+      return Promise.resolve(response);
+    }
+  },
 });

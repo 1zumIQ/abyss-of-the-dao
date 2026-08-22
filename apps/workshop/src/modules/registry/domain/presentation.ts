@@ -23,6 +23,14 @@ const compactNumberFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 1,
 });
 
+const compactCountFormatter = new Intl.NumberFormat('zh-CN', {
+  compactDisplay: 'short',
+  maximumFractionDigits: 1,
+  notation: 'compact',
+});
+
+const fullCountFormatter = new Intl.NumberFormat('zh-CN');
+
 export function workshopDirectoryPath(
   query: Pick<PublicDirectoryQuery, 'query' | 'type'> & { cursor?: string | null },
 ): Route {
@@ -64,6 +72,14 @@ export function formatBytes(value: number): string {
     return `${compactNumberFormatter.format(value / 1_024)} KiB`;
   }
   return `${compactNumberFormatter.format(value / (1_024 ** 2))} MiB`;
+}
+
+export function formatCompactCount(value: number): string {
+  return compactCountFormatter.format(value);
+}
+
+export function formatFullCount(value: number): string {
+  return fullCountFormatter.format(value);
 }
 
 export function publisherInitial(displayName: string): string {

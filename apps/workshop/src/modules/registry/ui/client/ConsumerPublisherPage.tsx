@@ -14,9 +14,11 @@ import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import { PublisherPagination } from '@/modules/registry/ui/PublisherPagination';
 
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
+import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useRegistryCursorState } from './use-directory-query-state';
@@ -89,8 +91,34 @@ function ConsumerPublisherPageContent({
       </div>
       <PublisherProfile
         publisher={page.publisher}
-        packages={page.packages.items}
-        nextCursor={page.packages.nextCursor}
+        packageDirectory={(
+          <ConsumerPackageDirectory
+            items={page.packages.items}
+            title="公开作品"
+            titleId="publisher-packages-title"
+            emptyTitle="该作者还没有公开发布的作品"
+            emptyDescription="通过审核并完成发布的版本会出现在这里。"
+            pagination={(
+              <PublisherPagination
+                publisherId={page.publisher.publisherId}
+                nextCursor={page.packages.nextCursor}
+              />
+            )}
+            showPublisher={false}
+            renderAction={(item) => (
+              <DirectoryPackageAction
+                item={item}
+                interactive={pinned.interactive}
+              />
+            )}
+            renderStatus={(item) => (
+              <DirectoryPackageStatus
+                item={item}
+                interactive={pinned.interactive}
+              />
+            )}
+          />
+        )}
         avatar={(
           <PublisherAvatar
             avatarUrl={page.publisher.currentAvatarUrl}
@@ -103,18 +131,6 @@ function ConsumerPublisherPageContent({
           >
             返回目录
           </ConsumerBackLink>
-        )}
-        renderPackageAction={(item) => (
-          <DirectoryPackageAction
-            item={item}
-            interactive={pinned.interactive}
-          />
-        )}
-        renderPackageStatus={(item) => (
-          <DirectoryPackageStatus
-            item={item}
-            interactive={pinned.interactive}
-          />
         )}
       />
       <span aria-atomic="true" aria-live="polite" className="sr-only">

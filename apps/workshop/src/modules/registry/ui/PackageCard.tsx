@@ -7,11 +7,13 @@ import {
 } from '@/modules/registry/domain/presentation';
 import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
+import { PackageDownloadCount } from './PackageDownloadCount';
 import { PackageTypeBadge } from './PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';
 
 export interface PackageCardProps {
   item: PublicPackageListItemV2;
+  downloadCount: number | null;
   action?: ReactNode;
   /** 标题行右端的安装状态;与操作区共享状态,由页面组合传入。 */
   status?: ReactNode;
@@ -30,6 +32,7 @@ export interface PackageCardProps {
 export function PackageCard({
   item,
   action,
+  downloadCount,
   status,
   showPublisher = true,
 }: PackageCardProps) {
@@ -58,6 +61,7 @@ export function PackageCard({
           {showPublisher ? (
             <PublisherIdentity publisher={item.publisher} variant="compact" />
           ) : null}
+          <PackageDownloadCount count={downloadCount} />
           <time dateTime={item.latestRelease.publishedAt}>
             {formatPublishedDate(item.latestRelease.publishedAt)}
           </time>

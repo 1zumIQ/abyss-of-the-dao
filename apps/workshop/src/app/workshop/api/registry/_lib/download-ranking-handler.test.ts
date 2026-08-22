@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   downloadRankingPageCodec,
   packageDownloadCountCodec,
+  packageDownloadCountsCodec,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
+  registryPackageDownloadCountsApiUrl,
 } from '@/modules/registry/domain';
 import type {
   DownloadRankingService,
@@ -42,6 +44,16 @@ function createFixture() {
     })),
     readPackage: vi.fn(async (targetPackageId: string) => ({
       data: { asOf, packageId: targetPackageId, downloadCount: 4 },
+      cache,
+    })),
+    readPackages: vi.fn(async (targetPackageIds: readonly string[]) => ({
+      data: {
+        asOf,
+        items: targetPackageIds.map((targetPackageId) => ({
+          packageId: targetPackageId,
+          downloadCount: 4,
+        })),
+      },
       cache,
     })),
   } satisfies DownloadRankingService;
@@ -131,6 +143,43 @@ describe('download ranking HTTP handlers', () => {
       Promise.resolve({ packageId }),
     );
     expect(alias.status).toBe(400);
+  });
+
+  it('returns one canonical count projection for a directory package selection', async () => {
+    const fixture = createFixture();
+    const secondPackageId = `mod:${publisherId}.second`;
+    const pathname = registryPackageDownloadCountsApiUrl([
+      secondPackageId,
+      packageId,
+    ]);
+    const response = await fixture.handlers.packageCounts(new Request(
+      `https://workshop.example${pathname}`,
+    ));
+
+    expect(response.status).toBe(200);
+    expect(packageDownloadCountsCodec.decode(await response.json()).data.items)
+      .toEqual([
+        { packageId, downloadCount: 4 },
+        { packageId: secondPackageId, downloadCount: 4 },
+      ]);
+    expect(fixture.service.readPackages).toHaveBeenCalledWith([
+      packageId,
+      secondPackageId,
+    ]);
+  });
+
+  it.each([
+    '',
+    '?packageId=invalid',
+    `?packageId=${encodeURIComponent(packageId)}&packageId=${encodeURIComponent(packageId)}`,
+    `?packageId=${encodeURIComponent(packageId)}&extra=1`,
+  ])('rejects a non-canonical package count selection %s', async (query) => {
+    const fixture = createFixture();
+    const response = await fixture.handlers.packageCounts(new Request(
+      `https://workshop.example/workshop/api/registry/downloads/counts${query}`,
+    ));
+    expect(response.status).toBe(400);
+    expect(fixture.service.readPackages).not.toHaveBeenCalled();
   });
 
   it('fails closed before runtime service access when the zone is disabled', async () => {
