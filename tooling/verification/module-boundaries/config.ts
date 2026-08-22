@@ -1784,9 +1784,21 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewGraphSurface.tsx',
+          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay.tsx',
         importPath:
-          '@/modules/local-preview/ui/components/LocalPreviewGraphSurface',
+          '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
+        importPath:
+          '@/modules/local-preview/ui/components/LocalPreviewGraph',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector.tsx',
+        importPath:
+          '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector',
       },
       {
         entryFile:
@@ -2299,6 +2311,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/registry/ui/DirectoryPagination.tsx',
         importPath: '@/modules/registry/ui/DirectoryPagination',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/PackageCard.tsx',
+        importPath: '@/modules/registry/ui/PackageCard',
       },
       {
         entryFile:

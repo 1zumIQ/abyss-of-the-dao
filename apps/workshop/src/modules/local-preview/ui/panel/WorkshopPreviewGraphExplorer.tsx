@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import {
   LocalPreviewSelectedNodeInspector,
-} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
+} from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
 import type {
   WorkshopPreviewContextValue,
   WorkshopPreviewRepairOutcome,

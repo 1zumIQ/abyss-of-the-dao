@@ -47,6 +47,10 @@ const workshopObservabilityLoader = fileURLToPath(new URL(
   './src/platform/observability/client/loader.ts',
   import.meta.url,
 ));
+const localPreviewGraphModule = fileURLToPath(new URL(
+  './src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
+  import.meta.url,
+));
 
 function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
   const cleanModuleId = moduleId.split('?', 1)[0]!;
@@ -57,6 +61,15 @@ function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
       || cleanModuleId.includes('/node_modules/@sentry/')
       || cleanModuleId.includes('/node_modules/.pnpm/zod@')
       || cleanModuleId.includes('/node_modules/zod/'));
+}
+
+function isDeferredLocalPreviewGraphModule(moduleId: string): boolean {
+  const cleanModuleId = moduleId.split('?', 1)[0]!;
+  return cleanModuleId === localPreviewGraphModule
+    || cleanModuleId.includes('/node_modules/.pnpm/@xyflow+')
+    || cleanModuleId.includes('/node_modules/@xyflow/')
+    || cleanModuleId.includes('/node_modules/.pnpm/elkjs@')
+    || cleanModuleId.includes('/node_modules/elkjs/');
 }
 
 function inlineRegistryBuildTrustRoot(): Plugin {
@@ -152,6 +165,22 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             throw new Error([
               `Vinext browser entry ${output.fileName} contains optional observability code`,
               `Optional module: ${optionalObservabilityModule}`,
+            ].join('\n'));
+          }
+          const localPreviewGraphDependency = findStaticClosureModule(
+            output,
+            (fileName) => {
+              const importedOutput = bundle[fileName];
+              return importedOutput?.type === 'chunk'
+                ? importedOutput
+                : undefined;
+            },
+            isDeferredLocalPreviewGraphModule,
+          );
+          if (localPreviewGraphDependency !== undefined) {
+            throw new Error([
+              `Vinext browser entry ${output.fileName} contains the deferred Local Preview graph`,
+              `Deferred module: ${localPreviewGraphDependency}`,
             ].join('\n'));
           }
         }

@@ -5,7 +5,7 @@ import { ChevronUp } from 'lucide-react';
 
 import {
   LocalPreviewDiagnosticOverlay,
-} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
+} from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
 import {
   LocalPreviewUnifiedDiff,
 } from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';

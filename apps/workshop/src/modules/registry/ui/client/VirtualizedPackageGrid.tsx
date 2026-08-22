@@ -12,7 +12,7 @@ import {
 
 import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
 
-import { PackageCard } from '@/modules/registry/ui';
+import { PackageCard } from '@/modules/registry/ui/PackageCard';
 import { useWorkshopWindowVirtualizer } from './useWorkshopWindowVirtualizer';
 
 export interface VirtualizedPackageGridProps<

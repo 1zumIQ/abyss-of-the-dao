@@ -10,7 +10,7 @@ import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 const graphModuleLoaded = vi.hoisted(() => vi.fn());
 const componentsBarrelLoaded = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraphSurface', () => {
+vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraph', () => {
   graphModuleLoaded();
   return {
     LocalPreviewGraph: () => (
