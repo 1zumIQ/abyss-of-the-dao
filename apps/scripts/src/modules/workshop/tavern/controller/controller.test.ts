@@ -1679,7 +1679,8 @@ describe('Workshop Tavern controller', () => {
     const selectedPlan: WorkshopTavernApplyPlanV1 = {
       ...plan(snapshot.snapshotId, { installed: false }),
       builtinRegexChanges: implementationChanges(snapshot, legacyRegexes, {
-        sourceComponentId: null,
+        sourceComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
         targetComponentId:
           WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
         targetPrefix: 'workshop',

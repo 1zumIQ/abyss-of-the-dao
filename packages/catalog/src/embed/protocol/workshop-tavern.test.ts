@@ -49,8 +49,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(2);
-    expect(encoded.schemaVersion).toBe(2);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(3);
+    expect(encoded.schemaVersion).toBe(3);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -130,6 +130,16 @@ describe('Workshop Tavern protocol codecs', () => {
 
     expect(workshopTavernFrameMessageCodec.safeDecode(legacyV1Frame).success)
       .toBe(false);
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 2,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
     for (const schemaVersion of [2, 3, 4]) {
       expect(workshopTavernHostMessageCodec.safeDecode({
         schemaVersion,
@@ -384,7 +394,8 @@ describe('Workshop Tavern protocol codecs', () => {
         initial: { enabled: index % 2 === 0, content: content(`legacy-${index}`) },
         target: { enabled: index % 2 === 0, content: content(`workshop-${index}`) },
         implementation: {
-          sourceComponentId: null,
+          sourceComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
           targetComponentId:
             WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
         },
@@ -416,12 +427,24 @@ describe('Workshop Tavern protocol codecs', () => {
             }
           : change.initial,
         implementation: {
-          sourceComponentId: null,
+          sourceComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
           targetComponentId:
             WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
         },
       })),
     }).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexChanges: implementationChanges.map((change) => ({
+        ...change,
+        implementation: {
+          sourceComponentId: null,
+          targetComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+        },
+      })),
+    }).success).toBe(false);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (
