@@ -1,9 +1,11 @@
 ---
 feature: workshop-tavern-runtime-failure-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
 commits:
+  - abba26817
+  - 129abe635
 ---
 
 # Workshop Tavern Runtime Failure Diagnostics
@@ -22,8 +24,20 @@ commits:
 - Tavern action UI now reuses the Workshop Tavern Console entrypoint while retaining the existing actionable
   classification. Provider/Worker keep their broader Local Preview disposition owner, so remote capture policy and
   expected cancellation/stale/teardown silence remain unchanged.
+- A reported bridge terminal failure now rejects remaining actions with a payload-free Tavern session-termination
+  type. Picker and Provider preserve safe UI feedback but treat that propagated lifecycle result as UI-only, so the
+  original bridge cause is reported exactly once. `apply-outcome-unknown` remains a distinct actionable and
+  reportable error because its mutation result still requires operator attention.
+- Expected pre-mutation Controller conflicts remain the existing silent `stale` domain outcome. After a trusted
+  `session-invalidated`, delayed ready/origin/messageerror signals only release transferred ports and cannot replace
+  the authoritative reason or produce a second diagnostic; trusted modal-state updates remain available.
 - The Workshop diagnostic entry is registered as a narrow browser-safe module boundary instead of being exported
   through the broad client barrel, preserving the lazy configuration graph.
+
+The Provider previously projected a propagated bridge teardown through the generic `check-engine-failed` fallback.
+It now uses the existing `session-ended` lifecycle presentation. This is an intentional classification correction:
+the UI remains safe and recoverable, while it no longer represents an already-reported connection termination as a
+new engine failure or sends it to local/remote reporting.
 
 ### Verification evidence
 
@@ -32,12 +46,26 @@ commits:
   present. The strict Console guard also identified one configuration-page fake-timer test that exercised the new
   deadline behavior; it now declares that diagnostic explicitly.
 - Targeted Scripts: 3 files, 59 tests passed.
-- Targeted Workshop: 4 files, 77 tests passed; the indirect configuration page test also passed 13/13.
+- Targeted Workshop before reviewer fixes: 4 files, 77 tests passed; the indirect configuration page test also
+  passed 13/13. The final bridge, picker, Provider policy, session and configuration regression set passed 84/84.
 - Full Scripts unit suite: 46 files, 444 tests passed.
-- Full Workshop unit suite: 498 files, 3830 tests passed.
+- Full Workshop unit suite: 498 files, 3834 tests passed. The final affected pre-commit run also passed Workshop
+  workflow 8/8 and Cloudflare Worker 18/18.
 - `@daoyuan/scripts` and `@daoyuan/workshop` workspace typechecks and full lints passed.
 - Root module-boundary validation passed for 3434 production sources.
 - Root `pnpm build:cloudflare` passed all 5 delivery tasks. No deploy, publish, remote write or push command ran.
+
+### Independent review
+
+- The initial review found three Major ownership defects: a propagated bridge teardown could be reported again by
+  UI/Provider, an expected pre-mutation stale conflict was logged, and delayed window signals could replace an
+  authoritative invalidation reason and emit a new diagnostic.
+- Commit `129abe635` resolved all three with one session-termination propagation contract and live-connection guards,
+  without a compatibility layer or a second reporter. The same reviewer then rechecked the complete
+  `dd72b0c17..129abe635` range and returned Clean with no Critical, Major or Minor findings.
+- Reviewer verification passed the real Scripts stale owner-boundary regression, Workshop bridge/picker/Provider
+  policy regressions (33/33), and `git diff --check`; security/privacy review confirmed that raw values remain local
+  to their final Console owner and no protocol payload or MessageEvent entered diagnostics.
 
 ## [S1] Problem
 
@@ -125,4 +153,4 @@ Scripts browser bundle 和 Workshop Cloudflare client graph 所需的相关构�
 - [x] T1: 固化 runtime owner 回归 — acceptance: host、iframe bridge 与 bootstrap 的代表性 deadline、event、protocol 和 rejected promise 测试先因缺少 Console 诊断失败，现有 action 测试同时证明原始异常、actionable 标准化错误和预期静默 outcome 的基线 (covers: S2, S3, S4)
 - [x] T2: 收敛 Scripts 最终 owner — acceptance: bootstrap、parent host 与 Controller 动作通过统一 Tavern 诊断入口和 cause-aware 终态路径报告稳定 operation，原始 thrown value/event 不被替换，同一 session 只报告一次且预期 action/lifecycle 静默 (covers: S2, S3; depends: T1)
 - [x] T3: 收敛 Workshop 最终 owner — acceptance: iframe bridge 与动作 UI 复用统一 Tavern 客户端诊断入口，Provider/Worker 保持既有通用 disposition owner；connection deadline、transport、decode、identity、状态机和 actionable 动作失败报告正确原始值，同时保留既有安全状态、UI 与静默 disposition (covers: S2, S3; depends: T1)
-- [ ] T4: 完成验证与独立复核 — acceptance: S4 的定向、静态、边界与构建检查全部有新鲜结果，独立 reviewer 对规格符合性、正确性和代码库一致性均无 critical finding (covers: S4; depends: T2, T3)
+- [x] T4: 完成验证与独立复核 — acceptance: S4 的定向、静态、边界与构建检查全部有新鲜结果，独立 reviewer 对规格符合性、正确性和代码库一致性均无 critical finding (covers: S4; depends: T2, T3)
