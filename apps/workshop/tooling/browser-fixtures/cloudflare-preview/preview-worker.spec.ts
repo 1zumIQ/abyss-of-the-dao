@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  decodePublicRouteRegistryFixture,
+} from '../../http/public-route-registry-fixture-file';
+import {
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
-  decodeCloudflarePreviewFixture,
 } from './fixture-contract';
 
 function captureBrowserErrors(page: Page): string[] {
@@ -24,7 +26,7 @@ function captureBrowserErrors(page: Page): string[] {
 test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => {
   const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
   if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
-  const fixture = decodeCloudflarePreviewFixture(
+  const fixture = decodePublicRouteRegistryFixture(
     await readFile(fixturePath, 'utf8'),
   );
   const browserErrors = captureBrowserErrors(page);

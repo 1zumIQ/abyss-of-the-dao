@@ -9,10 +9,12 @@ import {
   createSignedPublicRouteRegistryFixture,
 } from '../../http/public-route-registry-fixture';
 import {
+  encodePublicRouteRegistryFixture,
+} from '../../http/public-route-registry-fixture-file';
+import {
   CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE,
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
-  encodeCloudflarePreviewFixture,
 } from './fixture-contract';
 
 const workshopRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -26,7 +28,7 @@ if (!fixturePath) {
   const fixture = await createSignedPublicRouteRegistryFixture();
   await writeFile(
     fixturePath,
-    encodeCloudflarePreviewFixture(fixture),
+    encodePublicRouteRegistryFixture(fixture),
     { encoding: 'utf8', mode: 0o600 },
   );
   process.env[CLOUDFLARE_PREVIEW_FIXTURE_DIRECTORY_VARIABLE] = fixtureDirectory;
