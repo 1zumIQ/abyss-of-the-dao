@@ -32,9 +32,12 @@ const mockedRegistry = vi.hoisted(() => ({
   value: {} as Record<string, unknown>,
 }));
 
-vi.mock('@/modules/registry/ui/client/session', () => ({
-  useWorkshopConsumerRegistry: () => mockedRegistry.value,
-}));
+vi.mock(
+  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
+  () => ({
+    useWorkshopConsumerRegistry: () => mockedRegistry.value,
+  }),
+);
 
 function directoryPage(name: string, version: string): ConsumerDirectoryPageV2 {
   return {

@@ -107,9 +107,12 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
   },
 }));
 
-vi.mock('@/modules/registry/ui/client/session', () => ({
-  useWorkshopConsumerRegistry: () => mockedRegistry.value,
-}));
+vi.mock(
+  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
+  () => ({
+    useWorkshopConsumerRegistry: () => mockedRegistry.value,
+  }),
+);
 
 vi.mock('@/modules/registry/ui/client/use-package-download-counts', () => ({
   usePackageDownloadCount: () => mockedDownloadCounts.packageCount,

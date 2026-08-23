@@ -32,7 +32,7 @@ import {
 } from './pinned-consumer-registry-session';
 import {
   useWorkshopConsumerRegistry,
-} from '@/modules/registry/ui/client/session';
+} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 
 export type PinnedConsumerProjectionStatus =
