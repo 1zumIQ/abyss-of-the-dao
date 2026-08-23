@@ -27,23 +27,29 @@ function enabledLabel(value: boolean | null): string {
 
 function versionTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
   if (item.beforeVersion === null && item.afterVersion === null) return '版本待确认';
-  if (item.beforeVersion === null) return `未安装 → v${item.afterVersion}`;
-  if (item.afterVersion === null) return `v${item.beforeVersion} → 移除`;
+  if (item.componentReplacement) return `当前方案 → v${item.afterVersion}`;
+  if (item.beforeVersion === null) {
+    return `${item.kind === 'component' ? '未激活' : '未安装'} → v${item.afterVersion}`;
+  }
+  if (item.afterVersion === null) {
+    return `v${item.beforeVersion} → ${item.kind === 'component' ? '停用' : '移除'}`;
+  }
   return `v${item.beforeVersion} → v${item.afterVersion}`;
 }
 
 function runtimeStatusLabel(
   value: LocalPreviewUnifiedNodeDiffItemV1['afterRuntimeStatus'],
+  kind: LocalPreviewUnifiedNodeDiffItemV1['kind'],
 ): string {
   if (value === 'enabled') return '已启用';
   if (value === 'mixed') return '部分启用';
   if (value === 'disabled') return '全部停用';
   if (value === 'unknown') return '待确认';
-  return '未安装';
+  return kind === 'component' ? '未激活' : '未安装';
 }
 
 function runtimeTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
-  return `${runtimeStatusLabel(item.beforeRuntimeStatus)} → ${runtimeStatusLabel(item.afterRuntimeStatus)}`;
+  return `${runtimeStatusLabel(item.beforeRuntimeStatus, item.kind)} → ${runtimeStatusLabel(item.afterRuntimeStatus, item.kind)}`;
 }
 
 function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1): string {

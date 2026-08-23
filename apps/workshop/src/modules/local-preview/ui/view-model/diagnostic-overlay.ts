@@ -287,8 +287,8 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   TAVERN_COMPONENT_SELECTION_INVALID: {
     category: 'environment',
-    title: '安装记录中的组件选择无效',
-    description: 'Workshop 无法安全确认当前组件状态，请重新应用安装方案。',
+    title: '保存的组件选择无效',
+    description: 'Workshop 无法安全确认当前组件状态，请重新应用当前方案。',
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',

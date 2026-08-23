@@ -36,7 +36,7 @@ export function WorkshopPreviewGraphExplorer({
         className={graphClassName}
         compact={compact}
         headerStats={workshopPreviewHeaderStats(preview.state)}
-        installComponent={preview.actions.installComponent}
+        selectComponent={preview.actions.selectComponent}
         onSelectedNodeIdChange={setSelectedNodeId}
         projection={preview.state.projection}
       />

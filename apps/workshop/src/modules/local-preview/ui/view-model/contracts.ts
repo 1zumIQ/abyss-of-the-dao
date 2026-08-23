@@ -153,6 +153,7 @@ const graphNodeSchema = z.object({
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
   packageType: z.enum(['dlc', 'mod']).nullable(),
+  componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   title: viewModelLabelSchema,
   required: z.boolean(),
   membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),
@@ -201,6 +202,13 @@ const graphNodeSchema = z.object({
       message: 'Only package nodes can carry a package type',
     });
   }
+  if ((node.kind === 'component') !== (node.componentRole !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['componentRole'],
+      message: 'Only component nodes can carry a component role',
+    });
+  }
   if (!node.membership.actual && !node.membership.proposed) {
     context.addIssue({
       code: 'custom',
@@ -213,7 +221,7 @@ const graphNodeSchema = z.object({
       context.addIssue({
         code: 'custom',
         path: ['runtimeStatus', side],
-        message: 'Only installed graph nodes can carry runtime status',
+        message: 'Only present graph nodes can carry runtime status',
       });
     }
   }
@@ -291,19 +299,20 @@ const graphUnresolvedRelationSchema = z.object({
   }
 });
 
-const graphUninstalledComponentSchema = z.object({
+const graphComponentChoiceSchema = z.object({
   nodeId: viewModelIdSchema,
   ownerId: ownerIdSchema,
   title: viewModelLabelSchema,
   version: versionSchema,
-  installable: z.boolean(),
+  action: z.enum(['activate', 'switch-role-pool']),
+  actionable: z.boolean(),
   accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((component, context) => {
   if (component.nodeId !== `component:${component.ownerId}`) {
     context.addIssue({
       code: 'custom',
       path: ['nodeId'],
-      message: 'Uninstalled component ID must match its owner ID',
+      message: 'Component choice ID must match its owner ID',
     });
   }
 });
@@ -323,17 +332,17 @@ const graphUnresolvedRelationsSchema = boundedArray(
   localPreviewViewModelProfileV1.graphUnresolvedRelations,
   'Unresolved graph relations',
 );
-const graphUninstalledComponentsSchema = boundedArray(
-  graphUninstalledComponentSchema,
+const graphComponentChoicesSchema = boundedArray(
+  graphComponentChoiceSchema,
   localPreviewViewModelProfileV1.graphNodes,
-  'Uninstalled graph components',
+  'Graph component choices',
 );
 
 export const localPreviewGraphViewModelSchemaV2 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
-  uninstalledComponents: graphUninstalledComponentsSchema,
+  componentChoices: graphComponentChoicesSchema,
   verdict: localPreviewVerdictViewModelSchemaV1,
   summary: z.object({
     nodeCount: safeCountSchema,
@@ -373,23 +382,23 @@ export const localPreviewGraphViewModelSchemaV2 = z.object({
     'Unresolved relation IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.uninstalledComponents.map(({ nodeId }) => nodeId),
+    graph.componentChoices.map(({ nodeId }) => nodeId),
     context,
-    ['uninstalledComponents'],
-    'Uninstalled component IDs must be unique',
+    ['componentChoices'],
+    'Component choice IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.uninstalledComponents.map(({ ownerId }) => ownerId),
+    graph.componentChoices.map(({ ownerId }) => ownerId),
     context,
-    ['uninstalledComponents'],
-    'Uninstalled component owner IDs must be unique',
+    ['componentChoices'],
+    'Component choice owner IDs must be unique',
   );
-  graph.uninstalledComponents.forEach((component, componentIndex) => {
+  graph.componentChoices.forEach((component, componentIndex) => {
     if (nodeIds.has(component.nodeId)) {
       context.addIssue({
         code: 'custom',
-        path: ['uninstalledComponents', componentIndex, 'nodeId'],
-        message: 'Uninstalled components cannot also appear in the dependency graph',
+        path: ['componentChoices', componentIndex, 'nodeId'],
+        message: 'Component choices cannot also appear in the dependency graph',
       });
     }
   });
@@ -523,6 +532,7 @@ const diffNodeItemSchema = z.object({
   afterRuntimeStatus: runtimeStatusSchema.nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
+  componentReplacement: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
   entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
   statusLabel: viewModelLabelSchema,
@@ -816,7 +826,7 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
     projection.graph.nodes.length > 0
     || projection.graph.edges.length > 0
     || projection.graph.unresolvedRelations.length > 0
-    || projection.graph.uninstalledComponents.length > 0
+    || projection.graph.componentChoices.length > 0
     || projection.diff.summary.hasChanges
     || projection.packages.length > 0
     || projection.capabilities.repair

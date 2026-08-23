@@ -309,7 +309,7 @@ function nodeEntries(
     ...actualEntries.keys(),
     ...proposedEntries.keys(),
   ])].sort(compareViewModelText);
-  // 展示标题:已安装版本的清单优先,未安装(按建议版本预览)时退回建议版本清单。
+  // 展示标题优先使用当前版本清单；仅有调整后版本时退回该版本清单。
   const titleByEntryId = new Map<string, string>();
   if (node.kind === 'component') {
     for (const entryId of entryIds) {

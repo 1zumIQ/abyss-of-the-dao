@@ -38,7 +38,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 9 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 10 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -150,7 +150,7 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
-      kind: z.literal('install-component'),
+      kind: z.literal('select-component'),
       componentId: z.string().min(1).max(160).regex(/^daoyuan\.[^\s:]+$/u),
     }),
     z.object({
@@ -406,11 +406,11 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV9 = createEnvelopeSchema(
+const requestEnvelopeSchemaV10 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentRequestDataSchema,
 );
-const responseEnvelopeSchemaV9 = createEnvelopeSchema(
+const responseEnvelopeSchemaV10 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentResponseDataSchema,
 );
@@ -461,14 +461,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV9,
+  persistedSchema: requestEnvelopeSchemaV10,
   migrate: (persisted) => persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV9,
+  persistedSchema: responseEnvelopeSchemaV10,
   migrate: (persisted) => persisted.data,
 });
 

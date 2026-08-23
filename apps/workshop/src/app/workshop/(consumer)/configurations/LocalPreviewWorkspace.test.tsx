@@ -155,7 +155,7 @@ function createPreview(
     resetChanges: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),
-    installComponent: vi.fn(async () => true),
+    selectComponent: vi.fn(async () => true),
     applyPackageContent: vi.fn(async () => true),
     prepareTavernApply: vi.fn(async () => null),
     applyTavernPrepared: vi.fn(async () => true),
@@ -354,7 +354,7 @@ describe('LocalPreviewWorkspace', () => {
 
     // 诊断卡与 diff 收进底部抽屉,打开后可见。
     fireEvent.click(screen.getByRole('button', { name: /打开检查与调整/ }));
-    expect(await screen.findByText('准备加入 v2.0.0')).toBeInTheDocument();
+    expect(await screen.findByText('准备安装 v2.0.0')).toBeInTheDocument();
     expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
     expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
   });

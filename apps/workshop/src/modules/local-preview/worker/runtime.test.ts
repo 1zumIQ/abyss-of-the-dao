@@ -1622,7 +1622,7 @@ describe('Workshop preview Worker runtime', () => {
         groupId: 'removed',
         items: expect.arrayContaining([expect.objectContaining({
           ownerId: card.unrelatedComponentId,
-          statusLabel: '将关闭组件',
+          statusLabel: '将停用组件',
         })]),
       }),
     ]));

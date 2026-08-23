@@ -440,7 +440,7 @@ function createTestPreviewSessionPort(
     resetChanges: async () => READY_STATE,
     hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
-    installComponent: async () => READY_STATE,
+    selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
     createTavernApplyPlan: async () => {
       throw new Error('unused Tavern apply test seam');

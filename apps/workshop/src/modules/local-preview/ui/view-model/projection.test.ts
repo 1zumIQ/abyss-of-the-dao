@@ -285,7 +285,7 @@ describe('local preview projection historical diagnostics', () => {
     }).success).toBe(false);
   });
 
-  it('keeps an uninstalled implementation candidate outside the unified diff', () => {
+  it('keeps an alternative role-pool solution outside the unified diff', () => {
     const projection = createLocalPreviewProjectionV3({
       registryIndex: characterIndex(),
       actual: characterActual(),
@@ -302,11 +302,12 @@ describe('local preview projection historical diagnostics', () => {
       CORE_ID,
       LEGACY_INJECTION_ID,
     ]);
-    expect(projection.graph.uninstalledComponents).toEqual([
+    expect(projection.graph.componentChoices).toEqual([
       expect.objectContaining({
         ownerId: WORKSHOP_INJECTION_ID,
         title: 'Workshop 角色池注入',
-        installable: true,
+        action: 'switch-role-pool',
+        actionable: true,
       }),
     ]);
     expect(projection.diff).toMatchObject({
@@ -315,7 +316,7 @@ describe('local preview projection historical diagnostics', () => {
     });
   });
 
-  it('keeps a dependency on an uninstalled component blocked', () => {
+  it('keeps a dependency on an unselected component blocked', () => {
     const actual = characterActual();
     const initial = createLocalPreviewProposalStateV1(actual);
     const proposalState = deepFreezeLocalPreviewValue({
@@ -376,8 +377,12 @@ describe('local preview projection historical diagnostics', () => {
       minimumConflict: null,
     });
     expect(missingDependency).toMatchObject({ attention: 'blocked' });
-    expect(projection.graph.uninstalledComponents).toEqual([
-      expect.objectContaining({ ownerId: WORKSHOP_INJECTION_ID, installable: true }),
+    expect(projection.graph.componentChoices).toEqual([
+      expect.objectContaining({
+        ownerId: WORKSHOP_INJECTION_ID,
+        action: 'switch-role-pool',
+        actionable: true,
+      }),
     ]);
   });
 

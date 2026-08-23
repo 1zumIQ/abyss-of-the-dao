@@ -251,18 +251,18 @@ Regex，再比较 CardManifest 中两套规范内容：
 - 缺失、重复、定位矛盾或内容/开关不可观测：无法建立安全 carrier，当前实现不可应用。
 
 `disabled` 是运行配置，不参与两套实现的身份判断。命中一套实现时，只有该组件进入
-`actual` 安装集合；另一组件是 Manifest 中可用但未安装的候选，不应因为 Tavern 中不存在
-第二组 Regex 而产生缺失诊断，也不得获得 installed version。八条运行配置的摘要只用于
-展示 `enabled | mixed | disabled`，不决定 installed membership；即使八条全部关闭，已识别
+`actual` 选择集合；另一组件是 Manifest 中可用的角色池备选方案，不应因为 Tavern 中不存在
+第二组 Regex 而产生缺失诊断，也不得获得当前版本。八条运行配置的摘要只用于
+展示 `enabled | mixed | disabled`，不决定 selection membership；即使八条全部停用，已识别
 实现仍满足依赖并参与冲突。
 
-无法建立安全 carrier 时保留实际内容并显示阻断诊断，不安装任一候选，也不能生成实现选择意图。
+无法建立安全 carrier 时保留实际内容并显示阻断诊断，不选择任一候选，也不能生成实现选择意图。
 用户确认包含
 组件替换的方案后，统一差异视图显示组件变化，并可展开查看八条 Regex 的内容差异。
 
 角色池 implementation identity 不写入普通 CardComponent selection sidecar。它始终从当前八条
 Regex 的物理 carrier 观察结果恢复，并在 apply plan 中使用显式 source/target peer。这样普通组件
-可以按逻辑关闭语义持久化，而角色池仍保持“同八个物理槽位、两个受评审实现候选”的窄替换模型。
+可以按激活/停用语义持久化，而角色池仍保持“同八个物理槽位、两个受评审实现候选”的窄替换模型。
 
 ## 8. Tavern apply
 

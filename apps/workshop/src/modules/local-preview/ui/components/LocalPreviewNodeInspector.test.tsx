@@ -145,7 +145,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.queryByRole('switch', { name: '检查器测试组件开关' }))
       .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '关闭 检查器测试组件' }));
+    fireEvent.click(screen.getByRole('button', { name: '停用 检查器测试组件' }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'component', id: 'daoyuan.inspector_component' },
@@ -161,7 +161,7 @@ describe('LocalPreviewNodeInspector', () => {
         setPackageIntent={vi.fn(async () => true)}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '恢复 检查器测试组件' }));
+    fireEvent.click(screen.getByRole('button', { name: '激活 检查器测试组件' }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenLastCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'component', id: 'daoyuan.inspector_component' },
@@ -460,7 +460,7 @@ describe('LocalPreviewNodeInspector', () => {
       .toHaveTextContent('2 / 2 页');
   });
 
-  it('shows the installed version as a badge and 尚未安装 without one', () => {
+  it('distinguishes component activation from package installation in header metadata', () => {
     const props = {
       applyPackageContentAction: vi.fn(async () => true),
       applySwitchAction: vi.fn(async () => true),
@@ -476,7 +476,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText('v1.2.3')).toBeInTheDocument();
 
-    // 组件节点同样展示已安装版本 badge(而非「尚未安装」)。
+    // 已激活组件同样展示当前版本 badge。
     rerender(
       <LocalPreviewNodeInspector
         {...props}
@@ -501,6 +501,35 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText('尚未安装')).toBeInTheDocument();
     expect(screen.queryByText('v1.2.3')).not.toBeInTheDocument();
+
+    rerender(
+      <LocalPreviewNodeInspector
+        {...props}
+        node={{
+          ...ordinaryComponentNode(),
+          versions: { installed: null, next: VERSION },
+          membership: { installed: false, next: true },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('尚未激活')).toBeInTheDocument();
+    expect(screen.queryByText('尚未安装')).not.toBeInTheDocument();
+
+    rerender(
+      <LocalPreviewNodeInspector
+        {...props}
+        componentRole="role-pool"
+        node={{
+          ...ordinaryComponentNode(),
+          versions: { installed: null, next: VERSION },
+          membership: { installed: false, next: true },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('尚未切换')).toBeInTheDocument();
+    expect(screen.queryByText('尚未激活')).not.toBeInTheDocument();
   });
 
   it('shows readable entry titles and collapses unchanged facts into one summary', () => {
@@ -562,7 +591,7 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText(ENTRY_ID)).not.toBeInTheDocument();
   });
 
-  it('presents an uninstalled candidate separately from its reviewed next content', () => {
+  it('presents an inactive candidate separately from its reviewed next content', () => {
     const baseNode = node();
     const candidateNode: LocalPreviewInteractionNodeV2 = {
       ...baseNode,

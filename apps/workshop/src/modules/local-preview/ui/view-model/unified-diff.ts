@@ -68,6 +68,7 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   hardPinned: boolean;
   hardExcluded: boolean;
+  componentReplacement: boolean;
   provenance: LocalPreviewNodeDiffV1['provenance'];
   entryGroups: readonly LocalPreviewUnifiedEntryDiffGroupV1[];
   statusLabel: string;
@@ -99,9 +100,9 @@ export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
 }>;
 
 const nodeGroupLabels = {
-  added: '准备加入',
+  added: '准备激活或安装',
   'version-changed': '将更换版本',
-  removed: '将关闭或卸载',
+  removed: '将停用或卸载',
   'settings-changed': '开关调整',
 } as const satisfies Readonly<Record<LocalPreviewUnifiedDiffGroupIdV1, string>>;
 
@@ -230,28 +231,30 @@ function statusLabel(
     return `将从 ${node.replacementFromId} 切换到当前组件`;
   }
   if (groupId === 'added') {
-    return node.afterVersion ? `准备加入 v${node.afterVersion}` : '准备加入';
+    const action = node.kind === 'component' ? '准备激活' : '准备安装';
+    return node.afterVersion ? `${action} v${node.afterVersion}` : action;
   }
   if (groupId === 'removed') {
-    if (node.kind === 'component') return '将关闭组件';
+    if (node.kind === 'component') return '将停用组件';
     return node.beforeVersion ? `将卸载 v${node.beforeVersion}` : '将卸载';
   }
   if (groupId === 'version-changed') {
     return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
   }
   return node.runtimeStatusChanged
-    ? `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus)}调整为${runtimeStatusLabel(node.afterRuntimeStatus)}`
+    ? `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)}调整为${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`
     : '条目设置已调整';
 }
 
 function runtimeStatusLabel(
   status: LocalPreviewRuntimeStatusV1 | null,
+  kind: LocalPreviewNodeDiffV1['kind'],
 ): string {
   if (status === 'enabled') return '已启用';
   if (status === 'mixed') return '部分启用';
   if (status === 'disabled') return '全部停用';
   if (status === 'unknown') return '待确认';
-  return '未安装';
+  return kind === 'component' ? '未激活' : '未安装';
 }
 
 function nodeAccessibleText(
@@ -263,7 +266,7 @@ function nodeAccessibleText(
   const details = [status];
   if (node.hardPinned) details.push('版本已锁定');
   if (node.hardExcluded) {
-    details.push(node.kind === 'component' ? '已明确关闭' : '已明确移除');
+    details.push(node.kind === 'component' ? '已明确停用' : '已明确移除');
   }
   if (changedEntries > 0) details.push(`${changedEntries} 个条目变化`);
   return `${title}，${details.join('，')}`;
@@ -317,6 +320,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       afterRuntimeStatus: node.afterRuntimeStatus,
       hardPinned: node.hardPinned,
       hardExcluded: node.hardExcluded,
+      componentReplacement: node.replacementFromId != null,
       provenance: node.provenance,
       entryGroups: groups,
       statusLabel: status,

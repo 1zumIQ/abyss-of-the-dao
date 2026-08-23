@@ -273,17 +273,17 @@ function builtinRegexImplementationChanges(
       throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
     }
     const targetComponent = selectedTargets[0]!;
-    const installedCarrierId = group.observation.kind === 'unavailable'
+    const currentCarrierId = group.observation.kind === 'unavailable'
       ? null
       : group.observation.componentId;
-    const replacingImplementation = installedCarrierId !== targetComponent.id;
+    const replacingImplementation = currentCarrierId !== targetComponent.id;
     assertReviewedRegexImplementation(input, group);
     if (group.observation.kind === 'unavailable' || group.members.length !== 8) {
       throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
     }
 
     const targetUsesSource = targetComponent.id === group.sourceComponentId;
-    const currentUsesSource = installedCarrierId === group.sourceComponentId;
+    const currentUsesSource = currentCarrierId === group.sourceComponentId;
     const targetEntries = new Map(targetComponent.entries.map((entry) => (
       [entry.entryId, entry] as const
     )));

@@ -179,7 +179,7 @@ function actualWithRegexImplementation(
       diagnostics: [],
     })),
   });
-  const installedComponent = {
+  const selectedComponent = {
     ...availableComponent(carrierComponentId, carrierRole),
     entries: switches.map((enabled, index) => ({
       ...availableComponent(carrierComponentId, carrierRole).entries[index]!,
@@ -201,7 +201,7 @@ function actualWithRegexImplementation(
   return deepFreezeLocalPreviewValue({
     ...baseline,
     availableComponents,
-    components: [...baseline.components, installedComponent],
+    components: [...baseline.components, selectedComponent],
   }) as LocalPreviewActualStateV1;
 }
 
@@ -436,7 +436,7 @@ describe('local preview proposal state', () => {
     ]);
     const restored = await executeLocalPreviewProposalActionV1(closed, {
       actionId: 'restore-peach-component',
-      action: { kind: 'install-component', componentId: PEACH_COMPONENT_ID },
+      action: { kind: 'select-component', componentId: PEACH_COMPONENT_ID },
       ...ports,
     });
 
@@ -504,7 +504,7 @@ describe('local preview proposal state', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('explicitly installs the Workshop implementation without changing its eight switches', async () => {
+  it('explicitly selects the Workshop implementation without changing its eight switches', async () => {
     const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
     const legacyId = 'daoyuan.regex.legacy_character_injection';
     const workshopId = 'daoyuan.regex.workshop_character_injection';
@@ -514,7 +514,7 @@ describe('local preview proposal state', () => {
     ]);
     const after = await executeLocalPreviewProposalActionV1(before, {
       actionId: 'select-workshop-regex-implementation',
-      action: { kind: 'install-component', componentId: workshopId },
+      action: { kind: 'select-component', componentId: workshopId },
       ...ports,
     });
 
@@ -838,7 +838,7 @@ describe('local preview proposal state', () => {
     expect(state.undoStack).toEqual([]);
   });
 
-  it('rejects a resolver result that omits the installed implementation group', async () => {
+  it('rejects a resolver result that omits the selected implementation group', async () => {
     const state = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
     await expect(executeLocalPreviewProposalActionV1(state, {
       actionId: 'reject-missing-implementation',
@@ -900,7 +900,7 @@ describe('local preview proposal state', () => {
       { kind: 'select-exact-release', release: release() },
       { kind: 'remove-package', packageId: PACKAGE_ID },
       { kind: 'unlock-package', packageId: PACKAGE_ID },
-      { kind: 'install-component', componentId: 'daoyuan.optional' },
+      { kind: 'select-component', componentId: 'daoyuan.optional' },
       { kind: 'repair' },
     ];
 

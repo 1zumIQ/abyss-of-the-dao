@@ -755,11 +755,11 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.kind === 'set-package-intent') {
       return this.#executePackageIntent(request, actionEpoch);
     }
-    if (request.kind === 'install-component') {
+    if (request.kind === 'select-component') {
       return this.#executeProposalAction(
         request,
         Object.freeze({
-          kind: 'install-component',
+          kind: 'select-component',
           componentId: request.componentId,
         }),
         Object.freeze({ kind: 'proposal' }),

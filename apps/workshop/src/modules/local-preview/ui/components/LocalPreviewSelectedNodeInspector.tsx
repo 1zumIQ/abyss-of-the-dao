@@ -128,6 +128,7 @@ export function LocalPreviewSelectedNodeInspector({
         applyPackageContentAction={applyPackageContentAction}
         applySwitchAction={applySwitchAction}
         checking={checking}
+        componentRole={null}
         loadEntryContentDetail={loadEntryContentDetail}
         node={null}
         setPackageIntent={setPackageIntent}
@@ -154,6 +155,7 @@ export function LocalPreviewSelectedNodeInspector({
       applyPackageContentAction={applyPackageContentAction}
       applySwitchAction={applySwitchAction}
       checking={checking || detailRefreshing}
+      componentRole={selectedGraphNode?.componentRole ?? null}
       loadEntryContentDetail={loadEntryContentDetail}
       node={visibleState.node}
       setPackageIntent={setPackageIntent}

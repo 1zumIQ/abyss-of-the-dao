@@ -40,18 +40,21 @@
   white-space: nowrap;
 }
 
-.previewGraph__uninstalledComponents {
+.previewGraph__componentChoices {
   position: absolute;
   z-index: 6;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
 }
 
-.previewGraph__uninstalledComponents[open] {
+.previewGraph__componentChoices > details[open] {
   inline-size: min(18rem, calc(100vw - 2 * var(--space-4)));
 }
 
-.previewGraph__uninstalledComponents ul {
+.previewGraph__componentChoices ul {
   display: grid;
   max-height: min(12rem, 32dvh);
   gap: var(--space-1);
@@ -61,7 +64,7 @@
   list-style: none;
 }
 
-.previewGraph__uninstalledComponents li {
+.previewGraph__componentChoices li {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -73,19 +76,19 @@
   font-size: var(--text-xs);
 }
 
-.previewGraph__uninstalledComponents li > span {
+.previewGraph__componentChoices li > span {
   display: grid;
   min-width: 0;
   gap: var(--space-1);
 }
 
-.previewGraph__uninstalledComponents li > span > span {
+.previewGraph__componentChoices li > span > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.previewGraph__uninstalledComponents li small {
+.previewGraph__componentChoices li small {
   flex: none;
   color: var(--text-faint);
   font-family: var(--font-mono);

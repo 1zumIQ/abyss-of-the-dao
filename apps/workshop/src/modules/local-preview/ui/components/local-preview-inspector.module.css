@@ -38,7 +38,7 @@
 
 .nodeInspector__empty p,
 .nodeInspector__message,
-.nodeInspector__uninstalled,
+.nodeInspector__notCurrent,
 .entryDetail__note,
 .entryDetail__empty,
 .entryField__truncated {

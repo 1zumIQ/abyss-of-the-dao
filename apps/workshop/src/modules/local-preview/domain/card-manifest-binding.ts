@@ -626,17 +626,17 @@ function bindRegexImplementationGroups(input: Readonly<{
     members: Object.freeze(members),
   });
 
-  const installedComponentId = observation.kind === 'unavailable'
+  const selectedComponentId = observation.kind === 'unavailable'
     ? null
     : observation.componentId;
-  if (installedComponentId !== null) {
+  if (selectedComponentId !== null) {
     for (const [index, pair] of pairs.entries()) {
       const member = members[index]!;
       const implementationBase = Object.freeze({
         sourceComponentId,
         generatedComponentId,
       });
-      if (installedComponentId === sourceComponentId) {
+      if (selectedComponentId === sourceComponentId) {
         const contentModified = member.contentMatch !== 'source';
         implementationBindings.set(pair.source.entryId, Object.freeze({
           entryId: pair.source.entryId,

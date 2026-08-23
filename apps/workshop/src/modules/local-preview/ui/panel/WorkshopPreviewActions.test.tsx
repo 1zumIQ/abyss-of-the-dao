@@ -28,7 +28,7 @@ function createPreview(
       resetChanges: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
-      installComponent: vi.fn(async () => true),
+      selectComponent: vi.fn(async () => true),
       applyPackageContent: vi.fn(async () => true),
       prepareTavernApply: vi.fn(async () => null),
       applyTavernPrepared: vi.fn(async () => true),

@@ -79,6 +79,26 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
+  it('accepts the current component selection action and rejects the retired install action', () => {
+    const request = encodeWorkshopPreviewWorkerRequest({
+      kind: 'select-component',
+      sessionRevision: 4,
+      actionId: 'select_component',
+      componentId: 'daoyuan.worldbook.optional.encounter',
+    });
+
+    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
+    expect(() => decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
+      data: {
+        kind: 'install-component',
+        sessionRevision: 4,
+        actionId: 'install_component',
+        componentId: 'daoyuan.worldbook.optional.encounter',
+      },
+    })).toThrow();
+  });
+
   it('preserves structured resolver failures', () => {
     const current = encodeWorkshopPreviewWorkerResponse({
       kind: 'error',

@@ -8,7 +8,7 @@ import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphEdgeViewModelV2,
   LocalPreviewGraphNodeViewModelV2,
-  LocalPreviewGraphUninstalledComponentV2,
+  LocalPreviewGraphComponentChoiceV2,
   LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 
@@ -137,11 +137,13 @@ function node(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV2 {
+  const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
     kind,
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
+    componentRole: kind === 'component' ? 'ordinary' : null,
     title: kind === 'component' ? '道源核心' : '功能包',
     required: kind === 'component',
     membership: { actual: true, proposed: true },
@@ -160,14 +162,14 @@ function node(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: ['运行已启用', '已安装'],
-    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}，运行已启用，已安装`,
+    statusLabels: ['运行已启用', membershipLabel],
+    accessibleText: `${kind === 'component' ? '道源核心' : '功能包'}，运行已启用，${membershipLabel}`,
   };
 }
 
 function graphFixture(
   nodesOverride?: readonly LocalPreviewGraphNodeViewModelV2[],
-  uninstalledComponents: readonly LocalPreviewGraphUninstalledComponentV2[] = [],
+  componentChoices: readonly LocalPreviewGraphComponentChoiceV2[] = [],
 ): LocalPreviewGraphViewModelV2 {
   const nodes = nodesOverride ?? [
     node('component:daoyuan.core', 'component'),
@@ -198,7 +200,7 @@ function graphFixture(
     nodes,
     edges,
     unresolvedRelations: [],
-    uninstalledComponents,
+    componentChoices,
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -274,7 +276,7 @@ describe('LocalPreviewGraph', () => {
       .toBeDisabled();
 
     const graphNode = screen.getByRole('button', {
-      name: '道源核心，运行已启用，已安装',
+      name: '道源核心，运行已启用，已激活',
     });
     graphNode.focus();
     expect(graphNode).toHaveFocus();
@@ -409,38 +411,113 @@ describe('LocalPreviewGraph', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('keeps uninstalled candidates outside graph counts and installs applicable peers', async () => {
-    const installComponent = vi.fn(() => new Promise<boolean>(() => undefined));
+  it('separates component activation from role-pool switching and package installation', async () => {
+    const selectComponent = vi.fn(async () => true);
     render(
       <LocalPreviewGraph
-        graph={graphFixture(undefined, [{
-          nodeId: 'component:daoyuan.regex.workshop_character_injection',
-          ownerId: 'daoyuan.regex.workshop_character_injection',
-          title: 'Workshop 角色池注入',
-          version: '5.3.0',
-          installable: true,
-          accessibleText: 'Workshop 角色池注入，版本 5.3.0，未安装，可以安装',
-        }])}
-        installComponent={installComponent}
+        graph={graphFixture(undefined, [
+          {
+            nodeId: 'component:daoyuan.regex.foundation',
+            ownerId: 'daoyuan.regex.foundation',
+            title: '基础正则',
+            version: '5.3.0',
+            action: 'activate',
+            actionable: true,
+            accessibleText: '基础正则，版本 5.3.0，未激活，可以激活',
+          },
+          {
+            nodeId: 'component:daoyuan.regex.workshop_character_injection',
+            ownerId: 'daoyuan.regex.workshop_character_injection',
+            title: 'Workshop 角色池注入',
+            version: '5.3.0',
+            action: 'switch-role-pool',
+            actionable: true,
+            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他角色池方案，可以切换',
+          },
+        ] as readonly LocalPreviewGraphComponentChoiceV2[])}
+        selectComponent={selectComponent}
         overlay={checkingOverlay()}
       />,
     );
 
-    const region = screen.getByRole('group', { name: '未安装组件' });
-    expect(region).not.toHaveAttribute('open');
+    const inactiveRegion = screen.getByRole('group', { name: '未激活组件' });
+    const rolePoolRegion = screen.getByRole('group', { name: '其他角色池方案' });
+    expect(inactiveRegion).not.toHaveAttribute('open');
+    expect(rolePoolRegion).not.toHaveAttribute('open');
     expect(screen.getByText('2 项内容')).toBeInTheDocument();
+    await screen.findByRole('application', {
+      name: '本地配置内容与依赖关系',
+    }, { timeout: 15_000 });
+    expect(screen.getByRole('button', {
+      name: '功能包，运行已启用，已安装',
+    })).toBeInTheDocument();
 
-    fireEvent.click(within(region).getByText('未安装组件'));
+    fireEvent.click(within(inactiveRegion).getByText('未激活组件'));
+    fireEvent.click(within(rolePoolRegion).getByText('其他角色池方案'));
 
-    expect(region).toHaveAttribute('open');
-    expect(within(region).getByText('Workshop 角色池注入')).toBeInTheDocument();
-    expect(within(region).getByText('v5.3.0')).toBeInTheDocument();
-    fireEvent.click(within(region).getByRole('button', {
-      name: '安装 Workshop 角色池注入',
-    }));
-    expect(installComponent).toHaveBeenCalledWith(
+    expect(inactiveRegion).toHaveAttribute('open');
+    expect(rolePoolRegion).toHaveAttribute('open');
+    await act(async () => {
+      fireEvent.click(within(inactiveRegion).getByRole('button', {
+        name: '激活 基础正则',
+      }));
+    });
+    await waitFor(() => expect(selectComponent).toHaveBeenCalledWith(
+      'daoyuan.regex.foundation',
+    ));
+    await waitFor(() => expect(within(rolePoolRegion).getByRole('button', {
+      name: '切换到 Workshop 角色池注入',
+    })).toBeEnabled());
+    await act(async () => {
+      fireEvent.click(within(rolePoolRegion).getByRole('button', {
+        name: '切换到 Workshop 角色池注入',
+      }));
+    });
+    expect(selectComponent).toHaveBeenCalledWith(
       'daoyuan.regex.workshop_character_injection',
     );
+  });
+
+  it('announces pending and unavailable component activation states', () => {
+    const selectComponent = vi.fn(() => new Promise<boolean>(() => undefined));
+    const view = render(
+      <LocalPreviewGraph
+        graph={graphFixture(undefined, [
+          {
+            nodeId: 'component:daoyuan.worldbook.encounter',
+            ownerId: 'daoyuan.worldbook.encounter',
+            title: '仙界动态相遇',
+            version: '5.3.0',
+            action: 'activate',
+            actionable: true,
+            accessibleText: '仙界动态相遇，版本 5.3.0，未激活，可以激活',
+          },
+          {
+            nodeId: 'component:daoyuan.worldbook.unsafe',
+            ownerId: 'daoyuan.worldbook.unsafe',
+            title: '待确认组件',
+            version: '5.3.0',
+            action: 'activate',
+            actionable: false,
+            accessibleText: '待确认组件，版本 5.3.0，未激活，当前无法激活',
+          },
+        ])}
+        selectComponent={selectComponent}
+        overlay={checkingOverlay()}
+      />,
+    );
+
+    const region = view.getByRole('group', { name: '未激活组件' });
+    fireEvent.click(within(region).getByText('未激活组件'));
+    fireEvent.click(within(region).getByRole('button', {
+      name: '激活 仙界动态相遇',
+    }));
+
+    expect(within(region).getByRole('button', {
+      name: '正在激活 仙界动态相遇',
+    })).toBeDisabled();
+    expect(within(region).getByText('当前无法激活')).toBeInTheDocument();
+    expect(selectComponent).toHaveBeenCalledWith('daoyuan.worldbook.encounter');
   });
 
   it('shows the checking state and header stats without color-only meaning', async () => {
@@ -463,6 +540,6 @@ describe('LocalPreviewGraph', () => {
     expect(screen.queryByRole('application', { name: '本地配置内容与依赖关系' }))
       .not.toBeInTheDocument();
     expect(screen.getByText('暂无有效依赖')).toBeInTheDocument();
-    expect(screen.getByText(/没有已安装的依赖内容/)).toBeInTheDocument();
+    expect(screen.getByText(/没有已激活的组件或已安装的扩展/)).toBeInTheDocument();
   });
 });

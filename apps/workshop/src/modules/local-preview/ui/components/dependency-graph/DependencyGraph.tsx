@@ -59,7 +59,7 @@ export interface DependencyGraphProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
-  /** 画布叠层追加内容(未安装组件折叠区)。 */
+  /** 画布叠层追加内容(组件选择折叠区)。 */
   children?: ReactNode;
 }
 

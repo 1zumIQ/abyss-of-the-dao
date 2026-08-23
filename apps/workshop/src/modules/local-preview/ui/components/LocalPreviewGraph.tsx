@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphUninstalledComponentV2,
+  LocalPreviewGraphComponentChoiceV2,
   LocalPreviewGraphViewModelV2,
 } from '@/modules/local-preview/ui/view-model';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
@@ -26,7 +26,7 @@ export interface LocalPreviewGraphProps {
   /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
-  installComponent?(componentId: string): Promise<boolean>;
+  selectComponent?(componentId: string): Promise<boolean>;
 }
 
 export type LocalPreviewGraphHeaderStat = Readonly<{
@@ -34,63 +34,90 @@ export type LocalPreviewGraphHeaderStat = Readonly<{
   value: string;
 }>;
 
-function LocalPreviewUninstalledComponents({
+const componentChoiceGroups = [
+  {
+    action: 'activate',
+    title: '未激活组件',
+    listLabel: '未激活组件列表',
+    actionLabel: '激活',
+    pendingLabel: '正在激活',
+    unavailableLabel: '当前无法激活',
+  },
+  {
+    action: 'switch-role-pool',
+    title: '其他角色池方案',
+    listLabel: '其他角色池方案列表',
+    actionLabel: '切换到',
+    pendingLabel: '正在切换到',
+    unavailableLabel: '当前无法切换',
+  },
+] as const;
+
+function LocalPreviewComponentChoices({
   components,
-  installComponent,
+  selectComponent,
 }: Readonly<{
-  components: readonly LocalPreviewGraphUninstalledComponentV2[];
-  installComponent?: LocalPreviewGraphProps['installComponent'];
+  components: readonly LocalPreviewGraphComponentChoiceV2[];
+  selectComponent?: LocalPreviewGraphProps['selectComponent'];
 }>) {
-  const [installingComponentId, setInstallingComponentId] = useState<string | null>(null);
+  const [pendingComponentId, setPendingComponentId] = useState<string | null>(null);
   if (components.length === 0) return null;
-  const requestInstallation = (componentId: string) => {
-    if (!installComponent || installingComponentId !== null) return;
-    setInstallingComponentId(componentId);
-    void installComponent(componentId)
+  const requestSelection = (componentId: string) => {
+    if (!selectComponent || pendingComponentId !== null) return;
+    setPendingComponentId(componentId);
+    void selectComponent(componentId)
       .catch(() => false)
       .finally(() => {
-        setInstallingComponentId((current) => current === componentId ? null : current);
+        setPendingComponentId((current) => current === componentId ? null : current);
       });
   };
   return (
-    <details
-      aria-label="未安装组件"
-      className={cn(
-        disclosureStyles.disclosure,
-        styles.previewGraph__uninstalledComponents,
-      )}
-    >
-      <summary>
-        <span>未安装组件</span>
-        <Badge variant="outline">{components.length}</Badge>
-      </summary>
-      <ul aria-label="未安装组件列表">
-        {components.map((component) => (
-          <li key={component.nodeId}>
-            <span>
-              <span>{component.title}</span>
-              <small>v{component.version}</small>
-            </span>
-            {component.installable ? (
-              <Button
-                aria-label={`${
-                  installingComponentId === component.ownerId ? '正在安装' : '安装'
-                } ${component.title}`}
-                disabled={!installComponent || installingComponentId !== null}
-                onClick={() => requestInstallation(component.ownerId)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {installingComponentId === component.ownerId ? '正在安装' : '安装'}
-              </Button>
-            ) : (
-              <small>当前不可安装</small>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className={styles.previewGraph__componentChoices}>
+      {componentChoiceGroups.map((group) => {
+        const choices = components.filter(({ action }) => action === group.action);
+        if (choices.length === 0) return null;
+        return (
+          <details
+            aria-label={group.title}
+            className={disclosureStyles.disclosure}
+            key={group.action}
+          >
+            <summary>
+              <span>{group.title}</span>
+              <Badge variant="outline">{choices.length}</Badge>
+            </summary>
+            <ul aria-label={group.listLabel} aria-live="polite">
+              {choices.map((component) => {
+                const pending = pendingComponentId === component.ownerId;
+                const buttonLabel = pending ? group.pendingLabel : group.actionLabel;
+                return (
+                  <li key={component.nodeId}>
+                    <span>
+                      <span>{component.title}</span>
+                      <small>v{component.version}</small>
+                    </span>
+                    {component.actionable ? (
+                      <Button
+                        aria-label={`${buttonLabel} ${component.title}`}
+                        disabled={!selectComponent || pendingComponentId !== null}
+                        onClick={() => requestSelection(component.ownerId)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {buttonLabel}
+                      </Button>
+                    ) : (
+                      <small>{group.unavailableLabel}</small>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        );
+      })}
+    </div>
   );
 }
 
@@ -112,16 +139,21 @@ function LocalPreviewGraphLinearSummary({
           <li key={relation.relationId}>{relation.accessibleText}</li>
         ))}
       </ul>
-      {graph.uninstalledComponents.length > 0 ? (
-        <>
-          <h4>未安装组件</h4>
-          <ul>
-            {graph.uninstalledComponents.map((component) => (
-              <li key={component.nodeId}>{component.accessibleText}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      {componentChoiceGroups.map((group) => {
+        const choices = graph.componentChoices.filter(({ action }) => (
+          action === group.action
+        ));
+        return choices.length > 0 ? (
+          <section key={group.action}>
+            <h4>{group.title}</h4>
+            <ul>
+              {choices.map((component) => (
+                <li key={component.nodeId}>{component.accessibleText}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null;
+      })}
     </section>
   );
 }
@@ -132,7 +164,7 @@ export function LocalPreviewGraph({
   className,
   compact = false,
   headerStats = [],
-  installComponent,
+  selectComponent,
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
@@ -176,10 +208,10 @@ export function LocalPreviewGraph({
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
           <h3>暂无有效依赖</h3>
-          <p>当前配置中没有已安装的依赖内容。</p>
-          <LocalPreviewUninstalledComponents
-            components={graph.uninstalledComponents}
-            installComponent={installComponent}
+          <p>当前配置中没有已激活的组件或已安装的扩展。</p>
+          <LocalPreviewComponentChoices
+            components={graph.componentChoices}
+            selectComponent={selectComponent}
           />
         </div>
       ) : (
@@ -189,9 +221,9 @@ export function LocalPreviewGraph({
           onSelectedNodeIdChange={onSelectedNodeIdChange}
           overlay={overlay}
         >
-          <LocalPreviewUninstalledComponents
-            components={graph.uninstalledComponents}
-            installComponent={installComponent}
+          <LocalPreviewComponentChoices
+            components={graph.componentChoices}
+            selectComponent={selectComponent}
           />
         </DependencyGraph>
       )}

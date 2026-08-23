@@ -29,7 +29,7 @@ export interface WorkshopPreviewGraphSurfaceProps {
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
-  installComponent?: LocalPreviewGraphProps['installComponent'];
+  selectComponent?: LocalPreviewGraphProps['selectComponent'];
   onSelectedNodeIdChange?(nodeId: string | null): void;
   renderOverlay?: boolean;
 }
@@ -40,7 +40,7 @@ export function WorkshopPreviewGraphSurface({
   className,
   compact = false,
   headerStats = [],
-  installComponent,
+  selectComponent,
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: WorkshopPreviewGraphSurfaceProps) {
@@ -51,7 +51,7 @@ export function WorkshopPreviewGraphSurface({
       compact={compact}
       graph={projection.graph}
       headerStats={headerStats}
-      installComponent={installComponent}
+      selectComponent={selectComponent}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
       overlay={projection.overlay}
       renderOverlay={renderOverlay}

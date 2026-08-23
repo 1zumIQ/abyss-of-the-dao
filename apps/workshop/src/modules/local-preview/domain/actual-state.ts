@@ -431,14 +431,14 @@ function componentCatalogAndStates(
   const components = availableComponents.flatMap(
     (candidate): readonly LocalPreviewActualComponentV1[] => {
       const implementationProjection = implementationByComponentId.get(candidate.id);
-      const installedComponentId = implementationProjection === undefined
+      const selectedComponentId = implementationProjection === undefined
         || implementationProjection.group.observation.kind === 'unavailable'
         ? null
         : implementationProjection.group.observation.componentId;
-      const installed = implementationProjection === undefined
+      const selected = implementationProjection === undefined
         ? candidate.required || selectedOptionalIds.has(candidate.id)
-        : installedComponentId === candidate.id;
-      if (!installed) return [];
+        : selectedComponentId === candidate.id;
+      if (!selected) return [];
       const entries = Object.freeze(candidate.entries.map(
         (entry): LocalPreviewActualEntryV1 => Object.freeze({ ...entry }),
       ));

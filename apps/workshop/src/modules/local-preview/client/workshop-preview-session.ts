@@ -614,12 +614,12 @@ export class WorkshopPreviewSession {
     });
   }
 
-  async installComponent(
+  async selectComponent(
     componentId: string,
   ): Promise<WorkshopPreviewWorkerViewState> {
     this.#supersedePendingCardImports();
     await this.start();
-    return this.#resolveProposal({ kind: 'install-component', componentId });
+    return this.#resolveProposal({ kind: 'select-component', componentId });
   }
 
   async undo(): Promise<WorkshopPreviewWorkerViewState> {
@@ -768,7 +768,7 @@ export class WorkshopPreviewSession {
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind:
         | 'set-package-intent'
-        | 'install-component'
+        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,
@@ -1093,7 +1093,7 @@ export class WorkshopPreviewSession {
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind:
         | 'set-package-intent'
-        | 'install-component'
+        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,

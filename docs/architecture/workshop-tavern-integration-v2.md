@@ -244,8 +244,10 @@ ADR 决策。
 
 - 用户可以启用或停用 package 中的条目。
 - 主世界书只承担既有条目的开关投影，不承担 package 正文安装。
-- package/CardComponent 运行开关沿用 V1：停用时全部成员条目关闭，恢复
-  时按当前精确 Release/Manifest 的默认值重置，不记忆停用前组合；它不是独立持久化的 owner enabled 状态。
+- package owner 运行开关沿用 V1：停用时全部成员条目关闭，重新启用时按当前精确
+  Release 的默认值重置，不记忆停用前组合；它不是独立持久化的 owner enabled 状态。
+- 普通 CardComponent owner 沿用 V1 的 activation membership：停用时退出依赖闭包并停用全部成员，
+  激活时重新进入闭包并按当前精确 Manifest 默认初始化。角色池 implementation 只执行受评审方案切换。
 - package 正文条目只在副世界书和角色级 Regex 中切换；主世界书只投影精确
   CardManifest + SourceBinding 已安全定位的既有 CardComponent 条目。
 - 多类 Tavern 资源不具有原子切换；失败按 D-007 首错停止并暴露 drift。
@@ -777,17 +779,19 @@ V2 不新增开关状态模型，完整沿用 V1 的 `actual`、`default`、`pro
 - `proposed` 是当前 preview 内存中的目标，apply 成功后必须重新 capture，
   不作为第二份持久配置。
 
-停用 package 或 CardComponent 的运行开关会把其全部成员条目设为关闭，但节点仍
-保持安装。恢复时，全部成员按当前精确 Release/Manifest 的
-`defaultEnabled` 重置；不恢复停用前的逐条组合。节点恢复后，用户仍可逐条
-启停或显式恢复单条/整组默认。
+停用 package owner 的运行开关会把其全部成员条目设为关闭，但 Package 节点仍
+保持安装。重新启用时，全部成员按当前精确 Release 的 `defaultEnabled` 重置；
+不恢复停用前的逐条组合。普通 CardComponent owner 停用后退出组件选择集合，激活时按当前
+精确 Manifest 的 `defaultEnabled` 初始化并重新进入集合；角色池 implementation 只在受评审 peers
+之间切换。完成 owner 动作后，用户仍可逐条启停或显式恢复单条/整组默认。
 
 PackageRelease 升级或降级继续按稳定 `entryId` 迁移：新旧版本都存在的条目
 保留当前 `proposed.enabled`，新出现条目使用目标 release 默认值，删除条目从
 目标中移除。运行停用后再恢复仍以目标 release 默认值为准，不恢复升级前
 组合。运行开关只是批量编辑成员条目的动作，不形成独立的 owner enabled 事实。
 
-停用只改变成员条目的运行状态；节点继续留在安装依赖/加载图，满足依赖并参与冲突。
+package owner 或单个条目的运行停用只改变成员运行状态，owner 节点继续留在依赖/加载图，
+满足依赖并参与冲突；普通 CardComponent owner 的停用是 membership 动作，会退出该图。
 Resolver 不接收或修改运行开关，也不得自动移除其它安装节点来规避冲突。
 
 ledger 不保存 owner 运行开关、逐条开关或“停用前状态”的副本，只登记受控 inventory。

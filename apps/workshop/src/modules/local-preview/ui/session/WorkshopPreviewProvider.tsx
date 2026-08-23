@@ -90,8 +90,8 @@ export type WorkshopPreviewDirectSwitchAction = Parameters<
   WorkshopPreviewSession['applyDirectSwitch']
 >[0];
 
-export type WorkshopPreviewInstallComponent = Parameters<
-  WorkshopPreviewSession['installComponent']
+export type WorkshopPreviewSelectComponent = Parameters<
+  WorkshopPreviewSession['selectComponent']
 >[0];
 
 export type WorkshopPreviewPackageContentAction = Parameters<
@@ -107,7 +107,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
-  installComponent(componentId: WorkshopPreviewInstallComponent): Promise<boolean>;
+  selectComponent(componentId: WorkshopPreviewSelectComponent): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
@@ -186,8 +186,8 @@ type WorkshopPreviewSessionPort = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<WorkshopPreviewWorkerViewState>;
-  installComponent(
-    componentId: WorkshopPreviewInstallComponent,
+  selectComponent(
+    componentId: WorkshopPreviewSelectComponent,
   ): Promise<WorkshopPreviewWorkerViewState>;
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
@@ -348,9 +348,9 @@ class WorkshopPreviewReactStore {
         'set_package_intent',
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      installComponent: (componentId) => this.#runAction(
-        'install_component',
-        (session) => session.installComponent(componentId),
+      selectComponent: (componentId) => this.#runAction(
+        'select_component',
+        (session) => session.selectComponent(componentId),
       ),
       repair: () => this.#runRepairAction(),
       undo: () => this.#runAction('undo', (session) => session.undo()),
