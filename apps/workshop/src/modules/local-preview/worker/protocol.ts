@@ -166,10 +166,6 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
-      kind: z.literal('accept-current-state'),
-    }),
-    z.object({
-      ...actionMetadataShape,
       kind: z.literal('prepare-release-documents'),
       selections: z.array(exactReleaseSelectionSchemaV1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES),
@@ -257,7 +253,6 @@ const workerTransitionSchemaV1 = z.enum([
   'intent-updated',
   'undo-applied',
   'changes-reset',
-  'current-state-accepted',
   'release-documents-hydrated',
   'snapshot-expired',
 ]);

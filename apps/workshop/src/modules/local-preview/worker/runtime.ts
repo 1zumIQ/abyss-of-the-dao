@@ -8,7 +8,10 @@ import {
   bindLocalSnapshotToCardManifest,
   type LocalCardManifestBindingV1,
 } from '@/modules/local-preview/domain/card-manifest-binding';
-import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import {
+  LocalSnapshotDecodeError,
+  isLocalSnapshotDecodeError,
+} from '@/modules/local-preview/domain/errors';
 import {
   recognizeInstalledPackageReleases,
   type InstalledPackageRecognitionV1,
@@ -32,7 +35,6 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
 import {
-  acceptCurrentLocalPreviewProposalStateV1,
   applyLocalPreviewDirectSwitchActionV1,
   commitPreparedLocalPreviewProposalActionV1,
   createLocalPreviewProposalStateV1,
@@ -732,14 +734,21 @@ export class WorkshopPreviewWorkerRuntime {
       };
     }
     if (request.kind === 'import-tavern-snapshot') {
+      const snapshot = decodeWorkshopTavernSnapshotBytesV1(
+        request.snapshotBytes,
+      );
+      if (snapshot.snapshotId !== request.snapshotId) {
+        throw new LocalSnapshotDecodeError(
+          'LOCAL_SNAPSHOT_CARD_INVALID',
+          'Tavern snapshot identity does not match its request',
+        );
+      }
       return {
         kind: 'state',
         transition: await this.#importSnapshot(
           request,
           actionEpoch,
-          createLocalSnapshotFromVerifiedWorkshopTavern(
-            decodeWorkshopTavernSnapshotBytesV1(request.snapshotBytes),
-          ),
+          createLocalSnapshotFromVerifiedWorkshopTavern(snapshot),
         ),
       };
     }
@@ -764,15 +773,6 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.kind === 'reset-changes') {
       while (this.#undo.length > 0) this.#undoAction();
       return { kind: 'state', transition: 'changes-reset' };
-    }
-    if (request.kind === 'accept-current-state') {
-      this.#undo.length = 0;
-      if (this.#proposalState) {
-        this.#proposalState = acceptCurrentLocalPreviewProposalStateV1(
-          this.#proposalState,
-        );
-      }
-      return { kind: 'state', transition: 'current-state-accepted' };
     }
     if (request.kind === 'apply-direct-switch') {
       this.#applyDirectSwitch(request, request.action);

@@ -180,14 +180,28 @@ function useEntryPageSize(
     };
     applyRef.current = apply;
 
+    let measurementFrame: number | null = null;
+    const scheduleApply = () => {
+      if (frozenRef.current || measurementFrame !== null) return;
+      measurementFrame = window.requestAnimationFrame(() => {
+        measurementFrame = null;
+        apply();
+      });
+    };
+
     // 条目总数变化(切节点):回到基准页大小,再由测量上调;
     // 冻结期(差异面板展开)保持当前页大小,解冻后由重测接管。
     if (!frozenRef.current) reset();
     apply();
-    const observer = new ResizeObserver(apply);
+    const observer = new ResizeObserver(scheduleApply);
     observer.observe(section);
     observer.observe(column);
-    return () => observer.disconnect();
+    return () => {
+      if (measurementFrame !== null) {
+        window.cancelAnimationFrame(measurementFrame);
+      }
+      observer.disconnect();
+    };
   }, [totalEntries]);
 
   return { sectionRef, entriesRef, pageSize };

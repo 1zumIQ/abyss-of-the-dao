@@ -37,7 +37,8 @@ export type WorkshopPreviewUiErrorCode =
   | 'check-engine-unavailable'
   | 'check-engine-failed'
   | 'artifact-unavailable'
-  | 'tavern-plan-invalid';
+  | 'tavern-plan-invalid'
+  | 'tavern-baseline-refresh-required';
 
 export type WorkshopPreviewFailureStage =
   | WorkshopPreviewBootstrapStage
@@ -149,6 +150,13 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     code: 'tavern-plan-invalid',
     category: 'action',
     message: '当前角色卡条目无法形成精确的 Tavern 修改计划；请重新读取角色后检查重复或已变化的条目。',
+    retryable: true,
+    stage: null,
+  }),
+  tavernBaselineRefreshRequired: Object.freeze({
+    code: 'tavern-baseline-refresh-required',
+    category: 'action',
+    message: '已应用到 Tavern，但写入后的状态未能载入；请重新读取当前角色。',
     retryable: true,
     stage: null,
   }),

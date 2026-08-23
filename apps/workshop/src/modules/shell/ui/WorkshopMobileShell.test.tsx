@@ -147,7 +147,7 @@ describe('WorkshopMobileShell', () => {
 
   it.each([
     ['/workshop/packages/example', '目录', '公开目录'],
-    ['/workshop/configurations', '本地配置', '本地配置预览'],
+    ['/workshop/configurations', '本地配置', '配置'],
     ['/workshop/dashboard', '创作', '创作中心'],
     ['/workshop/create', '创作', '创作中心'],
     ['/workshop/admin/packages', '管理', '管理中心'],

@@ -23,6 +23,7 @@ import {
 import {
   isActionableWorkshopTavernActionError,
   presentWorkshopTavernActionError,
+  type WorkshopTavernAction,
 } from '@/modules/local-preview/client/tavern-action-error';
 import {
   reportWorkshopTavernClientFailure,
@@ -48,12 +49,15 @@ type TavernActionFailureOperation = Extract<
   `tavern_${string}`
 >;
 
-function reportTavernActionFailure(
+function reportAndPresentTavernActionFailure(
   error: unknown,
+  action: WorkshopTavernAction,
   operation: TavernActionFailureOperation,
-): void {
-  if (!isActionableWorkshopTavernActionError(error)) return;
-  reportWorkshopTavernClientFailure(error, operation);
+): string {
+  if (isActionableWorkshopTavernActionError(error)) {
+    reportWorkshopTavernClientFailure(error, operation);
+  }
+  return presentWorkshopTavernActionError(action, error);
 }
 
 export interface WorkshopTavernSnapshotPickerRenderProps {
@@ -99,10 +103,15 @@ export function WorkshopTavernSnapshotPicker({
     setCapturing(true);
     try {
       const snapshot = await bridge.captureSnapshot();
-      await preview.actions.importTavernSnapshot(snapshot);
+      if (!await preview.actions.importTavernSnapshot(snapshot)) {
+        setActionError('读取的 Tavern 内容未能完成检查，请重试。');
+      }
     } catch (error) {
-      reportTavernActionFailure(error, 'tavern_capture_snapshot');
-      setActionError(presentWorkshopTavernActionError('capture', error));
+      setActionError(reportAndPresentTavernActionFailure(
+        error,
+        'capture',
+        'tavern_capture_snapshot',
+      ));
     } finally {
       setCapturing(false);
     }
@@ -122,8 +131,11 @@ export function WorkshopTavernSnapshotPicker({
         generation: state.generation,
       } : null);
     } catch (error) {
-      reportTavernActionFailure(error, 'tavern_prepare_apply');
-      setActionError(presentWorkshopTavernActionError('prepare', error));
+      setActionError(reportAndPresentTavernActionFailure(
+        error,
+        'prepare',
+        'tavern_prepare_apply',
+      ));
     } finally {
       setPreparing(false);
     }
@@ -142,8 +154,11 @@ export function WorkshopTavernSnapshotPicker({
         setPrepared(null);
       }
     } catch (error) {
-      reportTavernActionFailure(error, 'tavern_apply_prepared');
-      setActionError(presentWorkshopTavernActionError('apply', error));
+      setActionError(reportAndPresentTavernActionFailure(
+        error,
+        'apply',
+        'tavern_apply_prepared',
+      ));
     } finally {
       setApplying(false);
     }
@@ -156,8 +171,11 @@ export function WorkshopTavernSnapshotPicker({
     try {
       await preview.actions.cancelTavernPrepared();
     } catch (error) {
-      reportTavernActionFailure(error, 'tavern_cancel_prepared');
-      setActionError(presentWorkshopTavernActionError('cancel', error));
+      setActionError(reportAndPresentTavernActionFailure(
+        error,
+        'cancel',
+        'tavern_cancel_prepared',
+      ));
     }
   }
 
@@ -198,6 +216,7 @@ export function WorkshopTavernSnapshotPicker({
   ) : null;
 
   const canPrepare = state.status === 'ready'
+    && preview.tavernSnapshotAvailable
     && isLocalPreviewVerdictApplicableV1(preview.state.analysis)
     && preparedPreview === null;
 

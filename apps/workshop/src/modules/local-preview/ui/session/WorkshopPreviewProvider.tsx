@@ -25,6 +25,7 @@ import type {
 } from '@/modules/local-preview/client/private-artifact-fetch';
 import type {
   WorkshopTavernApplyStateV1,
+  WorkshopTavernApplyResultV1,
   WorkshopTavernBridgeClient,
   WorkshopTavernPreparedApplyV1,
   WorkshopTavernCapturedSnapshotV1,
@@ -133,6 +134,7 @@ export type WorkshopPreviewContextValue = Readonly<{
   revision: number;
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
+  tavernSnapshotAvailable: boolean;
   actions: WorkshopPreviewActions;
   localDetails: WorkshopLocalPreviewDetailsClient;
 }>;
@@ -199,7 +201,6 @@ type WorkshopPreviewSessionPort = Readonly<{
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
   resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
-  acceptCurrentState(): Promise<WorkshopPreviewWorkerViewState>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<WorkshopPreviewWorkerViewState>;
@@ -283,6 +284,7 @@ type WorkshopPreviewReactSnapshot = Readonly<{
   revision: number;
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
+  tavernSnapshotAvailable: boolean;
 }>;
 
 type WorkshopTavernStoredPreparation = Readonly<{
@@ -305,6 +307,7 @@ const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   revision: 0,
   registry: IDLE_REGISTRY_AVAILABILITY,
   actionError: null,
+  tavernSnapshotAvailable: false,
 });
 
 const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
@@ -363,7 +366,7 @@ class WorkshopPreviewReactStore {
       activateTavernBridge: () => this.#activateTavernBridge(),
       start: () => this.#runAction('start', (session) => session.start()),
       importCardFile: (file) => {
-        this.#tavernSnapshotId = null;
+        this.#setTavernSnapshotId(null);
         return this.#runAction(
           'import_card',
           (session) => session.importCardFile(file),
@@ -627,6 +630,7 @@ class WorkshopPreviewReactStore {
       revision,
       registry,
       actionError: this.#snapshot.actionError,
+      tavernSnapshotAvailable: this.#snapshot.tavernSnapshotAvailable,
     });
     return { changed: true, changedPackageIds };
   }
@@ -731,6 +735,20 @@ class WorkshopPreviewReactStore {
     this.#snapshot = Object.freeze({
       ...this.#snapshot,
       actionError: error,
+    });
+    this.#notify();
+  }
+
+  #setTavernSnapshotId(snapshotId: string | null): void {
+    const available = snapshotId !== null;
+    if (
+      this.#tavernSnapshotId === snapshotId
+      && this.#snapshot.tavernSnapshotAvailable === available
+    ) return;
+    this.#tavernSnapshotId = snapshotId;
+    this.#snapshot = Object.freeze({
+      ...this.#snapshot,
+      tavernSnapshotAvailable: available,
     });
     this.#notify();
   }
@@ -845,6 +863,7 @@ class WorkshopPreviewReactStore {
   }
 
   async #importTavernSnapshot(snapshotInput: unknown): Promise<boolean> {
+    this.#setTavernSnapshotId(null);
     if (
       typeof snapshotInput !== 'object'
       || snapshotInput === null
@@ -864,7 +883,7 @@ class WorkshopPreviewReactStore {
       'import_tavern_snapshot',
       (session) => session.importTavernSnapshot(snapshot),
     );
-    if (success) this.#tavernSnapshotId = snapshot.snapshotId;
+    if (success) this.#setTavernSnapshotId(snapshot.snapshotId);
     return success;
   }
 
@@ -1047,69 +1066,115 @@ class WorkshopPreviewReactStore {
     this.#activeTavernBridge = bridge;
     try {
       const bridgeState = bridge.getSnapshot();
-      if (
-        bridgeState.status !== 'ready'
-        || bridgeState.releaseId !== prepared.bridgeReleaseId
-        || bridgeState.generation !== prepared.bridgeGeneration
-      ) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      this.#assertTavernActionCurrent(
-        generation,
-        session,
-        prepared.sessionRevision,
-        bridge,
-        bridgeState,
-        prepared,
-      );
-      const result = await bridge.applyPrepared(
-        previewId,
-        onState
-          ? (state) => {
-              try {
-                this.#assertTavernActionCurrent(
-                  generation,
-                  session,
-                  prepared.sessionRevision,
-                  bridge,
-                  bridgeState,
-                  prepared,
-                );
-                onState(state);
-              } catch {
-                // A stale apply must not publish progress into a new UI lifetime.
+      let result: WorkshopTavernApplyResultV1;
+      try {
+        if (
+          bridgeState.status !== 'ready'
+          || bridgeState.releaseId !== prepared.bridgeReleaseId
+          || bridgeState.generation !== prepared.bridgeGeneration
+        ) {
+          throw new WorkshopPreviewWorkerProtocolError();
+        }
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          prepared.sessionRevision,
+          bridge,
+          bridgeState,
+          prepared,
+        );
+        result = await bridge.applyPrepared(
+          previewId,
+          onState
+            ? (state) => {
+                try {
+                  this.#assertTavernActionCurrent(
+                    generation,
+                    session,
+                    prepared.sessionRevision,
+                    bridge,
+                    bridgeState,
+                    prepared,
+                  );
+                  onState(state);
+                } catch {
+                  // A stale apply must not publish progress into a new UI lifetime.
+                }
               }
-            }
-          : undefined,
-      );
-      this.#assertTavernActionCurrent(
-        generation,
-        session,
-        prepared.sessionRevision,
-        bridge,
-        bridgeState,
-        prepared,
-      );
-      if (result.snapshotId !== prepared.preview.snapshotId) {
-        throw new WorkshopPreviewWorkerProtocolError();
+            : undefined,
+        );
+      } catch (error) {
+        if (this.#tavernPrepared === prepared) {
+          this.#tavernPrepared = null;
+        }
+        void bridge.cancelPrepared().catch(() => undefined);
+        this.#handleFailure(error, 'apply_tavern_prepared', generation);
+        return false;
       }
-      await session.acceptCurrentState();
-      this.#assertActionCurrent(generation, session);
+
+      try {
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          prepared.sessionRevision,
+          bridge,
+          bridgeState,
+          prepared,
+        );
+        if (result.sourceSnapshotId !== prepared.preview.snapshotId) {
+          throw new WorkshopPreviewWorkerProtocolError();
+        }
+        await session.importTavernSnapshot(Object.freeze({
+          snapshotId: result.snapshotId,
+          snapshotBytes: result.snapshotBytes,
+        }));
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          null,
+          bridge,
+          bridgeState,
+          prepared,
+        );
+      } catch (error) {
+        this.#handleAppliedTavernBaselineFailure(
+          error,
+          generation,
+          session,
+          prepared,
+        );
+        return true;
+      }
       this.#tavernPrepared = null;
-      this.#tavernSnapshotId = null;
+      this.#setTavernSnapshotId(result.snapshotId);
       return true;
-    } catch (error) {
-      if (this.#tavernPrepared === prepared) {
-        this.#tavernPrepared = null;
-      }
-      void bridge.cancelPrepared().catch(() => undefined);
-      this.#handleFailure(error, 'apply_tavern_prepared', generation);
-      return false;
     } finally {
       if (this.#activeTavernBridge === bridge) {
         this.#activeTavernBridge = null;
       }
     }
+  }
+
+  #handleAppliedTavernBaselineFailure(
+    error: unknown,
+    generation: number,
+    session: WorkshopPreviewSessionPort,
+    prepared: WorkshopTavernStoredPreparation,
+  ): void {
+    if (this.#tavernPrepared === prepared) this.#tavernPrepared = null;
+    this.#handleFailure(
+      error,
+      'refresh_applied_tavern_snapshot',
+      generation,
+    );
+    if (
+      !this.#mounted
+      || !this.#pageActive
+      || this.#session !== session
+      || this.#tavernSnapshotId !== prepared.preview.snapshotId
+    ) return;
+    this.#setTavernSnapshotId(null);
+    this.#setActionError(UI_ERRORS.tavernBaselineRefreshRequired);
   }
 
   async #cancelTavernPrepared(): Promise<void> {
@@ -1134,7 +1199,7 @@ class WorkshopPreviewReactStore {
     }
     this.#activeTavernBridge = null;
     this.#tavernPrepared = null;
-    if (options.clearSnapshot) this.#tavernSnapshotId = null;
+    if (options.clearSnapshot) this.#setTavernSnapshotId(null);
     return [...bridges].map((bridge) => (
       bridge.cancelPrepared().catch(() => undefined)
     ));
@@ -1150,7 +1215,7 @@ class WorkshopPreviewReactStore {
   #assertTavernActionCurrent(
     generation: number,
     session: WorkshopPreviewSessionPort,
-    sessionRevision: number,
+    sessionRevision: number | null,
     bridge?: WorkshopTavernBridgeClient,
     expectedBridge?: Readonly<{
       status: 'ready';
@@ -1164,7 +1229,7 @@ class WorkshopPreviewReactStore {
       || !this.#pageActive
       || this.#actionGeneration !== generation
       || this.#session !== session
-      || session.getRevision() !== sessionRevision
+      || (sessionRevision !== null && session.getRevision() !== sessionRevision)
       || !this.#isSessionWritable(session)
       || (expectedPrepared && this.#tavernPrepared !== expectedPrepared)
     ) {
@@ -1240,6 +1305,7 @@ export function WorkshopPreviewSessionBoundary({
   const value = useMemo<WorkshopPreviewContextValue>(() => Object.freeze({
     actions: store.actions,
     actionError: snapshot.actionError,
+    tavernSnapshotAvailable: snapshot.tavernSnapshotAvailable,
     localDetails: store.localDetails,
     revision: snapshot.revision,
     registry: snapshot.registry,

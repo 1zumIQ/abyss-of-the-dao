@@ -1,5 +1,8 @@
+import { cn } from '@daoyuan/ui/cn';
+
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
+import disclosureStyles from './dependency-graph-disclosure.module.css';
 import styles from './dependency-graph.module.css';
 
 function LegendSample({
@@ -41,12 +44,15 @@ export function DependencyGraphLegend({
 }: Readonly<{ defaultOpen: boolean }>) {
   return (
     <div className={styles.dependencyGraphLegendShell}>
-      <details className={styles.dependencyGraphLegend} open={defaultOpen}>
+      <details
+        className={cn(disclosureStyles.disclosure, styles.dependencyGraphLegend)}
+        open={defaultOpen}
+      >
         <summary>图例</summary>
         <ul>
           <li>
             <LegendSample />
-            <span>依赖关系（箭头指向被依赖内容）</span>
+            <span>依赖</span>
           </li>
           <li>
             <LegendSample dashed tone="var(--error)" />
@@ -54,7 +60,7 @@ export function DependencyGraphLegend({
           </li>
           <li>
             <LegendSample marker tone="var(--warning)" />
-            <span>需要注意的关系</span>
+            <span>警告</span>
           </li>
           <li>
             <LegendSample tone="var(--gold-bright)" width={2.5} />
@@ -63,7 +69,7 @@ export function DependencyGraphLegend({
         </ul>
       </details>
       <span className={styles.dependencyGraphLegend__help}>
-        <WorkshopHelpHint label="依赖关系图例">
+        <WorkshopHelpHint label="依赖关系图例" size="compact">
           悬停或选中可聚焦相关内容与依赖关系
         </WorkshopHelpHint>
       </span>

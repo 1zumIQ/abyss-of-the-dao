@@ -9,7 +9,6 @@ import { createLocalPreviewDiffV1 } from './diff';
 import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
-  acceptCurrentLocalPreviewProposalStateV1,
   createLocalPreviewProposalStateV1,
   discardLastLocalPreviewProposalUndoFrameV1,
   executeLocalPreviewProposalActionV1,
@@ -1046,112 +1045,6 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
     // 帧已丢弃后再次撤销保持状态原样(栈空),而不是恢复混合状态。
     expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
       .toEqual(committed.packages);
-  });
-});
-
-describe('acceptCurrentLocalPreviewProposalStateV1', () => {
-  it('keeps the applied installation and entries while clearing history', async () => {
-    const committed = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(actual()),
-      {
-        actionId: 'repair-1',
-        action: { kind: 'repair' },
-        ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
-      },
-    );
-
-    const accepted = acceptCurrentLocalPreviewProposalStateV1(committed);
-
-    expect(accepted.undoStack).toHaveLength(0);
-    expect(accepted.packages).toEqual(committed.packages);
-    expect(accepted.resolution).toEqual(committed.resolution);
-    expect(undoLocalPreviewProposalActionV1(accepted)).toBe(accepted);
-  });
-
-  it('does not infer package uninstallation from all-disabled entries', () => {
-    const edited = applyLocalPreviewDirectSwitchActionV1(
-      createLocalPreviewProposalStateV1(actual()),
-      {
-        actionId: 'disable-last-package-entry',
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'package', id: PACKAGE_ID },
-          entryId: ENTRY_B,
-          enabled: false,
-        },
-      },
-    );
-
-    expect(edited.packages[0]).toMatchObject({
-      entries: [
-        expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
-        expect.objectContaining({ entryId: ENTRY_B, enabled: false }),
-      ],
-    });
-
-    const accepted = acceptCurrentLocalPreviewProposalStateV1(edited);
-
-    expect(accepted.packages).toHaveLength(1);
-    expect(accepted.packages[0]).toMatchObject({ id: PACKAGE_ID });
-    expect(accepted.packages[0]?.entries.every(({ enabled }) => enabled === false))
-      .toBe(true);
-    expect(accepted.undoStack).toHaveLength(0);
-  });
-
-  it('does not infer implementation uninstallation from all-disabled entries', () => {
-    const initial = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
-    const selectedId = 'daoyuan.regex.legacy_character_injection';
-    const edited = initial.components
-      .find(({ id }) => id === selectedId)!
-      .entries.filter(({ enabled }) => enabled === true)
-      .reduce((state, entry, index) => applyLocalPreviewDirectSwitchActionV1(state, {
-        actionId: `disable-implementation-entry-${index}`,
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'component', id: selectedId },
-          entryId: entry.entryId,
-          enabled: false,
-        },
-      }), initial);
-
-    expect(edited.components.find(({ id }) => id === selectedId)).toMatchObject({
-      implementation: { role: 'source' },
-    });
-
-    expect(acceptCurrentLocalPreviewProposalStateV1(edited).components.find(
-      ({ id }) => id === selectedId,
-    )).toMatchObject({
-      id: selectedId,
-      implementation: { role: 'source' },
-      entries: expect.arrayContaining([
-        expect.objectContaining({ enabled: false }),
-      ]),
-    });
-  });
-
-  it('keeps only the explicitly installed implementation after acceptance', async () => {
-    const workshopId = 'daoyuan.regex.workshop_character_injection';
-    const switched = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(actualWithRegexImplementation()),
-      {
-        actionId: 'select-workshop-before-acceptance',
-        action: { kind: 'install-component', componentId: workshopId },
-        ...resolvedPorts([], [
-          { componentId: 'daoyuan.core', version: '5.2.0' },
-          { componentId: workshopId, version: '5.2.0' },
-        ]),
-      },
-    );
-
-    const accepted = acceptCurrentLocalPreviewProposalStateV1(switched);
-
-    expect(accepted.components.filter(({ implementation }) => implementation != null))
-      .toEqual([
-        expect.objectContaining({
-          id: workshopId,
-          implementation: expect.objectContaining({ role: 'generated' }),
-        }),
-      ]);
   });
 });
 

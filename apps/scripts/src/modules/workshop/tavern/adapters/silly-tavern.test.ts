@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
+
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
@@ -257,6 +262,96 @@ describe('SillyTavern Workshop adapter', () => {
       minDepth: null,
       maxDepth: null,
     }]);
+  });
+
+  it('captures character Regex replacement text through the 1 MiB boundary', async () => {
+    const diagnosedReplacementLength = 656_257;
+    const textLimit = WORKSHOP_TAVERN_PROTOCOL_LIMITS.text;
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [
+        {
+          id: 'diagnosed-local-regex',
+          scriptName: 'Diagnosed local Regex',
+          replaceString: 'a'.repeat(diagnosedReplacementLength),
+        },
+        {
+          id: 'boundary-local-regex',
+          scriptName: 'Boundary local Regex',
+          replaceString: 'b'.repeat(textLimit),
+        },
+      ],
+    });
+
+    const regexes = await adapter.readCharacterRegexes();
+
+    expect(regexes.map((regex) => regex.replaceString.length)).toEqual([
+      diagnosedReplacementLength,
+      textLimit,
+    ]);
+  });
+
+  it.each([
+    ['findRegex', 'character-regex.find-regex'],
+    ['replaceString', 'character-regex.replace-string'],
+  ] as const)(
+    'reports an over-limit character Regex %s without exposing content',
+    async (rawField, diagnosticField) => {
+      const privatePrefix = 'secret正文';
+      const overLimitText = privatePrefix + 'x'.repeat(
+        WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1 - privatePrefix.length,
+      );
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        getWorkshopCharacterRegexes: () => [{
+          id: 'over-limit-local-regex',
+          scriptName: 'Private Regex name',
+          [rawField]: overLimitText,
+        }],
+      });
+
+      const error = await adapter.readCharacterRegexes().catch(
+        (reason: unknown) => reason,
+      );
+
+      expect(error).toBeInstanceOf(WorkshopTavernAdapterError);
+      expect(error).toMatchObject({
+        diagnostic: {
+          stage: 'content-projection',
+          field: diagnosticField,
+          reason: 'size-limit-exceeded',
+        },
+      });
+      expect((error as WorkshopTavernAdapterError).cause)
+        .toBeInstanceOf(ZodError);
+      expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic))
+        .not.toMatch(/secret|正文|Private Regex/u);
+    },
+  );
+
+  it('does not misclassify malformed Regex text as a size failure', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopCharacterRegexes: () => [{
+        id: 'malformed-local-regex',
+        scriptName: 'Private Regex name',
+        findRegex: 42,
+      }],
+    });
+
+    const error = await adapter.readCharacterRegexes().catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(WorkshopTavernAdapterError);
+    expect(error).toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'character-regex.find-regex',
+      },
+    });
+    expect((error as WorkshopTavernAdapterError).diagnostic)
+      .not.toHaveProperty('reason');
   });
 
   it('rejects unsupported character Regex depth types without guessing coercions', async () => {
