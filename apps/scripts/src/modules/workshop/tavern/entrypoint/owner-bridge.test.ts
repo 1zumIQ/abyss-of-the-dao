@@ -326,10 +326,15 @@ describe('Workshop Tavern lifecycle bridge', () => {
   );
 
   it.each([
-    ['merge rejection', 'merge' as const],
-    ['readback rejection', 'readback' as const],
-    ['invalid readback response', 'invalid-readback' as const],
-  ])('fails closed for character persistence %s', async (_caseName, failure) => {
+    ['merge rejection', 'merge' as const, 'persistence was not confirmed'],
+    ['readback rejection', 'readback' as const, 'persistence was not confirmed'],
+    ['invalid readback response', 'invalid-readback' as const, 'persistence was not confirmed'],
+    ['malformed readback JSON', 'malformed-readback' as const, 'Malformed character JSON'],
+  ])('fails closed for character persistence %s', async (
+    _caseName,
+    failure,
+    expectedError,
+  ) => {
     const rawRegexes = [{ id: 'managed', scriptName: 'Managed' }];
     const reloadCurrentChat = vi.fn();
     const fetch = vi.fn(async (pathname: string) => {
@@ -338,6 +343,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }
       if (failure === 'readback') return { ok: false };
       if (failure === 'invalid-readback') return { ok: true };
+      if (failure === 'malformed-readback') {
+        return {
+          ok: true,
+          json: async () => {
+            throw new SyntaxError('Malformed character JSON');
+          },
+        };
+      }
       throw new TypeError('Unexpected successful readback in failure test');
     });
     const source = {
@@ -389,7 +402,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: true },
       }],
       managedOrderIds: ['managed'],
-    })).rejects.toThrow('persistence was not confirmed');
+    })).rejects.toThrow(expectedError);
 
     expect(fetch).toHaveBeenCalledTimes(failure === 'merge' ? 1 : 2);
     expect(reloadCurrentChat).not.toHaveBeenCalled();
