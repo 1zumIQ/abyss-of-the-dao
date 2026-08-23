@@ -119,8 +119,8 @@ Envelope v1-v3 readers。普通 CardComponent membership 不是该 ledger 的新
 `installationId + revision + planHash` 原子写入，但 writer/reader 只接受 current v1；未知或未来版本
 失败关闭，不增加历史 reader。键完全缺失代表尚未建立 selection，由当前 Manifest 的可寻址且至少一个
 成员启用的普通组件 bootstrap；空 `selectedComponentIds` 是有效当前状态。v1 中记录的 core/hash 与当前
-Manifest 不同不是旧 schema 读取：consumer 只把仍存在且可寻址的稳定 ID 作为当前候选偏好，忽略已移除
-ID 并在下一次 apply 重写 current v1。
+Manifest 不同不是旧 schema 读取，也不触发组件状态迁移：consumer 丢弃全部旧可选组件 ID，以当前必选
+组件为空基线，并复用普通 resolver 从当前 Manifest 与 Registry 重新协调；下一次 apply 只写 current v1。
 
 该 session snapshot 明确区分第三方宿主观察值与 Workshop 写入目标：观察 schema 有界接受
 Tavern 运行时实际使用的有限数值、历史本地 Regex 身份及 substitution mode；Scripts 在宿主

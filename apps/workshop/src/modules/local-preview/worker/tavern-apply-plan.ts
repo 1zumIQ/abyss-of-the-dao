@@ -394,11 +394,6 @@ function createBuiltinCardChanges(
     'primarySwitches'
   ][number][] = [];
   const sourceIds = new Set<string>();
-  const actualComponents = new Map(
-    (input.proposal.actual?.components ?? []).map((component) => (
-      [component.id, component] as const
-    )),
-  );
   const availableComponents = new Map(
     (input.proposal.actual?.availableComponents ?? []).map((component) => (
       [component.id, component] as const
@@ -411,15 +406,17 @@ function createBuiltinCardChanges(
     ]),
   );
 
+  // Logical absence is physically materialized as all-off on every safe
+  // ordinary binding, including members re-enabled by a card upgrade or host
+  // drift after the sidecar was written.
   for (const component of input.binding.manifest.components) {
     if (implementationIds.has(component.id)) continue;
-    const actualComponent = actualComponents.get(component.id);
     const proposed = proposals.get(component.id);
-    if (actualComponent === undefined && proposed === undefined) continue;
     const available = availableComponents.get(component.id);
+    if (proposed === undefined && available?.addressable === false) continue;
     if (
       available === undefined
-      || (actualComponent === undefined && !available.addressable)
+      || !available.addressable
       || proposed?.implementation != null
     ) {
       return planFailure('card-recognition-invalid');

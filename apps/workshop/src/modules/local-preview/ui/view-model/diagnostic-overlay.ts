@@ -160,10 +160,10 @@ export const localPreviewDiagnosticPresentationV1 = {
     title: '已选组件无法安全定位',
     description: '当前角色卡缺少这个组件的唯一可用条目，请先恢复角色卡内容。',
   },
-  CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED: {
+  CARD_COMPONENT_SELECTION_RESET: {
     category: 'content',
-    title: '已更新组件选择',
-    description: '已保留新角色卡仍支持的选择，不再存在的旧组件已忽略。',
+    title: '已重置组件选择',
+    description: '旧角色卡的组件选择已清空，将按当前角色卡与扩展依赖从零检查。',
   },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',

@@ -354,7 +354,6 @@ function compileSolverInput(
   catalog: CompiledCatalog,
   request: LocalPreviewResolutionRequestV4,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
-  cancelRequested: boolean,
 ): CompiledSolverInput {
   const compiledManifest = selectedManifest(catalog, request);
   const manifest = compiledManifest?.manifest ?? null;
@@ -460,7 +459,7 @@ function compileSolverInput(
     limits: {
       maxSolverIterations: limits.maxSolverIterations,
       maxDurationMs: limits.maxDurationMs,
-      cancelRequested,
+      cancelRequested: false,
     },
   });
   return Object.freeze({
@@ -808,6 +807,22 @@ type SolverAttempt = Readonly<{
   output: LocalPreviewSolverOutputV1;
 }>;
 
+type SolverRequestBudget = Readonly<{
+  maxSolverIterations: number;
+  maxDurationMs: number;
+  startedAtMs: number;
+  isCancelled: () => boolean;
+}>;
+
+const EMPTY_SOLVER_METRICS: LocalPreviewSolverMetricsV1 = Object.freeze({
+  solverIterations: 0,
+  decisions: 0,
+  dependencyLookups: 0,
+  prioritizations: 0,
+  maxConflictCount: 0,
+  elapsedMs: 0,
+});
+
 function selectedNodeIds(attempt: SolverAttempt): ReadonlySet<string> {
   if (attempt.output.status !== 'resolved') {
     throw new ResolverAdapterInputError(
@@ -860,6 +875,7 @@ function wireWithComponentRoot(
 async function solveWithComponentPreferences(
   compiled: CompiledSolverInput,
   solve: (wire: LocalPreviewSolverInputV1) => Promise<LocalPreviewSolverOutputV1>,
+  budget: SolverRequestBudget,
 ): Promise<Readonly<{
   attempt: SolverAttempt;
   metrics: LocalPreviewSolverMetricsV1 | null;
@@ -867,9 +883,41 @@ async function solveWithComponentPreferences(
   let metrics: LocalPreviewSolverMetricsV1 | null = null;
 
   const attempt = async (wire: LocalPreviewSolverInputV1): Promise<SolverAttempt> => {
-    const output = await solve(wire);
+    const stop = (
+      reason: 'cancelled' | 'deadline-exceeded' | 'resource-exhausted',
+    ): SolverAttempt => {
+      const output: LocalPreviewSolverOutputV1 = Object.freeze({
+        schemaVersion: LocalPreviewSolverWireSchemaVersion,
+        status: 'incomplete',
+        reason,
+        metrics: EMPTY_SOLVER_METRICS,
+      });
+      metrics = mergeSolverMetrics(metrics, output.metrics);
+      return Object.freeze({ wire, output });
+    };
+    if (budget.isCancelled()) return stop('cancelled');
+
+    const elapsedMs = Math.max(
+      metrics?.elapsedMs ?? 0,
+      Math.ceil(Math.max(0, performance.now() - budget.startedAtMs)),
+    );
+    const remainingIterations = budget.maxSolverIterations
+      - (metrics?.solverIterations ?? 0);
+    const remainingDurationMs = budget.maxDurationMs - elapsedMs;
+    if (remainingIterations <= 0) return stop('resource-exhausted');
+    if (remainingDurationMs <= 0) return stop('deadline-exceeded');
+
+    const boundedWire = localPreviewSolverInputSchemaV1.parse({
+      ...wire,
+      limits: {
+        maxSolverIterations: remainingIterations,
+        maxDurationMs: remainingDurationMs,
+        cancelRequested: false,
+      },
+    });
+    const output = await solve(boundedWire);
     if ('metrics' in output) metrics = mergeSolverMetrics(metrics, output.metrics);
-    return Object.freeze({ wire, output });
+    return Object.freeze({ wire: boundedWire, output });
   };
 
   let selectedAttempt = await attempt(compiled.wire);
@@ -975,13 +1023,13 @@ export function createLocalPreviewResolverV4(input: Readonly<{
       });
     }
 
+    const startedAtMs = performance.now();
     let compiled: CompiledSolverInput;
     try {
       compiled = compileSolverInput(
         catalog,
         request.data,
         limits,
-        input.isCancelled?.() ?? false,
       );
       resolutions += 1;
       reachableNodes = compiled.nodes.size;
@@ -994,21 +1042,29 @@ export function createLocalPreviewResolverV4(input: Readonly<{
     }
 
     try {
-      const solved = await solveWithComponentPreferences(compiled, async (wire) => {
-        let rawOutput: unknown;
-        try {
-          rawOutput = await input.kernel.solve(wire);
-        } catch (error) {
-          if (
-            error instanceof LocalPreviewSolverCancelledError
-            || error instanceof LocalPreviewSolverFailureError
-          ) {
-            throw error;
+      const solved = await solveWithComponentPreferences(
+        compiled,
+        async (wire) => {
+          let rawOutput: unknown;
+          try {
+            rawOutput = await input.kernel.solve(wire);
+          } catch (error) {
+            if (
+              error instanceof LocalPreviewSolverCancelledError
+              || error instanceof LocalPreviewSolverFailureError
+            ) {
+              throw error;
+            }
+            throw asLocalPreviewSolverFailureError(error, 'solver-execution');
           }
-          throw asLocalPreviewSolverFailureError(error, 'solver-execution');
-        }
-        return decodeLocalPreviewSolverOutputV1(rawOutput);
-      });
+          return decodeLocalPreviewSolverOutputV1(rawOutput);
+        },
+        {
+          ...limits,
+          startedAtMs,
+          isCancelled: () => input.isCancelled?.() ?? false,
+        },
+      );
       const { output, wire } = solved.attempt;
       if (output.status === 'rejected') {
         return Object.freeze({

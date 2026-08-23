@@ -24,6 +24,7 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
 } from './kernel';
+import type { LocalPreviewSolverInputV1 } from './wire';
 
 const CORE_ID = 'daoyuan.core';
 const A_ID = 'dlc:daoyuan.a';
@@ -228,6 +229,7 @@ async function v53Resolver(packageRelations?: Readonly<{
   }) as unknown as VerifiedPinnedRegistryIndexV1;
   return {
     manifest,
+    registryIndex,
     subject: createLocalPreviewResolverV4({ registryIndex, kernel: kernel() }),
   };
 }
@@ -261,6 +263,37 @@ function componentCandidates(
   return manifest.components
     .filter(({ id }) => available.has(id))
     .map(({ id }) => ({ componentId: id, version: manifest.coreVersion }));
+}
+
+function ordinaryComponentPreferenceRequest(
+  manifest: RegistryCardManifestV1,
+  componentId: string,
+): LocalPreviewResolutionRequestV4 {
+  return {
+    schemaVersion: 4,
+    actionId: 'resolve-ordinary-preference',
+    sessionRevision: 1,
+    operation: 'reconcile',
+    coreVersion: manifest.coreVersion,
+    availableComponents: componentCandidates(manifest, [CORE_ID, componentId]),
+    rootComponents: [CORE_ID],
+    preferredComponents: [componentId],
+    excludedComponents: [],
+    implementationPreferences: [],
+    packages: [],
+    hardExclusions: [],
+  };
+}
+
+function fakeSolverMetrics(solverIterations: number, elapsedMs: number) {
+  return {
+    solverIterations,
+    decisions: solverIterations,
+    dependencyLookups: solverIterations,
+    prioritizations: solverIterations,
+    maxConflictCount: 0,
+    elapsedMs,
+  };
 }
 
 describe('local PubGrub resolver adapter', () => {
@@ -430,6 +463,86 @@ describe('local PubGrub resolver adapter', () => {
       components: [{ componentId: CORE_ID, version: manifest.coreVersion }],
       packages: [expect.objectContaining({ packageId: V53_PACKAGE_ID })],
     });
+  });
+
+  it('shares one iteration and duration budget across component preference attempts', async () => {
+    const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
+    const { manifest, registryIndex } = await v53Resolver();
+    const solverInputs: LocalPreviewSolverInputV1[] = [];
+    const subject = createLocalPreviewResolverV4({
+      registryIndex,
+      maxSolverIterations: 10,
+      maxDurationMs: 10_000,
+      kernel: {
+        async solve(input) {
+          solverInputs.push(input);
+          if (solverInputs.length === 1) {
+            return {
+              schemaVersion: 1,
+              status: 'resolved',
+              selections: [{ nodeId: CORE_ID, versionId: 1 }],
+              metrics: fakeSolverMetrics(6, 2_000),
+            };
+          }
+          return {
+            schemaVersion: 1,
+            status: 'incomplete',
+            reason: 'resource-exhausted',
+            metrics: fakeSolverMetrics(4, 1),
+          };
+        },
+        memoryByteLength: () => 0,
+      },
+    });
+
+    await expect(subject.resolve(
+      ordinaryComponentPreferenceRequest(manifest, statusbarId),
+    )).resolves.toEqual({
+      status: 'incomplete',
+      packages: [],
+      diagnosticCodes: [],
+      reason: 'resource-exhausted',
+    });
+    expect(solverInputs).toHaveLength(2);
+    expect(solverInputs[0]?.limits).toMatchObject({
+      maxSolverIterations: 10,
+    });
+    expect(solverInputs[1]?.limits.maxSolverIterations).toBe(4);
+    expect(solverInputs[1]?.limits.maxDurationMs).toBeGreaterThan(0);
+    expect(solverInputs[1]?.limits.maxDurationMs).toBeLessThanOrEqual(8_000);
+  });
+
+  it('does not start another preference solve after request cancellation', async () => {
+    const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
+    const { manifest, registryIndex } = await v53Resolver();
+    let cancelled = false;
+    const solve = vi.fn(async () => {
+      cancelled = true;
+      return {
+        schemaVersion: 1 as const,
+        status: 'resolved' as const,
+        selections: [{ nodeId: CORE_ID, versionId: 1 }],
+        metrics: fakeSolverMetrics(1, 0),
+      };
+    });
+    const subject = createLocalPreviewResolverV4({
+      registryIndex,
+      isCancelled: () => cancelled,
+      kernel: {
+        solve,
+        memoryByteLength: () => 0,
+      },
+    });
+
+    await expect(subject.resolve(
+      ordinaryComponentPreferenceRequest(manifest, statusbarId),
+    )).resolves.toEqual({
+      status: 'incomplete',
+      packages: [],
+      diagnosticCodes: [],
+      reason: 'cancelled',
+    });
+    expect(solve).toHaveBeenCalledTimes(1);
   });
 
   it('does not synthesize an uninstalled builtin dependency as a candidate', async () => {
