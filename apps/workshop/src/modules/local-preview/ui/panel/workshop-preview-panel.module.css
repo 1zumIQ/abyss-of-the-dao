@@ -34,7 +34,6 @@
   overscroll-behavior: contain;
 }
 
-.dockGraph,
 .mobileModalGraph {
   padding: var(--space-3);
   border: 0.0625rem solid var(--line);
@@ -42,14 +41,14 @@
   background: var(--panel);
 }
 
-.dockActions {
+.mobileModalActions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
 }
 
-.dockActions p {
+.mobileModalActions p {
   margin: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
@@ -227,11 +226,11 @@
     padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
   }
 
-  .dockActions p {
+  .mobileModalActions p {
     display: none;
   }
 
-  .dockActions [data-slot="button"] {
+  .mobileModalActions [data-slot="button"] {
     width: 100%;
   }
 }
