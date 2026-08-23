@@ -22,6 +22,7 @@ import type { ImageV2 } from '@daoyuan/catalog/images';
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
+  WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterRegexMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookEnabledChange,
@@ -101,6 +102,7 @@ type Source = WorldbookSource | RegexSource;
 
 type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
+  characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   snapshot: WorkshopTavernSnapshotV1;
   characterId: string;
   installationId: string;
@@ -1023,7 +1025,8 @@ function buildRegexMutation(
     });
   }
   return Object.freeze({
-    expectedCharacterId: prepared.capture.characterId,
+    target: prepared.capture.characterRegexCapture.target,
+    expectedRawRegexes: prepared.capture.characterRegexCapture.rawRegexes,
     removals: Object.freeze([...previousManagedIds]
       .filter((id) => !desiredManagedIds.has(id))
       .map((id) => ({
@@ -1348,11 +1351,11 @@ export class WorkshopTavernController {
         });
       }
     }
-    const [worldbooks, regexes, optionalCaptures] = await Promise.all([
+    const [worldbooks, characterRegexCapture, optionalCaptures] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
         (name) => this.#adapter.readWorldbook(name),
       )),
-      this.#adapter.readCharacterRegexes(),
+      this.#adapter.captureCharacterRegexes(),
       Promise.allSettled([
         this.#adapter.readGlobalRegexes(),
         this.#adapter.readPresetRegexes(),
@@ -1361,6 +1364,10 @@ export class WorkshopTavernController {
     ]);
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =
       optionalCaptures;
+    if (characterRegexCapture.target.avatar !== scan.characterId) {
+      throw new TypeError('Workshop Tavern session character changed');
+    }
+    const regexes = characterRegexCapture.regexes;
     const globalRegexes = globalRegexCapture.status === 'fulfilled'
       ? globalRegexCapture.value
       : Object.freeze([]);
@@ -1442,6 +1449,7 @@ export class WorkshopTavernController {
     );
     return {
       state,
+      characterRegexCapture,
       snapshot,
       characterId: state.characterId,
       installationId,
