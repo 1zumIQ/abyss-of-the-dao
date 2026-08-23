@@ -90,6 +90,7 @@ export function WorkshopPreviewPanel() {
               graphClassName={styles.mobileModalGraph}
               onRepairFeedback={repairFeedback.report}
               preview={preview}
+              showFullPreviewAction
             />
           </WorkshopOverlayBody>
         </WorkshopModalContent>
