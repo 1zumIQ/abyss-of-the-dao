@@ -12,8 +12,6 @@ import {
   ChevronDown,
   Flame,
   ListOrdered,
-  PanelLeftClose,
-  PanelLeftOpen,
   RotateCcw,
   Search,
   Shuffle,
@@ -47,6 +45,7 @@ import {
   PortraitVariantButton,
   SpecialPortraitButton,
 } from './GalleryQuickToggles';
+import { GalleryFilterPanelToggle } from './GalleryFilterPanelToggle';
 
 export interface FilterPanelProps {
   query: string;
@@ -148,8 +147,6 @@ export function FilterPanel(props: FilterPanelProps) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  const collapseLabel = isCollapsed ? '展开筛选栏' : '收起筛选栏';
-
   return (
     <>
       <section
@@ -226,24 +223,10 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
       </section>
 
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={cn('c-filter-panel-toggle', isCollapsed && 'is-collapsed')}
-        aria-label={collapseLabel}
-        aria-controls="gallery-filter-panel"
-        aria-expanded={!isCollapsed}
-        title={collapseLabel}
-        onClick={() => props.onCollapsedChange(!isCollapsed)}
-      >
-        {isCollapsed ? (
-          <PanelLeftOpen aria-hidden="true" />
-        ) : (
-          <PanelLeftClose aria-hidden="true" />
-        )}
-        <span>{isCollapsed ? '筛选' : '收起'}</span>
-      </Button>
+      <GalleryFilterPanelToggle
+        isCollapsed={isCollapsed}
+        onCollapsedChange={props.onCollapsedChange}
+      />
     </>
   );
 }

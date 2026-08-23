@@ -52,16 +52,18 @@ describe('FilterPanel', () => {
     const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
     expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
     expect(collapseButton).toHaveAttribute('aria-controls', 'gallery-filter-panel');
-    expect(collapseButton).toHaveTextContent('收起');
 
     await user.click(collapseButton);
 
     const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    expect(expandButton).toHaveTextContent('筛选');
 
     await user.click(expandButton);
 
+    expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     expect(screen.getByRole('searchbox', { name: '搜索人物' })).toHaveValue('林');
   });
 
