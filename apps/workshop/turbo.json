@@ -40,9 +40,7 @@
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
     },
-    "test:workflow": {
-      "dependsOn": ["^typecheck"],
-      "env": ["CI", "NODE_ENV"],
+    "test:runtime-inputs": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "!solver/target/**",
@@ -54,19 +52,15 @@
         "!src/**/*.css"
       ]
     },
-    "test:workflow:cloudflare": {
-      "dependsOn": ["^typecheck"],
+    "test:workflow": {
+      "dependsOn": ["test:runtime-inputs", "^typecheck"],
       "env": ["CI", "NODE_ENV"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!solver/target/**",
-        "!src/**/ui/**",
-        "!src/app/**/page.tsx",
-        "!src/app/**/layout.tsx",
-        "!src/app/**/loading.tsx",
-        "!src/app/**/error.tsx",
-        "!src/**/*.css"
-      ]
+      "inputs": ["package.json", "vitest.workflow.config.ts"]
+    },
+    "test:workflow:cloudflare": {
+      "dependsOn": ["test:runtime-inputs", "^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["package.json", "vitest.workers.config.ts"]
     }
   }
 }

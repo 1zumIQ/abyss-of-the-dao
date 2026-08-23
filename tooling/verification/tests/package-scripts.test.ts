@@ -448,14 +448,17 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
+    expect(appTurbo.workshop.tasks?.['test:runtime-inputs']?.inputs).toEqual(
+      expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        '!solver/target/**',
+        '!src/**/ui/**',
+        '!src/**/*.css',
+      ]),
+    );
     for (const taskName of ['test:workflow', 'test:workflow:cloudflare']) {
-      expect(appTurbo.workshop.tasks?.[taskName]?.inputs).toEqual(
-        expect.arrayContaining([
-          '$TURBO_DEFAULT$',
-          '!solver/target/**',
-          '!src/**/ui/**',
-          '!src/**/*.css',
-        ]),
+      expect(appTurbo.workshop.tasks?.[taskName]?.dependsOn).toEqual(
+        expect.arrayContaining(['test:runtime-inputs', '^typecheck']),
       );
     }
     expect(rootPackage.scripts?.test).toBe('turbo run test');
