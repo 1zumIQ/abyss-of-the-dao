@@ -309,7 +309,7 @@ Remote Cache 只用于确定性、无副作用任务。Dev、release、publish�
 
 ### 13. 测试与边界
 
-测试框架保持 Jest。Unit/integration test 按 workspace 所有权执行；根 `e2e/*.spec.ts` 覆盖 Wiki，`e2e/cross-zone` 覆盖 zone composition，Scripts 性能 E2E 留在 `apps/scripts/e2e`。
+Unit/integration test 按 workspace 所有权执行；非部署的 `e2e` workspace 覆盖 Wiki，`e2e/cross-zone` 覆盖 zone composition，Scripts 性能 E2E 留在 `apps/scripts/e2e`。根 package 只保留命令调度，浏览器验收与开发工具依赖不得重新挂回 root internal dependency closure。
 
 现有 `validate:module-boundaries` 保留并升级为 monorepo-aware：Turborepo 检查 workspace/task graph，架构 gate 检查公开子路径、domain/UI、server/client、widget runtime 与 route ownership。
 

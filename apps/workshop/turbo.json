@@ -26,7 +26,12 @@
     "test:affected": {
       "cache": true,
       "dependsOn": ["^typecheck"],
-      "env": ["CI", "NODE_ENV", "TURBO_SCM_BASE"],
+      "env": [
+        "CI",
+        "NODE_ENV",
+        "TURBO_SCM_BASE",
+        "TURBO_SCM_STATE"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/config/testing/**"

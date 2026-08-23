@@ -1,0 +1,9 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/dev-tooling-tsconfig.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["*.ts"]
+}

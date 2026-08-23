@@ -1,16 +1,12 @@
 {
-  "extends": "@daoyuan/config/tsconfig/base.json",
   "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "tsBuildInfoFile": "node_modules/.tmp/root-tsconfig.tsbuildinfo",
-    "types": ["node"],
+    "baseUrl": ".",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
     "paths": {
       "@/*": ["./apps/wiki/src/*"]
     }
   },
-  "include": [
-    "e2e/**/*.ts",
-    "playwright.config.ts",
-    "tooling/dev/**/*.ts"
-  ]
+  "include": ["playwright.config.ts"]
 }
