@@ -135,6 +135,14 @@
    依赖图与节点检查器并排双列且占满列高;检查器列内无滚动区域
    (内容按列高适配,超出裁剪);无 notice 时不产生空行。 */
 @media (min-width: 64rem) {
+  /* 固定视口页面接管 main 的纵向空间:移除 shell 为常规文档页保留的底部留白,
+     并把后续内容变化约束在工作台内部,避免根文档产生滚动条。 */
+  :global(.c-workshop-main):has(.viewport) {
+    min-block-size: 0;
+    overflow-y: hidden;
+    padding-block-end: 0;
+  }
+
   .viewport {
     display: flex;
     min-height: 0;
