@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "env": [
+        "CI",
         "CLOUDFLARE_ENV",
         "DAOYUAN_ENVIRONMENT",
         "DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET",
@@ -14,8 +15,11 @@
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
         "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
         "NEXT_PUBLIC_SENTRY_DSN",
+        "NODE_ENV",
         "PUBLIC_SITE_ORIGIN",
         "SENTRY_DSN",
+        "SOURCE_DATE_EPOCH",
+        "VERCEL_ENV",
         "WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN"
       ]
     },

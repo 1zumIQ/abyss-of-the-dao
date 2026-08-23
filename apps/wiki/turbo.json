@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "env": [
+        "CI",
         "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
         "DAOYUAN_ASSET_ORIGIN",
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",
@@ -17,8 +18,11 @@
         "NEXT_PUBLIC_FONT_CDN_BASE_URL",
         "NEXT_PUBLIC_LEGACY_ORIGINS",
         "NEXT_PUBLIC_SITE_URL",
+        "NODE_ENV",
         "SCRIPTS_ZONE_ORIGIN",
+        "SOURCE_DATE_EPOCH",
         "VERCEL_BRANCH_URL",
+        "VERCEL_ENV",
         "VERCEL_PROJECT_PRODUCTION_URL",
         "WORKSHOP_ZONE_ORIGIN"
       ]
