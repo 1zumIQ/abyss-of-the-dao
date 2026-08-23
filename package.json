@@ -95,7 +95,7 @@
     "typecheck": "pnpm typecheck:root && turbo run typecheck",
     "lint": "pnpm lint:root && turbo run lint",
     "check": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries",
-    "check:affected": "pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries",
+    "check:affected": "pnpm check:root && TURBO_SCM_BASE=dev-cf turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only && pnpm validate:module-boundaries",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "verify:local": "pnpm audit:prod && pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm test:e2e:workshop-cloudflare-preview && pnpm build:vercel && pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries --assume-fresh && pnpm --filter @daoyuan/workshop verify:next-build-budgets --assume-fresh && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",
