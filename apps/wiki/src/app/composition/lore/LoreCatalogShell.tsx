@@ -102,7 +102,7 @@ export function LoreCatalogShell({
     && !isEntryRoute
     && searchState !== 'loading';
   const directoryStatusLabel = searchState === 'loading'
-    ? '全文索引加载中'
+    ? '正在加载设定搜索数据'
     : isSearchUpdating
       ? '搜索结果更新中'
       : searchState === 'error'
@@ -210,7 +210,7 @@ function LoreSearchInlineState({
       role={isError ? 'alert' : 'status'}
       aria-live="polite"
     >
-      <strong>{isError ? '全文搜索暂不可用' : '正在加载全文索引'}</strong>
+      <strong>{isError ? '全文搜索暂不可用' : '正在加载设定搜索数据'}</strong>
       <p>
         {isError
           ? recoverable

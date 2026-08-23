@@ -348,7 +348,7 @@ describe('Workshop Tavern parent host', () => {
       const iframe = modal.querySelector('iframe')!;
       const status = modal.querySelector('[role="status"]')!;
 
-      expect(dialog.getAttribute('aria-label')).toBe('DaoYuan Workshop');
+      expect(dialog.getAttribute('aria-label')).toBe('道渊工坊');
       expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
       expect(iframe.hidden).toBe(true);
       expect(iframe.hasAttribute('inert')).toBe(true);

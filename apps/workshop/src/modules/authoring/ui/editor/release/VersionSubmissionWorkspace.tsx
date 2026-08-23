@@ -471,7 +471,7 @@ export function VersionSubmissionWorkspace({
         <ReleaseCard
           badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>}
           className="c-release-pipeline"
-          title="发布流水线"
+          title="发布进度"
           titleId="release-pipeline-title"
         >
           <div className="c-panel__body c-release-pipeline__body">
@@ -701,7 +701,7 @@ export function VersionSubmissionWorkspace({
                   <ReleaseActionRow
                     actions={(
                       <Button
-                        aria-label="删除草稿与 package"
+                        aria-label="删除作品"
                         disabled={pending !== null}
                         onClick={() => setDeleteDialogOpen(true)}
                         size="sm"
@@ -713,7 +713,7 @@ export function VersionSubmissionWorkspace({
                       </Button>
                     )}
                     description="仅可删除从未发布的内容；删除后无法恢复。"
-                    title="删除草稿与 package"
+                    title="删除作品"
                   />
                 </div>
               </ReleaseCard>
@@ -764,7 +764,7 @@ export function VersionSubmissionWorkspace({
         onConfirm={() => void removePackage()}
         onOpenChange={setDeleteDialogOpen}
         open={deleteDialogOpen}
-        title="删除草稿与 package"
+        title="删除作品"
       />
     </div>
   );

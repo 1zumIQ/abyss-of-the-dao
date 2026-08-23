@@ -134,9 +134,9 @@ export function RegistryTargetCoreDependencyPath({
 }: Readonly<{ target: RegistryTargetV1 }>) {
   return (
     <div className="c-relations-add__core-path">
-      <strong>已知根依赖链路</strong>
+      <strong>道渊基础组件依赖关系</strong>
       {target.knownCoreDependencyPath.length === 0 ? (
-        <p><code>{target.targetId}</code> 已是 daoyuan.core 根节点。</p>
+        <p><code>{target.targetId}</code> 已是道渊基础组件（daoyuan.core）。</p>
       ) : (
         <DependencyPathList path={target.knownCoreDependencyPath} />
       )}
@@ -217,27 +217,27 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
   return (
     <div className="c-relations-attempt__details">
       <div>
-        <strong>实际核心路径</strong>
+        <strong>当前基础组件关系</strong>
         <DependencyPathList path={attempt.dependencyPath} />
       </div>
       <details>
         <summary>
-          完整解析结果 · {attempt.loadOrder.length} 个节点，{attempt.dependencyDeclarations.length} 条依赖声明
+          依赖检查详情 · {attempt.loadOrder.length} 项内容，{attempt.dependencyDeclarations.length} 条依赖
         </summary>
         <div className="c-relations-graph">
           <div>
-            <strong>加载顺序</strong>
+            <strong>生效顺序</strong>
             <ol>
               {attempt.loadOrder.map(({ id, kind }) => (
                 <li key={`${kind}:${id}`}>
                   <code>{id}</code>
-                  <span>{kind === 'component' ? '内置组件' : 'Package'}</span>
+                  <span>{kind === 'component' ? '系统组件' : '作品'}</span>
                 </li>
               ))}
             </ol>
           </div>
           <div>
-            <strong>生效的依赖声明</strong>
+            <strong>生效的依赖</strong>
             <ul>
               {attempt.dependencyDeclarations.map(({ declaredById, targetId, range }) => (
                 <li key={`${declaredById}:${targetId}:${range}`}>
@@ -489,8 +489,8 @@ export function RelationsEditor({
     <div className="c-relations-add" id={`relation-add-${addingKind}`}>
       <Field className="c-relations-add__search">
         <div className="c-relations__label-row">
-          <FieldLabel htmlFor="relation-search">搜索正式内容</FieldLabel>
-          <WorkshopHelpHint label="搜索正式内容">
+          <FieldLabel htmlFor="relation-search">搜索公开目录</FieldLabel>
+          <WorkshopHelpHint label="搜索公开目录">
             至少输入两个字符；草稿与待审内容不会出现在结果里。
           </WorkshopHelpHint>
         </div>
@@ -521,14 +521,14 @@ export function RelationsEditor({
               if (results.length > 0) setResultsOpen(true);
             }}
             onKeyDown={handleSearchKeyDown}
-            placeholder="名称或 package ID"
+            placeholder="作品名称或编号"
             ref={searchInputRef}
             role="combobox"
             value={query}
           />
           {searchResultsVisible ? (
             <div
-              aria-label="Registry 搜索结果"
+              aria-label="公开目录搜索结果"
               className="c-relations-add__results"
               id={RELATION_SEARCH_RESULTS_ID}
               ref={searchResultsRef}
@@ -567,8 +567,8 @@ export function RelationsEditor({
           {mode !== 'custom' ? (
             <Field>
               <div className="c-relations__label-row">
-                <FieldLabel htmlFor="relation-version">正式版本</FieldLabel>
-                <WorkshopHelpHint label="正式版本">
+                <FieldLabel htmlFor="relation-version">适用版本</FieldLabel>
+                <WorkshopHelpHint label="适用版本">
                   {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
                 </WorkshopHelpHint>
               </div>
@@ -584,7 +584,7 @@ export function RelationsEditor({
               </NativeSelect>
               {selected.availableVersionsTruncated ? (
                 <FieldDescription>
-                  此处只列出最新一页正式版本；更早版本可用自定义范围声明。
+                  此处只列出最新一页适用版本；更早版本可用自定义范围声明。
                 </FieldDescription>
               ) : null}
               {selected.kind === 'package' ? (
@@ -598,7 +598,7 @@ export function RelationsEditor({
           ) : null}
           {mode === 'custom' ? (
             <Field data-invalid={customRange.length > 0 && !validCandidate}>
-              <FieldLabel htmlFor="relation-range">SemVer 范围</FieldLabel>
+              <FieldLabel htmlFor="relation-range">适用版本范围</FieldLabel>
               <Input
                 autoCapitalize="none"
                 id="relation-range"
@@ -623,7 +623,7 @@ export function RelationsEditor({
       ) : null}
       <div className="c-relations-add__actions">
         <NativeSelect
-          aria-label="版本范围方式"
+          aria-label="适用版本方式"
           className="c-relations-add__mode"
           disabled={!editable}
           onChange={(event) => setMode(event.currentTarget.value as RangeMode)}
@@ -716,7 +716,7 @@ export function RelationsEditor({
                             <Input
                               aria-describedby={invalid ? relationRangeErrorId(locator) : undefined}
                               aria-invalid={invalid}
-                              aria-label={`${targetId} 的版本范围`}
+                              aria-label={`${targetId} 的适用版本范围`}
                               autoCapitalize="none"
                               disabled={!editable}
                               id={relationFieldId(locator)}
@@ -766,17 +766,17 @@ export function RelationsEditor({
 
         <section aria-labelledby="relations-preview-title" className="c-panel c-relations-preview">
           <div className="c-panel__head">
-            <h3 className="c-panel__title" id="relations-preview-title">Registry 解析预览</h3>
+            <h3 className="c-panel__title" id="relations-preview-title">兼容性检查</h3>
             <Badge variant={preview?.resolvable ? 'default' : 'outline'}>
               {!projectionSafe
                 ? '等待保存后刷新'
-                : preview?.resolvable ? '可解析' : '需处理'}
+                : preview?.resolvable ? '检查通过' : '需处理'}
             </Badge>
           </div>
           <div className="c-panel__body c-relations-preview__body">
             <p className="c-relations-preview__summary">
               当前直接声明 {Object.keys(value.dependencies).length} 项依赖、{Object.keys(value.conflicts).length} 项冲突。
-              预览直接来自服务端 Registry 与正式发布解析器；本页不会自动改写声明。
+              根据当前公开目录检查；本页不会自动修改你的设置。
             </p>
             {previewMessage ? (
               <p className="c-ed-note c-ed-note--warning">{previewMessage}</p>
@@ -785,7 +785,7 @@ export function RelationsEditor({
               <>
                 <p className="c-relations-preview__cores">
                   <code>{packageId}</code>
-                  {' 可到达的核心版本：'}
+                  {' 可适用的基础组件版本：'}
                   <code>{preview.compatibleCoreVersions.length > 0
                     ? preview.compatibleCoreVersions.join('、')
                     : '无'}</code>
@@ -794,9 +794,9 @@ export function RelationsEditor({
                   {preview.attempts.map((attempt) => (
                     <li className="c-relations-attempt" data-status={attempt.status} key={attempt.coreVersion}>
                       <div className="c-relations-attempt__head">
-                        <strong>daoyuan.core {attempt.coreVersion}</strong>
+                        <strong>道渊基础组件（daoyuan.core） {attempt.coreVersion}</strong>
                         <Badge variant={attempt.status === 'resolved' ? 'default' : 'destructive'}>
-                          {attempt.status === 'resolved' ? '已验证' : `${attempt.issues.length} 项问题`}
+                          {attempt.status === 'resolved' ? '检查通过' : `${attempt.issues.length} 项问题`}
                         </Badge>
                       </div>
                       {attempt.status === 'failed' ? (

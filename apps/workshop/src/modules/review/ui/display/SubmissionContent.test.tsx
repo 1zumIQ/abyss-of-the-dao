@@ -58,7 +58,7 @@ describe('SubmissionContent section chips', () => {
       />,
     );
 
-    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    const navigation = screen.getByRole('navigation', { name: '本次提交内容区段' });
     expect(
       within(within(navigation).getByRole('link', { name: /依赖与冲突/u })).getByText('3'),
     ).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('SubmissionContent section chips', () => {
       />,
     );
 
-    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    const navigation = screen.getByRole('navigation', { name: '本次提交内容区段' });
     const chip = within(navigation).getByRole('link', { name: /^条目/u });
     expect(fireEvent.click(chip)).toBe(false);
 
@@ -100,7 +100,7 @@ describe('SubmissionContent section chips', () => {
       />,
     );
 
-    const navigation = screen.getByRole('navigation', { name: '提交内容区段' });
+    const navigation = screen.getByRole('navigation', { name: '本次提交内容区段' });
     fireEvent.click(within(navigation).getByRole('link', { name: /^条目/u }), {
       metaKey: true,
     });

@@ -40,8 +40,8 @@ export function createWorkshopRootMetadata(
   return {
     ...(metadataBase ? { metadataBase } : {}),
     title: {
-      default: '创意工坊 · 道渊',
-      template: '%s · 道渊创意工坊',
+      default: '道渊工坊',
+      template: '%s · 道渊工坊',
     },
     description: '发现、创作并验证按版本发布的《道渊》DLC 与社区 MOD。',
     applicationName: 'DaoYuan Workshop',

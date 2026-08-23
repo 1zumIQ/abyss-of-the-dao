@@ -201,10 +201,10 @@ function JsonChange({
       </div>
       {anchorId ? (
         <a
-          aria-label={`${change.pointer || '/'} 差异深链`}
+          aria-label={`${change.pointer || '/'} 相关内容`}
           href={`#${anchorId}`}
         >
-          此项深链
+          打开相关内容
         </a>
       ) : null}
     </li>
@@ -292,16 +292,16 @@ function renderTextDiff(change: AuthorVisibleTextChange) {
           <dd className="c-stat__value">{change.afterLineCount} 行</dd>
         </div>
         <div className="c-stat">
-          <dt className="c-stat__label">变更前字节</dt>
-          <dd className="c-stat__value">{change.beforeByteLength}</dd>
+          <dt className="c-stat__label">变更前内容大小</dt>
+          <dd className="c-stat__value">{change.beforeByteLength} 字节</dd>
         </div>
         <div className="c-stat">
-          <dt className="c-stat__label">变更后字节</dt>
-          <dd className="c-stat__value">{change.afterByteLength}</dd>
+          <dt className="c-stat__label">变更后内容大小</dt>
+          <dd className="c-stat__value">{change.afterByteLength} 字节</dd>
         </div>
       </dl>
       <p className="c-review-note">
-        {change.contentChanged ? '正文已变化;' : '正文未变化;'}完整内容请在对应编辑分区核对。
+        {change.contentChanged ? '正文已变化；' : '正文未变化；'}完整内容请在对应编辑分区核对。
       </p>
     </article>
   );
@@ -321,7 +321,7 @@ function VisibilityNotice({
 }: Readonly<{ section: DiffSectionVisibility; subject: string }>) {
   return section.truncated ? (
     <p className="c-review-note">
-      当前显示 {section.visibleCount} / {section.totalCount} 项{subject};
+      当前显示 {section.visibleCount} / {section.totalCount} 项{subject}；
       完整内容请进入对应单项分区核对。
     </p>
   ) : null;
@@ -363,7 +363,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
       <div className="c-panel__body c-review-section__body">
         <dl className="c-stats">
           <div className="c-stat">
-            <dt className="c-stat__label">包字段</dt>
+            <dt className="c-stat__label">作品信息</dt>
             <dd className="c-stat__value">{diff.summary.packageFieldChanges}</dd>
           </div>
           <div className="c-stat">
@@ -375,7 +375,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
             <dd className="c-stat__value">{diff.summary.entryChanges}</dd>
           </div>
           <div className="c-stat">
-            <dt className="c-stat__label">资源</dt>
+            <dt className="c-stat__label">图片与文件信息</dt>
             <dd className="c-stat__value">{diff.summary.assetChanges}</dd>
           </div>
           <div className="c-stat">
@@ -386,22 +386,22 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
 
         <div className="c-review-diff-identity">
           {diff.baselinePackage ? (
-            <p>基线:<code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code></p>
-          ) : <p>基线:无(首次发布)</p>}
-          <p>当前:<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code></p>
+            <p>对比版本：<code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code></p>
+          ) : <p>对比版本：无（首次发布）</p>}
+          <p>当前版本：<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code></p>
         </div>
 
         <hr className="c-review-separator" />
 
         <section className="c-review-subsection" aria-labelledby="diff-package-title">
           <div className="c-review-subsection__head">
-            <h3 id="diff-package-title">包字段变更</h3>
+            <h3 id="diff-package-title">具体字段变更</h3>
             <Badge variant="outline">
               {diff.sections.packageChanges.visibleCount} / {diff.sections.packageChanges.totalCount}
             </Badge>
           </div>
           {diff.packageChanges.length === 0 ? (
-            <p className="c-review-empty">没有包字段变更。</p>
+            <p className="c-review-empty">没有具体字段变更。</p>
           ) : (
             <ol className="c-review-changes">
               {diff.packageChanges.map((change) => (
@@ -413,7 +413,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
               ))}
             </ol>
           )}
-          <VisibilityNotice section={diff.sections.packageChanges} subject="包字段变更" />
+          <VisibilityNotice section={diff.sections.packageChanges} subject="具体字段变更" />
         </section>
 
         <section className="c-review-subsection" aria-labelledby="diff-relations-title">
@@ -440,10 +440,10 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                   <code className="c-mono">{change.targetId}</code>
                   <code className="c-mono c-faint">{change.beforeRange ?? '∅'} → {change.afterRange ?? '∅'}</code>
                   <a
-                    aria-label={`${change.targetId} 关系差异深链`}
+                    aria-label={`${change.targetId} 关系的相关内容`}
                     href={`#review-diff-relation-${change.relation}-${change.targetId}`}
                   >
-                    此项深链
+                    打开相关内容
                   </a>
                 </li>
               ))}
@@ -479,16 +479,16 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                 </header>
                 {change.kind === 'added' ? (
                   <p className="c-review-note">
-                    {change.afterType};新增位置 {change.afterIndex}。正文请进入条目分区核对。
+                    {change.afterType}；新增位置 {change.afterIndex}。正文请进入条目分区核对。
                   </p>
                 ) : change.kind === 'removed' ? (
                   <p className="c-review-note">
-                    {change.beforeType};原位置 {change.beforeIndex}。正文不进入差异响应。
+                    {change.beforeType}；原位置 {change.beforeIndex}。正文请在对比版本中核对。
                   </p>
                 ) : (
                   <>
                     <p className="c-review-note">
-                      {change.beforeType} → {change.afterType};位置 {change.beforeIndex} → {change.afterIndex}。
+                      {change.beforeType} → {change.afterType}；位置 {change.beforeIndex} → {change.afterIndex}。
                     </p>
                     {change.fieldChanges.length > 0 ? (
                       <ol className="c-review-changes">
@@ -502,17 +502,17 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                     ) : null}
                     {change.fieldChangesTruncated ? (
                       <p className="c-review-note">
-                        当前显示 {change.fieldChanges.length} / {change.fieldChangeCount} 个字段路径。
+                        当前显示 {change.fieldChanges.length} / {change.fieldChangeCount} 个具体字段。
                       </p>
                     ) : null}
                   </>
                 )}
                 <div>
                   <a
-                    aria-label={`${change.entryId} 差异深链`}
+                    aria-label={`${change.entryId} 相关内容`}
                     href={`#review-diff-entry-${change.entryId}`}
                   >
-                    此项深链
+                    打开相关内容
                   </a>
                   {change.kind === 'removed' ? null : (
                     <>
@@ -524,7 +524,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                           `review-entry-${change.entryId}`,
                         )}
                       >
-                        打开提交后正文
+                        打开本次提交内容
                       </ReviewNavigationLink>
                     </>
                   )}
@@ -538,8 +538,8 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
           <VisibilityNotice section={diff.sections.entryChanges} subject="条目变更" />
           {diff.sections.entryFieldChanges.totalCount > 0 ? (
             <p className="c-review-note">
-              字段路径当前显示 {diff.sections.entryFieldChanges.visibleCount} /
-              {' '}{diff.sections.entryFieldChanges.totalCount} 项;
+              具体字段当前显示 {diff.sections.entryFieldChanges.visibleCount} /
+              {' '}{diff.sections.entryFieldChanges.totalCount} 项；
               {diff.sections.entryFieldChanges.truncated
                 ? '其余路径请进入对应条目分区核对。'
                 : '全部路径均已显示。'}
@@ -549,7 +549,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
 
         <section className="c-review-subsection" aria-labelledby="diff-assets-title">
           <div className="c-review-subsection__head">
-            <h3 id="diff-assets-title">资源变更</h3>
+            <h3 id="diff-assets-title">图片与文件信息变更</h3>
             <Badge variant="outline">
               {diff.sections.assetChanges.visibleCount} / {diff.sections.assetChanges.totalCount}
             </Badge>
@@ -590,7 +590,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                       </div>
                     </div>
                     {change.contentChanged ? (
-                      <p className="c-review-note">图片内容已替换(内容指纹不向界面暴露)。</p>
+                      <p className="c-review-note">图片内容已替换。</p>
                     ) : null}
                     {change.metadataChanges.length > 0 ? (
                       <ol className="c-review-changes">
@@ -604,31 +604,31 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                     ) : null}
                     {change.metadataChangesTruncated ? (
                       <p className="c-review-note">
-                        资源元数据当前显示 {change.metadataChanges.length} /
-                        {' '}{change.metadataChangeCount} 项;其余字段请进入资源分区核对。
+                        图片与文件的具体字段当前显示 {change.metadataChanges.length} /
+                        {' '}{change.metadataChangeCount} 项；其余字段请进入图片与文件分区核对。
                       </p>
                     ) : null}
                   </>
                 )}
                 <div>
                   <a
-                    aria-label={`${change.assetId} 差异深链`}
+                    aria-label={`${change.assetId} 相关内容`}
                     href={`#review-diff-asset-${change.assetId}`}
                   >
-                    此项深链
+                    打开相关内容
                   </a>
                 </div>
               </article>
             ))}
             {diff.assetChanges.length === 0 ? (
-              <p className="c-review-empty">没有资源变更。</p>
+              <p className="c-review-empty">没有图片与文件信息变更。</p>
             ) : null}
           </div>
-          <VisibilityNotice section={diff.sections.assetChanges} subject="资源变更" />
+          <VisibilityNotice section={diff.sections.assetChanges} subject="图片与文件信息变更" />
           {diff.sections.valueChanges.totalCount > 0 ? (
             <p className="c-review-note">
-              包与资源标量值当前显示 {diff.sections.valueChanges.visibleCount} /
-              {' '}{diff.sections.valueChanges.totalCount} 项;
+              作品信息与图片、文件的具体字段当前显示 {diff.sections.valueChanges.visibleCount} /
+              {' '}{diff.sections.valueChanges.totalCount} 项；
               {diff.sections.valueChanges.truncated
                 ? '其余值请进入对应单项分区核对。'
                 : '全部值均已显示。'}
@@ -652,10 +652,10 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                 {renderTextDiff(change)}
                 <div>
                   <a
-                    aria-label={`${change.path} 差异深链`}
+                    aria-label={`${change.path} 相关内容`}
                     href={`#review-diff-file-${change.path}`}
                   >
-                    此项深链
+                    打开相关内容
                   </a>
                   {change.kind === 'removed' ? null : (
                     <>
@@ -669,7 +669,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                           `review-file-${change.path}`,
                         )}
                       >
-                        打开提交后正文
+                        打开本次提交内容
                       </ReviewNavigationLink>
                     </>
                   )}

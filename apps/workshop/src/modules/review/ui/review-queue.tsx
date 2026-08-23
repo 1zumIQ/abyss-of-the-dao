@@ -37,7 +37,7 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
           ))}
         </nav>
         <span className="c-toolbar__spacer" />
-        <p className="c-panel__meta">领取只是分工提示,不替代操作前的权限校验。</p>
+        <p className="c-panel__meta">领取只是分工提示，不会改变任何人的审核权限。</p>
       </div>
 
       {queue.items.length === 0 ? (

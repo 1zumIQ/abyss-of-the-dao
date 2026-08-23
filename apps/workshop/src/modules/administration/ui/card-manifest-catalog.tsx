@@ -46,13 +46,13 @@ export function CardManifestCatalog({
     <>
       <section aria-labelledby="card-manifest-versions-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="card-manifest-versions-title">Core 版本</h2>
+          <h2 className="c-panel__title" id="card-manifest-versions-title">核心版本</h2>
           <span className="c-panel__meta">
             共 {view.items.length} 个已发布版本，均已完成发布检查
           </span>
         </div>
         <div className="c-panel__body">
-          <ul aria-label="卡片清单 Core 版本" className="c-admin-versions">
+          <ul aria-label="卡片清单核心版本" className="c-admin-versions">
             {view.items.map((item) => (
               <li key={item.coreVersion}>
                 <WorkshopNavigationLink
@@ -60,7 +60,7 @@ export function CardManifestCatalog({
                   className="c-admin-version-card"
                   href={cardManifestAdministrationRoute(item.coreVersion)}
                 >
-                  <strong>Core {item.coreVersion}</strong>
+                  <strong>核心版本 {item.coreVersion}</strong>
                   <span className="c-admin-version-card__meta">
                     {item.componentCount} 个组件 · {item.entryCount} 个条目
                   </span>
@@ -84,11 +84,11 @@ export function CardManifestCatalog({
         <div className="c-panel__body l-stack">
           <dl className="c-admin-fact-grid">
             <div className="c-admin-fact-grid__item">
-              <dt>Core 版本</dt>
+              <dt>核心版本</dt>
               <dd>{selected.coreVersion}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>Catalog 版本</dt>
+              <dt>内容目录版本</dt>
               <dd>{selected.source.catalogVersion}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
@@ -101,11 +101,11 @@ export function CardManifestCatalog({
             </div>
           </dl>
           <dl className="c-admin-hashes">
-            <CopyableHash label="清单校验值(JCS)" value={selected.cardManifestHash} />
+            <CopyableHash label="清单校验值" value={selected.cardManifestHash} />
             <CopyableHash label="源内容校验值" value={selected.source.contentHash} />
           </dl>
           <p className="c-admin-note">
-            这里展示发布内容的清单与校验值，方便核对；如需修改，请通过代码评审。
+            这里展示发布内容的清单与校验值，方便核对；此页面不提供修改功能。
           </p>
         </div>
       </section>
@@ -114,7 +114,7 @@ export function CardManifestCatalog({
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="manifest-components-title">组件与条目</h2>
           <span className="c-panel__meta">
-            只显示组件身份、依赖、默认开关与校验值，不展示正文内容
+            只显示组件信息、依赖、默认开关与校验值，不展示正文内容
           </span>
         </div>
         <div className="c-panel__body">

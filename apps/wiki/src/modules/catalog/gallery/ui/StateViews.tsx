@@ -65,7 +65,7 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
 }
 
 export function LoadingState() {
-  return <div className="c-state-view">正在读取人物数据...</div>;
+  return <div className="c-state-view">正在加载人物内容…</div>;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {

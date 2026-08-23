@@ -18,7 +18,7 @@ export function FortuneDirectory() {
   } = useFortunePage();
   const searchProgress = getCatalogSearchProgress(search);
   const countLabel = searchProgress === 'initial-loading'
-    ? '索引加载中'
+    ? '搜索数据加载中'
     : searchProgress === 'updating'
       ? '结果更新中'
       : `${data.stats.fortuneCount} 条`;

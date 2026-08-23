@@ -45,7 +45,7 @@ export async function generateMetadata({
     workshopPublisherPagePath(publisher.publisherId),
     {
       title: publisher.currentDisplayName,
-      description: `查看 ${publisher.currentDisplayName} 在道渊创意工坊公开发布的社区 MOD。`,
+      description: `查看 ${publisher.currentDisplayName} 在道渊工坊公开发布的社区 MOD。`,
     },
   );
 }

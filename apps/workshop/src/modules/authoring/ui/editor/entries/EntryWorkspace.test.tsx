@@ -289,9 +289,9 @@ describe('EntryWorkspace ordering coordination', () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: fixture() });
 
-    await user.click(screen.getByRole('button', { name: '添加图片' }));
+    await user.click(screen.getByRole('button', { name: '添加条目图片' }));
 
-    expect(screen.getByRole('button', { name: '图片资源' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
     const theme = screen.getByRole('textbox', { name: 'Theme' });
     const tags = screen.getByRole('textbox', { name: 'Tags' });
     const comment = screen.getByRole('textbox', { name: 'Comment（可选）' });
@@ -355,8 +355,8 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: '添加图片' }));
-    fireEvent.click(screen.getByRole('button', { name: '图片资源' }));
+    fireEvent.click(screen.getByRole('button', { name: '添加条目图片' }));
+    fireEvent.click(screen.getByRole('button', { name: '条目图片 1' }));
     expect(screen.getByRole('button', { name: '选择条目图片' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
 
@@ -379,7 +379,7 @@ describe('EntryWorkspace ordering coordination', () => {
       onProgress: expect.any(Function),
     }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '选择条目图片' })).not.toBeInTheDocument());
-    expect(screen.getByText('条目图片')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
   });
 
   it('persists image order and deletion through the shared entry controller', async () => {

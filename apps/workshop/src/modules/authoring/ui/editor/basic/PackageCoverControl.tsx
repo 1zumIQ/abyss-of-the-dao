@@ -103,10 +103,10 @@ export function PackageCoverControl({
     <section className="c-basic-cover" aria-labelledby="basic-cover-title">
       <div className="c-basic-cover__head">
         <div className="c-basic-cover__title">
-          <h3 id="basic-cover-title">公开封面</h3>
-          <WorkshopHelpHint label="公开封面">
-            <p>用于公开目录卡片，固定为 16:9 居中裁切展示，路径为 <code>{WORKSHOP_COVER_ASSET_PATH}</code>。</p>
-            <p>未设置时回退到稳定排序的第一张图片；完全无图时使用标题。</p>
+          <h3 id="basic-cover-title">作品封面</h3>
+          <WorkshopHelpHint label="作品封面">
+            <p>用于公开目录卡片，固定为 16:9 居中裁切展示，文件路径为 <code>{WORKSHOP_COVER_ASSET_PATH}</code>。</p>
+            <p>没有设置封面时，公开目录会使用第一张作品图片；没有图片时显示作品名称。</p>
           </WorkshopHelpHint>
         </div>
         <div className="c-basic-cover__actions">
@@ -146,7 +146,7 @@ export function PackageCoverControl({
               fallback={<span>封面加载失败</span>}
             />
           ) : (
-            <span>未设置显式封面</span>
+            <span>尚未设置作品封面</span>
           )}
         </div>
         {cover ? (
@@ -167,14 +167,14 @@ export function PackageCoverControl({
       <WorkshopModal open={uploadOpen} onOpenChange={setUploadOpen}>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>{cover ? '替换公开封面' : '上传公开封面'}</WorkshopModalTitle>
+            <WorkshopModalTitle>{cover ? '替换作品封面' : '上传作品封面'}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              请单独上传封面图片；系统会生成固定路径的无损 WebP，不从图片库选择。
+              请单独上传封面图片；系统会生成固定文件路径的无损 WebP，不从图片库选择。
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
             <ImageQuickUpload
-              ariaLabel="上传公开封面"
+              ariaLabel="上传作品封面"
               pickerAriaLabel="选择封面图片"
               disabled={!editable}
               onUpload={uploadCover}
@@ -186,8 +186,8 @@ export function PackageCoverControl({
       <ConfirmDialog
         open={removeOpen}
         onOpenChange={setRemoveOpen}
-        title="移除公开封面？"
-        description="封面资源会被删除；角色肖像、README 与 CSS 中对它的当前引用也会一并清空。公开目录随后使用首图或标题回退。"
+        title="移除作品封面？"
+        description="作品封面会被删除；角色肖像、README 与 CSS 中对它的当前引用也会一并清空。公开目录随后使用首图或标题回退。"
         confirmLabel="移除封面"
         destructive
         busy={removing}

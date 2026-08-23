@@ -473,11 +473,11 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     expect(screen.getByRole('link', { name: '设定集' }))
       .not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '道渊工坊' })).toHaveAttribute(
       'href',
       '/workshop',
     );
-    expect(screen.getByRole('link', { name: '创意工坊' }))
+    expect(screen.getByRole('link', { name: '道渊工坊' }))
       .not.toHaveAttribute('data-next-link');
 
     const breadcrumbLink = screen.getByRole('link', { name: '角色' });

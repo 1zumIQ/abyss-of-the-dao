@@ -59,7 +59,7 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
     <header className="c-header">
       <div className="c-header__row c-header__row--nav">
         <div className="c-header__container">
-          <span className="c-header__title">《道渊》WIKI</span>
+          <span className="c-header__title">道渊 WIKI</span>
           <NavigationMenu>
             <NavigationMenuList className="gap-2">
               {mainNavigationItems.map((item) => (
@@ -81,7 +81,7 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
                     href="/workshop"
                     className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
                   >
-                    创意工坊
+                    道渊工坊
                   </a>
                 </NavigationMenuLink>
               </NavigationMenuItem>

@@ -286,13 +286,13 @@ describe('WorkshopTavernSnapshotPicker', () => {
     const headerActions = screen.getByLabelText('预览页头操作');
     expect(within(headerActions).getByRole('button', { name: '重新读取' }))
       .toBeEnabled();
-    expect(within(headerActions).getByRole('button', { name: '应用到 Tavern' }))
+    expect(within(headerActions).getByRole('button', { name: '应用到 SillyTavern' }))
       .toBeEnabled();
-    expect(screen.queryByRole('region', { name: 'Tavern 应用状态' }))
+    expect(screen.queryByRole('region', { name: 'SillyTavern 应用状态' }))
       .not.toBeInTheDocument();
 
     fireEvent.click(within(headerActions).getByRole('button', {
-      name: '应用到 Tavern',
+      name: '应用到 SillyTavern',
     }));
     expect(within(headerActions).getByRole('button', { name: '验证中' }))
       .toBeDisabled();
@@ -301,33 +301,37 @@ describe('WorkshopTavernSnapshotPicker', () => {
     await waitFor(() => {
       expect(within(headerActions).getByRole('button', { name: '取消' }))
         .toBeEnabled();
-      expect(within(headerActions).getByRole('button', { name: '确认应用' }))
+      expect(within(headerActions).getByRole('button', {
+        name: '确认应用到 SillyTavern',
+      }))
         .toBeEnabled();
     });
-    expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
+    expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
       .toHaveTextContent('共 2 项调整，其中 2 个条目发生变化');
 
     fireEvent.click(within(headerActions).getByRole('button', {
-      name: '确认应用',
+      name: '确认应用到 SillyTavern',
     }));
-    expect(within(headerActions).getByRole('button', { name: '应用中' }))
+    expect(within(headerActions).getByRole('button', {
+      name: '正在应用到 SillyTavern',
+    }))
       .toBeDisabled();
     await act(async () => resolveApply(true));
     await waitFor(() => {
       expect(within(headerActions).getByRole('button', {
-        name: '应用到 Tavern',
+        name: '应用到 SillyTavern',
       })).toBeEnabled();
     });
 
     fireEvent.click(within(headerActions).getByRole('button', {
-      name: '应用到 Tavern',
+      name: '应用到 SillyTavern',
     }));
     await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
+      expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
         .toHaveTextContent('共 2 项调整，其中 2 个条目发生变化');
     });
-    expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
-      .not.toHaveTextContent('正在核对写入结果');
+    expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
+      .not.toHaveTextContent(/核对.*写入结果/);
   });
 
   it('presents a prepare ownership failure as a Tavern action error', async () => {
@@ -356,7 +360,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     );
 
     fireEvent.click(screen.getByRole('button', {
-      name: '应用到 Tavern',
+      name: '应用到 SillyTavern',
     }));
 
     const alert = await screen.findByRole('alert');

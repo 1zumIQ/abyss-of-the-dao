@@ -240,7 +240,7 @@ function GalleryClientContent({
   const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
-    ? '人物全文索引加载中'
+    ? '正在加载人物搜索数据'
     : searchProgress === 'updating'
       ? '人物搜索结果更新中'
       : searchIndexState.status === 'error'
@@ -436,8 +436,8 @@ function GalleryClientContent({
                 <a
                   href="/workshop"
                   className="c-page-header__utility-link"
-                  title="创意工坊"
-                  aria-label="创意工坊"
+                  title="道渊工坊"
+                  aria-label="道渊工坊"
                   onClick={closeDrawer}
                 >
                   <Store className="h-4.5 w-4.5" />

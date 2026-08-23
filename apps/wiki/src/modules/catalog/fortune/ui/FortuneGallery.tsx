@@ -47,7 +47,7 @@ export function FortuneGallery() {
   const searchActive = Boolean(query.trim());
   const searchProgress = getCatalogSearchProgress(search);
   const searchProgressLabel = searchProgress === 'initial-loading'
-    ? '气运全文索引加载中'
+    ? '正在加载气运搜索数据'
     : searchProgress === 'updating'
       ? '气运搜索结果更新中'
       : undefined;

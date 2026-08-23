@@ -125,7 +125,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
           label: '搜索作品',
           value: search,
           onValueChange: setSearch,
-          placeholder: '搜索名称或 ID',
+          placeholder: '搜索作品名称、作品ID或作品编号',
         } : undefined}
         menu={hasPackages ? {
           label: '作品筛选、排序与设置',
@@ -194,7 +194,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder="搜索名称或 ID"
+                placeholder="搜索作品名称、作品ID或作品编号"
                 aria-label="搜索作品"
               />
               <InputGroupAddon align="inline-end">
@@ -239,8 +239,8 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
           ) : (
             <div className="c-dashboard-table">
               <div className="c-dashboard-table__head" aria-hidden="true">
-                <span>作品 / ID</span>
-                <span>状态进度</span>
+                <span>作品名称 / 作品编号</span>
+                <span>当前状态</span>
                 <span>正式版本</span>
                 <span>更新时间</span>
                 <span>操作</span>

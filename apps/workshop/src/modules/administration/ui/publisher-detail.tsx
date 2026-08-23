@@ -115,10 +115,6 @@ export function PublisherDetail({
           </div>
           <dl className="c-admin-fact-grid">
             <div className="c-admin-fact-grid__item">
-              <dt>状态版本号</dt>
-              <dd>{publisher.securityRevision}</dd>
-            </div>
-            <div className="c-admin-fact-grid__item">
               <dt>内容包</dt>
               <dd>{publisher.packageCount}</dd>
             </div>
@@ -149,7 +145,7 @@ export function PublisherDetail({
         </div>
         <div className="c-panel__body l-stack">
           <p className="c-admin-note">
-            每次操作都会核对页面显示的状态版本号与角色，状态已被他人改变时会要求刷新重试；
+            每次操作都会核对当前账号状态与角色，状态已被他人改变时会要求刷新重试；
             填写的原因会保存在操作记录中，不会在公开发布者页面展示。
           </p>
           <PublisherSecurityActions

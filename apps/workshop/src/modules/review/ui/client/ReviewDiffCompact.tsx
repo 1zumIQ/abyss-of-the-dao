@@ -165,7 +165,7 @@ function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange 
           <span className="c-review-compact__tag">内容已替换</span>
         ) : null}
         {change.kind === 'changed' && change.metadataChangeCount > 0 ? (
-          <span className="c-review-compact__meta">{change.metadataChangeCount} 项元数据</span>
+          <span className="c-review-compact__meta">{change.metadataChangeCount} 个具体字段</span>
         ) : null}
       </div>
       {change.kind === 'changed' && change.metadataChanges.length > 0 ? (
@@ -177,8 +177,8 @@ function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange 
       ) : null}
       {change.kind === 'changed' && change.metadataChangesTruncated ? (
         <p className="c-review-compact__meta">
-          元数据当前显示 {change.metadataChanges.length} / {change.metadataChangeCount} 项;
-          其余字段请进入资源分区核对。
+          具体字段当前显示 {change.metadataChanges.length} / {change.metadataChangeCount} 项；
+          其余字段请进入图片与文件分区核对。
         </p>
       ) : null}
     </li>
@@ -216,7 +216,7 @@ function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>
       {change.moved ? <span className="c-review-compact__tag">顺序已调整</span> : null}
       {change.contentChanged ? <DiffStat added={change.addedLineCount} removed={change.removedLineCount} /> : null}
       <span className="c-review-compact__meta">
-        {change.beforeLineCount} → {change.afterLineCount} 行 · {change.beforeByteLength} → {change.afterByteLength} B
+        {change.beforeLineCount} → {change.afterLineCount} 行 · 内容大小 {change.beforeByteLength} → {change.afterByteLength} 字节
       </span>
     </li>
   );
@@ -228,17 +228,17 @@ function VisibilityNotice({
 }: Readonly<{ section: DiffSectionVisibility; subject: string }>) {
   return section.truncated ? (
     <p className="c-review-compact__notice">
-      当前显示 {section.visibleCount} / {section.totalCount} 项{subject};
+      当前显示 {section.visibleCount} / {section.totalCount} 项{subject}；
       完整内容请进入对应单项分区核对。
     </p>
   ) : null;
 }
 
 const DIFF_TABS = [
-  { id: 'package', label: '包字段' },
+  { id: 'package', label: '作品信息' },
   { id: 'relations', label: '依赖' },
   { id: 'entries', label: '条目' },
-  { id: 'assets', label: '资源' },
+  { id: 'assets', label: '图片与文件信息' },
   { id: 'text', label: '文本' },
 ] as const;
 
@@ -294,13 +294,13 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
       <div className="c-review-diff-identity">
         {diff.baselinePackage ? (
           <p>
-            基线: <code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
+            对比版本：<code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
           </p>
         ) : (
-          <p>基线: 无(首次发布)</p>
+          <p>对比版本：无（首次发布）</p>
         )}
         <p>
-          当前: <code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+          当前版本：<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
         </p>
       </div>
 
@@ -345,7 +345,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'package' ? (
           <>
             {diff.packageChanges.length === 0 ? (
-              <p className="c-review-empty">没有包字段变更。</p>
+              <p className="c-review-empty">没有具体字段变更。</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.packageChanges.map((change) => (
@@ -353,7 +353,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={diff.sections.packageChanges} subject="包字段变更" />
+            <VisibilityNotice section={diff.sections.packageChanges} subject="具体字段变更" />
           </>
         ) : null}
 
@@ -386,8 +386,8 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
             <VisibilityNotice section={diff.sections.entryChanges} subject="条目变更" />
             {diff.sections.entryFieldChanges.truncated ? (
               <p className="c-review-compact__notice">
-                字段路径当前显示 {diff.sections.entryFieldChanges.visibleCount} /
-                {' '}{diff.sections.entryFieldChanges.totalCount} 项;
+                具体字段当前显示 {diff.sections.entryFieldChanges.visibleCount} /
+                {' '}{diff.sections.entryFieldChanges.totalCount} 项；
                 其余路径请进入对应条目分区核对。
               </p>
             ) : null}
@@ -397,7 +397,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'assets' ? (
           <>
             {diff.assetChanges.length === 0 ? (
-              <p className="c-review-empty">没有资源变更。</p>
+              <p className="c-review-empty">没有图片与文件信息变更。</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.assetChanges.map((change) => (
@@ -405,7 +405,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
                 ))}
               </ol>
             )}
-            <VisibilityNotice section={diff.sections.assetChanges} subject="资源变更" />
+            <VisibilityNotice section={diff.sections.assetChanges} subject="图片与文件信息变更" />
             {diff.sections.styleChanges.totalCount > 0 ? (
               <p className="c-review-compact__notice">
                 CSS 样式文件的改动汇总在“文本”分区。
@@ -413,7 +413,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
             ) : null}
             {diff.assetChanges.some((c) => c.kind === 'changed' && c.metadataChangesTruncated) ? (
               <p className="c-review-compact__notice">
-                部分图片的元数据字段过多，已折叠；完整内容请进入对应资源核对。
+                部分图片的具体字段过多，已折叠；完整内容请进入对应图片与文件核对。
               </p>
             ) : null}
           </>

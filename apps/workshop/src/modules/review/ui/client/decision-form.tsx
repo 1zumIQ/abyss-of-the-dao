@@ -245,7 +245,7 @@ export function ReviewDecisionForm({
           >
             <h3 className="c-review-decision-panel__title">批准并发布</h3>
             <Field>
-              <FieldLabel htmlFor="review-approval-note">审核备注(可选)</FieldLabel>
+              <FieldLabel htmlFor="review-approval-note">审核备注（可选）</FieldLabel>
               <Textarea
                 disabled={disabled || committedAction !== null}
                 id="review-approval-note"
@@ -254,7 +254,7 @@ export function ReviewDecisionForm({
                 value={note}
               />
               <FieldDescription>
-                批准后先保存决定,再自动开始发布。
+                批准后先保存决定，再自动开始发布。
               </FieldDescription>
             </Field>
             <div className="c-review-actions">
@@ -299,7 +299,7 @@ export function ReviewDecisionForm({
             <div className="c-review-form">
               <div className="c-review-claim__head">
                 <div>
-                  <h4 className="c-review-claim__title">精确反馈(可选)</h4>
+                  <h4 className="c-review-claim__title">精确反馈（可选）</h4>
                   <p className="c-review-message">
                     定位反馈会随驳回决定一并交给作者。
                   </p>
@@ -338,7 +338,7 @@ export function ReviewDecisionForm({
                 </ul>
               ) : (
                 <p className="c-review-message">
-                  未添加精确定位;仍可只填写整版驳回原因。
+                  未添加精确定位；仍可只填写整版驳回原因。
                 </p>
               )}
             </div>

@@ -238,7 +238,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
                   setDeleteOpen(true);
                 }}
               >
-                删除草稿
+                删除作品
               </DashboardActionMenuItem>
             </>
           ) : null}
@@ -262,13 +262,13 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       <WorkshopModal open={deleteOpen} onOpenChange={setDeleteOpen}>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>删除这份草稿？</WorkshopModalTitle>
+            <WorkshopModalTitle>删除作品？</WorkshopModalTitle>
             <WorkshopModalDescription>
-              「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
+              「{item.displayName || item.slug}」从未发布。删除后无法恢复，其作品ID会被释放，之后可以再次使用。
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
+            <p className="c-dashboard-dialog__id c-mono c-faint">作品编号：{item.packageId}</p>
             {deleteError ? (
               <p className="c-dashboard-message c-dashboard-message--error" role="alert">
                 {deleteError}

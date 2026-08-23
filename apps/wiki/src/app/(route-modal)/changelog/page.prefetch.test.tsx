@@ -69,11 +69,11 @@ describe('Changelog route chrome', () => {
     expect(screen.getByRole('link', { name: '人物列表' }))
       .not.toHaveAttribute('aria-current');
 
-    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '道渊工坊' })).toHaveAttribute(
       'href',
       '/workshop',
     );
-    expect(screen.getByRole('link', { name: '创意工坊' }))
+    expect(screen.getByRole('link', { name: '道渊工坊' }))
       .not.toHaveAttribute('data-next-link');
   });
 

@@ -46,7 +46,7 @@ type LoreSearchResultsPageProps = {
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
 
 function visibleLoreKeys(keys: readonly string[]): string[] {
-  return keys.length > 0 ? [...new Set(keys)] : ['未载'];
+  return keys.length > 0 ? [...new Set(keys)] : ['暂无资料'];
 }
 
 function LoreEntryCardList({

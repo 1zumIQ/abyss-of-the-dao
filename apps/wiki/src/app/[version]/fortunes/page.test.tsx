@@ -62,7 +62,7 @@ describe('fortune route page', () => {
 
     expect(screen.getByRole('main', { name: '气运库' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '搜索气运' })).toBeInTheDocument();
-    expect(screen.queryByText('正在整理气运库')).not.toBeInTheDocument();
+    expect(screen.queryByText('正在加载气运内容')).not.toBeInTheDocument();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });

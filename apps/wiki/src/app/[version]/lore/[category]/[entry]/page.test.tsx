@@ -31,7 +31,7 @@ describe('lore entry route', () => {
     render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText('词条 ID')).toBeInTheDocument();
+    expect(screen.getByText('词条编号')).toBeInTheDocument();
     expect(screen.getByText('#10')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /下一条\s*神识/u })).toHaveAttribute(
       'href',

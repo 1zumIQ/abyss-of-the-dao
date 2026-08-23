@@ -25,7 +25,7 @@ export function LogoutControl() {
       ? '已清除登录 Cookie'
       : state === 'error'
         ? '退出失败，点击重试'
-        : '清除登录 Cookie / 退出';
+        : '退出当前账号';
 
   return (
     <main className={styles.root}>

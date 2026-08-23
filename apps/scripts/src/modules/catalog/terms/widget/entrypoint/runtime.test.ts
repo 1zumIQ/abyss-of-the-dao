@@ -1644,9 +1644,18 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(loading).not.toBeNull();
     expect(loading?.getAttribute('aria-hidden')).toBeNull();
     expect(loading?.hidden).toBe(false);
-    expect(loadingLabel?.textContent).toBe('正在窥探天道…');
+    expect(loadingLabel?.textContent).toBe('正在加载道渊内容…');
     expect(loadingClose?.textContent).toBe('关闭');
+    expect(dialog?.getAttribute('aria-label')).toBe('道渊内容窗口');
+    expect(iframe.title).toBe('道渊内容窗口');
+    expect(closeSurface?.getAttribute('aria-label')).toBe('关闭道渊内容窗口');
     expect(closeSurface?.hidden).toBe(true);
+
+    frame.setAttribute('lang', 'en-US');
+    expect(dialog?.getAttribute('aria-label')).toBe('DaoYuan content frame');
+    expect(iframe.title).toBe('DaoYuan content frame');
+    expect(closeSurface?.getAttribute('aria-label')).toBe('Close DaoYuan content frame');
+    frame.removeAttribute('lang');
 
     iframe.dispatchEvent(new Event('load'));
     expect(frame.getAttribute('data-frame-ready')).toBeNull();

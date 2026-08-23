@@ -54,7 +54,7 @@ describe('lore index route', () => {
       params: Promise.resolve({ version: 'v51' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('正在展开设定集');
+    expect(screen.getByRole('status')).toHaveTextContent('正在加载设定内容');
   });
 
   it('returns not found for invalid versions', async () => {

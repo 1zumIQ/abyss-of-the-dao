@@ -180,13 +180,13 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('规范图片');
     expect(markup).toContain('上传预留');
     expect(markup).toContain('雪景增强');
-    expect(markup).toContain('作品 / ID');
+    expect(markup).toContain('作品名称 / 作品编号');
     expect(markup).toContain('正式版本');
     expect(markup).toContain('>v1.0.0</span>');
     expect(markup).toContain('>正式</span><strong>未发布</strong>');
     expect(markup).not.toContain('草稿 v1.0.0');
     expect(markup).toContain('更新时间');
-    expect(markup).toContain('复制作品 ID');
+    expect(markup).toContain('复制作品编号');
     expect(markup).toContain('发布进度：草稿');
     expect(markup).toContain('编辑草稿');
     expect(markup).toContain('提交审核');
@@ -282,7 +282,7 @@ describe('AuthoringDashboard', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
       .toHaveAttribute('data-disabled');
-    expect(screen.getByRole('menuitem', { name: '删除草稿' }))
+    expect(screen.getByRole('menuitem', { name: '删除作品' }))
       .toBeInTheDocument();
   });
 
@@ -394,7 +394,7 @@ describe('AuthoringDashboard', () => {
       />,
     );
 
-    const copyButton = screen.getByRole('button', { name: '复制作品 ID' });
+    const copyButton = screen.getByRole('button', { name: '复制作品编号' });
     fireEvent.click(copyButton);
 
     await waitFor(() => {

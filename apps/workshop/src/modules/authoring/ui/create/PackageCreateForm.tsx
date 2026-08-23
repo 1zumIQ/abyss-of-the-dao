@@ -77,7 +77,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       </div>
       <FieldGroup>
         <Field data-invalid={displayName.length > 0 && !displayNameResult.success}>
-          <FieldLabel htmlFor="package-display-name">显示名称</FieldLabel>
+          <FieldLabel htmlFor="package-display-name">作品名称</FieldLabel>
           <Input
             id="package-display-name"
             name="displayName"
@@ -98,7 +98,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
           ) : null}
         </Field>
         <Field data-invalid={slug.length > 0 && !slugResult.success}>
-          <FieldLabel htmlFor="package-slug">技术名称</FieldLabel>
+          <FieldLabel htmlFor="package-slug">作品ID</FieldLabel>
           <Input
             id="package-slug"
             name="slug"
@@ -118,7 +118,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
           </FieldDescription>
           {publicIdPreview ? (
             <FieldDescription>
-              公开 ID：<code className="c-mono">{publicIdPreview}</code>
+              作品编号：<code className="c-mono">{publicIdPreview}</code>
             </FieldDescription>
           ) : null}
           {slug.length > 0 && !slugResult.success ? (

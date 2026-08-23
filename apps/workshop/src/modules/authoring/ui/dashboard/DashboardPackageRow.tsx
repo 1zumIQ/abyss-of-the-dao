@@ -95,7 +95,7 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
             </span>
             {item.isReadOnly ? (
               <Badge className="c-dashboard-tag" data-kind="read-only" variant="outline">
-                只读
+                只读版本
               </Badge>
             ) : null}
           </div>
@@ -105,7 +105,7 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
             </code>
             <CopyTextButton
               className="c-dashboard-row__copy"
-              label="复制作品 ID"
+              label="复制作品编号"
               variant="ghost"
               value={item.packageId}
             />

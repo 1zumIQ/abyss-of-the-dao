@@ -72,7 +72,7 @@ function CharacterCardComponent({
 }: CharacterCardProps) {
   const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);
   const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
-  const affiliation = character.affiliation || '宗门/势力未载';
+  const affiliation = character.affiliation || '宗门/势力未知';
   const summary = character.cardSummary;
   const canonicalHref = characterPath(version, character.name) as import('next').Route;
   const href = routeTarget?.href ?? canonicalHref;

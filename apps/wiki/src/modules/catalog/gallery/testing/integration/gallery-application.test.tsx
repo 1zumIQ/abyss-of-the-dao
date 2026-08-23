@@ -487,7 +487,7 @@ describe('Gallery application integration', () => {
 
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.queryByText('正在加载人物全文索引')).not.toBeInTheDocument();
+    expect(screen.queryByText('正在加载人物搜索数据')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.type(searchbox, '灵根设定');
@@ -517,7 +517,7 @@ describe('Gallery application integration', () => {
     );
 
     const loadingState = await screen.findByRole('status');
-    expect(loadingState).toHaveTextContent('人物全文索引加载中');
+    expect(loadingState).toHaveTextContent('正在加载人物搜索数据');
     expect(loadingState).toHaveClass('sr-only');
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.getByRole('region', { name: '人物列表' })).toBeInTheDocument();

@@ -360,7 +360,9 @@ describe('LocalPreviewWorkspace', () => {
 
     // 画布布局(ELK)是异步的,先等画布出现再断言节点内容;门禁并发负载下
     // 放宽等待超时。
-    await screen.findByRole('application', { name: '本地配置依赖图' }, { timeout: 15_000 });
+    await screen.findByRole('application', {
+      name: '本地配置内容与依赖关系',
+    }, { timeout: 15_000 });
     expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
@@ -482,7 +484,9 @@ describe('LocalPreviewWorkspace', () => {
 
       // 异步画布布局就绪后再启用假定时器,避免迟到的布局 setState 落在 act 之外;
       // 门禁并发负载下放宽等待超时。
-      await screen.findByRole('application', { name: '本地配置依赖图' }, { timeout: 15_000 });
+      await screen.findByRole('application', {
+        name: '本地配置内容与依赖关系',
+      }, { timeout: 15_000 });
       vi.useFakeTimers();
 
       await act(async () => {

@@ -98,14 +98,14 @@ export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
                       {editor.package.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
                     </Badge>
                     <Badge variant="outline">{STATUS_COPY[editor.workflowStatus]}</Badge>
-                    {editor.draft.frozen ? <Badge variant="destructive">只读快照</Badge> : null}
+                    {editor.draft.frozen ? <Badge variant="destructive">只读版本</Badge> : null}
                   </div>
                 </div>
                 <CopyPackageId packageId={editor.package.packageId} />
               </header>
               {readOnly ? (
                 <p className="c-ed-note" role="note">
-                  当前工作流不允许修改这份草稿；你仍可以查看内容与状态。
+                  当前状态不允许修改这份草稿；你仍可以查看内容与状态。
                 </p>
               ) : null}
               <EditorSectionNav draftId={editor.draft.draftId} />

@@ -130,7 +130,7 @@ describe('Workshop root layout lifecycle', () => {
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', {
       name: '设置',

@@ -214,7 +214,7 @@ export function WorkshopTavernSnapshotPicker({
       ) : (
         <Upload aria-hidden="true" data-icon="inline-start" />
       )}
-      {preparing ? '验证中' : '应用到 Tavern'}
+      {preparing ? '验证中' : '应用到 SillyTavern'}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -242,7 +242,7 @@ export function WorkshopTavernSnapshotPicker({
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
-        {applying ? '应用中' : '确认应用'}
+        {applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
       </Button>
     </>
   ) : null;
@@ -267,13 +267,13 @@ export function WorkshopTavernSnapshotPicker({
       </button>
       {canPrepare ? (
         <button
-          aria-label={preparing ? '验证中' : '应用到 Tavern'}
+          aria-label={preparing ? '验证中' : '应用到 SillyTavern'}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={capturing || preparing || applying}
           onClick={() => {
             void prepare();
           }}
-          title={preparing ? '验证中' : '应用到 Tavern'}
+          title={preparing ? '验证中' : '应用到 SillyTavern'}
           type="button"
         >
           {preparing ? (
@@ -299,13 +299,13 @@ export function WorkshopTavernSnapshotPicker({
       ) : null}
       {preparedPreview ? (
         <button
-          aria-label={applying ? '应用中' : '确认应用到 Tavern'}
+          aria-label={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={applying}
           onClick={() => {
             void apply();
           }}
-          title={applying ? '应用中' : '确认应用到 Tavern'}
+          title={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
           type="button"
         >
           {applying ? (
@@ -326,15 +326,15 @@ export function WorkshopTavernSnapshotPicker({
         </WorkshopNotice>
       ) : null}
       {preparedPreview ? (
-        <section aria-label="Tavern 应用状态" className={styles.previewActions}>
+        <section aria-label="SillyTavern 应用状态" className={styles.previewActions}>
           <span aria-live="polite">
             {applyState
               ? applyState.state === 'preflight'
                 ? '正在重新检查本地状态'
                 : applyState.state === 'mutating'
-                  ? '正在写入 Tavern，请勿关闭'
-                  : '正在核对写入结果'
-              : `${preview.state.projection.diff.summary.accessibleText}；已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
+                  ? '正在写入 SillyTavern，请勿关闭'
+                  : '正在核对 SillyTavern 写入结果'
+              : `${preview.state.projection.diff.summary.accessibleText}；已锁定本次预览，确认后会应用以上调整`}
           </span>
         </section>
       ) : null}

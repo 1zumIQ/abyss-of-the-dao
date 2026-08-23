@@ -79,7 +79,7 @@ function ReviewQueueDataPage({
   return (
     <ReviewPage
       busy={isLoading || operations.isLoading}
-      lead="核对作者提交的内容与校验报告,批准后会作为独立任务发布。"
+      lead="核对作者提交的内容与校验报告，批准后会作为独立任务发布。"
       title="审核队列"
     >
       {data ? (

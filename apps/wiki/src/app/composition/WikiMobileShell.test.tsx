@@ -60,7 +60,7 @@ vi.mock('next/link', async () => {
 });
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
+  return screen.getByRole('navigation', { name: '道渊 WIKI 移动端标签导航' });
 }
 
 describe('WikiMobileShell', () => {
@@ -289,7 +289,7 @@ describe('WikiMobileShell', () => {
     mockUsePathname.mockReturnValue('/embed/characters');
     render(<WikiMobileShell />);
 
-    expect(screen.queryByRole('navigation', { name: 'Wiki 移动端标签导航' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: '道渊 WIKI 移动端标签导航' })).not.toBeInTheDocument();
     expect(document.querySelector('.c-mobile-topbar')).toBeNull();
   });
 

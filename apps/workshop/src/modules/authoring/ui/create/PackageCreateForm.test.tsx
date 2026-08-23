@@ -31,10 +31,10 @@ describe('PackageCreateForm', () => {
     packageApi.createWorkshopPackage.mockReturnValue(created.promise);
     render(<PackageCreateForm type="mod" />);
 
-    fireEvent.change(screen.getByRole('textbox', { name: '显示名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '作品名称' }), {
       target: { value: '雪景增强' },
     });
-    fireEvent.change(screen.getByRole('textbox', { name: '技术名称' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '作品ID' }), {
       target: { value: 'snowpack' },
     });
     fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));

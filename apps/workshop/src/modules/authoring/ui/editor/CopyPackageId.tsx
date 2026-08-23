@@ -11,7 +11,7 @@ export function CopyPackageId({ packageId }: CopyPackageIdProps) {
       <code className="c-mono c-truncate" title={packageId}>{packageId}</code>
       <CopyTextButton
         className="c-ed-copy"
-        label="复制技术名称"
+        label="复制作品编号"
         value={packageId}
       />
     </p>

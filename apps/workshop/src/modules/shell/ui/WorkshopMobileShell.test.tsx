@@ -48,7 +48,7 @@ vi.mock('./useWorkshopBrowserAuth', () => ({
 }));
 
 function getTabBar(): HTMLElement {
-  return screen.getByRole('navigation', { name: 'Workshop 标签导航' });
+  return screen.getByRole('navigation', { name: '道渊工坊标签导航' });
 }
 
 describe('WorkshopMobileShell', () => {

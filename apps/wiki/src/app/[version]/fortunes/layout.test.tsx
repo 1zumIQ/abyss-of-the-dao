@@ -16,7 +16,7 @@ describe('fortune route layout', () => {
       params: Promise.resolve({ version: 'v52' }),
     }));
 
-    expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
+    expect(screen.getByText('道渊 WIKI')).toBeInTheDocument();
     expect(screen.getByText('Fortune content')).toBeInTheDocument();
   });
 });

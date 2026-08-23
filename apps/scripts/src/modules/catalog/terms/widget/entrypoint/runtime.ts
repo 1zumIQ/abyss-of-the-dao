@@ -600,6 +600,16 @@ class DaoModalFrameElement extends HTMLElement {
     this.shadowRoot
       ?.querySelector<HTMLElement>('[data-frame-diagnostics]')
       ?.setAttribute('aria-label', copy.diagnosticsLabel);
+    this.shadowRoot
+      ?.querySelector<HTMLElement>('[data-frame-dialog]')
+      ?.setAttribute('aria-label', copy.frameLabel);
+    const embedFrame = this.getEmbedIframe();
+    if (embedFrame) {
+      embedFrame.title = copy.frameLabel;
+    }
+    this.shadowRoot
+      ?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
+      ?.setAttribute('aria-label', copy.closeFrameLabel);
     const statusBadge = this.shadowRoot
       ?.querySelector<HTMLIFrameElement>('[data-frame-status-badge]');
     if (statusBadge) {
@@ -717,7 +727,7 @@ class DaoModalFrameElement extends HTMLElement {
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" hidden inert tabindex="-1"'}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" hidden inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -1039,11 +1049,11 @@ class DaoModalFrameElement extends HTMLElement {
         }
       </style>
       <div class="c-dao-modal-frame__overlay">
-        <section class="c-dao-modal-frame__dialog" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="DaoYuan embed" aria-busy="${frameState.kind === 'loading' ? 'true' : 'false'}">
+        <section class="c-dao-modal-frame__dialog" data-frame-dialog role="dialog" aria-modal="${this.isWarming() ? 'false' : 'true'}" aria-label="${escapeHtml(copy.frameLabel)}" aria-busy="${frameState.kind === 'loading' ? 'true' : 'false'}">
           ${iframeMarkup}
           ${loadingMarkup}
           ${fallbackMarkup}
-          <button class="c-dao-modal-frame__close-surface" type="button" data-frame-close-surface-button aria-label="Close embed" aria-hidden="true" tabindex="-1" hidden></button>
+          <button class="c-dao-modal-frame__close-surface" type="button" data-frame-close-surface-button aria-label="${escapeHtml(copy.closeFrameLabel)}" aria-hidden="true" tabindex="-1" hidden></button>
         </section>
       </div>
     `;

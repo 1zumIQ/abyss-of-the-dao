@@ -108,8 +108,8 @@ export function GalleryLoadingState({ stageOnly = false }: { stageOnly?: boolean
             <span className="c-gallery-loading__sigil-ring c-gallery-loading__sigil-ring--inner" />
             <span className="c-gallery-loading__sigil-core" />
           </div>
-          <p className="c-gallery-loading__message">正在铺开人物谱卷</p>
-          <p className="c-gallery-loading__hint">道渊卷页将至</p>
+          <p className="c-gallery-loading__message">正在加载人物列表…</p>
+          <p className="c-gallery-loading__hint">人物资料即将显示</p>
         </div>
       </div>
     </main>

@@ -66,7 +66,7 @@ function SelectedSection({
       return (
         <dl className="c-facts" id="review-package">
           <div className="c-facts__row">
-            <dt>显示名称</dt>
+            <dt>作品名称</dt>
             <dd>{section.package.displayName}</dd>
           </div>
           <div className="c-facts__row" id="review-version">
@@ -74,7 +74,7 @@ function SelectedSection({
             <dd><code className="c-mono">{section.package.version}</code></dd>
           </div>
           <div className="c-facts__row">
-            <dt>包 ID</dt>
+            <dt>作品编号</dt>
             <dd><ReviewIdentifier value={section.package.id} /></dd>
           </div>
           <div className="c-facts__row">
@@ -145,14 +145,14 @@ function SelectedSection({
         <article className="c-review-card" id="review-file-README.md">
           <header className="c-review-card__head">
             <strong>README.md</strong>
-            <Badge variant="outline">{section.sourceByteLength} bytes</Badge>
+            <Badge variant="outline">{section.sourceByteLength} 字节</Badge>
           </header>
           {section.preview === null ? (
             <p className="c-review-empty">作者没有提供 README。</p>
           ) : (
             <>
               {section.preview === '' ? (
-                <p className="c-review-empty">首个 Markdown 块超过预览上限,请打开原文检查。</p>
+                <p className="c-review-empty">首个 Markdown 块超过预览上限，请打开原文检查。</p>
               ) : <pre className="c-review-source"><code>{section.preview}</code></pre>}
               {section.truncated ? (
                 <p className="c-review-note">预览已在 Markdown 块边界截断。</p>
@@ -202,7 +202,7 @@ function SelectedSection({
           </header>
           <pre className="c-review-source"><code>{section.preview}</code></pre>
           {section.truncated ? (
-            <p className="c-review-note">CSS 预览已按 UTF-8 字节上限截断。</p>
+            <p className="c-review-note">CSS 预览已按内容大小上限截断。</p>
           ) : null}
           <div>
             <a
@@ -210,7 +210,7 @@ function SelectedSection({
               rel="noopener"
               target="_blank"
             >
-              打开完整样式原文({section.sourceByteLength} bytes)
+              打开完整样式原文（{section.sourceByteLength} 字节）
             </a>
           </div>
         </article>
@@ -271,7 +271,7 @@ export function SubmissionContent({
     query: ReviewSubmissionSectionQueryV1;
     count?: number;
   }>[] = [
-    { label: '包信息', query: { kind: 'package' } },
+    { label: '作品信息', query: { kind: 'package' } },
     {
       label: '依赖与冲突',
       query: { kind: 'relations', offset: 0 },
@@ -309,11 +309,11 @@ export function SubmissionContent({
       id="review-section-content"
     >
       <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-content-title">提交内容</h2>
+        <h2 className="c-panel__title" id="review-content-title">本次提交内容</h2>
       </div>
 
       <div className="c-panel__body c-review-section__body">
-        <nav className="c-review-filters" aria-label="提交内容区段">
+        <nav className="c-review-filters" aria-label="本次提交内容区段">
           {chips.map((chip) => (
             <ReviewSectionLink
               aria-current={activeKind === chip.query.kind ? 'page' : undefined}

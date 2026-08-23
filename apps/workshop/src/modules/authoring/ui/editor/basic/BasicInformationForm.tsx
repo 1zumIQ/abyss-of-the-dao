@@ -121,7 +121,7 @@ export function BasicInformationForm({
       <div className="c-panel c-basic__panel">
         <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
           <div className="c-meter__head">
-            <span className="c-meter__label">基本信息体积</span>
+            <span className="c-meter__label">基本信息内容大小</span>
             <span className="c-meter__value">
               {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
             </span>
@@ -162,8 +162,8 @@ export function BasicInformationForm({
           <Field data-invalid={displayNameError !== null}>
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
-                <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
-                <WorkshopHelpHint label="显示名称">
+                <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
+                <WorkshopHelpHint label="作品名称">
                   可以随版本调整的公开标题。
                 </WorkshopHelpHint>
               </div>
