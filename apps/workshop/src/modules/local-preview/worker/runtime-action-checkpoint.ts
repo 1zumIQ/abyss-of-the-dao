@@ -20,7 +20,7 @@ import type {
   LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
 import type {
-  LocalPreviewProjectionV2,
+  LocalPreviewProjectionV3,
 } from '@/modules/local-preview/ui/view-model';
 
 import {
@@ -71,7 +71,7 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: readonly (readonly [string, string])[];
   proposedReleases: readonly (readonly [string, string | null])[];
-  lastStableProjection: LocalPreviewProjectionV2;
+  lastStableProjection: LocalPreviewProjectionV3;
 }>;
 
 export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
@@ -89,7 +89,7 @@ export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: ReadonlyMap<string, string>;
   proposedReleases: ReadonlyMap<string, string | null>;
-  lastStableProjection: LocalPreviewProjectionV2;
+  lastStableProjection: LocalPreviewProjectionV3;
 }>;
 
 export function createWorkshopPreviewWorkerActionCheckpoint(

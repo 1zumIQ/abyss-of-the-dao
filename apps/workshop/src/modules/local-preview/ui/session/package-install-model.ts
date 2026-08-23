@@ -4,8 +4,10 @@
 
 import type {
   WorkshopPreviewPackageIntent,
-  WorkshopPreviewPackageSelection,
 } from './WorkshopPreviewProvider';
+import type {
+  WorkshopPreviewPackageSelection,
+} from './package-selection';
 
 export type ConsumerPackageSelection = Omit<
   WorkshopPreviewPackageSelection,
@@ -221,10 +223,18 @@ export function presentReleasePackageInstall(
   const selected = selection.proposed && selection.proposedVersion === context.version;
   const installed = selection.actual && selection.actualVersion === context.version;
   const removing = selection.intent?.operation === 'remove';
+  const retainingInstalledRelease = removing && installed && !selection.proposed;
 
   let primary: PackageInstallPrimaryAction | null = null;
   if (context.availability === 'available') {
-    if (selection.hardPinned && selected) {
+    if (retainingInstalledRelease) {
+      primary = {
+        label: '撤销卸载',
+        icon: null,
+        intent: Object.freeze({ operation: 'clear' as const }),
+        disabled: false,
+      };
+    } else if (selection.hardPinned && selected) {
       primary = {
         label: '取消固定',
         icon: 'pin-off',
@@ -265,7 +275,7 @@ export function presentReleasePackageInstall(
       tone: 'outline',
     });
   }
-  if (selection.actual) {
+  if (selection.actual && !retainingInstalledRelease) {
     secondary.push({
       label: removing ? '撤销卸载' : '卸载',
       icon: null,

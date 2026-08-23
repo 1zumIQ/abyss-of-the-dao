@@ -280,10 +280,6 @@ function createEmptyState(): WorkshopPreviewWorkerViewState {
     },
     readOnly: false,
     card: null,
-    installedReleases: [],
-    packageIntents: [],
-    locks: 0,
-    exclusions: 0,
     undoDepth: 0,
     closure: null,
     transition: null,
@@ -301,10 +297,6 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
     },
     readOnly: true,
     card: null,
-    installedReleases: [],
-    packageIntents: [],
-    locks: 0,
-    exclusions: 0,
     undoDepth: 0,
     closure: null,
     transition: null,
@@ -326,6 +318,12 @@ function checkingState(
     },
     transition: null,
   }));
+}
+
+function hasDirectPackageIntents(
+  state: WorkshopPreviewWorkerViewState,
+): boolean {
+  return state.projection.packages.some(({ intent }) => intent !== null);
 }
 
 function incompleteState(
@@ -539,7 +537,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hydrated.packageIntents.length > 0
+    return hasDirectPackageIntents(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;
@@ -567,7 +565,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hydrated.packageIntents.length > 0
+    return hasDirectPackageIntents(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;
@@ -587,7 +585,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hydrated.packageIntents.length > 0
+    return hasDirectPackageIntents(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;

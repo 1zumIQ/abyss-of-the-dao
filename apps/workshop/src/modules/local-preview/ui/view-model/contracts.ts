@@ -648,24 +648,142 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
   );
 }) satisfies z.ZodType<LocalPreviewDiagnosticOverlayViewModelV1>;
 
-export const localPreviewProjectionKindsV2 = [
+const localPreviewPackageIntentSchemaV1 = z.discriminatedUnion('operation', [
+  z.object({
+    operation: z.literal('add-unlocked'),
+    version: z.null(),
+  }),
+  z.object({
+    operation: z.literal('pin'),
+    version: versionSchema,
+  }),
+  z.object({
+    operation: z.literal('remove'),
+    version: z.null(),
+  }),
+]);
+
+export const localPreviewPackageSelectionViewModelSchemaV1 = z.object({
+  packageId: ownerIdSchema,
+  actualVersion: versionSchema.nullable(),
+  proposedVersion: versionSchema.nullable(),
+  actual: z.boolean(),
+  proposed: z.boolean(),
+  hardPinned: z.boolean(),
+  intent: localPreviewPackageIntentSchemaV1.nullable(),
+}).superRefine((selection, context) => {
+  if (!selection.actual && selection.actualVersion !== null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['actualVersion'],
+      message: 'Only an installed package can carry an actual version',
+    });
+  }
+  if (!selection.proposed && selection.proposedVersion !== null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['proposedVersion'],
+      message: 'Only a proposed package can carry a proposed version',
+    });
+  }
+  if (
+    selection.hardPinned
+    && (!selection.proposed || selection.proposedVersion === null)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['hardPinned'],
+      message: 'A hard-pinned package must have an exact proposed version',
+    });
+  }
+  if (!selection.actual && !selection.proposed && selection.intent === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['intent'],
+      message: 'A package selection must represent membership or a direct intent',
+    });
+  }
+  if (
+    selection.intent?.operation === 'pin'
+    && (
+      !selection.proposed
+      || !selection.hardPinned
+      || selection.proposedVersion !== selection.intent.version
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['intent'],
+      message: 'A pin intent must match the exact hard-pinned proposal',
+    });
+  }
+  if (
+    selection.intent?.operation === 'add-unlocked'
+    && (!selection.proposed || selection.hardPinned)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['intent'],
+      message: 'An unlocked add intent must remain proposed without a hard pin',
+    });
+  }
+  if (
+    selection.intent?.operation === 'remove'
+    && (selection.proposed || selection.hardPinned)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['intent'],
+      message: 'A remove intent must exclude the package from the proposal',
+    });
+  }
+});
+
+const localPreviewPackageSelectionsSchemaV1 = boundedArray(
+  localPreviewPackageSelectionViewModelSchemaV1,
+  localPreviewViewModelProfileV1.packageSelections,
+  'Package selections',
+).superRefine((selections, context) => {
+  addUniqueTextIssues(
+    selections.map(({ packageId }) => packageId),
+    context,
+    [],
+    'Package selection IDs must be unique',
+  );
+  selections.forEach((selection, index) => {
+    if (
+      index > 0
+      && selections[index - 1]!.packageId >= selection.packageId
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: [index, 'packageId'],
+        message: 'Package selections must use stable binary order',
+      });
+    }
+  });
+});
+
+export const localPreviewProjectionKindsV3 = [
   'empty',
   'actual-only',
   'intent-overlay',
   'resolved',
 ] as const;
 
-const localPreviewProjectionShapeV2 = {
+const localPreviewProjectionShapeV3 = {
+  packages: localPreviewPackageSelectionsSchemaV1,
+  capabilities: z.object({ repair: z.boolean() }),
   graph: localPreviewGraphViewModelSchemaV2,
   diff: localPreviewUnifiedDiffViewModelSchemaV1,
   overlay: localPreviewDiagnosticOverlayViewModelSchemaV1,
 } as const;
 
-export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV2 }),
-  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV2 }),
-  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV2 }),
-  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV2 }),
+export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV3 }),
+  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV3 }),
+  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV3 }),
+  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV3 }),
 ]).superRefine((projection, context) => {
   if (
     projection.kind !== 'resolved'
@@ -683,6 +801,8 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
     || projection.graph.unresolvedRelations.length > 0
     || projection.graph.uninstalledComponents.length > 0
     || projection.diff.summary.hasChanges
+    || projection.packages.length > 0
+    || projection.capabilities.repair
   )) {
     context.addIssue({
       code: 'custom',
@@ -701,6 +821,9 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
   const graphNodesById = new Map(projection.graph.nodes.map((node) => (
     [node.nodeId, node] as const
   )));
+  const packageSelectionsById = new Map(projection.packages.map((selection) => (
+    [selection.packageId, selection] as const
+  )));
   const diffNodeItems = projection.diff.groups.flatMap(({ items }) => items);
   const changedGraphNodeIds = new Set(projection.graph.nodes
     .filter(({ change }) => change !== 'preserved')
@@ -717,6 +840,13 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
   }
   projection.diff.groups.forEach((group, groupIndex) => {
     group.items.forEach((item, itemIndex) => {
+      if (item.kind === 'package' && !packageSelectionsById.has(item.ownerId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'ownerId'],
+          message: 'Package diff items must have a canonical package selection',
+        });
+      }
       const graphNode = graphNodesById.get(item.nodeId);
       if (!graphNode) return;
       const expectedChange = item.groupId === 'settings-changed'
@@ -759,6 +889,39 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
           code: 'custom',
           path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'entryGroups'],
           message: 'Diff entries must match the graph node change count',
+        });
+      }
+    });
+  });
+
+  projection.graph.nodes.forEach((node, nodeIndex) => {
+    if (node.kind !== 'package') return;
+    const selection = packageSelectionsById.get(node.ownerId);
+    if (!selection) {
+      context.addIssue({
+        code: 'custom',
+        path: ['graph', 'nodes', nodeIndex, 'ownerId'],
+        message: 'Package graph nodes must have a canonical package selection',
+      });
+      return;
+    }
+    const matchingFields: readonly (readonly [
+      PropertyKey,
+      unknown,
+      unknown,
+    ])[] = [
+      ['actual', selection.actual, node.membership.actual],
+      ['proposed', selection.proposed, node.membership.proposed],
+      ['actualVersion', selection.actualVersion, node.versions.actual],
+      ['proposedVersion', selection.proposedVersion, node.versions.proposed],
+      ['hardPinned', selection.hardPinned, node.hardPinned],
+    ];
+    matchingFields.forEach(([field, selectionValue, graphValue]) => {
+      if (!Object.is(selectionValue, graphValue)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['graph', 'nodes', nodeIndex, field],
+          message: 'Package graph nodes must match their canonical selection',
         });
       }
     });
@@ -923,6 +1086,10 @@ export const localPreviewProjectionSchemaV2 = z.discriminatedUnion('kind', [
   );
 });
 
-export type LocalPreviewProjectionV2 = Readonly<z.infer<
-  typeof localPreviewProjectionSchemaV2
+export type LocalPreviewProjectionV3 = Readonly<z.infer<
+  typeof localPreviewProjectionSchemaV3
+>>;
+
+export type LocalPreviewPackageSelectionViewModelV1 = Readonly<z.infer<
+  typeof localPreviewPackageSelectionViewModelSchemaV1
 >>;

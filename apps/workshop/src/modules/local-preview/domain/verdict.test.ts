@@ -13,6 +13,7 @@ import {
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import {
   evaluateLocalPreviewVerdictV1,
+  isLocalPreviewRepairAvailableV1,
   isLocalPreviewVerdictApplicableV1,
 } from './verdict';
 
@@ -139,6 +140,56 @@ describe('local preview verdict', () => {
     expect(isLocalPreviewVerdictApplicableV1({
       status: 'checking',
       verdict: null,
+    })).toBe(false);
+  });
+
+  it('offers repair only while a writable exact proposal can change the result', () => {
+    const unchecked = createLocalPreviewProposalStateV1(actual());
+    const invalid = {
+      status: 'verdict' as const,
+      verdict: 'invalid' as const,
+      reason: null,
+      diagnosticCodes: ['DEPENDENCY_MISSING' as const],
+    };
+    expect(isLocalPreviewRepairAvailableV1({
+      state: unchecked,
+      verdict: invalid,
+      readOnly: false,
+    })).toBe(true);
+    expect(isLocalPreviewRepairAvailableV1({
+      state: withResolution(unchecked, {
+        status: 'unsatisfiable',
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        incompleteReason: null,
+      }),
+      verdict: invalid,
+      readOnly: false,
+    })).toBe(false);
+    expect(isLocalPreviewRepairAvailableV1({
+      state: unchecked,
+      verdict: {
+        ...invalid,
+        diagnosticCodes: ['PREPARED_ENTRY_NOT_UNIQUE'],
+      },
+      readOnly: false,
+    })).toBe(false);
+
+    for (const reason of ['resolution-incomplete', 'closure-incomplete'] as const) {
+      expect(isLocalPreviewRepairAvailableV1({
+        state: unchecked,
+        verdict: {
+          status: 'no-verdict',
+          verdict: null,
+          reason,
+          diagnosticCodes: [],
+        },
+        readOnly: false,
+      })).toBe(true);
+    }
+    expect(isLocalPreviewRepairAvailableV1({
+      state: unchecked,
+      verdict: invalid,
+      readOnly: true,
     })).toBe(false);
   });
 

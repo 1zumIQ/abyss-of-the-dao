@@ -1,9 +1,9 @@
 import type { WorkshopPreviewWorkerRequest } from './protocol';
 
-export type WorkshopPreviewPackageIntent = Readonly<{
-  operation: 'add-unlocked' | 'pin' | 'remove';
-  version: string | null;
-}>;
+export type WorkshopPreviewPackageIntent =
+  | Readonly<{ operation: 'add-unlocked'; version: null }>
+  | Readonly<{ operation: 'pin'; version: string }>
+  | Readonly<{ operation: 'remove'; version: null }>;
 
 export type WorkshopPreviewPackageIntentInput = Extract<
   WorkshopPreviewWorkerRequest,
@@ -74,10 +74,12 @@ export class WorkshopPreviewPackageIntentCoordinator {
       this.#desired.delete(packageId);
       return;
     }
-    this.#desired.set(packageId, Object.freeze({
-      operation: intent.operation,
-      version: intent.operation === 'pin' ? intent.version : null,
-    }));
+    const desired: WorkshopPreviewPackageIntent = intent.operation === 'pin'
+      ? Object.freeze({ operation: 'pin', version: intent.version })
+      : intent.operation === 'remove'
+        ? Object.freeze({ operation: 'remove', version: null })
+        : Object.freeze({ operation: 'add-unlocked', version: null });
+    this.#desired.set(packageId, desired);
   }
 
   commit(packageId: string, intent: WorkshopPreviewPackageIntentInput): void {

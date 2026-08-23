@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
@@ -58,15 +58,15 @@ function createPreview(
         },
         diagnostics: [],
       } : null,
-      installedReleases: [],
-      packageIntents: [],
-      locks: 0,
-      exclusions: 0,
       undoDepth,
       closure: null,
       transition: null,
       packageIntentDirection: null,
-      projection: createEmptyLocalPreviewProjectionV2(reason),
+      projection: {
+        ...createEmptyLocalPreviewProjectionV3(reason),
+        kind: repairable ? 'actual-only' : 'empty',
+        capabilities: { repair: repairable },
+      },
     }),
   };
 }

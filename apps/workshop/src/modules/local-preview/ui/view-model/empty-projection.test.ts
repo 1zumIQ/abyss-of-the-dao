@@ -4,12 +4,12 @@ import {
   localPreviewNoVerdictReasons,
 } from '@/modules/local-preview/domain';
 
-import { createEmptyLocalPreviewProjectionV2 } from './empty-projection';
-import { createLocalPreviewProjectionV2 } from './projection';
+import { createEmptyLocalPreviewProjectionV3 } from './empty-projection';
+import { createLocalPreviewProjectionV3 } from './projection';
 
 describe('dependency-light empty local preview projection', () => {
   it('matches the full projector for the consumer layout initial state', () => {
-    const projected = createLocalPreviewProjectionV2({
+    const projected = createLocalPreviewProjectionV3({
       registryIndex: null,
       actual: null,
       closure: null,
@@ -20,13 +20,17 @@ describe('dependency-light empty local preview projection', () => {
       missingActualReason: 'pending-card-context',
     });
 
-    expect(createEmptyLocalPreviewProjectionV2()).toEqual(projected);
+    expect(createEmptyLocalPreviewProjectionV3()).toEqual(projected);
+    expect(projected).toMatchObject({
+      packages: [],
+      capabilities: { repair: false },
+    });
   });
 
   it.each(localPreviewNoVerdictReasons)(
     'projects the %s initial verdict and overlay state',
     (reason) => {
-      const projection = createEmptyLocalPreviewProjectionV2(reason);
+      const projection = createEmptyLocalPreviewProjectionV3(reason);
 
       expect(projection.graph.verdict).toMatchObject({
         status: 'no-verdict',

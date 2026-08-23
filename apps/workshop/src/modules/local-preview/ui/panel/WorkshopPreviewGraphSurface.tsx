@@ -6,7 +6,7 @@ import type {
   LocalPreviewGraphHeaderStat,
   LocalPreviewGraphProps,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
-import type { LocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './workshop-preview-panel.module.css';
 
@@ -25,7 +25,7 @@ const LazyLocalPreviewGraph = dynamic<LocalPreviewGraphProps>(
 
 export interface WorkshopPreviewGraphSurfaceProps {
   active: boolean;
-  projection: LocalPreviewProjectionV2;
+  projection: LocalPreviewProjectionV3;
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
