@@ -12,7 +12,7 @@ import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewActionsProps {
   preview: WorkshopPreviewContextValue;
-  /** 裸变体:去掉边框/背景/内边距,内联进页头等动作行;dock 内保持条状 chrome。 */
+  /** 裸变体:去掉边框/背景/内边距,内联进页头等动作行。 */
   bare?: boolean;
   busy?: boolean;
   /**

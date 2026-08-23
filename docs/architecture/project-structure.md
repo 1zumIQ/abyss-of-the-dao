@@ -812,7 +812,7 @@ adoption 等受信任手动运维命令复用同一个 isolated runner；build�
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
-Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
+Husky `pre-commit` 只调用 `check:affected`。该命令固定以 `dev-cf` 为 SCM base，对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit；缺少该 ref 时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测，并把 Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。根 `check:root` 始终执行，模块边界也始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 
@@ -858,7 +858,7 @@ Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployme
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。
+Workshop 的公开 `test` 顺序聚合 Resolver、`test:unit`、`test:workflow` 与 `test:workflow:cloudflare`，因此根 `pnpm test` 和 `pnpm check` 仍覆盖完整本地套件；根 `test:workflow` 仅用于单独转发和调试。仅在 `check:affected` 中，普通单测使用与 Turbo 相同的 `dev-cf` 基线执行 Vitest changed graph；该 SCM-sensitive task 不缓存，避免移动 ref 或未提交文件复用过期结果。Resolver、Local World Workflow 与 Cloudflare Workers suite 按各自输入独立缓存并行执行。Local World 不访问真实 Vercel、Redis 或 Blob；真实 provider tests 继续显式执行且禁止缓存。
 
 GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
