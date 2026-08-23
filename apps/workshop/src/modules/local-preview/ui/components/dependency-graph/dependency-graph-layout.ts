@@ -3,6 +3,7 @@ import {
   Position,
   type Edge,
   type Node,
+  type NodeHandle,
 } from '@xyflow/react';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
@@ -18,6 +19,25 @@ export const dependencyGraphNodeSize = Object.freeze({
   width: 188,
   height: 48,
 } as const);
+
+const dependencyGraphNodeHandles = Object.freeze([
+  Object.freeze({
+    type: 'target',
+    position: Position.Left,
+    x: 0,
+    y: dependencyGraphNodeSize.height / 2,
+    width: 0,
+    height: 0,
+  }),
+  Object.freeze({
+    type: 'source',
+    position: Position.Right,
+    x: dependencyGraphNodeSize.width,
+    y: dependencyGraphNodeSize.height / 2,
+    width: 0,
+    height: 0,
+  }),
+] satisfies readonly NodeHandle[]);
 
 export type DependencyGraphPoint = Readonly<{
   x: number;
@@ -188,8 +208,9 @@ export async function layoutDependencyGraph(
     position: positions.get(viewModel.nodeId) ?? { x: 0, y: 0 },
     width: dependencyGraphNodeSize.width,
     height: dependencyGraphNodeSize.height,
-    initialWidth: dependencyGraphNodeSize.width,
-    initialHeight: dependencyGraphNodeSize.height,
+    measured: { ...dependencyGraphNodeSize },
+    handles: dependencyGraphNodeHandles.map((handle) => ({ ...handle })),
+    skipMeasurement: true,
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
     draggable: false,

@@ -81,27 +81,25 @@ export function PackageCardMedia({
   thumbnail: PublicThumbnailV1 | null;
   title: string;
 }>) {
-  if (thumbnail === null) {
-    return <TitlePlaceholder packageId={packageId} title={title} />;
-  }
-
   return (
-    <>
-      <Image
-        alt=""
-        blurDataURL={thumbnail.blurDataURL}
-        className="c-pub-card__media-image"
-        fill
-        key={thumbnail.url}
-        onError={(event) => {
-          event.currentTarget.hidden = true;
-        }}
-        placeholder="blur"
-        quality={75}
-        sizes={PACKAGE_CARD_IMAGE_SIZES}
-        src={thumbnail.url}
-      />
+    <div className="c-pub-card__media" style={{ position: 'relative' }}>
+      {thumbnail === null ? null : (
+        <Image
+          alt=""
+          blurDataURL={thumbnail.blurDataURL}
+          className="c-pub-card__media-image"
+          fill
+          key={thumbnail.url}
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+          placeholder="blur"
+          quality={75}
+          sizes={PACKAGE_CARD_IMAGE_SIZES}
+          src={thumbnail.url}
+        />
+      )}
       <TitlePlaceholder packageId={packageId} title={title} />
-    </>
+    </div>
   );
 }

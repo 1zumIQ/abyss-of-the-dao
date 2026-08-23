@@ -1,4 +1,4 @@
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import type { NodeProps } from '@xyflow/react';
 import {
   ArrowUpDown,
   Minus,
@@ -56,16 +56,6 @@ export function DependencyGraphNode({
       data-selected={selected || undefined}
       title={viewModel.accessibleText}
     >
-      <Handle
-        className={styles.dependencyGraphNode__handle}
-        position={Position.Left}
-        type="target"
-      />
-      <Handle
-        className={styles.dependencyGraphNode__handle}
-        position={Position.Right}
-        type="source"
-      />
       <span className={styles.dependencyGraphNode__head}>
         <span
           aria-hidden

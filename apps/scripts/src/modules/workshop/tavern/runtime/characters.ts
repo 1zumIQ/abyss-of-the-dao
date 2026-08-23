@@ -42,10 +42,6 @@ export type WorkshopRuntimeEntity = Readonly<{
   images: readonly ImageV2[];
 }>;
 
-export type DaoyuanWorkshopPublicApi = Readonly<{
-  readonly images: ImageIndexV2;
-}>;
-
 export class WorkshopImagesUnavailableError extends Error {
   readonly code = 'WORKSHOP_IMAGES_UNAVAILABLE' as const;
 
@@ -57,7 +53,7 @@ export class WorkshopImagesUnavailableError extends Error {
 
 export type WorkshopContentRuntime = Readonly<{
   characters: WorkshopCharacters;
-  publicApi: DaoyuanWorkshopPublicApi;
+  readImages(): ImageIndexV2;
   replaceInstalledEntities(entities: readonly WorkshopRuntimeEntity[]): void;
   clear(): void;
 }>;
@@ -347,17 +343,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     },
   });
 
-  const publicApi = Object.freeze(Object.defineProperty({}, 'images', {
-    enumerable: true,
-    get(): ImageIndexV2 {
+  return Object.freeze({
+    characters,
+    readImages(): ImageIndexV2 {
       if (imageIndex === null) throw new WorkshopImagesUnavailableError();
       return imageIndex;
     },
-  })) as DaoyuanWorkshopPublicApi;
-
-  return Object.freeze({
-    characters,
-    publicApi,
     replaceInstalledEntities(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
     ): void {

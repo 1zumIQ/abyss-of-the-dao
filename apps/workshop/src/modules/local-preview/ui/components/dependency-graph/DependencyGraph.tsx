@@ -7,7 +7,9 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
+  useStore,
   type AriaLabelConfig,
   type EdgeTypes,
   type NodeTypes,
@@ -131,7 +133,12 @@ function DependencyGraphFlow({
   compact: boolean;
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
-  const flow = useReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>();
+  const { fitView, viewportInitialized } = useReactFlow<
+    DependencyGraphFlowNode,
+    DependencyGraphFlowEdge
+  >();
+  const nodesInitialized = useNodesInitialized();
+  const viewportMeasured = useStore((state) => state.width > 0 && state.height > 0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
@@ -178,20 +185,25 @@ function DependencyGraphFlow({
     },
   })), [currentSelection, highlightedLayout.edges, neighborhood]);
 
-  // 仅在图结构(节点/边集合)变化时重新取景;高亮、悬停与 overlay 状态
-  // 切换不重置用户视口。首次取景由 ReactFlow 的 fitView 完成。
+  // 静态节点会同步提供完整几何;容器与 pan/zoom 挂载完成后,首次和真实
+  // 结构变化共用一条下一帧取景路径。高亮、悬停与选择不重置用户视口。
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
-  const previousStructureSignature = useRef(structureSignature);
+  const viewportReady = viewportInitialized && viewportMeasured;
+  const fittedStructureSignature = useRef<string | null>(null);
   useEffect(() => {
-    if (previousStructureSignature.current === structureSignature) return;
-    previousStructureSignature.current = structureSignature;
+    if (
+      !nodesInitialized
+      || !viewportReady
+      || fittedStructureSignature.current === structureSignature
+    ) return;
     const frame = window.requestAnimationFrame(() => {
-      void flow.fitView(fitViewOptions);
+      fittedStructureSignature.current = structureSignature;
+      void fitView(fitViewOptions);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [flow, structureSignature]);
+  }, [fitView, nodesInitialized, structureSignature, viewportReady]);
 
   const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
     const selected = [...changes].reverse().find((change) => (
@@ -294,14 +306,14 @@ function DependencyGraphFlow({
           .filter(({ id }) => id === currentSelection.id)
           .flatMap(({ source, target }) => [{ id: source }, { id: target }]);
     if (focusNodes.length === 0) return;
-    void flow.fitView({
+    void fitView({
       nodes: focusNodes,
       padding: 0.8,
       minZoom: 0.55,
       maxZoom: 1.15,
       duration: 0,
     });
-  }, [currentSelection, flow, layout.edges]);
+  }, [currentSelection, fitView, layout.edges]);
 
   const tooltipEdge = tooltip
     ? layout.edges.find(({ id }) => id === tooltip.edgeId) ?? null
@@ -329,8 +341,6 @@ function DependencyGraphFlow({
         edgesReconnectable={false}
         edgeTypes={edgeTypes}
         elementsSelectable
-        fitView
-        fitViewOptions={fitViewOptions}
         maxZoom={1.8}
         minZoom={0.2}
         multiSelectionKeyCode={null}
@@ -361,6 +371,7 @@ function DependencyGraphFlow({
         </Panel>
         <Controls
           aria-label="依赖关系视图控制"
+          fitViewOptions={fitViewOptions}
           orientation="horizontal"
           position="bottom-right"
           showInteractive={false}
