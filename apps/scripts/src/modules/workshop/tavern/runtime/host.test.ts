@@ -83,7 +83,10 @@ function installBridge(
       getCharWorldbookNames: noArgs,
       getWorldbook: noArgs,
       getWorkshopWorldbookRaw: noArgs,
-      getWorkshopCharacterRegexes: () => [],
+      captureWorkshopCharacterRegexes: () => ({
+        target: { sessionIndex: 1, avatar: 'character.png' },
+        rawRegexes: [],
+      }),
       getTavernRegexes: noArgs,
       mutateWorkshopCharacterRegexes: noArgs,
       setWorkshopWorldbookEntriesEnabled: noArgs,

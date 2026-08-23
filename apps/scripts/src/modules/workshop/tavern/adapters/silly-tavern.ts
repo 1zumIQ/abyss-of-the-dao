@@ -40,6 +40,19 @@ const characterBindingsSchema = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks)
     .refine((names) => new Set(names).size === names.length),
 });
+const characterSessionIndexSchema = z.union([
+  z.string(),
+  z.number().finite(),
+]);
+const characterRegexTargetSchema = z.object({
+  sessionIndex: characterSessionIndexSchema,
+  avatar: characterIdSchema,
+});
+const characterRegexCaptureSchema = z.object({
+  target: characterRegexTargetSchema,
+  rawRegexes: z.array(z.unknown())
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
 export type WorkshopTavernCharacterBindings = z.infer<
   typeof characterBindingsSchema
 >;
@@ -69,6 +82,15 @@ export type WorkshopTavernWorldbookProjection = Readonly<{
   entries: readonly WorkshopTavernHostWorldbookEntryV1[];
   rawFingerprint: string;
 }>;
+export type WorkshopTavernCharacterRegexTarget = Readonly<{
+  sessionIndex: string | number;
+  avatar: string;
+}>;
+export type WorkshopTavernCharacterRegexCapture = Readonly<{
+  target: WorkshopTavernCharacterRegexTarget;
+  rawRegexes: readonly unknown[];
+  regexes: readonly WorkshopTavernObservedRegexV1[];
+}>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
     worldbooks: readonly WorkshopTavernWorldbookProjection[];
@@ -87,7 +109,8 @@ export type WorkshopTavernEnvironmentCapture = Readonly<{
 }>;
 
 export type WorkshopTavernCharacterRegexMutation = Readonly<{
-  expectedCharacterId: string;
+  target: WorkshopTavernCharacterRegexTarget;
+  expectedRawRegexes: readonly unknown[];
   removals: readonly Readonly<{
     expected: WorkshopTavernObservedRegexV1;
   }>[];
@@ -118,6 +141,7 @@ export type WorkshopTavernAdapter = Readonly<{
   scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
   readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings>;
   readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
+  captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
@@ -169,7 +193,7 @@ type SillyTavernHost = Readonly<{
   getCharWorldbookNames: HostFunction;
   getWorldbook: HostFunction;
   getWorkshopWorldbookRaw: HostFunction;
-  getWorkshopCharacterRegexes: HostFunction;
+  captureWorkshopCharacterRegexes: HostFunction;
   getTavernRegexes: HostFunction;
   mutateWorkshopCharacterRegexes: HostFunction;
   setWorkshopWorldbookEntriesEnabled: HostFunction;
@@ -200,7 +224,7 @@ function requireHost(value: unknown): SillyTavernHost {
     'getCharWorldbookNames',
     'getWorldbook',
     'getWorkshopWorldbookRaw',
-    'getWorkshopCharacterRegexes',
+    'captureWorkshopCharacterRegexes',
     'getTavernRegexes',
     'mutateWorkshopCharacterRegexes',
     'setWorkshopWorldbookEntriesEnabled',
@@ -490,22 +514,27 @@ function sameWorldbookProjection(
     && requireCanonicalJson(left.entries) === requireCanonicalJson(right.entries);
 }
 
-async function readRawCharacterRegexes(
-  host: SillyTavernHost,
-): Promise<Readonly<{
-  raw: readonly unknown[];
-  observed: readonly WorkshopTavernObservedRegexV1[];
-}>> {
-  const raw = z.array(z.unknown())
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
-    .parse(await withDeadline(host.getWorkshopCharacterRegexes()));
-  return {
-    raw,
-    observed: raw.map((regex) => normalizeCharacterRegex(regex, {
+function normalizeCharacterRegexCapture(
+  input: unknown,
+): WorkshopTavernCharacterRegexCapture {
+  const capture = characterRegexCaptureSchema.parse(input);
+  const rawRegexes = Object.freeze(capture.rawRegexes);
+  return Object.freeze({
+    target: Object.freeze(capture.target),
+    rawRegexes,
+    regexes: Object.freeze(rawRegexes.map((regex) => normalizeCharacterRegex(regex, {
       stage: 'content-projection',
       field: 'character-regex',
-    })),
-  };
+    }))),
+  });
+}
+
+async function captureRawCharacterRegexes(
+  host: SillyTavernHost,
+): Promise<WorkshopTavernCharacterRegexCapture> {
+  return normalizeCharacterRegexCapture(
+    await withDeadline(host.captureWorkshopCharacterRegexes()),
+  );
 }
 
 async function readRegexCollection(
@@ -896,11 +925,15 @@ export function createSillyTavernWorkshopAdapter(
       );
     },
 
-    async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+    async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
       return withDiagnostic(
         { stage: 'content-projection', field: 'character-regex' },
-        async () => Object.freeze((await readRawCharacterRegexes(host)).observed),
+        async () => captureRawCharacterRegexes(host),
       );
+    },
+
+    async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+      return (await this.captureCharacterRegexes()).regexes;
     },
 
     async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
@@ -938,12 +971,15 @@ export function createSillyTavernWorkshopAdapter(
       await withDiagnostic(
         { stage: 'apply-write', field: 'regexes' },
         async () => {
-          const capture = await readRawCharacterRegexes(host);
+          const capture = normalizeCharacterRegexCapture({
+            target: mutation.target,
+            rawRegexes: mutation.expectedRawRegexes,
+          });
           const exactTarget = (
             expectedInput: WorkshopTavernObservedRegexV1,
           ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
             const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
-            const indexes = capture.observed.flatMap((candidate, index) => (
+            const indexes = capture.regexes.flatMap((candidate, index) => (
               candidate.id === expected.id
                 || candidate.scriptName === expected.scriptName
                 ? [index]
@@ -952,7 +988,7 @@ export function createSillyTavernWorkshopAdapter(
             const index = indexes[0];
             const observed = index === undefined
               ? undefined
-              : capture.observed[index];
+              : capture.regexes[index];
             if (
               indexes.length !== 1
               || index === undefined
@@ -963,7 +999,7 @@ export function createSillyTavernWorkshopAdapter(
             ) {
               throw new WorkshopTavernMutationConflictError();
             }
-            return { expected, raw: capture.raw[index] };
+            return { expected, raw: capture.rawRegexes[index] };
           };
           const removals = mutation.removals.map(({ expected }) => {
             const target = exactTarget(expected);
@@ -991,7 +1027,7 @@ export function createSillyTavernWorkshopAdapter(
               : exactTarget(update.expected);
             if (
               target === null
-              && capture.observed.some((candidate) => (
+              && capture.regexes.some((candidate) => (
                 candidate.id === regex.id
                 || candidate.scriptName === regex.scriptName
               ))
@@ -1011,9 +1047,8 @@ export function createSillyTavernWorkshopAdapter(
             .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
             .parse(mutation.managedOrderIds);
           await withMutationConflict(() => host.mutateWorkshopCharacterRegexes({
-            expectedCharacterId: characterIdSchema.parse(
-              mutation.expectedCharacterId,
-            ),
+            target: characterRegexTargetSchema.parse(mutation.target),
+            expectedRawRegexes: capture.rawRegexes,
             removals,
             updates,
             managedOrderIds,

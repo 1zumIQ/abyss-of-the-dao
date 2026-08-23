@@ -18,6 +18,7 @@ import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernCharacterBindings,
+  WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterRegexMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernWorldbookProjection,
@@ -145,6 +146,7 @@ function entry(
 }
 
 class FakeAdapter implements WorkshopTavernAdapter {
+  sessionIndex: string | number = 1;
   state: Omit<
     CapturedWorkshopTavernState,
     'worldbookNames' | 'ownershipWorldbooks' | 'worldbooks'
@@ -230,8 +232,20 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  async captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture> {
+    const regexes = clone(this.state.regexes);
+    return {
+      target: {
+        sessionIndex: this.sessionIndex,
+        avatar: this.state.characterId,
+      },
+      rawRegexes: clone(this.state.regexes),
+      regexes,
+    };
+  }
+
   async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
-    return clone(this.state.regexes);
+    return (await this.captureCharacterRegexes()).regexes;
   }
 
   async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
@@ -262,7 +276,11 @@ class FakeAdapter implements WorkshopTavernAdapter {
   ): Promise<void> {
     this.calls.push('regex');
     this.beforeRegexMutation?.();
-    if (this.state.characterId !== mutation.expectedCharacterId) {
+    if (
+      !Object.is(this.sessionIndex, mutation.target.sessionIndex)
+      || this.state.characterId !== mutation.target.avatar
+      || !sameFixtureJson(this.state.regexes, mutation.expectedRawRegexes)
+    ) {
       throw new WorkshopTavernMutationConflictError();
     }
     const removeIds = new Set(mutation.removals.map(({ expected }) => {
@@ -1532,6 +1550,37 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).toEqual(['regex']);
   });
 
+  it('carries the captured session index to the owner write boundary', async () => {
+    const adapter = new FakeAdapter();
+    const target = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [target] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      builtinRegexChanges: [ordinaryRegexChange(snapshot, target, false)],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    adapter.beforeRegexMutation = () => {
+      adapter.sessionIndex = 2;
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_owner_session_index_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.state.regexes).toEqual([target]);
+    expect(adapter.calls).toEqual(['regex']);
+  });
+
   it('treats an owner-boundary Regex marker collision as stale', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -1763,7 +1812,7 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).toEqual([]);
   });
 
-  it('preserves unrelated Regex drift during target-scoped preflight', async () => {
+  it('preserves unrelated Regex drift when no character Regex write is needed', async () => {
     const harness = createHarness();
     const unrelated = { ...builtinRegex(9, 'local'), id: uncontrolledRegexId };
     harness.adapter.state = {
