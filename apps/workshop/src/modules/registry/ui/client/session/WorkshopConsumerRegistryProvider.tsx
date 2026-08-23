@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  createContext,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -16,15 +14,16 @@ import {
   type WorkshopConsumerRegistryPinnedBytesV1,
   type WorkshopConsumerRegistrySessionPort,
   type WorkshopConsumerRegistrySessionSnapshot,
-  type WorkshopConsumerRegistrySessionStatus,
-  type WorkshopConsumerRegistrySnapshotSourceV1,
   type WorkshopConsumerReleaseContentClient,
-  type WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
 import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@/modules/registry/client/consumer-session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import {
+  WorkshopConsumerRegistryContext,
+  type WorkshopConsumerRegistryContextValue,
+} from './WorkshopConsumerRegistryContext';
 
 type DeferredWorkshopConsumerRegistrySessionSnapshot =
   WorkshopConsumerRegistrySessionSnapshot & Readonly<{
@@ -38,20 +37,6 @@ const INITIAL_SESSION_SNAPSHOT = Object.freeze({
   readOnly: true,
   sessionRevision: 0,
 }) satisfies DeferredWorkshopConsumerRegistrySessionSnapshot;
-
-export type WorkshopConsumerRegistryContextValue = Readonly<{
-  status: WorkshopConsumerRegistrySessionStatus;
-  failureReason: WorkshopRegistrySnapshotFailureReason | null;
-  registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
-  readOnly: boolean;
-  consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
-  retry(): Promise<boolean>;
-  copyPinnedBytesForPreview(): Promise<WorkshopConsumerRegistryPinnedBytesV1>;
-}>;
-
-const WorkshopConsumerRegistryContext =
-  createContext<WorkshopConsumerRegistryContextValue | null>(null);
 
 export type WorkshopConsumerRegistrySessionFactory =
   () => WorkshopConsumerRegistrySessionPort;
@@ -257,16 +242,4 @@ export function WorkshopConsumerRegistryProvider({
       {children}
     </WorkshopConsumerRegistrySessionBoundary>
   );
-}
-
-export function useWorkshopConsumerRegistry():
-  WorkshopConsumerRegistryContextValue {
-  const value = useContext(WorkshopConsumerRegistryContext);
-  if (!value) {
-    throw new Error(
-      'useWorkshopConsumerRegistry must be used within '
-      + 'WorkshopConsumerRegistryProvider',
-    );
-  }
-  return value;
 }

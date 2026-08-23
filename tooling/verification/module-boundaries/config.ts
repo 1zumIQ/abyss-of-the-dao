@@ -2425,12 +2425,20 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile:
       'apps/workshop/src/modules/registry/ui/client/session/index.ts',
     importPath: '@/modules/registry/ui/client/session',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
-      importPath:
-        '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryContext.ts',
+        importPath:
+          '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
+        importPath:
+          '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+      },
+    ],
     runtimeKind: 'client',
   },
   {

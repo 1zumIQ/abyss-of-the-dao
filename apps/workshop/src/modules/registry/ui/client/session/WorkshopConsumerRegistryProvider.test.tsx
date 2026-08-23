@@ -11,8 +11,10 @@ import type {
 
 import {
   WorkshopConsumerRegistrySessionBoundary,
-  useWorkshopConsumerRegistry,
 } from './WorkshopConsumerRegistryProvider';
+import {
+  useWorkshopConsumerRegistry,
+} from './WorkshopConsumerRegistryContext';
 
 function Probe() {
   const registry = useWorkshopConsumerRegistry();

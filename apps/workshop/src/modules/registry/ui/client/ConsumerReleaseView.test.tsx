@@ -25,9 +25,12 @@ const releaseContent = vi.hoisted(() => ({
   query: vi.fn(),
 }));
 
-vi.mock('@/modules/registry/ui/client/session', () => ({
-  useWorkshopConsumerRegistry: () => ({ releaseContent }),
-}));
+vi.mock(
+  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
+  () => ({
+    useWorkshopConsumerRegistry: () => ({ releaseContent }),
+  }),
+);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn() }),
