@@ -1,14 +1,42 @@
 ---
 feature: workshop-tavern-character-write-identity
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits: d11e2d586c55f81a1e5f48d5f82f55c4ab6e6668..d11e2d586c55f81a1e5f48d5f82f55c4ab6e6668
+commits: d11e2d586c55f81a1e5f48d5f82f55c4ab6e6668..19701644dff4effe6c15dc43fc6732e68e09ebf6
 ---
 
 # Workshop Tavern 角色写入身份闭合
 
 ## Report
+
+**What was built** — Workshop 的 Character Regex capture 现在把当前会话位置、精确 avatar 文件名和
+完整 raw Regex 集合作为一个私有写入前置条件保留。Controller 只把 normalized Regex 投影到现有
+snapshot；精确 host capture 留在当前会话内，没有进入公开 Envelope、跨窗口协议或持久化合同。
+
+owner bridge 在持久化前重新核对三层前置条件，然后直接用 captured avatar 调用
+`/api/characters/merge-attributes`，再用同一个 avatar 调用 `/api/characters/get` 严格回读。它不再依赖
+会从显示名称推导文件名的 `writeExtensionField`；角色切换、目标文件替换、capture 后内容漂移、HTTP
+失败、畸形 JSON 和回读不匹配都失败关闭，只有同目标持久化确认后才 reload。
+
+**Verification** —
+
+- 回归先行：owner 精确 avatar/三层竞争用例在实现前按预期失败，原因是缺少新的原子 capture 合同。
+- `pnpm --filter @daoyuan/scripts exec vitest run src/modules/workshop/tavern/entrypoint/owner-bridge.test.ts src/modules/workshop/tavern/adapters/silly-tavern.test.ts src/modules/workshop/tavern/controller/controller.test.ts src/modules/workshop/tavern/runtime/host.test.ts --reporter=dot` — PASS，4 files / 94 tests。
+- `pnpm --filter @daoyuan/scripts exec vitest run src/modules/workshop/tavern/entrypoint/owner-bridge.test.ts --reporter=dot` — PASS，1 file / 19 tests；包含 HTTP 2xx 但 JSON 解析抛出 `SyntaxError` 的失败关闭回归。
+- `pnpm --filter @daoyuan/scripts test` — PASS，47 files / 461 tests；最终测试补强后的提交钩子再次 PASS，47 files / 462 tests。
+- `pnpm --filter @daoyuan/scripts typecheck`、`pnpm --filter @daoyuan/scripts lint`、`pnpm validate:module-boundaries` — PASS；边界校验覆盖 3458 个 production sources。
+- `pnpm --filter @daoyuan/scripts build:script` — FAIL（本地配置为 Preview trust domain，而默认命令要求 production trust domain，按渠道边界失败关闭）；`pnpm --filter @daoyuan/scripts build:script --channel preview` — PASS。
+- Preview 构建产物检查 — PASS：包含 `merge-attributes` 与 `captureWorkshopCharacterRegexes`，Workshop/controller bundle 不含 `writeExtensionField`。
+- 最终实现提交钩子 — PASS，19/19 affected tasks；fresh reviewer 对 `d11e2d586c55f81a1e5f48d5f82f55c4ab6e6668..19701644dff4effe6c15dc43fc6732e68e09ebf6` 复核 PASS，无未解决 critical finding。
+
+**Journey log** —
+
+1. 现场失败不是严格回读误报：iframe writer 用显示名称拼接文件名，实际写入了错误角色卡，而 readback 正确读取了精确 avatar。
+2. 会话索引、持久化文件名和内容 CAS 是三个不同职责；把它们收敛为私有 capture 可闭合目标身份，又无需扩大公开 Tavern 协议。
+3. 直接由唯一 owner bridge 负责 merge/get，移除了旧 writer 的目标推导和 fallback 分叉，同时保留既有 raw merge/replace 与受管顺序规则。
+4. 本地默认 production 构建失败来自渠道 trust-domain 配置；显式 Preview 构建才是当前工作区的有效验证目标。
+5. 首轮独立审查发现畸形 JSON 解析缺少直接回归；补齐真实 `SyntaxError` 路径后，最终范围复核通过。
 
 ## [S1] Problem
 
@@ -78,9 +106,9 @@ SillyTavern 角色数组索引交给 iframe 中被 JS-Slash-Runner 覆盖的
 
 ## Tasks
 
-- [ ] T1: 建立精确 avatar 写入失败回归 — acceptance: 显示名称与 avatar 不同时，测试要求 merge/get 仅使用 captured avatar，并证明旧 writer 不被调用；现有实现因仍委托索引 writer 而失败 (covers: S2.2, S2.3)
-- [ ] T2: 建立三层身份写前竞争回归 — acceptance: sessionIndex 改变、目标位置 avatar 改变或完整 raw Regex 漂移都在零持久化请求下返回 mutation conflict (covers: S2.1, S2.2, S2.3)
-- [ ] T3: 收敛 Character Regex capture 与 owner 写入合同 — acceptance: adapter/Controller 私有 capture 同时保留 sessionIndex、avatar、rawRegexes，prepared mutation 携带原 capture 前置条件，owner 直接对同一 avatar merge 并严格回读，不保留旧 writer 路径 (covers: S2.1, S2.2; depends: T1, T2)
-- [ ] T4: 完成失败与真实链路回归 — acceptance: 非 2xx、无效 get 与 readback mismatch 均失败关闭，owner/adapter/Controller 测试证明成功与 stale 分支仍保持既有可观察语义 (covers: S2.2, S2.3; depends: T3)
-- [ ] T5: 完成工程验证 — acceptance: 聚焦回归、Scripts typecheck/lint、module boundaries 与相关构建在最终实现上通过，失败均有明确分类 (covers: S2.3; depends: T4)
-- [ ] T6: 完成独立审查与交付记录 — acceptance: reviewer 对全部 acceptance criteria、正确性和代码库一致性无未解决 critical finding；spec 记录 reviewed range、最终验证和 journey evidence (covers: S1, S2; depends: T5)
+- [x] T1: 建立精确 avatar 写入失败回归 — acceptance: 显示名称与 avatar 不同时，测试要求 merge/get 仅使用 captured avatar，并证明旧 writer 不被调用；现有实现因仍委托索引 writer 而失败 (covers: S2.2, S2.3)
+- [x] T2: 建立三层身份写前竞争回归 — acceptance: sessionIndex 改变、目标位置 avatar 改变或完整 raw Regex 漂移都在零持久化请求下返回 mutation conflict (covers: S2.1, S2.2, S2.3)
+- [x] T3: 收敛 Character Regex capture 与 owner 写入合同 — acceptance: adapter/Controller 私有 capture 同时保留 sessionIndex、avatar、rawRegexes，prepared mutation 携带原 capture 前置条件，owner 直接对同一 avatar merge 并严格回读，不保留旧 writer 路径 (covers: S2.1, S2.2; depends: T1, T2)
+- [x] T4: 完成失败与真实链路回归 — acceptance: 非 2xx、无效 get 与 readback mismatch 均失败关闭，owner/adapter/Controller 测试证明成功与 stale 分支仍保持既有可观察语义 (covers: S2.2, S2.3; depends: T3)
+- [x] T5: 完成工程验证 — acceptance: 聚焦回归、Scripts typecheck/lint、module boundaries 与相关构建在最终实现上通过，失败均有明确分类 (covers: S2.3; depends: T4)
+- [x] T6: 完成独立审查与交付记录 — acceptance: reviewer 对全部 acceptance criteria、正确性和代码库一致性无未解决 critical finding；spec 记录 reviewed range、最终验证和 journey evidence (covers: S1, S2; depends: T5)
