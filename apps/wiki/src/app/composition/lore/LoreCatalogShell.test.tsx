@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react';
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -201,7 +202,8 @@ const completeSearchEntries = [
   { id: 98, searchText: '炼气期\n灵气淬体入门' },
 ];
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => cleanup());
   vi.unstubAllGlobals();
   routerReplace.mockReset();
   pathname.mockReturnValue('/v51/lore');

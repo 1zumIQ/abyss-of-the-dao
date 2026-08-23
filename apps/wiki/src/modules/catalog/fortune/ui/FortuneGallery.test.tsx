@@ -269,9 +269,12 @@ describe('FortuneGallery', () => {
   });
 
   it('filters by category via the sidebar directory', async () => {
-    await renderFortunePage();
+    const { container } = await renderFortunePage();
+    const directory = within(container).getByRole('navigation', {
+      name: '气运分类目录',
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /女性向\s*1/u }));
 
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
@@ -279,12 +282,15 @@ describe('FortuneGallery', () => {
   });
 
   it('resets the filter by clicking the all entry', async () => {
-    await renderFortunePage();
+    const { container } = await renderFortunePage();
+    const directory = within(container).getByRole('navigation', {
+      name: '气运分类目录',
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /女性向\s*1/u }));
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /全部\s*3/u }));
+    fireEvent.click(within(directory).getByRole('button', { name: /全部\s*3/u }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
