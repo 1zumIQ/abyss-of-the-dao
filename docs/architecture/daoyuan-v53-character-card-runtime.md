@@ -4,7 +4,7 @@
 >
 > 分析对象：[`packages/catalog-data/data/catalog/versions/v53/source.json`](../../packages/catalog-data/data/catalog/versions/v53/source.json)
 >
-> 分析日期：2026-08-17
+> 分析日期：2026-08-23
 
 ## 1. 文档范围
 
@@ -34,19 +34,19 @@
 |---|---|---:|---|
 | 卡面与开场白 | `data.first_mes`、`data.alternate_greetings` | 1 个首条消息、1 个备用开场 | 环境说明、切换到创建人物流程 |
 | Tavern Helper 脚本 | `data.extensions.tavern_helper.scripts` | 4 | 状态引擎、变量校验、配置控制、Wiki |
-| 角色主世界书 | `data.character_book.entries` | 319 | 世界规则、人物资料、运行指令、变量协议 |
+| 角色主世界书 | `data.character_book.entries` | 320 | 世界规则、人物资料、运行指令、变量协议 |
 | 角色级 Regex | `data.extensions.regex_scripts` | 17 | 显示转换、提示词过滤、开局 UI、随机名单注入、状态栏 |
 
-319 条世界书条目的源默认分布为：
+320 条世界书条目的源默认分布为：
 
 | 维度 | 数量 |
 |---|---:|
 | 默认启用 | 295 |
-| 默认关闭 | 24 |
+| 默认关闭 | 25 |
 | 常驻条目 `constant: true` | 54 |
-| 选择性条目 `constant: false` | 265 |
+| 选择性条目 `constant: false` | 266 |
 | `before_char` | 38 |
-| `after_char` | 281 |
+| `after_char` | 282 |
 
 这些内容并不是彼此独立的平铺列表。角色卡依靠“脚本 + 世界书 + Regex + 消息变量”的组合形成完整运行时。
 
@@ -125,7 +125,7 @@ flowchart TD
 MVU 脚本是一个固定版本的远程入口：
 
 ```js
-import 'https://testingcf.jsdelivr.net/gh/NLKASHEI/MVU-offline@v1.0.1/mvu_bundle_full.js'
+import 'https://testingcf.jsdelivr.net/gh/NLKASHEI/MVU-offline@v1.0.2/mvu_bundle_full.js'
 ```
 
 它是角色卡的状态执行层，主要负责：
@@ -175,14 +175,14 @@ Zod Schema 定义“状态可以长什么样”，世界书中的 MVU 规则定�
 配置助手加载固定版本的远程脚本：
 
 ```js
-import 'https://testingcf.jsdelivr.net/gh/NLKASHEI/114514@v1.2.9/道渊配置小助手.min.js'
+import 'https://testingcf.jsdelivr.net/gh/NLKASHEI/114514@v1.3.2/道渊配置小助手.min.js'
 ```
 
-该脚本是角色卡的运行配置控制器，而不只是展示面板。固定 `v1.2.9` 的行为包括：
+该脚本是角色卡的运行配置控制器，而不只是展示面板。固定 `v1.3.2` 的行为包括：
 
 - 在父窗口注入可拖拽的悬浮入口和配置面板；
 - 读取当前角色主世界书、世界书条目、角色 Regex 和角色脚本；
-- 检查主世界书条目数是否为 319；
+- 排除名称含 `DB` 的条目后，检查主世界书条目数是否为 319；
 - 检查并修改提示词模板相关设置；
 - 检查并修改 MVU 解析模型、清理策略和兼容设置；
 - 切换玄天界/仙界运行配置；
@@ -190,6 +190,10 @@ import 'https://testingcf.jsdelivr.net/gh/NLKASHEI/114514@v1.2.9/道渊配置小
 - 周期性回读配置并显示异常诊断。
 
 配置助手按名称查找世界书和 Regex。因此条目名称本身也是其运行契约的一部分。
+
+当前角色卡共有 320 条主世界书条目，新增的可选修仙文风条目名称不含 `DB`。因此固定
+`v1.3.2` 配置助手仍会把这张官方新卡诊断为“条目超出”；这是角色卡源数据与其固定外部脚本
+之间的当前不一致，不应通过改写提取出的 `source.json` 隐藏。
 
 #### 5.3.1 玄天界/仙界联动
 
@@ -487,7 +491,7 @@ flowchart LR
 
 ### 7.6 状态栏 Regex
 
-17 条 Regex 中还有 `仅输出最后三条状态栏`、`XML状态栏`、`MVU状态栏` 和 `【吃鱼】MVU状态栏 V1.9.3`。它们属于状态栏输出或呈现层，本文不分析其内部实现。
+17 条 Regex 中还有 `仅输出最后三条状态栏`、`XML状态栏`、`MVU状态栏` 和 `【吃鱼】MVU状态栏 V1.9.5`。它们属于状态栏输出或呈现层，本文不分析其内部实现。
 
 ## 8. MVU 状态循环
 
@@ -658,7 +662,7 @@ MVU 脚本
 
 ### 11.2 配置助手依赖名称和固定条目数
 
-固定 `v1.2.9` 配置助手按名称寻找关键条目，并以世界书是否恰好有 319 条作为诊断条件之一。条目改名、增删或选错世界书都会影响诊断结果。
+固定 `v1.3.2` 配置助手按名称寻找关键条目，并以排除名称含 `DB` 的条目后是否恰好有 319 条作为诊断条件之一。当前角色卡实际会得到 320 条，因此会触发“条目超出”；条目改名、增删或选错世界书也会影响诊断结果。
 
 ### 11.3 开局世界书可能积累重复条目
 
@@ -684,7 +688,7 @@ MVU 脚本
 - 酒馆助手提供的消息、世界书、脚本和 slash command API；
 - 提示词模板对 EJS、`getwi`、消息变量和 `{{random:...}}` 的支持；
 - 固定版本 MVU 脚本；
-- 配置助手固定 `v1.2.9` 的运行行为。
+- 配置助手固定 `v1.3.2` 的运行行为。
 
 通过静态源码可以确定条目配置、默认开关、脚本调用、Regex 目标和数据流关系，但不能仅凭 `source.json` 确定：
 

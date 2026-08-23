@@ -16,7 +16,7 @@
             "sha256": "sha256:f583b435ce930254062f2a3b50e239b5f5de8774457ae37e67133425110ed75b"
           },
           "orama": {
-            "sha256": "sha256:9c701ff9d3b762322439c7b1ef5f717bf1c62aff5d769c8242229f692d2920f5"
+            "sha256": "sha256:c318c746765399816832329b29ce339f7ba327b65cdf29d139ac210eb90678c7"
           }
         },
         "documentCount": 135,
@@ -28,7 +28,7 @@
             "sha256": "sha256:de3fd62e9136758ff06f34cf0105b2c693010e5d8a6d4a936980de640700e03b"
           },
           "orama": {
-            "sha256": "sha256:0420d2ecf737ba7761ee5908841298fb3971399c2e1ac20e8b7f22fa6c5017e3"
+            "sha256": "sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"
           }
         },
         "documentCount": 749,
@@ -40,14 +40,14 @@
             "sha256": "sha256:47e5631c41d18f8386af19eab0cab996d467cf2e92943d8fe04fca20f857376b"
           },
           "orama": {
-            "sha256": "sha256:c92e9cfe7ee0ecc046116f8a1983a2b83e617070d275f4968f68711a91fecfda"
+            "sha256": "sha256:023b5cdb5d63361325a6503e0beb0d3d938406e45aed2210db4943ffa158bc47"
           }
         },
         "documentCount": 129,
         "documentSetHash": "sha256:c98dff868fc582f8e1fb5ffbec89314d9df6c860041711f8ba96fca83ed98d5e"
       }
     },
-    "searchRevision": "sha256:bc092e6ebf106b700171273147aeff6d890ee0ff928e093ea57eecf395277123",
+    "searchRevision": "sha256:c7551968a5865e9608faffc8b5f70c6564f4da300978ca6c4e5129156107e458",
     "sourceVersion": "v49"
   },
   "schemaVersion": 1

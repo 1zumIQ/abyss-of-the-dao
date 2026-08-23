@@ -96,7 +96,7 @@ describe('reviewed built-in entry registry', () => {
       expect.objectContaining({
         catalogVersions: ['v53'],
         sourceLocator: expect.objectContaining({
-          sourceId: '66a24597-17b6-4bd3-8650-642ee4d1099c',
+          sourceId: '1a17b0eb-48a4-43a7-bcd2-0160eb72465f',
         }),
       }),
     ]);
@@ -194,7 +194,7 @@ describe('reviewed built-in entry registry', () => {
         .toEqual(new Set([
           ...statusbarEntries,
           ...(catalogVersion === 'v53'
-            ? ['daoyuan.regex.吃鱼_mvu状态栏_v1_9_3']
+            ? ['daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
             : []),
         ]));
     }
@@ -429,13 +429,13 @@ describe('reviewed built-in entry registry', () => {
 
     expect(entryAt(v53, 'worldbook', 154)?.entryId)
       .toBe(entryAt(v52, 'worldbook', 154)?.entryId);
-    expect(entryAt(v53, 'regex', '66a24597-17b6-4bd3-8650-642ee4d1099c')?.entryId)
+    expect(entryAt(v53, 'regex', '1a17b0eb-48a4-43a7-bcd2-0160eb72465f')?.entryId)
       .toBe('daoyuan.regex.mvu_statusbar');
     expect(v53.entries.filter((entry) => (
       entry.provenance === 'source-backed'
       && entry.sourceBinding.sourceType === 'worldbook'
       && entry.sourceBinding.sourceId >= 307
-    ))).toHaveLength(12);
+    ))).toHaveLength(13);
     expect(v53.entries.some((entry) => (
       entry.provenance === 'source-backed'
       && entry.sourceBinding.sourceName === '开局创造角色'

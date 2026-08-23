@@ -8,7 +8,7 @@ const manifest: unknown = {
       "catalogVersion": "v53",
       "formalName": "《道渊》v5.3",
       "aliases": [],
-      "contentHash": "sha256:8fff3e9f6fb8f042df3bed17fa1fb64499a129071a66039f3f1a670468b6de6f"
+      "contentHash": "sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968"
     },
     "components": [
       {
@@ -306,7 +306,8 @@ const manifest: unknown = {
           "daoyuan.worldbook.人物详情_霜甄",
           "daoyuan.worldbook.人物详情_蜃娆",
           "daoyuan.worldbook.人物详情_袁战天",
-          "daoyuan.worldbook.人物详情_虚渊"
+          "daoyuan.worldbook.人物详情_虚渊",
+          "daoyuan.worldbook.道渊官方可选修仙文风_可以选择不缝文风_也可以选择缝文风_缝进预设里的自定义文风"
         ],
         "dependencies": {
           "daoyuan.core": ">=4.9.0 <6.0.0"
@@ -424,7 +425,7 @@ const manifest: unknown = {
         "required": false,
         "memberEntryIds": [
           "daoyuan.regex.mvu_statusbar",
-          "daoyuan.regex.吃鱼_mvu状态栏_v1_9_3"
+          "daoyuan.regex.吃鱼_mvu状态栏_v1_9_5"
         ],
         "dependencies": {
           "daoyuan.worldbook.core.mvu": ">=4.9.0 <6.0.0"
@@ -4688,6 +4689,19 @@ const manifest: unknown = {
         }
       },
       {
+        "entryId": "daoyuan.worldbook.道渊官方可选修仙文风_可以选择不缝文风_也可以选择缝文风_缝进预设里的自定义文风",
+        "kind": "worldbook",
+        "provenance": "source-backed",
+        "defaultEnabled": false,
+        "sourceBinding": {
+          "sourceType": "worldbook",
+          "sourceId": 319,
+          "sourceName": "道渊官方可选修仙文风，可以选择不缝文风，也可以选择缝文风（缝进预设里的自定义文风）",
+          "contentHash": "sha256:ba48ffd38af9559c2433d11eccd49787f6c8f4d56edb358cf1c0089f4a256790",
+          "tavernObservableHash": "sha256:8c2ac411c6cf11df10ae3e08e6a71f7d5ac0f609d1f6b584ecf5fa7349882e1e"
+        }
+      },
+      {
         "entryId": "daoyuan.regex.美化_变量更新中",
         "kind": "regex",
         "provenance": "source-backed",
@@ -4772,23 +4786,23 @@ const manifest: unknown = {
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
-          "sourceId": "66a24597-17b6-4bd3-8650-642ee4d1099c",
+          "sourceId": "1a17b0eb-48a4-43a7-bcd2-0160eb72465f",
           "sourceName": "MVU状态栏",
-          "contentHash": "sha256:77f01e4256907161dbe5a6c85f051f9ad369454fefa9efef26ac8ca93bdbf77e",
-          "tavernObservableHash": "sha256:009c8376860e1fa402dc4eaa92a795d48c1de64a2a059f4aa5e7b25a0b1dd187"
+          "contentHash": "sha256:3de4d1123253ffcbb2db274dab536fb0539b900045fab5c123c6dc79ce2b21eb",
+          "tavernObservableHash": "sha256:2dc7f25ba6a39dbef9237d30fe1899f4907cdfa5d920973e75735d7aca37f9f8"
         }
       },
       {
-        "entryId": "daoyuan.regex.吃鱼_mvu状态栏_v1_9_3",
+        "entryId": "daoyuan.regex.吃鱼_mvu状态栏_v1_9_5",
         "kind": "regex",
         "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "regex",
-          "sourceId": "995584e7-5607-4c3a-b1fb-86389166b1dc",
-          "sourceName": "【吃鱼】MVU状态栏 V1.9.3",
-          "contentHash": "sha256:a513346dcf1803948da69e55f4e29cdb33b3a1d6117b62670234e4b1acdc76d6",
-          "tavernObservableHash": "sha256:3f1c8419410494db22b91210b701fb730436a43e3c732302847ba2171ff1dccf"
+          "sourceId": "2748fc32-b42f-47d2-b7a2-193d16ecae1a",
+          "sourceName": "【吃鱼】MVU状态栏 V1.9.5",
+          "contentHash": "sha256:1cd369a8d0d6eb7c49deca4b25f5d871e7fda51ec295bf5ef12cfddc657ba1a5",
+          "tavernObservableHash": "sha256:632f307010693a27f7df8f25a208f9a1bcea17bb49fbb2677487bf095330edd0"
         }
       },
       {
@@ -4813,14 +4827,14 @@ const manifest: unknown = {
           "sourceType": "regex",
           "sourceId": "50421786-fbde-475d-aa43-6ed546d1bbbc",
           "sourceName": "玄天界低阶随机NPC注入",
-          "contentHash": "sha256:abd3030dbabcfcc52cd2aa894d96f967168117a4b577431f367343a2abd76f07",
-          "tavernObservableHash": "sha256:8f194019c5e4704c2601d1dc4c2a0bfc5f82a5e9d58478ef1bc08377e17a84ae"
+          "contentHash": "sha256:c8ec5a261a40f5d5af2310e7f20216ad7cab713019d0b69eace1fbb5e963689b",
+          "tavernObservableHash": "sha256:31e0fb3750a653f5681a195e287b9d9106f821462bb855ef7197821b2eb6a704"
         },
         "tavernRegex": {
           "id": "50421786-fbde-475d-aa43-6ed546d1bbbc",
           "scriptName": "玄天界低阶随机NPC注入",
           "enabled": true,
-          "findRegex": "\\[RANDOM_NPC\\]/g",
+          "findRegex": "\\[RANDOM_NPC\\]",
           "replaceString": "{{random::灵玥::温月清::温小暖::慕清弦::苏灿灿::苏辰::龙傲飞::萧婉儿::苏媚::韩立::南宫婉::银月::白小纯::侯小妹::宋文::古月方源::石昊::商心慈::王林::红蝶::宫银叶::红莲::公孙清::长孙镜华::晏青::欧阳灵::柳舞蝶::海伊::小翠::代安池::苏慕渊::燕重微::李溯::百铃::姬觅弥::林素铃::李铭::魏喑::唐弎::苏清漪::萧衍}}",
           "trimStrings": [],
           "source": {
@@ -4849,7 +4863,7 @@ const manifest: unknown = {
           "id": "50421786-fbde-475d-aa43-6ed546d1bbbc",
           "scriptName": "玄天界低阶随机NPC注入",
           "enabled": true,
-          "findRegex": "\\[RANDOM_NPC\\]/g",
+          "findRegex": "\\[RANDOM_NPC\\]",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.3.0', chatId, turn: lastMessageId }))?.[0] ?? '' %>",
           "trimStrings": [],
           "source": {
@@ -4941,14 +4955,14 @@ const manifest: unknown = {
           "sourceType": "regex",
           "sourceId": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
           "sourceName": "仙界低阶随机NPC注入",
-          "contentHash": "sha256:9e2463a4021590b225820d8dbae7fd718c588a92822f2e5f58236da246b52caa",
-          "tavernObservableHash": "sha256:defa4571a11820e2991d396a49f10d98e54053b7e126e7c00ae7480057eeaa71"
+          "contentHash": "sha256:276b834407b5a07b98b03eec14e1badf77c32f0a578b835d5c1560c922976958",
+          "tavernObservableHash": "sha256:4d673886462b675f5a5519fa465c0149b6870ef773dde2d242c29b70e43e4913"
         },
         "tavernRegex": {
           "id": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
           "scriptName": "仙界低阶随机NPC注入",
           "enabled": false,
-          "findRegex": "\\[RANDOM_FAIRY_LOW\\]/g",
+          "findRegex": "\\[RANDOM_FAIRY_LOW\\]",
           "replaceString": "{{random::柳依依::上官玥::苏清禾::云糯糯::萧玉寒::桃夭夭::苏珞刹::冥霜儿::楚玉璃::璃杏::杜月菲::萌梦::秦汐雅::叶婷}}",
           "trimStrings": [],
           "source": {
@@ -4977,7 +4991,7 @@ const manifest: unknown = {
           "id": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
           "scriptName": "仙界低阶随机NPC注入",
           "enabled": false,
-          "findRegex": "\\[RANDOM_FAIRY_LOW\\]/g",
+          "findRegex": "\\[RANDOM_FAIRY_LOW\\]",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.3.0', chatId, turn: lastMessageId }))?.[2] ?? '' %>",
           "trimStrings": [],
           "source": {

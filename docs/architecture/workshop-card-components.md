@@ -81,7 +81,7 @@ WorldbookEntity
 
 以 `packages/catalog-data/data/catalog/versions/v53/source.json` 为当前分析输入：
 
-- Worldbook 位于 `data.character_book.entries`，共 319 条。
+- Worldbook 位于 `data.character_book.entries`，共 320 条。
 - Regex 位于 `data.extensions.regex_scripts`，共 17 条。
 - Worldbook 使用 `enabled` 表示源默认状态。
 - Regex 使用 `disabled`，Workshop 归一化为 `enabled = !disabled`。
