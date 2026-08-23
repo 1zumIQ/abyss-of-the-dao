@@ -52,7 +52,7 @@ import {
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
-} from '@/modules/registry/ui/client/session';
+} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';

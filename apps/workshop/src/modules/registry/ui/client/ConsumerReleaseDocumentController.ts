@@ -19,7 +19,7 @@ import {
 } from '@/modules/registry/domain/release-document-presentation';
 import {
   useWorkshopConsumerRegistry,
-} from '@/modules/registry/ui/client/session';
+} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 export type ConsumerReleaseDocumentLoadState =
   | Readonly<{
