@@ -2,6 +2,12 @@ import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
+import {
+  registryByteLengthSchema,
+  registrySha256Schema,
+  registrySignatureSchemaV1,
+  registryTrustDomainSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 import { z } from 'zod';
 
 import {
@@ -11,39 +17,37 @@ import {
 } from '@/modules/assets/domain';
 import {
   normalizedTextSchema,
-  sha256Schema,
-} from '@/modules/content/domain';
-import {
-  dymodKeyIdSchema,
-  dymodSignatureAlgorithmSchema,
-  dymodSignatureValueSchema,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
 } from '@/modules/content/domain';
-import {
-  DYMOD_ARTIFACT_MEDIA_TYPE,
-  dymodTrustDomainSchema,
-} from '@/modules/dymod/domain';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@/modules/resolution/domain';
 
-export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
+export {
+  REGISTRY_CONTENT_BASE_URL_MAX_LENGTH,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
+  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
+  RegistrySnapshotDescriptorSchemaVersion,
+  registryByteLengthSchema,
+  registryContentBaseUrlSchema,
+  registryGenerationSchema,
+  registryIndexPathnameSchemaV1,
+  registrySha256Schema,
+  registrySignatureSchemaV1,
+  registryTrustDomainSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+
 export const RegistryIndexSchemaVersionV1 = 1 as const;
 export const RegistryIndexSchemaVersionV2 = 2 as const;
 export const RegistryIndexSchemaVersion = 3 as const;
 export const ReleaseDocumentSchemaVersion = 2 as const;
 
-export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
-  'daoyuan.workshop.registry-snapshot' as const;
-export const REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS =
-  7 * 24 * 60 * 60 * 1_000;
-export const REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES = 64 * 1_024;
-export const REGISTRY_CONTENT_BASE_URL_MAX_LENGTH = 2_048;
-
-export const REGISTRY_INDEX_MAX_CANONICAL_BYTES = 16 * 1_024 * 1_024;
 export const REGISTRY_INDEX_MAX_BROTLI_BYTES = 4 * 1_024 * 1_024;
 export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
 export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
@@ -55,39 +59,6 @@ export const REGISTRY_PREVIEW_MAX_RELEASES = 64;
 export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 32 * 1_024 * 1_024;
 export const REGISTRY_PREVIEW_MAX_ENTRIES = 4_096;
 export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
-
-export const registryGenerationSchema = z.string().regex(
-  /^[1-9][0-9]*$/u,
-  'Registry generation must be a positive decimal string',
-);
-
-export const registrySha256Schema = sha256Schema;
-export const registryByteLengthSchema = z.number().int().positive().safe();
-export const registryTrustDomainSchema = dymodTrustDomainSchema;
-
-export const registryContentBaseUrlSchema = z.url()
-  .max(REGISTRY_CONTENT_BASE_URL_MAX_LENGTH)
-  .refine((value) => {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.pathname.endsWith('/')
-      && parsed.toString() === value;
-  } catch {
-    return false;
-  }
-  }, 'Registry content base URL must be a canonical HTTPS directory URL');
-
-export const registryIndexPathnameSchemaV1 = z.string()
-  .max(512)
-  .regex(
-    /^workshop-static\/registry\/v1\/indexes\/[0-9a-f]{64}\.json$/u,
-    'Registry Index locator must use the V1 hash-addressed pathname',
-  );
 
 export const registryReleaseDocumentPathnameSchemaV1 = z.string()
   .max(512)
@@ -136,12 +107,6 @@ export function parseRegistryReleaseLocatorPathnameV1(
     assetSha256: groups.assetSha256 ?? null,
   });
 }
-
-export const registrySignatureSchemaV1 = z.strictObject({
-  algorithm: dymodSignatureAlgorithmSchema,
-  keyId: dymodKeyIdSchema,
-  value: dymodSignatureValueSchema,
-});
 
 export const registryPackageAvailabilitySchemaV1 = z.enum([
   'available',

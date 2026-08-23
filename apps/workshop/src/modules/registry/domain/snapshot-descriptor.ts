@@ -1,108 +1,35 @@
-import { z } from 'zod';
-
 import {
-  REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RegistrySnapshotDescriptorSchemaVersion,
-  registryByteLengthSchema,
-  registryContentBaseUrlSchema,
-  registryGenerationSchema,
-  registryIndexPathnameSchemaV1,
-  registrySha256Schema,
-  registrySignatureSchemaV1,
-  registryTrustDomainSchema,
-} from './snapshot-common';
+  createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1 as createSharedRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
+  createRegistrySnapshotProtectedMessageV1 as createSharedRegistrySnapshotProtectedMessageV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  registrySnapshotProtectedMessageSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+  type RegistrySnapshotProtectedMessageV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 import {
-  createLosslessCanonicalWireSchema,
   decodeCurrentRegistryWire,
   encodeRegistryCanonicalJson,
   type RegistryCanonicalJson,
 } from './snapshot-codec';
-
-const registrySnapshotDescriptorUnsignedPayloadShapeV1 = {
-  trustDomain: registryTrustDomainSchema,
-  generation: registryGenerationSchema,
-  createdAt: z.iso.datetime(),
-  expiresAt: z.iso.datetime(),
-  contentBaseUrl: registryContentBaseUrlSchema,
-  indexPath: registryIndexPathnameSchemaV1,
-  indexSha256: registrySha256Schema,
-  indexByteLength: registryByteLengthSchema.max(REGISTRY_INDEX_MAX_CANONICAL_BYTES),
-} as const;
-
-function addRegistrySnapshotUnsignedPayloadIssuesV1(
-  payload: Readonly<{
-    createdAt: string;
-    expiresAt: string;
-    indexPath: string;
-    indexSha256: string;
-  }>,
-  context: z.RefinementCtx,
-): void {
-  const createdAt = Date.parse(payload.createdAt);
-  const expiresAt = Date.parse(payload.expiresAt);
-  if (expiresAt - createdAt !== REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS) {
-    context.addIssue({
-      code: 'custom',
-      path: ['expiresAt'],
-      message: 'RegistrySnapshot descriptor validity must be exactly seven days',
-    });
-  }
-
-  const expectedSuffix = `indexes/${payload.indexSha256}.json`;
-  if (!payload.indexPath.endsWith(expectedSuffix)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['indexPath'],
-      message: 'Registry Index pathname must be addressed by its SHA-256',
-    });
-  }
-}
 
 /**
  * Exact descriptor members protected by the RegistrySnapshot signature.
  * Keeping this as a strict public boundary lets publishers construct signing
  * bytes without inventing a placeholder signature first.
  */
-export const registrySnapshotDescriptorUnsignedPayloadSchemaV1 = z.strictObject(
-  registrySnapshotDescriptorUnsignedPayloadShapeV1,
-).superRefine(addRegistrySnapshotUnsignedPayloadIssuesV1);
+export {
+  registrySnapshotDescriptorUnsignedPayloadSchemaV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  registrySnapshotProtectedMessageSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+export type {
+  RegistrySnapshotDescriptorUnsignedPayloadV1,
+  RegistrySnapshotDescriptorWireV1,
+  RegistrySnapshotProtectedMessageV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 
-const registrySnapshotDescriptorObjectSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(RegistrySnapshotDescriptorSchemaVersion),
-  ...registrySnapshotDescriptorUnsignedPayloadShapeV1,
-  signature: registrySignatureSchemaV1,
-}).superRefine(addRegistrySnapshotUnsignedPayloadIssuesV1);
-
-export const registrySnapshotDescriptorWireSchemaV1 = createLosslessCanonicalWireSchema(
-  registrySnapshotDescriptorObjectSchemaV1,
-  { maxCanonicalByteLength: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES },
-);
-
-const registrySnapshotProtectedMessageObjectSchemaV1 = z.strictObject({
-  context: z.literal(REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT),
-  schemaVersion: z.literal(RegistrySnapshotDescriptorSchemaVersion),
-  algorithm: z.literal('Ed25519'),
-  keyId: registrySignatureSchemaV1.shape.keyId,
-  payload: registrySnapshotDescriptorUnsignedPayloadSchemaV1,
-});
-
-export const registrySnapshotProtectedMessageSchemaV1 = createLosslessCanonicalWireSchema(
-  registrySnapshotProtectedMessageObjectSchemaV1,
-);
-
-export type RegistrySnapshotDescriptorWireV1 = z.infer<
-  typeof registrySnapshotDescriptorWireSchemaV1
->;
 export type RegistrySnapshotDescriptor = RegistrySnapshotDescriptorWireV1;
-export type RegistrySnapshotDescriptorUnsignedPayloadV1 = z.infer<
-  typeof registrySnapshotDescriptorUnsignedPayloadSchemaV1
->;
-export type RegistrySnapshotProtectedMessageV1 = z.infer<
-  typeof registrySnapshotProtectedMessageSchemaV1
->;
 
 export type RegistrySnapshotSignatureVerificationKey = Readonly<{
   trustDomain: RegistrySnapshotDescriptor['trustDomain'];
@@ -158,30 +85,17 @@ export function createRegistrySnapshotProtectedMessageV1(
   descriptorInput: unknown,
 ): RegistrySnapshotProtectedMessageV1 {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1({
-    trustDomain: descriptor.trustDomain,
-    generation: descriptor.generation,
-    createdAt: descriptor.createdAt,
-    expiresAt: descriptor.expiresAt,
-    contentBaseUrl: descriptor.contentBaseUrl,
-    indexPath: descriptor.indexPath,
-    indexSha256: descriptor.indexSha256,
-    indexByteLength: descriptor.indexByteLength,
-  }, descriptor.signature.keyId);
+  return createSharedRegistrySnapshotProtectedMessageV1(descriptor);
 }
 
 export function createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1(
   payloadInput: unknown,
   keyIdInput: unknown,
 ): RegistrySnapshotProtectedMessageV1 {
-  const payload = registrySnapshotDescriptorUnsignedPayloadSchemaV1.parse(payloadInput);
-  return registrySnapshotProtectedMessageSchemaV1.parse({
-    context: REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
-    schemaVersion: RegistrySnapshotDescriptorSchemaVersion,
-    algorithm: 'Ed25519',
-    keyId: registrySignatureSchemaV1.shape.keyId.parse(keyIdInput),
-    payload,
-  });
+  return createSharedRegistrySnapshotProtectedMessageFromUnsignedPayloadV1(
+    payloadInput,
+    keyIdInput,
+  );
 }
 
 export function createRegistrySnapshotProtectedSignatureBytesV1(

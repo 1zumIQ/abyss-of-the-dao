@@ -21,6 +21,7 @@ const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 function actual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
@@ -59,6 +60,7 @@ function actual(): LocalPreviewActualStateV1 {
         entryId: ENTRY_A,
         kind: 'regex',
         enabled: false,
+        effectiveEnabled: false,
         defaultEnabled: true,
         bindingStatus: 'recognized',
         diagnostics: [],
@@ -66,6 +68,7 @@ function actual(): LocalPreviewActualStateV1 {
         entryId: ENTRY_B,
         kind: 'regex',
         enabled: true,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'recognized',
         diagnostics: [],

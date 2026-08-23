@@ -20,6 +20,7 @@ import {
   LocalPreviewPackageContentInvariantError,
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentEntryDetailSchemaV1,
+  projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
   resetLocalPreviewPackageEntrySwitchDefaultV1,
@@ -310,11 +311,17 @@ function createTavernState(content = 'Original body') {
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },
@@ -362,6 +369,7 @@ describe('local PackageRelease controlled content', () => {
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
     const state = createState();
     const inventory = projectLocalPreviewPackageContentInventoryV1(state);
+    const bodyIntent = projectLocalPreviewPackageBodyIntentV1(state);
 
     expect(inventory.entries).toEqual([
       expect.objectContaining({
@@ -388,6 +396,13 @@ describe('local PackageRelease controlled content', () => {
     expect(publicInventory).not.toContain('private worldbook marker');
     expect(publicInventory).not.toContain('Privately modified');
     expect(publicInventory).not.toContain('sourceIndex');
+    expect(bodyIntent.entries).toEqual(state.entries.map(({ entryId, kind }) => ({
+      entryId,
+      kind,
+      body: { mode: 'preserve-current' },
+    })));
+    expect(JSON.stringify(bodyIntent)).not.toContain('Privately modified');
+    expect(JSON.stringify(bodyIntent)).not.toContain('Original body');
   });
 
   it('restores one controlled body without changing its marker or current switch', () => {
@@ -413,6 +428,7 @@ describe('local PackageRelease controlled content', () => {
         extensions: { localOnly: 'preserve nested local extension' },
       },
     });
+    expect(restoredEntry.proposedBodyMode).toBe('restore-signed');
     expect(beforeEntry.actual.raw).toMatchObject({
       content: 'Privately modified character body',
       enabled: false,
@@ -445,11 +461,23 @@ describe('local PackageRelease controlled content', () => {
         content: 'Privately modified character body',
       },
     });
+    expect(entry.proposedBodyMode).toBe('preserve-current');
     expect(projectLocalPreviewPackageContentInventoryV1(reset).entries.find(
       ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
     )).toMatchObject({
       contentChangedFromActual: false,
       switchChangedFromActual: true,
+    });
+
+    const restoredThenReset = resetLocalPreviewPackageEntrySwitchDefaultV1(
+      restoreLocalPreviewPackageEntryOriginalV1(before, CHARACTER_ENTRY_ID),
+      CHARACTER_ENTRY_ID,
+    );
+    expect(restoredThenReset.entries.find(
+      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
+    )).toMatchObject({
+      proposedBodyMode: 'restore-signed',
+      proposed: { contentStatus: 'exact', enabled: true },
     });
   });
 
@@ -460,6 +488,11 @@ describe('local PackageRelease controlled content', () => {
       'exact',
       'exact',
       'exact',
+    ]);
+    expect(restored.entries.map(({ proposedBodyMode }) => proposedBodyMode)).toEqual([
+      'restore-signed',
+      'restore-signed',
+      'restore-signed',
     ]);
     expect(restored.entries.map(({ proposed }) => proposed.enabled)).toEqual([
       false,
@@ -484,7 +517,10 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('synchronizes an exact Proposal switch projection without touching content', () => {
-    const before = createState();
+    const before = restoreLocalPreviewPackageEntryOriginalV1(
+      createState(),
+      REGEX_ENTRY_ID,
+    );
     const synchronized = synchronizeLocalPreviewPackageContentSwitchesV1(before, [
       { entryId: REGEX_ENTRY_ID, enabled: true },
       { entryId: WORLDBOOK_ENTRY_ID, enabled: true },
@@ -494,12 +530,14 @@ describe('local PackageRelease controlled content', () => {
     expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed)
       .toMatchObject({
         enabled: true,
-        contentStatus: 'modified-package-content',
+        contentStatus: 'exact',
         raw: {
           disabled: false,
-          replaceString: expect.stringContaining('Privately modified'),
+          replaceString: 'Original replacement',
         },
       });
+    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)
+      ?.proposedBodyMode).toBe('restore-signed');
     expect(projectLocalPreviewPackageContentInventoryV1(synchronized).entries.find(
       ({ entryId }) => entryId === REGEX_ENTRY_ID,
     )).toMatchObject({ proposedEnabled: true, switchChangedFromActual: true });
@@ -569,6 +607,26 @@ describe('local PackageRelease controlled content', () => {
     expect(detail.fields.every(({ actualChangedFromOriginal }) => (
       actualChangedFromOriginal === null
     ))).toBe(true);
+
+    expectInvariant(
+      () => projectLocalPreviewPackageBodyIntentV1(unavailable),
+      'BODY_INTENT_INVALID',
+    );
+
+    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+      createState(),
+      CHARACTER_ENTRY_ID,
+    );
+    const forged = {
+      ...restored,
+      entries: restored.entries.map((entry) => entry.entryId === CHARACTER_ENTRY_ID
+        ? { ...entry, proposedBodyMode: 'preserve-current' as const }
+        : entry),
+    };
+    expectInvariant(
+      () => projectLocalPreviewPackageBodyIntentV1(forged),
+      'BODY_INTENT_INVALID',
+    );
 
     expectInvariant(
       () => createLocalPreviewPackageContentStateV1({

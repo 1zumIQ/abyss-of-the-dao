@@ -1,9 +1,14 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import {
+  projectWorkshopDymodRegexToTavernV1,
+  projectWorkshopDymodWorldbookToTavernV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernInstallationSummaryV1,
@@ -16,19 +21,26 @@ import type {
 import {
   createLocalPreviewActualStateV1,
   applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewPackageContentStateV1,
   deepFreezeLocalPreviewValue,
   createLocalPreviewProposalStateV1,
   createLocalSnapshotFromWorkshopTavern,
   executeLocalPreviewProposalActionV1,
   evaluateLocalPreviewVerdictV1,
+  restoreLocalPreviewPackageEntryOriginalV1,
+  synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalCardManifestBindingV1,
   type HydratedReleaseDocumentClosureV1,
+  type LocalPreviewPackageContentStateV1,
   type LocalPreviewProposalStateV1,
   type LocalRegexImplementationGroupBindingV1,
+  type InstalledPackageRecognitionV1,
+  type LocalSnapshotV1,
 } from '@/modules/local-preview/domain';
 import {
   encodeRegistryCanonicalJson,
   releaseDocumentWireSchemaV2,
+  type RegistryIndex,
 } from '@/modules/registry/domain';
 import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
 
@@ -101,6 +113,15 @@ const CHARACTER_PORTRAIT_PATHNAME =
   `packages/018f0000-0000-7000-8000-000000000401/releases/1.0.0/assets/${CHARACTER_PORTRAIT_HASH}.webp`;
 const CHARACTER_VARIANT_PATHNAME =
   `packages/018f0000-0000-7000-8000-000000000401/releases/1.0.0/assets/${CHARACTER_VARIANT_HASH}.webp`;
+const BODY_PACKAGE_ID = 'dlc:daoyuan.body_intent_fixture';
+const BODY_VERSION = '1.0.0';
+const BODY_WORLDBOOK_ENTRY_ID =
+  'entry_018f0000-0000-7000-8000-000000000301';
+const BODY_REGEX_ENTRY_ID =
+  'entry_018f0000-0000-7000-8000-000000000302';
+const BODY_REGEX_ID = '01890d57-02d8-4cc1-98a1-123456789302';
+const BODY_ARTIFACT_HASH = '3'.repeat(64);
+const BODY_DOCUMENT_HASH = '4'.repeat(64);
 
 function characterWorldbookSource() {
   return {
@@ -280,6 +301,126 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
   return { exactRelease, hydrated, indexPackage };
 }
 
+function bodyReleaseFixture() {
+  const worldbook = characterWorldbookSource();
+  const regexEntry = {
+    id: BODY_REGEX_ID,
+    scriptName: 'Body intent Regex',
+    disabled: false,
+    runOnEdit: false,
+    findRegex: 'BODY_INTENT',
+    trimStrings: [],
+    replaceString: 'Signed Regex body',
+    placement: [1],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: false,
+    promptOnly: false,
+  };
+  const document = releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
+    package: {
+      type: 'dlc',
+      id: BODY_PACKAGE_ID,
+      name: 'daoyuan.body_intent_fixture',
+      version: BODY_VERSION,
+      displayName: 'Body intent fixture',
+    },
+    summary: 'Preserve and restore body fixture',
+    artifact: {
+      sha256: BODY_ARTIFACT_HASH,
+      byteLength: 2_048,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [BODY_WORLDBOOK_ENTRY_ID]: {
+        type: 'worldbook',
+        defaultEnabled: true,
+        content: {
+          displayName: 'Body intent Worldbook',
+          worldbook,
+          images: [],
+        },
+      },
+      [BODY_REGEX_ENTRY_ID]: {
+        type: 'regex',
+        defaultEnabled: true,
+        content: regexEntry,
+      },
+    },
+    ordering: {
+      worldbookOrder: [BODY_WORLDBOOK_ENTRY_ID],
+      regexOrder: [BODY_REGEX_ENTRY_ID],
+      styleOrder: [],
+    },
+    readme: null,
+    styles: {},
+    assets: {},
+  });
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+  const exactRelease = {
+    packageId: BODY_PACKAGE_ID,
+    packageType: 'dlc' as const,
+    version: BODY_VERSION,
+    artifactSha256: BODY_ARTIFACT_HASH,
+    entries: [{
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      kind: 'worldbook' as const,
+      defaultEnabled: true,
+    }, {
+      entryId: BODY_REGEX_ENTRY_ID,
+      kind: 'regex' as const,
+      defaultEnabled: true,
+    }],
+  };
+  const indexPackage = {
+    packageId: BODY_PACKAGE_ID,
+    type: 'dlc' as const,
+    availability: 'available' as const,
+    publisher: null,
+    releases: [{
+      version: BODY_VERSION,
+      availability: 'available' as const,
+      displayName: 'Body intent fixture',
+      summary: 'Preserve and restore body fixture',
+      publishedAt: '2026-08-24T00:00:00.000Z',
+      counts: {
+        dependencies: 1,
+        conflicts: 0,
+        worldbookEntries: 1,
+        characterEntries: 0,
+        regexEntries: 1,
+        styles: 0,
+        assets: 0,
+      },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: {},
+      thumbnail: null,
+      artifact: document.artifact,
+      releaseDocument: {
+        pathname: 'packages/body-intent-fixture/release-document.json',
+        sha256: BODY_DOCUMENT_HASH,
+        byteLength: encoded.byteLength,
+        mediaType: 'application/json' as const,
+      },
+    }],
+  };
+  return {
+    exactRelease,
+    hydrated: {
+      packageId: BODY_PACKAGE_ID,
+      version: BODY_VERSION,
+      availability: 'available' as const,
+      document,
+      canonicalBytes: encoded.bytes,
+    },
+    indexPackage,
+  };
+}
+
 function installationWithEntityName(
   kind: 'worldbook' | 'character',
   displayName: string,
@@ -330,6 +471,67 @@ function installationWithUnknownEntityMetadata(
         : { ...entry, displayName: null, images: null }),
     })),
   };
+}
+
+function entityPackageContentState(
+  release: ReturnType<typeof entityReleaseFixture>,
+  content = 'Character fixture body',
+): LocalPreviewPackageContentStateV1 {
+  const definition = release.hydrated.document.entries[CHARACTER_ENTRY_ID];
+  if (definition?.type === 'regex' || definition === undefined) {
+    throw new TypeError('Expected an entity ReleaseDocument entry');
+  }
+  const source = { ...definition.content.worldbook, content };
+  return createLocalPreviewPackageContentStateV1({
+    snapshot: {
+      format: 'sillytavern-character-card-json',
+      coverage: 'partial',
+      raw: {
+        data: {
+          name: 'Package body fixture',
+          character_book: { entries: [source] },
+          extensions: { regex_scripts: [] },
+        },
+      },
+      projection: {
+        cardName: 'Package body fixture',
+        worldbooks: [{
+          kind: 'worldbook',
+          sourceIndex: 0,
+          locator: { sourceId: source.id, sourceName: source.comment },
+          enabled: source.enabled,
+          diagnostics: [],
+        }],
+        regexes: [],
+      },
+      resourceUsage: {
+        utf8Bytes: 1,
+        jsonDepth: 1,
+        jsonNodes: 1,
+        maxStringUtf8Bytes: 1,
+        worldbookEntries: 1,
+        regexEntries: 0,
+        localEntries: 1,
+      },
+    } as unknown as Parameters<
+      typeof createLocalPreviewPackageContentStateV1
+    >[0]['snapshot'],
+    recognition: {
+      packageId: CHARACTER_PACKAGE_ID,
+      version: CHARACTER_VERSION,
+      artifactSha256Prefix: CHARACTER_ARTIFACT_HASH.slice(0, 16),
+      artifactSha256: CHARACTER_ARTIFACT_HASH,
+      status: 'available',
+      analysisMode: 'full',
+      entryVerification: 'release-document-required',
+      entries: [{
+        entryId: CHARACTER_ENTRY_ID,
+        sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+      }],
+      diagnostics: [],
+    },
+    release: release.hydrated,
+  });
 }
 
 function fixture(
@@ -437,11 +639,17 @@ function fixture(
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },
@@ -565,7 +773,13 @@ function actionPorts(targetComponentId: string = TARGET_COMPONENT_ID) {
 }
 
 function planInput(
-  input: ReturnType<typeof fixture>,
+  input: Readonly<{
+    snapshot: LocalSnapshotV1;
+    manifest: CardManifestDataV2;
+    binding: LocalCardManifestBindingV1;
+    recognition: InstalledPackageRecognitionV1;
+    closure: HydratedReleaseDocumentClosureV1;
+  }>,
   proposal: LocalPreviewProposalStateV1,
 ) {
   return {
@@ -598,6 +812,287 @@ function planInput(
     recognition: input.recognition,
     proposal,
     closure: input.closure,
+    packageContent: new Map<string, LocalPreviewPackageContentStateV1>(),
+  };
+}
+
+async function entityPlanInput(
+  kind: 'worldbook' | 'character',
+  installation: WorkshopTavernCapturedInstallationSummaryV1 | null,
+) {
+  const release = entityReleaseFixture(kind);
+  const input = fixture(true, installation, 'source');
+  const withTarget = await executeLocalPreviewProposalActionV1(
+    createLocalPreviewProposalStateV1(input.actual),
+    {
+      actionId: 'select-workshop-for-entity-package',
+      action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
+      ...actionPorts(),
+    },
+  );
+  const proposal = await executeLocalPreviewProposalActionV1(withTarget, {
+    actionId: 'select-entity-release',
+    action: { kind: 'select-exact-release', release: release.exactRelease },
+    resolver: {
+      resolve: async () => ({
+        status: 'resolved' as const,
+        components: [{
+          componentId: TARGET_COMPONENT_ID,
+          version: '5.2.0',
+        }],
+        packages: [{
+          packageId: CHARACTER_PACKAGE_ID,
+          packageType: 'dlc' as const,
+          version: CHARACTER_VERSION,
+          artifactSha256: CHARACTER_ARTIFACT_HASH,
+        }],
+        diagnosticCodes: [],
+      }),
+    },
+    releaseDefaults: {
+      hydrate: async () => ({
+        status: 'complete' as const,
+        releases: [release.exactRelease],
+      }),
+    },
+  });
+  const closure: HydratedReleaseDocumentClosureV1 = {
+    ...completeClosure(),
+    releases: [release.hydrated],
+    usage: {
+      releases: 1,
+      releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+      entries: 1,
+    },
+  };
+  const base = planInput(input, proposal);
+  const draftInput: Parameters<typeof createWorkshopTavernApplyPlanDraft>[0] = {
+    ...base,
+    index: {
+      ...base.index,
+      packages: [release.indexPackage],
+    } as RegistryIndex,
+    closure,
+  };
+  return {
+    release,
+    input: draftInput,
+  };
+}
+
+function bodyEntryMarker(entryId: string): string {
+  return formatWorkshopManagedEntryMarkerV1({
+    title: 'Body intent fixture',
+    packageType: 'dlc',
+    packageId: BODY_PACKAGE_ID,
+    version: BODY_VERSION,
+    artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16),
+    entryId,
+  });
+}
+
+function bodyPlanScenario() {
+  const release = bodyReleaseFixture();
+  const base = fixture(true, null, 'source');
+  const worldbookDefinition = release.hydrated.document.entries[
+    BODY_WORLDBOOK_ENTRY_ID
+  ];
+  const regexDefinition = release.hydrated.document.entries[BODY_REGEX_ENTRY_ID];
+  if (
+    worldbookDefinition?.type !== 'worldbook'
+    || regexDefinition?.type !== 'regex'
+  ) {
+    throw new TypeError('Expected Worldbook and Regex body fixtures');
+  }
+  const currentWorldbook = {
+    ...worldbookDefinition.content.worldbook,
+    content: 'Locally modified Worldbook body',
+  };
+  const currentRegex = {
+    ...regexDefinition.content,
+    replaceString: 'Locally modified Regex body',
+  };
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_body_intent_plan',
+    cardName: base.manifest.source.formalName,
+    installation: {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789399',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      planHash: '5'.repeat(64),
+      packages: [{
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+        artifactSha256: BODY_ARTIFACT_HASH,
+        releaseDocumentSha256: BODY_DOCUMENT_HASH,
+        entries: [{
+          entryId: BODY_WORLDBOOK_ENTRY_ID,
+          kind: 'worldbook',
+          displayName: worldbookDefinition.content.displayName,
+          images: [],
+        }, {
+          entryId: BODY_REGEX_ENTRY_ID,
+          kind: 'regex',
+          regexId: BODY_REGEX_ID,
+        }],
+      }],
+    },
+    componentSelection: null,
+    worldbookEntries: [{
+      sourceId: 'managed_worldbook_body_intent',
+      source: 'managed-additional',
+      managed: {
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+        artifactSha256: BODY_ARTIFACT_HASH,
+        entryId: BODY_WORLDBOOK_ENTRY_ID,
+        kind: 'worldbook',
+      },
+      entry: {
+        uid: 73,
+        ...projectWorkshopDymodWorldbookToTavernV1(
+          currentWorldbook,
+          bodyEntryMarker(BODY_WORLDBOOK_ENTRY_ID),
+          true,
+        ),
+      },
+    }],
+    regexes: [...base.currentRegexes.map((current, index) => ({
+      sourceId: `regex-source-${index + 1}`,
+      managed: null,
+      regex: current,
+    })), {
+      sourceId: 'managed_regex_body_intent',
+      managed: {
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+        artifactSha256: BODY_ARTIFACT_HASH,
+        entryId: BODY_REGEX_ENTRY_ID,
+        kind: 'regex',
+        regexId: BODY_REGEX_ID,
+      },
+      regex: projectWorkshopDymodRegexToTavernV1(
+        currentRegex,
+        bodyEntryMarker(BODY_REGEX_ENTRY_ID),
+        BODY_REGEX_ID,
+        true,
+      ),
+    }],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  const recognitionRelease = {
+    packageId: BODY_PACKAGE_ID,
+    version: BODY_VERSION,
+    artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16),
+    artifactSha256: BODY_ARTIFACT_HASH,
+    status: 'available',
+    analysisMode: 'full',
+    entryVerification: 'release-document-required',
+    entries: [{
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+    }, {
+      entryId: BODY_REGEX_ENTRY_ID,
+      sources: [{
+        kind: 'regex',
+        sourceIndex: base.currentRegexes.length,
+      }],
+    }],
+    diagnostics: [],
+  } as const;
+  const recognition: InstalledPackageRecognitionV1 = {
+    markerCount: 2,
+    releases: [recognitionRelease],
+  };
+  const closure: HydratedReleaseDocumentClosureV1 = {
+    ...completeClosure(),
+    releases: [release.hydrated],
+    usage: {
+      releases: 1,
+      releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+      entries: 2,
+    },
+  };
+  const binding: LocalCardManifestBindingV1 = {
+    ...base.binding,
+    coverage: snapshot.coverage,
+  };
+  const actual = createLocalPreviewActualStateV1({
+    snapshot,
+    binding,
+    recognition,
+    closure,
+  });
+  const proposal = applyLocalPreviewDirectSwitchActionV1(
+    createLocalPreviewProposalStateV1(actual),
+    {
+      actionId: 'toggle-package-entry-with-modified-bodies',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: BODY_PACKAGE_ID },
+        entryId: BODY_WORLDBOOK_ENTRY_ID,
+        enabled: false,
+      },
+    },
+  );
+  const packageProposal = proposal.packages.find(({ id }) => id === BODY_PACKAGE_ID);
+  if (packageProposal === undefined) {
+    throw new TypeError('Expected installed body package proposal');
+  }
+  const packageContent = synchronizeLocalPreviewPackageContentSwitchesV1(
+    createLocalPreviewPackageContentStateV1({
+      snapshot,
+      recognition: recognitionRelease,
+      release: release.hydrated,
+    }),
+    packageProposal.entries.map(({ entryId, enabled }) => ({ entryId, enabled })),
+  );
+  const input = planInput({
+    snapshot,
+    manifest: base.manifest,
+    binding,
+    recognition,
+    closure,
+  }, proposal);
+  const draftInput: Parameters<typeof createWorkshopTavernApplyPlanDraft>[0] = {
+    ...input,
+    index: {
+      ...input.index,
+      packages: [release.indexPackage],
+    } as RegistryIndex,
+    closure,
+  };
+  return {
+    release,
+    packageContent,
+    input: draftInput,
   };
 }
 
@@ -936,81 +1431,187 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   ] as const)(
     'requires a verified transfer when $label',
     async ({ kind, installation, expectedTransfers }) => {
-      const release = entityReleaseFixture(kind);
-      const input = fixture(true, installation, 'source');
-      const withTarget = await executeLocalPreviewProposalActionV1(
-        createLocalPreviewProposalStateV1(input.actual),
-        {
-          actionId: 'select-workshop-for-character-name',
-          action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-          ...actionPorts(),
-        },
-      );
-      const proposal = await executeLocalPreviewProposalActionV1(withTarget, {
-        actionId: 'select-character-name-release',
-        action: { kind: 'select-exact-release', release: release.exactRelease },
-        resolver: {
-          resolve: async () => ({
-            status: 'resolved' as const,
-            components: [{
-              componentId: TARGET_COMPONENT_ID,
-              version: '5.2.0',
-            }],
-            packages: [{
-              packageId: CHARACTER_PACKAGE_ID,
-              packageType: 'dlc' as const,
-              version: CHARACTER_VERSION,
-              artifactSha256: CHARACTER_ARTIFACT_HASH,
-            }],
-            diagnosticCodes: [],
-          }),
-        },
-        releaseDefaults: {
-          hydrate: async () => ({
-            status: 'complete' as const,
-            releases: [release.exactRelease],
-          }),
-        },
-      });
-      const closure: HydratedReleaseDocumentClosureV1 = {
-        ...completeClosure(),
-        releases: [release.hydrated],
-        usage: {
-          releases: 1,
-          releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
-          entries: 1,
-        },
-      };
-      const basePlanInput = planInput(input, proposal);
+      const scenario = await entityPlanInput(kind, installation);
       const result = createWorkshopTavernApplyPlanDraft({
-        ...basePlanInput,
-        index: {
-          ...basePlanInput.index,
-          packages: [release.indexPackage],
-        },
-        closure,
+        ...scenario.input,
+        packageContent: installation === null
+          ? new Map()
+          : new Map([[
+              `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
+              entityPackageContentState(scenario.release),
+            ]]),
       });
 
       expect(result.plan.packages[0]?.entries).toEqual([{
         entryId: CHARACTER_ENTRY_ID,
         kind,
         enabled: true,
-        displayName: CHARACTER_DISPLAY_NAME,
-        images: [{
-          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
-          theme: 'default',
-          tags: ['portrait'],
-        }, {
-          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
-          theme: 'winter',
-          tags: ['portrait', 'winter'],
-          comment: 'Winter portrait',
-        }],
+        body: {
+          mode: installation === null ? 'restore-signed' : 'preserve-current',
+        },
       }]);
       expect(result.plan.packages[0]).not.toHaveProperty('imageAssets');
+      expect(result.plan).not.toHaveProperty('worldbookEntries');
+      expect(result.plan).not.toHaveProperty('regexes');
       expect(result.releaseDocuments).toHaveLength(expectedTransfers);
     },
   );
+
+  it('preserves modified Worldbook and Regex bodies during an enabled-only apply', () => {
+    const scenario = bodyPlanScenario();
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
+        scenario.packageContent,
+      ]]),
+    });
+
+    expect(result.plan.packages[0]?.entries).toEqual([{
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      kind: 'worldbook',
+      enabled: false,
+      body: { mode: 'preserve-current' },
+    }, {
+      entryId: BODY_REGEX_ENTRY_ID,
+      kind: 'regex',
+      enabled: true,
+      body: { mode: 'preserve-current' },
+    }]);
+    expect(result.releaseDocuments).toEqual([]);
+    expect(result.plan).not.toHaveProperty('worldbookEntries');
+    expect(result.plan).not.toHaveProperty('regexes');
+    expect(JSON.stringify(result.plan)).not.toContain('Locally modified Worldbook');
+    expect(JSON.stringify(result.plan)).not.toContain('Locally modified Regex');
+    expect(JSON.stringify(result.plan)).not.toContain('Signed Regex body');
+  });
+
+  it('restores one signed body while preserving its modified package peer', () => {
+    const scenario = bodyPlanScenario();
+    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+      scenario.packageContent,
+      BODY_WORLDBOOK_ENTRY_ID,
+    );
+
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
+        restored,
+      ]]),
+    });
+
+    expect(result.plan.packages[0]?.entries.map(({ entryId, body }) => ({
+      entryId,
+      mode: body.mode,
+    }))).toEqual([{
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      mode: 'restore-signed',
+    }, {
+      entryId: BODY_REGEX_ENTRY_ID,
+      mode: 'preserve-current',
+    }]);
+    expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it.each([
+    ['upgrade', '0.9.0'],
+    ['downgrade', '2.0.0'],
+  ] as const)(
+    'restores every body and ignores old package content on %s',
+    (_direction, installedVersion) => {
+      const scenario = bodyPlanScenario();
+      const tavern = scenario.input.snapshot.tavern;
+      if (tavern === null || tavern.installation === null) {
+        throw new TypeError('Expected an installed Tavern fixture');
+      }
+      const snapshot: LocalSnapshotV1 = {
+        ...scenario.input.snapshot,
+        tavern: {
+          ...tavern,
+          installation: {
+            ...tavern.installation,
+            packages: tavern.installation.packages.map((pkg) => ({
+              ...pkg,
+              version: installedVersion,
+            })),
+          },
+        },
+      };
+
+      const result = createWorkshopTavernApplyPlanDraft({
+        ...scenario.input,
+        snapshot,
+        packageContent: new Map([[
+          `${BODY_PACKAGE_ID}\u0000${installedVersion}`,
+          scenario.packageContent,
+        ]]),
+      });
+
+      expect(result.plan.packages[0]?.entries.map(({ body }) => body.mode)).toEqual([
+        'restore-signed',
+        'restore-signed',
+      ]);
+      expect(result.releaseDocuments).toHaveLength(1);
+    },
+  );
+
+  it('fails closed when an exact installed release has no body provenance state', async () => {
+    const installation = installationWithEntityName(
+      'worldbook',
+      CHARACTER_DISPLAY_NAME,
+    );
+    const scenario = await entityPlanInput('worldbook', installation);
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map(),
+    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
+
+  it('fails closed when installed package body provenance has an incomplete entry closure', () => {
+    const scenario = bodyPlanScenario();
+    const incomplete = {
+      ...scenario.packageContent,
+      entries: scenario.packageContent.entries.slice(0, 1),
+    };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
+        incomplete,
+      ]]),
+    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
+
+  it('fails closed when preserve intent has an extra installed entry', async () => {
+    const exact = installationWithEntityName(
+      'worldbook',
+      CHARACTER_DISPLAY_NAME,
+    );
+    const installation = {
+      ...exact,
+      packages: exact.packages.map((pkg) => ({
+        ...pkg,
+        entries: [...pkg.entries, {
+          entryId: 'entry_018f0000-0000-7000-8000-000000000199',
+          kind: 'worldbook' as const,
+          displayName: 'Unexpected inventory entry',
+          images: [],
+        }],
+      })),
+    };
+    const scenario = await entityPlanInput('worldbook', installation);
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
+        entityPackageContentState(scenario.release),
+      ]]),
+    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
 });
 const CORE_ID = 'daoyuan.core';
 const REGEX_COMPONENT_ID = 'daoyuan.regex.core';
@@ -1116,11 +1717,17 @@ function structuralCorePlan(
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },

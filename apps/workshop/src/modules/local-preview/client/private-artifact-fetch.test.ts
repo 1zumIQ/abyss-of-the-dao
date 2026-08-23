@@ -166,7 +166,7 @@ describe('Workshop private artifact client', () => {
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
     })).resolves.toEqual({
-      release: { ...data.release, signingKeyId },
+      release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
       artifactBytes: data.artifactBytes,
     });

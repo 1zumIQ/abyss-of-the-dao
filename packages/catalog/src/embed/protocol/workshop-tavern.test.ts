@@ -6,6 +6,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,
@@ -14,10 +15,12 @@ import {
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
+  workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernPlanPackageSchemaV1,
+  workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernRegexSchemaV1,
   workshopTavernSnapshotSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
@@ -36,8 +39,20 @@ const completeSnapshotEnvironment = {
     presetRegexes: false,
     runtime: true,
     extensions: true,
+    regexExecution: true,
   },
-  environment: { runtime: null, extensions: [] },
+  environment: {
+    runtime: {
+      sillyTavernVersion: '1.18.0',
+      tavernHelperVersion: '4.8.19',
+    },
+    extensions: [],
+    regexExecution: {
+      extensionEnabled: false,
+      characterAllowed: false,
+      activePreset: null,
+    },
+  },
 } as const;
 const emptyComponentSelection = {
   coreVersion: '5.3.0',
@@ -55,8 +70,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(6);
-    expect(encoded.schemaVersion).toBe(6);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(8);
+    expect(encoded.schemaVersion).toBe(8);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -93,6 +108,45 @@ describe('Workshop Tavern protocol codecs', () => {
         ...encoded.data,
         sourceSnapshotId: undefined,
         snapshotBytes: undefined,
+      },
+    }).success).toBe(false);
+  });
+
+  it('binds terminal consumption to the exact action and session', () => {
+    const recovery = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ready',
+      actionId: 'connect_0123456789',
+      releaseId: 'release-1',
+      generation: 1,
+      terminalActionId: 'action_0123456789',
+    });
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ack',
+      actionId: 'action_0123456789',
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(recovery).data).toMatchObject({
+      type: 'terminal-ready',
+      terminalActionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ack',
+      actionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        sessionNonce: undefined,
       },
     }).success).toBe(false);
   });
@@ -154,6 +208,51 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(result.success).toBe(false);
   });
 
+  it('requires bounded canonical RegistrySnapshot byte transfers for apply', () => {
+    const registrySnapshot = {
+      descriptorBytes: new Uint8Array([1]),
+      indexBytes: new Uint8Array([2]),
+    };
+    expect(workshopTavernRegistrySnapshotTransferSchemaV1.parse(
+      registrySnapshot,
+    )).toEqual(registrySnapshot);
+
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'prepare-apply',
+      actionId: 'action_0123456789',
+      plan: {
+        snapshotId: 'snapshot_0123456789',
+        registry: {
+          trustDomain: 'preview',
+          generation: '1',
+          indexSha256: 'a'.repeat(64),
+        },
+        componentSelection: {
+          ...emptyComponentSelection,
+          selectedComponentIds: [],
+        },
+        packages: [],
+        builtinRegexChanges: [],
+        primarySwitches: [],
+      },
+      registrySnapshot,
+      artifacts: [],
+    });
+    expect(workshopTavernFrameMessageCodec.decode(encoded).data)
+      .toMatchObject({ type: 'prepare-apply', registrySnapshot });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...encoded,
+      data: { ...encoded.data, registrySnapshot: undefined },
+    }).success).toBe(false);
+    expect(workshopTavernRegistrySnapshotTransferSchemaV1.safeParse({
+      descriptorBytes: new ArrayBuffer(1),
+      indexBytes: new Uint8Array([1]),
+    }).success).toBe(false);
+  });
+
   it('rejects every pre-rebaseline envelope instead of migrating it', () => {
     const legacyV1Frame = {
       schemaVersion: 1,
@@ -194,7 +293,18 @@ describe('Workshop Tavern protocol codecs', () => {
         actionId: 'action_0123456789',
       },
     }).success).toBe(false);
-    for (const schemaVersion of [2, 3, 4]) {
+    const currentFrame = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'capture-snapshot',
+      actionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...currentFrame,
+      schemaVersion: 7,
+    }).success).toBe(false);
+    for (const schemaVersion of [2, 3, 4, 5, 6, 7]) {
       expect(workshopTavernHostMessageCodec.safeDecode({
         schemaVersion,
         data: legacyHostData,
@@ -475,13 +585,16 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       componentSelection: emptyComponentSelection,
       packages: [],
-      worldbookEntries: [],
-      regexes: [],
       builtinRegexChanges: implementationChanges,
       primarySwitches: [],
     };
 
     expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      worldbookEntries: [],
+      regexes: [],
+    }).success).toBe(false);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => ({
@@ -555,7 +668,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(true);
   });
 
-  it('carries exact entity images and rejects pre-rebaseline inventories', () => {
+  it('carries only bounded body intent and rejects pre-v8 plan bodies', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -571,24 +684,13 @@ describe('Workshop Tavern protocol codecs', () => {
       entryId: 'character-entry',
       kind: 'character' as const,
       enabled: true,
-      displayName: '林雪\n别名',
-      images: [{
-        url: imageUrl,
-        theme: 'default',
-        tags: ['portrait'],
-        comment: '默认立绘',
-      }],
+      body: { mode: 'preserve-current' as const },
     };
     const worldbookEntry = {
       entryId: 'worldbook-entry',
       kind: 'worldbook' as const,
       enabled: true,
-      displayName: '玄门设定',
-      images: [{
-        url: 'https://images.example/sect.webp',
-        theme: 'map',
-        tags: ['lore', 'location'],
-      }],
+      body: { mode: 'restore-signed' as const },
     };
     const currentPlanPackage = {
       release,
@@ -597,20 +699,69 @@ describe('Workshop Tavern protocol codecs', () => {
 
     expect(workshopTavernPlanPackageSchemaV1.parse(currentPlanPackage))
       .toEqual(currentPlanPackage);
-    for (const displayName of ['名'.repeat(101), 'e\u0301', '名称\r别名']) {
-      expect(workshopTavernPlanPackageSchemaV1.safeParse({
+    const plan = {
+      snapshotId: 'snapshot_0123456789',
+      registry: {
+        trustDomain: 'preview' as const,
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      componentSelection: emptyComponentSelection,
+      packages: [currentPlanPackage],
+      builtinRegexChanges: [],
+      primarySwitches: [],
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      packages: [{
         ...currentPlanPackage,
-        entries: [{ ...characterEntry, displayName }, worldbookEntry],
-      }).success).toBe(false);
-    }
+        entries: [
+          characterEntry,
+          { ...worldbookEntry, entryId: characterEntry.entryId },
+        ],
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      packages: [currentPlanPackage, currentPlanPackage],
+    }).success).toBe(false);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
       entries: [{
-        entryId: 'character-entry',
-        kind: 'character',
-        enabled: true,
+        ...characterEntry,
+        displayName: 'Forged Character',
+        images: [],
       }],
     }).success).toBe(false);
+    expect(workshopTavernPlanPackageSchemaV1.safeParse({
+      release,
+      entries: [{
+        ...characterEntry,
+        body: { mode: 'release-document', raw: {} },
+      }],
+    }).success).toBe(false);
+    const characterLedgerEntry = {
+      entryId: characterEntry.entryId,
+      kind: characterEntry.kind,
+      displayName: '林雪\n别名',
+      images: [{
+        url: imageUrl,
+        theme: 'default',
+        tags: ['portrait'],
+        comment: '默认立绘',
+      }],
+    } as const;
+    const worldbookLedgerEntry = {
+      entryId: worldbookEntry.entryId,
+      kind: worldbookEntry.kind,
+      displayName: '玄门设定',
+      images: [{
+        url: 'https://images.example/sect.webp',
+        theme: 'map',
+        tags: ['lore', 'location'],
+      }],
+    } as const;
     const currentInstallation = {
       installationId: '123e4567-e89b-42d3-a456-426614174000',
       revision: 1,
@@ -625,17 +776,7 @@ describe('Workshop Tavern protocol codecs', () => {
         version: release.version,
         artifactSha256: release.artifact.sha256,
         releaseDocumentSha256: release.releaseDocumentSha256,
-        entries: [{
-          entryId: characterEntry.entryId,
-          kind: characterEntry.kind,
-          displayName: characterEntry.displayName,
-          images: characterEntry.images,
-        }, {
-          entryId: worldbookEntry.entryId,
-          kind: worldbookEntry.kind,
-          displayName: worldbookEntry.displayName,
-          images: worldbookEntry.images,
-        }],
+        entries: [characterLedgerEntry, worldbookLedgerEntry],
       }],
     };
     expect(workshopTavernInstallationSummarySchemaV1.parse(
@@ -649,10 +790,7 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       entries: [{
         ...characterEntry,
-        images: [{
-          assetId: 'asset_018f0f24-7b6c-7a11-8bc4-121212121212',
-          theme: 'default',
-        }],
+        raw: {},
       }],
     }).success).toBe(false);
     expect(workshopTavernInstallationSummarySchemaV1.safeParse({
@@ -691,16 +829,6 @@ describe('Workshop Tavern protocol codecs', () => {
       ...completeSnapshotEnvironment,
       diagnostics: [],
     }).success).toBe(true);
-    expect(workshopTavernPlanPackageSchemaV1.safeParse({
-      release,
-      entries: [{
-        ...characterEntry,
-        images: [{
-          ...characterEntry.images[0],
-          tags: ['portrait', 'portrait'],
-        }],
-      }],
-    }).success).toBe(false);
   });
 
   it('requires the complete current snapshot projection', () => {
@@ -727,9 +855,103 @@ describe('Workshop Tavern protocol codecs', () => {
         presetRegexes: false,
         runtime: true,
         extensions: true,
+        regexExecution: true,
       },
-      environment: { runtime: null, extensions: [] },
+      environment: completeSnapshotEnvironment.environment,
     }).success).toBe(true);
+
+    const unknownRegexExecution = {
+      ...completeSnapshotEnvironment,
+      coverage: {
+        ...completeSnapshotEnvironment.coverage,
+        regexExecution: false,
+      },
+      environment: {
+        ...completeSnapshotEnvironment.environment,
+        regexExecution: null,
+      },
+    } as const;
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...unknownRegexExecution,
+    }).success).toBe(true);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...unknownRegexExecution,
+      coverage: completeSnapshotEnvironment.coverage,
+    }).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...completeSnapshotEnvironment,
+      coverage: unknownRegexExecution.coverage,
+    }).success).toBe(false);
+  });
+
+  it('models only locally provable extension and Regex execution state', () => {
+    expect(WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE)
+      .toBe('>=1.18.0');
+
+    const installed = {
+      id: 'JS-Slash-Runner',
+      versionRange: '>=4.8.14',
+      installed: true,
+      enabled: true,
+      type: 'local',
+      version: '4.8.19',
+    } as const;
+    const environment = {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [installed],
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: false,
+        activePreset: {
+          apiId: 'openai',
+          name: 'Workshop preset',
+          allowed: true,
+        },
+      },
+    } as const;
+
+    expect(workshopTavernEnvironmentSchemaV1.parse(environment))
+      .toEqual(environment);
+    expect(workshopTavernEnvironmentSchemaV1.parse({
+      ...environment,
+      regexExecution: null,
+    })).toEqual({ ...environment, regexExecution: null });
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{
+        id: 'missing-extension',
+        versionRange: '*',
+        installed: false,
+      }],
+    }).success).toBe(true);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{ ...installed, upToDate: true }],
+    }).success).toBe(false);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{
+        id: 'missing-extension',
+        versionRange: '*',
+        installed: false,
+        enabled: false,
+        type: null,
+        version: null,
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      regexExecution: {
+        ...environment.regexExecution,
+        activePreset: { allowed: true },
+      },
+    }).success).toBe(false);
   });
 
   it('encodes one bounded canonical snapshot byte sequence', () => {

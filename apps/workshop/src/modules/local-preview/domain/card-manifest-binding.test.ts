@@ -242,11 +242,17 @@ function createTavernSnapshotFixture(options: Readonly<{
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },
@@ -507,11 +513,17 @@ async function bindImplementationGroup(
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },

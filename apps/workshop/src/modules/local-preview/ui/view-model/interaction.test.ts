@@ -24,6 +24,7 @@ function actual(
 ): LocalPreviewActualStateV1 {
   return {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact',
     coreVersion: '51.0.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
@@ -50,6 +51,7 @@ function actual(
         entryId: ENTRY_ID,
         kind: availability === 'withdrawn' ? 'worldbook' : 'character',
         enabled: false,
+        effectiveEnabled: false,
         defaultEnabled: availability === 'withdrawn' ? null : true,
         bindingStatus: availability === 'withdrawn'
           ? 'unverified-withdrawn'
@@ -166,6 +168,7 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
         entryId: LEGACY_REGEX_ENTRY_ID,
         kind: 'regex' as const,
         enabled: true,
+        effectiveEnabled: true,
         defaultEnabled: true,
         bindingStatus: 'exact' as const,
         implementationPeerEntryId: WORKSHOP_REGEX_ENTRY_ID,
@@ -178,6 +181,7 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
         entryId: WORKSHOP_REGEX_ENTRY_ID,
         kind: 'regex' as const,
         enabled: false,
+        effectiveEnabled: false,
         defaultEnabled: true,
         bindingStatus: 'exact' as const,
         implementationPeerEntryId: LEGACY_REGEX_ENTRY_ID,
@@ -192,6 +196,7 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       ...installed.entries[0]!,
       kind: 'regex' as const,
       enabled: true,
+      effectiveEnabled: true,
       defaultEnabled: true,
       bindingStatus: 'exact' as const,
       diagnostics: [],
@@ -199,7 +204,21 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
     diagnostics: [],
   };
   return {
-    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    regexExecution: {
+      extensionEnabled: true,
+      characterAllowed: true,
+      activePreset: null,
+    },
     cardContext: 'exact',
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -394,6 +413,7 @@ describe('local preview interaction projection', () => {
         entries: candidate.entries.map((entry) => ({
           ...entry,
           enabled: entry.defaultEnabled,
+          effectiveEnabled: entry.defaultEnabled,
           editable: true,
           source: 'release-default' as const,
         })),
@@ -456,8 +476,8 @@ describe('local preview interaction projection', () => {
     const projection = createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewProposalStateV1(ordinaryActual),
       graph: componentGraph(candidate.id, {
-        actual: 'disabled',
-        proposed: 'disabled',
+        actual: 'enabled',
+        proposed: 'enabled',
       }),
       packageContent: new Map(),
       readOnly: false,
@@ -466,7 +486,7 @@ describe('local preview interaction projection', () => {
     expect(projection.nodes[0]).toMatchObject({
       kind: 'component',
       membership: { installed: true, next: true },
-      runtimeStatus: { installed: 'disabled', next: 'disabled' },
+      runtimeStatus: { installed: 'enabled', next: 'enabled' },
       canChangeMembership: true,
     });
   });
@@ -484,6 +504,7 @@ describe('local preview interaction projection', () => {
           entryId: WORKSHOP_REGEX_ENTRY_ID,
           kind: 'regex',
           enabled: null,
+          effectiveEnabled: null,
           defaultEnabled: true,
           bindingStatus: 'ambiguous',
           diagnostics: [{

@@ -118,6 +118,7 @@ function proposedPackageForPin(
   registryIndex: VerifiedPinnedRegistryIndexV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
   actualPackageIds: ReadonlySet<string>,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedPackageV1 {
   const registryPackage = registryIndex.current.packages.find(
     (candidate) => candidate.packageId === packageId,
@@ -141,17 +142,21 @@ function proposedPackageForPin(
   const artifactSha256 = release.artifact.sha256;
   const provenance = actualPackageIds.has(packageId) ? 'actual' as const : 'user' as const;
   if (hydrated) {
-    const migrated = migrateLocalPreviewExactReleaseV1(current, {
-      packageId,
-      packageType: packageType(packageId),
-      version,
-      artifactSha256,
-      entries: Object.entries(hydrated.document.entries).map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: entry.defaultEnabled,
-      })),
-    });
+    const migrated = migrateLocalPreviewExactReleaseV1(
+      current,
+      {
+        packageId,
+        packageType: packageType(packageId),
+        version,
+        artifactSha256,
+        entries: Object.entries(hydrated.document.entries).map(([entryId, entry]) => ({
+          entryId,
+          kind: entry.type,
+          defaultEnabled: entry.defaultEnabled,
+        })),
+      },
+      regexExecution,
+    );
     return Object.freeze({
       ...migrated,
       availability: release.availability,
@@ -206,6 +211,7 @@ function createDirectProposalState(
         input.registryIndex,
         input.closure,
         actualPackageIds,
+        input.actual?.regexExecution ?? null,
       ));
       hardPins.set(packageId, intent.version);
       hardExclusions.delete(packageId);

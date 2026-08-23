@@ -1,4 +1,8 @@
-import type { WorkshopTavernSnapshotCoverageV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
+  type WorkshopTavernRegexExecutionV1,
+  type WorkshopTavernSnapshotCoverageV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import semver from 'semver';
 
@@ -16,7 +20,10 @@ import type {
   InstalledPackageReleaseRecognitionStatus,
   InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
-import type { LocalSnapshotV1 } from './local-snapshot';
+import {
+  resolveLocalRegexEffectiveEnabledV1,
+  type LocalSnapshotV1,
+} from './local-snapshot';
 import type {
   HydratedReleaseDocumentClosureV1,
   HydratedReleaseDocumentV1,
@@ -54,8 +61,10 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_EXTENSION_MISSING',
   'TAVERN_EXTENSION_DISABLED',
   'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
-  'TAVERN_EXTENSION_STATUS_UNVERIFIED',
-  'TAVERN_EXTENSION_UPDATE_AVAILABLE',
+  'TAVERN_RUNTIME_VERSION_UNVERIFIED',
+  'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
+  'TAVERN_REGEX_EXTENSION_DISABLED',
+  'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
   'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
 ] as const;
 
@@ -84,6 +93,7 @@ export type LocalPreviewActualEntryV1 = Readonly<{
   entryId: string;
   kind: LocalPreviewManagedEntryKindV1;
   enabled: boolean | null;
+  effectiveEnabled: boolean | null;
   defaultEnabled: boolean | null;
   bindingStatus:
     | LocalManagedEntryBindingStatus
@@ -105,6 +115,7 @@ export type LocalPreviewAvailableEntryV1 = Readonly<{
   entryId: string;
   kind: ManagedEntryDefinitionV1['kind'];
   enabled: boolean | null;
+  effectiveEnabled: boolean | null;
   defaultEnabled: boolean;
   bindingStatus: LocalPreviewActualEntryV1['bindingStatus'];
   implementationPeerEntryId?: string | null;
@@ -154,6 +165,8 @@ export type LocalPreviewActualPackageV1 = Readonly<{
 
 export type LocalPreviewActualStateV1 = Readonly<{
   coverage: WorkshopTavernSnapshotCoverageV1;
+  /** Captured host execution gates; null for ordinary imported card files. */
+  regexExecution: WorkshopTavernRegexExecutionV1 | null;
   cardContext: 'exact' | 'unsupported-card';
   coreVersion: string | null;
   cardManifestHash: string | null;
@@ -200,8 +213,10 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_EXTENSION_MISSING: 'blocking',
   TAVERN_EXTENSION_DISABLED: 'blocking',
   TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'blocking',
-  TAVERN_EXTENSION_STATUS_UNVERIFIED: 'warning',
-  TAVERN_EXTENSION_UPDATE_AVAILABLE: 'warning',
+  TAVERN_RUNTIME_VERSION_UNVERIFIED: 'blocking',
+  TAVERN_RUNTIME_VERSION_UNSUPPORTED: 'blocking',
+  TAVERN_REGEX_EXTENSION_DISABLED: 'warning',
+  TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'warning',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'warning',
 } as const satisfies Readonly<Record<
   LocalPreviewActualDiagnosticCode,
@@ -274,21 +289,38 @@ function recognitionDiagnosticCode(
   return code;
 }
 
+function effectiveEntryEnabled(
+  snapshot: LocalSnapshotV1,
+  kind: LocalPreviewManagedEntryKindV1,
+  enabled: boolean | null,
+): boolean | null {
+  return kind === 'regex'
+    ? resolveLocalRegexEffectiveEnabledV1(
+        enabled,
+        'character',
+        snapshot.environment.regexExecution,
+      )
+    : enabled;
+}
+
 export type LocalPreviewRuntimeStatusV1 =
   | 'enabled'
   | 'mixed'
   | 'disabled'
   | 'unknown';
 
-/** Runtime activation is derived exclusively from member entry switches. */
+/** Runtime activation prefers host-gated switches over raw entry switches. */
 export function localPreviewRuntimeStatusV1(
-  entries: readonly Readonly<{ enabled: boolean | null }>[],
+  entries: readonly Readonly<{
+    effectiveEnabled: boolean | null;
+  }>[],
 ): LocalPreviewRuntimeStatusV1 {
-  if (entries.length === 0 || entries.some(({ enabled }) => enabled === null)) {
+  const switches = entries.map(({ effectiveEnabled }) => effectiveEnabled);
+  if (switches.length === 0 || switches.some((enabled) => enabled === null)) {
     return 'unknown';
   }
-  if (entries.every(({ enabled }) => enabled === true)) return 'enabled';
-  if (entries.every(({ enabled }) => enabled === false)) return 'disabled';
+  if (switches.every((enabled) => enabled === true)) return 'enabled';
+  if (switches.every((enabled) => enabled === false)) return 'disabled';
   return 'mixed';
 }
 
@@ -362,6 +394,11 @@ function componentCatalogAndStates(
             entryId,
             kind: definition.kind,
             enabled: localBinding?.enabled ?? null,
+            effectiveEnabled: effectiveEntryEnabled(
+              snapshot,
+              definition.kind,
+              localBinding?.enabled ?? null,
+            ),
             defaultEnabled: definition.defaultEnabled,
             bindingStatus: localBinding?.status ?? 'unmatched',
             implementationPeerEntryId: implementationPeers.get(entryId) ?? null,
@@ -482,15 +519,30 @@ function hydratedDocumentLookup(
   )));
 }
 
-function localSourceEnabled(
+function localSourceActivation(
   snapshot: LocalSnapshotV1,
   source: Readonly<{ kind: 'worldbook' | 'regex'; sourceIndex: number }>,
-): boolean | null {
+): Readonly<{
+  enabled: boolean | null;
+  effectiveEnabled: boolean | null;
+}> {
   const projections = source.kind === 'worldbook'
     ? snapshot.projection.worldbooks
     : snapshot.projection.regexes;
-  return projections.find(({ sourceIndex }) => sourceIndex === source.sourceIndex)
-    ?.enabled ?? null;
+  const projection = projections.find(
+    ({ sourceIndex }) => sourceIndex === source.sourceIndex,
+  );
+  const enabled = projection?.enabled ?? null;
+  return Object.freeze({
+    enabled,
+    effectiveEnabled: source.kind === 'regex'
+      ? resolveLocalRegexEffectiveEnabledV1(
+          enabled,
+          'character',
+          snapshot.environment.regexExecution,
+        )
+      : enabled,
+  });
 }
 
 function expectedMarkerKind(
@@ -518,6 +570,7 @@ function verifiedPackageEntries(
       claims.delete(entryId);
       const entryDiagnostics: LocalPreviewActualDiagnosticCode[] = [];
       let enabled: boolean | null = null;
+      let effectiveEnabled: boolean | null = null;
       if (!claim) {
         entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_MISSING');
       } else if (
@@ -526,7 +579,9 @@ function verifiedPackageEntries(
       ) {
         entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_KIND_MISMATCH');
       } else {
-        enabled = localSourceEnabled(snapshot, claim.sources[0]);
+        const activation = localSourceActivation(snapshot, claim.sources[0]);
+        enabled = activation.enabled;
+        effectiveEnabled = activation.effectiveEnabled;
         if (enabled === null) {
           entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_ENABLED_INVALID');
         }
@@ -536,6 +591,7 @@ function verifiedPackageEntries(
         entryId,
         kind: definition.type,
         enabled,
+        effectiveEnabled,
         defaultEnabled: definition.defaultEnabled,
         bindingStatus: 'recognized',
         implementationPeerEntryId: null,
@@ -555,14 +611,24 @@ function unverifiedPackageEntries(
 ): readonly LocalPreviewActualEntryV1[] {
   return Object.freeze(recognition.entries.map((claim): LocalPreviewActualEntryV1 => {
     const sourceKinds = new Set(claim.sources.map(({ kind }) => kind));
-    const enabledValues = claim.sources.map((source) => localSourceEnabled(snapshot, source));
+    const activations = claim.sources.map(
+      (source) => localSourceActivation(snapshot, source),
+    );
+    const enabledValues = activations.map(({ enabled }) => enabled);
+    const effectiveEnabledValues = activations.map(
+      ({ effectiveEnabled }) => effectiveEnabled,
+    );
     const enabled = enabledValues.length === 1 ? enabledValues[0] ?? null : null;
+    const effectiveEnabled = effectiveEnabledValues.length === 1
+      ? effectiveEnabledValues[0] ?? null
+      : null;
     return Object.freeze({
       entryId: claim.entryId,
       kind: sourceKinds.size === 1
         ? (claim.sources[0]?.kind ?? 'unknown')
         : 'unknown',
       enabled,
+      effectiveEnabled,
       defaultEnabled: null,
       bindingStatus: recognition.status === 'withdrawn'
         ? 'unverified-withdrawn'
@@ -695,6 +761,22 @@ function tavernEnvironmentDiagnosticCodes(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticCode[] {
   const codes: LocalPreviewActualDiagnosticCode[] = [];
+  if (snapshot.format === 'workshop-tavern-snapshot') {
+    const sillyTavernVersion = snapshot.environment.runtime?.sillyTavernVersion;
+    if (
+      !snapshot.coverage.runtime
+      || sillyTavernVersion === undefined
+      || semver.valid(sillyTavernVersion) === null
+    ) {
+      codes.push('TAVERN_RUNTIME_VERSION_UNVERIFIED');
+    } else if (!semver.satisfies(
+      sillyTavernVersion,
+      WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
+    )) {
+      codes.push('TAVERN_RUNTIME_VERSION_UNSUPPORTED');
+    }
+  }
+
   if (snapshot.coverage.extensions) {
     for (const extension of snapshot.environment.extensions) {
       if (!extension.installed) {
@@ -703,26 +785,33 @@ function tavernEnvironmentDiagnosticCodes(
       }
       if (!extension.enabled) codes.push('TAVERN_EXTENSION_DISABLED');
       if (
-        extension.version === null
-        || semver.valid(extension.version) === null
+        semver.valid(extension.version) === null
+        || !semver.satisfies(extension.version, extension.versionRange)
       ) {
-        codes.push('TAVERN_EXTENSION_STATUS_UNVERIFIED');
-      } else if (!semver.satisfies(extension.version, extension.versionRange)) {
         codes.push('TAVERN_EXTENSION_VERSION_UNSUPPORTED');
-      }
-      if (extension.type === null || extension.upToDate === null) {
-        codes.push('TAVERN_EXTENSION_STATUS_UNVERIFIED');
-      } else if (!extension.upToDate) {
-        codes.push('TAVERN_EXTENSION_UPDATE_AVAILABLE');
       }
     }
   }
 
+  const regexExecution = snapshot.environment.regexExecution;
+  const hasEnabledCharacterRegex = snapshot.projection.regexes.some(
+    ({ enabled }) => enabled === true,
+  );
+  if (hasEnabledCharacterRegex && regexExecution !== null) {
+    if (!regexExecution.extensionEnabled) {
+      codes.push('TAVERN_REGEX_EXTENSION_DISABLED');
+    } else if (!regexExecution.characterAllowed) {
+      codes.push('TAVERN_CHARACTER_REGEX_NOT_ALLOWED');
+    }
+  }
+
   const characterRegexIds = new Set(snapshot.projection.regexes.flatMap(
-    ({ locator }) => locator === null ? [] : [locator.sourceId],
+    ({ effectiveEnabled, locator }) => (
+      effectiveEnabled === true && locator !== null ? [locator.sourceId] : []
+    ),
   ));
-  if (snapshot.externalRegexes.some(({ scope, regex }) => (
-    regex.enabled
+  if (snapshot.externalRegexes.some(({ effectiveEnabled, scope, regex }) => (
+    effectiveEnabled
     && (
       (scope === 'global' && snapshot.coverage.globalRegexes)
       || (scope === 'preset' && snapshot.coverage.presetRegexes)
@@ -770,6 +859,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   ];
   const result: LocalPreviewActualStateV1 = {
     coverage: input.snapshot.coverage,
+    regexExecution: input.snapshot.environment.regexExecution,
     cardContext: input.binding.status,
     coreVersion: input.binding.coreVersion,
     cardManifestHash: input.binding.cardManifestHash,

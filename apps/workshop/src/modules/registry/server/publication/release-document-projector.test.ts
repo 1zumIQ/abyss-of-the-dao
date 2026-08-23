@@ -4,16 +4,11 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  formatWorkshopManagedEntryMarkerV1,
   workshopTavernApplyPlanSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createWorkshopDymodTransportVerifier,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
-import {
-  projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodWorldbookToTavernV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import type {
   WorkshopDymodPublicKeyRegistryEnvelopeV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
@@ -45,7 +40,10 @@ import {
   type PublicationFinalizationRead,
 } from '@/modules/publication/server';
 import {
+  createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
   encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV3,
+  registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV2,
 } from '@/modules/registry/domain';
 
@@ -92,6 +90,8 @@ const times = Object.freeze({
   verified: '2026-07-20T00:02:00.000Z',
   built: '2026-07-20T00:03:00.000Z',
 });
+const registrySnapshotKeyId = 'registry-snapshot-projector-test-v1';
+const registryObservedAt = Date.parse('2026-07-21T00:00:00.000Z');
 
 function canonicalIdentity(value: unknown) {
   const canonicalJson = requireCanonicalJson(value);
@@ -599,69 +599,129 @@ async function signedProjectionFixture() {
     artifact,
     releaseDocumentSha256,
   };
+  const registryIndex = registryIndexWireSchemaV3.parse({
+    schemaVersion: 3,
+    cardManifests: [],
+    packages: [{
+      packageId,
+      type: 'mod',
+      availability: 'available',
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Projection fixture publisher',
+        currentAvatarUrl: null,
+      },
+      releases: [{
+        version,
+        availability: 'available',
+        displayName: projected.package.displayName,
+        summary: projected.summary,
+        publishedAt: times.built,
+        counts: {
+          dependencies: Object.keys(projected.dependencies).length,
+          conflicts: Object.keys(projected.conflicts).length,
+          worldbookEntries: Object.values(projected.entries)
+            .filter((entry) => entry.type === 'worldbook').length,
+          characterEntries: Object.values(projected.entries)
+            .filter((entry) => entry.type === 'character').length,
+          regexEntries: Object.values(projected.entries)
+            .filter((entry) => entry.type === 'regex').length,
+          styles: Object.keys(projected.styles).length,
+          assets: Object.keys(projected.assets).length,
+        },
+        dependencies: projected.dependencies,
+        conflicts: projected.conflicts,
+        artifact,
+        releaseDocument: {
+          pathname: `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
+          sha256: releaseDocumentSha256,
+          byteLength: releaseDocumentBytes.byteLength,
+          mediaType: 'application/json',
+        },
+        thumbnail: null,
+      }],
+    }],
+  });
+  const registryIndexCanonical = encodeRegistryCanonicalJson(
+    registryIndexWireSchemaV3,
+    registryIndex,
+  );
+  const registryIndexSha256 = createHash('sha256')
+    .update(registryIndexCanonical.bytes)
+    .digest('hex');
+  const descriptorPayload = {
+    trustDomain: 'preview' as const,
+    generation: '1',
+    createdAt: '2026-07-20T00:00:00.000Z',
+    expiresAt: '2026-07-27T00:00:00.000Z',
+    contentBaseUrl: `${publicOrigin}/`,
+    indexPath: `workshop-static/registry/v1/indexes/${registryIndexSha256}.json`,
+    indexSha256: registryIndexSha256,
+    indexByteLength: registryIndexCanonical.byteLength,
+  };
+  const registryKeyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'Ed25519' },
+    true,
+    ['sign', 'verify'],
+  );
+  if (!('privateKey' in registryKeyPair)) {
+    throw new TypeError('Expected an Ed25519 Registry key pair');
+  }
+  const protectedBytes =
+    createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+      descriptorPayload,
+      registrySnapshotKeyId,
+    ).bytes;
+  const descriptorSignature = new Uint8Array(
+    await globalThis.crypto.subtle.sign(
+      { name: 'Ed25519' },
+      registryKeyPair.privateKey,
+      Uint8Array.from(protectedBytes).buffer,
+    ),
+  );
+  const registryPublicKey = new Uint8Array(
+    await globalThis.crypto.subtle.exportKey('raw', registryKeyPair.publicKey),
+  );
+  const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
+    schemaVersion: 1,
+    ...descriptorPayload,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: registrySnapshotKeyId,
+      value: Buffer.from(descriptorSignature).toString('base64url'),
+    },
+  });
+  const descriptorBytes = encodeRegistryCanonicalJson(
+    registrySnapshotDescriptorWireSchemaV1,
+    descriptor,
+  ).bytes;
   const packageEntries = [];
-  const worldbookEntries = [];
-  const regexes = [];
   for (const entryId of [
     ...projected.ordering.worldbookOrder,
     ...projected.ordering.regexOrder,
   ]) {
     const entry = projected.entries[entryId];
     if (entry === undefined) throw new Error('Expected projected entry');
-    const marker = formatWorkshopManagedEntryMarkerV1({
-      title: projected.package.displayName,
-      packageType: projected.package.type,
-      packageId,
-      version,
-      artifactSha256Prefix: artifact.sha256.slice(0, 16),
+    packageEntries.push({
       entryId,
+      kind: entry.type,
+      enabled: entry.defaultEnabled,
+      body: { mode: 'restore-signed' as const },
     });
-    const identity = { packageId, version, artifactSha256: artifact.sha256, entryId };
-    if (entry.type === 'regex') {
-      packageEntries.push({
-        entryId,
-        kind: 'regex' as const,
-        enabled: entry.defaultEnabled,
-        regexId: entry.content.id,
-      });
-      regexes.push({
-        identity: { ...identity, kind: 'regex' as const },
-        regex: projectWorkshopDymodRegexToTavernV1(
-          entry.content,
-          marker,
-          entry.content.id,
-          entry.defaultEnabled,
-        ),
-      });
-    } else {
-      packageEntries.push({
-        entryId,
-        kind: entry.type,
-        enabled: entry.defaultEnabled,
-        displayName: entry.content.displayName,
-        images: [...entry.content.images],
-      });
-      worldbookEntries.push({
-        identity: { ...identity, kind: entry.type },
-        entry: projectWorkshopDymodWorldbookToTavernV1(
-          entry.content.worldbook,
-          marker,
-          entry.defaultEnabled,
-        ),
-      });
-    }
   }
   const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
     snapshotId: 'snapshot_projected_release_0001',
-    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+    registry: {
+      trustDomain: descriptor.trustDomain,
+      generation: descriptor.generation,
+      indexSha256: descriptor.indexSha256,
+    },
     componentSelection: {
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
       selectedComponentIds: [],
     },
     packages: [{ release, entries: packageEntries }],
-    worldbookEntries,
-    regexes,
     builtinRegexChanges: [],
     primarySwitches: [],
   });
@@ -676,14 +736,26 @@ async function signedProjectionFixture() {
           encoding: 'base64url',
           value: dymodTestPublicKeyValue,
         },
+        [registrySnapshotKeyId]: {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: Buffer.from(registryPublicKey).toString('base64url'),
+        },
       },
     },
   };
   return {
-    verifier: createWorkshopDymodTransportVerifier(keyRegistry),
+    verifier: createWorkshopDymodTransportVerifier(keyRegistry, {
+      now: () => registryObservedAt,
+    }),
     plan: tavernPlan,
+    registrySnapshot: {
+      descriptorBytes,
+      indexBytes: registryIndexCanonical.bytes,
+    },
     transfer: {
-      release: { ...release, signingKeyId: plan.keyId },
+      release,
       releaseDocumentBytes,
       artifactBytes: built.artifactBytes,
     },
@@ -697,10 +769,12 @@ describe('ReleaseDocument publication projector', () => {
     expect(exact.projected.readme).toContain(`${publicOrigin}/packages/`);
     expect(exact.projected.styles['assets/theme.css'])
       .toContain(`${publicOrigin}/packages/`);
-    await expect(exact.verifier.verify({
+    const verified = await exact.verifier.verify({
       plan: exact.plan,
+      registrySnapshot: exact.registrySnapshot,
       artifacts: [exact.transfer],
-    })).resolves.toBeUndefined();
+    });
+    expect(verified.materials).toHaveLength(1);
 
     const rewrittenDocument = {
       ...exact.projected,
@@ -729,8 +803,12 @@ describe('ReleaseDocument publication projector', () => {
     };
     await expect(exact.verifier.verify({
       plan: rewrittenPlan,
+      registrySnapshot: exact.registrySnapshot,
       artifacts: [rewrittenTransfer],
-    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'registry-snapshot',
+    });
   });
 
   it('projects the complete strict public wire deterministically', () => {

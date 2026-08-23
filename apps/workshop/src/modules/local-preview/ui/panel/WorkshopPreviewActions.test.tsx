@@ -21,7 +21,7 @@ function createPreview(
       activateTavernBridge: vi.fn(async () => undefined),
       start: vi.fn(async () => true),
       importCardFile: vi.fn(async () => true),
-      importTavernSnapshot: vi.fn(async () => true),
+      captureTavernSnapshot: vi.fn(async () => true),
       setPackageIntent: vi.fn(async () => true),
       repair: vi.fn(async () => 'unchanged' as const),
       undo: vi.fn(async () => true),
@@ -40,7 +40,11 @@ function createPreview(
     },
     actionError: null,
     revision: 1,
-    tavernSnapshotAvailable: false,
+    tavern: {
+      bridge: { status: 'unavailable' },
+      operation: { status: 'idle' },
+      snapshotAvailable: false,
+    },
     registry: { status: 'available', source: 'current', error: null },
     state: workshopPreviewWorkerCurrentViewStateSchema.parse({
       analysis: { status: 'no-verdict', verdict: null, reason },

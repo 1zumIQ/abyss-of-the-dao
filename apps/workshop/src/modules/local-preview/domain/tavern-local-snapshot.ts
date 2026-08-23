@@ -12,10 +12,12 @@ import { LocalSnapshotDecodeError } from './errors';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
 import type {
   LocalCardProjectionV1,
+  LocalExternalRegexV1,
   LocalRegexProjectionV1,
   LocalSnapshotV1,
   LocalWorldbookProjectionV1,
 } from './local-snapshot';
+import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
@@ -94,6 +96,7 @@ function projectWorldbook(
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
   sourceIndex: number,
+  execution: WorkshopTavernSnapshotV1['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
   return Object.freeze({
     kind: 'regex',
@@ -103,6 +106,11 @@ function projectRegex(
       sourceName: regex.scriptName,
     }),
     enabled: regex.enabled,
+    effectiveEnabled: resolveLocalRegexEffectiveEnabledV1(
+      regex.enabled,
+      'character',
+      execution,
+    ),
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
       value: projectWorkshopTavernRegexObservableV1(regex),
@@ -172,15 +180,29 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       ({ entry }, index) => projectWorldbook(entry, index),
     )),
     regexes: Object.freeze(snapshot.regexes.map(
-      ({ regex }, index) => projectRegex(regex, index),
+      ({ regex }, index) => projectRegex(
+        regex,
+        index,
+        snapshot.environment.regexExecution,
+      ),
     )),
   });
+  const externalRegexes = Object.freeze(snapshot.externalRegexes.map(
+    ({ scope, regex }): LocalExternalRegexV1 => {
+      const effectiveEnabled = resolveLocalRegexEffectiveEnabledV1(
+        regex.enabled,
+        scope,
+        snapshot.environment.regexExecution,
+      );
+      return Object.freeze({ scope, regex: freezeTree(regex), effectiveEnabled });
+    },
+  ));
 
   return Object.freeze({
     format: 'workshop-tavern-snapshot',
     coverage: freezeTree(snapshot.coverage),
     environment: freezeTree(snapshot.environment),
-    externalRegexes: freezeTree(snapshot.externalRegexes),
+    externalRegexes,
     raw,
     projection,
     resourceUsage: Object.freeze({

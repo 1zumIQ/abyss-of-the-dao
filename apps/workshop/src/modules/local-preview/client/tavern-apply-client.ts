@@ -2,14 +2,19 @@
 
 import {
   workshopTavernApplyPlanSchemaV1,
+  workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   workshopTavernApplyWorkerResponseDataSchemaV1,
 } from '@/modules/local-preview/worker/protocol';
+import type {
+  WorkshopTavernApplyPlanDraftV1,
+} from './workshop-preview-session';
 
 export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
@@ -18,6 +23,7 @@ export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
 
 export type WorkshopTavernApplyPreparationV1 = Readonly<{
   plan: WorkshopTavernApplyPlanV1;
+  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;
 
@@ -30,10 +36,10 @@ function releaseKey(packageId: string, version: string): string {
  * retains the private Tavern snapshot.
  */
 export function createWorkshopTavernApplyPreparation(
-  rawWorkerResponse: unknown,
+  draft: WorkshopTavernApplyPlanDraftV1,
 ): WorkshopTavernApplyPreparationV1 {
   const response = workshopTavernApplyWorkerResponseDataSchemaV1.parse(
-    rawWorkerResponse,
+    draft.workerResponse,
   );
   if (response.type !== 'apply-plan') {
     throw new TypeError('Workshop Tavern apply plan is unavailable');
@@ -71,8 +77,12 @@ export function createWorkshopTavernApplyPreparation(
   if (documents.size !== 0) {
     throw new TypeError('Workshop Tavern ReleaseDocument is not selected');
   }
+  const registrySnapshot = workshopTavernRegistrySnapshotTransferSchemaV1.parse(
+    draft.registrySnapshot,
+  );
   return Object.freeze({
     plan,
+    registrySnapshot: Object.freeze(registrySnapshot),
     downloads: Object.freeze(downloads),
   });
 }

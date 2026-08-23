@@ -9,11 +9,21 @@ import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from './workshop-dymod/media-types';
 import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/text-contracts';
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+} from './workshop-registry-authority';
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
-// This protocol is the stable browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 6 as const;
+// This protocol is the current-only browser boundary shared by Workshop and Scripts.
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 8 as const;
+/**
+ * The current host contract depends on SillyTavern's public
+ * `writeExtensionFieldBulk` character writer.
+ */
+export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
+  '>=1.18.0' as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -21,6 +31,8 @@ export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
 
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   artifacts: 256,
+  registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,
   entries: 4_096,
   identifier: 256,
@@ -84,10 +96,34 @@ const transferableSnapshotBytesSchema = z.custom<Uint8Array>(
   'Expected bounded transferable snapshot bytes',
 );
 
+const transferableRegistryDescriptorBytesSchema = z.custom<Uint8Array>(
+  (value) => value instanceof Uint8Array
+    && value.byteLength > 0
+    && value.byteLength
+      <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.registryDescriptorBytes,
+  'Expected bounded RegistrySnapshot descriptor bytes',
+);
+const transferableRegistryIndexBytesSchema = z.custom<Uint8Array>(
+  (value) => value instanceof Uint8Array
+    && value.byteLength > 0
+    && value.byteLength <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.registryIndexBytes,
+  'Expected bounded Registry Index bytes',
+);
+
 export const workshopTavernRegistryIdentitySchemaV1 = z.strictObject({
   trustDomain: z.enum(['production', 'preview']),
   generation: registryGenerationSchema,
   indexSha256: lowercaseSha256Schema,
+});
+
+/**
+ * Canonical signed RegistrySnapshot bytes. The identity carried by an apply
+ * plan becomes authoritative only after the Tavern verifier validates this
+ * descriptor, its referenced Index, and every selected Release membership.
+ */
+export const workshopTavernRegistrySnapshotTransferSchemaV1 = z.strictObject({
+  descriptorBytes: transferableRegistryDescriptorBytesSchema,
+  indexBytes: transferableRegistryIndexBytesSchema,
 });
 
 export const workshopTavernComponentSelectionStateSchemaV1 = z.strictObject({
@@ -132,11 +168,6 @@ export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
   artifact: workshopTavernArtifactIdentitySchemaV1,
   releaseDocumentSha256: lowercaseSha256Schema,
 });
-
-export const workshopTavernTransferredReleaseIdentitySchemaV1 =
-  workshopTavernReleaseIdentitySchemaV1.extend({
-    signingKeyId: boundedIdentifierSchema,
-  });
 
 const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
   title: z.string().min(1).max(256).refine(
@@ -461,6 +492,7 @@ export const workshopTavernSnapshotCoverageSchemaV1 = z.strictObject({
   presetRegexes: z.boolean(),
   runtime: z.boolean(),
   extensions: z.boolean(),
+  regexExecution: z.boolean(),
 });
 
 export type WorkshopTavernSnapshotCoverageV1 = z.infer<
@@ -481,20 +513,44 @@ export const workshopTavernRuntimeEnvironmentSchemaV1 = z.strictObject({
   tavernHelperVersion: boundedIdentifierSchema,
 });
 
-export const workshopTavernDeclaredExtensionSchemaV1 = z.strictObject({
+const workshopTavernDeclaredExtensionIdentitySchemaV1 = z.strictObject({
   id: boundedIdentifierSchema,
   versionRange: z.string().min(1).max(128),
-  installed: z.boolean(),
-  enabled: z.boolean(),
-  type: z.enum(['local', 'global', 'system']).nullable(),
-  version: boundedIdentifierSchema.nullable(),
-  upToDate: z.boolean().nullable(),
+});
+
+export const workshopTavernDeclaredExtensionSchemaV1 = z.discriminatedUnion(
+  'installed',
+  [
+    workshopTavernDeclaredExtensionIdentitySchemaV1.extend({
+      installed: z.literal(false),
+    }),
+    workshopTavernDeclaredExtensionIdentitySchemaV1.extend({
+      installed: z.literal(true),
+      enabled: z.boolean(),
+      type: z.enum(['local', 'global', 'system']),
+      version: boundedIdentifierSchema,
+    }),
+  ],
+);
+
+export const workshopTavernRegexExecutionSchemaV1 = z.strictObject({
+  extensionEnabled: z.boolean(),
+  characterAllowed: z.boolean(),
+  activePreset: z.strictObject({
+    apiId: boundedIdentifierSchema,
+    name: z.string().min(1).max(1_024).refine(
+      (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
+      'Expected a trimmed preset name without control characters',
+    ),
+    allowed: z.boolean(),
+  }).nullable(),
 });
 
 export const workshopTavernEnvironmentSchemaV1 = z.strictObject({
   runtime: workshopTavernRuntimeEnvironmentSchemaV1.nullable(),
   extensions: z.array(workshopTavernDeclaredExtensionSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  regexExecution: workshopTavernRegexExecutionSchemaV1.nullable(),
 });
 
 export type WorkshopTavernEnvironmentV1 = z.infer<
@@ -609,6 +665,17 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
       'resource-limit-exceeded',
     ]),
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
+}).superRefine((snapshot, context) => {
+  if (
+    snapshot.coverage.regexExecution
+    !== (snapshot.environment.regexExecution !== null)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['coverage', 'regexExecution'],
+      message: 'Regex execution coverage must match the captured environment',
+    });
+  }
 });
 
 const utf8Encoder = new TextEncoder();
@@ -652,41 +719,22 @@ export function decodeWorkshopTavernSnapshotBytesV1(
   return snapshot;
 }
 
-const workshopTavernPlanInventoryEntrySchemaV1 = z.discriminatedUnion('kind', [
-  z.strictObject({
-    ...workshopTavernEntityInventoryFieldsV1,
-    kind: z.literal('worldbook'),
-    enabled: z.boolean(),
-  }),
-  z.strictObject({
-    ...workshopTavernEntityInventoryFieldsV1,
-    kind: z.literal('character'),
-    enabled: z.boolean(),
-  }),
-  z.strictObject({
-    entryId: boundedIdentifierSchema,
-    kind: z.literal('regex'),
-    enabled: z.boolean(),
-    regexId: lowercaseUuidV4Schema,
-  }),
-]);
+export const workshopTavernPlanEntryBodySchemaV1 = z.strictObject({
+  mode: z.enum(['preserve-current', 'restore-signed']),
+});
+
+const workshopTavernPlanInventoryEntrySchemaV1 = z.strictObject({
+  entryId: boundedIdentifierSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+  enabled: z.boolean(),
+  body: workshopTavernPlanEntryBodySchemaV1,
+});
 
 export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   entries: z.array(workshopTavernPlanInventoryEntrySchemaV1)
+    .min(1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-});
-
-const workshopTavernWorldbookPlanEntrySchemaV1 = z.strictObject({
-  identity: workshopTavernManagedEntryIdentitySchemaV1,
-  entry: workshopTavernWorldbookEntrySchemaV1.omit({ uid: true }),
-});
-
-const workshopTavernRegexPlanEntrySchemaV1 = z.strictObject({
-  identity: workshopTavernManagedEntryIdentitySchemaV1.extend({
-    kind: z.literal('regex'),
-  }),
-  regex: workshopTavernRegexSchemaV1,
 });
 
 const workshopTavernBuiltinRegexImplementationSchemaV1 = z.strictObject({
@@ -819,10 +867,6 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
   componentSelection: workshopTavernComponentSelectionStateSchemaV1,
   packages: z.array(workshopTavernPlanPackageSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
-  worldbookEntries: z.array(workshopTavernWorldbookPlanEntrySchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  regexes: z.array(workshopTavernRegexPlanEntrySchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   builtinRegexChanges: z.array(
     workshopTavernBuiltinRegexChangeSchemaV1,
   ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
@@ -831,12 +875,43 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
     enabled: z.boolean(),
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 }).superRefine((plan, context) => {
+  const packageIds = new Set<string>();
+  const entryIds = new Set<string>();
+  let entryCount = 0;
+  for (const [packageIndex, pkg] of plan.packages.entries()) {
+    if (packageIds.has(pkg.release.packageId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['packages', packageIndex, 'release', 'packageId'],
+        message: 'Plan package IDs must be unique',
+      });
+    }
+    packageIds.add(pkg.release.packageId);
+    for (const [entryIndex, entry] of pkg.entries.entries()) {
+      entryCount += 1;
+      if (entryIds.has(entry.entryId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['packages', packageIndex, 'entries', entryIndex, 'entryId'],
+          message: 'Plan entry IDs must be unique',
+        });
+      }
+      entryIds.add(entry.entryId);
+    }
+  }
+  if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packages'],
+      message: 'Plan entry count exceeds its aggregate limit',
+    });
+  }
   addDuplicateBuiltinRegexIdentityIssues(plan.builtinRegexChanges, context);
   addBuiltinRegexImplementationIssues(plan.builtinRegexChanges, context);
 });
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
-  release: workshopTavernTransferredReleaseIdentitySchemaV1,
+  release: workshopTavernReleaseIdentitySchemaV1,
   releaseDocumentBytes: transferableBytesSchema,
   artifactBytes: transferableBytesSchema,
 });
@@ -874,6 +949,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       type: z.literal('prepare-apply'),
       actionId: actionIdSchema,
       plan: workshopTavernApplyPlanSchemaV1,
+      registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1,
       artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
         .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
     }),
@@ -882,6 +958,11 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       type: z.literal('apply-prepared'),
       actionId: actionIdSchema,
       previewId: opaqueIdSchema,
+    }),
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('terminal-ack'),
+      actionId: actionIdSchema,
     }),
     z.strictObject({
       ...frameMessageBase,
@@ -938,6 +1019,7 @@ export const workshopTavernFailureDiagnosticSchemaV1 = z.strictObject({
     'character-regex.substitute-mode',
     'character-regex.depth',
     'plan',
+    'registry-snapshot',
     'artifacts',
     'snapshot',
     'worldbook',
@@ -974,6 +1056,14 @@ const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
     transferableSnapshots: z.literal(true),
     pageOwnedChrome: z.literal(true),
   }),
+});
+const workshopTavernHostTerminalReadyMessageSchema = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('terminal-ready'),
+  actionId: connectionAttemptIdSchema,
+  releaseId: boundedIdentifierSchema,
+  generation: positiveSafeIntegerSchema,
+  terminalActionId: actionIdSchema,
 });
 const workshopTavernHostSnapshotMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
@@ -1029,6 +1119,7 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   'type',
   [
     workshopTavernHostReadyMessageSchemaV1,
+    workshopTavernHostTerminalReadyMessageSchema,
     workshopTavernHostSnapshotMessageSchemaV1,
     workshopTavernHostPreparedMessageSchema,
     workshopTavernHostApplyStateMessageSchema,
@@ -1047,11 +1138,11 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-const workshopTavernFrameMessageEnvelopeSchemaV6 = createEnvelopeSchema(
+const workshopTavernFrameMessageEnvelopeSchemaV8 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
 );
-const workshopTavernHostMessageEnvelopeSchemaV6 = createEnvelopeSchema(
+const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1059,19 +1150,22 @@ const workshopTavernHostMessageEnvelopeSchemaV6 = createEnvelopeSchema(
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
-  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV6,
+  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV8,
   migrate: (persisted) => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
-  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV6,
+  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV8,
   migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
   typeof workshopTavernRegistryIdentitySchemaV1
+>;
+export type WorkshopTavernRegistrySnapshotTransferV1 = z.infer<
+  typeof workshopTavernRegistrySnapshotTransferSchemaV1
 >;
 export type WorkshopTavernComponentSelectionStateV1 = z.infer<
   typeof workshopTavernComponentSelectionStateSchemaV1
@@ -1085,9 +1179,6 @@ export type WorkshopTavernArtifactIdentityV1 = z.infer<
 export type WorkshopTavernReleaseIdentityV1 = z.infer<
   typeof workshopTavernReleaseIdentitySchemaV1
 >;
-export type WorkshopTavernTransferredReleaseIdentityV1 = z.infer<
-  typeof workshopTavernTransferredReleaseIdentitySchemaV1
->;
 export type WorkshopTavernWorldbookEntryV1 = z.infer<
   typeof workshopTavernWorldbookEntrySchemaV1
 >;
@@ -1099,6 +1190,12 @@ export type WorkshopTavernRegexV1 = z.infer<
 >;
 export type WorkshopTavernObservedRegexV1 = z.infer<
   typeof workshopTavernObservedRegexSchemaV1
+>;
+export type WorkshopTavernDeclaredExtensionV1 = z.infer<
+  typeof workshopTavernDeclaredExtensionSchemaV1
+>;
+export type WorkshopTavernRegexExecutionV1 = z.infer<
+  typeof workshopTavernRegexExecutionSchemaV1
 >;
 export type WorkshopTavernInstallationSummaryV1 = z.infer<
   typeof workshopTavernInstallationSummarySchemaV1

@@ -1,16 +1,11 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
-  formatWorkshopManagedEntryMarkerV1,
   workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernBuiltinRegexChangeV1,
   type WorkshopTavernApplyPlanV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import {
-  projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodWorldbookToTavernV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
@@ -28,6 +23,10 @@ import type {
 import type {
   LocalPreviewProposalStateV1,
 } from '@/modules/local-preview/domain/proposal';
+import {
+  projectLocalPreviewPackageBodyIntentV1,
+  type LocalPreviewPackageContentStateV1,
+} from '@/modules/local-preview/domain/package-release-content';
 import type {
   LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
@@ -53,6 +52,7 @@ type TavernPlanInput = Readonly<{
   recognition: InstalledPackageRecognitionV1;
   proposal: LocalPreviewProposalStateV1;
   closure: HydratedReleaseDocumentClosureV1;
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
 }>;
 
 export class WorkshopTavernApplyPlanFailure extends Error {
@@ -90,38 +90,70 @@ function sameJson(left: unknown, right: unknown): boolean {
   }
 }
 
-function installationReleaseIsUnchanged(
+function exactInstalledRelease(
   input: TavernPlanInput,
   release: WorkshopTavernApplyPlanV1['packages'][number]['release'],
-  proposedEntries: WorkshopTavernApplyPlanV1['packages'][number]['entries'],
-): boolean {
-  const installed = input.snapshot.tavern?.installation?.packages.find(
-    (candidate) => (
-      candidate.packageId === release.packageId
-      && candidate.version === release.version
-    ),
-  );
-  if (
-    installed === undefined
-    || installed.artifactSha256 !== release.artifact.sha256
-    || installed.releaseDocumentSha256 !== release.releaseDocumentSha256
-  ) {
-    return false;
+): NonNullable<
+  NonNullable<LocalSnapshotV1['tavern']>['installation']
+>['packages'][number] | null {
+  const candidates = input.snapshot.tavern?.installation?.packages.filter(
+    ({ packageId }) => packageId === release.packageId,
+  ) ?? [];
+  if (candidates.length > 1) {
+    throw new TypeError('Workshop Tavern installed package identity is ambiguous');
   }
-  return proposedEntries.every((entry) => {
-    const installedEntries = installed.entries.filter(
-      ({ entryId }) => entryId === entry.entryId,
-    );
-    const installedEntry = installedEntries[0];
-    if (installedEntries.length !== 1 || installedEntry?.kind !== entry.kind) {
-      return false;
+  const installed = candidates[0];
+  return installed !== undefined
+    && installed.version === release.version
+    && installed.artifactSha256 === release.artifact.sha256
+    && installed.releaseDocumentSha256 === release.releaseDocumentSha256
+    ? installed
+    : null;
+}
+
+function installedReleaseInventoryIsExact(
+  installed: NonNullable<ReturnType<typeof exactInstalledRelease>>,
+  document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
+  currentRegexIds: ReadonlyMap<string, string>,
+): boolean {
+  const orderedEntryIds = [
+    ...document.ordering.worldbookOrder,
+    ...document.ordering.regexOrder,
+  ];
+  return installed.entries.length === orderedEntryIds.length
+    && installed.entries.every((entry, index) => {
+      const entryId = orderedEntryIds[index];
+      const definition = entryId === undefined
+        ? undefined
+        : document.entries[entryId];
+      if (
+        definition === undefined
+        || entry.entryId !== entryId
+        || entry.kind !== definition.type
+      ) {
+        return false;
+      }
+      if (definition.type !== 'regex') return true;
+      return entry.kind === 'regex'
+        && entry.regexId === currentRegexIds.get(
+          `${installed.packageId}\u0000${entryId}`,
+        );
+    });
+}
+
+function installedReleaseMetadataIsReusable(
+  installed: NonNullable<ReturnType<typeof exactInstalledRelease>>,
+  document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
+): boolean {
+  return installed.entries.every((entry) => {
+    const definition = document.entries[entry.entryId];
+    if (definition === undefined || entry.kind !== definition.type) return false;
+    if (definition.type === 'regex') {
+      return true;
     }
-    if (entry.kind === 'regex') {
-      return installedEntry.kind === 'regex' && installedEntry.regexId === entry.regexId;
-    }
-    return installedEntry.kind !== 'regex'
-      && installedEntry.displayName === entry.displayName
-      && sameJson(installedEntry.images, entry.images);
+    return entry.kind !== 'regex'
+      && entry.displayName === definition.content.displayName
+      && sameJson(entry.images, definition.content.images);
   });
 }
 
@@ -558,8 +590,6 @@ export function createWorkshopTavernApplyPlanDraft(
     release,
   ]));
   const packages: WorkshopTavernApplyPlanV1['packages'][number][] = [];
-  const worldbookEntries: WorkshopTavernApplyPlanV1['worldbookEntries'][number][] = [];
-  const regexes: WorkshopTavernApplyPlanV1['regexes'][number][] = [];
   const releaseDocuments:
     WorkshopTavernApplyPlanWorkerResponseV1['releaseDocuments'][number][] = [];
 
@@ -606,59 +636,56 @@ export function createWorkshopTavernApplyPlanDraft(
       ...hydratedDocument.ordering.worldbookOrder,
       ...hydratedDocument.ordering.regexOrder,
     ];
+    const installed = exactInstalledRelease(input, release);
+    const packageContent = input.packageContent.get(
+      releaseKey(proposed.id, proposed.version),
+    );
+    let bodyIntent: ReturnType<
+      typeof projectLocalPreviewPackageBodyIntentV1
+    > | null = null;
+    if (installed !== null) {
+      if (packageContent === undefined) {
+        throw new TypeError(
+          'Workshop Tavern current package body state is unavailable',
+        );
+      }
+      bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
+    }
+    const bodyIntentByEntryId = new Map(bodyIntent?.entries.map((entry) => (
+      [entry.entryId, entry] as const
+    )) ?? []);
+    if (
+      bodyIntent !== null
+      && (
+        bodyIntent.packageId !== proposed.id
+        || bodyIntent.version !== proposed.version
+        || bodyIntent.entries.length !== orderedEntryIds.length
+        || new Set(bodyIntent.entries.map(({ entryId }) => entryId)).size
+          !== bodyIntent.entries.length
+      )
+    ) {
+      throw new TypeError('Workshop Tavern package body intent is not exact');
+    }
     const packageEntries: WorkshopTavernApplyPlanV1[
       'packages'
     ][number]['entries'][number][] = [];
     for (const entryId of orderedEntryIds) {
       const definition = hydratedDocument.entries[entryId];
       const enabled = enabledByEntryId.get(entryId);
-      if (!definition || typeof enabled !== 'boolean') {
+      const currentBodyIntent = bodyIntentByEntryId.get(entryId);
+      if (
+        !definition
+        || typeof enabled !== 'boolean'
+        || (bodyIntent !== null && currentBodyIntent?.kind !== definition.type)
+      ) {
         throw new TypeError('Workshop Tavern entry target is incomplete');
       }
-      const identityBase = {
-        packageId: proposed.id,
-        version: proposed.version,
-        artifactSha256: proposed.artifactSha256,
+      packageEntries.push({
         entryId,
-      } as const;
-      const marker = formatWorkshopManagedEntryMarkerV1({
-        title: indexRelease.displayName,
-        packageType: registryPackage.type,
-        packageId: proposed.id,
-        version: proposed.version,
-        artifactSha256Prefix: proposed.artifactSha256.slice(0, 16),
-        entryId,
+        kind: definition.type,
+        enabled,
+        body: currentBodyIntent?.body ?? { mode: 'restore-signed' },
       });
-      if (definition.type === 'regex') {
-        const regexId = installedRegexIds.get(`${proposed.id}\u0000${entryId}`)
-          ?? definition.content.id;
-        packageEntries.push({ entryId, kind: 'regex', enabled, regexId });
-        regexes.push({
-          identity: { ...identityBase, kind: 'regex' },
-          regex: projectWorkshopDymodRegexToTavernV1(
-            definition.content,
-            marker,
-            regexId,
-            enabled,
-          ),
-        });
-      } else {
-        packageEntries.push({
-          entryId,
-          kind: definition.type,
-          enabled,
-          displayName: definition.content.displayName,
-          images: [...definition.content.images],
-        });
-        worldbookEntries.push({
-          identity: { ...identityBase, kind: definition.type },
-          entry: projectWorkshopDymodWorldbookToTavernV1(
-            definition.content.worldbook,
-            marker,
-            enabled,
-          ),
-        });
-      }
     }
     if (
       packageEntries.length !== proposed.entries.length
@@ -671,11 +698,29 @@ export function createWorkshopTavernApplyPlanDraft(
       release,
       entries: packageEntries,
     });
-    if (!installationReleaseIsUnchanged(
-      input,
-      release,
-      packageEntries,
-    )) {
+    const installedInventoryIsExact = installed !== null
+      && installedReleaseInventoryIsExact(
+        installed,
+        hydratedDocument,
+        installedRegexIds,
+      );
+    if (
+      packageEntries.some(({ body }) => body.mode === 'preserve-current')
+      && !installedInventoryIsExact
+    ) {
+      throw new TypeError(
+        'Workshop Tavern preserve intent does not match installed inventory',
+      );
+    }
+    if (
+      packageEntries.some(({ body }) => body.mode === 'restore-signed')
+      || installed === null
+      || !installedInventoryIsExact
+      || !installedReleaseMetadataIsReusable(
+        installed,
+        hydratedDocument,
+      )
+    ) {
       releaseDocuments.push({
         release,
         bytes: hydrated.canonicalBytes,
@@ -704,8 +749,6 @@ export function createWorkshopTavernApplyPlanDraft(
         .sort(),
     },
     packages,
-    worldbookEntries,
-    regexes,
     builtinRegexChanges: cardChanges.builtinRegexChanges,
     primarySwitches: cardChanges.primarySwitches,
     })

@@ -4,6 +4,8 @@ import {
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservableEntryV1,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernSnapshotV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -98,6 +100,8 @@ export type LocalRegexProjectionV1 = Readonly<{
     sourceName: string;
   }> | null;
   enabled: boolean | null;
+  /** Raw entry switch combined with every host execution gate. */
+  effectiveEnabled: boolean | null;
   contentIdentity: LocalEntryContentIdentityV1;
   diagnostics: readonly LocalEntryDiagnostic[];
 }>;
@@ -114,11 +118,40 @@ export type LocalSnapshotResourceUsageV1 = LocalJsonResourceUsage & Readonly<{
   localEntries: number;
 }>;
 
+export type LocalSnapshotEnvironmentV1 = Readonly<{
+  runtime: WorkshopTavernEnvironmentV1['runtime'];
+  extensions: readonly WorkshopTavernEnvironmentV1['extensions'][number][];
+  /** Null when the source cannot prove the current Tavern execution gates. */
+  regexExecution: WorkshopTavernRegexExecutionV1 | null;
+}>;
+
+export type LocalExternalRegexV1 = Readonly<{
+  scope: WorkshopTavernExternalRegexV1['scope'];
+  regex: WorkshopTavernObservedRegexV1;
+  effectiveEnabled: boolean | null;
+}>;
+
+export type LocalRegexExecutionScopeV1 = 'character' | 'global' | 'preset';
+
+/** Resolves a raw Regex entry switch against the complete execution gate. */
+export function resolveLocalRegexEffectiveEnabledV1(
+  enabled: boolean | null,
+  scope: LocalRegexExecutionScopeV1,
+  execution: WorkshopTavernRegexExecutionV1 | null,
+): boolean | null {
+  if (enabled === false) return false;
+  if (enabled === null || execution === null) return null;
+  if (!execution.extensionEnabled) return false;
+  if (scope === 'global') return true;
+  if (scope === 'character') return execution.characterAllowed;
+  return execution.activePreset?.allowed ?? false;
+}
+
 export type LocalSnapshotV1 = Readonly<{
   format: 'sillytavern-character-card-json' | 'workshop-tavern-snapshot';
   coverage: WorkshopTavernSnapshotCoverageV1;
-  environment: WorkshopTavernEnvironmentV1;
-  externalRegexes: readonly WorkshopTavernExternalRegexV1[];
+  environment: LocalSnapshotEnvironmentV1;
+  externalRegexes: readonly LocalExternalRegexV1[];
   raw: LocalJsonObject;
   projection: LocalCardProjectionV1;
   resourceUsage: LocalSnapshotResourceUsageV1;
@@ -146,6 +179,7 @@ export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
     presetRegexes: false,
     runtime: false,
     extensions: false,
+    regexExecution: false,
   });
 
 export function isLocalSnapshotCoverageComplete(
@@ -241,6 +275,7 @@ function projectRegexEntry(
   if (!enabledResult.success) {
     diagnostics.push(Object.freeze({ code: 'LOCAL_REGEX_ENABLED_INVALID' }));
   }
+  const enabled = enabledResult.success ? !enabledResult.data.disabled : null;
   return Object.freeze({
     kind: 'regex',
     sourceIndex,
@@ -250,7 +285,12 @@ function projectRegexEntry(
         sourceName: locatorResult.data.scriptName,
       })
       : null,
-    enabled: enabledResult.success ? !enabledResult.data.disabled : null,
+    enabled,
+    effectiveEnabled: resolveLocalRegexEffectiveEnabledV1(
+      enabled,
+      'character',
+      null,
+    ),
     contentIdentity: Object.freeze({
       kind: 'source-record' as const,
       value: entry,
@@ -310,6 +350,7 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
     environment: Object.freeze({
       runtime: null,
       extensions: [],
+      regexExecution: null,
     }),
     externalRegexes: [],
     raw: freezeJsonTree(document.value),

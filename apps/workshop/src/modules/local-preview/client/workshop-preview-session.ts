@@ -1,6 +1,9 @@
 'use client';
 
 import { z } from 'zod';
+import type {
+  WorkshopTavernRegistrySnapshotTransferV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
@@ -68,6 +71,11 @@ const workshopPreviewRegistryBytesSchemaV1 = z.strictObject({
 export type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
   typeof workshopPreviewRegistryBytesSchemaV1
 >>;
+
+export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
+  workerResponse: WorkshopTavernApplyPlanWorkerResponseV1;
+  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+}>;
 
 /** Public Registry transport only. Implementations must never accept local state. */
 export type WorkshopPreviewRegistryBytesPort = Readonly<{
@@ -415,6 +423,7 @@ export class WorkshopPreviewSession {
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state = createEmptyState();
   #registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
+  #registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 | null = null;
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
   #latestActionId: string | null = null;
@@ -680,7 +689,7 @@ export class WorkshopPreviewSession {
 
   async createTavernApplyPlan(
     snapshotId: string,
-  ): Promise<WorkshopTavernApplyPlanWorkerResponseV1> {
+  ): Promise<WorkshopTavernApplyPlanDraftV1> {
     await this.start();
     if (this.#terminated || this.#worker === null) {
       throw new WorkshopPreviewSessionTerminatedError();
@@ -717,7 +726,17 @@ export class WorkshopPreviewSession {
       this.#pendingTavernApplyPlans.delete(requestId);
       pending?.reject(new WorkshopPreviewWorkerProtocolError());
     }
-    return completion;
+    const workerResponse = await completion;
+    const registrySnapshot = this.#registrySnapshot;
+    if (this.#terminated) throw new WorkshopPreviewSessionTerminatedError();
+    if (registrySnapshot === null) throw new WorkshopPreviewWorkerProtocolError();
+    return Object.freeze({
+      workerResponse,
+      registrySnapshot: Object.freeze({
+        descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
+        indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
+      }),
+    });
   }
 
   async loadLocalPreviewNodeDetail(
@@ -964,6 +983,7 @@ export class WorkshopPreviewSession {
       this.#worker = null;
     }
     this.#registrySnapshotSource = null;
+    this.#registrySnapshot = null;
     this.#latestActionId = null;
     this.#state = createEndedState();
     this.#notify();
@@ -1016,12 +1036,16 @@ export class WorkshopPreviewSession {
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
+    const registrySnapshot = Object.freeze({
+      descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
+      indexBytes: Uint8Array.from(loaded.indexBytes),
+    });
     let state: WorkshopPreviewWorkerViewState;
     try {
       state = await this.#dispatch({
         kind: 'bootstrap-registry',
-        descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
-        indexBytes: Uint8Array.from(loaded.indexBytes),
+        descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
+        indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
       });
     } catch (error) {
       if (
@@ -1052,6 +1076,7 @@ export class WorkshopPreviewSession {
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
+    this.#registrySnapshot = registrySnapshot;
     this.#registrySnapshotSource = loaded.source;
     this.#notify();
     return state;
