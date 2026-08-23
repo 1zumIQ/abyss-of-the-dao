@@ -30,9 +30,12 @@ const releaseContent = vi.hoisted(() => ({
   query: vi.fn(),
 }));
 
-vi.mock('@/modules/registry/ui/client/session', () => ({
-  useWorkshopConsumerRegistry: () => ({ releaseContent }),
-}));
+vi.mock(
+  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
+  () => ({
+    useWorkshopConsumerRegistry: () => ({ releaseContent }),
+  }),
+);
 
 vi.mock('@daoyuan/ui/badge', () => ({
   Badge: ({ children }: Readonly<{ children: ReactNode }>) => <span>{children}</span>,
