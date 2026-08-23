@@ -1,14 +1,83 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: preview-cf
-commits: 4ae6aabfb5f9603807d4b90e95a75f79d6067e14..4ae6aabfb5f9603807d4b90e95a75f79d6067e14
+commits: 4ae6aabfb5f9603807d4b90e95a75f79d6067e14..afb85c7dc60ac586e344ed43fac57a9c5680df01
 ---
 
 # Workshop CardComponent Installation Semantics
 
 ## Report
+
+Delivered ordinary CardComponent logical uninstall across the complete Local Preview lifecycle.
+Package removal still deletes Workshop-owned content through the package Installation Ledger;
+omitting a safely addressable ordinary CardComponent now keeps its built-in rows and targets every
+reviewed member off. The reviewed character-injection peer remains the only exclusive physical
+implementation replacement and still rewrites its existing eight Regex carriers atomically.
+
+The disabled `DaoYuan Workshop · Installation Ledger` entry now also carries one independent,
+current-only component-selection v1 sidecar. Exact-current empty selection is authoritative,
+missing selection bootstraps from the current card, and a core/CardManifest mismatch discards every
+old optional component ID before the normal current resolver runs. No component-state migration,
+legacy component reader, dual write, alias, or separate upgrade engine was added. Existing package
+ledger v1-v3 readers and package ownership semantics remain unchanged.
+
+Resolution now keeps packages, required components, explicit intent, pins, and exclusions hard
+while attempting ordinary installed components as bounded soft retention preferences. Therefore a
+package conflict can close an ordinary component, while a current dependency can select an
+addressable all-off component and restore its reviewed defaults. The hard solve, implementation
+completion, and all soft attempts share one request-level duration/iteration budget and recheck
+cancellation between kernel calls. After import hydration, the client reuses the normal repair
+action once only for a final repairable verdict, explicit package intent, or a reset component
+selection; incomplete/network states remain explicit retries.
+
+Delivery commits:
+
+- `a03ff0a1763990bb48c9df785cb38b362a0d2173` — introduced the current selection contract,
+  resolver/application semantics, projection/UI alignment, documentation, and regressions.
+- `afb85c7dc60ac586e344ed43fac57a9c5680df01` — closed upgrade/all-off and shared-budget edges,
+  then simplified mismatched-core behavior to current-only reset and reconcile.
+
+Verification evidence:
+
+- Focused Workshop lifecycle regression: 4 files, 97 tests passed.
+- Independent-review focused checks: Scripts durable state/Controller 41 tests and Catalog Tavern
+  protocol 14 tests passed in addition to the 97 Workshop tests.
+- Workshop typecheck and full Workshop lint passed; `git diff --check` passed.
+- Final `pnpm check` passed all 47 tasks, including 508 Workshop files / 3918 tests, 8 workflow
+  tests, 18 Cloudflare Worker tests, 3458 production-source module-boundary checks, and 7 resolver
+  Rust tests.
+- `pnpm build:cloudflare` and `pnpm build:vercel` each passed all 5 tasks.
+- The final commit hook independently passed all 50 affected tasks and again passed 508 Workshop
+  files / 3918 tests.
+
+Journey evidence:
+
+1. Static lifecycle tracing showed the original asymmetry: physically recognized ordinary
+   components were hard solver roots, while only the character-injection group had an explicit
+   replaceable implementation and materialization path.
+2. The implementation separated logical selection from physical addressability, reused the normal
+   resolver for close/enable/dependency decisions, and kept lifecycle-specific materialization in
+   apply planning rather than teaching the solver how Tavern rows are deleted or switched.
+3. First independent review found two material edges: a reset/exact-empty selection could leave a
+   physically re-enabled ordinary component on, and every soft attempt received a fresh solver
+   budget. Apply planning was broadened to close every safe proposal-absent ordinary current
+   component, and the adapter was changed to one request-shared monotonic budget with per-attempt
+   cancellation checks.
+4. The upgrade path was then deliberately simplified: mismatched core/CardManifest selection no
+   longer migrates stable optional IDs. It resets them and performs one ordinary current repair
+   after release hydration, reducing compatibility surface while preserving compatible package
+   resolution.
+5. A second independent read-only review of
+   `4ae6aabfb5f9603807d4b90e95a75f79d6067e14..afb85c7dc60ac586e344ed43fac57a9c5680df01`
+   reported no findings and confirmed both earlier findings, package ownership, reviewed role-pool
+   replacement, current-only reset, exact-empty authority, and non-recursive repair guards.
+
+Verification and review were local only. No Registry publication, deployment, Scripts release,
+database/R2 mutation, or real Tavern host write/readback was performed. Real-host behavior remains
+covered by the existing Controller, codec, apply-plan, CAS, and readback tests rather than a live
+mutation in this delivery.
 
 ## [S1] Problem
 
@@ -341,7 +410,7 @@ and version batch are not boundaries.
 - [x] T18: Complete fresh local verification — acceptance: focused regressions, relevant Catalog/
   Workshop/Scripts suites, affected typecheck/lint, module boundaries, full check and required local
   builds pass or have explicitly classified pre-existing failures (covers: S6; depends: T17)
-- [ ] T19: Complete independent review and delivery record — acceptance: a fresh reviewer passes
+- [x] T19: Complete independent review and delivery record — acceptance: a fresh reviewer passes
   spec compliance, correctness and codebase consistency with no unresolved critical finding, and
   this document records the reviewed range, verification and journey evidence without remote
   publication or mutation (covers: S1-S7; depends: T18)
