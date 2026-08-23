@@ -237,6 +237,7 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useState(false);
   const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
@@ -258,7 +259,7 @@ function GalleryClientContent({
   }
 
   return (
-    <main className="l-app-shell">
+    <main className={`l-app-shell${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}`}>
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title="人物小全"
@@ -487,6 +488,8 @@ function GalleryClientContent({
           resultStatusLabel={searchStatusLabel}
           activeFilterCount={activeFilterCount}
           onResetFilters={resetFilters}
+          isCollapsed={isFilterPanelCollapsed}
+          onCollapsedChange={setIsFilterPanelCollapsed}
         />
 
         <div

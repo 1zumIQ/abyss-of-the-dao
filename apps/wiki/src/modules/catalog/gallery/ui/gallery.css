@@ -2,6 +2,8 @@
   --desktop-page-gutter: 1rem;
   --desktop-filter-width: 24.5rem;
   --desktop-filter-gap: 1rem;
+  --filter-panel-motion-duration: 180ms;
+  --filter-panel-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --desktop-filter-rail: calc(var(--desktop-page-gutter) + var(--desktop-filter-width) + var(--desktop-filter-gap));
   --desktop-safe-content-width: calc(100vw - var(--desktop-filter-rail) - var(--desktop-filter-rail));
   --desktop-content-shift: calc((var(--desktop-filter-width) + var(--desktop-filter-gap)) / 2);
@@ -17,6 +19,19 @@
 
 .l-results-panel {
   min-width: 0;
+}
+
+@media (width > 93.75rem) {
+  .l-app-shell {
+    transition:
+      width var(--filter-panel-motion-duration) var(--filter-panel-motion-easing),
+      margin-left var(--filter-panel-motion-duration) var(--filter-panel-motion-easing);
+  }
+
+  .l-app-shell.is-filter-panel-collapsed {
+    --desktop-safe-content-width: calc(100vw - (var(--desktop-page-gutter) * 2));
+    --desktop-content-shift: 0rem;
+  }
 }
 
 .c-page-header {
@@ -179,6 +194,10 @@
     linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 3.5%, transparent), transparent 6rem),
     var(--panel);
   box-shadow: 0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 46%, transparent), 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
+  transition:
+    transform var(--filter-panel-motion-duration) var(--filter-panel-motion-easing),
+    opacity 140ms ease,
+    visibility 0s linear;
 }
 
 .c-filter-panel::before {
@@ -187,6 +206,225 @@
   inset: 0 0 auto;
   height: 0.0625rem;
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent);
+}
+
+.c-gallery-filter-toggle {
+  display: none;
+}
+
+@media (width > 93.75rem) {
+  .c-filter-panel.is-collapsed {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(calc(-100% - var(--desktop-page-gutter)));
+    transition:
+      transform var(--filter-panel-motion-duration) var(--filter-panel-motion-easing),
+      opacity 140ms ease,
+      visibility 0s linear var(--filter-panel-motion-duration);
+  }
+
+  .c-gallery-filter-toggle {
+    --filter-toggle-nudge: 0rem;
+    position: fixed;
+    top: 50%;
+    left: calc(var(--desktop-page-gutter) + var(--desktop-filter-width));
+    z-index: calc(var(--z-filter-panel) + 1);
+    display: block;
+    width: 2.75rem;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    color: var(--text-muted);
+    background: transparent;
+    box-shadow: none;
+    transform: translateY(-50%);
+    transition:
+      left var(--filter-panel-motion-duration) var(--filter-panel-motion-easing),
+      color 140ms ease;
+  }
+
+  .c-gallery-filter-toggle[aria-expanded] {
+    color: var(--text-muted);
+    background: transparent;
+  }
+
+  .c-gallery-filter-toggle::before,
+  .c-gallery-filter-toggle::after {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    transform: translateX(var(--filter-toggle-nudge));
+    pointer-events: none;
+  }
+
+  .c-gallery-filter-toggle::before {
+    inset: 0.125rem auto 0.125rem 0;
+    width: 2.25rem;
+    border: 0.0625rem solid var(--line-strong);
+    border-left-color: color-mix(in srgb, var(--line-strong) 56%, transparent);
+    border-radius: 0 0.625rem 0.625rem 0;
+    background: var(--panel);
+    box-shadow: none;
+    transition:
+      transform 140ms ease,
+      border-color 140ms ease,
+      background 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .c-gallery-filter-toggle::after {
+    inset: 0.4375rem auto 0.4375rem 0;
+    width: 0.125rem;
+    border-radius: 0 0.125rem 0.125rem 0;
+    background: var(--line-strong);
+    transition:
+      transform 140ms ease,
+      background 140ms ease;
+  }
+
+  .c-gallery-filter-toggle[data-state="collapsed"] {
+    left: 0.25rem;
+  }
+
+  .c-gallery-filter-toggle__icon-wrap {
+    position: absolute;
+    top: 50%;
+    left: 0.5625rem;
+    z-index: 1;
+    display: grid;
+    width: 1.125rem;
+    height: 1.125rem;
+    place-items: center;
+    transform: translate(var(--filter-toggle-nudge), -50%);
+    transition: transform 140ms ease;
+  }
+
+  .c-gallery-filter-toggle__icon {
+    width: 1.125rem;
+    height: 1.125rem;
+    overflow: visible;
+  }
+
+  .c-gallery-filter-toggle__tooltip {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 0.5rem);
+    z-index: 2;
+    width: max-content;
+    max-width: 10rem;
+    padding: 0.3125rem 0.5rem;
+    border: 0.0625rem solid var(--line-strong);
+    border-radius: 0.375rem;
+    color: var(--text);
+    background: var(--popover);
+    box-shadow:
+      0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 16%, transparent),
+      0 0 0 0.0625rem color-mix(in srgb, var(--panel-strong) 74%, transparent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    visibility: hidden;
+    opacity: 0;
+    transform: translate(0.25rem, -50%);
+    pointer-events: none;
+    transition:
+      opacity 120ms ease,
+      transform 120ms ease,
+      visibility 0s linear 120ms;
+  }
+
+  .c-gallery-filter-toggle:hover {
+    --filter-toggle-nudge: -0.0625rem;
+    color: var(--gold-bright);
+    background: transparent;
+  }
+
+  .c-gallery-filter-toggle[data-state="collapsed"]:hover {
+    --filter-toggle-nudge: 0.0625rem;
+  }
+
+  .c-gallery-filter-toggle:hover::before {
+    border-color: color-mix(in srgb, var(--gold-bright) 52%, var(--line-strong));
+    background: var(--panel-strong);
+    box-shadow: 0 0.1875rem 0.625rem color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  }
+
+  .c-gallery-filter-toggle:hover::after {
+    background: var(--gold-bright);
+  }
+
+  .c-gallery-filter-toggle:focus-visible::before {
+    border-color: color-mix(in srgb, var(--info) 44%, var(--line-strong));
+    background: var(--panel-strong);
+  }
+
+  .c-gallery-filter-toggle:focus-visible::after {
+    background: var(--info);
+  }
+
+  .c-gallery-filter-toggle:hover .c-gallery-filter-toggle__tooltip,
+  .c-gallery-filter-toggle:focus-visible .c-gallery-filter-toggle__tooltip {
+    visibility: visible;
+    opacity: 1;
+    transform: translate(0, -50%);
+    transition-delay: 500ms;
+  }
+
+  .c-gallery-filter-toggle:focus-visible {
+    color: var(--text);
+    border-color: transparent;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .c-gallery-filter-toggle:focus-visible::before {
+    box-shadow:
+      0 0 0 0.125rem var(--bg),
+      0 0 0 0.25rem var(--info),
+      0 0.1875rem 0.625rem color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  }
+
+  .c-gallery-filter-toggle:focus-visible .c-gallery-filter-toggle__tooltip {
+    transition-delay: 0ms;
+  }
+
+  .c-gallery-filter-toggle:hover:focus-visible {
+    color: var(--gold-bright);
+  }
+
+  .c-gallery-filter-toggle:hover:focus-visible::before {
+    border-color: color-mix(in srgb, var(--gold-bright) 52%, var(--line-strong));
+    box-shadow:
+      0 0 0 0.125rem var(--bg),
+      0 0 0 0.25rem var(--info),
+      0 0.1875rem 0.625rem color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  }
+
+  .c-gallery-filter-toggle:hover:focus-visible::after {
+    background: var(--gold-bright);
+  }
+
+  .c-gallery-filter-toggle:active:not(:disabled) {
+    --filter-toggle-nudge: -0.125rem;
+    background: transparent;
+    transform: translateY(-50%);
+  }
+
+  .c-gallery-filter-toggle[data-state="collapsed"]:active:not(:disabled) {
+    --filter-toggle-nudge: 0.125rem;
+  }
+
+  .c-gallery-filter-toggle:active::before {
+    background: var(--panel-soft);
+    box-shadow: none;
+  }
 }
 
 .c-filter-panel__toolbar {
@@ -547,6 +785,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .l-app-shell,
+  .c-filter-panel,
+  .c-filter-panel.is-collapsed,
+  .c-gallery-filter-toggle,
+  .c-gallery-filter-toggle::before,
+  .c-gallery-filter-toggle::after,
+  .c-gallery-filter-toggle__icon-wrap,
+  .c-gallery-filter-toggle__tooltip {
+    transition: none;
+  }
+
   .c-filter-panel__sort-control::before {
     transition: none;
   }

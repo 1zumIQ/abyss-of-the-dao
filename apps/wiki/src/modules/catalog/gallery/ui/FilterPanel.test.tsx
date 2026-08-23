@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/catalog/character/domain';
@@ -7,6 +7,66 @@ import { FilterPanel } from './FilterPanel';
 import { VersionControl } from './VersionControl';
 
 describe('FilterPanel', () => {
+  it('collapses the desktop panel without losing the current search', async () => {
+    const user = userEvent.setup();
+
+    function CollapsibleFilterPanel() {
+      const [query, setQuery] = useState('');
+      const [isCollapsed, setIsCollapsed] = useState(false);
+
+      return (
+        <FilterPanel
+          query={query}
+          onQueryChange={setQuery}
+          genders={new Set(GENDERS)}
+          onGendersChange={vi.fn()}
+          worlds={new Set(WORLDS)}
+          onWorldsChange={vi.fn()}
+          realms={new Set(REALM_TIERS)}
+          onRealmsChange={vi.fn()}
+          affiliations={new Set(AFFILIATIONS)}
+          onAffiliationsChange={vi.fn()}
+          favoritesOnly={false}
+          onFavoritesOnlyChange={vi.fn()}
+          orderMode="discovery"
+          rankingState="ready"
+          onOrderModeChange={vi.fn()}
+          portraitPreferences={{ female: false, special: false }}
+          onPortraitPreferenceChange={vi.fn()}
+          hasFemalePortraits
+          hasSpecialPortraits
+          totalCount={166}
+          resultCount={166}
+          activeFilterCount={0}
+          onResetFilters={vi.fn()}
+          isCollapsed={isCollapsed}
+          onCollapsedChange={setIsCollapsed}
+        />
+      );
+    }
+
+    render(<CollapsibleFilterPanel />);
+
+    await user.type(screen.getByRole('searchbox', { name: '搜索人物' }), '林');
+
+    const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
+    expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+    expect(collapseButton).toHaveAttribute('aria-controls', 'gallery-filter-panel');
+
+    await user.click(collapseButton);
+
+    const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(expandButton);
+
+    expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByRole('searchbox', { name: '搜索人物' })).toHaveValue('林');
+  });
+
   it('names the version select when it participates in a form', () => {
     const { container } = render(
       <form>
@@ -45,6 +105,8 @@ describe('FilterPanel', () => {
         resultCount={166}
         activeFilterCount={0}
         onResetFilters={vi.fn()}
+        isCollapsed={false}
+        onCollapsedChange={vi.fn()}
       />,
     );
 
@@ -97,6 +159,8 @@ describe('FilterPanel', () => {
         resultCount={166}
         activeFilterCount={0}
         onResetFilters={vi.fn()}
+        isCollapsed={false}
+        onCollapsedChange={vi.fn()}
       />,
     );
 
@@ -142,6 +206,8 @@ describe('FilterPanel', () => {
       resultCount: 166,
       activeFilterCount: 0,
       onResetFilters,
+      isCollapsed: false,
+      onCollapsedChange: vi.fn(),
     } satisfies ComponentProps<typeof FilterPanel>;
     const { rerender } = render(<FilterPanel {...defaultProps} />);
 
