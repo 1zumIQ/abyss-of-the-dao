@@ -1,14 +1,46 @@
 ---
 feature: workshop-card-component-activation
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits: b072f56dac0ad50f88989332b2859363af190f83..b072f56dac0ad50f88989332b2859363af190f83
+commits: b072f56dac0ad50f88989332b2859363af190f83..d4a35e78663eaba2df5048f989c713067939292b
 ---
 
 # Workshop Card 组件激活语义
 
 ## Report
+
+### What built
+
+- 将普通 Card 组件从安装生命周期收口到激活生命周期，并在关系图、摘要、空态、详情检查器与
+  操作反馈中统一使用“未激活 / 激活 / 准备激活 / 已激活 / 停用”语义。
+- 依据 CardManifest `implementation` 结构事实把互斥注入项分流为角色池方案，单独呈现
+  “其他角色池方案 / 切换到 / 当前角色池方案 / 准备切换 / 将切换”；没有使用 ID、标题或
+  Package 类型做推断。
+- 以共享 `componentChoices` 投影和复用的 React 呈现组件承载两类 Card 选择，并把同一构建闭包内
+  的 Worker 动作原子重基线为 `select-component`（Envelope v10）；退役的 `install-component`
+  继续失败关闭，不增加兼容别名、双读或双写。
+- Package、DLC、MOD 的安装/卸载语义以及 resolver root、角色池互斥替换、八个 Regex 开关、
+  durable acceptance、Tavern apply plan、Registry 与持久化状态均保持原有边界；同步更新当前架构文档。
+
+### Verification
+
+- 测试先行：新增回归在旧实现上因“未安装组件 / 安装 / 尚未安装”失败，完成实现后通过。
+- 聚焦功能集：18 个测试文件、304 个测试通过；Local Preview：52 个测试文件、584 个测试通过。
+- Workshop 完整 Vitest：508 个测试文件、3920 个测试通过；Workshop 四套 TypeScript 配置、ESLint、
+  根级检查、3458 个生产源文件的模块边界检查与 Cloudflare build 全部通过。
+- `git diff --check` 通过；实现提交的 pre-commit 全套检查 26/26 通过（受影响范围 40 个文件、
+  450 个测试；Workflow 8/8、Cloudflare Workflow 18/18）。
+- 独立审查覆盖 `b072f56dac0ad50f88989332b2859363af190f83..d4a35e78663eaba2df5048f989c713067939292b`，
+  规格符合性、正确性、安全性、数据完整性、回归风险、可维护性与测试缺口均无可执行或严重发现。
+- 未执行真实浏览器窄视口视觉检查或真实 Tavern Controller 手工应用体验；未部署、未发布、未写入远端。
+
+### Journey
+
+1. 从关系图打开“未激活组件”，普通 Card 组件显示“激活”，角色池候选不混入该列表。
+2. 激活普通组件后，它成为显式 resolver root，并在方案与详情中显示“准备激活”或“已激活”。
+3. 从“其他角色池方案”选择候选时，界面显示“切换到”，既有互斥替换与 Regex 开关行为保持不变。
+4. 停用普通组件时使用“停用组件 / 将停用组件”；Package 仍完整使用安装/卸载生命周期。
 
 ## [S1] Problem
 
@@ -64,7 +96,7 @@ Package 的安装生命周期；同时，普通可选组件与互斥的角色池
 
 ## Tasks
 
-- [ ] T1: 增加组件激活与角色池切换的可观察回归测试 — acceptance: 修复前普通组件仍显示安装语义、角色池候选未分流而失败，且测试分别覆盖两类动作和 Package 安装文案不变 (covers: S2.1, S2.3)
-- [ ] T2: 原子重基线组件选择动作与投影契约 — acceptance: Card 组件链路不再暴露 install/uninstalled 命名，普通组件与角色池方案仅由 `implementation` 结构事实分流，resolver、互斥替换和开关保留行为通过领域及 Worker 测试 (covers: S2.2, S2.3; depends: T1)
-- [ ] T3: 收口共享 React 呈现与组件/Package 状态文案 — acceptance: 普通组件完整呈现激活/停用语义，角色池呈现方案切换语义，Package 继续呈现安装/卸载，空态、详情、关系图和无障碍摘要一致 (covers: S2.1, S2.2; depends: T2)
-- [ ] T4: 同步当前架构事实并完成聚焦与完整验证 — acceptance: 架构文档不再把 Card 组件选择称作安装；相关 Vitest、Workshop typecheck/lint、协议检查与变更完整性检查通过 (covers: S2.1, S2.2, S2.3; depends: T3)
+- [x] T1: 增加组件激活与角色池切换的可观察回归测试 — acceptance: 修复前普通组件仍显示安装语义、角色池候选未分流而失败，且测试分别覆盖两类动作和 Package 安装文案不变 (covers: S2.1, S2.3)
+- [x] T2: 原子重基线组件选择动作与投影契约 — acceptance: Card 组件链路不再暴露 install/uninstalled 命名，普通组件与角色池方案仅由 `implementation` 结构事实分流，resolver、互斥替换和开关保留行为通过领域及 Worker 测试 (covers: S2.2, S2.3; depends: T1)
+- [x] T3: 收口共享 React 呈现与组件/Package 状态文案 — acceptance: 普通组件完整呈现激活/停用语义，角色池呈现方案切换语义，Package 继续呈现安装/卸载，空态、详情、关系图和无障碍摘要一致 (covers: S2.1, S2.2; depends: T2)
+- [x] T4: 同步当前架构事实并完成聚焦与完整验证 — acceptance: 架构文档不再把 Card 组件选择称作安装；相关 Vitest、Workshop typecheck/lint、协议检查与变更完整性检查通过 (covers: S2.1, S2.2, S2.3; depends: T3)
