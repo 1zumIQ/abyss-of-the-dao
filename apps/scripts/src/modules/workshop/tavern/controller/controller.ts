@@ -181,7 +181,12 @@ function safeFailureDiagnostic(
     ? error.diagnostic.stage
     : fallback.stage;
   const field = error.diagnostic.field ?? fallback.field;
-  return field === undefined ? { stage } : { stage, field };
+  const reason = error.diagnostic.reason;
+  return {
+    stage,
+    ...(field === undefined ? {} : { field }),
+    ...(reason === undefined ? {} : { reason }),
+  };
 }
 
 function randomToken(): string {

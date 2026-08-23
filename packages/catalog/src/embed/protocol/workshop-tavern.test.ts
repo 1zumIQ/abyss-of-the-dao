@@ -49,8 +49,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(4);
-    expect(encoded.schemaVersion).toBe(4);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(5);
+    expect(encoded.schemaVersion).toBe(5);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -92,6 +92,17 @@ describe('Workshop Tavern protocol codecs', () => {
   });
 
   it('fails closed on future versions and arbitrary RPC fields', () => {
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 4,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
+
     expect(workshopTavernFrameMessageCodec.safeDecode({
       schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
       data: {
@@ -239,7 +250,7 @@ describe('Workshop Tavern protocol codecs', () => {
       .toEqual(modalState.data);
   });
 
-  it('carries only bounded stage and field diagnostics', () => {
+  it('carries only compatible bounded diagnostics', () => {
     const encoded = workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -250,7 +261,8 @@ describe('Workshop Tavern protocol codecs', () => {
       partial: false,
       diagnostic: {
         stage: 'content-projection',
-        field: 'worldbook-entry.strategy.keys-secondary.logic',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
       },
     });
 
@@ -263,6 +275,17 @@ describe('Workshop Tavern protocol codecs', () => {
           stage: 'content-projection',
           field: 'worldbook-entry.strategy.keys-secondary.logic',
           content: 'private worldbook body',
+        },
+      },
+    }).success).toBe(false);
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        diagnostic: {
+          stage: 'content-projection',
+          field: 'character-regex.identity',
+          reason: 'size-limit-exceeded',
         },
       },
     }).success).toBe(false);
