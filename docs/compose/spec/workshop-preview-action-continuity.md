@@ -1,14 +1,31 @@
 ---
 feature: workshop-preview-action-continuity
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits:
+commits: 16b00370c..e58288dbd
 ---
 
 # Workshop Preview Action Continuity
 
 ## Report
+
+**What was built** — Local Preview 的动作能力与 package 安装事实统一收口到 Projection V3。Projection 现在原子输出 `capabilities.repair` 与稳定排序的 canonical `packages` selection：首次精确角色卡处于 `unchecked + historical invalid` 时可以执行 resolver repair，稳定 `unsatisfiable`、无关 blocker、只读与 unsupported 状态继续隐藏入口；actual-only package 准备移除并退出 proposed 主图后，目录、Package/Release 详情和面板统计仍保留精确 actual version、remove intent 与“撤销卸载”。相同 exact Release（包括 yanked）恢复只发送 `clear`，浏览其它 available Release 仍可显式 `pin` 切版。Provider 只从 Projection 建一次 package Map，并保留按 package 的稳定订阅。
+
+Preview Worker current-only Envelope 原子重基线为 v9，删除 `installedReleases`、`packageIntents`、`locks`、`exclusions` 四套重复消费摘要；Worker 私有 coordinator/checkpoint 继续拥有事务状态和撤销职责。Projection schema 对 selection、graph 与 diff 建立双向闭合：每个 package diff 都核对 membership、before/after version、hard pin 与 remove/exclusion；每个 proposed selection 必须有 graph node，每个 membership/version 变化必须有 diff。原始 `actual=false/proposed=false/remove` 故障形状会在 wire decoder 边界失败关闭。Session 与 Provider 测试 fixture 也改为调用生产 projector，不再手工伪造协议投影。
+
+**Verification** — 测试先红：在实现前运行 `projection.test.ts` 与 `WorkshopPreviewPackageIntentActions.test.tsx`，2 文件失败、5 测试失败、20 测试通过，分别暴露缺失 repair capability/canonical selection、removed actual 被误报和 exact Release 形成 hard pin。最终 focused 修正套件 5 文件 / 77 测试 PASS；完整相关套件 `src/modules/local-preview`、目录消费端与 `LocalPreviewWorkspace` 为 54 文件 / 589 测试 PASS；Workshop `typecheck`（4 个 tsconfig）、`lint --max-warnings=0`、`diff --check` 与 3458 个 production source 的 module-boundaries 全部 PASS。当前源码的 `pnpm build:cloudflare` 5/5 tasks PASS；保留既有 Vite minified chunk >500 kB 警告，没有通过抬高阈值隐藏。两个实现提交的 pre-commit 均为 13/13 tasks PASS，受影响测试分别为 33 文件 / 320 测试和 26 文件 / 258 测试。
+
+**Review** — 独立 reviewer 首轮审阅 `16b00370c..12599215b`，发现两个归档前问题：yanked 的 removed exact Release 没有恢复入口，以及 graphless removal 的 selection/diff 缺少严格交叉不变量。两项均在 `e58288dbd` 修复并重新通过全部门禁；reviewer 随后复核增量 `12599215b..e58288dbd` 与完整范围 `16b00370c..e58288dbd`，结论 PASS，在 changed lines 中无剩余 P0–P3 finding。
+
+**Journey log** —
+
+- 当前分支在实施期间由 `66a5e48b6` 前进到 `16b00370c`（合入 `preview-cf`）；没有回退并行工作，最终测试、构建、提交和审阅全部基于新的 `16b00370c` 基线。
+- 根因不是 resolver 缺能力，而是 React 从最终 verdict 猜测动作历史、又从 proposed-visible graph 反推 actual inventory。修复把两者提升到同一次 Projection 事务，而不是在按钮、目录和 Release 页面分别加例外。
+- Workshop 尚未上线，Projection V2 与 Worker v8 属于同 build 的 current-only 闭包，因此直接删除旧名称、旧 wire shape 与重复摘要，没有 alias、migration、默认兼容值或双读路径。
+- reviewer 的 graphless finding 促使 schema 从单向“diff 有 selection”升级为 selection/graph/diff 双向闭合；随后完整套件主动击穿 6 个仍手拼不完整 Projection 的 client/provider fixture。fixture 最终改用生产 projector，避免通过放松 schema 换取测试通过。
+- “保留实际安装”是 availability 无关的恢复动作；yanked 只禁止新增、切版和固定，不能禁止清除尚未应用的 remove intent。
+- 未部署、未发布、未 push/merge，也没有写 Registry、R2、数据库或 Tavern。
 
 ## [S1] Problem
 
@@ -26,7 +43,7 @@ Local Preview 的完整 UI projection 作为 proposal、verdict 与用户动作�
 
 `capabilities.repair` 只在可写的精确角色卡中成立，并满足以下任一条件：
 
-- proposal 仍为 `unchecked`，且完整历史诊断已经形成 `invalid` verdict；这表示 resolver 尚未运行，缺失依赖或可调整的未锁定版本仍可能被修复。
+- proposal 仍为 `unchecked`，最终 verdict 为 `invalid`，且 diagnostic codes 至少包含 `DEPENDENCY_MISSING`、`DEPENDENCY_RANGE_UNSATISFIED`、`DECLARED_CONFLICT` 或 `DEPENDENCY_CYCLE` 之一；这表示 resolver 尚未运行，缺失依赖或可调整的未锁定版本仍可能被修复。
 - verdict 为 `no-verdict`，reason 是 `resolution-incomplete` 或 `closure-incomplete`；保持现有可重试语义。
 
 一次 repair 已得到 `unsatisfiable`，或 resolver 已完成但剩余 blocker 不属于上述条件时，能力为 false。只读、过期、非精确角色卡和其它 no-verdict 原因也不提供动作。域层以一个纯判定函数拥有这套规则，Projection V3 把结果与对应 verdict 原子产出，所有 UI 入口复用同一字段。
@@ -66,9 +83,9 @@ Provider 只把 `projection.packages` 建成一次 O(1) Map，并保留现有 pe
 
 ## Tasks
 
-- [ ] T1: 先建立 Projection V3 capability/package selection 失败回归 — acceptance: `unchecked + historical invalid` 为可修复，`unsatisfiable + invalid` 不可修复，两个既有 incomplete reason 仍可修复；removed actual 在 graph 外仍产生精确 selection 与 removal diff (covers: S2.1-S2.3)
-- [ ] T2: 原子重基线 Projection V3 与 Worker Envelope v9 — acceptance: projection 只输出一份规范化 `packages + capabilities`；Worker view 删除 installed/intent/lock/exclusion 并行摘要；所有 V2 名称和旧 wire shape 删除，v9 current-only round-trip及旧/未来版本拒绝通过 (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 建立共享 package-selection 模块并接入 Provider与消费端 — acceptance: Provider 从 Projection V3 建一次 Map，graph 无 removed 节点时仍返回精确 actual/removal selection；只有发生变化的 package subscriber 被通知；UI/provider mocks不再复制graph推断 (covers: S2.2, S2.3; depends: T2)
-- [ ] T4: 修正目录与 exact Release 的选择性恢复动作 — acceptance: 目录和同版本 Release 显示将卸载及“撤销卸载”，点击只发送 `clear`；浏览其它 Release 仍可显式 `pin` 切版 (covers: S2.2, S2.3; depends: T3)
-- [ ] T5: 用分层真实边界替换假安全 fixture — acceptance: projection/Worker 断言同时覆盖selection保留、graph排除和diff记录；Provider覆盖per-package订阅；consumer测试只验证selection到可访问动作，不再声称手工graph fixture代表生产链路 (covers: S2.3; depends: T1-T4)
-- [ ] T6: 同步架构事实并完成本地门禁 — acceptance: 本地配置规格和schema evolution登记与最终行为一致；focused tests、Workshop typecheck、lint及相关完整测试通过 (covers: S2.1-S2.3; depends: T1-T5)
+- [x] T1: 先建立 Projection V3 capability/package selection 失败回归 — acceptance: `unchecked + historical invalid` 为可修复，`unsatisfiable + invalid` 不可修复，两个既有 incomplete reason 仍可修复；removed actual 在 graph 外仍产生精确 selection 与 removal diff (covers: S2.1-S2.3)
+- [x] T2: 原子重基线 Projection V3 与 Worker Envelope v9 — acceptance: projection 只输出一份规范化 `packages + capabilities`；Worker view 删除 installed/intent/lock/exclusion 并行摘要；所有 V2 名称和旧 wire shape 删除，v9 current-only round-trip 及旧/未来版本拒绝通过 (covers: S2.1, S2.2; depends: T1)
+- [x] T3: 建立共享 package-selection 模块并接入 Provider 与消费端 — acceptance: Provider 从 Projection V3 建一次 Map，graph 无 removed 节点时仍返回精确 actual/removal selection；只有发生变化的 package subscriber 被通知；UI/provider mocks 不再复制 graph 推断 (covers: S2.2, S2.3; depends: T2)
+- [x] T4: 修正目录与 exact Release 的选择性恢复动作 — acceptance: 目录和同版本 Release 显示将卸载及“撤销卸载”，点击只发送 `clear`；浏览其它 Release 仍可显式 `pin` 切版 (covers: S2.2, S2.3; depends: T3)
+- [x] T5: 用分层真实边界替换假安全 fixture — acceptance: projection/Worker 断言同时覆盖selection保留、graph排除和diff记录；Provider覆盖per-package订阅；consumer测试只验证selection到可访问动作，不再声称手工graph fixture代表生产链路 (covers: S2.3; depends: T1-T4)
+- [x] T6: 同步架构事实并完成本地门禁 — acceptance: 本地配置规格和schema evolution登记与最终行为一致；focused tests、Workshop typecheck、lint及相关完整测试通过 (covers: S2.1-S2.3; depends: T1-T5)
