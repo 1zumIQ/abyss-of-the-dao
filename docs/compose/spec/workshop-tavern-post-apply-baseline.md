@@ -1,14 +1,31 @@
 ---
 feature: workshop-tavern-post-apply-baseline
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits: 16102558741cbe9e2a6ed8b49aa714c2c6814624..<pending>
+commits: 16102558741cbe9e2a6ed8b49aa714c2c6814624..3d6123d18
 ---
 
 # Workshop Tavern 应用后基线闭环
 
 ## Report
+
+问题已从状态所有权根部修复。此前 apply success 只让 Worker “接受当前 proposal”，却没有把
+Tavern 已完成写入并严格 readback 的最终状态交回 Workshop；Provider 同时撤销旧 snapshot ID，
+Picker 又仅按 verdict 猜测 apply readiness，最终让第二次修改进入一个保证失败的 prepare，并
+显示与真实原因无关的通用检查错误。
+
+交付后，Controller 的 durable success result 同时携带 source capture identity 和 final canonical
+snapshot；Workshop 通过唯一的 snapshot import pipeline 原子重建 actual、binding、recognition、
+content、history 与下一轮 CAS 基线。旧 `accept-current-state` 假基线从 domain、Worker protocol、
+session 和 Provider 全部删除。Provider 显式投影 Tavern snapshot capability，Picker 不再暴露无
+基线的 apply；capture/import 失败立即撤销旧 capability，apply 已持久成功但本地 final import
+失败则准确呈现“已应用，需要重新读取”，不会误报 apply failure。
+
+独立审查进一步发现并关闭了四个竞态与完整性缺口：durable result 之后的本地 currentness 失败
+不再反转成功结论；Worker 在单次有界解码处验证 Envelope 外层 ID 与 canonical bytes 内层 ID；
+失败重读不能保留旧 capability；领域回归会在 final baseline 上恢复默认、重新检查，并通过真实
+Worker Tavern apply protocol 创建第二份 plan。
 
 ## [S1] Problem
 
@@ -77,15 +94,49 @@ prepare 使用的 Tavern snapshot。点击应用会在 Provider 内直接降级�
 
 ## Tasks
 
-- [ ] T1: 重基线 Tavern apply success result — acceptance: result 同时证明 source capture identity
+- [x] T1: 重基线 Tavern apply success result — acceptance: result 同时证明 source capture identity
   并传输 final readback snapshot；Controller replay 与 host transfer 保持同一份有界 bytes，旧
   result 形状失败关闭 (covers: S2, S4)
-- [ ] T2: 以 final snapshot import 替换虚假 accept action — acceptance: apply 成功后 Worker 的
+- [x] T2: 以 final snapshot import 替换虚假 accept action — acceptance: apply 成功后 Worker 的
   actual/binding/recognition/content/history 来自 final readback，`accept-current-state` 从 domain、
   Worker protocol、session 与 Provider 完整删除 (covers: S2; depends: T1)
-- [ ] T3: 收紧 snapshot capability 与失败反馈 — acceptance: 无 snapshot 时不显示可执行 apply；
+- [x] T3: 收紧 snapshot capability 与失败反馈 — acceptance: 无 snapshot 时不显示可执行 apply；
   capture import false 明确失败；durable apply 后 final import 失败显示已应用但需重新读取，重新
   capture 成功后恢复 capability (covers: S3; depends: T2)
-- [ ] T4: 补齐端到端领域回归与静态门禁 — acceptance: 首次应用后再次修改/恢复默认可继续
+- [x] T4: 补齐端到端领域回归与静态门禁 — acceptance: 首次应用后再次修改/恢复默认可继续
   prepare，无通用 check-incomplete 降级；相关 codec、Controller、bridge、Worker、Provider、UI
   测试及 Workshop/Scripts/Catalog typecheck、lint 和模块边界通过 (covers: S4; depends: T1, T2, T3)
+
+## Journey Evidence
+
+- 共享 protocol、Scripts Controller replay、host transferable、Workshop bridge 与 Provider 形成一条
+  final snapshot bytes 闭环；Envelope 只保留 current schema，没有旧 reader、alias、双写或迁移。
+- Worker regression 完成：首次 snapshot import → 本地 Regex 修改 → apply 后 final snapshot import →
+  恢复默认 → 重新检查/hydrate → 以 final `snapshotId` 成功创建下一份 apply plan。
+- Provider regression 证明 final import failure 仍返回 durable `applied`，同时撤销公开 capability 并
+  要求重新读取；并发修改发生在 apply pending 时，也不会把已经成功的 host write 反转为失败。
+- Picker regression 证明无 snapshot capability 时不提供 apply；capture import 返回 `false` 时本次
+  读取失败，不会吞掉 Provider 的安全错误或保留旧 apply 能力。
+
+## Verification Evidence
+
+- Catalog：typecheck、lint、190 tests 通过。
+- Scripts：typecheck、lint、448 tests 通过。
+- Workshop：typecheck、lint 通过；Rust resolver 7 tests 通过；首次完整单元套件 504 files / 3866
+  tests 通过；workflow 8 tests 与 Cloudflare workflow 6 files / 18 tests 通过。
+- 审查修复后的聚焦套件：Provider + Worker 2 files / 53 tests 通过。最终完整单元重跑为 502 files、
+  3865 tests 通过，两个未修改 UI 文件共 3 个并行时序失败；将失败文件单独重跑后 2 files / 14
+  tests 全部通过，未复现失败。
+- 最终 Workshop Cloudflare build 与 Vercel build 均通过；更早的完整 root Cloudflare/Vercel builds
+  也通过。`git diff --check` 与 production module-boundary validation（3451 sources）通过。
+- root `pnpm check` 仍被既有 `workshop-public-initial-graph.test.ts` 阻断：三个未在本交付中修改的
+  consumer 组件继续直接导入 `@/modules/shell/ui`。它们与本特性无关，未扩大本次修复范围。
+- 未执行真实 SillyTavern / JS-Slash-Runner 宿主验收，也未部署、发布或写入任何远程状态。
+
+## Review Evidence
+
+- 独立审查首次结论为 FAIL，指出四项：durable success 可能被 post-result 竞态降级、snapshot
+  外层/内层身份未闭合、失败重读可能保留旧 capability、回归未真实请求第二份 plan。
+- `3d6123d18` 关闭全部四项，并新增相应 Provider/Worker 行为回归。
+- 同一独立审查者重新检查增量范围 `6126273c2..3d6123d18` 与完整范围
+  `161025587..3d6123d18`，最终结论为 PASS、无 actionable findings；复审聚焦 53 tests 通过。
