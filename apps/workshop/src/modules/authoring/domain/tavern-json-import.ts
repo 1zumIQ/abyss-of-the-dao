@@ -6,10 +6,10 @@ import {
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
   decodeWorkshopBoundedJsonText,
   draftRegexEntrySchemaV1,
-  draftWorldbookEntitySchemaV1,
   draftWorldbookEntrySchemaV1,
   regexEntrySchemaV1,
   worldbookEntitySchemaV1,
+  workshopJsonDiagnosticPathSegment,
   type DraftEntryV1,
 } from '@/modules/content/domain';
 
@@ -20,17 +20,17 @@ import {
 export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES =
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes;
 export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES = 4_096;
-// A normalized candidate repeats the worldbook comment as its editor label and
-// fills the current Workshop defaults. Keep the command bounded while allowing
-// every valid 16 MiB source to survive that deterministic expansion.
-export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES =
-  (WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES * 2)
-  + (WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES * 4_096);
+// Normalized candidates fill current Workshop defaults, but keep derived
+// Worldbook presentation fields out of the transport. The serialized candidate
+// collection gets its own ceiling so server-side JSON decoding stays well below
+// the Cloudflare isolate memory budget.
+export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES = 20 * 1024 * 1024;
+export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY = 100;
 
 export const tavernJsonImportModeSchemaV1 = z.enum(['append', 'replace']);
 export type TavernJsonImportModeV1 = z.infer<typeof tavernJsonImportModeSchemaV1>;
 
-const importedWorldbookContentSchemaV1 = draftWorldbookEntitySchemaV1.extend({
+const importedWorldbookContentSchemaV1 = z.strictObject({
   worldbook: draftWorldbookEntrySchemaV1.omit({ id: true }),
 });
 const importedRegexContentSchemaV1 = draftRegexEntrySchemaV1.omit({ id: true });
@@ -229,7 +229,9 @@ type LocatedCandidate = Readonly<{
 }>;
 
 function pointerSegment(value: string | number): string {
-  return String(value).replaceAll('~', '~0').replaceAll('/', '~1');
+  return String(workshopJsonDiagnosticPathSegment(value))
+    .replaceAll('~', '~0')
+    .replaceAll('/', '~1');
 }
 
 function pointer(path: string, ...segments: readonly (string | number)[]): string {
@@ -243,6 +245,43 @@ function issue(
   message: string,
 ): TavernJsonImportIssue {
   return Object.freeze({ severity, code, path, message });
+}
+
+class TavernJsonImportIssueCollector {
+  readonly #errors: TavernJsonImportIssue[] = [];
+  readonly #warnings: TavernJsonImportIssue[] = [];
+  #omittedErrors = 0;
+  #omittedWarnings = 0;
+
+  add(value: TavernJsonImportIssue): void {
+    const retained = value.severity === 'error' ? this.#errors : this.#warnings;
+    if (retained.length < WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY) {
+      retained.push(value);
+      return;
+    }
+    if (value.severity === 'error') this.#omittedErrors += 1;
+    else this.#omittedWarnings += 1;
+  }
+
+  get hasErrors(): boolean {
+    return this.#errors.length > 0 || this.#omittedErrors > 0;
+  }
+
+  snapshot(): readonly TavernJsonImportIssue[] {
+    const omitted = this.#omittedErrors + this.#omittedWarnings;
+    const omittedMessage = this.#omittedErrors > 0
+      ? `另有 ${this.#omittedErrors} 个阻断问题和 ${this.#omittedWarnings} 个转换提示未逐项展示。`
+      : `另有 ${this.#omittedWarnings} 个转换提示未逐项展示。`;
+    const summary = omitted === 0
+      ? []
+      : [issue(
+        this.#omittedErrors > 0 ? 'error' : 'warning',
+        'resource-limit',
+        '',
+        omittedMessage,
+      )];
+    return Object.freeze([...this.#errors, ...this.#warnings, ...summary]);
+  }
 }
 
 function emptyPreview(issues: readonly TavernJsonImportIssue[]): TavernJsonImportPreview {
@@ -269,10 +308,10 @@ function meaningful(value: unknown): boolean {
 function normalizeText(
   value: string,
   path: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): string {
   if (!isWellFormedUnicode(value)) {
-    issues.push(issue(
+    issues.add(issue(
       'error',
       'field-invalid',
       path,
@@ -282,7 +321,7 @@ function normalizeText(
   }
   const normalized = value.replaceAll(/\r\n?/gu, '\n').normalize('NFC');
   if (normalized !== value) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'text-normalized',
       path,
@@ -295,7 +334,7 @@ function normalizeText(
 function normalizeTextList(
   values: readonly string[],
   path: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): string[] {
   return values.map((value, index) => normalizeText(value, pointer(path, index), issues));
 }
@@ -310,10 +349,10 @@ function zodIssuePath(basePath: string, path: PropertyKey[]): string {
 function appendZodIssues(
   error: z.ZodError,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   for (const invalid of error.issues) {
-    issues.push(issue(
+    issues.add(issue(
       'error',
       'field-invalid',
       zodIssuePath(basePath, invalid.path),
@@ -328,11 +367,11 @@ function appendUnsupportedFields(
   raw: Readonly<Record<string, unknown>>,
   knownFields: ReadonlySet<string>,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   for (const [field, value] of Object.entries(raw)) {
     if (knownFields.has(field) || !meaningful(value)) continue;
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'unsupported-field',
       pointer(basePath, field),
@@ -344,7 +383,7 @@ function appendUnsupportedFields(
 function appendWorldbookUnsupportedFields(
   raw: Readonly<Record<string, unknown>>,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   appendUnsupportedFields(raw, WORLD_ENTRY_FIELDS, basePath, issues);
   const unsupported = [
@@ -355,7 +394,7 @@ function appendWorldbookUnsupportedFields(
   ] as const;
   for (const [field, value] of unsupported) {
     if (!meaningful(value)) continue;
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'unsupported-field',
       pointer(basePath, field),
@@ -371,7 +410,7 @@ function appendWorldbookUnsupportedFields(
         : meaningful(value)
     ));
   if (hasCharacterFilterSemantics) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'unsupported-field',
       pointer(basePath, 'characterFilter'),
@@ -383,7 +422,7 @@ function appendWorldbookUnsupportedFields(
 function appendCandidateIssues(
   candidate: unknown,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): TavernJsonImportEntryCandidateV1 | null {
   const parsed = tavernJsonImportEntryCandidateSchemaV1.safeParse(candidate);
   if (!parsed.success) {
@@ -394,7 +433,8 @@ function appendCandidateIssues(
     ? {
       type: 'worldbook',
       content: {
-        ...parsed.data.content,
+        displayName: parsed.data.content.worldbook.comment,
+        images: [],
         worldbook: {
           id: parsed.data.sourceId,
           ...parsed.data.content.worldbook,
@@ -411,7 +451,7 @@ function appendCandidateIssues(
   try {
     requireWorkshopAuthoringEntrySize(fullEntry);
   } catch {
-    issues.push(issue(
+    issues.add(issue(
       'error',
       'field-invalid',
       basePath,
@@ -493,14 +533,14 @@ function worldbookPublishIssuePath(basePath: string, rawPath: PropertyKey[]): st
 function appendPublishIssues(
   error: z.ZodError,
   pathFor: (path: PropertyKey[]) => string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   const reportedPaths = new Set<string>();
   for (const invalid of error.issues) {
     const path = pathFor(invalid.path);
     if (reportedPaths.has(path)) continue;
     reportedPaths.add(path);
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'field-invalid',
       path,
@@ -512,11 +552,12 @@ function appendPublishIssues(
 function appendWorldbookPublishIssues(
   candidate: Extract<TavernJsonImportEntryCandidateV1, { type: 'worldbook' }>,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   const recursionDelay = candidate.content.worldbook.extensions.delay_until_recursion;
   const parsed = worldbookEntitySchemaV1.safeParse({
-    ...candidate.content,
+    displayName: candidate.content.worldbook.comment,
+    images: [],
     worldbook: {
       id: candidate.sourceId,
       ...candidate.content.worldbook,
@@ -538,7 +579,7 @@ function appendWorldbookPublishIssues(
 function appendRegexPublishIssues(
   candidate: Extract<TavernJsonImportEntryCandidateV1, { type: 'regex' }>,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   const parsed = regexEntrySchemaV1.safeParse({
     id: candidate.sourceId ?? FALLBACK_REGEX_ID,
@@ -557,7 +598,7 @@ function parseWorldbookSourceId(
   rawUid: number | undefined,
   recordKey: string,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): number | null {
   const keyId = /^(?:0|[1-9][0-9]*)$/u.test(recordKey)
     ? Number(recordKey)
@@ -565,7 +606,7 @@ function parseWorldbookSourceId(
   const validKeyId = Number.isSafeInteger(keyId) ? keyId : null;
   if (rawUid === undefined) {
     if (validKeyId === null) {
-      issues.push(issue(
+      issues.add(issue(
         'error',
         'field-invalid',
         pointer(basePath, 'uid'),
@@ -573,7 +614,7 @@ function parseWorldbookSourceId(
       ));
       return null;
     }
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'uid'),
@@ -582,7 +623,7 @@ function parseWorldbookSourceId(
     return validKeyId;
   }
   if (validKeyId !== null && validKeyId !== rawUid) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'field-conflict',
       pointer(basePath, 'uid'),
@@ -595,10 +636,10 @@ function parseWorldbookSourceId(
 function normalizeTimedEffect(
   value: number | null,
   path: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): number | null {
   if (value === null || value > 0) return value;
-  issues.push(issue(
+  issues.add(issue(
     'warning',
     'compatibility-conversion',
     path,
@@ -611,7 +652,7 @@ function parseWorldbookEntry(
   rawInput: unknown,
   recordKey: string,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): LocatedCandidate | null {
   const parsed = tavernWorldbookEntrySchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -628,7 +669,7 @@ function parseWorldbookEntry(
     issues,
   );
   if (raw.useGroupScoring === null) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'useGroupScoring'),
@@ -642,8 +683,6 @@ function parseWorldbookEntry(
     type: 'worldbook',
     sourceId,
     content: {
-      displayName: comment,
-      images: [],
       worldbook: {
         keys: normalizeTextList(raw.key, pointer(basePath, 'key'), issues),
         secondary_keys: normalizeTextList(
@@ -710,10 +749,10 @@ function parseWorldbookEntry(
 function canonicalRegexId(
   value: string | undefined,
   path: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): string | null {
   if (!value) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'identity-reassigned',
       path,
@@ -723,7 +762,7 @@ function canonicalRegexId(
   }
   const lowercase = value.toLowerCase();
   if (!z.uuidv4().safeParse(lowercase).success) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'identity-reassigned',
       path,
@@ -732,7 +771,7 @@ function canonicalRegexId(
     return null;
   }
   if (lowercase !== value) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       path,
@@ -745,7 +784,7 @@ function canonicalRegexId(
 function normalizeRegexPlacement(
   input: readonly number[],
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): Readonly<{ placement: number[]; markdownOnly: boolean; promptOnly: boolean }> | null {
   let placement = [...input];
   let markdownOnly = false;
@@ -756,7 +795,7 @@ function normalizeRegexPlacement(
       : placement.filter((value) => value !== 0);
     markdownOnly = true;
     promptOnly = true;
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
@@ -767,7 +806,7 @@ function normalizeRegexPlacement(
     placement = placement.length === 1
       ? [3]
       : placement.filter((value) => value !== 4);
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
@@ -776,7 +815,7 @@ function normalizeRegexPlacement(
   }
   const invalidIndex = placement.findIndex((value) => !REGEX_PLACEMENTS.has(value));
   if (invalidIndex !== -1) {
-    issues.push(issue(
+    issues.add(issue(
       'error',
       'field-invalid',
       pointer(basePath, 'placement', invalidIndex),
@@ -789,7 +828,7 @@ function normalizeRegexPlacement(
     normalized.length !== placement.length
     || normalized.some((value, index) => value !== placement[index])
   ) {
-    issues.push(issue(
+    issues.add(issue(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'placement'),
@@ -802,7 +841,7 @@ function normalizeRegexPlacement(
 function parseRegexEntry(
   rawInput: unknown,
   basePath: string,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): LocatedCandidate | null {
   const parsed = tavernRegexSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -856,7 +895,7 @@ function parseRegexEntry(
 function appendIdentityIssues(
   candidates: readonly LocatedCandidate[],
   options: TavernJsonImportParseOptions,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): void {
   const existingWorldbookIds = new Set<number>();
   const existingRegexIds = new Set<string>();
@@ -875,7 +914,7 @@ function appendIdentityIssues(
     if (candidate.type === 'worldbook') {
       const sourceId = candidate.sourceId;
       if (sourceWorldbookIds.has(sourceId)) {
-        issues.push(issue(
+        issues.add(issue(
           'warning',
           'identity-conflict',
           pointer(path, 'uid'),
@@ -883,7 +922,7 @@ function appendIdentityIssues(
         ));
       }
       if (existingWorldbookIds.has(sourceId)) {
-        issues.push(issue(
+        issues.add(issue(
           'warning',
           'identity-conflict',
           pointer(path, 'uid'),
@@ -896,7 +935,7 @@ function appendIdentityIssues(
     const sourceId = candidate.sourceId;
     if (sourceId === null) continue;
     if (sourceRegexIds.has(sourceId)) {
-      issues.push(issue(
+      issues.add(issue(
         'warning',
         'identity-conflict',
         pointer(path, 'id'),
@@ -904,7 +943,7 @@ function appendIdentityIssues(
       ));
     }
     if (existingRegexIds.has(sourceId)) {
-      issues.push(issue(
+      issues.add(issue(
         'warning',
         'identity-conflict',
         pointer(path, 'id'),
@@ -984,15 +1023,36 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
   return syntaxIssue(text, error);
 }
 
+function exceedsSerializedCandidateBudget(
+  candidates: readonly TavernJsonImportEntryCandidateV1[],
+): boolean {
+  let bytes = 2; // JSON array brackets.
+  for (const [index, candidate] of candidates.entries()) {
+    const serialized = JSON.stringify(candidate);
+    bytes += utf8Encoder.encode(serialized).byteLength + (index === 0 ? 0 : 1);
+    if (bytes > WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES) return true;
+  }
+  return false;
+}
+
 function buildPreview(
   format: TavernJsonImportFormat,
   located: readonly LocatedCandidate[],
   options: TavernJsonImportParseOptions,
-  issues: TavernJsonImportIssue[],
+  issues: TavernJsonImportIssueCollector,
 ): TavernJsonImportPreview {
   appendIdentityIssues(located, options, issues);
-  const hasErrors = issues.some((item) => item.severity === 'error');
   const mapped = located.map(({ candidate }) => candidate);
+  if (!issues.hasErrors && exceedsSerializedCandidateBudget(mapped)) {
+    issues.add(issue(
+      'error',
+      'resource-limit',
+      '',
+      '转换后的 Workshop 导入内容超过 20 MiB 命令上限。',
+    ));
+  }
+  const hasErrors = issues.hasErrors;
+  const previewIssues = issues.snapshot();
   const counts = Object.freeze({
     total: mapped.length,
     worldbook: mapped.filter(({ type }) => type === 'worldbook').length,
@@ -1002,7 +1062,7 @@ function buildPreview(
     format,
     entries: Object.freeze(hasErrors ? [] : mapped),
     counts,
-    issues: Object.freeze([...issues]),
+    issues: previewIssues,
     canImport: !hasErrors && mapped.length > 0,
   });
 }
@@ -1036,7 +1096,7 @@ export function parseTavernJsonImport(
     return emptyPreview([boundedJsonIssue(text, error)]);
   }
 
-  const issues: TavernJsonImportIssue[] = [];
+  const issues = new TavernJsonImportIssueCollector();
   if (isRecord(root) && Object.hasOwn(root, 'entries')) {
     if (!isRecord(root.entries)) {
       return emptyPreview([issue(
@@ -1060,7 +1120,7 @@ export function parseTavernJsonImport(
     }
     for (const [field, value] of Object.entries(root)) {
       if (field === 'entries' || !meaningful(value)) continue;
-      issues.push(issue(
+      issues.add(issue(
         'warning',
         'unsupported-field',
         pointer('', field),

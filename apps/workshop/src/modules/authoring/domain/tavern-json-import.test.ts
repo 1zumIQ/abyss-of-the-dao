@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY,
 } from './tavern-json-import';
 
 describe('parseTavernJsonImport', () => {
@@ -51,9 +52,7 @@ describe('parseTavernJsonImport', () => {
       expect.objectContaining({
         type: 'worldbook',
         sourceId: 7,
-        content: expect.objectContaining({
-          displayName: '北境\n传说',
-          images: [],
+        content: {
           worldbook: expect.objectContaining({
             comment: '北境\n传说',
             content: 'Café',
@@ -73,7 +72,7 @@ describe('parseTavernJsonImport', () => {
               use_group_scoring: false,
             }),
           }),
-        }),
+        },
       }),
     ]);
     expect(preview.issues).toEqual(expect.arrayContaining([
@@ -274,5 +273,34 @@ describe('parseTavernJsonImport', () => {
       severity: 'error',
       code: 'source-too-large',
     }));
+  });
+
+  it('bounds diagnostic samples and oversized paths without hiding omitted warnings', () => {
+    const unknownFields = Object.fromEntries(Array.from(
+      { length: WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY + 25 },
+      (_, index) => [`unknown${index}`, true],
+    ));
+    const preview = parseTavernJsonImport(JSON.stringify({
+      scriptName: 'Bounded diagnostics',
+      findRegex: 'snow',
+      placement: [2],
+      ['x'.repeat(1_024)]: true,
+      ...unknownFields,
+    }), { mode: 'append', existingEntries: [] });
+
+    expect(preview.canImport).toBe(true);
+    expect(preview.issues).toHaveLength(
+      WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY + 1,
+    );
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'warning',
+      path: '/<oversized-key>',
+    }));
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'warning',
+      code: 'resource-limit',
+      message: expect.stringContaining('另有'),
+    }));
+    expect(preview.issues.every(({ path }) => path.length <= 300)).toBe(true);
   });
 });

@@ -45,6 +45,11 @@ JSON 语法错误、顶层结构不支持或所需字段类型错误均产生阻
 `JSON.parse` 静默覆盖前失败。JSON 语法错误尽量给出行列，字段错误使用 JSON Pointer 风格路径
 定位。解析器不通过字符串强转修复布尔、数组或数字类型，也不在有阻断 issue 时返回可提交结果。
 
+诊断另有独立展示预算：error 与 warning 各保留最多 100 个可定位样本，超出部分按 severity 汇总
+数量并显示“另有 N 个”摘要；被省略的 error 仍然阻断导入，被省略的 warning 不会伪装成已完整
+展示。单个路径 segment 超过 256 字符时使用统一的 oversized-key 占位，避免合法但恶意的字段名
+把预览内存和可访问性 live region 放大到输入字节预算之外。
+
 文本只做 Workshop 持久化必需的 LF/NFC 规范化，并把发生规范化的路径列为 warning。未知字段、
 有意义但 Workshop 无对应语义的 Tavern 字段，以及确定的兼容转换也必须列为 warning；不静默
 丢弃或改写。warning 不阻断导入，但预览明确说明需要用户确认或之后人工检查。
@@ -91,15 +96,18 @@ Draft 基本信息、relations、README、styles、assets、版本和发布状�
 
 成功后关闭导入会话、卸载可能已经被覆盖的旧选中条目、刷新权威条目列表并显示结果。新条目继续
 使用既有 Entry editor、拖拽/键盘排序、本地校验、autosave、提交校验和保存 API；不建立导入专用
-编辑器或第二套长期状态。
+编辑器或第二套长期状态。如果 mutation 已确认提交但权威列表刷新失败，导入会话仍关闭以避免重复
+提交，界面明确显示“已提交但需重新载入”的状态并禁用 stale 条目交互，不把它显示成普通成功。
 
 ### [S2.4] 单次原子 Draft mutation
 
 新增一个 Workshop-only current command，把 `draftId`、`expectedRevision`、`append | replace`
 模式和已经严格解码的 import candidates 一次提交。原始输入仍受 16 MiB 限制；规范化命令另设
-48 MiB 上限，以容纳世界书名称投影和当前默认字段带来的确定性膨胀，同时继续拒绝无界请求。
-命令还受条目数量上限、每条现有 Authoring 1 MiB section cap、权限、草稿可编辑状态、revision
-CAS、Draft Schema、配额和数据库事务共同保护。
+20 MiB candidate collection 上限；Worldbook comment 在传输中只保留一次，服务端组装最终 Draft 时
+再派生 displayName 与固定空图片，避免为展示投影重复大字符串。共享 HTTP reader 按实际请求体流式
+解码并在越界时立即取消，不再按 route ceiling 预分配整块内存。命令还受条目数量上限、每条现有
+Authoring 1 MiB section cap、权限、草稿可编辑状态、revision CAS、Draft Schema、配额和数据库
+事务共同保护。
 
 Authoring domain reducer 在一个 `persistence.mutateDraft` 调用中分配 `entry_*` UUIDv7、消解
 Worldbook/Regex 本地身份、组装条目 record 与 ordering，并返回完整 created/deleted identity delta。
@@ -118,9 +126,10 @@ Worldbook/Regex 本地身份、组装条目 record 与 ordering，并返回完�
 失败前无部分修改。
 
 组件测试从用户可见语义证明文件/粘贴共用预览、数量/类型/issues 展示、error 阻断、取消零请求、
-追加一次确认、覆盖二次确认以及成功后列表刷新。API/service 定向测试证明严格 command、权限/revision
-边界和一次原子 persistence mutation。最终运行相关 Workshop unit、typecheck、lint、module-boundary
-和比例适当的 Cloudflare build；不以私有 DOM 结构、CSS 精确值或 mock 调用次数代替行为断言。
+诊断省略摘要、追加一次确认、覆盖二次确认、成功后列表刷新，以及“已提交但刷新失败”的区别反馈。
+API/service 定向测试证明严格 command、权限/revision 边界、按实际 body 读取和一次原子 persistence
+mutation。最终运行相关 Workshop unit、typecheck、lint、module-boundary 和比例适当的 Cloudflare
+build；不以私有 DOM 结构、CSS 精确值或 mock 调用次数代替行为断言。
 
 ## [S3] Out of Scope
 

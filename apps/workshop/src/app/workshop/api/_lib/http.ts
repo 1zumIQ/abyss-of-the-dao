@@ -67,32 +67,48 @@ function contentLengthExceedsLimit(value: string | null, maxBytes: number): bool
   }
 }
 
-async function readBoundedBody(
+async function readBoundedUtf8Body(
   request: Request,
   maxBytes: number,
-): Promise<Uint8Array | null | 'too-large'> {
+): Promise<string | null | 'too-large'> {
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(maxBytes + 1);
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const textSegments: string[] = [];
+  let pendingText: string[] = [];
+  let pendingCodeUnits = 0;
   let byteLength = 0;
+  const appendText = (value: string) => {
+    if (value.length === 0) return;
+    pendingText.push(value);
+    pendingCodeUnits += value.length;
+    if (pendingCodeUnits < 64 * 1024) return;
+    textSegments.push(pendingText.join(''));
+    pendingText = [];
+    pendingCodeUnits = 0;
+  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const copiedLength = Math.min(value.byteLength, bytes.byteLength - byteLength);
-      bytes.set(value.subarray(0, copiedLength), byteLength);
-      byteLength += copiedLength;
-      if (byteLength > maxBytes) {
+      if (value.byteLength > maxBytes - byteLength) {
         await reader.cancel().catch(() => undefined);
         return 'too-large';
       }
+      byteLength += value.byteLength;
+      appendText(decoder.decode(value, { stream: true }));
     }
+    appendText(decoder.decode());
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
   } finally {
     reader.releaseLock();
   }
   if (byteLength === 0) return null;
-  return bytes.subarray(0, byteLength);
+  if (pendingText.length > 0) textSegments.push(pendingText.join(''));
+  return textSegments.join('');
 }
 
 export async function parseWorkshopJson<Value>(
@@ -115,9 +131,9 @@ export async function parseWorkshopJson<Value>(
     return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
   }
 
-  let body: Uint8Array | null | 'too-large';
+  let body: string | null | 'too-large';
   try {
-    body = await readBoundedBody(request, maxBytes);
+    body = await readBoundedUtf8Body(request, maxBytes);
   } catch {
     return { ok: false, code: 'INVALID_REQUEST', status: 400 };
   }
@@ -128,7 +144,7 @@ export async function parseWorkshopJson<Value>(
 
   try {
     const parsed = schema.safeParse(
-      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)),
+      JSON.parse(body),
     );
     if (!parsed.success) {
       return { ok: false, code: 'INVALID_REQUEST', status: 400 };

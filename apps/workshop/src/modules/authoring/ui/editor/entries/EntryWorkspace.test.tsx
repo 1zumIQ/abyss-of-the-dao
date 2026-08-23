@@ -574,6 +574,34 @@ describe('EntryWorkspace ordering coordination', () => {
       .toHaveTextContent('已覆盖并导入 1 个条目');
   });
 
+  it('reports a committed import separately when its authoritative list refresh fails', async () => {
+    api.getEntryList.mockRejectedValue(new Error('读取失败'));
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '导入 Tavern JSON' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+      target: {
+        value: JSON.stringify({
+          id: '123e4567-e89b-42d3-a456-426614174001',
+          scriptName: 'Imported regex',
+          findRegex: 'snow',
+          placement: [2],
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '预览转换结果' }));
+    fireEvent.click(screen.getByRole('button', { name: '追加 1 个条目' }));
+
+    await waitFor(() => expect(api.importEntries).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole('status', { name: '导入结果' }))
+      .toHaveTextContent('导入已提交'));
+    expect(screen.getByRole('status', { name: '导入结果' }))
+      .toHaveTextContent('列表刷新失败');
+    expect(screen.getByTestId('coordinator')).toHaveAttribute('data-blocked', 'true');
+    expect(entrySelectionButton('A')).toBeDisabled();
+    expect(screen.queryByRole('dialog', { name: '导入 Tavern JSON' })).not.toBeInTheDocument();
+  });
+
   it('freezes click ordering while create reloads the structurally changed collection', async () => {
     vi.useFakeTimers();
     const createResult = deferred<{

@@ -63,14 +63,19 @@ export class WorkshopBoundedJsonError extends Error {
 }
 
 const utf8Encoder = new TextEncoder();
-const MAX_DIAGNOSTIC_PATH_SEGMENT_LENGTH = 256;
+export const WORKSHOP_JSON_DIAGNOSTIC_PATH_SEGMENT_LENGTH = 256;
+
+export function workshopJsonDiagnosticPathSegment(
+  segment: string | number,
+): string | number {
+  return typeof segment === 'string'
+    && segment.length > WORKSHOP_JSON_DIAGNOSTIC_PATH_SEGMENT_LENGTH
+    ? '<oversized-key>'
+    : segment;
+}
 
 function diagnosticPath(path: JSONPath): JSONPath {
-  return path.map((segment) => (
-    typeof segment === 'string' && segment.length > MAX_DIAGNOSTIC_PATH_SEGMENT_LENGTH
-      ? '<oversized-key>'
-      : segment
-  ));
+  return path.map(workshopJsonDiagnosticPathSegment);
 }
 
 function location(
