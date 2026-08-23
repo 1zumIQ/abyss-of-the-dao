@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
@@ -345,6 +345,10 @@ describe('useModalRouteSession', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('closed');
+    });
+    await act(async () => {
+      await waitForAnimationFrame();
+      await waitForAnimationFrame();
     });
   });
 
