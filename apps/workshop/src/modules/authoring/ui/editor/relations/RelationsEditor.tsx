@@ -766,17 +766,17 @@ export function RelationsEditor({
 
         <section aria-labelledby="relations-preview-title" className="c-panel c-relations-preview">
           <div className="c-panel__head">
-            <h3 className="c-panel__title" id="relations-preview-title">兼容性检查</h3>
+            <h3 className="c-panel__title" id="relations-preview-title">Registry 解析预览</h3>
             <Badge variant={preview?.resolvable ? 'default' : 'outline'}>
               {!projectionSafe
                 ? '等待保存后刷新'
-                : preview?.resolvable ? '检查通过' : '需处理'}
+                : preview?.resolvable ? '可解析' : '需处理'}
             </Badge>
           </div>
           <div className="c-panel__body c-relations-preview__body">
             <p className="c-relations-preview__summary">
               当前直接声明 {Object.keys(value.dependencies).length} 项依赖、{Object.keys(value.conflicts).length} 项冲突。
-              根据当前公开目录检查；本页不会自动修改你的设置。
+              预览直接来自服务端 Registry 与正式发布解析器；本页不会自动改写声明。
             </p>
             {previewMessage ? (
               <p className="c-ed-note c-ed-note--warning">{previewMessage}</p>
@@ -785,7 +785,7 @@ export function RelationsEditor({
               <>
                 <p className="c-relations-preview__cores">
                   <code>{packageId}</code>
-                  {' 可适用的基础组件版本：'}
+                  {' 可到达的核心版本：'}
                   <code>{preview.compatibleCoreVersions.length > 0
                     ? preview.compatibleCoreVersions.join('、')
                     : '无'}</code>
@@ -794,9 +794,9 @@ export function RelationsEditor({
                   {preview.attempts.map((attempt) => (
                     <li className="c-relations-attempt" data-status={attempt.status} key={attempt.coreVersion}>
                       <div className="c-relations-attempt__head">
-                        <strong>道渊基础组件（daoyuan.core） {attempt.coreVersion}</strong>
+                        <strong>daoyuan.core {attempt.coreVersion}</strong>
                         <Badge variant={attempt.status === 'resolved' ? 'default' : 'destructive'}>
-                          {attempt.status === 'resolved' ? '检查通过' : `${attempt.issues.length} 项问题`}
+                          {attempt.status === 'resolved' ? '已验证' : `${attempt.issues.length} 项问题`}
                         </Badge>
                       </div>
                       {attempt.status === 'failed' ? (
