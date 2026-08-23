@@ -29,9 +29,9 @@
       "env": [
         "CI",
         "NODE_ENV",
-        "TURBO_SCM_BASE",
         "TURBO_SCM_STATE"
       ],
+      "passThroughEnv": ["TURBO_SCM_BASE"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/config/testing/**"

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-import { workshopUnitForceRerunTriggers } from './tooling/testing/affected-unit-contract';
+import { workshopUnitForceRerunTriggers } from './tooling/testing/affected-unit/contract';
 
 export default defineConfig({
   plugins: [react()],
