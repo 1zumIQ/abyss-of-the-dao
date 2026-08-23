@@ -7,9 +7,16 @@ type PackageJson = Readonly<{
 }>;
 
 type TurboConfig = Readonly<{
+  futureFlags?: Readonly<{
+    affectedUsingTaskInputs?: boolean;
+  }>;
+  globalDependencies?: readonly string[];
   globalEnv?: readonly string[];
   tasks?: Readonly<Record<string, Readonly<{
+    cache?: boolean;
+    dependsOn?: readonly string[];
     env?: readonly string[];
+    inputs?: readonly string[];
     passThroughEnv?: readonly string[];
   }>>>;
 }>;
@@ -301,6 +308,7 @@ describe('monorepo operational safety', () => {
 
     const cacheKeyEnvironment = [
       ...(turbo.globalEnv ?? []),
+      ...(turbo.tasks?.build?.env ?? []),
       ...Object.values(buildEnvByZone).flat(),
       ...(turbo.tasks?.['build:script']?.env ?? []),
     ];
@@ -408,12 +416,32 @@ describe('monorepo operational safety', () => {
     );
   });
 
-  it('runs boundary verification before accepting affected changes', () => {
-    expect(rootPackage.scripts?.['check:affected']).toMatch(
-      /turbo run typecheck lint test --affected/u,
+  it('keeps affected checks precise without weakening full verification', () => {
+    const affected = rootPackage.scripts?.['check:affected'] ?? '';
+
+    expect(affected).toContain('TURBO_SCM_BASE=dev-cf');
+    expect(affected).toContain(
+      'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only',
     );
-    expect(rootPackage.scripts?.['check:affected']).toContain(
-      'validate:module-boundaries',
+    expect(affected).toContain('validate:module-boundaries');
+    expect(turbo.futureFlags?.affectedUsingTaskInputs).toBe(true);
+    expect(turbo.globalDependencies).toBeUndefined();
+    expect(turbo.globalEnv).toBeUndefined();
+    expect(turbo.tasks?.['test:affected']?.dependsOn).toEqual(['test']);
+    expect(workshopPackage.scripts?.['test:affected']).toContain(
+      'vitest run --config vitest.config.ts --changed "$TURBO_SCM_BASE"',
+    );
+    expect(appTurbo.workshop.tasks?.['test:affected']).toMatchObject({
+      cache: false,
+      dependsOn: ['^typecheck'],
+      env: expect.arrayContaining(['TURBO_SCM_BASE']),
+    });
+    expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
+      '!solver/target/**',
+    );
+    expect(rootPackage.scripts?.test).toBe('turbo run test');
+    expect(rootPackage.scripts?.check).toContain(
+      'turbo run typecheck lint test validate:module-boundaries',
     );
     expect(
       readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim(),

@@ -1,22 +1,12 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": [
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "eslint.config.mjs",
-    "tsconfig.json",
-    "packages/config/**",
-    "!packages/config/.turbo"
-  ],
-  "globalEnv": [
-    "CI",
-    "NODE_ENV",
-    "SOURCE_DATE_EPOCH",
-    "VERCEL_ENV"
-  ],
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  },
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH", "VERCEL_ENV"],
       "passThroughEnv": [
         "APPLAUSE_ALLOWED_ORIGINS",
         "APPLAUSE_IP_HMAC_SECRET",
@@ -67,11 +57,16 @@
     },
     "build:data": {
       "dependsOn": ["^build"],
+      "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH"],
       "outputs": ["generated/**"]
     },
     "build:script": {
       "dependsOn": ["^build", "build:data"],
       "env": [
+        "CI",
+        "NODE_ENV",
+        "SOURCE_DATE_EPOCH",
+        "VERCEL_ENV",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
@@ -165,12 +160,40 @@
       ],
       "persistent": true
     },
-    "lint": {},
+    "lint": {
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/eslint/**",
+        "$TURBO_ROOT$/packages/config/tsconfig/**"
+      ]
+    },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/**"
+      ]
     },
     "test": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
+    },
+    "test:affected": {
+      "dependsOn": ["test"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
     },
     "validate:module-boundaries": {
       "cache": false
