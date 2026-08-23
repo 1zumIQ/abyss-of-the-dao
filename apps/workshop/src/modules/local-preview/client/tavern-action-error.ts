@@ -35,12 +35,12 @@ const controllerCodeMessages: Record<
   'host-incompatible': '本地 Tavern 数据无法安全读取。',
   'input-invalid': '提交给本地控制器的数据无效。',
   'ownership-ambiguous': '无法唯一确认 DaoYuan 管理的本地内容。',
-  'partial-apply': '写入中途失败，本地状态可能已部分改变。',
+  'partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
   replay: '本次操作已失效，不能重复执行。',
   'session-invalid': '本地 Tavern 会话已失效。',
   stale: '本地状态已变化，需要重新读取并预览。',
   'verification-failed': '安装内容或应用计划验证失败。',
-  'write-failed': 'Tavern 写入未完成。',
+  'write-failed': 'Tavern 写入未完成；请重新读取当前角色后再继续。',
 };
 
 const stageLabels: Record<
@@ -103,6 +103,9 @@ export function presentWorkshopTavernActionError(
   error: unknown,
 ): string {
   const actionLabel = actionLabels[action];
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    return `${actionLabel}失败：Tavern 会话已结束，请重新打开 Workshop。`;
+  }
   if (!(error instanceof WorkshopTavernBridgeActionError)) {
     return `${actionLabel}失败：操作未完成，请重试；`
       + '若会话已刷新，请重新打开 Workshop。';
@@ -117,7 +120,7 @@ export function presentWorkshopTavernActionError(
     + partial;
 }
 
-export function isActionableWorkshopTavernActionError(
+export function shouldReportWorkshopTavernActionError(
   error: unknown,
 ): boolean {
   if (error instanceof WorkshopTavernSessionTerminatedError) return false;

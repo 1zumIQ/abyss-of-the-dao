@@ -30,19 +30,17 @@ import type {
   WorkshopTavernPreparedApplyV1,
   WorkshopTavernCapturedSnapshotV1,
 } from '@/modules/local-preview/client/tavern-bridge';
-import {
-  WorkshopTavernBridgeActionError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
   WorkshopPreviewSession,
 } from '@/modules/local-preview/client/workshop-preview-session';
 import {
-  WorkshopPreviewBootstrapError,
   WorkshopPreviewActionSupersededError,
+  WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerProtocolError,
+  WorkshopTavernBridgeActionError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewWorkerViewState,
@@ -276,6 +274,7 @@ type WorkshopPreviewReactSnapshot = Readonly<{
 
 type WorkshopTavernStoredPreparation = Readonly<{
   preview: WorkshopTavernPreparedApplyV1;
+  baselineEpoch: number;
   sessionRevision: number;
   bridgeReleaseId: string;
   bridgeGeneration: number;
@@ -317,6 +316,7 @@ class WorkshopPreviewReactStore {
   #packageSelections = new Map<string, WorkshopPreviewPackageSelection>();
   #unsupportedCard = false;
   #tavernSnapshotId: string | null = null;
+  #tavernBaselineEpoch = 0;
   #tavernPrepared: WorkshopTavernStoredPreparation | null = null;
   #activeTavernBridge: WorkshopTavernBridgeClient | null = null;
   #tavernBridgePromise: Promise<WorkshopTavernBridgeClient> | null = null;
@@ -691,12 +691,24 @@ class WorkshopPreviewReactStore {
       this.#tavernSnapshotId === snapshotId
       && this.#snapshot.tavernSnapshotAvailable === available
     ) return;
+    this.#tavernBaselineEpoch += 1;
     this.#tavernSnapshotId = snapshotId;
     this.#snapshot = Object.freeze({
       ...this.#snapshot,
       tavernSnapshotAvailable: available,
     });
     this.#notify();
+  }
+
+  #invalidatePreparedTavernBaseline(
+    prepared: WorkshopTavernStoredPreparation,
+  ): boolean {
+    if (
+      this.#tavernBaselineEpoch !== prepared.baselineEpoch
+      || this.#tavernSnapshotId !== prepared.preview.snapshotId
+    ) return false;
+    this.#setTavernSnapshotId(null);
+    return true;
   }
 
   #setRegistryUnavailable(error: WorkshopPreviewUiError): void {
@@ -755,6 +767,15 @@ class WorkshopPreviewReactStore {
     } else if (this.#actionGeneration === generation) {
       this.#setActionError(disposition.ui.error);
     }
+  }
+
+  #handleTavernActionFailure(
+    error: unknown,
+    operation: string,
+    generation: number,
+  ): void {
+    if (error instanceof WorkshopTavernBridgeActionError) throw error;
+    this.#handleFailure(error, operation, generation);
   }
 
   async #runAction(
@@ -959,6 +980,7 @@ class WorkshopPreviewReactStore {
       }
       this.#tavernPrepared = Object.freeze({
         preview,
+        baselineEpoch: this.#tavernBaselineEpoch,
         sessionRevision,
         bridgeReleaseId: bridgeState.releaseId,
         bridgeGeneration: bridgeState.generation,
@@ -969,8 +991,11 @@ class WorkshopPreviewReactStore {
       if (bridge) {
         void bridge.cancelPrepared().catch(() => undefined);
       }
-      if (error instanceof WorkshopTavernBridgeActionError) throw error;
-      this.#handleFailure(error, 'prepare_tavern_apply', generation);
+      this.#handleTavernActionFailure(
+        error,
+        'prepare_tavern_apply',
+        generation,
+      );
       return null;
     } finally {
       if (this.#artifactAbortController === controller) {
@@ -1054,7 +1079,12 @@ class WorkshopPreviewReactStore {
           this.#tavernPrepared = null;
         }
         void bridge.cancelPrepared().catch(() => undefined);
-        this.#handleFailure(error, 'apply_tavern_prepared', generation);
+        this.#invalidatePreparedTavernBaseline(prepared);
+        this.#handleTavernActionFailure(
+          error,
+          'apply_tavern_prepared',
+          generation,
+        );
         return false;
       }
 
@@ -1117,9 +1147,8 @@ class WorkshopPreviewReactStore {
       !this.#mounted
       || !this.#pageActive
       || this.#session !== session
-      || this.#tavernSnapshotId !== prepared.preview.snapshotId
     ) return;
-    this.#setTavernSnapshotId(null);
+    if (!this.#invalidatePreparedTavernBaseline(prepared)) return;
     this.#setActionError(UI_ERRORS.tavernBaselineRefreshRequired);
   }
 

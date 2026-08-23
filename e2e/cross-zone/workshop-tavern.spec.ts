@@ -638,7 +638,7 @@ async function installWorkshopBootstrap(
         fixture.bindings = structuredClone(bindings);
       },
       builtin: {
-        saveSettings: async () => true,
+        saveSettings: async () => undefined,
       },
       eventOn(
         event: string,
