@@ -2628,6 +2628,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopNavigationLink.tsx',
+        importPath: '@/modules/shell/ui/WorkshopNavigationLink',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopSectionHead.tsx',
         importPath: '@/modules/shell/ui/WorkshopSectionHead',
       },

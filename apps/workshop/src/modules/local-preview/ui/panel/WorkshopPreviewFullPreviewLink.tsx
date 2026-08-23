@@ -1,12 +1,17 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
+
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 
 export function WorkshopPreviewFullPreviewLink() {
   return (
     <Button asChild variant="outline">
-      <Link href="/workshop/configurations">查看完整预览</Link>
+      <WorkshopNavigationLink href="/workshop/configurations">
+        查看完整预览
+      </WorkshopNavigationLink>
     </Button>
   );
 }

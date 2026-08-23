@@ -1,3 +1,5 @@
+'use client';
+
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import Link from 'next/link';
 import type { ComponentPropsWithoutRef } from 'react';
