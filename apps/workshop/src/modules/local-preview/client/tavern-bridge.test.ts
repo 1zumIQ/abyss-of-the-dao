@@ -135,6 +135,7 @@ function snapshotBytes(snapshotId = 'snapshot_0123456789') {
     snapshotId,
     cardName: '桃幽',
     installation: null,
+    componentSelection: null,
     worldbookEntries: [],
     regexes: [],
     externalRegexes: [],
@@ -180,6 +181,11 @@ function plan(): WorkshopTavernApplyPlanV1 {
       trustDomain: 'preview',
       generation: '1',
       indexSha256: 'c'.repeat(64),
+    },
+    componentSelection: {
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [],
     },
     packages: [{
       release: {

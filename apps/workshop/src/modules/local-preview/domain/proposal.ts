@@ -130,6 +130,7 @@ export type LocalPreviewProposalSnapshotV1 = Readonly<{
   packages: readonly LocalPreviewProposedPackageV1[];
   hardPins: readonly LocalPreviewPackageHardPinV1[];
   hardExclusions: readonly string[];
+  componentExclusions: readonly string[];
   resolution: LocalPreviewProposalResolutionStateV1;
 }>;
 
@@ -236,28 +237,31 @@ export type LocalPreviewResolutionResultV2 = z.infer<
   typeof localPreviewResolutionResultSchemaV2
 >;
 
-export const LocalPreviewResolutionRequestSchemaVersion = 3 as const;
+export const LocalPreviewResolutionRequestSchemaVersion = 4 as const;
 
-const localPreviewRetainedComponentSchemaV3 = z.strictObject({
+const localPreviewComponentCandidateSchemaV4 = z.strictObject({
   componentId: componentIdSchema,
   version: packageVersionSchema,
 });
 
-const localPreviewImplementationPreferenceSchemaV3 = z.strictObject({
+const localPreviewImplementationPreferenceSchemaV4 = z.strictObject({
   preferredComponentId: componentIdSchema,
   version: packageVersionSchema,
   candidateComponentIds: z.array(componentIdSchema).length(2),
 });
 
-export const localPreviewResolutionRequestSchemaV3 = z.strictObject({
+export const localPreviewResolutionRequestSchemaV4 = z.strictObject({
   schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
   actionId: actionIdSchema,
   sessionRevision: z.number().int().nonnegative().safe(),
   operation: z.enum(['reconcile', 'repair']),
   coreVersion: packageVersionSchema.nullable(),
-  retainedComponents: z.array(localPreviewRetainedComponentSchemaV3).max(128),
+  availableComponents: z.array(localPreviewComponentCandidateSchemaV4).max(128),
+  rootComponents: z.array(componentIdSchema).max(128),
+  preferredComponents: z.array(componentIdSchema).max(128),
+  excludedComponents: z.array(componentIdSchema).max(128),
   implementationPreferences: z.array(
-    localPreviewImplementationPreferenceSchemaV3,
+    localPreviewImplementationPreferenceSchemaV4,
   ).max(16),
   packages: z.array(z.strictObject({
     packageId: packageIdSchemaV1,
@@ -270,9 +274,12 @@ export const localPreviewResolutionRequestSchemaV3 = z.strictObject({
 }).superRefine((request, context) => {
   for (const [key, values] of [
     [
-      'retainedComponents',
-      request.retainedComponents.map(({ componentId }) => componentId),
+      'availableComponents',
+      request.availableComponents.map(({ componentId }) => componentId),
     ],
+    ['rootComponents', request.rootComponents],
+    ['preferredComponents', request.preferredComponents],
+    ['excludedComponents', request.excludedComponents],
     [
       'implementationPreferences',
       request.implementationPreferences.map(({ preferredComponentId }) => (
@@ -286,33 +293,52 @@ export const localPreviewResolutionRequestSchemaV3 = z.strictObject({
       context.addIssue({ code: 'custom', path: [key], message: `${key} must be unique` });
     }
   }
-  const retainedIds = new Set(request.retainedComponents.map(({ componentId }) => (
+  const availableIds = new Set(request.availableComponents.map(({ componentId }) => (
     componentId
   )));
+  const rootIds = new Set(request.rootComponents);
+  const preferredIds = new Set(request.preferredComponents);
+  const excludedIds = new Set(request.excludedComponents);
+  if (
+    request.preferredComponents.some((componentId) => !availableIds.has(componentId))
+    || request.rootComponents.some((componentId) => excludedIds.has(componentId))
+    || request.preferredComponents.some((componentId) => (
+      rootIds.has(componentId) || excludedIds.has(componentId)
+    ))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['preferredComponents'],
+      message: 'Component roots, preferences, and exclusions must be coherent',
+    });
+  }
   for (const [index, preference] of request.implementationPreferences.entries()) {
     if (
       new Set(preference.candidateComponentIds).size !== 2
       || !preference.candidateComponentIds.includes(preference.preferredComponentId)
       || preference.candidateComponentIds.some((componentId) => (
-        retainedIds.has(componentId)
+        !availableIds.has(componentId)
+        || rootIds.has(componentId)
+        || preferredIds.has(componentId)
+        || excludedIds.has(componentId)
       ))
     ) {
       context.addIssue({
         code: 'custom',
         path: ['implementationPreferences', index],
-        message: 'Implementation preference must name two distinct non-retained candidates',
+        message: 'Implementation preference must name two distinct available peers',
       });
     }
   }
 });
 
-export type LocalPreviewResolutionRequestV3 = z.infer<
-  typeof localPreviewResolutionRequestSchemaV3
+export type LocalPreviewResolutionRequestV4 = z.infer<
+  typeof localPreviewResolutionRequestSchemaV4
 >;
 
 /** A thin, public-facts-only port for the browser-local Rust/WASM adapter. */
-export type LocalPreviewResolverPortV3 = Readonly<{
-  resolve(request: LocalPreviewResolutionRequestV3):
+export type LocalPreviewResolverPortV4 = Readonly<{
+  resolve(request: LocalPreviewResolutionRequestV4):
     Promise<LocalPreviewResolutionResultV2>;
 }>;
 
@@ -371,6 +397,11 @@ export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('install-component'),
     componentId: componentIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('set-component-selection'),
+    componentId: componentIdSchema,
+    selected: z.boolean(),
   }),
   z.strictObject({ kind: z.literal('repair') }),
 ]);
@@ -485,6 +516,7 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
     packages: state.packages,
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
+    componentExclusions: state.componentExclusions,
     resolution: state.resolution,
   });
 }
@@ -540,6 +572,7 @@ function createState(input: Readonly<{
   packages: readonly LocalPreviewProposedPackageV1[];
   hardPins: readonly LocalPreviewPackageHardPinV1[];
   hardExclusions: readonly string[];
+  componentExclusions: readonly string[];
   resolution: LocalPreviewProposalResolutionStateV1;
   sessionRevision: number;
   usedActionIds: readonly string[];
@@ -560,6 +593,8 @@ function createState(input: Readonly<{
       compareBinaryText(left.packageId, right.packageId)
     )),
     hardExclusions: [...new Set(input.hardExclusions)].sort(compareBinaryText),
+    componentExclusions: [...new Set(input.componentExclusions)]
+      .sort(compareBinaryText),
     usedActionIds: [...new Set(input.usedActionIds)].sort(compareBinaryText),
     undoStack: [...input.undoStack],
   }) as LocalPreviewProposalStateV1;
@@ -574,6 +609,7 @@ export function createLocalPreviewProposalStateV1(
     packages: actual?.packages.map(proposedPackageFromActual) ?? [],
     hardPins: [],
     hardExclusions: [],
+    componentExclusions: [],
     resolution: uncheckedResolution(),
     sessionRevision: 0,
     usedActionIds: [],
@@ -689,6 +725,7 @@ export function selectLocalPreviewActualStateV1(
     packages: [...merged, ...priorPackages.values()],
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
+    componentExclusions: state.componentExclusions,
     resolution: uncheckedResolution(),
     sessionRevision: state.sessionRevision + 1,
     usedActionIds: state.usedActionIds,
@@ -790,6 +827,58 @@ function installAvailableImplementation(
   ].sort((left, right) => compareBinaryText(left.id, right.id)));
 }
 
+function proposedComponentFromAvailable(
+  candidate: LocalPreviewAvailableComponentV1,
+): LocalPreviewProposedComponentV1 {
+  if (
+    !candidate.addressable
+    || candidate.implementation != null
+    || candidate.entries.some(({ enabled, bindingStatus }) => (
+      typeof enabled !== 'boolean'
+      || (bindingStatus !== 'exact' && bindingStatus !== 'modified')
+    ))
+  ) {
+    fail('NODE_NOT_EDITABLE');
+  }
+  return Object.freeze({
+    kind: 'component',
+    id: candidate.id,
+    version: candidate.version,
+    required: candidate.required,
+    implementation: null,
+    entries: Object.freeze(candidate.entries.map((entry) => Object.freeze({
+      entryId: entry.entryId,
+      kind: entry.kind,
+      enabled: entry.defaultEnabled,
+      defaultEnabled: entry.defaultEnabled,
+      implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
+      editable: true,
+      source: 'release-default' as const,
+    }))),
+  });
+}
+
+function installAvailableComponent(
+  components: readonly LocalPreviewProposedComponentV1[],
+  availableComponents: readonly LocalPreviewAvailableComponentV1[],
+  targetComponentId: string,
+): readonly LocalPreviewProposedComponentV1[] {
+  const target = availableComponents.find(({ id }) => id === targetComponentId);
+  if (!target) fail('COMPONENT_UNAVAILABLE');
+  if (target.implementation != null) {
+    return installAvailableImplementation(
+      components,
+      availableComponents,
+      targetComponentId,
+    );
+  }
+  const replacement = proposedComponentFromAvailable(target);
+  return Object.freeze([
+    ...components.filter(({ id }) => id !== targetComponentId),
+    replacement,
+  ].sort((left, right) => compareBinaryText(left.id, right.id)));
+}
+
 function requireEditableEntries(
   entries: readonly LocalPreviewProposedEntryV1[],
 ): void {
@@ -861,6 +950,7 @@ function applyDirectAction(
   let packages = state.packages;
   let hardPins = state.hardPins;
   let hardExclusions = state.hardExclusions;
+  let componentExclusions = state.componentExclusions;
 
   switch (action.kind) {
     case 'add-package': {
@@ -942,11 +1032,41 @@ function applyDirectAction(
       break;
     }
     case 'install-component': {
-      components = installAvailableImplementation(
+      components = installAvailableComponent(
         components,
         state.actual?.availableComponents ?? [],
         action.componentId,
       );
+      componentExclusions = componentExclusions.filter(
+        (componentId) => componentId !== action.componentId,
+      );
+      break;
+    }
+    case 'set-component-selection': {
+      const available = state.actual?.availableComponents ?? [];
+      const target = available.find(({ id }) => id === action.componentId);
+      if (!target) fail('COMPONENT_UNAVAILABLE');
+      if (target.implementation != null) fail('NODE_NOT_EDITABLE');
+      if (action.selected) {
+        components = installAvailableComponent(
+          components,
+          available,
+          action.componentId,
+        );
+        componentExclusions = componentExclusions.filter(
+          (componentId) => componentId !== action.componentId,
+        );
+      } else {
+        const current = components.find(({ id }) => id === action.componentId);
+        if (!current) fail('NODE_UNKNOWN');
+        if (current.required) fail('NODE_REQUIRED');
+        requireEditableEntries(current.entries);
+        components = components.filter(({ id }) => id !== action.componentId);
+        componentExclusions = Object.freeze([
+          ...componentExclusions,
+          action.componentId,
+        ]);
+      }
       break;
     }
     case 'set-owner-activation': {
@@ -954,6 +1074,7 @@ function applyDirectAction(
         const current = components.find(({ id }) => id === action.target.id);
         if (!current) fail('NODE_UNKNOWN');
         requireEditableEntries(current.entries);
+        if (current.implementation == null) fail('ACTION_INVALID');
         const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
           ...entry,
           enabled: action.enabled ? entry.defaultEnabled : false,
@@ -1048,6 +1169,7 @@ function applyDirectAction(
     packages,
     hardPins,
     hardExclusions,
+    componentExclusions,
     resolution: uncheckedResolution(),
   }) as LocalPreviewProposalSnapshotV1;
 }
@@ -1099,12 +1221,12 @@ function resolutionRequest(
   direct: LocalPreviewProposalSnapshotV1,
   actionId: string,
   action: LocalPreviewProposalActionV1,
-): LocalPreviewResolutionRequestV3 {
+): LocalPreviewResolutionRequestV4 {
   const pins = new Map(direct.hardPins.map((pin) => [pin.packageId, pin.version] as const));
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
-  const implementationPreferences = new Map<string, LocalPreviewResolutionRequestV3[
+  const implementationPreferences = new Map<string, LocalPreviewResolutionRequestV4[
     'implementationPreferences'
   ][number]>();
   for (const component of direct.components) {
@@ -1120,15 +1242,41 @@ function resolutionRequest(
       candidateComponentIds,
     });
   }
+  const availableComponents = direct.actual?.availableComponents ?? [];
+  const explicitComponentRoot = action.kind === 'install-component'
+    || (action.kind === 'set-component-selection' && action.selected)
+    ? availableComponents.find(({ id }) => id === action.componentId)
+    : undefined;
+  const rootComponents = new Set(availableComponents
+    .filter(({ required }) => required)
+    .map(({ id }) => id));
+  if (
+    explicitComponentRoot !== undefined
+    && explicitComponentRoot.implementation == null
+  ) {
+    rootComponents.add(explicitComponentRoot.id);
+  }
+  const preferredComponents = direct.components
+    .filter(({ id, implementation, required }) => (
+      implementation == null
+      && !required
+      && !rootComponents.has(id)
+      && !direct.componentExclusions.includes(id)
+    ))
+    .map(({ id }) => id)
+    .sort(compareBinaryText);
   return deepFreezeLocalPreviewValue({
     schemaVersion: LocalPreviewResolutionRequestSchemaVersion,
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
     coreVersion: direct.actual?.coreVersion ?? null,
-    retainedComponents: direct.components
-      .filter(({ implementation }) => implementation == null)
+    availableComponents: availableComponents
+      .filter(({ addressable }) => addressable)
       .map(({ id, version }) => ({ componentId: id, version })),
+    rootComponents: [...rootComponents].sort(compareBinaryText),
+    preferredComponents,
+    excludedComponents: direct.componentExclusions,
     implementationPreferences: [...implementationPreferences.values()]
       .sort((left, right) => compareBinaryText(
         left.preferredComponentId,
@@ -1142,7 +1290,7 @@ function resolutionRequest(
       provenance: pkg.provenance,
     })),
     hardExclusions: direct.hardExclusions,
-  }) as LocalPreviewResolutionRequestV3;
+  }) as LocalPreviewResolutionRequestV4;
 }
 
 function implementationGroupKey(
@@ -1154,13 +1302,24 @@ function implementationGroupKey(
 function assertResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
   selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  action: LocalPreviewProposalActionV1,
 ): void {
   const availableById = new Map((direct.actual?.availableComponents ?? []).map(
     (component) => [component.id, component] as const,
   ));
-  const retainedIds = new Set(direct.components.flatMap((component) => (
-    component.implementation == null ? [component.id] : []
-  )));
+  const requiredIds = new Set((direct.actual?.availableComponents ?? [])
+    .filter(({ required }) => required)
+    .map(({ id }) => id));
+  const explicitComponentId = action.kind === 'install-component'
+    || (action.kind === 'set-component-selection' && action.selected)
+    ? action.componentId
+    : null;
+  if (
+    explicitComponentId !== null
+    && availableById.get(explicitComponentId)?.implementation == null
+  ) {
+    requiredIds.add(explicitComponentId);
+  }
   const implementationCandidates = new Map<string, string>();
   for (const component of direct.components) {
     const implementation = component.implementation ?? null;
@@ -1178,7 +1337,8 @@ function assertResolvedComponentSelections(
     if (
       !component
       || component.version !== selection.version
-      || (!retainedIds.has(component.id) && !implementationCandidates.has(component.id))
+      || !component.addressable
+      || direct.componentExclusions.includes(component.id)
     ) {
       fail('RESOLUTION_RESULT_INVALID');
     }
@@ -1191,7 +1351,7 @@ function assertResolvedComponentSelections(
     selectedImplementationGroups.add(groupKey);
   }
 
-  for (const componentId of retainedIds) {
+  for (const componentId of requiredIds) {
     if (!selectedById.has(componentId)) {
       fail('RESOLUTION_RESULT_INVALID');
     }
@@ -1308,30 +1468,47 @@ function applyResolvedSelection(
 function applyResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
   selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  action: LocalPreviewProposalActionV1,
 ): readonly LocalPreviewProposedComponentV1[] {
-  assertResolvedComponentSelections(direct, selections);
-  let components = direct.components;
+  assertResolvedComponentSelections(direct, selections, action);
+  let components: readonly LocalPreviewProposedComponentV1[] = direct.components.filter(({ implementation }) => (
+    implementation != null
+  ));
+  const directById = new Map(direct.components.map((component) => (
+    [component.id, component] as const
+  )));
   for (const selection of [...selections]
     .sort((left, right) => compareBinaryText(left.componentId, right.componentId))) {
     const target = direct.actual?.availableComponents.find(
       ({ id }) => id === selection.componentId,
     );
+    if (!target) fail('RESOLUTION_RESULT_INVALID');
     if (
-      target?.implementation === null
-      || target?.implementation === undefined
-      || !implementationIsAddressable(target.implementation)
-    ) continue;
-    components = installAvailableImplementation(
-      components,
-      direct.actual?.availableComponents ?? [],
-      selection.componentId,
-    );
+      target.implementation !== null
+      && target.implementation !== undefined
+      && implementationIsAddressable(target.implementation)
+    ) {
+      components = installAvailableImplementation(
+        components,
+        direct.actual?.availableComponents ?? [],
+        selection.componentId,
+      );
+      continue;
+    }
+    const current = directById.get(selection.componentId);
+    components = Object.freeze([
+      ...components,
+      current ?? proposedComponentFromAvailable(target),
+    ]);
   }
-  return components;
+  return Object.freeze([...components].sort((left, right) => (
+    compareBinaryText(left.id, right.id)
+  )));
 }
 
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   actionId: string;
+  action: LocalPreviewProposalActionV1;
   before: LocalPreviewProposalStateV1;
   direct: LocalPreviewProposalSnapshotV1;
   result: LocalPreviewResolutionResultV2;
@@ -1347,7 +1524,7 @@ export async function prepareLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV3;
+    resolver: LocalPreviewResolverPortV4;
   }>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
   const actionId = actionIdSchema.safeParse(input.actionId);
@@ -1362,11 +1539,12 @@ export async function prepareLocalPreviewProposalActionV1(
     resolutionRequest(state, direct, actionId.data, action.data),
   ));
   if (result.status === 'resolved') {
-    assertResolvedComponentSelections(direct, result.components);
+    assertResolvedComponentSelections(direct, result.components, action.data);
     assertResolvedPackageSelections(direct, result.packages);
   }
   return deepFreezeLocalPreviewValue({
     actionId: actionId.data,
+    action: action.data,
     before: state,
     direct,
     result,
@@ -1378,7 +1556,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
   prepared: PreparedLocalPreviewProposalActionV1,
   releaseDefaults: LocalPreviewReleaseDefaultsResultV1 | null,
 ): LocalPreviewProposalStateV1 {
-  const { actionId, before, direct, result } = prepared;
+  const { actionId, action, before, direct, result } = prepared;
   const hydrated = releaseDefaults === null
     ? null
     : localPreviewReleaseDefaultsResultSchemaV1.parse(releaseDefaults);
@@ -1414,7 +1592,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
     ? applyResolvedSelection(direct, hydrated.releases)
     : direct.packages;
   const components = result.status === 'resolved' && hydrated?.status === 'complete'
-    ? applyResolvedComponentSelections(direct, result.components)
+    ? applyResolvedComponentSelections(direct, result.components, action)
     : direct.components;
   const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
     actionId,
@@ -1437,7 +1615,7 @@ export async function executeLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV3;
+    resolver: LocalPreviewResolverPortV4;
     releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
   }>,
 ): Promise<LocalPreviewProposalStateV1> {

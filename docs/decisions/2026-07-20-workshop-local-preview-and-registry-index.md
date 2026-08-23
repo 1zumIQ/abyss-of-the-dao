@@ -12,6 +12,11 @@
 >
 > 影响规范：[`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)、[`../architecture/workshop-card-components.md`](../architecture/workshop-card-components.md)、[`../architecture/workshop-dymod-format.md`](../architecture/workshop-dymod-format.md)
 >
+> CardComponent lifecycle 修订（2026-08-23）：package presence 继续由 ledger 物理
+> ownership 表达；普通可选 CardComponent 改为 current selection 中的逻辑 membership，关闭即
+> 退出依赖闭包并全关成员。角色池 implementation group 仍只在受评审 peers 间替换。本文中把
+> PackageRelease 与普通 CardComponent 一概视为不可摘除 `actual` 根的旧表述由本修订取代。
+>
 > 维护调度修订（2026-08-14）：本文的“Vercel Cron 每 15 分钟 + Production
 > relay Preview”维护模型已被取代：周期先由
 > [`2026-07-28-workshop-neon-scale-to-zero-maintenance-cadence.md`](./2026-07-28-workshop-neon-scale-to-zero-maintenance-cadence.md)
@@ -85,7 +90,7 @@
 
 ### 12. 求解器自动启用或停用已有节点以消除冲突
 
-拒绝。已有 PackageRelease 或 CardComponent 的启停是用户当前真实状态，添加 package 或修复依赖都不能静默覆盖。求解器可尝试不需要该停用节点的其它版本；仍然需要时必须展示原因，并等待用户明确执行“启用并重新检查”。求解器也不得自动停用已有节点来规避冲突。
+对 PackageRelease 与单个 entry activation 仍然拒绝：求解器不得静默卸载 package，也不得替用户改动 package/entry 的运行开关。普通可选 CardComponent 是修订后的窄例外：它不是物理 package 根，而是按稳定 ID 逐个尝试保留的 soft preference；当用户显式 package 目标与之冲突时，完整解可以省略该组件，语义是可见且可撤销的“关闭组件”并全关成员。显式恢复/关闭组件分别形成 hard root/exclusion，角色池 implementation candidates 不使用该语义。
 
 ## Decision
 
@@ -187,7 +192,7 @@ Workshop 消费者 client layout 拥有一个 `WorkshopPreviewSession` 和一个
 
 用户添加、删除、升级或点击“修复依赖”的动作本身即授权本地求解，不再增加“接受完整修复”的第四状态。成功结果原子替换当前内存 `proposed`，所有直接和传递变化先完整呈现在差异预览中，并提供整次动作撤销；不得逐项静默应用。无解时保留用户的直接意图并展示最小冲突集，不提交任何部分求解结果。
 
-当前未应用会话可临时记录某节点由本次用户动作还是求解器加入，仅用于原因解释、整次撤销和清理。repair 可以添加缺失传递依赖、改变未 pin 的版本，并移除仅由本次会话求解器自动加入、尚未真实安装且现已无用的依赖；它不得删除或停用任何 `actual` 节点、覆盖 hard pin 或撤销 hard exclusion。若有效方案必须删除或停用已有节点，系统只解释冲突，由用户显式执行相应动作。
+当前未应用会话可临时记录某节点由本次用户动作还是求解器加入，仅用于原因解释、整次撤销和清理。repair 可以添加缺失传递依赖、改变未 pin 的 package 版本，并移除仅由本次会话求解器自动加入、尚未真实安装且现已无用的 package；它不得删除或停用任何 `actual` package、覆盖 hard pin 或撤销 hard exclusion。普通可选 CardComponent 作为 soft preference 与 hard package 目标冲突时可以从结果省略，但必须在统一差异中显示逻辑关闭；其它必须卸载 package 才可满足的冲突仍只解释并等待用户显式动作。
 
 available package 下识别出的 available/yanked ReleaseDocument 条目必须在 V1 测试 JSON 中完整、唯一且类型一致；缺失、重复、未知 entryId 或同 package 多个 Release 标记为 blocking error。合法 marker 的 `packageId + version` 不存在于当前固定 Index 时返回 `PACKAGE_RELEASE_NOT_IN_SNAPSHOT` 无 verdict，提示它可能属于较新 generation，当前会话不换代；用户需刷新并重新选择文件。已知 `packageId + version` 但 16 位 artifact hash prefix 不匹配时返回 blocking `PACKAGE_RELEASE_ARTIFACT_MISMATCH`；marker 的 title 差异不影响机器身份。
 
@@ -195,11 +200,11 @@ available package 下识别出的 available/yanked ReleaseDocument 条目必须�
 
 用户删除 package 形成 hard exclusion，resolver 不得把它作为传递依赖重新加入，也不得静默级联删除其它已选包。它可以尝试其它未 pin 版本；无解时保留删除意图并解释依赖者。
 
-如果求解需要一个已停用的 `actual` PackageRelease 或 CardComponent，添加与 repair 都不能自动启用它。求解器可以先尝试其它允许的 release；仍然需要时，在“预览”图中标出原因并提供“启用并重新检查”，只有用户点击后才更新 `proposed.enabled`。同理，求解器不得自动停用其它已有节点来规避冲突。
+如果求解需要一个仍在 membership 中但条目运行停用的 PackageRelease 或 CardComponent，运行停用不影响依赖满足；resolver 不读取单个 entry activation。未选中的普通 CardComponent 只能从当前 Manifest 中物理可寻址的 candidate 加入，用户显式恢复时形成 hard root。Package owner 开关继续是直接运行状态，普通 CardComponent owner 开关则是 resolver-backed membership 动作；resolver 不得自动卸载其它已有 package。
 
 目录每个 package 卡片提供 split `+`：直接点击按 latest 偏好加入但不锁定，求解器可以选择其它兼容版本；下拉只列当前 Index 中最新三个 `available` exact release，选择后形成 hard pin。package 详情在浏览固定 `available` release 时只显示针对该 exact release 的普通 `+` 或“切换到 vX.Y.Z”，执行后 hard-pin；同版本已存在时改为“已安装”或“已选择”，不再重复显示版本下拉。`yanked` release 只有撤回与历史状态，没有新增、切换或锁定入口。版本锁定、取消锁定和移除可在“预览”图节点详情、配置详情及相应 package/release 详情中明确执行；目录卡片的 `+` 不承担移除。
 
-可展开的“预览”面板直接展示 `actual + proposed` 的完整合并依赖图，而不是 package 集合。每个 `packageId` 或已识别 CardComponent（包括 `daoyuan.core`）只有一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点。共享依赖通过多条入边自然表达，不额外打标签。节点与边区分已安装、保留、新增、更换版本、移除、停用等状态，停用节点和非活动边保留但弱化且不参与有效求解。图的布局是确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑依赖边，并提供键盘访问及不只依赖颜色的状态区分。配置页是这一状态和图的展开详情，不建立第二份状态。
+可展开的“预览”面板直接展示 `actual + proposed` 的完整合并依赖图，而不是 package 集合。每个 `packageId` 或已识别 CardComponent（包括 `daoyuan.core`）只有一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点。共享依赖通过多条入边自然表达，不额外打标签。节点与边区分已安装、保留、新增、更换版本、package 卸载、component 关闭和条目停用等状态；仍在 membership 中的运行停用节点保留并参与求解，已关闭普通组件退出拟议闭包但保留 before 差异。图的布局是确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑依赖边，并提供键盘访问及不只依赖颜色的状态区分。配置页是这一状态和图的展开详情，不建立第二份状态。
 
 没有本地且成功匹配 CardManifest 的角色卡快照时，面板仍可对共享状态给出 package-to-package 依赖与冲突检查，并以面向用户的提示说明还需选择角色卡才能完成 core/CardComponent 检查；用户可在同一面板本地选择文件，正文仍不出浏览器。V1 首次选择角色卡会与此前加入的 package 合并；更换角色卡则清空当前调整并从新快照重建。
 

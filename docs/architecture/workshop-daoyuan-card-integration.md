@@ -245,9 +245,10 @@ Regex，再比较 CardManifest 中两套规范内容：
 
 - 八条全部匹配原版：当前实现为原版组件；
 - 八条全部匹配 Workshop 版：当前实现为 Workshop 组件；
-- 混合或自定义，但八个物理 locator 仍唯一且正文、开关均可观测：当前实现未可靠
-  识别；只有用户显式选择目标组件后才形成可应用 repair；
-- 缺失、重复、定位矛盾或内容/开关不可观测：当前实现未可靠识别且不可应用。
+- mixed、modified 或 custom，但八个物理 locator 仍唯一且正文、开关均可观测：逐项比较
+  两套规范正文并保留距离更近的受评审 carrier；距离相同稳定选择原版组件。该 carrier
+  只承担 implementation membership 与替换 source，不把用户正文误判为受评审内容；
+- 缺失、重复、定位矛盾或内容/开关不可观测：无法建立安全 carrier，当前实现不可应用。
 
 `disabled` 是运行配置，不参与两套实现的身份判断。命中一套实现时，只有该组件进入
 `actual` 安装集合；另一组件是 Manifest 中可用但未安装的候选，不应因为 Tavern 中不存在
@@ -255,9 +256,13 @@ Regex，再比较 CardManifest 中两套规范内容：
 展示 `enabled | mixed | disabled`，不决定 installed membership；即使八条全部关闭，已识别
 实现仍满足依赖并参与冲突。
 
-未可靠识别时保留实际内容并显示阻断诊断，不安装任一候选，也不能生成实现选择意图。
+无法建立安全 carrier 时保留实际内容并显示阻断诊断，不安装任一候选，也不能生成实现选择意图。
 用户确认包含
 组件替换的方案后，统一差异视图显示组件变化，并可展开查看八条 Regex 的内容差异。
+
+角色池 implementation identity 不写入普通 CardComponent selection sidecar。它始终从当前八条
+Regex 的物理 carrier 观察结果恢复，并在 apply plan 中使用显式 source/target peer。这样普通组件
+可以按逻辑关闭语义持久化，而角色池仍保持“同八个物理槽位、两个受评审实现候选”的窄替换模型。
 
 ## 8. Tavern apply
 
@@ -269,6 +274,8 @@ Regex，再比较 CardManifest 中两套规范内容：
 - 对每项携带共享契约限定的 source/target `entryId`、物理 UUID/名称、初始正文与目标正文；
 - 保留 apply 前最新且已验证的 `disabled`；
 - 写入后回读并确认八条均属于目标实现；
+- 与 package ledger 同 revision 写入普通 CardComponent selection，但不得把 Legacy/Workshop
+  implementation candidate ID写入该 selection；
 - 角色、Regex 列表或目标内容漂移时，在首次写入前整案失败；
 - 不为内建 Regex 建立 package ledger ownership。
 

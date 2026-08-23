@@ -379,9 +379,7 @@ function uninstalledComponents(
         diagnostics: [],
       };
       const title = nodeTitle(node, index);
-      const installable = candidate.implementation !== null
-        && candidate.implementation !== undefined
-        && candidate.implementation.observation.kind !== 'unavailable';
+      const installable = candidate.addressable;
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,
@@ -798,6 +796,7 @@ function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
 }
 
 function nodeStatusLabels(
+  kind: LocalPreviewGraphNodeViewModelV2['kind'],
   change: LocalPreviewGraphNodeChangeV2,
   actualInstalled: boolean,
   proposedInstalled: boolean,
@@ -808,7 +807,7 @@ function nodeStatusLabels(
 ): readonly string[] {
   const labels: string[] = [];
   if (!proposedInstalled) {
-    labels.push('将卸载');
+    labels.push(kind === 'component' ? '将关闭' : '将卸载');
   } else if (!actualInstalled) {
     labels.push('准备安装');
   } else if (proposedRuntimeStatus !== null) {
@@ -1041,6 +1040,7 @@ export function createLocalPreviewGraphViewModelV2(
       ...(incidentAttention.get(nodeId) ?? []),
     ]);
     const labels = nodeStatusLabels(
+      diff.kind,
       change,
       actual !== undefined,
       proposed !== undefined,
@@ -1098,6 +1098,12 @@ export function createLocalPreviewGraphViewModelV2(
     installedComponentIds,
     input.registryIndex,
   );
+  const closingComponents = input.diff.nodes.filter(({ kind, change }) => (
+    kind === 'component' && change === 'removed'
+  )).length;
+  const uninstallingPackages = input.diff.nodes.filter(({ kind, change }) => (
+    kind === 'package' && change === 'removed'
+  )).length;
   const summary = {
     nodeCount: nodes.length,
     edgeCount: edges.length,
@@ -1109,7 +1115,7 @@ export function createLocalPreviewGraphViewModelV2(
     conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
     blockedNodes: nodes.filter(({ blocked }) => blocked).length,
     unresolvedRelations: unresolvedRelations.length,
-    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备安装 ${input.diff.summary.addedNodes} 项，将卸载 ${input.diff.summary.removedNodes} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
+    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备安装 ${input.diff.summary.addedNodes} 项，将关闭组件 ${closingComponents} 项，将卸载扩展 ${uninstallingPackages} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
   };
   return freezeLocalPreviewViewModel({
     nodes,

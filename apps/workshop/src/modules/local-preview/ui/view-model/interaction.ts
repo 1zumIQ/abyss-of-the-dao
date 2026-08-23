@@ -413,6 +413,11 @@ export function createLocalPreviewInteractionProjectionV2(
 ): LocalPreviewInteractionProjectionV2 {
   const nodes = input.graph.nodes.map((graphNode): LocalPreviewInteractionNodeV2 => {
     const entries = nodeEntries(input, graphNode);
+    const availableComponent = graphNode.kind === 'component'
+      ? input.state.actual?.availableComponents.find(({ id }) => (
+          id === graphNode.ownerId
+        ))
+      : undefined;
     const proposedNode = graphNode.kind === 'component'
       ? input.state.components.find(({ id }) => id === graphNode.ownerId)
       : input.state.packages.find(({ id }) => id === graphNode.ownerId);
@@ -446,7 +451,15 @@ export function createLocalPreviewInteractionProjectionV2(
         && graphNode.membership.proposed
         && graphNode.versions.proposed !== null
         && graphNode.availability.proposed === 'available',
-      canChangeMembership: !input.readOnly && graphNode.kind === 'package',
+      canChangeMembership: !input.readOnly && (
+        graphNode.kind === 'package'
+        || (
+          availableComponent !== undefined
+          && !availableComponent.required
+          && availableComponent.addressable
+          && availableComponent.implementation == null
+        )
+      ),
       required: graphNode.required,
       runtimeStatus: {
         installed: graphNode.runtimeStatus.actual,

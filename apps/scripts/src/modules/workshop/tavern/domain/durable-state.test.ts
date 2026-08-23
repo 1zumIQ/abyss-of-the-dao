@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
+  inspectWorkshopTavernComponentSelectionEntry,
   toWorkshopTavernInstallationSummary,
 } from './durable-state';
 
@@ -55,6 +57,51 @@ function ledgerEntryWithEnvelope(envelope: unknown) {
 }
 
 describe('Workshop Tavern durable state', () => {
+  it('stores current component selection beside the unchanged package ledger', () => {
+    const ledger = exactLedger();
+    const selection = {
+      kind: 'component-selection' as const,
+      installationId,
+      revision: ledger.revision,
+      planHash: ledger.planHash,
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'b'.repeat(64)}`,
+      selectedComponentIds: ['daoyuan.status.mvu'],
+    };
+    const entry = createWorkshopTavernControlEntry(
+      'ledger',
+      11,
+      ledger,
+      selection,
+    );
+
+    expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
+      schemaVersion: 3,
+      data: ledger,
+    });
+    expect(entry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY])
+      .toMatchObject({ schemaVersion: 1, data: selection });
+    expect(decodeWorkshopTavernLedgerEntry(entry)).toEqual(ledger);
+    expect(inspectWorkshopTavernComponentSelectionEntry(entry)).toEqual({
+      status: 'valid',
+      data: selection,
+    });
+
+    const withoutSelection = createWorkshopTavernControlEntry('ledger', 12, ledger);
+    expect(inspectWorkshopTavernComponentSelectionEntry(withoutSelection))
+      .toEqual({ status: 'missing' });
+    expect(inspectWorkshopTavernComponentSelectionEntry({
+      ...entry,
+      extra: {
+        ...entry.extra,
+        [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+          schemaVersion: 2,
+          data: selection,
+        },
+      },
+    })).toEqual({ status: 'invalid' });
+  });
+
   it('keeps relation and ledger controls separate and outside prompt fields', () => {
     const binding = createWorkshopTavernControlEntry('binding', 10, {
       kind: 'character-binding',

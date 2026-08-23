@@ -235,6 +235,7 @@ function createDirectProposalState(
       compareBinaryText(left, right)
     )).map(([packageId, version]) => ({ packageId, version })),
     hardExclusions: [...hardExclusions].sort(compareBinaryText),
+    componentExclusions: base.componentExclusions,
     resolution: base.resolution,
     sessionRevision: Math.max(input.sessionRevision, base.sessionRevision),
     usedActionIds: base.usedActionIds,

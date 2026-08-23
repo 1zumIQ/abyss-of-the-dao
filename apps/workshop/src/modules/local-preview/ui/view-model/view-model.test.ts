@@ -10,7 +10,9 @@ vi.mock('@/modules/registry/domain', async (importOriginal) => {
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewDiffV1,
+  createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewVerdictResultV1,
@@ -77,16 +79,21 @@ function state(): LocalPreviewProposalStateV1 {
       id: CORE_ID,
       version: '5.2.0',
       required: true,
+      addressable: true,
       entries: [],
     }, {
       kind: 'component' as const,
       id: OPTIONAL_ID,
       version: '5.2.0',
       required: false,
+      addressable: true,
       entries: [{
         entryId: ENTRY_OPTIONAL,
         kind: 'regex' as const,
+        enabled: true,
         defaultEnabled: true,
+        bindingStatus: 'recognized' as const,
+        diagnostics: [],
       }],
     }],
     components: [{
@@ -182,6 +189,7 @@ function state(): LocalPreviewProposalStateV1 {
     }],
     hardPins: [{ packageId: CHANGED_ID, version: '2.0.0' }],
     hardExclusions: [REMOVED_ID],
+    componentExclusions: [],
     resolution: {
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CONFLICT'],
@@ -315,6 +323,7 @@ function characterImplementationState(
   ].map((component) => ({
     kind: 'component' as const,
     version: '5.3.0',
+    addressable: true,
     entries: [],
     ...component,
   }));
@@ -350,6 +359,7 @@ function characterImplementationState(
     }] : [],
     hardPins: [],
     hardExclusions: [],
+    componentExclusions: [],
     resolution: {
       status: 'resolved',
       diagnosticCodes: [],
@@ -479,6 +489,7 @@ function contextState(
     }],
     hardPins: [],
     hardExclusions: [],
+    componentExclusions: [],
     resolution: {
       status: 'unchecked',
       diagnosticCodes: [],
@@ -505,6 +516,55 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
+  it('distinguishes component close from package uninstall and restores ordinary candidates', () => {
+    const baseline = state();
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      components: baseline.components.filter(({ id }) => id !== OPTIONAL_ID),
+      componentExclusions: [...baseline.componentExclusions, OPTIONAL_ID],
+    }) as LocalPreviewProposalStateV1;
+    const diff = createLocalPreviewDiffV1(proposal);
+    const graph = createLocalPreviewGraphViewModelV2({
+      state: proposal,
+      diff,
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(OPTIONAL_ID);
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
+    expect(graph.summary.accessibleText).toContain('将关闭组件 1 项');
+    expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
+    expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          ownerId: OPTIONAL_ID,
+          statusLabel: '将关闭组件',
+          entryGroups: [expect.objectContaining({ label: '停用条目' })],
+        }),
+        expect.objectContaining({
+          ownerId: REMOVED_ID,
+          statusLabel: '将卸载 v1.0.0',
+        }),
+      ]));
+
+    const appliedActual = deepFreezeLocalPreviewValue({
+      ...baseline.actual!,
+      components: baseline.actual!.components.filter(({ id }) => id !== OPTIONAL_ID),
+    }) as LocalPreviewActualStateV1;
+    const applied = createLocalPreviewProposalStateV1(appliedActual);
+    const appliedGraph = createLocalPreviewGraphViewModelV2({
+      state: applied,
+      diff: createLocalPreviewDiffV1(applied),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+    expect(appliedGraph.uninstalledComponents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ownerId: OPTIONAL_ID, installable: true }),
+    ]));
+  });
+
   it('keeps the installed implementation visible and reports its peer as uninstalled', () => {
     const proposal = characterImplementationState('legacy');
     const graph = createLocalPreviewGraphViewModelV2({

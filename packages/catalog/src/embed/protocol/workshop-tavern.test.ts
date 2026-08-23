@@ -26,6 +26,7 @@ import {
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
 const completeSnapshotEnvironment = {
+  componentSelection: null,
   externalRegexes: [],
   coverage: {
     primaryWorldbook: true,
@@ -38,6 +39,11 @@ const completeSnapshotEnvironment = {
   },
   environment: { runtime: null, extensions: [] },
 } as const;
+const emptyComponentSelection = {
+  coreVersion: '5.3.0',
+  cardManifestHash: `sha256:${'b'.repeat(64)}`,
+  selectedComponentIds: [],
+} as const;
 
 describe('Workshop Tavern protocol codecs', () => {
   it('round-trips current declarative messages', () => {
@@ -49,8 +55,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(5);
-    expect(encoded.schemaVersion).toBe(5);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(6);
+    expect(encoded.schemaVersion).toBe(6);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -467,6 +473,7 @@ describe('Workshop Tavern protocol codecs', () => {
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
+      componentSelection: emptyComponentSelection,
       packages: [],
       worldbookEntries: [],
       regexes: [],
@@ -710,6 +717,7 @@ describe('Workshop Tavern protocol codecs', () => {
       .toBe(false);
     expect(workshopTavernSnapshotSchemaV1.safeParse({
       ...incomplete,
+      componentSelection: null,
       externalRegexes: [],
       coverage: {
         primaryWorldbook: true,

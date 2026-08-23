@@ -468,6 +468,11 @@ function tavernApplyPlan() {
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
+      componentSelection: {
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'f'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
       packages: [],
       worldbookEntries: [],
       regexes: [],

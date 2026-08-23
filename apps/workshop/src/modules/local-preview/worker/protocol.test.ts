@@ -98,6 +98,7 @@ describe('Workshop preview Worker message protocol', () => {
       snapshotId: 'snapshot_0123456789',
       cardName: 'Character',
       installation: null,
+      componentSelection: null,
       worldbookEntries: [],
       regexes: [],
       externalRegexes: [],

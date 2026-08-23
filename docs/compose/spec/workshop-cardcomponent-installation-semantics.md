@@ -1,9 +1,9 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: designed
+status: in-progress
 updated: 2026-08-23
 branch: preview-cf
-commits: 9b5f84d86eb9a0e6ecc1535f288237b9a4da4ae4..9b5f84d86eb9a0e6ecc1535f288237b9a4da4ae4
+commits: 8134f8a081687dc61be3de08880a45179a53503a..8134f8a081687dc61be3de08880a45179a53503a
 ---
 
 # Workshop CardComponent Installation Semantics
@@ -305,28 +305,28 @@ and version batch are not boundaries.
 
 ## Tasks
 
-- [ ] T13: Establish logical-uninstall and upgrade regressions — acceptance: failing domain tests
+- [x] T13: Establish logical-uninstall and upgrade regressions — acceptance: failing domain tests
   prove a package conflict may omit an ordinary component, a required off component is selected,
   exact empty/missing/old-core selection states differ, and role-pool behavior remains exclusive
   (covers: S2.1, S2.2, S2.3, S3.1, S4.1, S6)
-- [ ] T14: Add the current-only component-selection sidecar — acceptance: the same ledger control
+- [x] T14: Add the current-only component-selection sidecar — acceptance: the same ledger control
   entry decodes/writes exact v1 component selection tied to installation ID, revision and plan hash;
   missing sidecar is bootstrap, invalid/future sidecar fails closed, and package ledger bytes and
   historical ownership readers are unchanged (covers: S2.1, S2.3, S5, S6; depends: T13)
-- [ ] T15: Rebase component candidates, proposal intent and resolver preferences — acceptance:
+- [x] T15: Rebase component candidates, proposal intent and resolver preferences — acceptance:
   addressable unselected ordinary components are installable, owner close/enable is resolver-backed,
   package roots can close a conflicting component, current dependencies can reselect it, and
   old-core/empty state reconciles against the current Manifest and Registry (covers: S2, S3.1,
   S4; depends: T13, T14)
-- [ ] T16: Materialize ordinary component selection safely — acceptance: apply turns every member
+- [x] T16: Materialize ordinary component selection safely — acceptance: apply turns every member
   of an omitted ordinary component off, restores reviewed defaults for a newly selected addressable
   component, preserves package removal and role-pool rewrite semantics, and final readback verifies
   the complete current sidecar (covers: S2.1, S2.3, S4.2, S5; depends: T14, T15)
-- [ ] T17: Align projection, UI and stable architecture docs — acceptance: graph/diff/inspector copy
+- [x] T17: Align projection, UI and stable architecture docs — acceptance: graph/diff/inspector copy
   distinguishes component close from package uninstall and entry activation; architecture documents
   describe sidecar bootstrap, current-core reconcile and the unchanged role-pool exception without
   a parallel state model (covers: S2, S3, S5, S6; depends: T15, T16)
-- [ ] T18: Complete fresh local verification — acceptance: focused regressions, relevant Catalog/
+- [x] T18: Complete fresh local verification — acceptance: focused regressions, relevant Catalog/
   Workshop/Scripts suites, affected typecheck/lint, module boundaries, full check and required local
   builds pass or have explicitly classified pre-existing failures (covers: S6; depends: T17)
 - [ ] T19: Complete independent review and delivery record — acceptance: a fresh reviewer passes

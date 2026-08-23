@@ -288,6 +288,42 @@ async function customRegexCardFixture(): Promise<Readonly<{
   };
 }
 
+function customRegexSnapshotBytes(
+  card: Awaited<ReturnType<typeof customRegexCardFixture>>,
+  snapshotId: string,
+): Uint8Array {
+  return encodeWorkshopTavernSnapshotBytesV1({
+    snapshotId,
+    cardName: card.manifest.source.formalName,
+    installation: null,
+    componentSelection: null,
+    worldbookEntries: [],
+    regexes: card.regexes.map((regex, index) => ({
+      sourceId: `worker-regex-source-${index + 1}`,
+      managed: null,
+      regex,
+    })),
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+}
+
 async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
@@ -1460,6 +1496,7 @@ describe('Workshop preview Worker runtime', () => {
       snapshotId: 'snapshot_0123456789',
       cardName: 'Character',
       installation: null,
+      componentSelection: null,
       worldbookEntries: [],
       regexes: [],
       externalRegexes: [],
@@ -1502,6 +1539,7 @@ describe('Workshop preview Worker runtime', () => {
       snapshotId: 'snapshot_inner_0123456789',
       cardName: 'Character',
       installation: null,
+      componentSelection: null,
       worldbookEntries: [],
       regexes: [],
       externalRegexes: [],
@@ -1533,6 +1571,79 @@ describe('Workshop preview Worker runtime', () => {
     });
   });
 
+  it('resolves ordinary component membership while keeping entry switches direct', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_component_membership';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: customRegexSnapshotBytes(card, snapshotId),
+    });
+
+    expect(await harness.detailNode(card.unrelatedComponentId)).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({ canChangeMembership: true }),
+        }),
+      }),
+    );
+
+    const resolving = await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-owner-activation',
+        target: { kind: 'component', id: card.unrelatedComponentId },
+        enabled: false,
+      },
+    });
+    const plan = resolving.find(({ kind }) => kind === 'release-document-fetch-plan');
+    if (!plan || plan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected component membership hydration plan');
+    }
+    expect(plan.resources).toEqual([]);
+    const closed = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: [],
+    }));
+    expect(closed.projection.graph.nodes.map(({ ownerId }) => ownerId))
+      .not.toContain(card.unrelatedComponentId);
+    expect(closed.projection.diff.groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        groupId: 'removed',
+        items: expect.arrayContaining([expect.objectContaining({
+          ownerId: card.unrelatedComponentId,
+          statusLabel: '将关闭组件',
+        })]),
+      }),
+    ]));
+
+    const restored = finalState(await harness.send({ kind: 'undo' }));
+    expect(restored.projection.graph.nodes.map(({ ownerId }) => ownerId))
+      .toContain(card.unrelatedComponentId);
+
+    const switched = await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: card.unrelatedComponentId },
+        entryId: card.unrelatedEntryId,
+        enabled: false,
+      },
+    });
+    expect(switched.some(({ kind }) => kind === 'release-document-fetch-plan')).toBe(false);
+    expect(finalState(switched).undoDepth).toBe(1);
+  });
+
   it('imports one locally modified reviewed Regex without blocking unrelated checks', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
@@ -1547,6 +1658,7 @@ describe('Workshop preview Worker runtime', () => {
       snapshotId,
       cardName: card.manifest.source.formalName,
       installation: null,
+      componentSelection: null,
       worldbookEntries: [],
       regexes: card.regexes.map((regex, index) => ({
         sourceId: `worker-regex-source-${index + 1}`,
@@ -1697,6 +1809,7 @@ describe('Workshop preview Worker runtime', () => {
       snapshotId: appliedSnapshotId,
       cardName: card.manifest.source.formalName,
       installation: null,
+      componentSelection: null,
       worldbookEntries: [],
       regexes: card.regexes.map((regex, index) => ({
         sourceId: `worker-regex-source-${index + 1}`,

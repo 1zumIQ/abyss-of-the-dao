@@ -2,6 +2,7 @@ import {
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernCapturedInstallationSummaryV1,
+  type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernSnapshotV1,
   type WorkshopTavernSnapshotCoverageV1,
@@ -124,6 +125,7 @@ export type LocalSnapshotV1 = Readonly<{
   tavern: Readonly<{
     snapshotId: string;
     installation: WorkshopTavernCapturedInstallationSummaryV1 | null;
+    componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
     diagnostics: readonly WorkshopTavernSnapshotV1['diagnostics'][number][];
     worldbookSources: readonly Readonly<{
       sourceId: string;

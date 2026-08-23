@@ -303,7 +303,10 @@ export function LocalPreviewNodeInspector({
   const installedPackageVersion = node.kind === 'package'
     ? node.versions.installed
     : null;
-  const nodeSwitchAvailable = node.editable
+  const componentMembershipActionAvailable = node.kind === 'component'
+    && node.canChangeMembership;
+  const nodeSwitchAvailable = !componentMembershipActionAvailable
+    && node.editable
     && node.runtimeStatus.next !== null
     && node.runtimeStatus.next !== 'unknown';
   const nextRuntimeActive = node.runtimeStatus.next === 'enabled'
@@ -324,7 +327,29 @@ export function LocalPreviewNodeInspector({
       <WorkshopSectionHead
         actions={
           <>
-            {nodeSwitchAvailable ? (
+            {componentMembershipActionAvailable ? (
+              <Button
+                aria-label={`${node.membership.next ? '关闭' : '恢复'} ${node.title}`}
+                disabled={mutationDisabled}
+                onClick={() => {
+                  const selected = !node.membership.next;
+                  void runMutation(
+                    `component-selection:${node.nodeId}`,
+                    () => applySwitchAction({
+                      kind: 'set-owner-activation',
+                      target: { kind: 'component', id: node.ownerId },
+                      enabled: selected,
+                    }),
+                    selected ? '已恢复组件。' : '已关闭组件。',
+                  );
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {node.membership.next ? '关闭组件' : '恢复组件'}
+              </Button>
+            ) : nodeSwitchAvailable ? (
               <Button
                 aria-checked={nextRuntimeActive}
                 aria-label={`${node.title}开关`}

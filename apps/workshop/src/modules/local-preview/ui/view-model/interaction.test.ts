@@ -147,6 +147,7 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
     id,
     version: '5.3.0',
     required: false,
+    addressable: true,
     implementation: {
       sourceComponentId: LEGACY_COMPONENT_ID,
       generatedComponentId: WORKSHOP_COMPONENT_ID,
@@ -163,8 +164,11 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       entries: [{
         entryId: LEGACY_REGEX_ENTRY_ID,
         kind: 'regex' as const,
+        enabled: true,
         defaultEnabled: true,
+        bindingStatus: 'exact' as const,
         implementationPeerEntryId: WORKSHOP_REGEX_ENTRY_ID,
+        diagnostics: [],
       }],
     },
     {
@@ -172,8 +176,11 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       entries: [{
         entryId: WORKSHOP_REGEX_ENTRY_ID,
         kind: 'regex' as const,
+        enabled: false,
         defaultEnabled: true,
+        bindingStatus: 'exact' as const,
         implementationPeerEntryId: LEGACY_REGEX_ENTRY_ID,
+        diagnostics: [],
       }],
     },
   ];
@@ -404,6 +411,7 @@ describe('local preview interaction projection', () => {
 
     expect(projection.nodes[0]).toMatchObject({
       membership: { installed: false, next: true },
+      canChangeMembership: false,
       contentStatus: 'not-applicable',
       entries: [{
         content: {
@@ -413,6 +421,52 @@ describe('local preview interaction projection', () => {
         },
         accessibleText: expect.stringContaining('调整后与原版一致'),
       }],
+    });
+  });
+
+  it('exposes membership changes only for addressable ordinary components', () => {
+    const implementationActual = actualWithVerifiedAlternative();
+    const observedEntry = implementationActual.availableComponents[0]!.entries[0]!;
+    const candidate = {
+      kind: 'component' as const,
+      id: 'daoyuan.ordinary_component',
+      version: '5.3.0',
+      required: false,
+      addressable: true,
+      implementation: null,
+      entries: [{
+        ...observedEntry,
+        implementationPeerEntryId: null,
+      }],
+    };
+    const ordinaryActual: LocalPreviewActualStateV1 = {
+      ...implementationActual,
+      availableComponents: [candidate],
+      components: [{
+        kind: 'component',
+        id: candidate.id,
+        version: candidate.version,
+        required: false,
+        implementation: null,
+        entries: candidate.entries,
+        diagnostics: [],
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV2({
+      state: createLocalPreviewProposalStateV1(ordinaryActual),
+      graph: componentGraph(candidate.id, {
+        actual: 'disabled',
+        proposed: 'disabled',
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      kind: 'component',
+      membership: { installed: true, next: true },
+      runtimeStatus: { installed: 'disabled', next: 'disabled' },
+      canChangeMembership: true,
     });
   });
 

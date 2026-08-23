@@ -654,6 +654,11 @@ async function signedProjectionFixture() {
   const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
     snapshotId: 'snapshot_projected_release_0001',
     registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+    componentSelection: {
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      selectedComponentIds: [],
+    },
     packages: [{ release, entries: packageEntries }],
     worldbookEntries,
     regexes,
