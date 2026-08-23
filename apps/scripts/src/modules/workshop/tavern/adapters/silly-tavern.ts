@@ -405,6 +405,37 @@ function enabledFromDisabled(value: unknown): unknown {
   return typeof value === 'boolean' ? !value : value;
 }
 
+function characterRegexFailureDiagnostic(
+  error: z.ZodError,
+  fallback: WorkshopTavernFailureDiagnosticV1,
+): WorkshopTavernFailureDiagnosticV1 {
+  const issue = error.issues[0];
+  const root = issue?.path[0];
+  const field = root === 'id' || root === 'scriptName'
+    ? 'character-regex.identity' as const
+    : root === 'source' || root === 'destination'
+      ? 'character-regex.placement' as const
+      : root === 'findRegex'
+        ? 'character-regex.find-regex' as const
+        : root === 'replaceString'
+          ? 'character-regex.replace-string' as const
+          : root === 'substituteRegex'
+            ? 'character-regex.substitute-mode' as const
+            : root === 'minDepth' || root === 'maxDepth'
+              ? 'character-regex.depth' as const
+              : fallback.field;
+  const reason = issue?.code === 'too_big'
+    && (root === 'findRegex' || root === 'replaceString')
+    ? 'size-limit-exceeded' as const
+    : undefined;
+
+  return {
+    stage: fallback.stage,
+    ...(field === undefined ? {} : { field }),
+    ...(reason === undefined ? {} : { reason }),
+  };
+}
+
 function normalizeCharacterRegex(
   input: unknown,
   diagnostic: WorkshopTavernFailureDiagnosticV1,
@@ -435,18 +466,8 @@ function normalizeCharacterRegex(
     maxDepth: normalizeOptionalDepth(raw.maxDepth),
   });
   if (!parsed.success) {
-    const root = parsed.error.issues[0]?.path[0];
-    const field = root === 'id' || root === 'scriptName'
-      ? 'character-regex.identity' as const
-      : root === 'source' || root === 'destination'
-        ? 'character-regex.placement' as const
-        : root === 'substituteRegex'
-          ? 'character-regex.substitute-mode' as const
-          : root === 'minDepth' || root === 'maxDepth'
-            ? 'character-regex.depth' as const
-            : diagnostic.field;
     throw new WorkshopTavernAdapterError(
-      field === undefined ? diagnostic : { ...diagnostic, field },
+      characterRegexFailureDiagnostic(parsed.error, diagnostic),
       { cause: parsed.error },
     );
   }

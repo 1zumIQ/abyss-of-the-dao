@@ -848,9 +848,10 @@ describe('Workshop Tavern controller', () => {
     const adapterError = new WorkshopTavernAdapterError(
       {
         stage: 'content-projection',
-        field: 'worldbook-entry.strategy.keys-secondary.logic',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
       },
-      { cause: new Error('secret正文 from Private Worldbook') },
+      { cause: new Error('secret正文 from Private Regex') },
     );
     adapter.scanError = adapterError;
     const harness = createHarness(adapter);
@@ -873,11 +874,12 @@ describe('Workshop Tavern controller', () => {
       partial: false,
       diagnostic: {
         stage: 'content-projection',
-        field: 'worldbook-entry.strategy.keys-secondary.logic',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
       },
     });
     expect(JSON.stringify(harness.emitted.at(-1)))
-      .not.toMatch(/secret|正文|Private Worldbook/u);
+      .not.toMatch(/secret|正文|Private Regex/u);
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('capture'),

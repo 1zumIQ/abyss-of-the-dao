@@ -169,7 +169,8 @@ describe('WorkshopTavernSnapshotPicker', () => {
       false,
       {
         stage: 'content-projection',
-        field: 'worldbook-entry.strategy.keys-secondary.logic',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
       },
     );
     const consoleError = vi.spyOn(console, 'error')
@@ -184,7 +185,8 @@ describe('WorkshopTavernSnapshotPicker', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('当前角色内容投影');
-    expect(alert).toHaveTextContent('世界书副关键词逻辑');
+    expect(alert).toHaveTextContent('当前角色 Regex 替换文本');
+    expect(alert).toHaveTextContent('1 MiB');
     expect(screen.getByRole('button', { name: '读取当前角色' }))
       .toBeEnabled();
     expect(unhandled).not.toHaveBeenCalled();
