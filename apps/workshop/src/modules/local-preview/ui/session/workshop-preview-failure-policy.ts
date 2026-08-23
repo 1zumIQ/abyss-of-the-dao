@@ -32,7 +32,6 @@ export type WorkshopPreviewUiErrorCode =
   | 'registry-unavailable'
   | 'snapshot-expired'
   | 'session-ended'
-  | 'apply-outcome-unknown'
   | 'check-incomplete'
   | 'check-engine-unavailable'
   | 'check-engine-failed'
@@ -108,13 +107,6 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     code: 'session-ended',
     category: 'lifecycle',
     message: '预览已结束，请刷新页面后重试。',
-    retryable: false,
-    stage: null,
-  }),
-  applyOutcomeUnknown: Object.freeze({
-    code: 'apply-outcome-unknown',
-    category: 'action',
-    message: '应用结果未知，可能已部分写入；本次会话已失效，请重新加载 Tavern 后核对。',
     retryable: false,
     stage: null,
   }),
@@ -286,28 +278,11 @@ function dispositionForWorkerFailure(
       );
 }
 
-function isApplyOutcomeUnknown(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  try {
-    return Reflect.get(error, 'controllerCode') === 'apply-outcome-unknown';
-  } catch {
-    return false;
-  }
-}
-
 export function classifyWorkshopPreviewFailure(
   error: unknown,
 ): WorkshopPreviewFailureDisposition {
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });
-  }
-  if (isApplyOutcomeUnknown(error)) {
-    const presentation = WORKSHOP_PREVIEW_UI_ERRORS.applyOutcomeUnknown;
-    return reportableDisposition(
-      new Error('Workshop Tavern apply outcome is unknown'),
-      presentation,
-      'APPLY_OUTCOME_UNKNOWN',
-    );
   }
   if (error instanceof WorkshopPreviewWorkerActionError) {
     return dispositionForWorkerFailure(error);

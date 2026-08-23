@@ -21,8 +21,8 @@ import {
   type WorkshopTavernPreparedApplyV1,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
-  isActionableWorkshopTavernActionError,
   presentWorkshopTavernActionError,
+  shouldReportWorkshopTavernActionError,
   type WorkshopTavernAction,
 } from '@/modules/local-preview/client/tavern-action-error';
 import {
@@ -54,7 +54,7 @@ function reportAndPresentTavernActionFailure(
   action: WorkshopTavernAction,
   operation: TavernActionFailureOperation,
 ): string {
-  if (isActionableWorkshopTavernActionError(error)) {
+  if (shouldReportWorkshopTavernActionError(error)) {
     reportWorkshopTavernClientFailure(error, operation);
   }
   return presentWorkshopTavernActionError(action, error);
@@ -91,6 +91,7 @@ export function WorkshopTavernSnapshotPicker({
 
   const preparedPreview = prepared
     && state.status === 'ready'
+    && preview.tavernSnapshotAvailable
     && prepared.revision === preview.revision
     && prepared.releaseId === state.releaseId
     && prepared.generation === state.generation
@@ -100,8 +101,11 @@ export function WorkshopTavernSnapshotPicker({
   async function capture(): Promise<void> {
     if (state.status !== 'ready' || capturing) return;
     setActionError(null);
+    setPrepared(null);
+    setApplyState(null);
     setCapturing(true);
     try {
+      await preview.actions.cancelTavernPrepared();
       const snapshot = await bridge.captureSnapshot();
       if (!await preview.actions.importTavernSnapshot(snapshot)) {
         setActionError('读取的 Tavern 内容未能完成检查，请重试。');
@@ -147,12 +151,10 @@ export function WorkshopTavernSnapshotPicker({
     setApplying(true);
     setApplyState(null);
     try {
-      if (await preview.actions.applyTavernPrepared(
+      await preview.actions.applyTavernPrepared(
         preparedPreview.previewId,
         setApplyState,
-      )) {
-        setPrepared(null);
-      }
+      );
     } catch (error) {
       setActionError(reportAndPresentTavernActionFailure(
         error,
@@ -160,6 +162,8 @@ export function WorkshopTavernSnapshotPicker({
         'tavern_apply_prepared',
       ));
     } finally {
+      setPrepared(null);
+      setApplyState(null);
       setApplying(false);
     }
   }

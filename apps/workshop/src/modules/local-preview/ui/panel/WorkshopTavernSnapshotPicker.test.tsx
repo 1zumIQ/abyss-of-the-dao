@@ -409,6 +409,92 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  it('presents partial apply diagnostics once and retires the consumed preparation', async () => {
+    testState.bridge = createBridge(vi.fn());
+    const preview = createApplicablePreview();
+    const preparedApply = {
+      snapshotId: 'snapshot_0123456789',
+      previewId: 'preview_0123456789',
+      planHash: 'a'.repeat(64),
+    };
+    const applyError = new WorkshopTavernBridgeActionError(
+      'partial-apply',
+      true,
+      { stage: 'apply-write', field: 'worldbook-bindings' },
+    );
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    vi.spyOn(preview.actions, 'prepareTavernApply').mockResolvedValue(preparedApply);
+    vi.spyOn(preview.actions, 'applyTavernPrepared').mockImplementation(
+      async (_previewId, onState) => {
+        onState?.({ state: 'mutating', dismissible: false });
+        throw applyError;
+      },
+    );
+
+    render(
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ details, previewAction }) => (
+          <>
+            <div>{previewAction}</div>
+            <div>{details}</div>
+          </>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '应用到 SillyTavern' }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '确认应用到 SillyTavern',
+    }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('写入中途失败');
+    expect(alert).toHaveTextContent('角色世界书绑定');
+    expect(alert).not.toHaveTextContent('自动检查引擎');
+    expect(screen.queryByRole('region', { name: 'SillyTavern 应用状态' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '确认应用到 SillyTavern' }))
+      .not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it('retires a prepared apply before reading a new Tavern baseline', async () => {
+    const captureSnapshot = vi.fn(() => new Promise<never>(() => undefined));
+    testState.bridge = createBridge(captureSnapshot);
+    const preview = createApplicablePreview();
+    vi.spyOn(preview.actions, 'prepareTavernApply').mockResolvedValue({
+      snapshotId: 'snapshot_0123456789',
+      previewId: 'preview_0123456789',
+      planHash: 'a'.repeat(64),
+    });
+
+    render(
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ action, previewAction }) => (
+          <>
+            <div>{action}</div>
+            <div>{previewAction}</div>
+          </>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '应用到 SillyTavern' }));
+    expect(await screen.findByRole('button', {
+      name: '确认应用到 SillyTavern',
+    })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+
+    expect(screen.queryByRole('button', { name: '确认应用到 SillyTavern' }))
+      .not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(preview.actions.cancelTavernPrepared).toHaveBeenCalledOnce();
+      expect(captureSnapshot).toHaveBeenCalledOnce();
+    });
+  });
+
   it.each([
     'cancelled',
     'session-invalid',
@@ -436,7 +522,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     renderPicker(createPreview());
     fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
 
-    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent('会话已结束');
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

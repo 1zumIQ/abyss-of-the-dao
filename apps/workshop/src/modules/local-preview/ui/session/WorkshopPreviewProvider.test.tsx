@@ -363,6 +363,15 @@ function TavernApplyProbe() {
       >
         change preview during apply
       </button>
+      <button
+        type="button"
+        onClick={() => void preview.actions.importTavernSnapshot({
+          snapshotId: 'snapshot-test',
+          snapshotBytes: new Uint8Array([2]),
+        })}
+      >
+        reload Tavern baseline during apply
+      </button>
       <output data-testid="apply-outcome">{outcome}</output>
       <output data-testid="tavern-capability">
         {String(preview.tavernSnapshotAvailable)}
@@ -1186,7 +1195,38 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('does not replace the baseline when Tavern apply fails', async () => {
+  it('leaves known Tavern apply failures to the picker and invalidates the source baseline', async () => {
+    resetTavernBridgeTestClient();
+    tavernBridge.client.applyPrepared.mockRejectedValueOnce(
+      new WorkshopTavernBridgeActionError(
+        'partial-apply',
+        true,
+        { stage: 'apply-write', field: 'worldbook-bindings' },
+      ),
+    );
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          importTavernSnapshot,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('rejected');
+    });
+    expect(importTavernSnapshot).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('invalidates the source baseline when Tavern apply fails before verified readback', async () => {
     resetTavernBridgeTestClient();
     tavernBridge.client.applyPrepared.mockRejectedValueOnce(
       new Error('controller failed'),
@@ -1210,7 +1250,50 @@ describe('Workshop preview React session boundary', () => {
         .toHaveTextContent('apply-failed');
     });
     expect(importTavernSnapshot).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('does not let a late apply failure invalidate a newer Tavern baseline', async () => {
+    resetTavernBridgeTestClient();
+    let rejectApply!: (error: unknown) => void;
+    tavernBridge.client.applyPrepared.mockImplementationOnce(() => (
+      new Promise((_, reject) => {
+        rejectApply = reject;
+      })
+    ));
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          importTavernSnapshot,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'reload Tavern baseline during apply',
+    }));
+    await waitFor(() => expect(importTavernSnapshot).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      rejectApply(new WorkshopTavernBridgeActionError(
+        'partial-apply',
+        true,
+        { stage: 'apply-write', field: 'worldbook-bindings' },
+      ));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('rejected');
+    });
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('reports a reread requirement when the applied readback cannot be imported', async () => {

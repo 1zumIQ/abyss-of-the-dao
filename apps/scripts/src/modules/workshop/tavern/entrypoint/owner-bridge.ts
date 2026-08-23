@@ -60,6 +60,8 @@ type TavernEventOn = (
 
 type PersistedWorldbookReader = (worldbookName: string) => Promise<unknown>;
 
+type TavernSettingsWriter = () => Promise<void>;
+
 type SillyTavernContext = Record<string, unknown>;
 
 type CharacterRegexMutation = Readonly<{
@@ -897,7 +899,7 @@ async function rebindWorkshopCharacterWorldbooks(
   expectedCharacterId: unknown,
   expectedBindingsInput: unknown,
   targetBindingsInput: unknown,
-  saveSettings: (...args: unknown[]) => unknown,
+  saveSettings: TavernSettingsWriter,
 ): Promise<void> {
   if (typeof expectedCharacterId !== 'string') {
     throw new TypeError('Workshop character binding target is invalid');
@@ -931,9 +933,7 @@ async function rebindWorkshopCharacterWorldbooks(
   await rebindCharWorldbooks.call(sourceWindow, 'current', {
     additional: targetBindings.additional,
   });
-  if (await saveSettings() !== true) {
-    throw new TypeError('SillyTavern settings persistence failed');
-  }
+  await saveSettings();
   const persisted = decodePersistedCharacterBindings(await postTavernJson(
     sourceWindow,
     getSillyTavernContext(sourceWindow),
@@ -997,9 +997,7 @@ export function createWorkshopTavernOwnerBridge(
       'JS-Slash-Runner capability is missing: builtin.saveSettings',
     );
   }
-  const saveSettings = builtin.saveSettings.bind(builtin) as (
-    ...args: unknown[]
-  ) => unknown;
+  const saveSettings = builtin.saveSettings.bind(builtin) as TavernSettingsWriter;
   const readPersistedWorldbook = createPersistedWorldbookReader(sourceWindow);
   const readTargetWorldbook = createTargetWorldbookReader(sourceWindow);
   bridge.getWorkshopWorldbookRaw = (name: unknown) => (
