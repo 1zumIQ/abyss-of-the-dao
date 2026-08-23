@@ -187,6 +187,7 @@
 .c-pub-card__summary {
   display: -webkit-box;
   overflow: hidden;
+  min-block-size: 3.1em;
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -201,6 +202,7 @@
   display: flex;
   min-width: 0;
   padding-top: var(--space-1);
+  margin-block-start: auto;
   align-items: center;
   gap: var(--space-3);
 }
