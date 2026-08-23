@@ -99,7 +99,6 @@
 
 /* 左侧封面条纹:高度随卡片伸缩,封面裁切填满,不留大色块。 */
 .c-pub-card__media {
-  position: relative;
   width: clamp(5.5rem, 26%, 9rem);
   flex: 0 0 auto;
   overflow: hidden;

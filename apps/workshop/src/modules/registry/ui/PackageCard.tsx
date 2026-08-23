@@ -38,13 +38,11 @@ export function PackageCard({
 }: PackageCardProps) {
   return (
     <article className="c-pub-card">
-      <div className="c-pub-card__media">
-        <PackageCardMedia
-          packageId={item.packageId}
-          thumbnail={item.thumbnail}
-          title={item.latestRelease.displayName}
-        />
-      </div>
+      <PackageCardMedia
+        packageId={item.packageId}
+        thumbnail={item.thumbnail}
+        title={item.latestRelease.displayName}
+      />
       <div className="c-pub-card__body">
         <div className="c-pub-card__head">
           <h2 className="c-pub-card__title">
