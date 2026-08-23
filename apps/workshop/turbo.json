@@ -24,7 +24,7 @@
       ]
     },
     "test:affected": {
-      "cache": false,
+      "cache": true,
       "dependsOn": ["^typecheck"],
       "env": ["CI", "NODE_ENV", "TURBO_SCM_BASE"],
       "inputs": [
