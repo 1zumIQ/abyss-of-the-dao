@@ -10,9 +10,11 @@ import {
   assertCloudflareDeploymentArtifact,
 } from '../../deployment/providers/cloudflare';
 import {
+  decodePublicRouteRegistryFixture,
+} from '../../http/public-route-registry-fixture-file';
+import {
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
-  decodeCloudflarePreviewFixture,
 } from './fixture-contract';
 
 const HOST = '127.0.0.1';
@@ -50,7 +52,7 @@ function requiredFixturePath(): string {
 async function buildFreshCloudflareArtifact(
   fixturePath: string,
 ): Promise<NodeJS.ProcessEnv> {
-  const fixture = decodeCloudflarePreviewFixture(
+  const fixture = decodePublicRouteRegistryFixture(
     await readFile(fixturePath, 'utf8'),
   );
   const environment = Object.assign({ ...process.env }, {

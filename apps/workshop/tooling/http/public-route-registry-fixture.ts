@@ -201,9 +201,11 @@ Promise<SignedPublicRouteRegistryFixture> {
   });
 }
 
-export async function startPublicRouteRegistryFixture():
-Promise<PublicRouteRegistryFixture> {
-  const fixture = await createSignedPublicRouteRegistryFixture();
+export async function startPublicRouteRegistryFixture(
+  signedFixture?: SignedPublicRouteRegistryFixture,
+): Promise<PublicRouteRegistryFixture> {
+  const fixture = signedFixture
+    ?? await createSignedPublicRouteRegistryFixture();
   let currentReads = 0;
   let indexReads = 0;
   let unexpectedRequests = 0;
