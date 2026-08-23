@@ -1,12 +1,19 @@
 ---
 feature: workshop-runtime-public-images-api
 status: delivered
-updated: 2026-08-19
+updated: 2026-08-24
 branch: dev-cf
 commits: 0c4431eae0eee56102deeee9af9b00491ea6d8e4..3eddb69cfffc1ae306a48d38416b4f69f88610a9
 ---
 
 # Workshop Runtime And Public Images API
+
+> 后续演进（2026-08-24）：`window.DaoyuanWorkshopAPI` 已增加直接复用内部 host 打开能力的
+> `open(): void`，当前接口以
+> [`daoyuan-workshop-api.md`](../../guides/daoyuan-workshop-api.md) 和
+> [`workshop-tavern-integration-v2.md`](../../architecture/workshop-tavern-integration-v2.md) 为准。
+> 本文以下“只暴露 `images`”及“不暴露 host lifecycle”记录的是原始图片 API 的交付边界；仅其中
+> 对 `open()` 的排除已被后续需求取代，其他内部能力仍不公开。
 
 ## Report
 

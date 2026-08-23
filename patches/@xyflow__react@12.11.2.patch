@@ -1,0 +1,114 @@
+diff --git a/dist/esm/index.js b/dist/esm/index.js
+index 82876075f0ef9df255c92454a668908996b04c14..2165214f4611e584b3eb6f01d679f6fd3bc6c6ae 100644
+--- a/dist/esm/index.js
++++ b/dist/esm/index.js
+@@ -2,7 +2,7 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+ import { createContext, useContext, useMemo, forwardRef, useEffect, useRef, useState, useLayoutEffect, useCallback, memo } from 'react';
+ import cc from 'classcat';
+-import { errorMessages, infiniteExtent, mergeAriaLabelConfig, isInputDOMNode, rendererPointToPoint, pointToRendererPoint, getViewportForBounds, createDevWarn, addEdge as addEdge$1, reconnectEdge as reconnectEdge$1, isNodeBase, isEdgeBase, withResolvers, getNodesBounds, isRectObject, getOverlappingArea, nodeToRect, getElementsToRemove, evaluateAbsolutePosition, getDimensions, XYPanZoom, PanOnScrollMode, SelectionMode, getEventPosition, calcAutoPan, getNodesInside, areSetsEqual, XYDrag, snapPosition, calculateNodePosition, Position, ConnectionMode, getHostForElement, XYHandle, isMouseEvent, getInternalNodesBounds, isNumeric, nodeHasDimensions, getNodeDimensions, elementSelectionKeys, isEdgeVisible, MarkerType, createMarkerIds, getBezierEdgeCenter, getSmoothStepPath, getStraightPath, getBezierPath, getEdgePosition, getElevatedEdgeZIndex, getMarkerId, getConnectionStatus, ConnectionLineType, updateConnectionLookup, adoptUserNodes, defaultAriaLabelConfig, initialConnection, panBy, getHandlePosition, handleExpandParent, updateNodeInternals, updateAbsolutePositions, fitViewport, isMacOs, areConnectionMapsEqual, handleConnectionChange, shallowNodeData, XYMinimap, getBoundsOfRects, ResizeControlVariant, XYResizer, XY_RESIZER_LINE_POSITIONS, XY_RESIZER_HANDLE_POSITIONS, getNodeToolbarTransform, getEdgeToolbarTransform } from '@xyflow/system';
++import { errorMessages, infiniteExtent, mergeAriaLabelConfig, isInputDOMNode, rendererPointToPoint, pointToRendererPoint, getViewportForBounds, createDevWarn, addEdge as addEdge$1, reconnectEdge as reconnectEdge$1, isNodeBase, isEdgeBase, withResolvers, getNodesBounds, isRectObject, getOverlappingArea, nodeToRect, getElementsToRemove, evaluateAbsolutePosition, getDimensions, XYPanZoom, PanOnScrollMode, SelectionMode, getEventPosition, calcAutoPan, getNodesInside, areSetsEqual, XYDrag, snapPosition, calculateNodePosition, Position, ConnectionMode, getHostForElement, XYHandle, isMouseEvent, getInternalNodesBounds, isNumeric, nodeHasDimensions, getNodeDimensions, elementSelectionKeys, isEdgeVisible, MarkerType, createMarkerIds, getBezierEdgeCenter, getSmoothStepPath, getStraightPath, getBezierPath, getEdgePosition, getElevatedEdgeZIndex, getMarkerId, getConnectionStatus, ConnectionLineType, updateConnectionLookup, adoptUserNodes, defaultAriaLabelConfig, initialConnection, panBy, getHandlePosition, handleExpandParent, updateNodeInternals, updateAbsolutePositions, fitViewport, isMacOs, areConnectionMapsEqual, handleConnectionChange, shallowNodeData, XYMinimap, getBoundsOfRects, ResizeControlVariant, XYResizer, XY_RESIZER_LINE_POSITIONS, XY_RESIZER_HANDLE_POSITIONS, getNodeToolbarTransform, getEdgeToolbarTransform, isSkipMeasurementHonored } from '@xyflow/system';
+ export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, getBezierEdgeCenter, getBezierPath, getConnectedEdges, getEdgeCenter, getIncomers, getNodesBounds, getOutgoers, getSmoothStepPath, getStraightPath, getViewportForBounds } from '@xyflow/system';
+ import { useStoreWithEqualityFn, createWithEqualityFn } from 'zustand/traditional';
+ import { shallow } from 'zustand/shallow';
+@@ -2168,7 +2168,15 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+     const prevTargetPosition = useRef(node.targetPosition);
+     const prevType = useRef(nodeType);
+     const isInitialized = hasDimensions && !!node.internals.handleBounds;
++    const skipMeasurement = isSkipMeasurementHonored(node);
+     useEffect(() => {
++        if (skipMeasurement) {
++            if (observedNode.current) {
++                resizeObserver?.unobserve(observedNode.current);
++                observedNode.current = null;
++            }
++            return;
++        }
+         if (nodeRef.current && !node.hidden && (!isInitialized || observedNode.current !== nodeRef.current)) {
+             if (observedNode.current) {
+                 resizeObserver?.unobserve(observedNode.current);
+@@ -2176,7 +2184,7 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+             resizeObserver?.observe(nodeRef.current);
+             observedNode.current = nodeRef.current;
+         }
+-    }, [isInitialized, node.hidden]);
++    }, [skipMeasurement, isInitialized, node.hidden]);
+     useEffect(() => {
+         return () => {
+             if (observedNode.current) {
+@@ -2186,6 +2194,9 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+         };
+     }, []);
+     useEffect(() => {
++        if (skipMeasurement) {
++            return;
++        }
+         if (nodeRef.current) {
+             /*
+              * when the user programmatically changes the source or handle position, we need to update the internals
+@@ -2203,7 +2214,7 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+                     .updateNodeInternals(new Map([[node.id, { id: node.id, nodeElement: nodeRef.current, force: true }]]));
+             }
+         }
+-    }, [node.id, nodeType, node.sourcePosition, node.targetPosition]);
++    }, [skipMeasurement, node.id, nodeType, node.sourcePosition, node.targetPosition]);
+     return nodeRef;
+ }
+ 
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index 82876075f0ef9df255c92454a668908996b04c14..2165214f4611e584b3eb6f01d679f6fd3bc6c6ae 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -2,7 +2,7 @@
+ import { jsxs, Fragment, jsx } from 'react/jsx-runtime';
+ import { createContext, useContext, useMemo, forwardRef, useEffect, useRef, useState, useLayoutEffect, useCallback, memo } from 'react';
+ import cc from 'classcat';
+-import { errorMessages, infiniteExtent, mergeAriaLabelConfig, isInputDOMNode, rendererPointToPoint, pointToRendererPoint, getViewportForBounds, createDevWarn, addEdge as addEdge$1, reconnectEdge as reconnectEdge$1, isNodeBase, isEdgeBase, withResolvers, getNodesBounds, isRectObject, getOverlappingArea, nodeToRect, getElementsToRemove, evaluateAbsolutePosition, getDimensions, XYPanZoom, PanOnScrollMode, SelectionMode, getEventPosition, calcAutoPan, getNodesInside, areSetsEqual, XYDrag, snapPosition, calculateNodePosition, Position, ConnectionMode, getHostForElement, XYHandle, isMouseEvent, getInternalNodesBounds, isNumeric, nodeHasDimensions, getNodeDimensions, elementSelectionKeys, isEdgeVisible, MarkerType, createMarkerIds, getBezierEdgeCenter, getSmoothStepPath, getStraightPath, getBezierPath, getEdgePosition, getElevatedEdgeZIndex, getMarkerId, getConnectionStatus, ConnectionLineType, updateConnectionLookup, adoptUserNodes, defaultAriaLabelConfig, initialConnection, panBy, getHandlePosition, handleExpandParent, updateNodeInternals, updateAbsolutePositions, fitViewport, isMacOs, areConnectionMapsEqual, handleConnectionChange, shallowNodeData, XYMinimap, getBoundsOfRects, ResizeControlVariant, XYResizer, XY_RESIZER_LINE_POSITIONS, XY_RESIZER_HANDLE_POSITIONS, getNodeToolbarTransform, getEdgeToolbarTransform } from '@xyflow/system';
++import { errorMessages, infiniteExtent, mergeAriaLabelConfig, isInputDOMNode, rendererPointToPoint, pointToRendererPoint, getViewportForBounds, createDevWarn, addEdge as addEdge$1, reconnectEdge as reconnectEdge$1, isNodeBase, isEdgeBase, withResolvers, getNodesBounds, isRectObject, getOverlappingArea, nodeToRect, getElementsToRemove, evaluateAbsolutePosition, getDimensions, XYPanZoom, PanOnScrollMode, SelectionMode, getEventPosition, calcAutoPan, getNodesInside, areSetsEqual, XYDrag, snapPosition, calculateNodePosition, Position, ConnectionMode, getHostForElement, XYHandle, isMouseEvent, getInternalNodesBounds, isNumeric, nodeHasDimensions, getNodeDimensions, elementSelectionKeys, isEdgeVisible, MarkerType, createMarkerIds, getBezierEdgeCenter, getSmoothStepPath, getStraightPath, getBezierPath, getEdgePosition, getElevatedEdgeZIndex, getMarkerId, getConnectionStatus, ConnectionLineType, updateConnectionLookup, adoptUserNodes, defaultAriaLabelConfig, initialConnection, panBy, getHandlePosition, handleExpandParent, updateNodeInternals, updateAbsolutePositions, fitViewport, isMacOs, areConnectionMapsEqual, handleConnectionChange, shallowNodeData, XYMinimap, getBoundsOfRects, ResizeControlVariant, XYResizer, XY_RESIZER_LINE_POSITIONS, XY_RESIZER_HANDLE_POSITIONS, getNodeToolbarTransform, getEdgeToolbarTransform, isSkipMeasurementHonored } from '@xyflow/system';
+ export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, getBezierEdgeCenter, getBezierPath, getConnectedEdges, getEdgeCenter, getIncomers, getNodesBounds, getOutgoers, getSmoothStepPath, getStraightPath, getViewportForBounds } from '@xyflow/system';
+ import { useStoreWithEqualityFn, createWithEqualityFn } from 'zustand/traditional';
+ import { shallow } from 'zustand/shallow';
+@@ -2168,7 +2168,15 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+     const prevTargetPosition = useRef(node.targetPosition);
+     const prevType = useRef(nodeType);
+     const isInitialized = hasDimensions && !!node.internals.handleBounds;
++    const skipMeasurement = isSkipMeasurementHonored(node);
+     useEffect(() => {
++        if (skipMeasurement) {
++            if (observedNode.current) {
++                resizeObserver?.unobserve(observedNode.current);
++                observedNode.current = null;
++            }
++            return;
++        }
+         if (nodeRef.current && !node.hidden && (!isInitialized || observedNode.current !== nodeRef.current)) {
+             if (observedNode.current) {
+                 resizeObserver?.unobserve(observedNode.current);
+@@ -2176,7 +2184,7 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+             resizeObserver?.observe(nodeRef.current);
+             observedNode.current = nodeRef.current;
+         }
+-    }, [isInitialized, node.hidden]);
++    }, [skipMeasurement, isInitialized, node.hidden]);
+     useEffect(() => {
+         return () => {
+             if (observedNode.current) {
+@@ -2186,6 +2194,9 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+         };
+     }, []);
+     useEffect(() => {
++        if (skipMeasurement) {
++            return;
++        }
+         if (nodeRef.current) {
+             /*
+              * when the user programmatically changes the source or handle position, we need to update the internals
+@@ -2203,7 +2214,7 @@ function useNodeObserver({ node, nodeType, hasDimensions, resizeObserver, }) {
+                     .updateNodeInternals(new Map([[node.id, { id: node.id, nodeElement: nodeRef.current, force: true }]]));
+             }
+         }
+-    }, [node.id, nodeType, node.sourcePosition, node.targetPosition]);
++    }, [skipMeasurement, node.id, nodeType, node.sourcePosition, node.targetPosition]);
+     return nodeRef;
+ }
+ 
