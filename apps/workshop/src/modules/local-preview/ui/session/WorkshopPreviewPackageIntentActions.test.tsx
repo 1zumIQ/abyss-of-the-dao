@@ -15,12 +15,14 @@ import {
   describePackageInstallState,
   presentDirectoryPackageInstall,
 } from './package-install-model';
+import type {
+  WorkshopPreviewPackageSelection,
+} from './package-selection';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,
   ExactReleaseIntentActions,
   PackageIntentRegistryStatus,
-  selectConsumerPackageSelection,
 } from './WorkshopPreviewPackageIntentActions';
 
 const mockedPreview = vi.hoisted(() => ({
@@ -34,28 +36,11 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
       actions: Record<string, unknown>;
     }).actions,
   }),
-  useWorkshopPreviewPackageSelection: (selectedPackageId: string) => {
-    const previewState = (mockedPreview.value as {
-      state: ReturnType<typeof state> & {
-        card?: Readonly<{ status: string }>;
-      };
-    }).state;
-    const node = previewState.projection.graph.nodes.find((candidate) => (
-      candidate.ownerId === selectedPackageId
-    ));
-    const intent = previewState.packageIntents.find((candidate) => (
-      candidate.packageId === selectedPackageId
-    )) ?? null;
-    return {
-      actualVersion: node?.versions.actual ?? null,
-      proposedVersion: node?.versions.proposed ?? null,
-      actual: node?.membership.actual ?? false,
-      proposed: node?.membership.proposed ?? false,
-      hardPinned: node?.hardPinned ?? false,
-      intent,
-      unsupportedCard: previewState.card?.status === 'unsupported-card',
-    };
-  },
+  useWorkshopPreviewPackageSelection: () => (
+    (mockedPreview.value as {
+      selection: WorkshopPreviewPackageSelection;
+    }).selection
+  ),
 }));
 
 const packageId = 'dlc:daoyuan.actions';
@@ -73,37 +58,28 @@ const item: ConsumerDirectoryItemV2 = {
   recentAvailableVersions: ['3.0.0', '2.0.0', '1.0.0'],
 };
 
-function state(overrides: Readonly<{
+function packageSelection(overrides: Readonly<{
   actual?: string | null;
   actualMember?: boolean;
   proposed?: string | null;
   proposedMember?: boolean;
   hardPinned?: boolean;
-  intent?: Readonly<{
-    operation: 'add-unlocked' | 'pin' | 'remove';
-    version: string | null;
-  }>;
-}> = {}) {
+  intent?: WorkshopPreviewPackageSelection['intent'];
+  unsupportedCard?: boolean;
+}> = {}): WorkshopPreviewPackageSelection {
   const actual = overrides.actual ?? null;
   const proposed = overrides.proposed ?? null;
   const actualMember = overrides.actualMember ?? (actual !== null);
   const proposedMember = overrides.proposedMember ?? (proposed !== null);
-  const hasNode = actualMember || proposedMember || overrides.intent !== undefined;
-  return {
-    readOnly: false,
-    packageIntents: overrides.intent ? [{ packageId, ...overrides.intent }] : [],
-    projection: {
-      graph: {
-        nodes: hasNode ? [{
-          kind: 'package',
-          ownerId: packageId,
-          membership: { actual: actualMember, proposed: proposedMember },
-          versions: { actual, proposed },
-          hardPinned: overrides.hardPinned ?? false,
-        }] : [],
-      },
-    },
-  };
+  return Object.freeze({
+    actualVersion: actualMember ? actual : null,
+    proposedVersion: proposedMember ? proposed : null,
+    actual: actualMember,
+    proposed: proposedMember,
+    hardPinned: overrides.hardPinned ?? false,
+    intent: overrides.intent ?? null,
+    unsupportedCard: overrides.unsupportedCard ?? false,
+  });
 }
 
 /** 卡片真实组合:状态在标题行右端,操作区在底部;两者共享命令状态。 */
@@ -122,7 +98,7 @@ describe('consumer package intent actions', () => {
     mockedPreview.setPackageIntent.mockResolvedValue(true);
     mockedPreview.value = {
       actions: { setPackageIntent: mockedPreview.setPackageIntent },
-      state: state(),
+      selection: packageSelection(),
     };
   });
 
@@ -145,14 +121,14 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({ actual: '3.0.0', proposed: '3.0.0' }),
+      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
     expect(screen.getByRole('button', { name: '已安装 v3.0.0' })).toBeDisabled();
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         actual: '3.0.0',
         proposedMember: false,
         intent: { operation: 'remove', version: null },
@@ -169,7 +145,7 @@ describe('consumer package intent actions', () => {
   it('offers a directory-level cancel for planned packages and uninstall for installed ones', async () => {
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         proposed: '3.0.0',
         intent: { operation: 'add-unlocked', version: null },
       }),
@@ -189,7 +165,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         proposed: '2.0.0',
         hardPinned: true,
         intent: { operation: 'pin', version: '2.0.0' },
@@ -204,7 +180,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({ actual: '3.0.0', proposed: '3.0.0' }),
+      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
     expect(screen.queryByRole('button', { name: '取消安装' }))
@@ -221,7 +197,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         actual: '3.0.0',
         proposedMember: false,
         intent: { operation: 'remove', version: null },
@@ -252,7 +228,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({ actual: '1.0.0', proposed: '1.0.0' }),
+      selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
     };
     view.rerender(
       <ExactReleaseIntentActions
@@ -267,7 +243,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({ actual: '2.0.0', proposed: '2.0.0' }),
+      selection: packageSelection({ actual: '2.0.0', proposed: '2.0.0' }),
     };
     view.rerender(
       <ExactReleaseIntentActions
@@ -282,7 +258,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         proposed: '2.0.0',
         hardPinned: true,
         intent: { operation: 'pin', version: '2.0.0' },
@@ -304,7 +280,7 @@ describe('consumer package intent actions', () => {
 
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         actual: '2.0.0',
         proposed: '2.0.0',
         hardPinned: true,
@@ -326,10 +302,55 @@ describe('consumer package intent actions', () => {
     ));
   });
 
+  it('retains the installed exact release without creating a hard pin', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({
+        actual: '2.0.0',
+        proposedMember: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    };
+    const view = render(
+      <ExactReleaseIntentActions
+        packageId={packageId}
+        version="2.0.0"
+        availability="available"
+        interactive
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('将卸载');
+    fireEvent.click(screen.getByRole('button', { name: '撤销卸载' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'clear' },
+    ));
+    expect(mockedPreview.setPackageIntent).not.toHaveBeenCalledWith(
+      packageId,
+      { operation: 'pin', version: '2.0.0' },
+    );
+
+    view.rerender(
+      <ExactReleaseIntentActions
+        packageId={packageId}
+        version="3.0.0"
+        availability="available"
+        interactive
+      />,
+    );
+    expect(screen.getByRole('button', { name: '撤销卸载' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '切换到 v3.0.0' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
+      packageId,
+      { operation: 'pin', version: '3.0.0' },
+    ));
+  });
+
   it('cancels a planned install from the exact release page', async () => {
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({
+      selection: packageSelection({
         proposed: '2.0.0',
         intent: { operation: 'pin', version: '2.0.0' },
       }),
@@ -354,7 +375,7 @@ describe('consumer package intent actions', () => {
   it('keeps yanked releases readonly except for uninstalling an actual install', async () => {
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: state({ actual: '1.0.0', proposed: '1.0.0' }),
+      selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
     };
     render(
       <ExactReleaseIntentActions
@@ -370,6 +391,32 @@ describe('consumer package intent actions', () => {
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'remove' },
+    ));
+  });
+
+  it('retains a removed actual release even after it is yanked', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({
+        actual: '1.0.0',
+        proposedMember: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    };
+    render(
+      <ExactReleaseIntentActions
+        packageId={packageId}
+        version="1.0.0"
+        availability="yanked"
+        interactive
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('将卸载');
+    fireEvent.click(screen.getByRole('button', { name: '撤销卸载' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'clear' },
     ));
   });
 
@@ -389,10 +436,11 @@ describe('consumer package intent actions', () => {
   it('blocks unsupported-card candidates while keeping actual removal available', () => {
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: {
-        ...state({ actual: '1.0.0', proposed: '1.0.0' }),
-        card: { status: 'unsupported-card' },
-      },
+      selection: packageSelection({
+        actual: '1.0.0',
+        proposed: '1.0.0',
+        unsupportedCard: true,
+      }),
     };
     const view = render(
       <ExactReleaseIntentActions
@@ -585,62 +633,42 @@ describe('consumer package intent actions', () => {
   });
 
   it('describes each install state without inventing a solver verdict', () => {
-    const selection = selectConsumerPackageSelection(
-      state({ actual: '1.0.0', proposed: '2.0.0' }) as never,
-      packageId,
-    );
+    const selection = packageSelection({ actual: '1.0.0', proposed: '2.0.0' });
     expect(describePackageInstallState(selection)).toBe(
       '已安装 v1.0.0，将切换到 v2.0.0',
     );
-    const unlocked = selectConsumerPackageSelection(
-      state({
-        proposed: null,
-        proposedMember: true,
-        intent: { operation: 'add-unlocked', version: null },
-      }) as never,
-      packageId,
-    );
+    const unlocked = packageSelection({
+      proposed: null,
+      proposedMember: true,
+      intent: { operation: 'add-unlocked', version: null },
+    });
     expect(describePackageInstallState(unlocked)).toBe('将安装（自动选择版本）');
-    const pendingCheck = selectConsumerPackageSelection(
-      state({
-        proposed: null,
-        proposedMember: true,
-        intent: { operation: 'pin', version: '2.0.0' },
-      }) as never,
-      packageId,
-    );
+    const pendingCheck = packageSelection({
+      proposed: null,
+      proposedMember: true,
+      intent: { operation: 'pin', version: '2.0.0' },
+    });
     expect(describePackageInstallState(pendingCheck)).toBe('将安装，版本待确认');
-    expect(describePackageInstallState(selectConsumerPackageSelection(
-      state() as never,
-      packageId,
-    ))).toBe('未安装');
-    expect(describePackageInstallState(selectConsumerPackageSelection(
-      state({ proposed: '2.0.0' }) as never,
-      packageId,
-    ))).toBe('将安装 v2.0.0');
-    expect(describePackageInstallState(selectConsumerPackageSelection(
-      state({ actual: '1.0.0', proposed: '1.0.0' }) as never,
-      packageId,
-    ))).toBe('已安装 v1.0.0');
-    expect(describePackageInstallState(selectConsumerPackageSelection(
-      state({
-        actual: '1.0.0',
-        proposedMember: false,
-        intent: { operation: 'remove', version: null },
-      }) as never,
-      packageId,
-    ))).toBe('已安装 v1.0.0，将卸载');
+    expect(describePackageInstallState(packageSelection())).toBe('未安装');
+    expect(describePackageInstallState(packageSelection({ proposed: '2.0.0' })))
+      .toBe('将安装 v2.0.0');
+    expect(describePackageInstallState(packageSelection({
+      actual: '1.0.0',
+      proposed: '1.0.0',
+    }))).toBe('已安装 v1.0.0');
+    expect(describePackageInstallState(packageSelection({
+      actual: '1.0.0',
+      proposedMember: false,
+      intent: { operation: 'remove', version: null },
+    }))).toBe('已安装 v1.0.0，将卸载');
   });
 
   it('mirrors the status text on the directory primary when nothing is actionable', () => {
-    expect(presentDirectoryPackageInstall(selectConsumerPackageSelection(
-      state({
-        proposed: null,
-        proposedMember: true,
-        intent: { operation: 'add-unlocked', version: null },
-      }) as never,
-      packageId,
-    )).primary).toMatchObject({
+    expect(presentDirectoryPackageInstall(packageSelection({
+      proposed: null,
+      proposedMember: true,
+      intent: { operation: 'add-unlocked', version: null },
+    })).primary).toMatchObject({
       label: '将安装（自动选择版本）',
       intent: null,
       disabled: true,

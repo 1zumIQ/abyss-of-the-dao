@@ -8,6 +8,9 @@ import {
 } from './actual-state';
 import { isLocalSnapshotCoverageComplete } from './local-snapshot';
 import {
+  localPreviewHistoricalRelationDiagnosticCodesV1,
+} from './historical-relation-diagnostics';
+import {
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
   type LocalPreviewResolutionDiagnosticCode,
@@ -33,6 +36,10 @@ export type LocalPreviewVerdictDiagnosticCode =
   | LocalPreviewActualDiagnosticCode
   | LocalPreviewResolutionDiagnosticCode
   | LocalPreviewCheckDiagnosticCode;
+
+const localPreviewHistoricalRelationDiagnosticCodeSet: ReadonlySet<
+  LocalPreviewVerdictDiagnosticCode
+> = new Set(localPreviewHistoricalRelationDiagnosticCodesV1);
 
 export type LocalPreviewVerdictDiagnosticV1 = Readonly<{
   code: LocalPreviewVerdictDiagnosticCode;
@@ -77,6 +84,34 @@ export function isLocalPreviewVerdictApplicableV1(
     | Readonly<{ status: 'checking'; verdict: null }>,
 ): boolean {
   return result.status === 'verdict' && result.verdict !== 'invalid';
+}
+
+/**
+ * Repair is useful before the resolver has evaluated a writable exact card,
+ * or when the last resolver attempt could not finish. A completed
+ * unsatisfiable result is intentionally excluded: repeating the same action
+ * cannot produce a different assignment without another direct edit.
+ */
+export function isLocalPreviewRepairAvailableV1(input: Readonly<{
+  state: LocalPreviewProposalStateV1;
+  verdict: LocalPreviewVerdictResultV1;
+  readOnly: boolean;
+}>): boolean {
+  if (
+    input.readOnly
+    || input.state.actual?.cardContext !== 'exact'
+  ) {
+    return false;
+  }
+  if (input.verdict.status === 'no-verdict') {
+    return input.verdict.reason === 'resolution-incomplete'
+      || input.verdict.reason === 'closure-incomplete';
+  }
+  return input.verdict.verdict === 'invalid'
+    && input.state.resolution.status === 'unchecked'
+    && input.verdict.diagnosticCodes.some((code) => (
+      localPreviewHistoricalRelationDiagnosticCodeSet.has(code)
+    ));
 }
 
 export type LocalPreviewVerdictPhaseV1 =

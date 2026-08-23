@@ -54,12 +54,21 @@ import {
   WorkshopTavernBridgeActionError,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  createLocalPreviewProposalStateV1,
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+} from '@/modules/local-preview/domain';
+import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
 } from '@/modules/local-preview/worker';
-import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import {
+  createEmptyLocalPreviewProjectionV3,
+  createLocalPreviewProjectionV3,
+} from '@/modules/local-preview/ui/view-model';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -78,16 +87,56 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   },
   readOnly: false,
   card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
   undoDepth: 0,
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV2(),
+  projection: createEmptyLocalPreviewProjectionV3(),
 });
+
+function removedActualPackageProjection(packageId: string) {
+  const actual = deepFreezeLocalPreviewValue({
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    cardContext: 'exact',
+    coreVersion: null,
+    cardManifestHash: null,
+    closureStatus: 'not-hydrated',
+    availableComponents: [],
+    components: [],
+    packages: [{
+      kind: 'package',
+      id: packageId,
+      packageType: 'dlc',
+      selectedRelease: {
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available',
+      },
+      observedReleases: [{
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available',
+      }],
+      entries: [],
+      diagnostics: [],
+    }],
+    diagnostics: [],
+  }) as LocalPreviewActualStateV1;
+  return createLocalPreviewProjectionV3({
+    registryIndex: null,
+    actual,
+    proposalState: createLocalPreviewProposalStateV1(actual),
+    closure: null,
+    packageIntents: new Map([[packageId, {
+      operation: 'remove',
+      version: null,
+    }]]),
+    sessionRevision: 1,
+    checking: false,
+    readOnly: false,
+    missingActualReason: 'pending-card-context',
+  });
+}
 
 describe('Workshop artifact browser authorization', () => {
   it('pins authorization and resource fetches to the shared Workshop policy', async () => {
@@ -348,7 +397,12 @@ function PackageSelectionProbe({
   const selection = useWorkshopPreviewPackageSelection(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
-      {selection.intent?.operation ?? 'none'}
+      {[
+        selection.actualVersion ?? 'none',
+        String(selection.actual),
+        String(selection.proposed),
+        selection.intent?.operation ?? 'none',
+      ].join('|')}
     </output>
   );
 }
@@ -852,7 +906,7 @@ describe('Workshop preview React session boundary', () => {
     expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
   });
 
-  it('indexes package selection once and isolates unrelated card renders', async () => {
+  it('retains removed actual state and isolates unrelated package renders', async () => {
     let currentState = READY_STATE;
     let revision = 1;
     const listeners = new Set<() => void>();
@@ -896,11 +950,7 @@ describe('Workshop preview React session boundary', () => {
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
-      packageIntents: [{
-        packageId: 'dlc:daoyuan.a',
-        operation: 'add-unlocked',
-        version: null,
-      }],
+      projection: removedActualPackageProjection('dlc:daoyuan.a'),
     });
     revision += 1;
     await act(async () => {
@@ -908,7 +958,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     expect(screen.getByTestId('selection-dlc:daoyuan.a'))
-      .toHaveTextContent('add-unlocked');
+      .toHaveTextContent('1.0.0|true|false|remove');
     expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
     expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
     expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);

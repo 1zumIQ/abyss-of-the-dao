@@ -12,7 +12,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
-import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
@@ -31,15 +31,11 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   },
   readOnly: false,
   card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
   undoDepth: 0,
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV2(),
+  projection: createEmptyLocalPreviewProjectionV3(),
 });
 
 describe('Workshop preview Worker message protocol', () => {
@@ -59,6 +55,18 @@ describe('Workshop preview Worker message protocol', () => {
 
     expect(request.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(response.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
+    expect(response.data).toMatchObject({
+      kind: 'state',
+      state: {
+        projection: {
+          packages: [],
+          capabilities: { repair: false },
+        },
+      },
+    });
+    expect(JSON.stringify(response.data)).not.toMatch(
+      /installedReleases|packageIntents|locks|exclusions/u,
+    );
     expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
     expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
     expect(() => workshopPreviewWorkerCurrentViewStateSchema.parse({
