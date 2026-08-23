@@ -303,7 +303,7 @@ describe('Workshop preview client session', () => {
 
   });
 
-  it('dispatches component installation as a structural resolver action', async () => {
+  it('dispatches component selection as a structural resolver action', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const session = new WorkshopPreviewSession({
@@ -316,16 +316,16 @@ describe('Workshop preview client session', () => {
     await start;
 
     const componentId = 'daoyuan.regex.workshop_character_injection';
-    const install = session.installComponent(componentId);
+    const selection = session.selectComponent(componentId);
     await vi.waitFor(() => {
       expect(fake.requests[1]).toMatchObject({
-        kind: 'install-component',
+        kind: 'select-component',
         componentId,
       });
     });
     fake.emit(responseFor(fake.requests[1]!));
 
-    await expect(install).resolves.toEqual(expect.any(Object));
+    await expect(selection).resolves.toEqual(expect.any(Object));
   });
 
   it('automatically verifies actual ReleaseDocuments after a local import', async () => {

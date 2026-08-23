@@ -53,7 +53,7 @@ V1 不负责：
 - 正式 `.dymod` 不包含图片二进制；manifest 保存平台 Blob 闭包，Worldbook/Character 正文直接保存 canonical public URL 与 exact Image 元数据。README、CSS 和受支持的小型文本文件可以进入归档。
 - 普通 Worldbook 与 Character 共享展示名、完整 Worldbook 正文和有序图片；Character discriminant 只额外决定是否参与随机角色池。
 - PackageRelease 显式保存 `worldbookOrder` 与 `regexOrder`，不依赖文件名、目录枚举或 ZIP 顺序。
-- package 总开关与 CardComponent 使用相同重置语义：在内存 `proposed` 中关闭时全部条目关闭，重新开启时按当前 release 的默认值重置。
+- package owner 的运行开关不改变安装 membership：在内存 `proposed` 中停用时全部条目停用，重新启用时按当前 release 的默认值重置。普通 CardComponent owner 使用激活/停用 membership；激活时按当前 Manifest 默认初始化成员。
 - 浏览器首次进入 Workshop 消费者界面时自行验签并固定 `trustDomain + RegistrySnapshot generation + indexSha256`；目录卡片、package/release 详情、预览和配置详情共享该版本与同一临时安装状态，新 release 不会在会话内静默进入候选。公开 SSR 可以独立使用另一代首屏事实，但水合后必须按浏览器版本统一投影。切换 release 必须由用户在临时方案中明确触发。
 - 从未产生正式 release 的 MOD 可以由 owner 整体硬删除，即使已经进入审核；数据库记录按 package 外键级联删除并释放 `slug`。
 - package 一旦产生正式 release，V1 就只允许管理员对 package identity 执行可恢复软删除；单个坏版本使用可恢复 PackageRelease yank。两者都不删除 release、artifact 或 Blob，也不释放 `slug`。

@@ -71,6 +71,7 @@ function graph(
       kind: 'package',
       ownerId: PACKAGE_ID,
       packageType: 'dlc',
+      componentRole: null,
       title: '交互测试包',
       required: false,
       membership: { actual: true, proposed: true },
@@ -91,7 +92,7 @@ function graph(
     }],
     edges: [],
     unresolvedRelations: [],
-    uninstalledComponents: [],
+    componentChoices: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -307,7 +308,7 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it('resolves titles from the proposed version inventory for uninstalled previews', () => {
+  it('resolves titles from the proposed version inventory for inactive previews', () => {
     const proposedOnlyGraph: LocalPreviewGraphViewModelV2 = {
       ...graph(),
       nodes: [{
@@ -381,7 +382,7 @@ describe('local preview interaction projection', () => {
     });
   });
 
-  it('projects an uninstalled implementation candidate as exact planned content', () => {
+  it('projects an alternative implementation candidate as exact planned content', () => {
     const baseline = createLocalPreviewProposalStateV1(actualWithVerifiedAlternative());
     const candidate = baseline.actual!.availableComponents.find(
       ({ id }) => id === WORKSHOP_COMPONENT_ID,

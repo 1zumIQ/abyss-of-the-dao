@@ -147,7 +147,7 @@ function LocalPreviewWorkspaceLayout({
             <WorkshopPreviewGraphSurface
               active
               headerStats={workshopPreviewHeaderStats(preview.state)}
-              installComponent={preview.actions.installComponent}
+              selectComponent={preview.actions.selectComponent}
               onSelectedNodeIdChange={setSelectedNodeId}
               projection={projection}
               renderOverlay={false}

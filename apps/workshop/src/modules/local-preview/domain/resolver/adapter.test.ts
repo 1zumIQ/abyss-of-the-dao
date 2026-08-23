@@ -545,7 +545,7 @@ describe('local PubGrub resolver adapter', () => {
     expect(solve).toHaveBeenCalledTimes(1);
   });
 
-  it('does not synthesize an uninstalled builtin dependency as a candidate', async () => {
+  it('does not synthesize an inactive builtin dependency as a candidate', async () => {
     const { manifest, subject } = await v53Resolver({
       dependencies: { 'daoyuan.realm.immortal': '^5.3.0' },
     });

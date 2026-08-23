@@ -296,12 +296,12 @@ function collectReachableCatalogNodes(
   request: LocalPreviewResolutionRequestV4,
   excludedNodeIds: ReadonlySet<string>,
 ): ReadonlyMap<string, CatalogNode> {
-  const installableComponentIds = new Set([
+  const selectableComponentIds = new Set([
     ...request.availableComponents.map(({ componentId }) => componentId),
   ]);
   const availableNode = (nodeId: string): CatalogNode => {
     if (isComponentId(nodeId)) {
-      return installableComponentIds.has(nodeId) && !excludedNodeIds.has(nodeId)
+      return selectableComponentIds.has(nodeId) && !excludedNodeIds.has(nodeId)
         ? compiledManifest?.componentNodes.get(nodeId) ?? unknownCatalogNode(nodeId)
         : unknownCatalogNode(nodeId);
     }
@@ -736,7 +736,7 @@ function resolvedPackagesAndGraph(
     .map(([nodeId, version]): LocalPreviewResolvedComponentSelectionV2 => {
       const node = compiled.nodes.get(nodeId);
       if (!node || node.kind !== 'component') {
-        throw new ResolverAdapterInputError('Solver component selection is not installable');
+        throw new ResolverAdapterInputError('Solver component selection is not selectable');
       }
       return { componentId: nodeId, version: version.version };
     })

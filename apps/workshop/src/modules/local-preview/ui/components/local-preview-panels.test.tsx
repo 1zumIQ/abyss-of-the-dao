@@ -130,6 +130,7 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
         afterRuntimeStatus: 'disabled',
         hardPinned: true,
         hardExcluded: false,
+        componentReplacement: false,
         provenance: 'user',
         entryGroups: [{
           groupId: 'enabled-changed',

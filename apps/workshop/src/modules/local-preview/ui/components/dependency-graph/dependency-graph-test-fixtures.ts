@@ -8,11 +8,13 @@ export function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV2 {
+  const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
     kind,
     ownerId: nodeId.split(':').slice(1).join(':'),
     packageType: kind === 'package' ? 'dlc' : null,
+    componentRole: kind === 'component' ? 'ordinary' : null,
     title: nodeId,
     required: kind === 'component',
     membership: { actual: true, proposed: true },
@@ -31,8 +33,8 @@ export function dependencyGraphNodeFixture(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: ['已安装'],
-    accessibleText: `${nodeId}，已安装`,
+    statusLabels: [membershipLabel],
+    accessibleText: `${nodeId}，${membershipLabel}`,
   };
 }
 
@@ -97,7 +99,7 @@ export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV2 {
       attention: 'blocked',
       accessibleText: '依赖关系指向未识别的依赖目标；需要处理',
     }],
-    uninstalledComponents: [],
+    componentChoices: [],
     verdict: {
       status: 'verdict',
       verdict: 'invalid',

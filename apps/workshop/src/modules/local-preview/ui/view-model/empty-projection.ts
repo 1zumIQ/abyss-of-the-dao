@@ -34,8 +34,8 @@ export function createEmptyLocalPreviewProjectionV3(
     unresolvedRelations: emptyList<
       LocalPreviewProjectionV3['graph']['unresolvedRelations'][number]
     >(),
-    uninstalledComponents: emptyList<
-      LocalPreviewProjectionV3['graph']['uninstalledComponents'][number]
+    componentChoices: emptyList<
+      LocalPreviewProjectionV3['graph']['componentChoices'][number]
     >(),
     verdict,
     summary: Object.freeze({
@@ -48,7 +48,7 @@ export function createEmptyLocalPreviewProjectionV3(
       blockedNodes: 0,
       unresolvedRelations: 0,
       accessibleText:
-        '依赖图共 0 个节点、0 条关系；准备安装 0 项，将关闭组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项',
+        '依赖图共 0 个节点、0 条关系；准备激活组件 0 项，准备切换角色池方案 0 项，准备安装扩展 0 项，将停用组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项',
     }),
   });
   const diff = Object.freeze({

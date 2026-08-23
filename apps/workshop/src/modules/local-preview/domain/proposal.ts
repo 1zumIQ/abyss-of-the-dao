@@ -395,7 +395,7 @@ export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
     packageId: packageIdSchemaV1,
   }),
   z.strictObject({
-    kind: z.literal('install-component'),
+    kind: z.literal('select-component'),
     componentId: componentIdSchema,
   }),
   z.strictObject({
@@ -771,7 +771,7 @@ function implementationIsAddressable(
   return implementation.observation.kind !== 'unavailable';
 }
 
-function installAvailableImplementation(
+function selectAvailableImplementation(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
@@ -858,7 +858,7 @@ function proposedComponentFromAvailable(
   });
 }
 
-function installAvailableComponent(
+function selectAvailableComponent(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
@@ -866,7 +866,7 @@ function installAvailableComponent(
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
   if (target.implementation != null) {
-    return installAvailableImplementation(
+    return selectAvailableImplementation(
       components,
       availableComponents,
       targetComponentId,
@@ -1031,8 +1031,8 @@ function applyDirectAction(
       hardPins = hardPins.filter(({ packageId }) => packageId !== action.packageId);
       break;
     }
-    case 'install-component': {
-      components = installAvailableComponent(
+    case 'select-component': {
+      components = selectAvailableComponent(
         components,
         state.actual?.availableComponents ?? [],
         action.componentId,
@@ -1048,7 +1048,7 @@ function applyDirectAction(
       if (!target) fail('COMPONENT_UNAVAILABLE');
       if (target.implementation != null) fail('NODE_NOT_EDITABLE');
       if (action.selected) {
-        components = installAvailableComponent(
+        components = selectAvailableComponent(
           components,
           available,
           action.componentId,
@@ -1243,7 +1243,7 @@ function resolutionRequest(
     });
   }
   const availableComponents = direct.actual?.availableComponents ?? [];
-  const explicitComponentRoot = action.kind === 'install-component'
+  const explicitComponentRoot = action.kind === 'select-component'
     || (action.kind === 'set-component-selection' && action.selected)
     ? availableComponents.find(({ id }) => id === action.componentId)
     : undefined;
@@ -1310,7 +1310,7 @@ function assertResolvedComponentSelections(
   const requiredIds = new Set((direct.actual?.availableComponents ?? [])
     .filter(({ required }) => required)
     .map(({ id }) => id));
-  const explicitComponentId = action.kind === 'install-component'
+  const explicitComponentId = action.kind === 'select-component'
     || (action.kind === 'set-component-selection' && action.selected)
     ? action.componentId
     : null;
@@ -1488,7 +1488,7 @@ function applyResolvedComponentSelections(
       && target.implementation !== undefined
       && implementationIsAddressable(target.implementation)
     ) {
-      components = installAvailableImplementation(
+      components = selectAvailableImplementation(
         components,
         direct.actual?.availableComponents ?? [],
         selection.componentId,

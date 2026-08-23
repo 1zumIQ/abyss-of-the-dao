@@ -18,7 +18,7 @@ export const localPreviewNoVerdictPresentationV1 = Object.freeze({
   checking: presentation('正在检查', '请稍候，结果会自动更新。'),
   'pending-card-context': presentation(
     '请选择角色卡',
-    '选择后即可检查已安装内容和组件。',
+    '选择后即可检查已安装扩展和已激活组件。',
   ),
   'unsupported-card': presentation(
     '暂时无法检查兼容性',

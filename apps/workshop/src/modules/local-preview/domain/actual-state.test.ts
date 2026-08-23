@@ -486,16 +486,16 @@ describe('local preview actual state', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
     });
-    const installedImplementation = allDisabled.components.filter(
+    const selectedImplementation = allDisabled.components.filter(
       ({ implementation }) => implementation != null,
     );
-    expect(installedImplementation).toEqual([
+    expect(selectedImplementation).toEqual([
       expect.objectContaining({
         id: sourceComponentId,
         entries: [expect.objectContaining({ enabled: false })],
       }),
     ]);
-    expect(localPreviewRuntimeStatusV1(installedImplementation[0]?.entries ?? []))
+    expect(localPreviewRuntimeStatusV1(selectedImplementation[0]?.entries ?? []))
       .toBe('disabled');
 
     const custom = createLocalPreviewActualStateV1({
@@ -634,7 +634,7 @@ describe('local preview actual state', () => {
     expect(JSON.stringify(actual)).not.toContain('private');
   });
 
-  it('keeps a source-backed component uninstalled until every member has a locator', () => {
+  it('keeps a source-backed component inactive until every member has a locator', () => {
     const baseline = exactBinding();
     const binding = Object.freeze({
       ...baseline,

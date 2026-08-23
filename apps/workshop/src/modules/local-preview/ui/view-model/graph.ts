@@ -76,6 +76,7 @@ export type LocalPreviewGraphNodeViewModelV2 = Readonly<{
   kind: LocalPreviewViewModelNodeKindV1;
   ownerId: string;
   packageType: 'dlc' | 'mod' | null;
+  componentRole: 'ordinary' | 'role-pool' | null;
   title: string;
   required: boolean;
   membership: Readonly<{
@@ -160,12 +161,13 @@ export type LocalPreviewGraphUnresolvedRelationV2 = Readonly<{
   accessibleText: string;
 }>;
 
-export type LocalPreviewGraphUninstalledComponentV2 = Readonly<{
+export type LocalPreviewGraphComponentChoiceV2 = Readonly<{
   nodeId: string;
   ownerId: string;
   title: string;
   version: string;
-  installable: boolean;
+  action: 'activate' | 'switch-role-pool';
+  actionable: boolean;
   accessibleText: string;
 }>;
 
@@ -173,7 +175,7 @@ export type LocalPreviewGraphViewModelV2 = Readonly<{
   nodes: readonly LocalPreviewGraphNodeViewModelV2[];
   edges: readonly LocalPreviewGraphEdgeViewModelV2[];
   unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV2[];
-  uninstalledComponents: readonly LocalPreviewGraphUninstalledComponentV2[];
+  componentChoices: readonly LocalPreviewGraphComponentChoiceV2[];
   verdict: LocalPreviewVerdictResultV1;
   summary: Readonly<{
     nodeCount: number;
@@ -205,6 +207,7 @@ type GraphSideNode = Readonly<{
   packageType: 'dlc' | 'mod' | null;
   availability: string | null;
   required: boolean;
+  componentRole: 'ordinary' | 'role-pool' | null;
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -254,6 +257,7 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       packageType: null,
       availability: null,
       required: component.required,
+      componentRole: component.implementation == null ? 'ordinary' : 'role-pool',
       diagnostics: component.diagnostics,
     })),
     ...state.actual.packages.map((pkg): GraphSideNode => ({
@@ -265,6 +269,7 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       packageType: pkg.packageType,
       availability: pkg.selectedRelease?.availability ?? null,
       required: false,
+      componentRole: null,
       diagnostics: pkg.diagnostics,
     })),
   ];
@@ -281,6 +286,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       packageType: null,
       availability: null,
       required: component.required,
+      componentRole: component.implementation == null ? 'ordinary' : 'role-pool',
       diagnostics: [],
     })),
     ...state.packages.map((pkg): GraphSideNode => ({
@@ -292,6 +298,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       packageType: pkg.packageType,
       availability: pkg.availability,
       required: false,
+      componentRole: null,
       diagnostics: [],
     })),
   ];
@@ -358,13 +365,13 @@ function relationFacts(
   ));
 }
 
-function uninstalledComponents(
+function componentChoices(
   candidates: readonly LocalPreviewAvailableComponentV1[],
-  installedComponentIds: ReadonlySet<string>,
+  selectedComponentIds: ReadonlySet<string>,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): readonly LocalPreviewGraphUninstalledComponentV2[] {
+): readonly LocalPreviewGraphComponentChoiceV2[] {
   return [...candidates]
-    .filter(({ id }) => !installedComponentIds.has(id))
+    .filter(({ id }) => !selectedComponentIds.has(id))
     .sort((left, right) => compareViewModelText(left.id, right.id))
     .map((candidate) => {
       const node: GraphSideNode = {
@@ -376,17 +383,29 @@ function uninstalledComponents(
         packageType: null,
         availability: null,
         required: candidate.required,
+        componentRole: candidate.implementation == null ? 'ordinary' : 'role-pool',
         diagnostics: [],
       };
       const title = nodeTitle(node, index);
-      const installable = candidate.addressable;
+      const action = candidate.implementation == null
+        ? 'activate' as const
+        : 'switch-role-pool' as const;
+      const actionable = candidate.addressable;
+      const stateLabel = action === 'activate' ? '未激活' : '其他角色池方案';
+      let capabilityLabel: string;
+      if (action === 'activate') {
+        capabilityLabel = actionable ? '可以激活' : '当前无法激活';
+      } else {
+        capabilityLabel = actionable ? '可以切换' : '当前无法切换';
+      }
       return {
         nodeId: node.nodeId,
         ownerId: node.ownerId,
         title,
         version: candidate.version,
-        installable,
-        accessibleText: `${accessibleNodeTitle(node, index)}，版本 ${candidate.version}，未安装，${installable ? '可以安装' : '当前不可安装'}`,
+        action,
+        actionable,
+        accessibleText: `${accessibleNodeTitle(node, index)}，版本 ${candidate.version}，${stateLabel}，${capabilityLabel}`,
       };
     });
 }
@@ -797,21 +816,32 @@ function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
 
 function nodeStatusLabels(
   kind: LocalPreviewGraphNodeViewModelV2['kind'],
+  componentRole: GraphSideNode['componentRole'],
+  componentReplacement: boolean,
   change: LocalPreviewGraphNodeChangeV2,
-  actualInstalled: boolean,
-  proposedInstalled: boolean,
+  actualPresent: boolean,
+  proposedPresent: boolean,
   proposedRuntimeStatus: LocalPreviewRuntimeStatusV1 | null,
   hardPinned: boolean,
   attention: LocalPreviewGraphAttentionV2,
   warningLabel: string,
 ): readonly string[] {
   const labels: string[] = [];
-  if (!proposedInstalled) {
-    labels.push(kind === 'component' ? '将关闭' : '将卸载');
-  } else if (!actualInstalled) {
-    labels.push('准备安装');
+  if (kind === 'component' && componentRole === 'role-pool') {
+    if (componentReplacement || !actualPresent || !proposedPresent) {
+      labels.push(proposedPresent ? '准备切换' : '将切换');
+    } else if (proposedRuntimeStatus !== null) {
+      labels.push(runtimeStatusLabel(proposedRuntimeStatus), '当前角色池方案');
+    }
+  } else if (!proposedPresent) {
+    labels.push(kind === 'component' ? '将停用' : '将卸载');
+  } else if (!actualPresent) {
+    labels.push(kind === 'component' ? '准备激活' : '准备安装');
   } else if (proposedRuntimeStatus !== null) {
-    labels.push(runtimeStatusLabel(proposedRuntimeStatus), '已安装');
+    labels.push(
+      runtimeStatusLabel(proposedRuntimeStatus),
+      kind === 'component' ? '已激活' : '已安装',
+    );
   }
   if (change === 'version-changed') labels.push('将更换版本');
   if (change === 'settings-changed' && !labels.includes('已调整')) labels.push('已调整');
@@ -1041,6 +1071,8 @@ export function createLocalPreviewGraphViewModelV2(
     ]);
     const labels = nodeStatusLabels(
       diff.kind,
+      representative.componentRole,
+      diff.replacementFromId != null || diff.replacementToId != null,
       change,
       actual !== undefined,
       proposed !== undefined,
@@ -1054,6 +1086,7 @@ export function createLocalPreviewGraphViewModelV2(
       kind: diff.kind,
       ownerId: diff.id,
       packageType: representative.packageType,
+      componentRole: representative.componentRole,
       title: nodeTitle(representative, input.registryIndex),
       required: representative.required,
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
@@ -1089,17 +1122,32 @@ export function createLocalPreviewGraphViewModelV2(
       accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}`,
     };
     });
-  const installedComponentIds = new Set([
+  const selectedComponentIds = new Set([
     ...(input.state.actual?.components.map(({ id }) => id) ?? []),
     ...input.state.components.map(({ id }) => id),
   ]);
-  const projectedUninstalledComponents = uninstalledComponents(
+  const projectedComponentChoices = componentChoices(
     input.state.actual?.availableComponents ?? [],
-    installedComponentIds,
+    selectedComponentIds,
     input.registryIndex,
   );
-  const closingComponents = input.diff.nodes.filter(({ kind, change }) => (
-    kind === 'component' && change === 'removed'
+  const activatingComponents = input.diff.nodes.filter((node) => (
+    node.kind === 'component'
+    && node.change === 'added'
+    && node.replacementFromId == null
+  )).length;
+  const switchingRolePool = input.diff.nodes.filter((node) => (
+    node.kind === 'component'
+    && node.change === 'added'
+    && node.replacementFromId != null
+  )).length;
+  const installingPackages = input.diff.nodes.filter(({ kind, change }) => (
+    kind === 'package' && change === 'added'
+  )).length;
+  const stoppingComponents = input.diff.nodes.filter((node) => (
+    node.kind === 'component'
+    && node.change === 'removed'
+    && node.replacementToId == null
   )).length;
   const uninstallingPackages = input.diff.nodes.filter(({ kind, change }) => (
     kind === 'package' && change === 'removed'
@@ -1115,13 +1163,13 @@ export function createLocalPreviewGraphViewModelV2(
     conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
     blockedNodes: nodes.filter(({ blocked }) => blocked).length,
     unresolvedRelations: unresolvedRelations.length,
-    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备安装 ${input.diff.summary.addedNodes} 项，将关闭组件 ${closingComponents} 项，将卸载扩展 ${uninstallingPackages} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
+    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备激活组件 ${activatingComponents} 项，准备切换角色池方案 ${switchingRolePool} 项，准备安装扩展 ${installingPackages} 项，将停用组件 ${stoppingComponents} 项，将卸载扩展 ${uninstallingPackages} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
   };
   return freezeLocalPreviewViewModel({
     nodes,
     edges,
     unresolvedRelations,
-    uninstalledComponents: projectedUninstalledComponents,
+    componentChoices: projectedComponentChoices,
     verdict: input.verdict,
     summary,
   }) as LocalPreviewGraphViewModelV2;

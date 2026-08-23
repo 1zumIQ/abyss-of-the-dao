@@ -14,6 +14,7 @@ import {
 } from 'react';
 
 import type {
+  LocalPreviewGraphNodeViewModelV2,
   LocalPreviewInteractionEntryContentDetailV1,
   LocalPreviewInteractionNodeV2,
   LocalPreviewInteractionPackageContentActionV1,
@@ -38,6 +39,7 @@ import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewNodeInspectorProps {
   node: LocalPreviewInteractionNodeV2 | null;
+  componentRole?: LocalPreviewGraphNodeViewModelV2['componentRole'];
   checking?: boolean;
   applySwitchAction(
     action: LocalPreviewInteractionSwitchActionV1,
@@ -66,6 +68,14 @@ function runtimeStatusLabel(
   if (status === 'mixed') return '部分启用';
   if (status === 'disabled') return '全部停用';
   return '待确认';
+}
+
+function missingCurrentVersionLabel(
+  node: LocalPreviewInteractionNodeV2,
+  componentRole: LocalPreviewGraphNodeViewModelV2['componentRole'],
+): string {
+  if (node.kind === 'package') return '尚未安装';
+  return componentRole === 'role-pool' ? '尚未切换' : '尚未激活';
 }
 
 type EntryPageState = Readonly<{
@@ -209,6 +219,7 @@ function useEntryPageSize(
 
 export function LocalPreviewNodeInspector({
   node,
+  componentRole = node?.kind === 'component' ? 'ordinary' : null,
   checking = false,
   applySwitchAction,
   applyPackageContentAction,
@@ -329,7 +340,7 @@ export function LocalPreviewNodeInspector({
           <>
             {componentMembershipActionAvailable ? (
               <Button
-                aria-label={`${node.membership.next ? '关闭' : '恢复'} ${node.title}`}
+                aria-label={`${node.membership.next ? '停用' : '激活'} ${node.title}`}
                 disabled={mutationDisabled}
                 onClick={() => {
                   const selected = !node.membership.next;
@@ -340,14 +351,14 @@ export function LocalPreviewNodeInspector({
                       target: { kind: 'component', id: node.ownerId },
                       enabled: selected,
                     }),
-                    selected ? '已恢复组件。' : '已关闭组件。',
+                    selected ? '已激活组件。' : '已停用组件。',
                   );
                 }}
                 size="sm"
                 type="button"
                 variant="outline"
               >
-                {node.membership.next ? '关闭组件' : '恢复组件'}
+                {node.membership.next ? '停用组件' : '激活组件'}
               </Button>
             ) : nodeSwitchAvailable ? (
               <Button
@@ -452,7 +463,9 @@ export function LocalPreviewNodeInspector({
               {nodeKindLabel(node)}
             </Badge>
             {installedVersion === null ? (
-              <span className={styles.nodeInspector__uninstalled}>尚未安装</span>
+              <span className={styles.nodeInspector__notCurrent}>
+                {missingCurrentVersionLabel(node, componentRole)}
+              </span>
             ) : (
               <Badge className="c-mono" variant="outline">
                 v{installedVersion}

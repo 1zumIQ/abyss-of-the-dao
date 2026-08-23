@@ -516,7 +516,7 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
-  it('distinguishes component close from package uninstall and restores ordinary candidates', () => {
+  it('distinguishes component deactivation from package uninstall and restores activation choices', () => {
     const baseline = state();
     const proposal = deepFreezeLocalPreviewValue({
       ...baseline,
@@ -534,13 +534,13 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(OPTIONAL_ID);
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
-    expect(graph.summary.accessibleText).toContain('将关闭组件 1 项');
+    expect(graph.summary.accessibleText).toContain('将停用组件 1 项');
     expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
     expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items)
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
           ownerId: OPTIONAL_ID,
-          statusLabel: '将关闭组件',
+          statusLabel: '将停用组件',
           entryGroups: [expect.objectContaining({ label: '停用条目' })],
         }),
         expect.objectContaining({
@@ -560,12 +560,33 @@ describe('local preview UI view models', () => {
       verdict,
       registryIndex: verifiedIndex(),
     });
-    expect(appliedGraph.uninstalledComponents).toEqual(expect.arrayContaining([
-      expect.objectContaining({ ownerId: OPTIONAL_ID, installable: true }),
+    expect(appliedGraph.componentChoices).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ownerId: OPTIONAL_ID,
+        action: 'activate',
+        actionable: true,
+      }),
     ]));
+
+    const activationProposal = deepFreezeLocalPreviewValue({
+      ...applied,
+      components: baseline.components,
+    }) as LocalPreviewProposalStateV1;
+    const activationGraph = createLocalPreviewGraphViewModelV2({
+      state: activationProposal,
+      diff: createLocalPreviewDiffV1(activationProposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+    expect(activationGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
+      .toMatchObject({
+        componentRole: 'ordinary',
+        statusLabels: expect.arrayContaining(['准备激活']),
+      });
+    expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
   });
 
-  it('keeps the installed implementation visible and reports its peer as uninstalled', () => {
+  it('keeps the selected role-pool solution visible and offers its alternative', () => {
     const proposal = characterImplementationState('legacy');
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
@@ -581,10 +602,16 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => (
       ownerId === WORKSHOP_INJECTION_ID
     ))).toBeUndefined();
-    expect(graph).toHaveProperty('uninstalledComponents', [expect.objectContaining({
+    expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
+      .toMatchObject({
+        componentRole: 'role-pool',
+        statusLabels: expect.arrayContaining(['当前角色池方案']),
+      });
+    expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
       ownerId: WORKSHOP_INJECTION_ID,
       title: 'Workshop 角色池注入',
-      installable: true,
+      action: 'switch-role-pool',
+      actionable: true,
     })]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual([
       `dependency:component:${LEGACY_INJECTION_ID}->component:${CORE_ID}`,
@@ -632,7 +659,10 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => (
       ownerId === LEGACY_INJECTION_ID
     ))).toBeUndefined();
-    expect(graph.uninstalledComponents).toEqual([]);
+    expect(graph.nodes.find(({ ownerId }) => ownerId === WORKSHOP_INJECTION_ID))
+      .toMatchObject({ statusLabels: expect.arrayContaining(['准备切换']) });
+    expect(graph.summary.accessibleText).toContain('准备切换角色池方案 1 项');
+    expect(graph.componentChoices).toEqual([]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
       `dependency:package:${CHARACTER_PACKAGE_ID}->component:${WORKSHOP_INJECTION_ID}`,
       `dependency:component:${WORKSHOP_INJECTION_ID}->component:${CORE_ID}`,
@@ -755,7 +785,7 @@ describe('local preview UI view models', () => {
       membership: { actual: true, proposed: true },
       runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
     });
-    expect(graph.uninstalledComponents).toEqual([]);
+    expect(graph.componentChoices).toEqual([]);
     expect(graph.edges.some(({ kind, attention }) => (
       kind === 'conflict' && attention === 'conflict'
     ))).toBe(true);
@@ -1048,7 +1078,7 @@ describe('local preview UI view models', () => {
       expect(node.accessibleText).not.toMatch(/(?:package|component):/u);
     }
 
-    for (const component of graph.uninstalledComponents) {
+    for (const component of graph.componentChoices) {
       expect(component.accessibleText).not.toContain(component.ownerId);
       expect(component.accessibleText).not.toMatch(/(?:package|component):/u);
     }

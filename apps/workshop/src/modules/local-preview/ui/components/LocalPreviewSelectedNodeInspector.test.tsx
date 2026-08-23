@@ -23,6 +23,7 @@ function graph(): LocalPreviewGraphViewModelV2 {
       kind: 'package',
       ownerId: OWNER_ID,
       packageType: 'dlc',
+      componentRole: null,
       title: '选择详情测试包',
       required: false,
       membership: { actual: true, proposed: true },
@@ -43,7 +44,7 @@ function graph(): LocalPreviewGraphViewModelV2 {
     }],
     edges: [],
     unresolvedRelations: [],
-    uninstalledComponents: [],
+    componentChoices: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,

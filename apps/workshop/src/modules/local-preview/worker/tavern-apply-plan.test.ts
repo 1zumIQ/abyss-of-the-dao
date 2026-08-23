@@ -624,7 +624,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       })]);
     const proposal = await executeLocalPreviewProposalActionV1(baseline, {
       actionId: 'replace-custom-character-pools',
-      action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+      action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
       ...actionPorts(),
     });
     expect(proposal.components.filter(({ implementation }) => implementation != null))
@@ -693,7 +693,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'replace-mixed-character-pools',
-        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     );
@@ -718,7 +718,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         createLocalPreviewProposalStateV1(input.actual),
         {
           actionId: `switch-reviewed-${selection}-implementation`,
-          action: { kind: 'install-component', componentId: targetComponentId },
+          action: { kind: 'select-component', componentId: targetComponentId },
           ...actionPorts(targetComponentId),
         },
       );
@@ -763,7 +763,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   );
 
   it.each(['source', 'generated'] as const)(
-    'plans a runtime switch for the installed %s implementation',
+    'plans a runtime switch for the selected %s implementation',
     (selection) => {
       const input = fixture(true, null, selection);
       const componentId = selection === 'source'
@@ -805,7 +805,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'install-workshop-before-runtime-switch',
-        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     );
@@ -844,7 +844,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'reject-unlocated-character-pools',
-        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
@@ -856,7 +856,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       createLocalPreviewProposalStateV1(input.actual),
       {
         actionId: 'select-workshop-before-forged-plan',
-        action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
         ...actionPorts(),
       },
     );
@@ -942,7 +942,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         createLocalPreviewProposalStateV1(input.actual),
         {
           actionId: 'select-workshop-for-character-name',
-          action: { kind: 'install-component', componentId: TARGET_COMPONENT_ID },
+          action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
           ...actionPorts(),
         },
       );
