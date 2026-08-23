@@ -170,6 +170,8 @@ describe('WorkshopPreviewPanel', () => {
     render(<WorkshopPreviewPanel />);
 
     expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看完整预览' }))
+      .toHaveAttribute('href', '/workshop/configurations');
     const toggle = screen.getByRole('button', { name: '展开预览' });
     const controlledContent = document.getElementById(
       toggle.getAttribute('aria-controls') ?? '',
@@ -184,6 +186,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(controlledContent).not.toHaveAttribute('hidden');
     expect(await screen.findByRole('region', { name: '共享依赖图' }))
       .toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '查看完整预览' })).toHaveLength(1);
     expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
     expect(testState.graphCompactValues).toEqual([true]);
     expect(testState.graphHeaderStats).toEqual([[

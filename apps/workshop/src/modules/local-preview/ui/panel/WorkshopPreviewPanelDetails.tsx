@@ -1,8 +1,5 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
-
 import type {
   WorkshopPreviewContextValue,
   WorkshopPreviewRepairOutcome,
@@ -12,18 +9,21 @@ import {
 } from '@/modules/local-preview/ui/session';
 
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
+import { WorkshopPreviewFullPreviewLink } from './WorkshopPreviewFullPreviewLink';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelDetailsProps {
-  graphClassName: string;
+  graphClassName?: string;
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
   preview: WorkshopPreviewContextValue;
+  showFullPreviewAction: boolean;
 }
 
 export function WorkshopPreviewPanelDetails({
   graphClassName,
   onRepairFeedback,
   preview,
+  showFullPreviewAction,
 }: WorkshopPreviewPanelDetailsProps) {
   return (
     <>
@@ -37,12 +37,12 @@ export function WorkshopPreviewPanelDetails({
         onRepairFeedback={onRepairFeedback}
         preview={preview}
       />
-      <div className={styles.dockActions}>
-        <p>在完整预览中查看每项调整。</p>
-        <Button asChild variant="outline">
-          <Link href="/workshop/configurations">查看完整预览</Link>
-        </Button>
-      </div>
+      {showFullPreviewAction ? (
+        <div className={styles.mobileModalActions}>
+          <p>在完整预览中查看每项调整。</p>
+          <WorkshopPreviewFullPreviewLink />
+        </div>
+      ) : null}
     </>
   );
 }
