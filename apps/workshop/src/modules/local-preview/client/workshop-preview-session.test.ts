@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import {
+  createEmptyLocalPreviewProjectionV3,
+  createLocalPreviewProjectionV3,
+} from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
@@ -37,8 +40,8 @@ import {
 
 type PackageIntentFixture = Readonly<{
   packageId: string;
-  operation: 'add-unlocked' | 'pin' | 'remove';
-  version: string | null;
+  operation: 'add-unlocked';
+  version: null;
 }>;
 
 type ViewStateOverrides = Omit<
@@ -51,25 +54,19 @@ type ViewStateOverrides = Omit<
 
 function projectionWithPackageIntents(
   packageIntents: readonly PackageIntentFixture[],
-  projection = createEmptyLocalPreviewProjectionV3(),
 ): WorkshopPreviewWorkerViewState['projection'] {
-  return {
-    ...projection,
-    kind: projection.kind === 'empty' ? 'intent-overlay' : projection.kind,
-    packages: [...packageIntents]
-      .sort((left, right) => left.packageId.localeCompare(right.packageId))
-      .map((intent) => ({
-        packageId: intent.packageId,
-        actualVersion: null,
-        proposedVersion: intent.operation === 'pin' ? intent.version : null,
-        actual: intent.operation === 'remove',
-        proposed: intent.operation !== 'remove',
-        hardPinned: intent.operation === 'pin',
-        intent: intent.operation === 'pin'
-          ? { operation: 'pin', version: intent.version! }
-          : { operation: intent.operation, version: null },
-      })),
-  };
+  return createLocalPreviewProjectionV3({
+    registryIndex: null,
+    actual: null,
+    closure: null,
+    packageIntents: new Map(packageIntents.map(({ packageId, ...intent }) => (
+      [packageId, intent] as const
+    ))),
+    sessionRevision: 0,
+    checking: false,
+    readOnly: false,
+    missingActualReason: 'pending-card-context',
+  });
 }
 
 function viewState(
@@ -80,11 +77,11 @@ function viewState(
     projection: overriddenProjection,
     ...stateOverrides
   } = overrides;
+  if (packageIntents.length > 0 && overriddenProjection !== undefined) {
+    throw new TypeError('Package intent fixtures already own their projection');
+  }
   const projection = packageIntents.length > 0
-    ? projectionWithPackageIntents(
-        packageIntents,
-        overriddenProjection ?? createEmptyLocalPreviewProjectionV3(),
-      )
+    ? projectionWithPackageIntents(packageIntents)
     : overriddenProjection ?? createEmptyLocalPreviewProjectionV3();
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {

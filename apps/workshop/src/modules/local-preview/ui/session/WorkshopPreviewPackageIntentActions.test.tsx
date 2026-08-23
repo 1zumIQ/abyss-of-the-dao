@@ -394,6 +394,32 @@ describe('consumer package intent actions', () => {
     ));
   });
 
+  it('retains a removed actual release even after it is yanked', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({
+        actual: '1.0.0',
+        proposedMember: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    };
+    render(
+      <ExactReleaseIntentActions
+        packageId={packageId}
+        version="1.0.0"
+        availability="yanked"
+        interactive
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('将卸载');
+    fireEvent.click(screen.getByRole('button', { name: '撤销卸载' }));
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'clear' },
+    ));
+  });
+
   it('offers no action for an uninstalled yanked release', () => {
     render(
       <ExactReleaseIntentActions

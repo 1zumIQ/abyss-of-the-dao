@@ -201,17 +201,31 @@ function packageSelections(proposal: LocalPreviewProposalStateV1) {
     proposal.packages.map((pkg) => [pkg.id, pkg] as const),
   );
   const hardPins = new Set(proposal.hardPins.map(({ packageId }) => packageId));
+  const hardExclusions = new Set(proposal.hardExclusions);
   return [...new Set([...actual.keys(), ...proposed.keys()])]
     .sort()
-    .map((packageId) => ({
-      packageId,
-      actualVersion: actual.get(packageId)?.selectedRelease?.version ?? null,
-      proposedVersion: proposed.get(packageId)?.version ?? null,
-      actual: actual.has(packageId),
-      proposed: proposed.has(packageId),
-      hardPinned: hardPins.has(packageId),
-      intent: null,
-    }));
+    .map((packageId) => {
+      const proposedPackage = proposed.get(packageId);
+      const pinnedVersion = hardPins.has(packageId)
+        ? proposedPackage?.version
+        : null;
+      if (hardPins.has(packageId) && pinnedVersion == null) {
+        throw new TypeError('Expected a hard pin to have an exact proposal');
+      }
+      return {
+        packageId,
+        actualVersion: actual.get(packageId)?.selectedRelease?.version ?? null,
+        proposedVersion: proposedPackage?.version ?? null,
+        actual: actual.has(packageId),
+        proposed: proposedPackage !== undefined,
+        hardPinned: hardPins.has(packageId),
+        intent: hardExclusions.has(packageId)
+          ? { operation: 'remove' as const, version: null }
+          : pinnedVersion === null
+            ? null
+            : { operation: 'pin' as const, version: pinnedVersion },
+      };
+    });
 }
 
 function release(
@@ -1091,6 +1105,14 @@ describe('local preview UI view models', () => {
     expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       packages: resolved.packages.filter(({ packageId }) => packageId !== CHANGED_ID),
+    })).toThrow();
+    expect(() => localPreviewProjectionSchemaV3.parse({
+      ...resolved,
+      packages: resolved.packages.map((selection) => (
+        selection.packageId === REMOVED_ID
+          ? { ...selection, actual: false, actualVersion: null }
+          : selection
+      )),
     })).toThrow();
     expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
