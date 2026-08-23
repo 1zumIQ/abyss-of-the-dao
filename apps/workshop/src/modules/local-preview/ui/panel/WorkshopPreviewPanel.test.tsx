@@ -259,18 +259,18 @@ describe('WorkshopPreviewPanel', () => {
     );
   });
 
-  it('runs dependency repair from the shared problem summary', async () => {
+  it('runs dependency repair from the dock header without duplicating the action', async () => {
     testState.preview = createPreview('intent-updated', 'resolution-incomplete');
     render(<WorkshopPreviewPanel />);
-    const expand = screen.queryByRole('button', { name: '展开预览' });
-    if (expand) fireEvent.click(expand);
 
-    fireEvent.click(await screen.findByRole('button', {
-      name: '自动处理',
-    }));
+    fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    await screen.findByRole('region', { name: '共享依赖图' });
+    expect(screen.getAllByRole('button', { name: '自动处理' })).toHaveLength(1);
   });
 
   it('hides the repair action when the verdict is already determined', () => {
@@ -335,6 +335,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('opens the shared dependency preview from the leading mobile topbar action', async () => {
     window.scrollY = 80;
+    testState.preview = createPreview('intent-updated', 'resolution-incomplete');
     render(
       <MobileShell
         tabs={[]}
@@ -359,5 +360,7 @@ describe('WorkshopPreviewPanel', () => {
       .toBeInTheDocument();
     expect(await screen.findByRole('link', { name: '查看完整预览' }))
       .toHaveAttribute('href', '/workshop/configurations');
+    expect(screen.getByRole('button', { name: '自动处理' }))
+      .toBeInTheDocument();
   });
 });

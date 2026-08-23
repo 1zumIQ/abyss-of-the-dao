@@ -8,6 +8,7 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { workshopPreviewSessionStatus } from './presentation';
+import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 import { WorkshopPreviewFullPreviewLink } from './WorkshopPreviewFullPreviewLink';
 import {
   WorkshopPreviewPanelDetailsLazy,
@@ -41,6 +42,11 @@ export function WorkshopPreviewPanelContent({
       <WorkshopSectionHead
         actions={
           <>
+            <WorkshopPreviewActions
+              bare
+              onRepairFeedback={repairFeedback.report}
+              preview={preview}
+            />
             <WorkshopPreviewFullPreviewLink />
             <Button
               aria-controls={contentId}
@@ -71,6 +77,7 @@ export function WorkshopPreviewPanelContent({
             onRepairFeedback={repairFeedback.report}
             preview={preview}
             showFullPreviewAction={false}
+            showPreviewActions={false}
           />
         ) : null}
       </div>

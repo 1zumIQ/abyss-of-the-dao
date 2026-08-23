@@ -8,6 +8,7 @@ import {
   WorkshopPreviewFailureNotices,
 } from '@/modules/local-preview/ui/session';
 
+import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
 import { WorkshopPreviewFullPreviewLink } from './WorkshopPreviewFullPreviewLink';
 import styles from './workshop-preview-panel.module.css';
@@ -17,6 +18,7 @@ export interface WorkshopPreviewPanelDetailsProps {
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
   preview: WorkshopPreviewContextValue;
   showFullPreviewAction: boolean;
+  showPreviewActions: boolean;
 }
 
 export function WorkshopPreviewPanelDetails({
@@ -24,6 +26,7 @@ export function WorkshopPreviewPanelDetails({
   onRepairFeedback,
   preview,
   showFullPreviewAction,
+  showPreviewActions,
 }: WorkshopPreviewPanelDetailsProps) {
   return (
     <>
@@ -34,9 +37,14 @@ export function WorkshopPreviewPanelDetails({
       <WorkshopPreviewGraphExplorer
         compact
         graphClassName={graphClassName}
-        onRepairFeedback={onRepairFeedback}
         preview={preview}
       />
+      {showPreviewActions ? (
+        <WorkshopPreviewActions
+          onRepairFeedback={onRepairFeedback}
+          preview={preview}
+        />
+      ) : null}
       {showFullPreviewAction ? (
         <div className={styles.mobileModalActions}>
           <p>在完整预览中查看每项调整。</p>
