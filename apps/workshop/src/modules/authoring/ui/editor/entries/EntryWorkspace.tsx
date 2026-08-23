@@ -476,6 +476,7 @@ function EntryOrderGroup({
                     <button
                       aria-pressed={selectedEntryId === entry.entryId}
                       className="c-entries-item"
+                      disabled={disabled}
                       id={entrySelectionControlId(entry.entryId)}
                       onClick={() => void onSelect(entry.entryId)}
                       type="button"
@@ -551,6 +552,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [creating, setCreating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [entryListStale, setEntryListStale] = useState(false);
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const entryRequestSequence = useRef(0);
   const pendingListFocusRef = useRef<string | null>(null);
@@ -566,7 +568,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const visibleWorldbookEntries = visibleEntries.filter((entry) => entry.type !== 'regex');
   const visibleRegexEntries = visibleEntries.filter((entry) => entry.type === 'regex');
   const filterActive = filter !== 'all' || query !== '';
-  const orderingDisabled = !editable || creating || importing || entryCollectionMutationPending;
+  const orderingDisabled = !editable
+    || entryListStale
+    || creating
+    || importing
+    || entryCollectionMutationPending;
 
   useEffect(() => {
     const targetId = pendingListFocusRef.current;
@@ -644,7 +650,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   async function addEntry() {
-    if (!newLabel || creating || importing) return;
+    if (!newLabel || orderingDisabled) return;
     setMessage(null);
     setCreating(true);
     try {
@@ -682,6 +688,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         mode: input.mode,
         entries: input.entries,
       }));
+      const reloadFailed = listController.snapshot.state === 'conflict';
+      setEntryListStale(reloadFailed);
       if (input.mode === 'replace') {
         entryRequestSequence.current += 1;
         pendingListFocusRef.current = '';
@@ -689,10 +697,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         replaceEntryUrlParam(null);
       }
       setImportOpen(false);
+      const successNotice = input.mode === 'replace'
+        ? `已覆盖并导入 ${input.entries.length} 个条目。`
+        : `已追加导入 ${input.entries.length} 个条目。`;
       setNotice(
-        input.mode === 'replace'
-          ? `已覆盖并导入 ${input.entries.length} 个条目。`
-          : `已追加导入 ${input.entries.length} 个条目。`,
+        reloadFailed
+          ? '导入已提交，但条目列表刷新失败；请重新载入草稿后继续编辑。'
+          : successNotice,
       );
     } finally {
       setImporting(false);
@@ -809,7 +820,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             type="button"
             size="sm"
             variant="outline"
-            disabled={!editable || creating || importing || entryCollectionMutationPending}
+            disabled={orderingDisabled}
             onClick={() => {
               setMessage(null);
               setNotice(null);
@@ -827,11 +838,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       <div className={`c-entries-layout${selected ? ' has-selection' : ''}`}>
         <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           <div className="c-entries-browser__create">
-            <NativeSelect aria-label="新条目类型" value={newType} disabled={!editable || creating || importing} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
+            <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
               <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
-            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable || creating || importing} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-            <Button type="button" disabled={!editable || !newLabel || creating || importing} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
+            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+            <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder="搜索条目" aria-label="搜索条目" onChange={(event) => setQuery(event.currentTarget.value)} />
@@ -893,7 +904,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <EntryEditor
                 key={selected.entryId}
                 assets={assetItems}
-                editable={editable && !importing}
+                editable={editable && !entryListStale && !importing}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
                 onDeleted={handleDeleted}

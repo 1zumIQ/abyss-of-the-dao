@@ -252,7 +252,8 @@ export function importDraftEntries(
       entry = {
         type: 'worldbook',
         content: {
-          ...candidate.content,
+          displayName: candidate.content.worldbook.comment,
+          images: [],
           worldbook: { ...candidate.content.worldbook, id: localId },
         },
       };

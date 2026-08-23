@@ -124,6 +124,31 @@ describe('TavernJsonImportDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('shows a bounded summary when the source contains many conversion warnings', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const unknownFields = Object.fromEntries(Array.from(
+      { length: 125 },
+      (_, index) => [`unknown${index}`, true],
+    ));
+    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+      target: {
+        value: JSON.stringify({
+          scriptName: 'Many fields',
+          findRegex: 'snow',
+          placement: [2],
+          ...unknownFields,
+        }),
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
+
+    const warningSummary = screen.getByRole('status', { name: '需要检查的转换' });
+    expect(warningSummary).toHaveTextContent('另有');
+    expect(within(warningSummary).getAllByRole('listitem').length).toBeLessThanOrEqual(101);
+  });
+
   it('requires a second destructive confirmation before replacing existing entries', async () => {
     const user = userEvent.setup();
     const { onImport } = renderDialog();

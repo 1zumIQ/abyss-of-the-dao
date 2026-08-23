@@ -131,6 +131,14 @@ describe('Workshop shared HTTP request parsing', () => {
     )).resolves.toEqual({ ok: true, value: { value: 'valid' } });
   });
 
+  it('reads a small payload without allocating its full route-specific budget', async () => {
+    await expect(parseWorkshopJson(
+      jsonRequest(JSON.stringify({ value: 'valid' })),
+      bodySchema,
+      { maxBytes: Number.MAX_SAFE_INTEGER },
+    )).resolves.toEqual({ ok: true, value: { value: 'valid' } });
+  });
+
   it('rejects invalid route-specific byte limits before reading the body', async () => {
     const request = jsonRequest(JSON.stringify({ value: 'valid' }));
 
