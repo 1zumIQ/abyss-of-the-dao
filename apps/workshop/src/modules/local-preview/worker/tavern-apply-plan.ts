@@ -394,27 +394,55 @@ function createBuiltinCardChanges(
     'primarySwitches'
   ][number][] = [];
   const sourceIds = new Set<string>();
-
-  const actualComponentIds = new Set(
-    input.proposal.actual?.components.map(({ id }) => id) ?? [],
+  const actualComponents = new Map(
+    (input.proposal.actual?.components ?? []).map((component) => (
+      [component.id, component] as const
+    )),
   );
-  if (input.proposal.components.some((component) => (
-    component.implementation == null && !actualComponentIds.has(component.id)
-  ))) {
-    return planFailure('card-recognition-invalid');
-  }
+  const availableComponents = new Map(
+    (input.proposal.actual?.availableComponents ?? []).map((component) => (
+      [component.id, component] as const
+    )),
+  );
+  const implementationIds = new Set(
+    (input.binding.regexImplementationGroups ?? []).flatMap((group) => [
+      group.sourceComponentId,
+      group.generatedComponentId,
+    ]),
+  );
 
-  for (const actualComponent of input.proposal.actual?.components ?? []) {
-    if (actualComponent.implementation != null) continue;
-    const component = input.binding.manifest.components.find(
-      ({ id }) => id === actualComponent.id,
-    );
-    const proposed = proposals.get(actualComponent.id);
-    if (!component) return planFailure('card-recognition-invalid');
-    if (!proposed) return planFailure('card-recognition-invalid');
-    const targets = new Map(proposed.entries.map((entry) => (
-      [entry.entryId, entry.enabled] as const
+  for (const component of input.binding.manifest.components) {
+    if (implementationIds.has(component.id)) continue;
+    const actualComponent = actualComponents.get(component.id);
+    const proposed = proposals.get(component.id);
+    if (actualComponent === undefined && proposed === undefined) continue;
+    const available = availableComponents.get(component.id);
+    if (
+      available === undefined
+      || (actualComponent === undefined && !available.addressable)
+      || proposed?.implementation != null
+    ) {
+      return planFailure('card-recognition-invalid');
+    }
+    const targets = new Map(component.memberEntryIds.map((entryId) => (
+      [
+        entryId,
+        proposed === undefined
+          ? false
+          : proposed.entries.find((entry) => entry.entryId === entryId)?.enabled,
+      ] as const
     )));
+    if (
+      proposed !== undefined
+      && (
+        proposed.entries.length !== component.memberEntryIds.length
+        || proposed.entries.some(({ entryId }) => (
+          !component.memberEntryIds.includes(entryId)
+        ))
+      )
+    ) {
+      return planFailure('card-recognition-invalid');
+    }
     for (const entryId of component.memberEntryIds) {
       const binding = bindings.get(entryId);
       if (binding?.implementation !== undefined) continue;
@@ -422,7 +450,7 @@ function createBuiltinCardChanges(
       if (binding?.enabled === targetEnabled) continue;
       if (
         !binding
-        || binding.status !== 'exact'
+        || (binding.status !== 'exact' && binding.status !== 'modified')
         || typeof binding.sourceIndex !== 'number'
         || typeof binding.enabled !== 'boolean'
         || typeof targetEnabled !== 'boolean'
@@ -667,6 +695,16 @@ export function createWorkshopTavernApplyPlanDraft(
       trustDomain: input.descriptor.trustDomain,
       generation: input.descriptor.generation,
       indexSha256: input.descriptor.indexSha256,
+    },
+    componentSelection: {
+      coreVersion: input.binding.coreVersion,
+      cardManifestHash: input.binding.cardManifestHash,
+      selectedComponentIds: input.proposal.components
+        .filter(({ implementation, required }) => (
+          implementation == null && !required
+        ))
+        .map(({ id }) => id)
+        .sort(),
     },
     packages,
     worldbookEntries,

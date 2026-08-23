@@ -59,8 +59,8 @@ import {
   type HydratedReleaseDocumentClosureV1,
 } from '@/modules/local-preview/domain/release-document-closure';
 import {
-  createLocalPreviewResolverV3,
-  type LocalPreviewResolverV3,
+  createLocalPreviewResolverV4,
+  type LocalPreviewResolverV4,
 } from '@/modules/local-preview/domain/resolver/adapter';
 import {
   LocalPreviewSolverFailureError,
@@ -292,7 +292,7 @@ export class WorkshopPreviewWorkerRuntime {
   #sessionEpoch = 0;
   #expiryTimer: unknown = null;
   #registry: RegistryState | null = null;
-  #resolver: LocalPreviewResolverV3 | null = null;
+  #resolver: LocalPreviewResolverV4 | null = null;
   #registryAttempted = false;
   #snapshot: LocalSnapshotV1 | null = null;
   #hasImportedCard = false;
@@ -775,7 +775,31 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state', transition: 'changes-reset' };
     }
     if (request.kind === 'apply-direct-switch') {
-      this.#applyDirectSwitch(request, request.action);
+      const action = request.action;
+      if (
+        action.kind === 'set-owner-activation'
+        && action.target.kind === 'component'
+      ) {
+        const componentId = action.target.id;
+        const component = this.#proposalState?.components.find(
+          ({ id }) => id === componentId,
+        ) ?? this.#actualState?.components.find(
+          ({ id }) => id === componentId,
+        );
+        if (component?.implementation == null) {
+          return this.#executeProposalAction(
+            request,
+            Object.freeze({
+              kind: 'set-component-selection',
+              componentId,
+              selected: action.enabled,
+            }),
+            Object.freeze({ kind: 'proposal' }),
+            actionEpoch,
+          );
+        }
+      }
+      this.#applyDirectSwitch(request, action);
       return { kind: 'state', transition: 'intent-updated' };
     }
     if (request.kind === 'repair') {
@@ -814,14 +838,14 @@ export class WorkshopPreviewWorkerRuntime {
     if (this.#registry !== null) throw new RegistryAcceptanceError();
     this.#registryAttempted = true;
     let accepted;
-    let resolver: LocalPreviewResolverV3;
+    let resolver: LocalPreviewResolverV4;
     try {
       accepted = await this.#acceptRegistrySnapshotBytes({
         descriptorBytes: request.descriptorBytes,
         indexBytes: request.indexBytes,
         observedAtEpochMilliseconds: this.#now(),
       });
-      resolver = createLocalPreviewResolverV3({
+      resolver = createLocalPreviewResolverV4({
         registryIndex: accepted.index,
         kernel: this.#resolverKernel,
         isCancelled: () => this.#disposed || this.#readOnly,
@@ -1605,7 +1629,7 @@ export class WorkshopPreviewWorkerRuntime {
     return this.#registry;
   }
 
-  #requireResolver(): LocalPreviewResolverV3 {
+  #requireResolver(): LocalPreviewResolverV4 {
     if (!this.#resolver) throw new RegistryNotReadyError();
     return this.#resolver;
   }

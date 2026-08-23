@@ -216,6 +216,7 @@ function createTavernSnapshotFixture(options: Readonly<{
     snapshotId: 'snapshot_0123456789',
     cardName: 'Café Card',
     installation: null,
+    componentSelection: null,
     worldbookEntries: [{
       sourceId: 'worldbook_0123456789',
       source: 'primary' as const,
@@ -494,6 +495,7 @@ async function bindImplementationGroup(
     snapshotId: 'snapshot_pool_fixture',
     cardName: 'Pool fixture',
     installation: null,
+    componentSelection: null,
     worldbookEntries: [],
     regexes,
     externalRegexes: [],

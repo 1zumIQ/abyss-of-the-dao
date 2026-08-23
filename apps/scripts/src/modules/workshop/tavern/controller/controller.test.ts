@@ -32,6 +32,7 @@ import {
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   decodeWorkshopTavernLedgerEntry,
+  inspectWorkshopTavernComponentSelectionEntry,
   type WorkshopTavernHostWorldbookEntryV1,
 } from '../domain';
 import {
@@ -458,6 +459,11 @@ function plan(
         generation: '1',
         indexSha256,
       },
+      componentSelection: {
+        coreVersion: '5.3.0',
+        cardManifestHash: `sha256:${'c'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
       packages: [],
       worldbookEntries: [],
       regexes: [],
@@ -471,6 +477,11 @@ function plan(
       trustDomain: 'preview',
       generation: '1',
       indexSha256,
+    },
+    componentSelection: {
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      selectedComponentIds: [],
     },
     packages: [{
       release: {
@@ -549,6 +560,11 @@ function managedRegexPlan(
       trustDomain: 'preview',
       generation: '1',
       indexSha256,
+    },
+    componentSelection: {
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      selectedComponentIds: [],
     },
     packages: [{
       release: {
@@ -736,6 +752,18 @@ function managedLedger(adapter: FakeAdapter) {
   const ledger = decodeWorkshopTavernLedgerEntry(ledgerEntry);
   if (!ledger) throw new TypeError('Expected decodable managed ledger');
   return ledger;
+}
+
+function managedComponentSelection(adapter: FakeAdapter) {
+  const ledgerEntry = adapter.state.worldbooks
+    .flatMap((worldbook) => worldbook.entries)
+    .find((candidate) => candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME);
+  if (!ledgerEntry) throw new TypeError('Expected managed ledger');
+  const inspected = inspectWorkshopTavernComponentSelectionEntry(ledgerEntry);
+  if (inspected.status !== 'valid') {
+    throw new TypeError('Expected current component selection');
+  }
+  return inspected.data;
 }
 
 describe('Workshop Tavern controller', () => {
@@ -976,7 +1004,7 @@ describe('Workshop Tavern controller', () => {
   it('keeps one owned integration across upgrade, downgrade, toggle, and uninstall', async () => {
     const harness = createHarness();
     const firstSnapshot = await capture(harness);
-    await apply(
+    const firstResult = await apply(
       harness,
       plan(firstSnapshot.snapshotId),
       'action_apply_lifecycle_01',
@@ -992,6 +1020,14 @@ describe('Workshop Tavern controller', () => {
       revision: 1,
       packages: [{ packageId, version: '1.0.0' }],
     });
+    expect(managedComponentSelection(harness.adapter)).toMatchObject({
+      installationId,
+      revision: 1,
+      coreVersion: '5.3.0',
+      selectedComponentIds: [],
+    });
+    expect(decodeWorkshopTavernSnapshotBytesV1(firstResult.snapshotBytes)
+      .componentSelection).toEqual(managedComponentSelection(harness.adapter));
 
     const upgradeSnapshot = await capture(harness);
     const upgradePlan = plan(upgradeSnapshot.snapshotId, {

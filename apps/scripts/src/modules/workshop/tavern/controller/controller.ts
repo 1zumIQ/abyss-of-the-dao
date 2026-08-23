@@ -36,12 +36,14 @@ import {
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
+  inspectWorkshopTavernComponentSelectionEntry,
   parseWorkshopManagedEntryMarker,
   toWorkshopTavernInstallationSummary,
   workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntryV1,
   type WorkshopTavernInstallationLedger,
+  type WorkshopTavernComponentSelection,
 } from '../domain';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
@@ -78,6 +80,7 @@ type ManagedWorldbook = Readonly<{
   name: string;
   binding: WorkshopTavernCharacterBindingV1;
   ledger: WorkshopTavernInstallationLedger;
+  componentSelection: WorkshopTavernComponentSelection | null;
   bindingEntry: WorkshopTavernHostWorldbookEntryV1;
   ledgerEntry: WorkshopTavernHostWorldbookEntryV1;
 }>;
@@ -308,10 +311,33 @@ function inspectManagedWorldbook(
       continue;
     }
 
+    const componentSelection = inspectWorkshopTavernComponentSelectionEntry(
+      decodedLedgers[0].entry,
+    );
+    if (componentSelection.status === 'invalid') {
+      diagnostics.push({ code: 'component-selection-invalid' });
+      blocked = true;
+    }
+    if (
+      componentSelection.status === 'valid'
+      && (
+        componentSelection.data.installationId
+          !== decodedLedgers[0].data.installationId
+        || componentSelection.data.revision !== decodedLedgers[0].data.revision
+        || componentSelection.data.planHash !== decodedLedgers[0].data.planHash
+      )
+    ) {
+      diagnostics.push({ code: 'installation-drift' });
+      blocked = true;
+    }
+
     ownershipCandidates.push({
       name: worldbook.name,
       binding: decodedBindings[0].data,
       ledger: decodedLedgers[0].data,
+      componentSelection: componentSelection.status === 'valid'
+        ? componentSelection.data
+        : null,
       bindingEntry: decodedBindings[0].entry,
       ledgerEntry: decodedLedgers[0].entry,
     });
@@ -600,6 +626,7 @@ function createSnapshotProjection(
     installation: managed
       ? toWorkshopTavernInstallationSummary(managed.ledger)
       : null,
+    componentSelection: managed?.componentSelection ?? null,
     worldbookEntries,
     regexes,
     externalRegexes: [...state.externalRegexes],
@@ -855,6 +882,18 @@ function buildLedger(
   };
 }
 
+function buildComponentSelection(
+  prepared: PreparedRecord,
+): WorkshopTavernComponentSelection {
+  return {
+    kind: 'component-selection',
+    installationId: prepared.capture.installationId,
+    revision: prepared.capture.expectedRevision + 1,
+    planHash: prepared.planHash,
+    ...prepared.plan.componentSelection,
+  };
+}
+
 function buildManagedWorldbook(
   prepared: PreparedRecord,
 ): readonly WorkshopTavernHostWorldbookEntryV1[] {
@@ -894,6 +933,7 @@ function buildManagedWorldbook(
       'ledger',
       ledgerUid,
       buildLedger(prepared),
+      buildComponentSelection(prepared),
     ),
   ]);
 }
@@ -1713,6 +1753,10 @@ export class WorkshopTavernController {
         !finalManaged
         || finalManaged.ledger.revision !== prepared.capture.expectedRevision + 1
         || finalManaged.ledger.planHash !== prepared.planHash
+        || !sameJson(
+          finalManaged.componentSelection,
+          buildComponentSelection(prepared),
+        )
         || !validateExistingInventory(finalCapture.state, finalManaged)
         || !builtinRegexTargetsMatch(finalCapture.state.regexes, prepared.plan)
       ) {

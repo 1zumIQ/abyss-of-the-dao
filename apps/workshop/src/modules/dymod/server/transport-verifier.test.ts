@@ -196,6 +196,11 @@ async function createVerifierFixture(
       generation: '1',
       indexSha256,
     },
+    componentSelection: {
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      selectedComponentIds: [],
+    },
     packages: [{
       release,
       entries: [{

@@ -421,6 +421,7 @@ function fixture(
     snapshotId: 'snapshot_pool_apply_plan',
     cardName: manifest.source.formalName,
     installation,
+    componentSelection: null,
     worldbookEntries: [],
     regexes: currentRegexes.map((current, index) => ({
       sourceId: `regex-source-${index + 1}`,
@@ -1075,11 +1076,13 @@ function structuralCorePlan(
   peachEnabled: boolean,
   regexEnabled: boolean,
   resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
+  removedComponentId: string | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
     installation: null,
+    componentSelection: null,
     worldbookEntries: [{
       sourceId: SOURCE_ID,
       source: 'primary',
@@ -1202,6 +1205,13 @@ function structuralCorePlan(
     closure,
   });
   let proposal = createLocalPreviewProposalStateV1(actual);
+  if (removedComponentId !== null) {
+    proposal = deepFreezeLocalPreviewValue({
+      ...proposal,
+      components: proposal.components.filter(({ id }) => id !== removedComponentId),
+      componentExclusions: [removedComponentId],
+    }) as LocalPreviewProposalStateV1;
+  }
   for (const [entryId, enabled] of [
     [PEACH_ENTRY_ID, peachEnabled],
     [REGEX_ENTRY_ID, regexEnabled],
@@ -1250,6 +1260,20 @@ function structuralCorePlan(
 }
 
 describe('Workshop Tavern structural-component apply plan', () => {
+  it('closes every member of an omitted ordinary component without deleting it', () => {
+    const plan = structuralCorePlan(true, true, 'resolved', PEACH_COMPONENT_ID);
+
+    expect(plan.primarySwitches).toEqual([{
+      sourceId: SOURCE_ID,
+      enabled: false,
+    }]);
+    expect(plan.componentSelection).toEqual({
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [REGEX_COMPONENT_ID],
+    });
+  });
+
   it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
     const plan = structuralCorePlan(true, true, 'unchecked');
 

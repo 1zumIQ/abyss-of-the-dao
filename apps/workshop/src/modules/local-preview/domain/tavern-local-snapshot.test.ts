@@ -9,6 +9,7 @@ function snapshot() {
     snapshotId: 'snapshot_0123456789',
     cardName: '桃幽',
     installation: null,
+    componentSelection: null,
     diagnostics: [],
     worldbookEntries: [{
       sourceId: 'source_0123456789',

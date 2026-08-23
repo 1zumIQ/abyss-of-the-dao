@@ -48,7 +48,7 @@ export function createEmptyLocalPreviewProjectionV3(
       blockedNodes: 0,
       unresolvedRelations: 0,
       accessibleText:
-        '依赖图共 0 个节点、0 条关系；准备安装 0 项，将卸载 0 项，已调整 0 项，需要处理 0 项',
+        '依赖图共 0 个节点、0 条关系；准备安装 0 项，将关闭组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项',
     }),
   });
   const diff = Object.freeze({

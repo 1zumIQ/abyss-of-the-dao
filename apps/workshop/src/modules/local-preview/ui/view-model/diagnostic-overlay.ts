@@ -150,6 +150,21 @@ export const localPreviewDiagnosticPresentationV1 = {
     title: '无法读取条目开关',
     description: '请在 SillyTavern 中确认这一项。',
   },
+  CARD_COMPONENT_SELECTION_INVALID: {
+    category: 'content',
+    title: '无法读取组件选择',
+    description: '当前组件选择记录无效，请重新确认并应用这张角色卡。',
+  },
+  CARD_COMPONENT_SELECTED_UNAVAILABLE: {
+    category: 'content',
+    title: '已选组件无法安全定位',
+    description: '当前角色卡缺少这个组件的唯一可用条目，请先恢复角色卡内容。',
+  },
+  CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED: {
+    category: 'content',
+    title: '已更新组件选择',
+    description: '已保留新角色卡仍支持的选择，不再存在的旧组件已忽略。',
+  },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',
     title: '找不到这个扩展版本',
@@ -269,6 +284,11 @@ export const localPreviewDiagnosticPresentationV1 = {
     category: 'environment',
     title: 'Regex 标识发生冲突',
     description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
+  },
+  TAVERN_COMPONENT_SELECTION_INVALID: {
+    category: 'environment',
+    title: '安装记录中的组件选择无效',
+    description: 'Workshop 无法安全确认当前组件状态，请重新应用安装方案。',
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',

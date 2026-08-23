@@ -30,6 +30,7 @@ function actual(): LocalPreviewActualStateV1 {
       id: 'daoyuan.core',
       version: '5.2.0',
       required: true,
+      addressable: true,
       entries: [],
     }],
     components: [{

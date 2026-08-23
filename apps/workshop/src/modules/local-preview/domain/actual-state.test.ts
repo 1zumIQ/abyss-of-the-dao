@@ -61,6 +61,26 @@ function snapshot(): LocalSnapshotV1 {
   }) as unknown as LocalSnapshotV1;
 }
 
+function tavernSnapshot(
+  componentSelection: NonNullable<
+    NonNullable<LocalSnapshotV1['tavern']>['componentSelection']
+  > | null,
+): LocalSnapshotV1 {
+  return Object.freeze({
+    ...snapshot(),
+    format: 'workshop-tavern-snapshot' as const,
+    coverage: COMPLETE_COVERAGE,
+    tavern: Object.freeze({
+      snapshotId: 'snapshot_0123456789',
+      installation: null,
+      componentSelection,
+      diagnostics: Object.freeze([]),
+      worldbookSources: Object.freeze([]),
+      regexSources: Object.freeze([]),
+    }),
+  }) as LocalSnapshotV1;
+}
+
 function exactBinding(): LocalCardManifestBindingV1 {
   return Object.freeze({
     status: 'exact',
@@ -190,6 +210,119 @@ function closure(): HydratedReleaseDocumentClosureV1 {
 }
 
 describe('local preview actual state', () => {
+  it('uses an exact empty component selection instead of entry activation', () => {
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        planHash: 'a'.repeat(64),
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        selectedComponentIds: [],
+      }),
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional'))
+      .toMatchObject({ addressable: true });
+  });
+
+  it('keeps an all-off optional component selected by the exact sidecar', () => {
+    const baseline = exactBinding();
+    const binding = {
+      ...baseline,
+      entries: baseline.entries.map((entry) => entry.entryId === 'daoyuan.regex.optional'
+        ? { ...entry, enabled: false }
+        : entry),
+    } as LocalCardManifestBindingV1;
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        planHash: 'a'.repeat(64),
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.optional'],
+      }),
+      binding,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.find(({ id }) => id === 'daoyuan.optional'))
+      .toMatchObject({ entries: [{ enabled: false }] });
+  });
+
+  it('blocks when the current closure selects an unaddressable component', () => {
+    const baseline = exactBinding();
+    const binding = {
+      ...baseline,
+      entries: baseline.entries.map((entry) => entry.entryId === 'daoyuan.regex.optional'
+        ? {
+            ...entry,
+            status: 'unmatched' as const,
+            sourceIndex: null,
+            enabled: null,
+            diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const }],
+          }
+        : entry),
+    } as LocalCardManifestBindingV1;
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        planHash: 'a'.repeat(64),
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.optional'],
+      }),
+      binding,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.map(({ id }) => id)).toContain('daoyuan.optional');
+    expect(actual.diagnostics).toContainEqual({
+      code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE',
+      effect: 'blocking',
+    });
+  });
+
+  it('reconciles an older-core selection as a current Manifest preference', () => {
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 9,
+        planHash: 'a'.repeat(64),
+        coreVersion: '5.1.0',
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.optional', 'daoyuan.removed'],
+      }),
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.map(({ id }) => id)).toEqual([
+      'daoyuan.core',
+      'daoyuan.optional',
+    ]);
+    expect(actual.diagnostics).toContainEqual({
+      code: 'CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED',
+      effect: 'warning',
+    });
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      effect: 'blocking',
+    }));
+  });
+
   it('keeps a required zero-member component aggregate empty', () => {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new TypeError('Expected exact binding');
@@ -542,6 +675,7 @@ describe('local preview actual state', () => {
       tavern: Object.freeze({
         snapshotId: 'snapshot_0123456789',
         installation: null,
+        componentSelection: null,
         diagnostics: Object.freeze([Object.freeze({
           code: 'ownership-ambiguous' as const,
         })]),

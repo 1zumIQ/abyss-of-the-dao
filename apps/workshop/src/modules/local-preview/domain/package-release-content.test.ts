@@ -289,6 +289,7 @@ function createTavernState(content = 'Original body') {
     snapshotId: 'snapshot_0123456789',
     cardName: 'Fixture card',
     installation: null,
+    componentSelection: null,
     diagnostics: [],
     worldbookEntries: [{
       sourceId: 'source_0123456789',

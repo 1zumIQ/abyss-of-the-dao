@@ -20,7 +20,7 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalResolutionStateV1,
   type LocalPreviewProposalSnapshotV1,
-  type LocalPreviewResolverPortV3,
+  type LocalPreviewResolverPortV4,
 } from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.actual';
@@ -60,10 +60,14 @@ function actual(options: Readonly<{
       id: 'daoyuan.core',
       version: '5.2.0',
       required: true,
+      addressable: true,
       entries: [{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
+        enabled: true,
         defaultEnabled: true,
+        bindingStatus: 'exact',
+        diagnostics: [],
       }],
     }],
     components: [{
@@ -152,6 +156,7 @@ function actualWithRegexImplementation(
     id,
     version: '5.2.0',
     required: false,
+    addressable: true,
     implementation: {
       sourceComponentId,
       generatedComponentId,
@@ -165,10 +170,13 @@ function actualWithRegexImplementation(
         ? `daoyuan.regex.pool_${index + 1}`
         : `daoyuan.regex.pool_${index + 1}.workshop`,
       kind: 'regex' as const,
+      enabled: switches[index]!,
       defaultEnabled: false,
+      bindingStatus: 'exact' as const,
       implementationPeerEntryId: role === 'source'
         ? `daoyuan.regex.pool_${index + 1}.workshop`
         : `daoyuan.regex.pool_${index + 1}`,
+      diagnostics: [],
     })),
   });
   const installedComponent = {
@@ -206,10 +214,17 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
       id: 'daoyuan.optional',
       version: '5.2.0',
       required: false,
+      addressable: false,
       entries: [{
         entryId: 'daoyuan.worldbook.unlocated',
         kind: 'worldbook',
+        enabled: null,
         defaultEnabled: true,
+        bindingStatus: 'ambiguous',
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+          effect: 'blocking',
+        }],
       }],
     }],
     components: [{
@@ -250,16 +265,21 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
       id: 'daoyuan.core',
       version: '5.3.0',
       required: true,
+      addressable: true,
       entries: [],
     }, {
       kind: 'component',
       id: PEACH_COMPONENT_ID,
       version: '5.3.0',
       required: false,
+      addressable: true,
       entries: [{
         entryId: PEACH_ENTRY_ID,
         kind: 'character',
+        enabled: true,
         defaultEnabled: true,
+        bindingStatus: 'exact',
+        diagnostics: [],
       }],
     }],
     components: [{
@@ -296,10 +316,17 @@ function actualWithUnknownRequiredComponent(): LocalPreviewActualStateV1 {
       id: 'daoyuan.worldbook.core',
       version: '5.3.0',
       required: true,
+      addressable: false,
       entries: [{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
+        enabled: null,
         defaultEnabled: true,
+        bindingStatus: 'ambiguous',
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+          effect: 'blocking',
+        }],
       }],
     }, baseline.availableComponents[1]!],
     components: [baseline.components[0], {
@@ -364,7 +391,7 @@ function resolvedPorts(
     { componentId: 'daoyuan.core', version: '5.2.0' },
   ],
 ): Readonly<{
-  resolver: LocalPreviewResolverPortV3;
+  resolver: LocalPreviewResolverPortV4;
   releaseDefaults: Parameters<typeof executeLocalPreviewProposalActionV1>[1]['releaseDefaults'];
 }> {
   return {
@@ -386,6 +413,50 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('resolves ordinary component close as logical removal and can restore defaults', async () => {
+    const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());
+    const closed = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'close-peach-component',
+      action: {
+        kind: 'set-component-selection',
+        componentId: PEACH_COMPONENT_ID,
+        selected: false,
+      },
+      ...resolvedPorts([], [
+        { componentId: 'daoyuan.core', version: '5.3.0' },
+      ]),
+    });
+
+    expect(closed.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(closed.componentExclusions).toEqual([PEACH_COMPONENT_ID]);
+
+    const ports = resolvedPorts([], [
+      { componentId: 'daoyuan.core', version: '5.3.0' },
+      { componentId: PEACH_COMPONENT_ID, version: '5.3.0' },
+    ]);
+    const restored = await executeLocalPreviewProposalActionV1(closed, {
+      actionId: 'restore-peach-component',
+      action: { kind: 'install-component', componentId: PEACH_COMPONENT_ID },
+      ...ports,
+    });
+
+    expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
+      schemaVersion: 4,
+      rootComponents: ['daoyuan.core', PEACH_COMPONENT_ID],
+      excludedComponents: [],
+    }));
+    expect(restored.componentExclusions).toEqual([]);
+    expect(restored.components.find(({ id }) => id === PEACH_COMPONENT_ID))
+      .toMatchObject({
+        entries: [{
+          entryId: PEACH_ENTRY_ID,
+          enabled: true,
+          defaultEnabled: true,
+          source: 'release-default',
+        }],
+      });
+  });
+
   it('changes runtime activation without invoking installation resolution', () => {
     const resolve = vi.fn();
     const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());
@@ -448,8 +519,8 @@ describe('local preview proposal state', () => {
     });
 
     expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
-      schemaVersion: 3,
-      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      schemaVersion: 4,
+      rootComponents: ['daoyuan.core'],
       implementationPreferences: [{
         preferredComponentId: workshopId,
         version: '5.2.0',
@@ -675,7 +746,7 @@ describe('local preview proposal state', () => {
     });
 
     expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
-      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      rootComponents: ['daoyuan.core'],
       implementationPreferences: [{
         preferredComponentId: legacyId,
         version: '5.2.0',
@@ -781,7 +852,7 @@ describe('local preview proposal state', () => {
 
   it('keeps an unsatisfiable direct removal as a hard exclusion with no partial result', async () => {
     const before = createLocalPreviewProposalStateV1(actual());
-    const resolver: LocalPreviewResolverPortV3 = {
+    const resolver: LocalPreviewResolverPortV4 = {
       resolve: vi.fn(async () => ({
         status: 'unsatisfiable' as const,
         packages: [],
@@ -985,7 +1056,7 @@ describe('local preview proposal state', () => {
   it('sends only stable public facts through the resolver port', async () => {
     const exactRelease = release({ version: '1.0.0', artifactSha256: HASH_A });
     const resolve = vi.fn(async (
-      _request: Parameters<LocalPreviewResolverPortV3['resolve']>[0],
+      _request: Parameters<LocalPreviewResolverPortV4['resolve']>[0],
     ) => ({
       status: 'resolved' as const,
       components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
@@ -1004,12 +1075,15 @@ describe('local preview proposal state', () => {
 
     const request = resolve.mock.calls[0]?.[0];
     expect(request).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       actionId: 'repair-1',
       sessionRevision: 1,
       operation: 'repair',
       coreVersion: '5.2.0',
-      retainedComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      availableComponents: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
+      rootComponents: ['daoyuan.core'],
+      preferredComponents: [],
+      excludedComponents: [],
       implementationPreferences: [],
       packages: [{
         packageId: PACKAGE_ID,
@@ -1092,6 +1166,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
         ? [{ packageId: PACKAGE_ID, version: '1.0.0' }]
         : [],
       hardExclusions: options.excluded === true ? [PACKAGE_ID] : [],
+      componentExclusions: [],
       resolution: options.resolution ?? Object.freeze({
         status: 'resolved',
         diagnosticCodes: [],

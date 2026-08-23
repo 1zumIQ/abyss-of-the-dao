@@ -116,6 +116,7 @@ function proposalState(
       id: CORE_ID,
       version: '5.2.0',
       required: true,
+      addressable: true,
       entries: [],
     }] : [],
     components,
@@ -137,6 +138,7 @@ function proposalState(
     packages: packages.map(proposedPackage),
     hardPins: [],
     hardExclusions: [],
+    componentExclusions: [],
     resolution: {
       status: 'unchecked',
       diagnosticCodes: [],

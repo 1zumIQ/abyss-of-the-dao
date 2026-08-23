@@ -82,7 +82,7 @@ daoyuan.<官方组件名称>       # 门派等内置扩展，可关闭
 daoyuan.regex.<namespace...> # 正则注入与 MVU 状态栏等，可关闭
 ```
 
-`CardManifest` 中所有 `CardComponent` 是当前 core 的可用组件目录；真实角色卡只安装其中由完整物理实现识别出的集合。除必选安装根 `daoyuan.core` 外，组件可以由受支持动作安装/替换，其成员条目可以独立停用；与第三方 MOD 的依赖和冲突严格描述安装关系。
+`CardManifest` 中所有 `CardComponent` 是当前 core 的可用组件目录。完整物理 locator 只证明组件可寻址；普通可选组件的逻辑 membership 由 Installation Ledger 同条目内的 current-only component-selection sidecar 表达。关闭普通组件会把它从依赖闭包摘除并关闭全部成员，恢复则重新选入并套用 Manifest 默认；物理内置条目不删除。角色池 Legacy/Workshop implementation candidates 是窄例外，只在受评审 peers 之间替换 carrier。成员条目仍可独立启停，条目开关不改变 owner membership；与第三方 MOD 的依赖和冲突严格描述逻辑安装关系。
 
 ### 3.4 `WorkshopPackage`
 
@@ -252,7 +252,7 @@ WorkshopPublisherStatus
 
 ### 6.1 角色卡不是 Workshop 包
 
-`daoyuan.core`、realm/encounter、正则注入和 MVU 状态栏等共同组成角色卡。Workshop 从真实条目识别已安装集合，并用官方 `CardManifest` 建立安装依赖、安装冲突与独立运行状态；当前只为受评审的 Legacy/Workshop 角色注入实现组提供物理替换路径，不现场安装任意普通内置组件。
+`daoyuan.core`、realm/encounter、正则注入和 MVU 状态栏等共同组成角色卡。Workshop 从 current component selection 与物理 locator 投影普通组件 membership，并用官方 `CardManifest` 建立安装依赖、安装冲突与独立运行状态；普通组件关闭/恢复只操作既有内置条目，当前仍只为受评审的 Legacy/Workshop 角色注入实现组提供正文物理替换路径，不现场创建任意普通内置条目。
 
 `daoyuan.core` 具体代表 Worldbook、Regex 之外的基础角色卡本体，包括角色卡元数据、description、system prompt 与 first message 等源字段。这些字段可以留在本地快照中供真实只读预览，但 Workshop 不把它们复制到服务端、独立可编辑模型或临时方案写集。
 
@@ -790,7 +790,7 @@ manifest `files` 必须完整且无重复地覆盖 manifest 自身之外的所�
 
 解析图包含：
 
-- `CardComponent`：来自本地快照匹配或受评审内置实现替换，不作为独立下载包。图中包含 `proposal.components` 的完整安装集合；成员条目全部停用时仍保留节点、满足依赖并参与冲突。
+- `CardComponent`：不作为独立下载包。普通组件来自 current component-selection、无 sidecar bootstrap 或 resolver 选择；角色池组件来自受评审 implementation carrier。图中只包含 `proposal.components` 的逻辑安装集合；成员条目全部停用但 owner 仍被选择时继续满足依赖，owner 被关闭后则退出闭包。
 - `PackageRelease`：来自已发布 DLC/MOD，拥有精确 SemVer 与 artifact hash。
 
 DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼此之间的必需关系或冲突。
@@ -837,7 +837,8 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 所有约束必须共同收敛；不能通过并排加载两个版本解决冲突。
 - Resolver 只在 `available` package 的 `available` 正式 release 中搜索满足依赖范围、冲突和 core 约束的可行组合；`withdrawn` package tombstone 与 `yanked` release 只能诊断本地历史安装，不能进入新结果或新的 exact pin。
 - 不能使用“各节点先贪心选择最高版本，最终冲突就失败”的算法；最高候选导致冲突而较低候选可解时，必须回溯并选择可行的较低版本。
-- 求解语义采用 PubGrub 风格的约束传播、incompatibility learning 和 non-chronological backjumping。先排除 withdrawn package、yanked release 与用户 hard exclusion；每步选择剩余候选最少的 package，平局按完整 ID 升序；候选偏好为用户 exact pin、V1 名称识别或未来 V2 登记的当前已安装 exact version、SemVer 降序，并解释非最高候选。
+- 求解语义采用 PubGrub 风格的约束传播、incompatibility learning 和 non-chronological backjumping。先排除 withdrawn package、yanked release 与用户 hard exclusion；每步选择剩余候选最少的 package，平局按完整 ID 升序；package 候选偏好为用户 exact pin、当前已安装 exact version、SemVer 降序，并解释非最高候选。当前 exact version 不是 hard pin，因此角色卡/core 升级后必须先搜索 Registry 中的兼容 release，不能被旧 ledger 偏好提前阻断。
+- 必选 core、用户 package intent、package 传递依赖和显式 component restore 是 hard roots；显式 component close 是 hard exclusion。受评审 role implementation group 先补全一个 carrier，普通已选组件随后按稳定 ID 作为 soft preferences 逐个尝试保留；某组件与 hard package 目标冲突时允许省略，省略即“关闭组件”并进入统一差异。Resolver 不静默卸载 `actual` package。
 - Resolver 返回这套稳定顺序找到的第一个兼容方案，不运行全局最小变更优化，也不得宣称结果“最优”；UI 只使用“需要处理”“将更换版本”“建议调整”等面向用户的结果文案，不暴露求解器内部术语。
 - V1 PackageRelease 只允许正式 `x.y.z` 版本，不发布 prerelease 或 build metadata。
 - 无公共版本、缺失前置、命中冲突或没有完整版本组合时返回可解释失败；版本确定后才由最终图检查依赖循环、core 可达性和加载顺序。
@@ -890,15 +891,15 @@ type EntryOrdering = {
 - V1 用户明确选择完整角色卡 JSON；原始快照只存在于当前浏览器内存，其 coverage 明确只覆盖主世界书与角色 Regex，独立额外世界书、全局 Regex、预设 Regex、运行时和扩展状态保持未验证。Tavern capture 按各采集 facet 的实际成功结果生成 coverage：已采集的全局/预设 Regex 参与只读冲突检查，角色卡声明的扩展参与安装、启用、版本范围与状态检查；只有全部规定 facet 完整时才移除外部作用域未验证提示。
 - V1 输入在领域匹配前执行有界解码：UTF-8 文件最多 16 MiB、JSON 深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB；超过任一项拒绝整份输入，不截断也不上传服务端。
 - V1 文件适配器用于本地、自动化测试和 Cloudflare Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
-- 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。
-- CardComponent 与 DLC/MOD 的依赖和冲突只读取完整安装节点 membership；条目开关不参与依赖图，也不能绕过组件级冲突。节点运行开关的批量重置语义只作用于内存中的 `proposed` entries，不安装或移除 owner。
+- 临时方案的 `actual` 来自真实本地开关、名称识别出的 exact PackageRelease 与普通组件 current selection；`proposed` 初始与其一致。导入只检查真实版本，不启动会改变方案的搜索；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。
+- CardComponent 与 DLC/MOD 的依赖和冲突只读取完整 owner membership；单个条目开关不参与依赖图，也不能绕过组件级冲突。Package owner 开关只批量重置 `proposed` entries，不改变 package membership；普通 CardComponent owner 关闭/恢复必须通过 resolver 改变 membership，并同步全关成员或恢复 Manifest 默认。
 - 候选在 hard pin、hard exclusion 和未经用户移除的 `actual` package presence 约束内先尝试当前精确版本，再按稳定 MRV/packageId/SemVer 顺序返回第一个兼容方案；不做全局最小变更优化。用户显式选择的 available exact version 形成 hard pin，withdrawn/yanked 或当前固定 Index 不存在的版本不得静默替换。
 - PackageRelease 版本变化在内存方案中按稳定 `entryId` 计算：同 ID 保留拟议开关，新增使用新 release 默认，删除从拟议闭包移除，语义替换必须使用新 ID。V1 不保存或应用这次迁移。
-- 解析器不得为了得到可行结果而静默移除冲突一方。已安装且运行停用的 PackageRelease/CardComponent 仍满足安装依赖；依赖未安装目标时只能选择真实可安装候选。Resolver 不接收、返回或修改 owner/entry activation。
+- 解析器不得为了得到可行结果而静默移除 package 冲突一方。仍在 membership 中但运行停用的 PackageRelease/CardComponent 继续满足安装依赖；依赖未选中组件时只能选择当前 Manifest 中物理可寻址的候选。Resolver 不接收或修改单个 entry activation，但接收普通 component hard root/exclusion，并可省略冲突的普通 component soft preference。
 - 用户添加、删除、升级或点击“修复依赖”的动作本身授权求解；成功结果原子更新内存 `proposed`，全部直接和传递变化进入同一预览并提供整次动作撤销，不再增加“接受完整修复”状态。无解时不提交部分 closure；保留上一份完整图，仅叠加直接动作与已证明的最小冲突关系。
-- 当前未应用动作可以临时区分用户加入与求解器加入，用于解释、撤销和清理。用户删除 package 是 hard exclusion，resolver 不得偷偷重加。repair 可以添加缺失传递依赖、改变未 pin 版本，并移除仅由本次会话求解器自动加入、尚未真实安装且现已无用的依赖；不能删除或停用任何 `actual` 节点、覆盖 pin 或撤销 exclusion。
+- 当前未应用动作可以临时区分用户加入与求解器加入，用于解释、撤销和清理。用户卸载 package 或关闭普通 component 分别形成 hard exclusion，resolver 不得偷偷重加。repair 可以添加缺失传递依赖、改变未 pin package 版本、移除仅由本次会话求解器自动加入且尚未真实安装的 package，并省略冲突的普通 component soft preference；不能删除或停用任何 `actual` package、覆盖 pin 或撤销 exclusion。
 - 目录 package 卡片使用 split `+`：主按钮按 latest 偏好加入但不锁定，下拉列当前 Index 最新三个 `available` exact versions 并在选择后 hard-pin。固定 `available` release 详情只使用普通 `+` 或“切换到 vX.Y.Z”，不再重复版本下拉；同版本显示“已安装/已选择”。锁定、取消锁定和移除从 package/release 详情、预览图节点详情或配置详情显式执行；`yanked` release 没有新增、切换或锁定入口。
-- 可展开的“预览”面板不是候选篮子，而是 `proposal` 的单一安装依赖图，并以 `actual` 提供 before 对照。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。运行停用节点仍在图中；未安装 CardManifest candidate 只进入独立“未安装组件”清单，不获得 installed version。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
+- 可展开的“预览”面板不是候选篮子，而是 `proposal` 的单一安装依赖图，并以 `actual` 提供 before 对照。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。运行停用但仍被选择的节点留在图中；已关闭普通组件进入统一差异并从主闭包退出，物理可寻址 candidate 进入“未安装组件”清单且提供恢复动作。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
 - 配置详情是同一状态和依赖图的展开视图，不创建左右窗口、第二面板或另一份 `actual/proposed`。真实本地正文和 PackageRelease 正文差异在同一节点或条目详情中展开。没有精确匹配 CardManifest 的本地角色卡时，只能给出 package-to-package 分析，并用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡。
 - 每个异步动作使用 `sessionRevision + actionId`；更换角色卡、撤销或后续动作后到达的旧 Worker 结果必须丢弃。V1 首次选择角色卡会合并之前加入的 package；更换角色卡会清空调整、锁定、排除与撤销历史后重建。
 - 完整结果只有 `valid`、`valid-with-warnings` 与 `invalid`。缺少硬依赖、核心不兼容、互斥、依赖环、PackageRelease 条目闭包矛盾、artifact hash prefix 矛盾、拟议结果仍包含 withdrawn/yanked 节点，或准备调整的组件无法唯一定位时必须阻断；用户修改、PackageRelease 非开关正文变化、外部作用域不可见和与本次调整无关的未匹配内容为 warning。
@@ -964,6 +965,8 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
+
+Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与既有 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，旧 core/hash selection 只按仍存在且可寻址的稳定 ID 无痛协调。它不改变 package ledger v1-v3 的历史 readers，也不新增 component-selection 历史 reader。
 
 每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
 

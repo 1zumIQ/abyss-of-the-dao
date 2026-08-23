@@ -101,7 +101,7 @@ export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
 const nodeGroupLabels = {
   added: '准备加入',
   'version-changed': '将更换版本',
-  removed: '将移除',
+  removed: '将关闭或卸载',
   'settings-changed': '开关调整',
 } as const satisfies Readonly<Record<LocalPreviewUnifiedDiffGroupIdV1, string>>;
 
@@ -135,13 +135,16 @@ function entryAccessibleTitle(entry: LocalPreviewEntryDiffV1): string {
 function entryAccessibleText(
   entry: LocalPreviewEntryDiffV1,
   contentChangedFromInstalled: boolean,
+  ownerKind: LocalPreviewNodeDiffV1['kind'],
 ): string {
   const title = entryAccessibleTitle(entry);
   if (entry.change === 'added') {
     return `新增${title}，${localPreviewEnabledLabel(entry.afterEnabled)}`;
   }
   if (entry.change === 'removed') {
-    return `移除${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`;
+    return ownerKind === 'component'
+      ? `停用${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`
+      : `移除${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`;
   }
   const switchDescription = entry.beforeEnabled === entry.afterEnabled
     ? null
@@ -157,6 +160,7 @@ function entryAccessibleText(
 function entryGroups(
   entries: readonly LocalPreviewEntryDiffV1[],
   packageContent: LocalPreviewPackageContentInventoryV1 | undefined,
+  ownerKind: LocalPreviewNodeDiffV1['kind'],
 ): readonly LocalPreviewUnifiedEntryDiffGroupV1[] {
   const contentChanges = new Map(packageContent?.entries
     .filter(({ contentChangedFromActual }) => contentChangedFromActual)
@@ -202,11 +206,18 @@ function entryGroups(
           accessibleText: entryAccessibleText(
             entry,
             contentChangedFromInstalled,
+            ownerKind,
           ),
         };
       });
     return items.length > 0
-      ? [{ groupId, label: entryGroupLabels[groupId], items }]
+      ? [{
+          groupId,
+          label: groupId === 'removed' && ownerKind === 'component'
+            ? '停用条目'
+            : entryGroupLabels[groupId],
+          items,
+        }]
       : [];
   });
 }
@@ -222,7 +233,8 @@ function statusLabel(
     return node.afterVersion ? `准备加入 v${node.afterVersion}` : '准备加入';
   }
   if (groupId === 'removed') {
-    return node.beforeVersion ? `将移除 v${node.beforeVersion}` : '将移除';
+    if (node.kind === 'component') return '将关闭组件';
+    return node.beforeVersion ? `将卸载 v${node.beforeVersion}` : '将卸载';
   }
   if (groupId === 'version-changed') {
     return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
@@ -250,7 +262,9 @@ function nodeAccessibleText(
 ): string {
   const details = [status];
   if (node.hardPinned) details.push('版本已锁定');
-  if (node.hardExcluded) details.push('已明确移除');
+  if (node.hardExcluded) {
+    details.push(node.kind === 'component' ? '已明确关闭' : '已明确移除');
+  }
   if (changedEntries > 0) details.push(`${changedEntries} 个条目变化`);
   return `${title}，${details.join('，')}`;
 }
@@ -288,7 +302,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const accessibleTitle = title === node.id
       ? node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件'
       : title;
-    const groups = entryGroups(node.entries, packageContent);
+    const groups = entryGroups(node.entries, packageContent, node.kind);
     const changedEntries = groups.reduce((count, group) => count + group.items.length, 0);
     const status = statusLabel(groupId, node);
     return [{

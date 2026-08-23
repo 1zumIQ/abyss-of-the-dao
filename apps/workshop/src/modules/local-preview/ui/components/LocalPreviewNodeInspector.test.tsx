@@ -54,6 +54,28 @@ function node(): LocalPreviewInteractionNodeV2 {
   };
 }
 
+function ordinaryComponentNode(
+  selected = true,
+): LocalPreviewInteractionNodeV2 {
+  return {
+    ...node(),
+    nodeId: 'component:daoyuan.inspector_component',
+    kind: 'component',
+    ownerId: 'daoyuan.inspector_component',
+    title: '检查器测试组件',
+    packageType: null,
+    versions: { installed: VERSION, next: selected ? VERSION : null },
+    membership: { installed: true, next: selected },
+    canPinVersion: false,
+    canChangeMembership: true,
+    runtimeStatus: {
+      installed: 'disabled',
+      next: selected ? 'disabled' : null,
+    },
+    editable: selected,
+  };
+}
+
 function detail(): LocalPreviewInteractionEntryContentDetailV1 {
   return {
     schemaVersion: 1,
@@ -109,6 +131,44 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
 }
 
 describe('LocalPreviewNodeInspector', () => {
+  it('closes ordinary component membership independently from runtime status', async () => {
+    const applySwitchAction = vi.fn(async () => true);
+    const rendered = render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={applySwitchAction}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={ordinaryComponentNode()}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.queryByRole('switch', { name: '检查器测试组件开关' }))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关闭 检查器测试组件' }));
+    await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
+      kind: 'set-owner-activation',
+      target: { kind: 'component', id: 'daoyuan.inspector_component' },
+      enabled: false,
+    }));
+
+    rendered.rerender(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={applySwitchAction}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={ordinaryComponentNode(false)}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '恢复 检查器测试组件' }));
+    await waitFor(() => expect(applySwitchAction).toHaveBeenLastCalledWith({
+      kind: 'set-owner-activation',
+      target: { kind: 'component', id: 'daoyuan.inspector_component' },
+      enabled: true,
+    }));
+  });
+
   it('coalesces resize notifications into one cancellable animation frame', () => {
     let observerCallback: ResizeObserverCallback | null = null;
     let observerInstance: ResizeObserver | null = null;

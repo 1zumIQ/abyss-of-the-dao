@@ -80,6 +80,7 @@ function characterActual(): LocalPreviewActualStateV1 {
   ].map((component) => ({
     kind: 'component' as const,
     version: '5.3.0',
+    addressable: true,
     entries: [],
     ...component,
   }));

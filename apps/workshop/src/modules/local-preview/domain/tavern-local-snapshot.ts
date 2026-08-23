@@ -194,6 +194,9 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       installation: snapshot.installation === null
         ? null
         : freezeTree(snapshot.installation),
+      componentSelection: snapshot.componentSelection === null
+        ? null
+        : freezeTree(snapshot.componentSelection),
       diagnostics: freezeTree(snapshot.diagnostics),
       worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (
         Object.freeze({

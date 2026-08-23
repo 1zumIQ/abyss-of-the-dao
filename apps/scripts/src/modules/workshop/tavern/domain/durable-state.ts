@@ -1,10 +1,12 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernCapturedComponentSelectionSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernRegistryIdentitySchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernCapturedInstallationSummaryV1,
+  type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservedWorldbookEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -24,6 +26,7 @@ import { z } from 'zod';
 
 export const WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION = 3 as const;
+export const WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_BINDING_ENTRY_NAME =
   'DaoYuan Workshop · Character Binding' as const;
 export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
@@ -31,6 +34,8 @@ export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
 export const WORKSHOP_TAVERN_WORLD_BOOK_PREFIX =
   'DaoYuan Workshop · ' as const;
 export const WORKSHOP_TAVERN_EXTRA_KEY = 'daoyuanWorkshop' as const;
+export const WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY =
+  'daoyuanWorkshopComponentSelection' as const;
 
 const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
@@ -239,6 +244,10 @@ const ledgerEnvelopeSchemaV3 = createEnvelopeSchema(
   WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
   workshopTavernInstallationLedgerDataSchemaV3,
 );
+const componentSelectionEnvelopeSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION,
+  workshopTavernCapturedComponentSelectionSchemaV1,
+);
 
 export const workshopTavernCharacterBindingCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION,
@@ -251,6 +260,13 @@ export const workshopTavernInstallationLedgerCodec = createVersionedEnvelopeCode
   schemaVersion: WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
   dataSchema: workshopTavernInstallationLedgerDataSchemaV3,
   persistedSchema: ledgerEnvelopeSchemaV3,
+  migrate: (persisted) => persisted.data,
+});
+
+export const workshopTavernComponentSelectionCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION,
+  dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
+  persistedSchema: componentSelectionEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -362,6 +378,8 @@ export type WorkshopTavernCharacterBindingV1 = z.infer<
 >;
 export type WorkshopTavernInstallationLedger =
   DecodedWorkshopTavernInstallationLedger;
+export type WorkshopTavernComponentSelection =
+  WorkshopTavernCapturedComponentSelectionV1;
 
 export type WorkshopTavernHostWorldbookEntryV1 =
   WorkshopTavernObservedWorldbookEntryV1 & Readonly<{
@@ -391,11 +409,13 @@ export function createWorkshopTavernControlEntry(
   kind: 'ledger',
   uid: number,
   data: WorkshopTavernInstallationLedger,
+  componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntryV1;
 export function createWorkshopTavernControlEntry(
   kind: WorkshopTavernControlEntryKind,
   uid: number,
   data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
+  componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntryV1 {
   const envelope = kind === 'binding'
     ? workshopTavernCharacterBindingCodec.encode(
@@ -433,15 +453,39 @@ export function createWorkshopTavernControlEntry(
       delay: null,
     },
   });
-  const encodedBytes = new TextEncoder().encode(JSON.stringify(envelope));
+  let selectionEnvelope: ReturnType<
+    typeof workshopTavernComponentSelectionCodec.encode
+  > | undefined;
+  if (componentSelection !== undefined) {
+    if (kind !== 'ledger') {
+      throw new TypeError('Only the ledger control can carry component selection');
+    }
+    const ledger = workshopTavernInstallationLedgerDataSchemaV3.parse(data);
+    const selection = workshopTavernCapturedComponentSelectionSchemaV1.parse(
+      componentSelection,
+    );
+    if (
+      selection.installationId !== ledger.installationId
+      || selection.revision !== ledger.revision
+      || selection.planHash !== ledger.planHash
+    ) {
+      throw new TypeError('Component selection must match the package ledger revision');
+    }
+    selectionEnvelope = workshopTavernComponentSelectionCodec.encode(selection);
+  }
+  const extra = {
+    [WORKSHOP_TAVERN_EXTRA_KEY]: envelope,
+    ...(selectionEnvelope === undefined
+      ? {}
+      : { [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: selectionEnvelope }),
+  };
+  const encodedBytes = new TextEncoder().encode(JSON.stringify(extra));
   if (encodedBytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes) {
     throw new TypeError('Workshop Tavern control entry exceeds its byte budget');
   }
   return Object.freeze({
     ...entry,
-    extra: Object.freeze({
-      [WORKSHOP_TAVERN_EXTRA_KEY]: envelope,
-    }),
+    extra: Object.freeze(extra),
   });
 }
 
@@ -501,6 +545,40 @@ export function decodeWorkshopTavernLedgerEntry(
     readWorkshopExtra(entry),
   );
   return decoded.success ? decoded.data.data : null;
+}
+
+export type WorkshopTavernComponentSelectionInspection =
+  | Readonly<{ status: 'missing' }>
+  | Readonly<{ status: 'invalid' }>
+  | Readonly<{
+    status: 'valid';
+    data: WorkshopTavernComponentSelection;
+  }>;
+
+export function inspectWorkshopTavernComponentSelectionEntry(
+  entry: WorkshopTavernHostWorldbookEntryV1,
+): WorkshopTavernComponentSelectionInspection {
+  if (!controlEntryBaseMatches(entry, 'ledger')) return { status: 'invalid' };
+  const extra = entry.extra;
+  if (typeof extra !== 'object' || extra === null || Array.isArray(extra)) {
+    return { status: 'invalid' };
+  }
+  if (!Object.hasOwn(extra, WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY)) {
+    return { status: 'missing' };
+  }
+  const raw = extra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
+  try {
+    if (
+      new TextEncoder().encode(JSON.stringify(raw)).byteLength
+        > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
+    ) return { status: 'invalid' };
+  } catch {
+    return { status: 'invalid' };
+  }
+  const decoded = workshopTavernComponentSelectionCodec.safeDecode(raw);
+  return decoded.success
+    ? { status: 'valid', data: decoded.data.data }
+    : { status: 'invalid' };
 }
 
 export function toWorkshopTavernInstallationSummary(
