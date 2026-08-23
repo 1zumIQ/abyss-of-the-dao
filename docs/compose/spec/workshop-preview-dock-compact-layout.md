@@ -1,14 +1,36 @@
 ---
 feature: workshop-preview-dock-compact-layout
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: preview-cf
-commits:
+commits: cbcd4b57ffe357bb0fd2ff1987034e12924b1832..7f83c0807771b4dc8e01b1b009d52e946e991255
 ---
 
 # Workshop Preview Dock Compact Layout
 
 ## Report
+
+### What was built
+
+- Desktop 悬浮 dock 的自动处理、撤销、重置与完整预览入口统一进入 `WorkshopSectionHead.actions`；预览操作复用 bare 变体，收起状态可用，展开后不在 body 重复。
+- `WorkshopPreviewGraphExplorer` 收敛为 graph surface 与节点详情的组合控制器；外层详情通过显式展示契约决定操作位置，并用 `afterGraph` 槽保持移动端既有“图 → 操作 → 节点详情”顺序。
+- Desktop graph 使用 dock 自身 chrome，不再叠加 graph card；移动端弹层和完整配置页的既有操作位置、样式与行为保持不变。
+
+### Verification
+
+- Test-first regression: desktop 折叠状态操作测试先按预期失败 1/8；移动端选中节点后的键盘顺序测试先按预期失败 1/8。
+- Targeted tests: `WorkshopPreviewPanel.test.tsx` 与 `WorkshopPreviewActions.test.tsx` 共 12/12 通过。
+- Static checks: Workshop typecheck、Workshop lint、root lint、`git diff --check` 与 module boundaries（3453 production sources）通过。
+- Fresh build: Workshop `build:cloudflare` 通过，仅保留既有 chunk-size warning。
+- Repository hook: 最终实现提交正常通过 42/42 affected tasks；Workshop 主测试 504 files / 3868 tests、workflow 8/8、workers 18/18 通过。
+- Review and acceptance: 用户完成桌面视觉验收；最终独立复核的 Spec compliance、Correctness、Codebase consistency 均通过，无 Critical 或待决问题。
+
+### Journey log
+
+- 在既有共享 head actions 所有权上继续组合预览级操作，没有新增平行操作实现或响应式分支组件。
+- 首轮独立复核发现移动端选择节点后操作条被详情下推；用位置明确的 `afterGraph` 组合槽恢复原有视觉与键盘顺序。
+- 回归测试通过真实 Tab 导航覆盖“已选择节点”分支，验证图节点控件之后先到预览操作，再到节点详情操作。
+- 本地 3001 listener 与当前 worktree 匹配；浏览器扩展不允许本地文件上传，最终桌面布局由用户直接完成验收。
 
 ## [S1] Problem
 
@@ -31,6 +53,6 @@ Workshop 悬浮预览 dock 的“查看完整预览”操作已迁入头部，�
 
 ## Tasks
 
-- [ ] T5: 补充 desktop dock 预览操作位置的行为回归 — acceptance: 有可用操作时，dock 收起状态即可访问操作；展开后同一操作不重复，移动端弹层仍可访问操作 (covers: S2)
-- [ ] T6: 将 desktop 预览操作迁入统一头部并收敛共享图控制器展示契约 — acceptance: desktop dock body 不再渲染 `previewActions` footer，自动处理、撤销和重置的既有行为及反馈不变，完整配置页与移动端弹层保持原布局 (covers: S2; depends: T5)
-- [ ] T7: 完成针对性验证与视觉检查 — acceptance: panel/actions 单测、Workshop typecheck/lint/module-boundaries/build 通过，desktop dock 右上角操作组和无重复 footer 经浏览器检查符合设计 (covers: S2; depends: T5, T6)
+- [x] T5: 补充 desktop dock 预览操作位置的行为回归 — acceptance: 有可用操作时，dock 收起状态即可访问操作；展开后同一操作不重复，移动端弹层仍可访问操作 (covers: S2)
+- [x] T6: 将 desktop 预览操作迁入统一头部并收敛共享图控制器展示契约 — acceptance: desktop dock body 不再渲染 `previewActions` footer，自动处理、撤销和重置的既有行为及反馈不变，完整配置页与移动端弹层保持原布局 (covers: S2; depends: T5)
+- [x] T7: 完成针对性验证与视觉检查 — acceptance: panel/actions 单测、Workshop typecheck/lint/module-boundaries/build 通过，desktop dock 右上角操作组和无重复 footer 经浏览器检查符合设计 (covers: S2; depends: T5, T6)
