@@ -1,90 +1,44 @@
 ---
 feature: workshop-cardcomponent-installation-semantics
-status: delivered
+status: designed
 updated: 2026-08-23
-branch: dev-cf
-commits: 5833f0a1e..a710644f5
+branch: preview-cf
+commits: 9b5f84d86eb9a0e6ecc1535f288237b9a4da4ae4..9b5f84d86eb9a0e6ecc1535f288237b9a4da4ae4
 ---
 
 # Workshop CardComponent Installation Semantics
 
 ## Report
 
-**What was built** — Workshop Local Preview 现在以 actual/proposal 集合 membership 作为唯一
-安装事实，以 entry `enabled` 作为唯一运行时启停事实。普通 source-backed CardComponent 是不可被
-resolver 静默卸载的 retained install root；Package 和 CardComponent 即使所有条目关闭也仍留在
-安装闭包、满足依赖并参与冲突。CardManifest 只提供 available candidates，未解析进安装集合的
-候选保持“未安装”，不会再伪装成 installed-but-disabled。主图只投影 proposed 安装集合，未安装
-候选进入独立 inventory，entry/owner runtime actions 不调用 resolver，也不会改变安装 membership。
-
-角色池 override 仍是唯一的受评审物理替换例外：八条可定位但局部修改或 mixed 的 Regex 归于
-Legacy/Workshop 两个 reviewed peer 中证据更充分的 carrier，不产生 synthetic custom component，
-也不会与另一个 peer 同时出现在主图。`custom` 是 carrier 上的内容状态，不是组件身份；无关求解
-保留 carrier、正文和全部开关。Package 依赖或显式安装另一个 peer 时，resolver 在一个 proposal
-transaction 中替换 carrier。apply plan 对 custom 或 reviewed peer replacement 生成完整八成员 CAS，
-同时允许已经等于目标正文的成员留在组内；Scripts Controller 仍只执行一次物理
-`regex_scripts` rewrite、持久化确认和完整 readback。自定义 carrier 的 enabled-only 修改只改
-`disabled`，不覆盖正文或未知宿主字段。
-
-**Delivery and verification** — `5833f0a1e..a710644f5` 是本次 amendment 的 reviewed
-实现范围：`ceadd1702` 正交化 custom carrier/content/runtime，`a710644f5` 将 Workshop Tavern
-session 原子 rebaseline 为 current-only Envelope v3，并删除 nullable source 与旧 v1/v2 reader。
-test-first 先得到 carrier 旧语义 `6` 个失败和 wire 旧语义 `3` 个失败；修复后 carrier focused
-回归 `113/113`，Catalog protocol `13/13`、Workshop apply-plan/Tavern bridge `40/40`、Scripts
-Controller `34/34` 均通过。根级 `pnpm check` 为 `43/43`，实现提交的 affected gate 为
-`42/42`，3434 个生产源 module boundaries 与 Cloudflare `5/5` build 均通过；Workshop 与 Wiki
-targeted Vercel build、Scripts build 分别通过。两次根 Vercel 聚合仅被 Wiki 的 Google Noto font
-瞬时获取失败中断，没有 source/compiler failure，因此不把聚合执行声明为 `5/5`。
-
-真实 SillyTavern v3 只读验收中，`《道渊》v5.3` 只投影一个已安装的
-`Workshop 角色池注入`：七个成员与 reviewed Workshop 一致、一个成员显示本地内容已修改，
-Legacy 只在未安装 inventory，synthetic custom 标题为 `0`，待安装/移除均为 `0`。验收只点击
-“读取当前角色”，没有执行 apply。全新独立 reviewer 对 spec compliance、correctness/data
-integrity 和 codebase consistency 均给出 PASS，并确认旧 v2/null plan 已在 v3 decode 边界失败
-关闭。没有 push、deploy、Registry/R2/DB/workflow 写入、Scripts release 或真实 Tavern mutation。
-
-**Journey log**
-
-1. 先把“安装、依赖、冲突”与“条目启用、停用”拆成正交契约，再拆分 CardComponent ownership，
-   避免继续把 owner-level enabled 当成安装镜像。
-2. 合并前先对齐 local-content-safety；冲突根因不是自定义正文，而是旧分支把同一组物理 Regex 投影
-   成两个逻辑安装节点。
-3. 合并后的 single-carrier 结构保留 targeted CAS、未知字段 round-trip 与单次宿主整表写入；本次
-   amendment 进一步纠正 custom carrier 不能永远降级为 Legacy 的身份缺失。
-4. 第一轮独立 review 发现 shared wire 仍把 `sourceComponentId: null` 当作合法当前输入；最终直接
-   bump Envelope v3、收紧 opposite peer，并让旧 v1/v2/null/future 输入全部失败关闭。
-5. current-only host bundle 与真实 Tavern 读取证明 custom Workshop 不再降级为 Legacy；全新 reviewer
-   随后独立通过三项门禁，文档只在该结论之后标记 delivered。
-
 ## [S1] Problem
 
-Workshop Local Preview currently uses an owner-level `enabled` aggregate for two unrelated
-facts: whether a CardComponent or PackageRelease is installed in Tavern, and whether any of
-its entries are active at runtime. CardManifest binding projects every catalog component into
-`actual`, including the unmaterialized Workshop character-injection candidate; the proposal,
-resolver, dependency graph and UI then preserve that false installation fact as an inactive
-alternative. Consequently a Legacy installation can make Workshop look installed-but-disabled,
-and disabling all entries can remove an actually installed owner from dependency and conflict
-analysis.
+Workshop Local Preview currently makes every physically recognized ordinary CardComponent a hard
+resolver root. A PackageRelease that explicitly conflicts with the built-in MVU status bar is
+therefore unsatisfiable even though the component is safely switchable and the desired Tavern
+effect is simply to turn that built-in feature off before installing the package. The resolver can
+replace the reviewed character-injection peer only because that one group has a dedicated
+implementation preference and physical rewrite path.
 
-The same conflation is repeated in the TypeScript resolver, browser WASM adapter, proposal
-entry-policy transport, graph root selection, `applicationEffect`, and post-apply baseline
-acceptance. Dependencies and conflicts therefore describe activation rather than physical
-installation, while component selection and runtime switches can silently change one another.
-This also prevents the reviewed v5.3 CardComponent ownership from being split along coherent
-functional lifecycles without inheriting the same ambiguity.
+The product contract is different for the three node lifecycles. Removing a PackageRelease from
+the selected closure uninstalls Workshop-owned entities. Removing an ordinary source-backed
+CardComponent logically uninstalls it by turning every reviewed member off while leaving the
+built-in rows physically present. Changing the character-injection implementation still rewrites
+one reviewed eight-member physical carrier. The solver should select one compatible closure; the
+apply owner should materialize each omitted node according to its lifecycle.
 
-Workshop has not launched. All Workshop-owned producers, consumers, generated Registry bytes,
-and the session-scoped Workshop/Scripts Tavern envelope can be atomically rebaselined. The final
-implementation must retain no historical reader, alias, compatibility field, dual state or
-staged migration for the contracts changed by this feature.
+Logical CardComponent selection must survive a reload without treating entry activation as the
+only membership fact. Several published cores contain ordinary components whose reviewed defaults
+are entirely off, so an enabled selection cannot be recovered from switches alone. The existing
+package Installation Ledger must keep its durable ownership schema and historical readers
+unchanged. A new current-only component-selection sidecar in the same disabled control entry may
+record logical selection without becoming package ownership or introducing a new historical
+reader lineage.
 
-The `preview-cf` local-content-safety amendment correctly preserves locally edited Regex bodies,
-but it predates this installation model and projects both logical implementation peers as graph
-participants. A custom source observation can therefore appear beside a dependency-selected
-Workshop implementation even though the two nodes address the same eight physical Regex rows.
-The merge must retain the targeted mutation and CAS safety while restoring one physical
-installation carrier and one proposed implementation selection.
+Character upgrades must prefer a painless reconcile. A component-selection sidecar produced for
+an older core, an empty package ledger, or a missing sidecar must not block before the current
+CardManifest and pinned Registry have attempted to select current CardComponents and compatible
+PackageReleases. Blocking belongs to an unsatisfiable current dependency graph, an unsafe physical
+binding, or an invalid current sidecar—not merely to an older core or Registry identity.
 
 ## [S2] Installation and activation contract
 
@@ -92,50 +46,87 @@ installation carrier and one proposed implementation selection.
 
 - CardManifest is the catalog of available CardComponent definitions for one exact core. It is
   not an installed-state projection.
-- `actual.components` contains only components whose complete physical implementation is
-  recognized in the current Tavern snapshot. `proposal.components` contains only the component
-  set that should be installed after a successful apply. Collection membership is the sole
-  installation fact; no owner-level boolean mirrors it.
-- A uniquely located source-backed CardComponent remains installed when some or all of its entry
-  bodies are locally modified. Modified content is an observation and warning, not an uninstall
-  signal. CardComponents outside the reviewed replaceable implementation group are retained
-  installation roots because Workshop does not own their physical lifecycle; dependency solving
-  cannot silently remove them.
+- Physical addressability and logical installation are separate. A source-backed component is
+  addressable only when every reviewed member has one safe binding. `actual.components` and
+  `proposal.components` contain the logically selected components; an addressable but unselected
+  ordinary component remains an available installation candidate with observed member facts.
+- The current-only component-selection sidecar is the durable membership fact for ordinary
+  components. Its selected IDs do not claim physical ownership. A selected component may have a
+  runtime summary of `enabled`, `mixed`, or `disabled`; locally modified bodies remain observations
+  and warnings rather than install or uninstall signals.
 - `actual.packages` contains recognized installed PackageReleases and `proposal.packages`
   contains the desired installed PackageRelease set. A package with every entry disabled remains
   installed.
-- Entry `enabled` values are runtime activation only. Owner runtime status is a derived
-  `enabled | mixed | disabled | unknown` summary and is never written back as installation state.
-- An available Manifest component absent from both actual and proposal is uninstalled. A
-  proposal-only owner is pending installation; an actual-only package owner is pending removal.
-  Ordinary actual CardComponents remain retained. Missing, duplicate or unreadable physical
-  locators are unavailable installation evidence and fail closed; readable local body changes do
-  not.
+- An ordinary component owner-level close is a logical uninstall action: it removes the component
+  from the proposed selected set and targets every reviewed member off. Owner-level enable selects
+  the component and restores reviewed defaults. Individual entry edits remain runtime-only and do
+  not rewrite membership even if they happen to leave every member off.
+- The character-injection group remains an exclusive implementation selection. Its reviewed or
+  closest custom carrier is derived from the eight physical Regex bodies and is never represented
+  by the ordinary component-selection sidecar.
+- Missing, duplicate or unreadable locators make an ordinary candidate unavailable and fail closed
+  if the current closure needs it. Readable local body changes do not remove addressability.
 
 ### [S2.2] Installation-only relations
 
-- `dependencies` require the target component or exact PackageRelease to be installed with a
-  compatible version. Runtime-disabled entries still satisfy an installation dependency.
-- `conflicts` prohibit two matching installed nodes from coexisting. Disabling entries never
-  resolves a conflict; the user or an authorized implementation replacement must remove one
-  installed owner.
+- `dependencies` require the target component or PackageRelease to be selected at a compatible
+  version. A selected runtime-disabled owner still satisfies the relation.
+- `conflicts` prohibit two matching selected nodes from coexisting. Existing ordinary components
+  are retention preferences rather than hard roots, so a package root may omit a conflicting
+  ordinary component. The materializer then closes that component and persists its absence from
+  logical selection; it does not delete built-in rows.
 - The selected dependency graph contains every proposed installed component and package,
   regardless of runtime entry state. Load order is an installation/load relation and follows the
   same selected closure.
-- Entry activation edits do not invoke the dependency solver, do not alter the selected closure,
-  and do not create installation undo semantics. They remain ordinary proposal mutations and
-  are applied only after the existing prepare/CAS/readback gates succeed.
+- Required core, actual/user package roots, hard pins and the current explicit add/enable action
+  remain hard intent. Session solver-added packages and existing ordinary components are soft
+  retention preferences. Explicit component close becomes a hard component exclusion; explicit
+  component enable becomes a hard root for that action. Preference attempts are deterministic and
+  reuse the existing solver instead of introducing a second dependency engine.
+- When a dependency selects an addressable but currently unselected ordinary component, proposal
+  restores its reviewed defaults and apply persists it as selected. If the current package roots,
+  explicit component intent and their dependency closure remain incompatible, the result is
+  unsatisfiable and no partial close/install proposal is committed.
+- Individual entry edits and package runtime activation do not call the resolver. Ordinary
+  component owner activation does, because it changes logical membership.
 - Runtime profile invariants such as Xuantian-versus-Immortal activation are diagnostics or
   configuration-helper behavior. They are not CardComponent conflicts and do not remove either
   physically installed realm component.
+
+### [S2.3] Current-core reconcile and empty state
+
+- The disabled `DaoYuan Workshop · Installation Ledger` control entry carries a second extra value
+  with a new current-only v1 codec. It records `installationId`, ledger `revision`, `planHash`, exact
+  `coreVersion`, exact `cardManifestHash`, and the stable selected ordinary component IDs. The
+  package ownership envelope and its decoder remain byte-for-byte and semantically unchanged.
+- A current exact sidecar is authoritative. An exact empty selected-ID array means all optional
+  ordinary components are intentionally unselected; it is not a missing-state fallback.
+- A missing sidecar—including a missing or empty package Installation Ledger—bootstraps once from
+  the current exact CardManifest: required core is selected, addressable ordinary components with
+  at least one active member are selected, all-off ordinary components remain available but
+  unselected, and the implementation carrier is recognized independently. A successful apply
+  writes the first exact sidecar.
+- A valid sidecar naming an older core or CardManifest is an upgrade preference, not a gate. Stable
+  IDs still present and addressable in the current Manifest are retained as soft preferences;
+  removed IDs are ignored with bounded upgrade diagnostics, current required components are added,
+  and implementation identity is re-observed from the new card. Installed package releases are
+  preferences against the current pinned Registry, so compatible newer releases may be selected
+  unless the user hard-pinned an exact version.
+- Old Registry generation, old core identity, missing sidecar and an empty package inventory do not
+  themselves block. Current dependency/range/conflict failure, an unavailable component required
+  by the current closure, ambiguous package ownership, or malformed/unknown-future sidecar bytes do.
+- Every successful apply writes the complete current sidecar with the same revision and `planHash`
+  as the package ledger and verifies both after readback. No v0/legacy component-selection reader,
+  alias, optional version field, dual write or background migration is introduced.
 
 ## [S3] CardManifest and CardComponent boundaries
 
 ### [S3.1] Recognized installation and exclusive implementation
 
-- Source-backed components are installed when every reviewed member has a unique usable locator;
-  exact or content-modified bodies retain installation identity, while missing or ambiguous
-  members fail closed for that component.
+- Source-backed components are addressable when every reviewed member has a unique usable locator;
+  exact or content-modified bodies retain physical identity, while missing or ambiguous members
+  fail closed for that candidate. Logical installation comes from the current sidecar/bootstrap
+  selection, not locator presence alone.
 - Character-injection binding separates carrier identity, member content match and installation
   membership. The group observation is `reviewed(componentId)` when all eight bodies match one
   reviewed peer, `custom(componentId)` when all eight physical locators are uniquely readable but
@@ -160,13 +151,15 @@ installation carrier and one proposed implementation selection.
   field-only change under the existing member CAS. Selecting the other reviewed peer emits a
   complete eight-member replacement whose source carrier remains explicit even though its current
   bodies are custom; the target remains a reviewed Legacy or Workshop implementation.
-- No package-content scan, implicit Character dependency, generic JSON patch framework, or new
-  built-in ownership ledger is introduced.
+- The current-only ordinary component-selection sidecar records logical membership only. It never
+  enters package inventory, claims built-in ownership, or replaces reviewed implementation binding.
+  No package-content scan, implicit Character dependency or generic JSON patch framework is added.
 
 ### [S3.2] Reviewed functional split
 
-Rebaseline all supported CardManifests consistently where the stable entries exist. Keep the MVU
-status-bar component and unrelated Wiki script out of this feature. The reviewed ownership is:
+Keep the reviewed ownership of all supported CardManifests unchanged. The MVU status bar is an
+ordinary source-backed component covered by the logical uninstall contract; the unrelated Wiki
+script remains outside this feature. The reviewed ownership is:
 
 - `daoyuan.core`: required card/core identity root.
 - `daoyuan.worldbook.core`: remaining source-backed Worldbook fallback.
@@ -196,24 +189,28 @@ and version batch are not boundaries.
 
 ### [S4.1] Solver contracts
 
-- Replace `enabledComponentIds`, `disabledComponentIds`, `disabledPackages`, owner `enabled`, and
-  resolver `entryPolicies`/`entryStates` with a current-only install request: exact core identity,
-  retained installed components, narrow replaceable implementation preferences, proposed package
-  roots/candidate preferences, pins and explicit package exclusions.
-- The catalog remains the source of all available component/package candidates. A request no
-  longer enumerates every Manifest component and the adapter no longer requires request IDs to
-  equal the Manifest inventory.
-- Retained CardComponents plus actual/user package selections are hard installation roots.
-  Session solver-added packages remain removable when no root needs them. The character-injection
-  carrier is instead a replaceable preference: a custom observation prefers its inferred
-  Legacy/Workshop carrier without claiming reviewed content, while a dependency may choose the
-  other reviewed peer. Every addressable implementation group resolves to exactly one carrier,
-  and mutual conflicts ensure no result can install both peers.
+- Rebaseline the current-only resolution request around exact current core identity, hard required
+  components, addressable ordinary component preferences/exclusions, narrow implementation
+  preferences, package roots/candidate preferences, pins and package exclusions. Do not overload
+  entry activation or package ownership to carry component intent.
+- The current CardManifest remains the source of all component candidates. Only physically
+  addressable ordinary candidates and reviewed implementation peers are installable; an old
+  sidecar ID cannot synthesize a node absent from the current Manifest.
+- Required components plus actual/user packages remain hard roots. Existing ordinary selections
+  are attempted as deterministic soft roots after the package closure, so package/component
+  conflicts can close the component without weakening package intent. Explicit component enable
+  is a hard root and explicit close is an exclusion. Session solver-added packages remain removable
+  when no root needs them.
+- The character-injection carrier remains a replaceable preference: a custom observation prefers
+  its inferred Legacy/Workshop carrier without claiming reviewed content, while a dependency may
+  choose the other reviewed peer. Every addressable implementation group resolves to exactly one
+  carrier, and mutual conflicts ensure no result can install both peers.
 - Solver output contains only the selected installed component/package closure and load order. It
   never emits disabled owners or entry switches. TypeScript pre-publication resolution and the
   browser WASM adapter consume the same installation semantics.
-- Remove disabled-dependency reasons and presentation. Presence, range, conflict, cycle, pin and
-  exclusion diagnostics remain bounded and fail closed.
+- Presence, range, conflict, cycle, pin and exclusion diagnostics remain bounded and fail closed.
+  Preference rejection is not itself an error when the hard current closure resolves; the omitted
+  ordinary component appears as a pending logical close in the proposal diff.
 
 ### [S4.2] Proposal ownership
 
@@ -223,22 +220,25 @@ and version batch are not boundaries.
 - A custom character-injection proposal starts with its inferred carrier and observed entry bodies.
   Resolver output or an explicit install action replaces that carrier in one transaction; it never
   appends a peer beside it. Unrelated resolution retains the custom carrier.
-- Runtime actions operate on installed/proposed owners only: owner activation sets all entries to
-  off or restores reviewed defaults; individual entry actions edit one entry. Neither action
-  changes component/package membership or calls the resolver.
-- Explicit component installation addresses an available candidate. For the reviewed injection
-  group it replaces the current peer in one proposal transaction; unsupported ordinary built-in
-  installation remains unavailable rather than inventing a generic writer.
-- Resolver commit validates retained roots, hard pins/exclusions, replaceable-group membership,
-  versions and hydrated release identities before atomically replacing proposal installation
-  selections. Failed, incomplete or stale results commit no partial closure.
+- Ordinary component owner activation is resolver-backed membership intent: close removes the
+  component and targets every entry off; enable selects an addressable candidate and restores
+  reviewed defaults. Individual entry actions and package owner activation remain direct runtime
+  edits. Required core cannot be closed.
+- Explicit component installation addresses an available candidate. Ordinary source-backed
+  candidates reuse their existing physical bindings; the reviewed injection group replaces its
+  current peer in one proposal transaction. No generic built-in row creator is introduced.
+- Resolver commit validates hard component/package intent, exclusions, current addressability,
+  replaceable-group membership, current versions and hydrated release identities before atomically
+  replacing proposal selections. Failed, incomplete or stale results commit no partial closure.
 - Successful Tavern apply accepts the already-applied install set and entry switches as the new
-  baseline and clears history; it never derives installation membership from entry activation.
+  baseline and clears history. Subsequent capture reads current component selection from the
+  verified sidecar rather than rebuilding it from runtime status.
 
 ## [S5] Projection, UI and apply behavior
 
-- The main graph is the proposed installed dependency graph. Runtime-disabled nodes remain visible
-  and participate in relations; their badge reports runtime status only.
+- The main graph is the proposed selected dependency graph. Selected runtime-disabled nodes remain
+  visible and participate in relations; addressable unselected ordinary components stay in the
+  uninstalled inventory.
 - A custom character-injection carrier keeps the reviewed component title (`原版角色池注入` or
   `Workshop 角色池注入`) and displays local modification only as status/diagnostics. The graph must
   never replace component identity with `角色池 Regex（本地自定义）`. If the proposal selects the
@@ -247,74 +247,89 @@ and version batch are not boundaries.
 - Replace the inactive-alternative inventory with an uninstalled-components inventory derived
   from `Manifest candidates - actual/proposal installation`. It shows Workshop as uninstalled
   while Legacy is installed, and vice versa after successful replacement.
-- Pending install/removal comes from actual/proposal set difference. Remove `applicationEffect`
-  and all copy that says disabling every entry will remove a component.
+- Pending install/removal comes from actual/proposal set difference. Ordinary actual-only
+  components are presented as pending close rather than physical deletion; PackageRelease removal
+  remains an uninstall. Owner-level close copy must not be confused with individual entry switches.
 - Node and entry inspectors distinguish absent installed content from exact/modified/unverified
   content. An uninstalled candidate has no installed entry status; a pending replacement can show
   its reviewed next content without claiming an alternative is already present.
-- Apply planning compares actual and proposal membership plus entry switches. Package install,
-  update and removal semantics remain ledger-owned; the built-in injection group remains the
-  narrow reviewed physical rewrite exception. Existing fresh snapshot, mutation latch, CAS,
-  full-table Regex replacement, Worldbook persistence confirmation and readback gates are not
-  weakened.
+- Apply planning compares actual/proposal membership plus entry switches. An ordinary actual-only
+  component emits exact all-off built-in switch targets; an addressable proposal-only component
+  emits reviewed default targets. Package install/update/removal remains ownership-ledger managed,
+  and the injection group remains the narrow reviewed physical rewrite exception.
+- The apply plan carries the complete current component selection and CardManifest identity.
+  Scripts writes its current-only sidecar into the same ledger control entry and verifies matching
+  installation ID, revision, `planHash`, current card identity and selected IDs after readback.
+  Existing fresh snapshot, mutation latch, CAS, full-table Regex replacement, Worldbook persistence
+  confirmation and partial-failure reporting are not weakened.
 
 ## [S6] Rebaseline, documentation and verification
 
-- Bump every changed cross-worker/cross-realm schema version and update all producers/consumers in
-  one checkout. Delete old readers, defaults, aliases, optional compatibility fields and legacy
-  fixtures for these Workshop-only contracts. Unknown/stale versions fail closed.
-- Regenerate CardManifests and Registry projection fixtures. Regenerate resolver WASM artifacts
-  only if its wire/kernel bytes changed; otherwise verify the existing current wire and integrity
-  output remain reproducible.
-  Update `workshop-card-components.md`, `workshop-local-configuration-preview.md`,
-  `workshop-content-platform.md`, and schema-evolution facts so current architecture no longer
-  describes activation as graph participation.
-- Focused regression proves: Legacy installed/Workshop uninstalled; all-off installed owner still
-  satisfies dependencies and still conflicts; a Character package dependency replaces Legacy
-  with Workshop; seven exact Workshop members plus one local edit retain a custom Workshop carrier
-  while a source-majority group retains Legacy; missing/duplicate locators are unavailable;
-  runtime switch edits do not call or alter solver selection; custom enabled-only changes preserve
-  bodies; and replacement generates exactly one eight-member physical rewrite with an explicit
-  source carrier.
+- Bump changed current-only Worker/session contracts and update all producers/consumers in one
+  checkout. The new sidecar starts at v1 and accepts only current v1; missing sidecar is an explicit
+  bootstrap state, while malformed and unknown-future bytes fail closed. Do not change the package
+  ownership ledger version or add any component-selection historical reader.
+- CardManifest ownership and Registry artifacts remain unchanged unless implementation evidence
+  proves a generated contract must be re-emitted. Regenerate resolver WASM artifacts only if its
+  wire/kernel bytes change; otherwise verify current integrity remains reproducible. Update
+  `workshop-card-components.md`, `workshop-local-configuration-preview.md`,
+  `workshop-content-platform.md`, `workshop-daoyuan-card-integration.md`, and schema-evolution facts.
+- Focused regression proves: a MOD conflict closes an ordinary status-bar component and resolves;
+  a dependency selects an addressable off component and restores defaults; explicit close/enable
+  calls the resolver while entry switches do not; current exact empty selection remains empty;
+  missing sidecar and empty ledger bootstrap; old-core sidecar plus compatible package releases
+  reconcile against the new Manifest/Registry; only a current unsatisfiable closure or unsafe
+  binding blocks; role-pool custom carrier/replacement and package removal behavior do not regress.
 - Run catalog manifest validation/build, resolver TypeScript and WASM suites, Local Preview domain/
   Worker/view-model/UI tests, shared Tavern codec and Scripts Controller tests, affected workspace
   typecheck/lint, module boundaries, full `pnpm check`, and both platform builds where the changed
   delivery-unit boundary requires them.
-- After local verification and independent review, publish a new Preview Registry generation and
-  deploy/release only the Preview Workshop/Scripts units required by the changed runtime bytes.
-  Rebaseline Preview database/R2/workflows only if fresh preflight proves their stored contract or
-  publication closure requires mutation; do not perform unrelated destructive work. Verify public
-  Registry/deployment identity and the real SillyTavern flow when an accessible trusted session is
-  available. Production remains untouched.
+- Verification and independent review are local only. No Registry publication, deployment, Scripts
+  release or real Tavern mutation is authorized by this feature workflow.
 
 ## [S7] Out of Scope
 
 - No Production deploy, Registry mutation, R2/database operation or Scripts production release.
 - No automatic dependency inferred from Character entries and no per-character mass component
   split before the random-pool token-to-entry-to-component runtime projection exists.
-- No generic install framework for arbitrary built-in Worldbook/Regex content, no duplicate
-  built-in Regex rows, and no new persistent mirror of installation state.
-- No automatic cleanup of source-backed CardComponents that are absent from a package dependency
-  closure, and no synthetic local-custom component ID or third implementation peer.
-- No redesign of MVU status-bar or Wiki script behavior.
-- No relaxation of independently persisted Tavern durable-ledger readers already required by its
-  launched host lifecycle; only the session-scoped Workshop Tavern envelope is current-only here.
+- No generic creator/deleter for built-in Worldbook/Regex rows, no duplicate built-in Regex rows,
+  and no package ownership claim for ordinary components.
+- No synthetic local-custom component ID, third implementation peer, or generic replacement of
+  reviewed component bodies. Character-injection remains the only implementation rewrite group.
+- No automatic restoration of a component after a conflicting package is later uninstalled;
+  conflict records incompatibility, not a persistent `replaces` relationship.
+- No change to existing durable package-ledger schemas, historical package ownership readers or
+  package inventory validation. The new component-selection sidecar is a separate current-only
+  lineage within the same control entry.
+- No redesign of MVU status-bar content or Wiki script behavior.
 
 ## Tasks
 
-- [x] T9: Preserve carrier identity on custom observations — acceptance: every addressable custom
-  observation carries exactly one reviewed component ID; Workshop-majority and Legacy-majority
-  member evidence select the corresponding carrier, with a deterministic Legacy tie fallback
-  (covers: S3.1)
-- [x] T10: Propagate the custom carrier through installation and mutation — acceptance: actual,
-  proposal and resolver preference retain the inferred carrier; enabled-only changes preserve
-  content, while peer replacement records the explicit source carrier and remains one atomic
-  eight-member rewrite (covers: S2.1, S4.1, S4.2, S5; depends: T9)
-- [x] T11: Preserve CardComponent identity in every projection — acceptance: custom Workshop and
-  custom Legacy nodes use their CardManifest display names, expose local modification as status,
-  keep only the opposite peer in uninstalled inventory, and never display a synthetic custom title
-  (covers: S3.1, S5; depends: T9, T10)
-- [x] T12: Verify and independently review the amendment — acceptance: focused regressions,
-  affected typecheck/lint/build and the real local Tavern flow pass; reviewer separately passes
-  spec compliance, correctness and codebase consistency; no remote publication or Tavern mutation
-  occurs (covers: S6; depends: T9-T11)
+- [ ] T13: Establish logical-uninstall and upgrade regressions — acceptance: failing domain tests
+  prove a package conflict may omit an ordinary component, a required off component is selected,
+  exact empty/missing/old-core selection states differ, and role-pool behavior remains exclusive
+  (covers: S2.1, S2.2, S2.3, S3.1, S4.1, S6)
+- [ ] T14: Add the current-only component-selection sidecar — acceptance: the same ledger control
+  entry decodes/writes exact v1 component selection tied to installation ID, revision and plan hash;
+  missing sidecar is bootstrap, invalid/future sidecar fails closed, and package ledger bytes and
+  historical ownership readers are unchanged (covers: S2.1, S2.3, S5, S6; depends: T13)
+- [ ] T15: Rebase component candidates, proposal intent and resolver preferences — acceptance:
+  addressable unselected ordinary components are installable, owner close/enable is resolver-backed,
+  package roots can close a conflicting component, current dependencies can reselect it, and
+  old-core/empty state reconciles against the current Manifest and Registry (covers: S2, S3.1,
+  S4; depends: T13, T14)
+- [ ] T16: Materialize ordinary component selection safely — acceptance: apply turns every member
+  of an omitted ordinary component off, restores reviewed defaults for a newly selected addressable
+  component, preserves package removal and role-pool rewrite semantics, and final readback verifies
+  the complete current sidecar (covers: S2.1, S2.3, S4.2, S5; depends: T14, T15)
+- [ ] T17: Align projection, UI and stable architecture docs — acceptance: graph/diff/inspector copy
+  distinguishes component close from package uninstall and entry activation; architecture documents
+  describe sidecar bootstrap, current-core reconcile and the unchanged role-pool exception without
+  a parallel state model (covers: S2, S3, S5, S6; depends: T15, T16)
+- [ ] T18: Complete fresh local verification — acceptance: focused regressions, relevant Catalog/
+  Workshop/Scripts suites, affected typecheck/lint, module boundaries, full check and required local
+  builds pass or have explicitly classified pre-existing failures (covers: S6; depends: T17)
+- [ ] T19: Complete independent review and delivery record — acceptance: a fresh reviewer passes
+  spec compliance, correctness and codebase consistency with no unresolved critical finding, and
+  this document records the reviewed range, verification and journey evidence without remote
+  publication or mutation (covers: S1-S7; depends: T18)
