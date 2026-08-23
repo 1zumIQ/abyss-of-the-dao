@@ -95,7 +95,7 @@
     "typecheck": "turbo run typecheck --output-logs=new-only",
     "lint": "turbo run lint --output-logs=new-only",
     "check": "turbo run typecheck lint test validate:module-boundaries --output-logs=new-only",
-    "check:affected": "TURBO_SCM_BASE=\"$(git merge-base dev-cf HEAD)\" && TURBO_SCM_STATE=\"$(pnpm --silent --filter @daoyuan/workshop test:affected:fingerprint \"$TURBO_SCM_BASE\")\" && export TURBO_SCM_BASE TURBO_SCM_STATE && turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only && pnpm validate:module-boundaries",
+    "check:affected": "TURBO_SCM_BASE=\"$(git merge-base dev-cf HEAD)\" && TURBO_SCM_STATE=\"$(pnpm --silent --filter @daoyuan/workshop test:affected:fingerprint \"$TURBO_SCM_BASE\")\" && export TURBO_SCM_BASE TURBO_SCM_STATE && turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare validate:module-boundaries --affected --output-logs=new-only",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "verify:local": "pnpm audit:prod && pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm test:e2e:workshop-cloudflare-preview && pnpm build:vercel && pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries --assume-fresh && pnpm --filter @daoyuan/workshop verify:next-build-budgets --assume-fresh && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",

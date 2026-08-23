@@ -46,6 +46,7 @@ const appTurbo = {
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
+  verification: readJson<TurboConfig>('tooling/verification/turbo.json'),
 } as const;
 const vercelConfigs = [
   readJson<VercelConfig>('apps/wiki/vercel.json'),
@@ -442,12 +443,47 @@ describe('monorepo operational safety', () => {
     expect(affected).toContain('test:affected:fingerprint');
     expect(affected).toContain('export TURBO_SCM_BASE TURBO_SCM_STATE');
     expect(affected).toContain(
-      'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only',
+      'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare validate:module-boundaries --affected --output-logs=new-only',
     );
-    expect(affected).toContain('validate:module-boundaries');
+    expect(affected).not.toContain('pnpm validate:module-boundaries');
     expect(turbo.futureFlags?.affectedUsingTaskInputs).toBe(true);
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
+    expect(turbo.tasks?.lint).toMatchObject({
+      dependsOn: ['^lint'],
+      inputs: expect.arrayContaining([
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
+        '$TURBO_ROOT$/tsconfig.json',
+        '$TURBO_ROOT$/apps/*/package.json',
+        '$TURBO_ROOT$/packages/*/package.json',
+        '$TURBO_ROOT$/tooling/*/package.json',
+      ]),
+    });
+    expect(turbo.tasks?.['validate:module-boundaries']).toBeUndefined();
+    expect(appTurbo.verification.tasks?.['validate:module-boundaries'])
+      .toMatchObject({
+      inputs: expect.arrayContaining([
+        '$TURBO_ROOT$/pnpm-lock.yaml',
+        '$TURBO_ROOT$/tsconfig.json',
+        '$TURBO_ROOT$/apps/*/package.json',
+        '$TURBO_ROOT$/packages/*/package.json',
+        '$TURBO_ROOT$/tooling/*/package.json',
+        '$TURBO_ROOT$/apps/*/src/**',
+        '$TURBO_ROOT$/apps/workshop/generated/**',
+        '$TURBO_ROOT$/packages/*/src/**',
+        '$TURBO_ROOT$/packages/catalog-data/generated/**',
+        '$TURBO_ROOT$/packages/config/testing/**',
+        '$TURBO_ROOT$/tooling/*/src/**',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
+        '!$TURBO_ROOT$/**/__fixtures__/**',
+        '!$TURBO_ROOT$/**/__tests__/**',
+        '!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
+        '!$TURBO_ROOT$/**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
+        '!$TURBO_ROOT$/apps/*/src/**/.*/**',
+      ]),
+    });
+    expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
+      .not.toBe(false);
     expect(turbo.tasks?.['test:affected']?.dependsOn).toEqual(['test']);
     expect(workshopPackage.scripts?.['test:affected']).toContain(
       'vitest run --config vitest.config.ts --changed "$TURBO_SCM_BASE"',
@@ -455,8 +491,11 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.workshop.tasks?.['test:affected']).toMatchObject({
       cache: true,
       dependsOn: ['^typecheck'],
-      env: expect.arrayContaining(['TURBO_SCM_BASE', 'TURBO_SCM_STATE']),
+      env: expect.arrayContaining(['TURBO_SCM_STATE']),
+      passThroughEnv: ['TURBO_SCM_BASE'],
     });
+    expect(appTurbo.workshop.tasks?.['test:affected']?.env)
+      .not.toContain('TURBO_SCM_BASE');
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
