@@ -25,6 +25,7 @@ import type {
 } from '@/modules/local-preview/client/private-artifact-fetch';
 import type {
   WorkshopTavernApplyStateV1,
+  WorkshopTavernApplyResultV1,
   WorkshopTavernBridgeClient,
   WorkshopTavernPreparedApplyV1,
   WorkshopTavernCapturedSnapshotV1,
@@ -862,6 +863,7 @@ class WorkshopPreviewReactStore {
   }
 
   async #importTavernSnapshot(snapshotInput: unknown): Promise<boolean> {
+    this.#setTavernSnapshotId(null);
     if (
       typeof snapshotInput !== 'object'
       || snapshotInput === null
@@ -1064,53 +1066,64 @@ class WorkshopPreviewReactStore {
     this.#activeTavernBridge = bridge;
     try {
       const bridgeState = bridge.getSnapshot();
-      if (
-        bridgeState.status !== 'ready'
-        || bridgeState.releaseId !== prepared.bridgeReleaseId
-        || bridgeState.generation !== prepared.bridgeGeneration
-      ) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      this.#assertTavernActionCurrent(
-        generation,
-        session,
-        prepared.sessionRevision,
-        bridge,
-        bridgeState,
-        prepared,
-      );
-      const result = await bridge.applyPrepared(
-        previewId,
-        onState
-          ? (state) => {
-              try {
-                this.#assertTavernActionCurrent(
-                  generation,
-                  session,
-                  prepared.sessionRevision,
-                  bridge,
-                  bridgeState,
-                  prepared,
-                );
-                onState(state);
-              } catch {
-                // A stale apply must not publish progress into a new UI lifetime.
-              }
-            }
-          : undefined,
-      );
-      this.#assertTavernActionCurrent(
-        generation,
-        session,
-        prepared.sessionRevision,
-        bridge,
-        bridgeState,
-        prepared,
-      );
-      if (result.sourceSnapshotId !== prepared.preview.snapshotId) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
+      let result: WorkshopTavernApplyResultV1;
       try {
+        if (
+          bridgeState.status !== 'ready'
+          || bridgeState.releaseId !== prepared.bridgeReleaseId
+          || bridgeState.generation !== prepared.bridgeGeneration
+        ) {
+          throw new WorkshopPreviewWorkerProtocolError();
+        }
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          prepared.sessionRevision,
+          bridge,
+          bridgeState,
+          prepared,
+        );
+        result = await bridge.applyPrepared(
+          previewId,
+          onState
+            ? (state) => {
+                try {
+                  this.#assertTavernActionCurrent(
+                    generation,
+                    session,
+                    prepared.sessionRevision,
+                    bridge,
+                    bridgeState,
+                    prepared,
+                  );
+                  onState(state);
+                } catch {
+                  // A stale apply must not publish progress into a new UI lifetime.
+                }
+              }
+            : undefined,
+        );
+      } catch (error) {
+        if (this.#tavernPrepared === prepared) {
+          this.#tavernPrepared = null;
+        }
+        void bridge.cancelPrepared().catch(() => undefined);
+        this.#handleFailure(error, 'apply_tavern_prepared', generation);
+        return false;
+      }
+
+      try {
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          prepared.sessionRevision,
+          bridge,
+          bridgeState,
+          prepared,
+        );
+        if (result.sourceSnapshotId !== prepared.preview.snapshotId) {
+          throw new WorkshopPreviewWorkerProtocolError();
+        }
         await session.importTavernSnapshot(Object.freeze({
           snapshotId: result.snapshotId,
           snapshotBytes: result.snapshotBytes,
@@ -1124,37 +1137,44 @@ class WorkshopPreviewReactStore {
           prepared,
         );
       } catch (error) {
-        this.#tavernPrepared = null;
-        this.#setTavernSnapshotId(null);
-        this.#handleFailure(
+        this.#handleAppliedTavernBaselineFailure(
           error,
-          'refresh_applied_tavern_snapshot',
           generation,
+          session,
+          prepared,
         );
-        if (
-          this.#mounted
-          && this.#pageActive
-          && this.#actionGeneration === generation
-        ) {
-          this.#setActionError(UI_ERRORS.tavernBaselineRefreshRequired);
-        }
         return true;
       }
       this.#tavernPrepared = null;
       this.#setTavernSnapshotId(result.snapshotId);
       return true;
-    } catch (error) {
-      if (this.#tavernPrepared === prepared) {
-        this.#tavernPrepared = null;
-      }
-      void bridge.cancelPrepared().catch(() => undefined);
-      this.#handleFailure(error, 'apply_tavern_prepared', generation);
-      return false;
     } finally {
       if (this.#activeTavernBridge === bridge) {
         this.#activeTavernBridge = null;
       }
     }
+  }
+
+  #handleAppliedTavernBaselineFailure(
+    error: unknown,
+    generation: number,
+    session: WorkshopPreviewSessionPort,
+    prepared: WorkshopTavernStoredPreparation,
+  ): void {
+    if (this.#tavernPrepared === prepared) this.#tavernPrepared = null;
+    this.#handleFailure(
+      error,
+      'refresh_applied_tavern_snapshot',
+      generation,
+    );
+    if (
+      !this.#mounted
+      || !this.#pageActive
+      || this.#session !== session
+      || this.#tavernSnapshotId !== prepared.preview.snapshotId
+    ) return;
+    this.#setTavernSnapshotId(null);
+    this.#setActionError(UI_ERRORS.tavernBaselineRefreshRequired);
   }
 
   async #cancelTavernPrepared(): Promise<void> {

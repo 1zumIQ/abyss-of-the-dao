@@ -8,7 +8,10 @@ import {
   bindLocalSnapshotToCardManifest,
   type LocalCardManifestBindingV1,
 } from '@/modules/local-preview/domain/card-manifest-binding';
-import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import {
+  LocalSnapshotDecodeError,
+  isLocalSnapshotDecodeError,
+} from '@/modules/local-preview/domain/errors';
 import {
   recognizeInstalledPackageReleases,
   type InstalledPackageRecognitionV1,
@@ -731,14 +734,21 @@ export class WorkshopPreviewWorkerRuntime {
       };
     }
     if (request.kind === 'import-tavern-snapshot') {
+      const snapshot = decodeWorkshopTavernSnapshotBytesV1(
+        request.snapshotBytes,
+      );
+      if (snapshot.snapshotId !== request.snapshotId) {
+        throw new LocalSnapshotDecodeError(
+          'LOCAL_SNAPSHOT_CARD_INVALID',
+          'Tavern snapshot identity does not match its request',
+        );
+      }
       return {
         kind: 'state',
         transition: await this.#importSnapshot(
           request,
           actionEpoch,
-          createLocalSnapshotFromVerifiedWorkshopTavern(
-            decodeWorkshopTavernSnapshotBytesV1(request.snapshotBytes),
-          ),
+          createLocalSnapshotFromVerifiedWorkshopTavern(snapshot),
         ),
       };
     }
