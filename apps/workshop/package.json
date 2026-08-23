@@ -145,6 +145,7 @@
     "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts vitest.workers.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs vite.config.ts --max-warnings=0",
     "test": "pnpm test:resolver-wasm && pnpm test:unit && pnpm test:workflow && pnpm test:workflow:cloudflare",
     "test:affected": "test -n \"$TURBO_SCM_BASE\" && vitest run --config vitest.config.ts --changed \"$TURBO_SCM_BASE\"",
+    "test:affected:fingerprint": "tsx tooling/testing/fingerprint-affected-unit-state.ts",
     "test:resolver-wasm": "cd solver && cargo test --locked --workspace",
     "verify:resolver-wasm": "cd solver && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen && test -z \"$(git status --porcelain=v1 --untracked-files=all -- ../generated/resolver)\"",
     "test:unit": "vitest run --config vitest.config.ts",

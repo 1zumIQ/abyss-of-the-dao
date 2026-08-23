@@ -15,7 +15,7 @@
     "validate:module-boundaries": "tsx module-boundaries/cli.ts",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint android-modal module-boundaries tests vitest.config.ts --max-warnings=0"
+    "lint": "eslint android-modal module-boundaries tests eslint.config.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

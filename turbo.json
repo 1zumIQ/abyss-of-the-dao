@@ -165,7 +165,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/eslint.config.mjs",
-        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/tooling/verification/eslint.config.mjs",
         "$TURBO_ROOT$/packages/config/eslint/**",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
@@ -175,7 +175,6 @@
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
