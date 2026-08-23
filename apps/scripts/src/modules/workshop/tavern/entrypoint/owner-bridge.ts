@@ -64,8 +64,21 @@ type TavernSettingsWriter = () => Promise<void>;
 
 type SillyTavernContext = Record<string, unknown>;
 
+type CharacterSessionIndex = string | number;
+
+type CharacterRegexTarget = Readonly<{
+  sessionIndex: CharacterSessionIndex;
+  avatar: string;
+}>;
+
+type CharacterRegexCapture = Readonly<{
+  target: CharacterRegexTarget;
+  rawRegexes: readonly unknown[];
+}>;
+
 type CharacterRegexMutation = Readonly<{
-  expectedCharacterId: string;
+  target: CharacterRegexTarget;
+  expectedRawRegexes: readonly unknown[];
   removals: readonly Readonly<{
     id: string;
     scriptName: string;
@@ -177,7 +190,18 @@ function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
 function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
   if (
     !isRecord(input)
-    || typeof input.expectedCharacterId !== 'string'
+    || !isRecord(input.target)
+    || (
+      typeof input.target.sessionIndex !== 'string'
+      && typeof input.target.sessionIndex !== 'number'
+    )
+    || (
+      typeof input.target.sessionIndex === 'number'
+      && !Number.isFinite(input.target.sessionIndex)
+    )
+    || typeof input.target.avatar !== 'string'
+    || input.target.avatar.length === 0
+    || !Array.isArray(input.expectedRawRegexes)
     || !Array.isArray(input.removals)
     || !Array.isArray(input.updates)
     || !Array.isArray(input.managedOrderIds)
@@ -250,7 +274,11 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
     throw new TypeError('Workshop character Regex mutation is invalid');
   }
   return {
-    expectedCharacterId: input.expectedCharacterId,
+    target: {
+      sessionIndex: input.target.sessionIndex,
+      avatar: input.target.avatar,
+    },
+    expectedRawRegexes: input.expectedRawRegexes,
     removals,
     updates,
     managedOrderIds,
@@ -578,9 +606,16 @@ function durableWorldbookWriter(
   };
 }
 
-function getWorkshopCharacterRegexes(sourceWindow: Window): unknown[] {
-  const { regexes } = getCurrentCharacterRegexState(sourceWindow);
-  return cloneHostValue(sourceWindow, regexes);
+function captureWorkshopCharacterRegexes(
+  sourceWindow: Window,
+): CharacterRegexCapture {
+  const { characterId, avatar, regexes } = getCurrentCharacterRegexState(
+    sourceWindow,
+  );
+  return Object.freeze({
+    target: Object.freeze({ sessionIndex: characterId, avatar }),
+    rawRegexes: Object.freeze(cloneHostValue(sourceWindow, regexes)),
+  });
 }
 
 async function confirmCharacterRegexPersistence(
@@ -619,6 +654,24 @@ async function postTavernJson(
   pathname: string,
   body: Readonly<Record<string, unknown>>,
 ): Promise<unknown> {
+  const response = await postTavern(
+    sourceWindow,
+    context,
+    pathname,
+    body,
+  );
+  if (typeof response.json !== 'function') {
+    throw new TypeError('SillyTavern persistence was not confirmed');
+  }
+  return response.json.call(response);
+}
+
+async function postTavern(
+  sourceWindow: Window,
+  context: SillyTavernContext,
+  pathname: string,
+  body: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
   const fetch = (sourceWindow as Window & Record<string, unknown>).fetch;
   const getRequestHeaders = context.getRequestHeaders;
   if (typeof fetch !== 'function' || typeof getRequestHeaders !== 'function') {
@@ -648,11 +701,10 @@ async function postTavernJson(
   if (
     !isRecord(response)
     || response.ok !== true
-    || typeof response.json !== 'function'
   ) {
     throw new TypeError('SillyTavern persistence was not confirmed');
   }
-  return response.json.call(response);
+  return response;
 }
 
 function decodePersistedCharacterBindings(input: unknown): Readonly<{
@@ -692,12 +744,12 @@ async function mutateWorkshopCharacterRegexes(
   const { context, characterId, avatar, regexes } = getCurrentCharacterRegexState(
     sourceWindow,
   );
-  if (avatar !== mutation.expectedCharacterId) {
+  if (
+    !Object.is(characterId, mutation.target.sessionIndex)
+    || avatar !== mutation.target.avatar
+    || !sameHostValue(regexes, mutation.expectedRawRegexes)
+  ) {
     throwMutationConflict('Workshop character Regex mutation is incompatible');
-  }
-  const writeExtensionField = context.writeExtensionField;
-  if (typeof writeExtensionField !== 'function') {
-    throw new TypeError('SillyTavern character writer is unavailable');
   }
   const nextRaw = cloneHostValue(sourceWindow, regexes);
   const currentRaw: (Record<string, unknown> & { id: string })[] = [];
@@ -795,16 +847,19 @@ async function mutateWorkshopCharacterRegexes(
     return ordered;
   });
 
-  await writeExtensionField.call(
+  await postTavern(
+    sourceWindow,
     context,
-    String(characterId),
-    'regex_scripts',
-    orderedRaw,
+    '/api/characters/merge-attributes',
+    {
+      avatar: mutation.target.avatar,
+      data: { extensions: { regex_scripts: orderedRaw } },
+    },
   );
   await confirmCharacterRegexPersistence(
     sourceWindow,
     context,
-    avatar,
+    mutation.target.avatar,
     orderedRaw,
   );
   const reloadCurrentChat = context.reloadCurrentChat;
@@ -1010,8 +1065,8 @@ export function createWorkshopTavernOwnerBridge(
     readTargetWorldbook,
     readPersistedWorldbook,
   );
-  bridge.getWorkshopCharacterRegexes = () => (
-    getWorkshopCharacterRegexes(sourceWindow)
+  bridge.captureWorkshopCharacterRegexes = () => (
+    captureWorkshopCharacterRegexes(sourceWindow)
   );
   bridge.mutateWorkshopCharacterRegexes = (input: unknown) => (
     mutateWorkshopCharacterRegexes(sourceWindow, input)

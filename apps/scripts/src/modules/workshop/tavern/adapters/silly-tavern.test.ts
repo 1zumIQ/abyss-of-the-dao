@@ -72,6 +72,13 @@ function rawRegex() {
   };
 }
 
+function characterRegexCapture(rawRegexes: readonly unknown[]) {
+  return {
+    target: { sessionIndex: 2, avatar: 'character.png' },
+    rawRegexes,
+  };
+}
+
 function createHost(
   worldbooks: Readonly<Record<string, readonly unknown[]>>,
 ) {
@@ -89,7 +96,7 @@ function createHost(
         ? JSON.parse(JSON.stringify({ entries: worldbooks[String(name)] }))
         : null
     ),
-    getWorkshopCharacterRegexes: () => [],
+    captureWorkshopCharacterRegexes: () => characterRegexCapture([]),
     getTavernRegexes: () => [],
     mutateWorkshopCharacterRegexes: () => undefined,
     setWorkshopWorldbookEntriesEnabled: () => undefined,
@@ -229,7 +236,7 @@ describe('SillyTavern Workshop adapter', () => {
   it('normalizes raw character Regex values produced by the Tavern editor', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [{
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'LEGACY-IMPORTED-ID',
         scriptName: 'Locally edited Regex',
         disabled: false,
@@ -239,7 +246,7 @@ describe('SillyTavern Workshop adapter', () => {
         substituteRegex: 2,
         minDepth: Number.NaN,
         maxDepth: Number.POSITIVE_INFINITY,
-      }],
+      }]),
     });
 
     await expect(adapter.readCharacterRegexes()).resolves.toEqual([{
@@ -269,7 +276,7 @@ describe('SillyTavern Workshop adapter', () => {
     const textLimit = WORKSHOP_TAVERN_PROTOCOL_LIMITS.text;
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([
         {
           id: 'diagnosed-local-regex',
           scriptName: 'Diagnosed local Regex',
@@ -280,7 +287,7 @@ describe('SillyTavern Workshop adapter', () => {
           scriptName: 'Boundary local Regex',
           replaceString: 'b'.repeat(textLimit),
         },
-      ],
+      ]),
     });
 
     const regexes = await adapter.readCharacterRegexes();
@@ -303,11 +310,11 @@ describe('SillyTavern Workshop adapter', () => {
       );
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ Current: [] }),
-        getWorkshopCharacterRegexes: () => [{
+        captureWorkshopCharacterRegexes: () => characterRegexCapture([{
           id: 'over-limit-local-regex',
           scriptName: 'Private Regex name',
           [rawField]: overLimitText,
-        }],
+        }]),
       });
 
       const error = await adapter.readCharacterRegexes().catch(
@@ -332,11 +339,11 @@ describe('SillyTavern Workshop adapter', () => {
   it('does not misclassify malformed Regex text as a size failure', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [{
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'malformed-local-regex',
         scriptName: 'Private Regex name',
         findRegex: 42,
-      }],
+      }]),
     });
 
     const error = await adapter.readCharacterRegexes().catch(
@@ -357,11 +364,11 @@ describe('SillyTavern Workshop adapter', () => {
   it('rejects unsupported character Regex depth types without guessing coercions', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [{
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'legacy-id',
         scriptName: 'Private name',
         minDepth: '5',
-      }],
+      }]),
     });
 
     const error = await adapter.readCharacterRegexes().catch(
@@ -391,20 +398,23 @@ describe('SillyTavern Workshop adapter', () => {
     const mutate = vi.fn(() => undefined);
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => current,
+      captureWorkshopCharacterRegexes: () => characterRegexCapture(current),
       mutateWorkshopCharacterRegexes: mutate,
     });
-    const expected = (await adapter.readCharacterRegexes())[0]!;
+    const capture = await adapter.captureCharacterRegexes();
+    const expected = capture.regexes[0]!;
 
     await adapter.mutateCharacterRegexes({
-      expectedCharacterId: 'character.png',
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
       removals: [],
       updates: [{ kind: 'enabled', expected, enabled: false }],
       managedOrderIds: [],
     });
 
     expect(mutate).toHaveBeenCalledWith({
-      expectedCharacterId: 'character.png',
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
       removals: [],
       updates: [{
         id: raw.id,
@@ -417,27 +427,14 @@ describe('SillyTavern Workshop adapter', () => {
       managedOrderIds: [],
     });
 
-    current.push({
-      ...raw,
-      id: 'LOCAL-COLLISION',
-      hostOnly: { preserve: true },
-    });
-    await expect(adapter.mutateCharacterRegexes({
-      expectedCharacterId: 'character.png',
-      removals: [],
-      updates: [{ kind: 'enabled', expected, enabled: false }],
-      managedOrderIds: [],
-    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
-    expect(mutate).toHaveBeenCalledOnce();
-    current.pop();
-
     mutate.mockImplementationOnce(() => {
       throw Object.assign(new TypeError('target changed'), {
         code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
       });
     });
     await expect(adapter.mutateCharacterRegexes({
-      expectedCharacterId: 'character.png',
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
       removals: [],
       updates: [{ kind: 'enabled', expected, enabled: false }],
       managedOrderIds: [],
@@ -449,15 +446,17 @@ describe('SillyTavern Workshop adapter', () => {
     const mutate = vi.fn(() => undefined);
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [{
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: '123E4567-E89B-42D3-A456-426614174000',
         scriptName: marker,
-      }],
+      }]),
       mutateWorkshopCharacterRegexes: mutate,
     });
 
+    const capture = await adapter.captureCharacterRegexes();
     await expect(adapter.mutateCharacterRegexes({
-      expectedCharacterId: 'character.png',
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
       removals: [],
       updates: [{
         kind: 'content',
@@ -563,11 +562,11 @@ describe('SillyTavern Workshop adapter', () => {
   it('reports a safe field for an unsupported raw Regex placement', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getWorkshopCharacterRegexes: () => [{
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'legacy-id',
         scriptName: 'Private name',
         placement: [99],
-      }],
+      }]),
     });
 
     await expect(adapter.readCharacterRegexes()).rejects.toMatchObject({
