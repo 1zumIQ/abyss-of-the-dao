@@ -111,6 +111,8 @@ vi.mock('../ui/FilterPanel', () => ({
     rankingState,
     onOrderModeChange,
     onResetFilters,
+    isCollapsed,
+    onCollapsedChange,
   }: {
     query: string;
     onQueryChange: (value: string) => void;
@@ -125,6 +127,8 @@ vi.mock('../ui/FilterPanel', () => ({
     rankingState: string;
     onOrderModeChange: (value: GalleryOrderMode) => void;
     onResetFilters: () => void;
+    isCollapsed: boolean;
+    onCollapsedChange: (value: boolean) => void;
   }) => (
     <div
       data-testid="filter-panel"
@@ -186,6 +190,14 @@ vi.mock('../ui/FilterPanel', () => ({
       </div>
       <button id="toolbar-favorites-only" type="button">收藏</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>
+      <button
+        type="button"
+        aria-label={isCollapsed ? '展开筛选栏' : '收起筛选栏'}
+        aria-expanded={!isCollapsed}
+        onClick={() => onCollapsedChange(!isCollapsed)}
+      >
+        {isCollapsed ? '筛选' : '收起'}
+      </button>
     </div>
   ),
 }));
@@ -617,6 +629,31 @@ describe('GalleryClient', () => {
       vi.useRealTimers();
     }
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the current search while hiding and restoring the desktop filters', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    await user.type(screen.getByRole('textbox', { name: 'gallery search' }), '林');
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    });
+
+    const collapseButton = screen.getByRole('button', { name: '收起筛选栏' });
+    expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+    await user.click(collapseButton);
+
+    const expandButton = screen.getByRole('button', { name: '展开筛选栏' });
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+
+    await user.click(expandButton);
+    expect(screen.getByRole('button', { name: '收起筛选栏' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
