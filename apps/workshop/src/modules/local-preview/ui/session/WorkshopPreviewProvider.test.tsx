@@ -308,7 +308,16 @@ function TavernApplyProbe() {
       >
         apply prepared preview
       </button>
+      <button
+        type="button"
+        onClick={() => void preview.actions.resetChanges()}
+      >
+        change preview during apply
+      </button>
       <output data-testid="apply-outcome">{outcome}</output>
+      <output data-testid="tavern-capability">
+        {String(preview.tavernSnapshotAvailable)}
+      </output>
       {preview.actionError ? (
         <p role="alert">{preview.actionError.message}</p>
       ) : null}
@@ -1187,6 +1196,53 @@ describe('Workshop preview React session boundary', () => {
     });
     expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('alert')).toHaveTextContent('请重新读取当前角色');
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
+  });
+
+  it('keeps durable Tavern apply success when the local preview changes in flight', async () => {
+    resetTavernBridgeTestClient();
+    type TavernApplyResult = Awaited<
+      ReturnType<typeof tavernBridge.client.applyPrepared>
+    >;
+    let resolveApply!: (result: TavernApplyResult) => void;
+    tavernBridge.client.applyPrepared.mockImplementationOnce(() => (
+      new Promise<TavernApplyResult>((resolve) => {
+        resolveApply = resolve;
+      })
+    ));
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const resetChanges = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          importTavernSnapshot,
+          resetChanges,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => expect(tavernBridge.client.applyPrepared).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole('button', { name: 'change preview during apply' }));
+    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+    await act(async () => {
+      resolveApply({
+        sourceSnapshotId: 'snapshot-test',
+        snapshotId: 'snapshot-final',
+        snapshotBytes: tavernBridge.finalSnapshotBytes,
+        partial: false,
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('请重新读取当前角色');
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
   it('reports a failed resolver repair with its safe engine stage', async () => {
