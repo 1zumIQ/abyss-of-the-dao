@@ -3,9 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-function resolveConfigRelativePath(pathname: string): string {
-  return fileURLToPath(new URL(pathname, import.meta.url));
-}
+import { workshopUnitForceRerunTriggers } from './tooling/testing/affected-unit-contract';
 
 export default defineConfig({
   plugins: [react()],
@@ -42,19 +40,7 @@ export default defineConfig({
     // workspace test pools during the root Turbo gate.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    forceRerunTriggers: [
-      resolveConfigRelativePath('../../pnpm-lock.yaml'),
-      resolveConfigRelativePath('../../pnpm-workspace.yaml'),
-      resolveConfigRelativePath('../../tsconfig.json'),
-      resolveConfigRelativePath('../../packages/config/package.json'),
-      resolveConfigRelativePath('../../packages/config/tsconfig/**'),
-      resolveConfigRelativePath('../../packages/config/testing/setup/**'),
-      resolveConfigRelativePath('./package.json'),
-      resolveConfigRelativePath('./tooling/testing/setup/**'),
-      resolveConfigRelativePath('./tsconfig*.json'),
-      resolveConfigRelativePath('./vite.config.ts'),
-      resolveConfigRelativePath('./vitest.config.ts'),
-    ],
+    forceRerunTriggers: workshopUnitForceRerunTriggers(),
     include: [
       'src/**/*.test.ts',
       'src/**/*.test.tsx',

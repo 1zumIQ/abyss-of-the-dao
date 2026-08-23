@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 type PackageJson = Readonly<{
+  devDependencies?: Readonly<Record<string, string>>;
   scripts?: Readonly<Record<string, string>>;
 }>;
 
@@ -38,6 +39,8 @@ const rootPackage = readJson<PackageJson>('package.json');
 const catalogDataPackage = readJson<PackageJson>('packages/catalog-data/package.json');
 const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
+const e2ePackage = readJson<PackageJson>('e2e/package.json');
+const devToolingPackage = readJson<PackageJson>('tooling/dev/package.json');
 const turbo = readJson<TurboConfig>('turbo.json');
 const appTurbo = {
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
@@ -427,11 +430,17 @@ describe('monorepo operational safety', () => {
 
   it('keeps affected checks precise without weakening full verification', () => {
     const affected = rootPackage.scripts?.['check:affected'] ?? '';
-
-    expect(affected).toContain(
-      'TURBO_SCM_BASE="$(git rev-parse --verify dev-cf)"',
+    const preCommitHook = readFileSync(
+      resolve(root, '.husky/pre-commit'),
+      'utf8',
     );
-    expect(affected).toContain('export TURBO_SCM_BASE');
+
+    expect(preCommitHook.trim()).toBe('unset GIT_DIR\npnpm check:affected');
+    expect(affected).toContain(
+      'TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)"',
+    );
+    expect(affected).toContain('test:affected:fingerprint');
+    expect(affected).toContain('export TURBO_SCM_BASE TURBO_SCM_STATE');
     expect(affected).toContain(
       'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only',
     );
@@ -446,7 +455,7 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.workshop.tasks?.['test:affected']).toMatchObject({
       cache: true,
       dependsOn: ['^typecheck'],
-      env: expect.arrayContaining(['TURBO_SCM_BASE']),
+      env: expect.arrayContaining(['TURBO_SCM_BASE', 'TURBO_SCM_STATE']),
     });
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
@@ -464,13 +473,38 @@ describe('monorepo operational safety', () => {
         expect.arrayContaining(['test:runtime-inputs', '^typecheck']),
       );
     }
-    expect(rootPackage.scripts?.test).toBe('turbo run test');
-    expect(rootPackage.scripts?.check).toContain(
-      'turbo run typecheck lint test validate:module-boundaries',
+    expect(rootPackage.scripts).toMatchObject({
+      test: 'turbo run test --output-logs=new-only',
+      typecheck: 'turbo run typecheck --output-logs=new-only',
+      lint: 'turbo run lint --output-logs=new-only',
+      check:
+        'turbo run typecheck lint test validate:module-boundaries --output-logs=new-only',
+    });
+    expect(rootPackage.scripts?.check).not.toContain('check:root');
+    expect(affected).not.toContain('check:root');
+    expect(rootPackage.scripts?.['check:root']).toBe(
+      'pnpm typecheck:root && pnpm lint:root',
     );
-    expect(
-      readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim(),
-    ).toBe('pnpm check:affected');
+    expect(rootPackage.scripts?.['typecheck:root']).toContain(
+      '--filter @daoyuan/e2e --filter @daoyuan/dev-tooling',
+    );
+    expect(e2ePackage.scripts).toMatchObject({
+      typecheck: 'tsc -p tsconfig.json --noEmit',
+      lint: 'eslint . ../playwright.config.ts --max-warnings=0',
+    });
+    expect(devToolingPackage.scripts).toMatchObject({
+      typecheck: 'tsc -p tsconfig.json --noEmit',
+      lint: 'eslint . --max-warnings=0',
+    });
+    for (const internalDependency of [
+      '@daoyuan/auth',
+      '@daoyuan/catalog',
+      '@daoyuan/config',
+      '@daoyuan/verification',
+    ]) {
+      expect(rootPackage.devDependencies).not.toHaveProperty(internalDependency);
+      expect(e2ePackage.devDependencies).toHaveProperty(internalDependency);
+    }
   });
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {

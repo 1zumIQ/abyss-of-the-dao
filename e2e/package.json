@@ -1,0 +1,23 @@
+{
+  "name": "@daoyuan/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint . ../playwright.config.ts --max-warnings=0"
+  },
+  "devDependencies": {
+    "@daoyuan/auth": "workspace:*",
+    "@daoyuan/catalog": "workspace:*",
+    "@daoyuan/config": "workspace:*",
+    "@daoyuan/verification": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "eslint": "catalog:",
+    "sharp": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

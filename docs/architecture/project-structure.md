@@ -131,7 +131,7 @@ tooling/
 ├── dev/
 └── verification/
 
-e2e/
+e2e/                  # 非部署的浏览器验收 workspace
 └── cross-zone/
 
 docs/
@@ -814,9 +814,9 @@ PATH、HOME、locale、proxy、certificate 与 package-manager 等运行必需�
 adoption 等受信任手动运维命令复用同一个 isolated runner；build、启动、
 普通请求、CI 与 `verify:local` 不调用它。
 
-`e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
+`e2e` 与 `tooling/dev` 是非部署 verification workspace，分别拥有浏览器验收与根开发脚本的依赖、TypeScript 和 ESLint 契约；`tooling/verification` 拥有共享 ESLint composition 与架构验证。根 `eslint.config.mjs` 只是对该 composition 的稳定入口，根 `package.json` 只调度公开命令，不声明任何内部 workspace dependency。该边界避免 E2E 或 verification 源码被 Turbo 计入 root internal dependency global hash，从而让无关产品任务整体失效。`check:root` 保留为这三个 verification workspace 的显式检查入口；完整 `typecheck`、`lint`、`check` 与 `check:affected` 则由同一 Turbo graph 按任务 inputs 覆盖它们，不重复执行一套根外任务。
 
-Husky `pre-commit` 只调用 `check:affected`。该命令先把 `dev-cf` 解析为不可变 commit SHA，再让 Turbo 与 Vitest 共享该 SCM base；对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit。缺少该 ref 时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测；当前文件 inputs 与解析后的基线 SHA共同组成其缓存契约，因此同一基线和源码状态可安全复用，而基线前进或工作区内容变化必然换新哈希。Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。根 `check:root` 始终执行，模块边界也始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
+Husky `pre-commit` 先清除 Git 注入的 worktree `GIT_DIR`，再调用 `check:affected`，同时保留 `GIT_INDEX_FILE` 以支持 partial commit 的真实暂存快照。这样 Turbo 从当前目录解析同一仓库根，不会仅因运行于 Git hook 就产生一套与普通 `pnpm check:affected` 不同的本地缓存键。`check:affected` 先把 `dev-cf` 解析为与当前 HEAD 的不可变 merge-base，再让 Turbo 与 Vitest 共享该 SCM base；对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit。缺少该 ref 或共同祖先时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测。Workshop 集中维护该单测集合关心的 Git 路径，Vitest force-rerun triggers 与缓存状态指纹共享同一契约；指纹覆盖 committed、staged、unstaged、untracked 内容和实际 merge-base，并与 Turbo 当前文件 inputs 一起进入任务哈希。因此同一比较点和源码状态可安全复用，基线、拓扑或相关工作树状态变化则生成新键，无关文档不会污染 Workshop 单测缓存。Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉；E2E 与开发工具的 typecheck/lint 则作为普通 Turbo task 由自己的 workspace inputs 选择和缓存。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 
