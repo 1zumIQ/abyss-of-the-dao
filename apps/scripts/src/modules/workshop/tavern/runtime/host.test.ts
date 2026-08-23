@@ -342,6 +342,27 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('opens Workshop through the frozen third-party API', () => {
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const publicApi = (window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ] as DaoyuanWorkshopPublicApi;
+
+    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect(publicApi.open).toBe(runtime.open);
+    const { open } = publicApi;
+    open();
+
+    const dialog = document.querySelector<HTMLElement>(
+      `#${modalId} [role="dialog"]`,
+    );
+    expect(dialog).not.toBeNull();
+    expect(dialog?.closest<HTMLElement>(`#${modalId}`)?.hidden).toBe(false);
+    expect(publicApi).not.toHaveProperty('close');
+    expect(publicApi).not.toHaveProperty('uninstall');
+  });
+
   it('isolates the frame behind compact host recovery until ready', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
@@ -1204,13 +1225,20 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
+      const publicApi = (window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ] as DaoyuanWorkshopPublicApi;
+      const { open } = publicApi;
 
       api.uninstall();
-      api.open();
+      open();
       expect(document.getElementById(modalId)).toBeNull();
 
       api.registerBridge(registration('release-2'));
-      api.open();
+      expect((window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ]).toBe(publicApi);
+      open();
       expect(document.getElementById(modalId)).not.toBeNull();
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });

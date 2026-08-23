@@ -22,6 +22,7 @@ import {
   WORKSHOP_TAVERN_RUNTIME_KEY,
   WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER,
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
+  readOwnedDaoyuanWorkshopRuntime,
   type DaoyuanWorkshopPublicApi,
   type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
@@ -30,6 +31,7 @@ import {
   createWorkshopContentRuntime,
   type WorkshopContentRuntime,
 } from './characters';
+import { createDaoyuanWorkshopPublicApi } from './public-api';
 import {
   reportWorkshopTavernFailure,
   WorkshopTavernRuntimeError,
@@ -1128,6 +1130,17 @@ function createRuntime(
   const registration = normalizeRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
   const contentRuntime = createWorkshopContentRuntime();
+  function open(): void {
+    if (state.disposed) return;
+    state.opener = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    openModal(state);
+  }
+  const publicApi = createDaoyuanWorkshopPublicApi({
+    open,
+    readImages: contentRuntime.readImages,
+  });
   const state: HostState = {
     registration,
     publicKeyRegistry,
@@ -1144,7 +1157,7 @@ function createRuntime(
     stopThemeObserver: null,
     contentRuntime,
     runtime: null,
-    publicApi: contentRuntime.publicApi,
+    publicApi,
     characterRefreshGeneration: 0,
     stopCharacterRefresh: null,
     disposed: false,
@@ -1197,13 +1210,7 @@ function createRuntime(
       activateBridge(state, bridge);
       if (state.active) terminateSession(state, 'reloaded');
     },
-    open(): void {
-      if (state.disposed) return;
-      state.opener = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-      openModal(state);
-    },
+    open,
     close(): void {
       closeModal(state);
     },
@@ -1222,7 +1229,7 @@ function createRuntime(
     characters: contentRuntime.characters,
   };
   Object.defineProperty(runtimeValue, WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER, {
-    value: contentRuntime.publicApi,
+    value: publicApi,
   });
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;
@@ -1232,26 +1239,6 @@ function createRuntime(
   ensureThemeObservation();
 
   return runtime;
-}
-
-function ownedRuntime(
-  runtime: unknown,
-  publicApi: unknown,
-): DaoyuanWorkshopRuntime | null {
-  if (
-    typeof runtime !== 'object'
-    || runtime === null
-    || typeof publicApi !== 'object'
-    || publicApi === null
-    || !Object.isFrozen(runtime)
-    || !Object.isFrozen(publicApi)
-    || (runtime as Record<PropertyKey, unknown>)[
-      WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER
-    ] !== publicApi
-  ) {
-    return null;
-  }
-  return runtime as DaoyuanWorkshopRuntime;
 }
 
 export function installWorkshopTavernHost(
@@ -1266,7 +1253,10 @@ export function installWorkshopTavernHost(
   const existingRuntime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
   const existingPublicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
   if (existingRuntime !== undefined || existingPublicApi !== undefined) {
-    const existing = ownedRuntime(existingRuntime, existingPublicApi);
+    const existing = readOwnedDaoyuanWorkshopRuntime(
+      existingRuntime,
+      existingPublicApi,
+    );
     if (existing === null) {
       throw new TypeError('Workshop runtime globals are already owned');
     }

@@ -75,7 +75,7 @@ describe('Workshop Tavern content runtime', () => {
 
   it('publishes Character and Worldbook images in one frozen schema-v2 index', () => {
     const runtime = createWorkshopContentRuntime();
-    expect(() => runtime.publicApi.images).toThrow(expect.objectContaining({
+    expect(() => runtime.readImages()).toThrow(expect.objectContaining({
       code: 'WORKSHOP_IMAGES_UNAVAILABLE',
     }));
 
@@ -108,7 +108,7 @@ describe('Workshop Tavern content runtime', () => {
       }],
     }]);
 
-    const index = runtime.publicApi.images;
+    const index = runtime.readImages();
     expect(index).toEqual({
       schemaVersion: 2,
       data: {
@@ -138,7 +138,6 @@ describe('Workshop Tavern content runtime', () => {
         },
       },
     });
-    expect(Object.isFrozen(runtime.publicApi)).toBe(true);
     expect(Object.isFrozen(index)).toBe(true);
     expect(Object.isFrozen(index.data)).toBe(true);
     expect(Object.isFrozen(index.data.entities)).toBe(true);
@@ -146,7 +145,7 @@ describe('Workshop Tavern content runtime', () => {
     expect(Object.isFrozen(index.data.entities['林雪']?.images[0]?.tags)).toBe(true);
 
     runtime.clear();
-    expect(() => runtime.publicApi.images).toThrow(expect.objectContaining({
+    expect(() => runtime.readImages()).toThrow(expect.objectContaining({
       code: 'WORKSHOP_IMAGES_UNAVAILABLE',
     }));
   });
@@ -161,7 +160,7 @@ describe('Workshop Tavern content runtime', () => {
         tags: [],
       }],
     }]);
-    const previousImages = runtime.publicApi.images;
+    const previousImages = runtime.readImages();
     const previousCharacter = await runtime.characters.rand(seed);
 
     expect(() => runtime.replaceInstalledEntities([{
@@ -191,7 +190,7 @@ describe('Workshop Tavern content runtime', () => {
       }],
     }])).toThrow('Workshop image entity type is ambiguous');
 
-    expect(runtime.publicApi.images).toBe(previousImages);
+    expect(runtime.readImages()).toBe(previousImages);
     await expect(runtime.characters.rand(seed)).resolves.toBe(previousCharacter);
   });
 });
