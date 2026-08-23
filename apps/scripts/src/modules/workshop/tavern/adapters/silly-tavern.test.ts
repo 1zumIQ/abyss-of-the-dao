@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -321,6 +322,8 @@ describe('SillyTavern Workshop adapter', () => {
           reason: 'size-limit-exceeded',
         },
       });
+      expect((error as WorkshopTavernAdapterError).cause)
+        .toBeInstanceOf(ZodError);
       expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic))
         .not.toMatch(/secret|正文|Private Regex/u);
     },
