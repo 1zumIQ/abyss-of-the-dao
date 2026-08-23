@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 
-import { RefreshActionButton } from '@/modules/shell/ui';
+import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { ConsumerReleaseAssetsSection } from './ConsumerReleaseAssetsSection';
 import {

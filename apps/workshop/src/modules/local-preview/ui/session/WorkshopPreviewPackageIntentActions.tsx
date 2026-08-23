@@ -16,7 +16,8 @@ import type {
 import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
-import { RefreshActionButton, WorkshopNotice } from '@/modules/shell/ui';
+import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import {
   describePackageInstallState,

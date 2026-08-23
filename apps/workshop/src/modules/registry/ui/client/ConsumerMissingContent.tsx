@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
-import { RefreshActionButton } from '@/modules/shell/ui';
+import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 
