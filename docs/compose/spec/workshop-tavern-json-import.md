@@ -1,14 +1,35 @@
 ---
 feature: workshop-tavern-json-import
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits: pending
+commits: 3a100e353f0fa51959f4e9d6dd54d53d0666d94e..79fb7b7c6e778106c4411dfb4a8b3ccd13f3f8a9
 ---
 
 # Workshop Tavern JSON Import
 
 ## Report
+
+- Workshop 草稿条目区现已支持导入 SillyTavern 完整世界书、单个 Regex 和当前批量 Regex 导出；
+  浏览器内共享纯解析器按真实字段语义转换，并在写入前展示格式、数量、目标条目类型、字段路径、
+  冲突 ID、兼容转换和人工处理原因。
+- 文件选择与粘贴共用同一输入和预览流程；追加默认保留现有条目，覆盖只替换条目与 ordering 并
+  要求二次确认。任一步取消、解析错误或预览阻断都不会修改草稿，导入后继续复用现有编辑、排序、
+  校验、autosave 和保存链。
+- 服务端新增单次 revision CAS 保护的原子 import command；平台 ID、来源本地 ID、identity delta、
+  ordering、Draft schema、section size 和 quota 在同一 persistence mutation 内收敛，任一失败都不会
+  留下部分导入。已提交但权威列表刷新失败会进入独立 stale 状态，关闭弹窗并禁用旧条目交互。
+- 第三方 JSON 防御边界收敛到共享 bounded decoder：原始输入 16 MiB、深度 32、200,000 节点、
+  单字符串 4 MiB、最多 4,096 条；normalized candidate collection 为 20 MiB。HTTP reader 按实际
+  body 流式解码，诊断按 error/warning 各保留 100 个样本并限制路径 segment，避免 ceiling-sized
+  预分配、无界 issue 集合或无界预览 DOM。
+- 定向 parser/domain/API/UI 回归 51/51 通过；Workshop 新鲜全套通过 Rust 7、unit/integration
+  507 files / 3,888 tests、Workflow 8、Cloudflare Workers 18，并通过 typecheck、lint、3,457 个
+  production source module-boundary 检查、`git diff --check` 和完整 `pnpm build:cloudflare`。
+- 两次提交均通过未绕过的 pre-commit 全受影响工作区校验；首次仅遇到无关 Wiki `LoreCatalogShell`
+  `act()` 并行波动，精确复跑 7/7、第二次全套 42/42 任务通过。独立 reviewer 复核累计实现和资源
+  修复后确认上一轮 2 个 blocking 与 1 个 medium finding 均闭合，未发现新的 blocking 或
+  non-blocking actionable finding。
 
 ## [S1] Problem
 
@@ -143,18 +164,18 @@ build；不以私有 DOM 结构、CSS 精确值或 mock 调用次数代替行为
 
 ## Tasks
 
-- [ ] T1: 建立 Tavern import 纯解析与预览契约 — acceptance: 当前 SillyTavern 完整世界书、单/批量
+- [x] T1: 建立 Tavern import 纯解析与预览契约 — acceptance: 当前 SillyTavern 完整世界书、单/批量
   Regex fixture 产生准确类型与字段；错误有路径且阻断，兼容/丢失风险、重复和冲突 ID 可见，输入
   预算生效 (covers: S2.1, S2.2, S2.3, S2.5)
-- [ ] T2: 实现原子 Draft import command 与 reducer — acceptance: append/replace 在一次受 revision
+- [x] T2: 实现原子 Draft import command 与 reducer — acceptance: append/replace 在一次受 revision
   保护的 persistence mutation 中写入全部条目或完全不写；身份/order 正确，非条目 Draft 内容保持
   不变 (covers: S2.2, S2.4, S2.5; depends: T1)
-- [ ] T3: 集成可访问的输入、预览和确认 UI — acceptance: 用户可选择文件或粘贴、切换模式、查看
+- [x] T3: 集成可访问的输入、预览和确认 UI — acceptance: 用户可选择文件或粘贴、切换模式、查看
   数量/类型/issues、在任一写入前取消；错误禁用导入，覆盖必须二次确认 (covers: S2.1, S2.3;
   depends: T1, T2)
-- [ ] T4: 接回现有编辑器状态与保存链 — acceptance: 成功导入刷新权威列表并卸载失效 selection；
+- [x] T4: 接回现有编辑器状态与保存链 — acceptance: 成功导入刷新权威列表并卸载失效 selection；
   新条目继续支持既有编辑、排序、校验和 autosave，revision 冲突沿用 coordinator 行为
   (covers: S2.3, S2.4; depends: T3)
-- [ ] T5: 完成新鲜验证与独立审查 — acceptance: 定向 parser/domain/service/UI 测试、Workshop
+- [x] T5: 完成新鲜验证与独立审查 — acceptance: 定向 parser/domain/service/UI 测试、Workshop
   typecheck/lint、module-boundary 和相关 build 通过；reviewer 分别确认 spec compliance、correctness
   与 codebase consistency 且无 critical finding (covers: S2.5, S3; depends: T4)
