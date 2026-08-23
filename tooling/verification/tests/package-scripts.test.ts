@@ -465,6 +465,7 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/pnpm-lock.yaml',
         '$TURBO_ROOT$/tsconfig.json',
+        '$TURBO_ROOT$/src/**',
         '$TURBO_ROOT$/apps/*/package.json',
         '$TURBO_ROOT$/packages/*/package.json',
         '$TURBO_ROOT$/tooling/*/package.json',
