@@ -35,16 +35,16 @@ export function WorkshopPreviewPanelDetails({
         registry={preview.registry}
       />
       <WorkshopPreviewGraphExplorer
+        afterGraph={showPreviewActions ? (
+          <WorkshopPreviewActions
+            onRepairFeedback={onRepairFeedback}
+            preview={preview}
+          />
+        ) : null}
         compact
         graphClassName={graphClassName}
         preview={preview}
       />
-      {showPreviewActions ? (
-        <WorkshopPreviewActions
-          onRepairFeedback={onRepairFeedback}
-          preview={preview}
-        />
-      ) : null}
       {showFullPreviewAction ? (
         <div className={styles.mobileModalActions}>
           <p>在完整预览中查看每项调整。</p>

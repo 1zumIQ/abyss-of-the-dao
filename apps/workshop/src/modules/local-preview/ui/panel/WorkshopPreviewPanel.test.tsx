@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -45,19 +46,38 @@ vi.mock('./WorkshopPreviewGraphSurface', () => ({
     active,
     compact,
     headerStats,
+    onSelectedNodeIdChange,
     projection,
   }: Readonly<{
     active: boolean;
     compact: boolean;
     headerStats: unknown;
+    onSelectedNodeIdChange(nodeId: string | null): void;
     projection: unknown;
   }>) => {
     if (!active) return null;
     testState.graphProjections.push(projection);
     testState.graphHeaderStats.push(headerStats);
     testState.graphCompactValues.push(compact);
-    return <section aria-label="共享依赖图" />;
+    return (
+      <section aria-label="共享依赖图">
+        <button
+          onClick={() => onSelectedNodeIdChange('node-1')}
+          type="button"
+        >
+          选择预览节点
+        </button>
+      </section>
+    );
   },
+}));
+
+vi.mock('@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector', () => ({
+  LocalPreviewSelectedNodeInspector: ({
+    selectedNodeId,
+  }: Readonly<{ selectedNodeId: string | null }>) => (
+    selectedNodeId ? <button type="button">节点详情操作</button> : null
+  ),
 }));
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
@@ -334,6 +354,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('opens the shared dependency preview from the leading mobile topbar action', async () => {
+    const user = userEvent.setup();
     window.scrollY = 80;
     testState.preview = createPreview('intent-updated', 'resolution-incomplete');
     render(
@@ -362,5 +383,13 @@ describe('WorkshopPreviewPanel', () => {
       .toHaveAttribute('href', '/workshop/configurations');
     expect(screen.getByRole('button', { name: '自动处理' }))
       .toBeInTheDocument();
+
+    const nodeSelector = screen.getByRole('button', { name: '选择预览节点' });
+    await user.click(nodeSelector);
+    nodeSelector.focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '自动处理' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '节点详情操作' })).toHaveFocus();
   });
 });
