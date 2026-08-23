@@ -3,225 +3,208 @@ feature: precommit-affected-cache-precision
 status: delivered
 updated: 2026-08-23
 branch: preview-cf
-base: 2549efc71fc6954a1ecda692dc45f079fcd8aecc
-affected_base: dev-cf
-commits:
-  - 202415e3e
-  - 580c9fe81
-  - 889e19892
-  - 52d1a1311
-  - f43d7a206
-  - 6ef8488df
-  - 92951dd83
+commits: 67f24d5f7293f2ecf4914f34d5b3f74cac05ba50..9ea0372a5
 ---
 
 # Pre-commit Affected Cache Precision
 
 ## Report
 
-### Outcome
+**What was built** — The local pre-commit gate now resolves the merge-base of
+`dev-cf`, selects task-level affected work, and keeps the comparison base out of
+the task hash while hashing a normalized Workshop changed-path state. Workshop
+unit tests use Vitest's changed-file graph; Resolver, Workflow, and Cloudflare
+Workers verification remain independently cacheable. Vitest defaults, semantic
+testing directories, and the actual pnpm transitive workspace closure replace
+the former filename list in `vitest.config.ts`.
 
-The local pre-commit gate now compares against `dev-cf`, selects affected
-Turbo tasks from task-owned inputs, suppresses replayed cache-hit logs, and
-lets Workshop ordinary unit tests use Vitest's changed-file graph. Resolver,
-Workflow, and Cloudflare Workers verification remain independently cacheable.
-The public full gates and Workshop's aggregate `test` command are unchanged.
+The repository root no longer pulls application workspaces into Turbo's global
+internal-dependency hash. Root-only Playwright and development verification
+belong to `@daoyuan/e2e` and `@daoyuan/dev-tooling`; shared ESLint and module-
+boundary verification belong to `@daoyuan/verification`. The module-boundary
+scan is now a cached task in the same affected graph, with an explicit closure
+covering every source root it reads while excluding generated hidden Workflow
+output and test-only files.
 
-Workshop Workflow and Workers share a conservative `test:runtime-inputs`
-ownership task. It hashes the package's runtime surface while excluding only
-presentation-only pages, layouts, UI modules, styles, and generated Rust
-targets. This keeps the two integration suites synchronized without duplicated
-input lists and ensures shared runtime modules invalidate both consumers.
+**Verification** — Focused affected-state behavior passed 2/2 tests; the
+operational script contract passed 20/20 tests; Workshop test typechecking and
+focused Workshop/verification lint passed. The first complete run after the
+final structural changes passed 47/47 tasks in 2m21.441s while populating new
+Workshop and lint keys. After the final module-boundary closure was populated,
+an identical `pnpm check` reused 47/47 entries (Turbo 540ms, wall clock 0.79s).
+The first `pnpm check:affected` populated four Workshop task identities while
+passing 508 unit files / 3900 tests, 8 Workflow tests, 18 Workers tests, and 7
+Resolver tests in 1m46.222s; its identical repeat reused 50/50 entries (Turbo
+863ms, wall clock 1.85s). Both implementation commits ran the real Husky hook
+with 50/50 cache hits; the final hook's Turbo phase completed in 3.558s. A
+temporary root `src/cache-input-probe.ts` made Turbo select the module-boundary
+task and include the probe in its input map; the probe was removed. Independent
+review found that root-source omission, the fix was reverified, and focused
+re-review passed with no remaining actionable finding.
 
-### Delivery journey
+**Journey log**
 
-- The original checkout compared Turbo against its implicit `main` default.
-  Because this branch is delivered from `dev-cf`, even small changes made the
-  root Turbo configuration look affected and selected the repository-wide
-  graph.
-- The first implementation split the aggregate Workshop test command and
-  moved repository-global cache inputs onto their actual consumers. Verification
-  found that workspace `env` arrays replace, rather than extend, inherited
-  arrays, so shared build environment inputs were made explicit in every app
-  override.
-- Independent review then found two fail-open precision gaps: hand-maintained
-  Workflow/Workers allowlists omitted transitive runtime imports, and relative
-  Vitest force-rerun paths did not match this hidden `.worktrees` checkout.
-  The final design replaced duplicated allowlists with one conservative shared
-  runtime ownership task and resolves force-rerun boundaries from the Workshop
-  config directory.
-- A follow-up precision review showed that replacing directory allowlists with
-  individual setup filenames would merely trade false positives for a brittle
-  maintenance contract. The delivered structure instead gives global setup
-  dependencies stable `testing/setup/**` ownership directories. Adding or
-  renaming setup implementation files no longer requires duplicating their
-  names in `vitest.config.ts`.
-- During delivery, `dev-cf` advanced to `16b00370c` and absorbed the first
-  three implementation commits. The final follow-up range reviewed against the
-  live baseline is `16b00370c...92951dd83`; the complete implementation commits
-  are recorded in this document's frontmatter.
-
-### Verification evidence
-
-- A presentation-only `WorkshopHelpHint.tsx` probe selected Workshop lint,
-  typecheck, and `test:affected`, but excluded Resolver, Workflow, Workers, and
-  the shared runtime-input task.
-- An `observability/index.ts` runtime probe selected both Workflow and Workers
-  through `test:runtime-inputs`, proving transitive runtime invalidation.
-- A shared `packages/config/testing` probe made
-  `vitest list --changed HEAD --filesOnly` return all 507 Workshop unit test
-  files, proving configuration/setup changes fail safe to the full unit suite.
-- A Workflow-only `publication-workflow-fixture.ts` probe returned zero
-  ordinary unit files while Turbo selected `test:runtime-inputs`, Workflow, and
-  Workers. The matching shared setup-directory probe still returned all 507
-  ordinary unit files.
-- Repeating the Resolver task with identical inputs produced the same Turbo
-  hash and a local cache hit.
-- A missing affected baseline failed closed with Git's unresolved-reference
-  error.
-- The implementation commit hook passed 18/18 affected tasks, 507 Workshop
-  unit files / 3888 tests, and module-boundary validation for 3457 production
-  sources.
-- The final `pnpm check` passed 43/43 tasks, including all repository lint and
-  typecheck tasks, Workshop Resolver/unit/Workflow/Workers suites, Wiki tests,
-  and module-boundary validation. It completed in 2m56s with 23 cache hits.
-
-### Independent review
-
-The exact final implementation range `16b00370c...92951dd83` received an
-independent read-only review after the ownership-directory refactor. The
-review found no actionable critical, major, or minor issue. It separately
-confirmed the stable public config export, Wiki and Workshop setup resolution,
-hidden-worktree glob matching, Workflow/Workers transitive invalidation, and
-the 507-versus-0 probe results above.
-
+- Turbo's implicit affected base was `main`, but this delivery line is based on
+  `dev-cf`; resolving the explicit merge-base removed the first whole-graph
+  selection cause.
+- Root internal workspace dependencies participate in Turbo's global hash.
+  Moving e2e/dev/verification ownership into real workspaces made the root
+  internal-dependency hash empty.
+- Git's hook-injected `GIT_DIR` forked otherwise identical hashes. The hook now
+  unsets only `GIT_DIR` and preserves the partial-commit index environment.
+- Vitest selects by changed paths while Turbo and upstream tasks own current
+  file contents. Hashing the normalized relevant path set keeps staged and
+  committed representations equivalent without weakening cache safety.
+- The remaining 5–11 second hot-path cost was an uncached direct module scan;
+  moving it into its owning workspace exposed and fixed both a generated hidden
+  input drift and the independently reviewed root `src/**` closure omission.
 
 ## [S1] Problem
 
-Husky `pre-commit` delegates to `pnpm check:affected`, but the current command
-does not declare an SCM base. Turbo 2.10.5 therefore compares against its
-default `main`, while this delivery line is based on `dev-cf`. In the current
-checkout that makes `turbo.json` appear globally changed and expands a small
-Workshop-only diff to every workspace and every `typecheck`/`lint`/`test`
-task. Cached tasks then replay their full historical logs, which makes cache
-hits look like fresh full-suite execution.
+Husky `pre-commit` delegated to `pnpm check:affected` without declaring an SCM
+base. Turbo 2.10.5 therefore compared against its default `main`, while this
+delivery line is based on `dev-cf`. In this checkout that made root task
+configuration appear globally changed and selected the repository-wide graph
+for small commits.
 
-Even with the correct `dev-cf` base, a Workshop change selects one aggregate
-`test` task. That task serially runs Resolver Rust tests, 507 ordinary Vitest
-files, Local World Workflow integration tests, and Cloudflare Workers tests.
-Turbo can only cache or miss that aggregate as one unit, and Vitest cannot use
-its changed-file dependency graph because the aggregate always invokes a full
-unit run.
+Workshop then exposed one aggregate `test` task. It serially ran Resolver Rust
+tests, 508 ordinary Vitest files, Local World Workflow integration tests, and
+Cloudflare Workers tests. Turbo could cache or miss only the aggregate, while
+Vitest could not reuse a changed-file result because the affected task itself
+was uncached.
 
-The existing explicit `globalDependencies` and `globalEnv` also hash lint,
-TypeScript, test, build, and release concerns together. For example, ESLint
-configuration and `SOURCE_DATE_EPOCH` invalidate tasks that do not consume
-them. This is broader than the actual task contracts and obscures why a cache
-miss occurred.
+Repository-wide `globalDependencies` and `globalEnv` mixed unrelated lint,
+TypeScript, test, build, and release inputs. Separately, the root package's
+workspace devDependencies caused Turbo to hash their complete internal source
+closure globally: changing a verification test changed every task hash even
+when each task's own input map was unchanged.
+
+Two execution-environment details made cache behavior harder to trust and
+diagnose. Git hooks inject a worktree-specific `GIT_DIR`, which forked Turbo's
+hash from the same command run in the shell, and default Turbo output replayed
+complete cached logs, making hits look like fresh test execution.
 
 ## [S2] Design
 
-### [S2.1] One explicit local affected baseline
+### [S2.1] One explicit local affected state
 
-- `check:affected` sets `TURBO_SCM_BASE=dev-cf` for the complete Turbo affected
-  invocation. The same environment value is available to the Workshop
-  affected unit task, so Turbo package selection and Vitest source selection
-  use one comparison reference.
-- The Turbo invocation uses `--output-logs=new-only`: cache misses retain full
-  actionable output, while hits show their hashes without replaying old test
-  logs.
-- `check:root` remains before Turbo and the full, uncached
-  `validate:module-boundaries` remains after it. The optimization must not
-  filter either repository-level contract.
-- Full `pnpm test`, `pnpm check`, and `pnpm verify:local` keep their existing
-  full-suite semantics. Provider, deployment, release, and remote operations
-  remain untouched.
+- `check:affected` resolves `git merge-base dev-cf HEAD` and exports that
+  immutable commit as `TURBO_SCM_BASE` for both Turbo package selection and
+  Workshop's Vitest changed-file selection.
+- Before Turbo runs, Workshop derives the transitive `@daoyuan/workshop...`
+  workspace closure from pnpm and computes `TURBO_SCM_STATE` from the sorted
+  union of relevant committed, staged, unstaged, and untracked path names.
+  Vitest's defaults and semantic full-suite triggers extend that closure. Git
+  representation and base movement do not fork the key when the observable
+  changed-path set is unchanged; Turbo task and upstream hashes own current
+  file contents.
+- The pre-commit hook unsets Git's injected `GIT_DIR` before invoking the public
+  command, so a shell run and the real linked-worktree hook share hashes. It
+  deliberately preserves `GIT_INDEX_FILE` and the caller's partial-commit
+  index.
+- Root `test`, `typecheck`, `lint`, `check`, and `check:affected` use
+  `--output-logs=new-only`. Misses keep actionable output; hits show hashes
+  without replaying historical suites.
+- Root-only verification participates in the normal Turbo graph through owned
+  workspaces. `validate:module-boundaries` is a cached
+  `@daoyuan/verification` task in both complete and affected gates; its inputs
+  mirror the source roots and workspace manifests the analyzer actually reads.
 
-### [S2.2] Task-owned hash inputs
+### [S2.2] Task-owned hash and workspace inputs
 
 - Enable Turbo 2.10.5's `affectedUsingTaskInputs` future flag so `--affected`
-  can select individual tasks inside a changed workspace instead of treating
-  every task in that workspace as affected.
-- Remove the repository-wide `globalDependencies`/`globalEnv` bucket. Declare
-  root ESLint, TypeScript, shared test setup, and environment inputs on the
-  consuming `lint`, `typecheck`, `test`, and build tasks. Keep
-  `$TURBO_DEFAULT$` so package source, manifests, lockfile dependency closure,
-  and upstream task hashes remain authoritative.
-- Preserve conservative hashing: an input is narrowed only when its consumer
-  is explicit. Package manifests, the root lockfile, shared Vitest setup, and
-  relevant task configs continue to invalidate their owning tests.
-- The root package's existing internal verification dependency closure is not
-  restructured in this delivery. Moving `e2e/` into a synthetic workspace
-  would contradict the documented root verification unit and is not required
-  to fix Workshop-local commits.
+  selects individual tasks inside a changed workspace instead of treating all
+  tasks in that workspace as affected.
+- Remove the repository-wide `globalDependencies` / `globalEnv` bucket.
+  Declare ESLint, TypeScript, shared test setup, build environment, and release
+  environment inputs only on their consumers. Keep `$TURBO_DEFAULT$` so source,
+  manifests, lockfile dependency closure, and upstream task hashes stay
+  authoritative.
+- Keep the root package free of internal workspace dependencies. The root
+  public Playwright commands remain orchestration entry points, while `e2e/`
+  owns its TypeScript/ESLint workspace dependencies as `@daoyuan/e2e`.
+  Root development helpers similarly belong to `@daoyuan/dev-tooling`.
+- `@daoyuan/verification` owns the real repository ESLint composition and its
+  internal dependencies. The root ESLint file is only a stable public shim.
+  Consequently a verification implementation change invalidates verification
+  and its real consumers, not every Turbo task through the root global hash.
 
 ### [S2.3] Workshop affected-test composition
 
-- Add a Turbo `test:affected` transit task. For ordinary workspaces it depends
-  on their existing full `test`, preserving current coverage without adding
-  duplicate package scripts.
-- Workshop overrides that task with a real `test:affected` package command
-  that runs its ordinary Vitest config with `--changed "$TURBO_SCM_BASE"`.
-  Vitest 4 includes committed branch changes, staged files, unstaged files,
-  and untracked files, and automatically expands package/config/setup-file
-  changes to the whole unit suite through `forceRerunTriggers`.
-- The SCM-sensitive Workshop `test:affected` task is deliberately uncached:
-  its result depends on the moving `dev-cf` ref and Git worktree state, neither
-  of which belongs in a stable Turbo artifact key. Full `test` remains
-  cacheable.
-- Request the existing `test:resolver-wasm`, `test:workflow`, and
-  `test:workflow:cloudflare` commands as independent Turbo tasks during
-  `check:affected`. Solver owns its precise Rust source inputs. Workflow and
-  Workers depend on one commandless `test:runtime-inputs` ownership task that
-  conservatively hashes Workshop runtime code while excluding presentation-only
-  UI, route shells, styles, and generated Rust targets. They remain
-  independently cacheable and run in parallel after required upstream
-  typechecks rather than being serialized behind the unit suite.
-- Keep Workshop's public `pnpm test` aggregate unchanged so direct workspace
-  use and the repository's full gates still execute Resolver, unit, Workflow,
-  and Workers suites in the documented order.
+- Add a Turbo `test:affected` transit task. Ordinary workspaces depend on their
+  existing full `test`; Workshop overrides it with
+  `vitest run --changed "$TURBO_SCM_BASE"` for ordinary unit tests.
+- Workshop owns one affected-unit module. Vitest derives absolute
+  `forceRerunTriggers` from its own default package/config triggers plus
+  semantic testing and TypeScript configuration directories. The fingerprint
+  filters Git's observable changed paths through those patterns and pnpm's
+  authoritative transitive workspace closure. New or renamed setup files are
+  covered without repeating filenames, while unrelated repository
+  documentation does not change the Workshop unit cache key.
+- Cache `test:affected` with `TURBO_SCM_STATE` as a hashed environment input and
+  pass `TURBO_SCM_BASE` through only to the Vitest command. Relevant changed
+  paths, renames, deletions, and untracked tests change the key; moving the same
+  changed path from the index into `HEAD` does not. An unresolved base or
+  unreadable dependency closure fails closed.
+- Request `test:resolver-wasm`, `test:workflow`, and
+  `test:workflow:cloudflare` as independent cacheable tasks. Workflow and
+  Workers depend on one commandless `test:runtime-inputs` task that owns shared
+  runtime code while excluding presentation-only UI/routes/styles and
+  generated Rust targets.
+- Keep Workshop's public full `test` coverage unchanged. The full repository
+  gate still runs Resolver, unit, Workflow, and Workers verification; only its
+  Turbo composition and log presentation change.
 
-### [S2.4] Documentation and failure behavior
+### [S2.4] Failure and verification behavior
 
-- Update the architecture source of truth to distinguish the fast local
-  `check:affected` composition from the unchanged full `pnpm check` gate.
-- Any failure in a selected unit, Resolver, Workflow, Workers, typecheck, lint,
-  root verification, or module-boundary task fails the hook. No fallback turns
-  a failed or unavailable `dev-cf` ref into a broader or silently successful
-  run; a missing baseline fails closed with Turbo/Vitest's Git error.
+- Failure to resolve `dev-cf`, fingerprint relevant Git state, or execute any
+  selected lint, typecheck, unit, Resolver, Workflow, Workers, root
+  verification, or module-boundary task fails the hook. There is no fallback
+  to a moving ref, an empty key, or a silently broader/smaller suite.
+- The cached module-boundary task owns its analyzer implementation, root
+  `tsconfig.json`, every workspace manifest, all scanned app/package/tooling
+  source roots, generated Registry/Resolver inputs, shared test setup, and root
+  `src/**`. It excludes tests, fixtures, and hidden generated Workflow output
+  that the analyzer itself never reads.
+- Architecture documentation records the final workspace ownership and the
+  distinction between the fast affected gate and complete `pnpm check`.
+  Operational-contract tests protect the public commands, hook environment,
+  task graph, and root dependency boundary.
+- Verification must prove both safety and reuse: run each complete/affected
+  gate once to populate changed keys, repeat it unchanged to demonstrate cache
+  hits, and finally exercise the real Git hook rather than inferring hook
+  behavior from a shell command.
 
 ## [S3] Out of Scope
 
-- Moving the root `e2e/` verification unit or removing root internal workspace
-  dependencies solely to shrink Turbo's root-internal-dependency global hash.
-- Remote cache login, cache eviction policy, cache directory cleanup, or CI
-  configuration.
-- Replacing affected tests with an assertion-count threshold or weakening the
-  full `pnpm check` / pre-push `pnpm verify:local` gates.
+- Remote cache login, cache eviction policy, cache-directory cleanup, or CI
+  provider configuration.
+- Replacing affected tests with assertion-count thresholds or weakening the
+  full `pnpm check` / pre-push `pnpm verify:local` coverage.
 - Changing product runtime, public URLs/APIs, persisted data, provider state,
   deployments, Git remotes, or `dev-cf` itself.
 
 ## Tasks
 
-- [x] T1: Pin the pre-commit Turbo comparison to `dev-cf` and use
-  `--output-logs=new-only` while preserving root and module-boundary checks —
-  acceptance: the command fails closed without the ref; cache hits no longer
-  replay historical suite output (covers: S2.1, S2.4)
-- [x] T2: Replace broad global file/environment hashing with task-owned inputs
-  and enable task-level affected selection — acceptance: Turbo config validates;
-  dry-run hash inputs show ESLint-only inputs absent from typecheck/test and
-  build-only environment variables absent from lint/typecheck/test (covers:
-  S2.2)
-- [x] T3: Add the `test:affected` transit task and Workshop's uncached Vitest
-  changed-file override — acceptance: a representative Workshop UI-only change
-  runs related unit tests but not the 507-file full suite, while another
-  affected workspace still runs its existing full test task (covers: S2.3)
-- [x] T4: Register Resolver, Workflow, and Workers as independent cacheable
-  Workshop tasks with owning inputs — acceptance: UI-only dry run excludes all
-  three; a Solver-only change selects Resolver; Workflow/Workers fixture changes
-  select their owning suite; an identical cacheable suite rerun hits local cache
-  (covers: S2.2, S2.3)
-- [x] T5: Preserve complete gates and document the command contract —
-  acceptance: focused config tests, `pnpm check:affected`, and a fresh full
-  `pnpm check` pass; architecture documentation matches the emitted Turbo graph
-  and public `pnpm test` behavior (covers: S2.1-S2.4; depends: T1-T4)
+- [x] T1: Pin the affected comparison to the `dev-cf` merge-base, normalize
+  the linked-worktree hook environment, and suppress replayed cache-hit logs —
+  acceptance: shell and real-hook runs share task hashes; unresolved baseline
+  fails closed; cache hits remain visibly distinct (covers: S2.1, S2.4)
+- [x] T2: Replace global hash buckets and root internal dependency closure with
+  task/workspace-owned inputs — acceptance: the root internal-dependency hash
+  is empty and a verification-only edit leaves unrelated app hashes unchanged
+  (covers: S2.2; depends: T1)
+- [x] T3: Give Workshop one cache-safe affected-unit contract — acceptance:
+  UI changes use Vitest's changed graph, semantic setup/config changes force all
+  508 files, dirty and untracked relevant state changes the key, staged and
+  committed representations remain equivalent, and unrelated docs do not
+  (covers: S2.1, S2.3; depends: T1)
+- [x] T4: Keep Resolver, Workflow, and Workers independently cacheable with
+  shared runtime ownership — acceptance: presentation-only changes exclude
+  them, runtime/config changes select the owning suites, and identical reruns
+  hit cache (covers: S2.2, S2.3; depends: T2, T3)
+- [x] T5: Preserve complete gates and document/verify the final command
+  contract — acceptance: focused verification, fresh and repeated
+  `pnpm check`, fresh and repeated `pnpm check:affected`, and the real commit
+  hook pass with the expected cache behavior (covers: S2.1-S2.4; depends:
+  T1-T4)
