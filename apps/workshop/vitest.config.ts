@@ -40,7 +40,13 @@ export default defineConfig({
     hookTimeout: 30_000,
     forceRerunTriggers: [
       fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url)),
+      fileURLToPath(new URL('../../tsconfig.json', import.meta.url)),
+      fileURLToPath(new URL('../../packages/config/package.json', import.meta.url)),
+      fileURLToPath(new URL('../../packages/config/testing/**', import.meta.url)),
+      fileURLToPath(new URL('../../packages/config/tsconfig/**', import.meta.url)),
       fileURLToPath(new URL('./package.json', import.meta.url)),
+      fileURLToPath(new URL('./tooling/testing/vitest-setup.ts', import.meta.url)),
+      fileURLToPath(new URL('./tsconfig*.json', import.meta.url)),
       fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
       fileURLToPath(new URL('./vitest.config.ts', import.meta.url)),
     ],
