@@ -256,7 +256,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '删除草稿与 package' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
   });
 
   it('keeps package deletion behind confirmation and disables it while pending', async () => {
@@ -264,8 +264,8 @@ describe('VersionSubmissionWorkspace release controls', () => {
     api.deleteUnpublishedPackage.mockReturnValue(deletion.promise);
     renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: '删除草稿与 package' }));
-    const dialog = screen.getByRole('dialog', { name: '删除草稿与 package' });
+    fireEvent.click(screen.getByRole('button', { name: '删除作品' }));
+    const dialog = screen.getByRole('dialog', { name: '删除作品' });
     fireEvent.click(within(dialog).getByRole('button', { name: '永久删除' }));
 
     expect(api.deleteUnpublishedPackage).toHaveBeenCalledWith(

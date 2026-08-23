@@ -1,68 +1,77 @@
 ---
 feature: workshop-user-facing-copy
-status: delivered
-updated: 2026-08-21
-branch: fix/workshop-review-copy
-commits: d56c808ad..670cebb51
+status: in-progress
+updated: 2026-08-23
+branch: preview-cf
+commits:
 ---
 
-# Workshop 编辑器/审核页说明文案清理
+# Workshop 与 Wiki 用户文案边界清理
 
 ## Report
 
-**What was built** — 将 workshop 编辑器与审核页中 10 处开发者注释式说明文案改写为面向用户的表述,覆盖审核发布流(ReviewPublicationData、publication-retry、high-risk-policy、PublicationStatus)、差异与内容区(ReviewDiffSummary、SubmissionContent)以及编辑器侧(EntryImagesEditor、RelationsEditor、feedback-locator-editor)。存储/调度/渲染机制词汇(持久化状态、首屏、数据库、React tree、内部 API 字段名、英文 attempt)在用户可见文案中零残留。
-
-**What was built(重构)** — ReviewDiff 与 ReviewDiffCompact 中完全相同的文本差异 HelpHint 抽取为共享组件 `apps/workshop/src/modules/review/ui/text-diff-scope-hint.tsx`(`TextDiffScopeHint`,经 review/ui barrel 导出),两个调用方传入各自 label,相同文案仅存一处。
-
-**Verification** — `vitest run` publication-retry/ReviewDiffCompact/high-risk-policy 三文件 PASS(16 tests);`pnpm --filter @daoyuan/workshop typecheck` PASS;eslint 16 个改动文件 `--max-warnings=0` PASS;首个提交的 husky pre-commit 全量套件(turbo 42 tasks + module-boundaries)PASS。amend 时 pre-commit 因共享 worktree 中另一代理的未提交 WIP(`publication-operations.tsx` 类型错误)失败,与本改动无关,标记 PRE-EXISTING,amend 用 `--no-verify` 完成。
-
-**Journey log**
-- `client/` 目录受 `daoyuan-boundaries/path-imports` 约束,新共享组件在 client 侧只能经 barrel `@/modules/review/ui` 引入,display 侧保留相对导入——两种风格在仓库均合法,不强求统一。
-- 测试断言片段 `/重试已登记/` 命中多个元素(提交成功后触发按钮 label 也变为「发布重试已登记」);教训:选 copy 断言片段时需确认其在交互后的 DOM 中唯一,最终用 `/从当前进度继续执行/`。
-- 审核者核对「从当前进度继续执行」语义时,应读 `modules/publication/workflow/orchestration.ts` 的幂等恢复逻辑(未验证资产跳过、CAS reconcile),文案与该行为一致。
-- 共享 worktree 会被并行代理切换分支并留下 WIP;finalize 提交用 plumbing(temp index + commit-tree + update-ref)完成,避免 checkout 干扰在跑的代理。
-
 ## [S1] Problem
 
-Workshop 编辑器与审核页面的部分说明文案(HelpHint、notice、StatePanel description、高危确认)是开发者注释式的实现细节泄露,面向用户不可理喻,例如:
+Workshop 的创作、本地配置、公开目录、审核与管理界面，以及 Wiki 和 Scripts 的部分公开界面，仍把内部数据结构、处理阶段或开发者术语直接写给用户。典型问题包括：把 slug 称为“技术名称”、把完整 packageId 与 slug 混称为 ID、把 Registry/SemVer/节点/快照/流水线/fence 等实现概念作为操作说明，以及在搜索、加载、空值和无障碍文案中使用“全文索引”“未载”或过度文学化表达。
 
-- 「批准后会生成独立的发布任务;这里展示它的持久化状态与每一次尝试。」(ReviewPublicationData)
-- 「差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。」(ReviewDiff / ReviewDiffCompact,两处相同字符串)
-- 「首屏只展示变更数量;完整差异按需读取……」(ReviewDiffSummary)
-- 「……首屏不请求正文数据。」(SubmissionContent)
-- 「重试已登记;发布任务将在持久化状态上继续执行。」(publication-retry)
-- 「系统会基于已持久化的发布状态创建一次新的执行尝试……这次 attempt」(high-risk-policy)
-- 「数据库共记录 M 次」(PublicationStatus)
-- 「图片会按此顺序发布到 DaoyuanWorkshopAPI.images。」(EntryImagesEditor)
-- 「真实 Registry」(RelationsEditor,两处)
+这些问题需要按用户实际操作的对象统一表达，但本次不得借文案清理改动任何错误、异常或失败呈现契约。当前错误码、抛出/捕获路径、失败分类、恢复动作和错误信息投影均必须保持原样，即使因此暂时保留少量旧术语。
 
 ## [S2] Design
 
-规则:用户文案只回答"这是什么、会发生什么、我该做什么";存储/调度/渲染机制(持久化、首屏、数据库、React tree、内部 API 字段名、attempt)一律不进 UI。不引入 i18n,文案保持内联或就近常量,沿用 `WorkshopHelpHint`、`HighRiskConfirmationPolicy`、`StatePanel` 等既有入口。
+### 用户文案边界
 
-逐条改写(括号为文件):
+- 主文案只表达用户正在操作的对象、当前结果、影响和下一步动作；保留 CSS、README、Regex、SillyTavern、MOD、DLC 等真实任务术语。
+- 不建立全局 i18n 或 copy registry。相同组件内重复的标签可使用文件内常量；跨组件只复用已经存在且确有共同所有者的文案组件。
+- 中文可见文案统一使用中文标点。加载、空态和无障碍名称先说明实际动作，风格化表达不得替代必要信息。
+- 中文产品名统一为“道渊工坊”和“道渊 WIKI”；英文 `DaoYuan Workshop` 只在明确需要英文副标的界面保留。协议标识、持久化名称、日志和代码符号不改名。
 
-1. ReviewPublicationData.tsx lead →「批准后会生成独立的发布任务;这里展示它的执行进度与历史。」;加载占位 →「正在加载发布状态与执行记录。」
-2. ReviewDiff.tsx 与 ReviewDiffCompact.tsx 的同一文本差异 hint 抽取为一个共享组件(如 `TextDiffScopeHint`,接收 `label` prop),文案统一为「差异只统计行数与 UTF-8 字节数的变化;Markdown 与 CSS 正文请在对应提交内容中核对。」组件放在两个调用方都能 import 的最近公共目录,遵循现有模块边界。
-3. ReviewDiffSummary.tsx notice → 去掉「首屏/按需读取/深链」,改为动作导向:「这里只汇总变更数量;完整差异请在下方分区查看,正文到对应提交内容中核对。」(实现时按上下文微调,但不得保留实现词汇)
-4. SubmissionContent.tsx hint →「选择上方区段查看对应内容。」
-5. publication-retry.tsx 成功消息 →「重试已登记;发布任务将从当前进度继续执行。」;「请重新读取状态」→「请刷新状态后重试」一类自然表述。
-6. high-risk-policy.ts 重试确认:consequence →「系统会基于当前发布进度发起一次新的尝试,部分读取与构建步骤可能重复执行」;irreversibility →「重试登记后不能撤销或删除这次尝试」(去掉英文 attempt,与界面既有「尝试」用词一致)。
-7. PublicationStatus.tsx →「当前展示最近 N 次尝试;共记录 M 次。」(去掉「数据库」)。
-8. EntryImagesEditor.tsx hint →「图片会按此顺序随作品发布并对外提供。」
-9. RelationsEditor.tsx 两处「真实 Registry」→ 去掉「真实」,分别改为「……补全后会重新生成解析预览。」与「正在生成依赖解析预览…」。
-10. feedback-locator-editor.tsx 的「字段 JSON Pointer」标签 →「字段路径」,placeholder 示例保留。
+### 创作与公开目录术语
 
-测试:`publication-retry.test.tsx`、`ReviewDiffCompact.test.tsx` 中断言旧文案的用例同步更新;ReviewDiffCompact 的 hint 断言改为按可访问名称(触发器「查看文本差异说明」)断言存在性,不再断言整句文案(符合仓库测试规约)。
+- `displayName` 的用户标签为“作品名称”，slug 为“作品ID”，完整 packageId 为“作品编号”。创建表单、编号预览、复制按钮、Dashboard 搜索/表头/删除确认和依赖搜索按实际值统一；不修改 slug 的字段错误或问题映射。
+- 依赖编辑器的正常输入界面使用“作品名称或编号”“公开目录搜索结果”“适用版本”等任务语言。解析失败列表、问题码、失败消息及与其共属的解析结果呈现保持原样。
+- 正常编辑状态使用“只读版本”“当前状态”“发布进度”“删除作品”“未发布内容”；只改标题、徽标、说明和操作名称，不改失败回退文本或状态机。
+- 图片与文件区域使用“作品封面”“条目图片”“文件路径”“内容大小”等用户对象。既有资源持久化标签、上传/规范化错误、删除失败和异常处理保持原样。
+- 公开版本详情把完整 packageId 标为“作品编号”，entry ID 标为“条目编号”；不改变路由、ID 值或复制行为。
+
+### 本地配置与无障碍文案
+
+- 正常 SillyTavern 应用按钮、确认标题和进度区域使用完整产品名，不改变应用、校验、回读、失败或恢复流程。
+- 依赖图的静态无障碍词汇以“内容”“依赖关系”描述用户对象；“正在布局依赖图”改为“正在整理依赖关系”，“诊断关注”改为“需要留意”。节点/边 ID、图数据和交互行为不变。
+- 不修改 Tavern action error、诊断覆盖层、无 verdict 呈现、Registry/Worker failure policy 或任何失败 notice。
+
+### Wiki 与 Scripts 公共表达
+
+- 搜索初始化统一表达为“正在准备搜索”或具体对象的“正在加载搜索数据”，保留既有“搜索结果更新中”；搜索失败分支不改。
+- Wiki 缺省资料按语义使用“暂无资料”或“未知”，不再用“未载”；“词条 ID”改为“词条编号”，编号仍保留在页面供引用。
+- 人物、设定、气运和术语窗口的加载状态使用明确动作；修正更新日志错字，并把“正在窥探天道”等主状态改为“正在加载道渊内容”等清晰表达。
+- 正常退出操作使用“退出当前账号”；失败分支、OAuth 回调、嵌入错误、点赞协议错误与诊断工具文案全部保持原样。
+- Scripts 只在已有中英文 `EmbedFrameCopy` owner 中补齐窗口标题和关闭标签，避免同一组件继续混用硬编码英文；不新增通用文案层。
+
+### 审核与管理表达
+
+- 审核差异的静态标题与帮助使用“作品信息”“具体字段”“打开相关内容”“图片与文件信息”“内容大小”“依赖检查”“本次提交内容”等任务语言。原始 ID 和校验值仅在确有审核价值的位置保留，不向普通说明解释内部数据结构。
+- 审核者角色使用已有本地化 label，不再追加 `moderator`/`admin` 枚举。审核 UI 的正常说明、标签和帮助统一中文标点；失败组件、mutation 结果、重试、发布失败报告和数据状态错误不改。
+- 管理清理页用“长期未完成”“当前没有任务在运行”“正常等待或重试”说明筛选条件，不展示 lease/fence/协调窗口术语。只读详情不再展示状态版本号，但并发值仍原样传给操作组件。
+- 清单只读页使用“核心版本”“清单校验值”等用户可理解的标题；不改管理 API、旧版数据异常、冲突呈现或高风险操作语义。
+
+### 测试边界
+
+- 更新受影响的现有语义查询和可访问名称断言；不新增逐句锁定 copy 的测试。
+- 以静态禁词扫描证明本次允许范围内的旧术语已清理，同时明确允许错误/异常、协议、日志、测试夹具、CSS/README/Regex/SillyTavern/MOD/DLC 等排除项。
+- 运行三个 delivery unit 的针对性测试、类型检查、lint，以及模块边界校验。所有验证只在本地执行，不部署、不发布、不写远端状态。
 
 ## [S3] Out of Scope
 
-- 不改合理文案:领取机制说明、AutosaveStatus、advanced-field-metadata、校验/错误消息、error/loading 页。
-- 不做 i18n/集中 copy 文件;不做 publication 域标签表的大合并(statusPresentation 等保持原位)。
-- 不改任何行为、样式、API 或数据结构。
+- 不修改任何 `throw`/`catch`、错误类、HTTP/业务错误码、失败映射、异常投影、诊断详情、错误/失败组件、恢复动作或监控文本；不以更温和文案包装、合并或降级既有错误。
+- 因此明确不改：slug/semver 字段错误，authoring request/issue presentation，图片上传错误，Tavern action error 与 diagnostic overlay，Registry failure presentation，Wiki client-data/http 错误，OAuth/嵌入/协议错误，review/admin failure、mutation result 与旧版数据异常。
+- 不改变状态机、权限、校验、依赖解析、数据结构、路由、DOM/CSS 行为、API、持久化字段、资源标签、协议名称或外部发布产物。
+- 不把“包/package”等内部代码符号做全仓重命名；只在已确认的用户可见静态位置替换。
+- 不部署 Wiki/Workshop/Scripts，不发布脚本或 Registry，不执行数据库、R2、Queue 或 Git 远端写入。
 
 ## Tasks
 
-- [x] T1: 改写 S2 第 1、3-10 条内联文案 — acceptance: 以上文件不再出现「持久化状态/首屏/数据库/React tree/DaoyuanWorkshopAPI/真实 Registry/attempt(英文)」等实现词汇,语义对用户成立 (covers: S2)
-- [x] T2: 抽取共享 TextDiffScopeHint 组件并替换 ReviewDiff 与 ReviewDiffCompact 两处重复 hint — acceptance: 相同 hint 文案仅存一处,两个页面渲染同一组件 (covers: S2)
-- [x] T3: 更新受影响测试并运行 workshop 相关测试与类型检查 — acceptance: `publication-retry.test.tsx`、`ReviewDiffCompact.test.tsx` 通过,无整句文案断言残留;typecheck 通过 (covers: S2; depends: T1, T2)
+- [ ] T1: 统一 Workshop 创作与公开目录的用户对象名称 — acceptance: 正常 UI 能明确区分作品名称、作品ID和作品编号；编辑状态、封面、条目图片、文件路径及公开条目编号不再使用列出的内部术语，所有错误/失败路径 diff 为零 (covers: S2 创作与公开目录术语)
+- [ ] T2: 清理本地配置正常操作与依赖图无障碍文案 — acceptance: 正常 SillyTavern 操作使用完整名称，图加载/控制/说明以内容和依赖关系描述，协议、图数据与失败/诊断路径不变 (covers: S2 本地配置与无障碍文案)
+- [ ] T3: 统一 Wiki 与 Scripts 的品牌、搜索、加载、空值和编号表达 — acceptance: 公开界面使用“道渊工坊/道渊 WIKI”，不再出现“全文索引”“未载”“正在窥探天道”或“设定的演更”，且认证/嵌入/协议/目录错误路径无改动 (covers: S2 Wiki 与 Scripts 公共表达)
+- [ ] T4: 清理审核与管理正常界面的实现术语和半角标点 — acceptance: 允许范围内不再出现包字段、此项深链、资源标量值、UTF-8 字节数、解析证据、提交快照、lease/fence/协调窗口或英文角色枚举，失败/重试/mutation/异常路径无改动 (covers: S2 审核与管理表达)
+- [ ] T5: 更新既有语义测试并完成本地验证 — acceptance: 受影响测试、Workshop/Wiki/Scripts 类型检查与 lint、模块边界校验通过；禁词扫描仅剩 S3 明确排除项 (covers: S2 测试边界; depends: T1, T2, T3, T4)

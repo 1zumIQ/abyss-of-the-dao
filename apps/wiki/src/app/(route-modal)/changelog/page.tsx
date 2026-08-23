@@ -9,7 +9,7 @@ const changelogNavigationItems = getChangelogNavigationItems();
 
 export const metadata = {
   title: formatWikiTitle('版本更新日志'),
-  description: '《道渊》WIKI 的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
+  description: '道渊 WIKI 的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
 };
 
 export const dynamic = 'force-static';
@@ -37,7 +37,7 @@ export default function ChangelogPage() {
                   <h1 id="changelog-title">版本更新日志</h1>
                 </div>
                 <p>
-                  自动追踪与记录《道渊》多版本人物设定的演更，包含角色的新增、下线、境界或宗门变更、以及原画/头像的更迭。
+                  自动记录《道渊》不同版本中的人物新增、下线、设定变更和原画或头像更新。
                 </p>
               </div>
             </div>

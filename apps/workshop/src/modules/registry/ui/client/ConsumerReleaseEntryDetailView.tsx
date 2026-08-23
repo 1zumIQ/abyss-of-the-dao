@@ -97,7 +97,7 @@ function EntryDetailSettings({
       <summary>详细设置</summary>
       <dl className="c-facts">
         <div className="c-facts__row">
-          <dt>条目 ID</dt>
+          <dt>条目编号</dt>
           <dd><code>{entryId}</code></dd>
         </div>
         {children}

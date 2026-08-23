@@ -79,19 +79,19 @@ const fitViewOptions = Object.freeze({
 });
 
 const ariaLabelConfig = Object.freeze({
-  'node.a11yDescription.default': '按 Enter 或空格选择节点,使用 Tab 在节点之间移动焦点。',
-  'node.a11yDescription.keyboardDisabled': '依赖图节点。',
+  'node.a11yDescription.default': '按 Enter 或空格选择内容，使用 Tab 在内容之间移动焦点。',
+  'node.a11yDescription.keyboardDisabled': '依赖内容。',
   'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => (
-    `已移动到${direction}方向的节点`
+    `已移动到${direction}方向的内容`
   ),
-  'edge.a11yDescription.default': '按 Enter 选择关系。',
-  'controls.ariaLabel': '依赖图视图控制',
-  'controls.zoomIn.ariaLabel': '放大依赖图',
-  'controls.zoomOut.ariaLabel': '缩小依赖图',
-  'controls.fitView.ariaLabel': '显示完整依赖图',
-  'controls.interactive.ariaLabel': '切换图交互',
-  'minimap.ariaLabel': '依赖图缩略图',
-  'handle.ariaLabel': '关系连接点',
+  'edge.a11yDescription.default': '按 Enter 选择依赖关系。',
+  'controls.ariaLabel': '依赖关系视图控制',
+  'controls.zoomIn.ariaLabel': '放大依赖关系视图',
+  'controls.zoomOut.ariaLabel': '缩小依赖关系视图',
+  'controls.fitView.ariaLabel': '显示完整依赖关系',
+  'controls.interactive.ariaLabel': '开启或关闭关系图操作',
+  'minimap.ariaLabel': '依赖关系缩略图',
+  'handle.ariaLabel': '依赖内容连接位置',
 }) satisfies Partial<AriaLabelConfig>;
 
 type TooltipState = Readonly<{
@@ -315,10 +315,10 @@ function DependencyGraphFlow({
       ref={containerRef}
     >
       {currentSelection ? null : (
-        <p className={styles.dependencyGraph__hint}>选择一项查看详情。</p>
+        <p className={styles.dependencyGraph__hint}>选择内容或依赖关系查看详情。</p>
       )}
       <ReactFlow<DependencyGraphFlowNode, DependencyGraphFlowEdge>
-        aria-label="本地配置依赖图"
+        aria-label="本地配置内容与依赖关系"
         ariaLabelConfig={ariaLabelConfig}
         autoPanOnNodeFocus
         colorMode="dark"
@@ -360,23 +360,23 @@ function DependencyGraphFlow({
           <DependencyGraphLegend defaultOpen={!compact} />
         </Panel>
         <Controls
-          aria-label="依赖图视图控制"
+          aria-label="依赖关系视图控制"
           orientation="horizontal"
           position="bottom-right"
           showInteractive={false}
         >
           <ControlButton
-            aria-label="定位选中项"
+            aria-label="定位选中内容或依赖关系"
             className={styles.dependencyGraph__locate}
             disabled={!currentSelection}
             onClick={focusSelection}
-            title="定位选中项"
+            title="定位选中内容或依赖关系"
           >
             <LocateFixed className={styles.dependencyGraph__locateIcon} size={16} />
           </ControlButton>
         </Controls>
         <MiniMap
-          aria-label="依赖图缩略图"
+          aria-label="依赖关系缩略图"
           nodeColor={(node: DependencyGraphFlowNode) => (
             node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
           )}
@@ -442,7 +442,7 @@ export function DependencyGraph({
         </ReactFlowProvider>
       ) : (
         <p className={styles.dependencyGraph__loading} role="status">
-          正在布局依赖图…
+          正在整理依赖关系…
         </p>
       )}
       {children}

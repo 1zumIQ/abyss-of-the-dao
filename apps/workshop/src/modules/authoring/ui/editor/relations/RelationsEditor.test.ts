@@ -50,7 +50,7 @@ describe('RelationsEditor navigation and reconciliation', () => {
       } }),
     );
 
-    expect(markup).toContain('已知根依赖链路');
+    expect(markup).toContain('道渊基础组件依赖关系');
     expect(markup).toContain('daoyuan.lorebook');
     expect(markup).toContain('daoyuan.core');
     expect(markup).toContain('5.2.0');

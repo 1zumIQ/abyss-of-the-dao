@@ -275,7 +275,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   dialog.className = 'daoyuan-workshop-host-dialog';
   dialog.role = 'dialog';
   dialog.ariaModal = 'true';
-  dialog.setAttribute('aria-label', 'DaoYuan Workshop');
+  dialog.setAttribute('aria-label', '道渊工坊');
 
   const recovery = document.createElement('div');
   recovery.className = 'daoyuan-workshop-host-recovery';
@@ -1068,7 +1068,7 @@ function startSession(state: HostState): void {
 
   const iframe = document.createElement('iframe');
   iframe.className = 'daoyuan-workshop-host-frame';
-  iframe.title = 'DaoYuan Workshop';
+  iframe.title = '道渊工坊';
   iframe.referrerPolicy = 'no-referrer';
   iframe.setAttribute('allow', [
     'clipboard-write',

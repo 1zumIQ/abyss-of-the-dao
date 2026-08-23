@@ -103,12 +103,12 @@ export function WorkshopHeader({
         <div className="c-workshop-header__inner">
           <div className="c-workshop-header__brand">
             <Link className="c-workshop-brand" href="/workshop">
-              <strong>创意工坊</strong>
+              <strong>道渊工坊</strong>
             </Link>
             {brandAccessory}
           </div>
 
-          <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
+          <nav className="c-workshop-header__nav" aria-label="道渊工坊主导航">
             {NAV_ITEMS.map((item) => (
               <WorkshopNavigationLink
                 key={item.href}
@@ -141,7 +141,7 @@ export function WorkshopHeader({
                 className="c-workshop-nav-link c-workshop-nav-link--wiki"
                 href="/"
               >
-                返回 Wiki
+                返回道渊 WIKI
               </a>
             ) : null}
             <ThemeToggle />
@@ -188,12 +188,12 @@ export function WorkshopHeader({
                 size="compact"
               >
                 <WorkshopOverlayHeader>
-                  <WorkshopDrawerTitle>创意工坊</WorkshopDrawerTitle>
+                  <WorkshopDrawerTitle>道渊工坊</WorkshopDrawerTitle>
                   <WorkshopDrawerDescription>
                     浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
                   </WorkshopDrawerDescription>
                 </WorkshopOverlayHeader>
-                <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
+                <nav className="c-workshop-sheet__nav" aria-label="道渊工坊移动端导航">
                   <div className="c-workshop-sheet__primary">
                     {NAV_ITEMS.map((item) => (
                       <WorkshopDrawerClose asChild key={item.href}>
@@ -279,7 +279,7 @@ export function WorkshopHeader({
                             name="wiki"
                             aria-hidden="true"
                           />
-                          <span>返回 Wiki</span>
+                          <span>返回道渊 WIKI</span>
                           <WorkshopNavIcon
                             className="c-workshop-sheet__chevron"
                             name="chevron"

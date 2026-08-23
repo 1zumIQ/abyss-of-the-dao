@@ -91,13 +91,13 @@ export function ReviewSubmissionData({
     return (
       <ReviewPage
         busy
-        lead="核对提交内容、校验报告与版本差异;作者文本仅转义展示,不会执行。"
+        lead="核对本次提交内容、校验报告与版本差异；作者文本只会展示，不会执行。"
         title="审核提交"
       >
         <StatePanel
           eyebrow="审核详情"
-          title="正在读取提交快照…"
-          description="正在加载校验、解析证据、差异与提交内容。"
+          title="正在读取本次提交内容…"
+          description="正在加载校验、依赖检查、差异与本次提交内容。"
         />
       </ReviewPage>
     );
@@ -127,9 +127,9 @@ export function ReviewSubmissionData({
   const anchorSections = [
     { id: 'review-section-overview', label: '概览' },
     { id: 'review-section-validation', label: '校验报告' },
-    { id: 'review-section-resolution', label: '解析证据' },
+    { id: 'review-section-resolution', label: '依赖检查' },
     { id: 'review-section-diff', label: '变更摘要' },
-    { id: 'review-section-content', label: '提交内容' },
+    { id: 'review-section-content', label: '本次提交内容' },
     { id: 'review-section-decision', label: '审核决定' },
     ...(publication
       ? [{ id: 'review-section-publication', label: '发布状态' }]
@@ -139,7 +139,7 @@ export function ReviewSubmissionData({
   return (
     <ReviewPage
       busy={busy}
-      lead="核对提交内容、校验报告与版本差异;作者文本仅转义展示,不会执行。"
+      lead="核对本次提交内容、校验报告与版本差异；作者文本只会展示，不会执行。"
       title={`${submission.displayName} v${submission.version}`}
     >
       <div className="c-review-detail">

@@ -83,7 +83,7 @@ function StandaloneCharacterPageContent({
   }));
   const loreLinks = buildLoreTermLinks(version, loreEntriesForLinks);
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
-  const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
+  const identityLabel = character.identity || character.position || character.affiliation || '身份未知';
 
   const imageAspect = activePortrait
     ? activePortrait.width / activePortrait.height

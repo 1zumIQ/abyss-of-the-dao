@@ -215,10 +215,10 @@ describe('FortuneGallery', () => {
       '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
     );
 
-    const progress = screen.getByText('气运全文索引加载中');
+    const progress = screen.getByText('正在加载气运搜索数据');
     expect(progress).toHaveAttribute('role', 'status');
     expect(progress).toHaveClass('sr-only');
-    expect(screen.getByText('索引加载中')).toBeInTheDocument();
+    expect(screen.getByText('搜索数据加载中')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();

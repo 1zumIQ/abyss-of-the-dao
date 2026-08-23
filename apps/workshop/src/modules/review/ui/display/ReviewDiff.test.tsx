@@ -144,13 +144,13 @@ describe('ReviewDiff metadata visibility', () => {
       <ReviewDiff diff={diff} submissionId={submissionId} />,
     );
 
-    expect(markup).toContain('当前显示 1 / 2 项包字段变更');
+    expect(markup).toContain('当前显示 1 / 2 项具体字段变更');
     expect(markup).toContain('当前显示 1 / 3 项依赖关系变更');
     expect(markup).toContain('当前显示 2 / 3 项条目变更');
-    expect(markup).toContain('字段路径当前显示 1 / 3 项');
-    expect(markup).toContain('当前显示 1 / 2 项资源变更');
-    expect(markup).toContain('资源元数据当前显示 1 / 3 项');
-    expect(markup).toContain('包与资源标量值当前显示 2 / 5 项');
+    expect(markup).toContain('具体字段当前显示 1 / 3 项');
+    expect(markup).toContain('当前显示 1 / 2 项图片与文件信息变更');
+    expect(markup).toContain('图片与文件的具体字段当前显示 1 / 3 项');
+    expect(markup).toContain('作品信息与图片、文件的具体字段当前显示 2 / 5 项');
     expect(markup).toContain('当前显示 2 / 3 项文本文件变更');
     expect(markup).toContain('完整内容请进入对应单项分区核对');
     expect(markup).toContain('Old snow');
@@ -180,7 +180,7 @@ describe('ReviewDiff metadata visibility', () => {
       ),
     );
     expect(removedEntryMarkup).toContain('移除');
-    expect(removedEntryMarkup).not.toContain('打开提交后正文');
+    expect(removedEntryMarkup).not.toContain('打开本次提交内容');
     expect(markup).toContain('查看README 与样式差异说明');
     for (const privateSentinel of [
       'BODY_SENTINEL_ASSET',

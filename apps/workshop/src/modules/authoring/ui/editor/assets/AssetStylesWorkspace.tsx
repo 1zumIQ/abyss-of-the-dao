@@ -727,7 +727,7 @@ export function AssetStylesWorkspace({
                       <span className="c-assets-hint c-assets-card__hint">在“基本信息”中管理封面</span>
                     ) : (
                       <>
-                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
+                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>更改路径</Button>
                         <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
                       </>
                     )}
@@ -834,12 +834,12 @@ export function AssetStylesWorkspace({
         onOpenChange={(open) => {
           if (!open && pendingAction !== 'asset') setRenameTarget(null);
         }}
-        title={renameTarget ? `重命名资源“${renameTarget.label}”` : '重命名资源'}
-        description="输入框即新路径预览：以 assets/ 开头、以 .webp 结尾。README 与 CSS 中的引用会同步更新。"
-        label="新的规范路径"
+        title={renameTarget ? `更改“${renameTarget.label}”的文件路径` : '更改图片文件路径'}
+        description="输入新的文件路径：以 assets/ 开头、以 .webp 结尾。README 与 CSS 中的引用会同步更新。"
+        label="新文件路径"
         placeholder="assets/image.webp"
         initialValue={renameTarget?.path ?? ''}
-        confirmLabel="重命名"
+        confirmLabel="更改路径"
         busy={pendingAction === 'asset'}
         validate={(value) => {
           const trimmed = value.trim();

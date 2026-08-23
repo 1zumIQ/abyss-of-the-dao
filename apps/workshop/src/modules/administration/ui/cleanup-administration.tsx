@@ -197,8 +197,8 @@ export function UploadCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未完成、且当前没有有效执行租约的上传清理。"
-      emptyDescription="上传过期清理均已完成，或仍处于正常处理窗口。"
+      description="只显示超过两个小时仍未完成，且当前没有任务在运行的上传清理。"
+      emptyDescription="上传过期清理均已完成，或正在正常等待或重试。"
       items={items}
       nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
@@ -228,8 +228,8 @@ export function PrivateObjectCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未回收、且当前没有有效删除租约的私有资源。"
-      emptyDescription="私有资源回收均已完成，或仍处于正常宽限与重试窗口。"
+      description="只显示超过两个小时仍未回收，且当前没有任务在运行的私有资源。"
+      emptyDescription="私有资源回收均已完成，或正在正常等待或重试。"
       items={items}
       nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
@@ -261,8 +261,8 @@ export function PublicationCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未推进、且当前执行 fence 已失效的发布资源清理。"
-      emptyDescription="发布资源清理均已完成，或仍处于正常等待与重试窗口。"
+      description="只显示超过两个小时仍未推进，且当前没有任务在运行的发布资源清理。"
+      emptyDescription="发布资源清理均已完成，或正在正常等待或重试。"
       items={items}
       nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}

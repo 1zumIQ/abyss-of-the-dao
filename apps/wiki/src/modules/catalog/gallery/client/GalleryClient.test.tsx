@@ -1233,7 +1233,7 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '创意工坊' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '道渊工坊' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
 
     await user.click(trigger);
@@ -1251,7 +1251,7 @@ describe('GalleryClient', () => {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
-    const workshopLink = screen.getByRole('link', { name: '创意工坊' });
+    const workshopLink = screen.getByRole('link', { name: '道渊工坊' });
     expect(workshopLink).toHaveAttribute('href', '/workshop');
     expect(workshopLink).not.toHaveAttribute('data-next-link');
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();

@@ -90,12 +90,12 @@ describe('ReviewDiffData', () => {
 
     expect(screen.getByText('/displayName')).toBeInTheDocument();
     expect(mocks.enabled).toHaveBeenLastCalledWith(true);
-    expect(screen.getByRole('link', { name: '打开提交后正文' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '打开本次提交内容' })).toHaveAttribute(
       'href',
       expect.stringContaining(`section=entry&entryId=${entryId}`),
     );
     expect(screen.getByRole('link', {
-      name: `${entryId} 差异深链`,
+      name: `${entryId} 相关内容`,
     })).toHaveAttribute(
       'href',
       `#review-diff-entry-${entryId}`,

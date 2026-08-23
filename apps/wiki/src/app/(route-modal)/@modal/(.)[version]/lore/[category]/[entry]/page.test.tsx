@@ -50,7 +50,7 @@ describe('intercepted lore modal route', () => {
     );
 
     expect(await screen.findByRole('dialog', { name: '境界' })).toBeInTheDocument();
-    expect(screen.getByText('词条 ID')).toBeInTheDocument();
+    expect(screen.getByText('词条编号')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '分享' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '收藏' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();

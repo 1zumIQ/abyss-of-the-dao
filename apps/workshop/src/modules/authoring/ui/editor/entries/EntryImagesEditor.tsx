@@ -74,8 +74,8 @@ export function EntryImagesEditor({
     <section className="c-entries-images" aria-labelledby={`${idPrefix}-images-title`}>
       <div className="c-entries-images__head">
         <div className="c-entries-field-label-row">
-          <h4 id={`${idPrefix}-images-title`}>实体图片</h4>
-          <WorkshopHelpHint label="实体图片">
+          <h4 id={`${idPrefix}-images-title`}>条目图片</h4>
+          <WorkshopHelpHint label="条目图片">
             图片会按此顺序随作品发布并对外提供。
           </WorkshopHelpHint>
         </div>
@@ -89,11 +89,11 @@ export function EntryImagesEditor({
             { assetId: null, theme: 'default', tags: [] },
           ])}
         >
-          添加图片
+          添加条目图片
         </Button>
       </div>
       {images.length === 0 ? (
-        <p className="c-entries-images__empty">当前实体没有图片。</p>
+        <p className="c-entries-images__empty">当前条目没有图片。</p>
       ) : (
         <ol className="c-entries-images__list">
           {images.map((image, index) => (
@@ -138,12 +138,12 @@ export function EntryImagesEditor({
               <div className="c-entries-image__grid">
                 <Field>
                   <FieldLabel id={`${idPrefix}-image-${index}-assetId-label`}>
-                    图片资源
+                    条目图片 {index + 1}
                   </FieldLabel>
                   <EntryImagePicker
                     id={`${idPrefix}-image-${index}-assetId`}
                     labelledBy={`${idPrefix}-image-${index}-assetId-label`}
-                    ariaLabel={`图片 ${index + 1} 资源`}
+                    ariaLabel={`条目图片 ${index + 1}`}
                     assets={assets}
                     value={image.assetId}
                     disabled={disabled}

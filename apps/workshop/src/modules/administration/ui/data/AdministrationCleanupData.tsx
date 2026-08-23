@@ -122,7 +122,7 @@ export function AdministrationCleanupData({
 
   return (
     <AdministrationPage
-      lead="分别核查三个清理领域中已经超过完整协调窗口的任务；后台交接正在等待时不会重复安排。"
+      lead="查看长期未完成且当前没有任务在运行的清理项；正常等待或重试的任务不会重复安排。"
       section="cleanup"
       title="清理异常"
     >
@@ -130,7 +130,7 @@ export function AdministrationCleanupData({
         <LaneState
           data={uploads.data !== undefined}
           error={uploads.error}
-          loadingDescription="正在加载超过处理窗口的上传清理。"
+          loadingDescription="正在加载长期未完成的上传清理。"
           loadingTitle="正在读取上传过期清理…"
           reset={() => { void uploads.mutate(); }}
           returnTo={returnTo}
@@ -152,7 +152,7 @@ export function AdministrationCleanupData({
         <LaneState
           data={privateObjects.data !== undefined}
           error={privateObjects.error}
-          loadingDescription="正在加载超过处理窗口的私有资源回收。"
+          loadingDescription="正在加载长期未完成的私有资源回收。"
           loadingTitle="正在读取私有资源回收…"
           reset={() => { void privateObjects.mutate(); }}
           returnTo={returnTo}
@@ -174,7 +174,7 @@ export function AdministrationCleanupData({
         <LaneState
           data={publications.data !== undefined}
           error={publications.error}
-          loadingDescription="正在加载超过处理窗口的发布资源清理。"
+          loadingDescription="正在加载长期未完成的发布资源清理。"
           loadingTitle="正在读取发布资源清理…"
           reset={() => { void publications.mutate(); }}
           returnTo={returnTo}

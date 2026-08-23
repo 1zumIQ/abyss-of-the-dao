@@ -28,13 +28,13 @@ function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
   return (
     <dl className="c-info-grid c-lore-info-grid c-lore-modal__info-grid">
       <div>
-        <dt>词条 ID</dt>
+        <dt>词条编号</dt>
         <dd>#{entry.id}</dd>
       </div>
       <div className="c-info-grid__alias">
         <dt>关键词</dt>
         <dd>
-          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '未载'} />
+          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '暂无资料'} />
         </dd>
       </div>
     </dl>

@@ -11,7 +11,7 @@ export function WorkshopAccessGateState({
 }: WorkshopAccessGateStateProps) {
   const content = state === 'preparing'
     ? {
-      title: '创意工坊正在准备',
+      title: '道渊工坊正在准备',
       description: '测试期间仅向测试账户开放。你可以从右上角的设置登录 Discord。',
     }
     : {

@@ -116,7 +116,7 @@ export function DashboardOverview({
             { label: '规范图片', bytes: dashboard.usage.unpublishedPrivateBlobBytes },
             { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
-          detail="当前未发布工作项在审核与发布期间仍占用图片额度。"
+          detail="当前未发布内容在审核与发布期间仍占用图片额度。"
         />
       </div>
     </section>

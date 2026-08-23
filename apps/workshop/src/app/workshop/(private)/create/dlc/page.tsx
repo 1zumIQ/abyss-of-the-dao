@@ -19,7 +19,7 @@ export default async function CreateDlcPage() {
         <div className="c-page-head__copy">
           <h1 className="c-page-head__title">创建官方 DLC</h1>
           <p className="c-page-head__description">
-            填写公开信息，创建后进入编辑器。技术名称创建后不可修改。
+            填写公开信息，创建后进入编辑器。作品ID创建后不可修改。
           </p>
         </div>
       </header>

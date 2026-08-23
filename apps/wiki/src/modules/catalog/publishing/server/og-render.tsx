@@ -828,8 +828,8 @@ function renderDiscordDefaultOg({
   message: string;
   wikiAvatarUrl: string;
 }) {
-  const aliasesStr = character.aliases.join('、') || '未载';
-  const affiliationStr = character.affiliation || '未载';
+  const aliasesStr = character.aliases.join('、') || '暂无资料';
+  const affiliationStr = character.affiliation || '未知';
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const isMale = character.gender === '男';
   const isFemale = character.gender === '女';
@@ -1157,7 +1157,7 @@ function renderDiscordFragmentOg({
   fragment: string | undefined;
   wikiAvatarUrl: string;
 }) {
-  const affiliationStr = character.affiliation || '未载';
+  const affiliationStr = character.affiliation || '未知';
   const realmStr = displayRealmLabel(character.realm, character.realmTier);
   const realmColor = getRealmColor(character.realmTier);
   const genderColor = getGenderColor(character.gender);

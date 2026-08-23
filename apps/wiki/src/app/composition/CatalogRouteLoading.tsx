@@ -9,7 +9,7 @@ type CatalogLoadingProps = {
 const SECTION_CONFIG = {
   lore: {
     label: '设定集',
-    message: '正在展开设定集',
+    message: '正在加载设定内容',
     pageClassName: 'c-lore-page',
     shellClassName: 'c-lore-page__shell',
     readerClassName: 'c-lore-page__reader',
@@ -18,7 +18,7 @@ const SECTION_CONFIG = {
   },
   fortune: {
     label: '气运库',
-    message: '正在整理气运库',
+    message: '正在加载气运内容',
     pageClassName: 'c-fortune-page',
     shellClassName: 'c-fortune-page__shell',
     readerClassName: 'c-fortune-page__reader',

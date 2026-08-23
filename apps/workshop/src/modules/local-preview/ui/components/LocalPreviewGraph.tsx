@@ -101,7 +101,7 @@ function LocalPreviewGraphLinearSummary({
       <ol>
         {graph.nodes.map((node) => <li key={node.nodeId}>{node.accessibleText}</li>)}
       </ol>
-      <h4>关系</h4>
+      <h4>依赖关系</h4>
       <ul>
         {graph.edges.map((edge) => <li key={edge.edgeId}>{edge.accessibleText}</li>)}
         {graph.unresolvedRelations.map((relation) => (
@@ -144,13 +144,13 @@ export function LocalPreviewGraph({
         actions={
           <>
             <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
-            <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
+            <Badge variant="outline">{graph.summary.edgeCount} 条依赖关系</Badge>
             {graph.summary.blockedNodes > 0 ? (
               <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
             ) : null}
           </>
         }
-        actionsLabel="依赖图统计"
+        actionsLabel="依赖关系统计"
         headingId={headingId}
         meta={headerStats.length > 0 ? (
           <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">

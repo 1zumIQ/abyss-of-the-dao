@@ -130,7 +130,8 @@ export function ConsumerReleaseView({
             <time dateTime={release.publishedAt}>
               {formatPublishedDate(release.publishedAt)}
             </time>
-            <span>{formatBytes(release.artifact.byteLength)}</span>
+            <span>作品编号：<code>{release.packageId}</code></span>
+            <span>内容大小：{formatBytes(release.artifact.byteLength)}</span>
             <PackageDownloadCount count={downloadCount} />
           </div>
           <div className="c-pub-hero__actions">{actions}</div>

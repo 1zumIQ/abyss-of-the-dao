@@ -1,4 +1,6 @@
 export type EmbedFrameCopy = {
+  frameLabel: string;
+  closeFrameLabel: string;
   loadingLabel: string;
   closeLabel: string;
   fallbackTitle: string;
@@ -9,7 +11,9 @@ export type EmbedFrameCopy = {
 };
 
 const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
-  loadingLabel: '正在窥探天道…',
+  frameLabel: '道渊内容窗口',
+  closeFrameLabel: '关闭道渊内容窗口',
+  loadingLabel: '正在加载道渊内容…',
   closeLabel: '关闭',
   fallbackTitle: '内容加载失败',
   diagnosticsLabel: '服务与网络状态',
@@ -19,6 +23,8 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
 };
 
 const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
+  frameLabel: 'DaoYuan content frame',
+  closeFrameLabel: 'Close DaoYuan content frame',
   loadingLabel: 'Loading DaoYuan…',
   closeLabel: 'Close',
   fallbackTitle: 'Content could not load',

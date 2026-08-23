@@ -162,13 +162,13 @@ describe('WorkshopHeader', () => {
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
     renderHeader();
 
-    expect(screen.getByRole('link', { name: '创意工坊' }))
+    expect(screen.getByRole('link', { name: '道渊工坊' }))
       .toHaveAttribute('href', '/workshop');
     expect(screen.queryByText('道')).not.toBeInTheDocument();
     expect(screen.queryByText('DaoYuan Workshop')).not.toBeInTheDocument();
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const desktopPreviewLink = within(desktopNavigation).getByRole('link', {
       name: '本地预览',
@@ -194,7 +194,7 @@ describe('WorkshopHeader', () => {
       '创作中心',
       '管理中心',
       '设置',
-      '返回 Wiki',
+      '返回道渊 WIKI',
       '切换亮色与暗色主题',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
@@ -206,7 +206,7 @@ describe('WorkshopHeader', () => {
     expect(within(mobileDialog).getByText('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。'))
       .toBeVisible();
     const mobileNavigation = await screen.findByRole('navigation', {
-      name: 'Workshop 移动端导航',
+      name: '道渊工坊移动端导航',
     });
     const mobilePreviewLink = within(mobileNavigation).getByRole('link', {
       name: '本地预览',
@@ -221,7 +221,7 @@ describe('WorkshopHeader', () => {
     expect(mobileGovernanceLink).toHaveAttribute('data-prefetch', 'false');
     expect(mobileGovernanceLink).not.toHaveAttribute('target');
     expect(mobileGovernanceLink).not.toHaveAttribute('rel');
-    expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
+    expect(within(mobileNavigation).getByRole('link', { name: '返回道渊 WIKI' }))
       .toHaveAttribute('href', '/');
     expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
 
@@ -235,7 +235,7 @@ describe('WorkshopHeader', () => {
     renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const previewLink = within(desktopNavigation).getByRole('link', {
       name: '本地预览',
@@ -285,7 +285,7 @@ describe('WorkshopHeader', () => {
     renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
       name: '管理中心（在新窗口打开）',
@@ -293,14 +293,14 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(desktopGovernanceLink).toHaveAttribute('data-prefetch', 'false');
-    expect(within(desktopNavigation).queryByRole('link', { name: '返回 Wiki' }))
+    expect(within(desktopNavigation).queryByRole('link', { name: '返回道渊 WIKI' }))
       .not.toBeInTheDocument();
     expect(within(desktopNavigation).getByRole('button', { name: '设置' }))
       .toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
     const mobileNavigation = await screen.findByRole('navigation', {
-      name: 'Workshop 移动端导航',
+      name: '道渊工坊移动端导航',
     });
     const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
       name: '管理中心（在新窗口打开）',
@@ -308,7 +308,7 @@ describe('WorkshopHeader', () => {
     expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
     expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(mobileGovernanceLink).toHaveAttribute('data-prefetch', 'false');
-    expect(within(mobileNavigation).queryByRole('link', { name: '返回 Wiki' }))
+    expect(within(mobileNavigation).queryByRole('link', { name: '返回道渊 WIKI' }))
       .not.toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('button', { name: '设置' }))
       .toBeInTheDocument();
@@ -320,7 +320,7 @@ describe('WorkshopHeader', () => {
     renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const creatorLink = within(desktopNavigation).getByRole('link', {
       name: '创作中心',
@@ -336,7 +336,7 @@ describe('WorkshopHeader', () => {
     renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const governanceLink = within(desktopNavigation).getByRole('link', {
       name: '管理中心',
@@ -355,7 +355,7 @@ describe('WorkshopHeader', () => {
     );
     renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     const settingsButton = within(desktopNavigation).getByRole('button', {
       name: '设置',
@@ -439,7 +439,7 @@ describe('WorkshopHeader', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
     const navigation = await screen.findByRole('navigation', {
-      name: 'Workshop 移动端导航',
+      name: '道渊工坊移动端导航',
     });
     fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
 
@@ -475,7 +475,7 @@ describe('WorkshopHeader', () => {
 
     renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
 
@@ -510,7 +510,7 @@ describe('WorkshopHeader', () => {
 
     renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
@@ -557,7 +557,7 @@ describe('WorkshopHeader', () => {
 
     renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
     fireEvent.click(await screen.findByRole('button', { name: '使用 Discord 登录' }));
@@ -609,7 +609,7 @@ describe('WorkshopHeader', () => {
 
     renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
     const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
@@ -653,7 +653,7 @@ describe('WorkshopHeader', () => {
       </>
     ));
     const desktopNavigation = screen.getByRole('navigation', {
-      name: 'Workshop 主导航',
+      name: '道渊工坊主导航',
     });
     expect(within(desktopNavigation).getByRole('button', {
       name: '关闭 Workshop',

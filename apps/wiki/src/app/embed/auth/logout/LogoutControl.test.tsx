@@ -19,7 +19,7 @@ describe('LogoutControl', () => {
     const user = userEvent.setup();
     render(<LogoutControl />);
 
-    await user.click(screen.getByRole('button', { name: '清除登录 Cookie / 退出' }));
+    await user.click(screen.getByRole('button', { name: '退出当前账号' }));
 
     expect(logout).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: '已清除登录 Cookie' })).toBeDisabled();
@@ -30,7 +30,7 @@ describe('LogoutControl', () => {
     const user = userEvent.setup();
     render(<LogoutControl />);
 
-    await user.click(screen.getByRole('button', { name: '清除登录 Cookie / 退出' }));
+    await user.click(screen.getByRole('button', { name: '退出当前账号' }));
 
     expect(screen.getByRole('button', { name: '退出失败，点击重试' })).toBeEnabled();
   });

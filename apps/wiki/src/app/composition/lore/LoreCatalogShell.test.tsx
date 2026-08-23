@@ -230,7 +230,7 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('淬体');
 
-    const loadingState = (await screen.findByText('全文索引加载中', { selector: 'span' }))
+    const loadingState = (await screen.findByText('正在加载设定搜索数据', { selector: 'span' }))
       .closest('[role="status"]');
     expect(loadingState).not.toBeNull();
     expect(loadingState).toHaveClass('sr-only');
@@ -271,14 +271,14 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('淬体');
     expect(await screen.findByText(
-      '全文索引加载中',
+      '正在加载设定搜索数据',
       { selector: 'span' },
     )).toBeInTheDocument();
 
     searchFor('');
     expect(await screen.findByText('原始设定内容')).toBeInTheDocument();
     expect(screen.queryByText(
-      '全文索引加载中',
+      '正在加载设定搜索数据',
       { selector: 'span' },
     )).not.toBeInTheDocument();
 
@@ -295,7 +295,8 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('淬体');
 
-    await screen.findByText('正在加载全文索引');
+    const loadingState = await within(screen.getByLabelText('设定正文')).findByRole('status');
+    expect(loadingState).toHaveTextContent('正在加载设定搜索数据');
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
   });
 

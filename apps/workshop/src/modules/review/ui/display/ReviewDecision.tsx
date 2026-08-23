@@ -55,13 +55,13 @@ export function ReviewDecision({
           </div>
           <div className="c-facts__row">
             <dt>审核角色</dt>
-            <dd>{decision.reviewer.label}({decision.reviewer.role})</dd>
+            <dd>{decision.reviewer.label}</dd>
           </div>
         </dl>
 
         {approved ? (
           <div className="c-review-note c-review-note--info">
-            <strong>批准备注:</strong>{decision.note ?? '审核者没有填写额外备注。'}
+            <strong>批准备注：</strong>{decision.note ?? '审核者没有填写额外备注。'}
           </div>
         ) : (
           <>

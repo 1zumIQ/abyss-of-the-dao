@@ -46,7 +46,7 @@ export function DependencyGraphLegend({
         <ul>
           <li>
             <LegendSample />
-            <span>依赖(箭头指向被依赖方)</span>
+            <span>依赖关系（箭头指向被依赖内容）</span>
           </li>
           <li>
             <LegendSample dashed tone="var(--error)" />
@@ -58,13 +58,13 @@ export function DependencyGraphLegend({
           </li>
           <li>
             <LegendSample tone="var(--gold-bright)" width={2.5} />
-            <span>诊断关注</span>
+            <span>需要留意</span>
           </li>
         </ul>
       </details>
       <span className={styles.dependencyGraphLegend__help}>
-        <WorkshopHelpHint label="图例交互">
-          悬停或选中可聚焦依赖链
+        <WorkshopHelpHint label="依赖关系图例">
+          悬停或选中可聚焦相关内容与依赖关系
         </WorkshopHelpHint>
       </span>
     </div>

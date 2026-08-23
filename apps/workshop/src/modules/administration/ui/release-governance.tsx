@@ -54,10 +54,6 @@ export function ReleaseGovernance({
               <dd>{formatAdministrationDateTime(pkg.firstPublishedAt)}</dd>
             </div>
             <div className="c-admin-fact-grid__item">
-              <dt>内容包状态版本号</dt>
-              <dd>{pkg.availabilityRevision}</dd>
-            </div>
-            <div className="c-admin-fact-grid__item">
               <dt>内容包状态更新</dt>
               <dd>{formatAdministrationDateTime(pkg.availabilityUpdatedAt)}</dd>
             </div>
@@ -108,10 +104,6 @@ export function ReleaseGovernance({
                       <div className="c-admin-facts__item">
                         <dt>发布时间</dt>
                         <dd>{formatAdministrationDateTime(release.publishedAt)}</dd>
-                      </div>
-                      <div className="c-admin-facts__item">
-                        <dt>状态版本号</dt>
-                        <dd>{release.availabilityRevision}</dd>
                       </div>
                       <div className="c-admin-facts__item">
                         <dt>状态更新</dt>

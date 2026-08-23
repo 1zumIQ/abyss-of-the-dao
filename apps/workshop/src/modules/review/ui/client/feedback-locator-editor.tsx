@@ -238,7 +238,7 @@ export function FeedbackLocatorEditor({
 
       {hasPreciseLocation ? (
         <details className="c-review-details">
-          <summary>精确定位(可选)</summary>
+          <summary>精确定位（可选）</summary>
           <div className="c-review-details__body">
             {pointerAreas.has(feedback.area) ? (
               <Field>
@@ -250,13 +250,13 @@ export function FeedbackLocatorEditor({
                   placeholder="/summary"
                   value={feedback.pointer}
                 />
-                <FieldDescription>使用 / 开头的字段路径;留空表示整个目标。</FieldDescription>
+                <FieldDescription>使用 / 开头填写具体字段；留空表示整项内容。</FieldDescription>
               </Field>
             ) : null}
 
             {textPositionAreas.has(feedback.area) ? (
               <fieldset>
-                <legend>文本位置(填写时四项必须完整)</legend>
+                <legend>文本位置（填写时四项必须完整）</legend>
                 <div className="c-review-field-grid">
                   {([
                     ['startLine', '起始行'],

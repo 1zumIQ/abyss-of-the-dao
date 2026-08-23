@@ -125,7 +125,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       menuFooterItems={menuFooterItems}
       menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
-      navigationLabel="Workshop 标签导航"
+      navigationLabel="道渊工坊标签导航"
     >
       {children}
     </MobileShell>

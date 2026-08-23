@@ -91,7 +91,7 @@ describe('RelationsEditor focus handoff', () => {
     const addForm = document.getElementById('relation-add-dependencies');
     if (!(addForm instanceof HTMLElement)) throw new TypeError('Missing add form');
 
-    fireEvent.change(within(addForm).getByRole('combobox', { name: '搜索正式内容' }), {
+    fireEvent.change(within(addForm).getByRole('combobox', { name: '搜索公开目录' }), {
       target: { value: 'core' },
     });
     fireEvent.click(await within(addForm).findByRole('option', { name: /道渊核心/u }));

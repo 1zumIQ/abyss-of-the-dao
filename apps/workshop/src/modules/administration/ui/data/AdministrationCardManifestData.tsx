@@ -22,7 +22,7 @@ export function AdministrationCardManifestData({
 
   return (
     <AdministrationPage
-      lead="检查随代码发布的 Core 清单、组件、条目对应关系和内容校验值；如需修改，请通过代码评审。"
+      lead="检查已发布的卡片清单、组件、条目对应关系和内容校验值；此页面不提供修改功能。"
       section="card-manifests"
       title="卡片清单检查"
     >
@@ -50,7 +50,7 @@ export function AdministrationCardManifestData({
       ) : (
         <AdministrationDataLoading
           title="正在读取卡片清单…"
-          description="正在加载 Core 版本、组件关系与校验值。"
+          description="正在加载核心版本、组件关系与校验值。"
         />
       )}
     </AdministrationPage>

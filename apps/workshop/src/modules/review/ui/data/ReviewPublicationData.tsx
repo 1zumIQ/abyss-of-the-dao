@@ -39,7 +39,7 @@ export function ReviewPublicationData({
   return (
     <ReviewPage
       busy={isLoading}
-      lead="批准后会生成独立的发布任务;这里展示它的执行进度与历史。"
+      lead="批准后会生成独立的发布任务；这里展示它的执行进度与历史。"
       title={data
         ? `发布记录 ${data.packageId}@${data.version}`
         : '发布记录'}

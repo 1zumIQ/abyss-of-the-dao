@@ -245,7 +245,9 @@ async function renderGraph(
     />,
   );
   // 画布布局(ELK)是异步的;门禁并发负载下放宽等待超时。
-  return screen.findByRole('application', { name: '本地配置依赖图' }, { timeout: 15_000 });
+  return screen.findByRole('application', {
+    name: '本地配置内容与依赖关系',
+  }, { timeout: 15_000 });
 }
 
 describe('LocalPreviewGraph', () => {
@@ -265,9 +267,10 @@ describe('LocalPreviewGraph', () => {
       deleteKeyCode: null,
       multiSelectionKeyCode: null,
     });
-    expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel']).toBe('放大依赖图');
+    expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel'])
+      .toBe('放大依赖关系视图');
     expect(screen.getByTestId('flow-controls')).toHaveAttribute('data-show-interactive', 'false');
-    expect(screen.getByRole('button', { name: '定位选中项' }))
+    expect(screen.getByRole('button', { name: '定位选中内容或依赖关系' }))
       .toBeDisabled();
 
     const graphNode = screen.getByRole('button', {
@@ -278,7 +281,9 @@ describe('LocalPreviewGraph', () => {
     fireEvent.keyDown(graphNode, { key: 'Enter' });
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
-    const focusButton = screen.getByRole('button', { name: '定位选中项' });
+    const focusButton = screen.getByRole('button', {
+      name: '定位选中内容或依赖关系',
+    });
     expect(focusButton).toBeEnabled();
     fireEvent.click(focusButton);
     expect(mocks.fitView).toHaveBeenCalledWith(expect.objectContaining({
@@ -296,21 +301,21 @@ describe('LocalPreviewGraph', () => {
     })).toBeInTheDocument();
     expect(within(canvas).queryByText('依赖关系')).not.toBeInTheDocument();
     expect(within(canvas).getByText('图例')).toBeInTheDocument();
-    expect(within(canvas).getByText('依赖(箭头指向被依赖方)')).toBeInTheDocument();
+    expect(within(canvas).getByText(/箭头指向被依赖内容/)).toBeInTheDocument();
     expect(within(canvas).getByText('冲突')).toBeInTheDocument();
   });
 
   it('keeps dependency-chain guidance beside the legend title on demand', async () => {
     const canvas = await renderGraph();
 
-    expect(within(canvas).queryByText('悬停或选中可聚焦依赖链'))
+    expect(within(canvas).queryByText(/相关内容与依赖关系/))
       .not.toBeInTheDocument();
 
     fireEvent.click(within(canvas).getByRole('button', {
-      name: '查看图例交互说明',
+      name: '查看依赖关系图例说明',
     }));
 
-    expect(await screen.findByText('悬停或选中可聚焦依赖链')).toBeInTheDocument();
+    expect(await screen.findByText(/相关内容与依赖关系/)).toBeInTheDocument();
   });
 
   it('lets React Flow own initial fitting and defers refitting until structure changes', async () => {
@@ -330,7 +335,7 @@ describe('LocalPreviewGraph', () => {
     const { rerender, unmount } = render(
       <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
     );
-    await screen.findByRole('application', { name: '本地配置依赖图' }, {
+    await screen.findByRole('application', { name: '本地配置内容与依赖关系' }, {
       timeout: 15_000,
     });
 
@@ -449,7 +454,7 @@ describe('LocalPreviewGraph', () => {
   it('renders an explicit empty state instead of an empty canvas', () => {
     render(<LocalPreviewGraph graph={graphFixture([])} overlay={checkingOverlay()} />);
 
-    expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
+    expect(screen.queryByRole('application', { name: '本地配置内容与依赖关系' }))
       .not.toBeInTheDocument();
     expect(screen.getByText('暂无有效依赖')).toBeInTheDocument();
     expect(screen.getByText(/没有已安装的依赖内容/)).toBeInTheDocument();

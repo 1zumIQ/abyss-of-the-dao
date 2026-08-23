@@ -112,7 +112,7 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('role="tablist"');
     expect(markup.match(/role="tab"/g)).toHaveLength(5);
     expect(markup).toContain('role="tabpanel"');
-    for (const label of ['包字段', '依赖', '条目', '资源', '文本']) {
+    for (const label of ['作品信息', '依赖', '条目', '图片与文件信息', '文本']) {
       expect(markup).toContain(label);
     }
   });
@@ -120,7 +120,7 @@ describe('ReviewDiffCompact', () => {
   it('implements automatic APG tab activation with roving focus', () => {
     render(<ReviewDiffCompact diff={baseDiff()} />);
 
-    const packageTab = screen.getByRole('tab', { name: /包字段/u });
+    const packageTab = screen.getByRole('tab', { name: /作品信息/u });
     const relationsTab = screen.getByRole('tab', { name: /依赖/u });
     const textTab = screen.getByRole('tab', { name: /文本/u });
     expect(packageTab).toHaveAttribute('tabindex', '0');
@@ -152,7 +152,7 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('>Snow</code>');
     expect(markup).not.toContain('&quot;Old snow&quot;');
     expect(markup).not.toContain('&quot;Snow&quot;');
-    expect(markup).toContain('当前显示 1 / 2 项包字段变更');
+    expect(markup).toContain('当前显示 1 / 2 项具体字段变更');
     // 非激活分区不渲染内容。
     expect(markup).not.toContain('daoyuan.core');
     expect(markup).not.toContain('entry_01890d57');
@@ -186,7 +186,7 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('README.md');
     expect(markup).toContain('+2');
     expect(markup).toContain('−1');
-    expect(markup).toContain('4 → 5 行 · 40 → 52 B');
+    expect(markup).toContain('4 → 5 行 · 内容大小 40 → 52 字节');
     expect(markup).toContain('查看文本差异说明');
   });
 
@@ -246,6 +246,6 @@ describe('ReviewDiffCompact', () => {
     });
     const markup = renderToStaticMarkup(<ReviewDiffCompact diff={diff} />);
 
-    expect(markup).toContain('没有包字段变更。');
+    expect(markup).toContain('没有具体字段变更。');
   });
 });

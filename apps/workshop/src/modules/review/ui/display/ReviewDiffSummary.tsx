@@ -26,7 +26,7 @@ export function ReviewDiffSummary({
       <div className="c-panel__body c-review-section__body">
         <dl className="c-stats">
           <div className="c-stat">
-            <dt className="c-stat__label">包字段</dt>
+            <dt className="c-stat__label">作品信息</dt>
             <dd className="c-stat__value">{diff.summary.packageFieldChanges}</dd>
           </div>
           <div className="c-stat">
@@ -38,7 +38,7 @@ export function ReviewDiffSummary({
             <dd className="c-stat__value">{diff.summary.entryChanges}</dd>
           </div>
           <div className="c-stat">
-            <dt className="c-stat__label">资源</dt>
+            <dt className="c-stat__label">图片与文件信息</dt>
             <dd className="c-stat__value">{diff.summary.assetChanges}</dd>
           </div>
           <div className="c-stat">
@@ -49,12 +49,12 @@ export function ReviewDiffSummary({
 
         <div className="c-review-diff-identity">
           <p>
-            基线:{diff.baselinePackage
+            对比版本：{diff.baselinePackage
               ? <code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
-              : '无(首次发布)'}
+              : '无（首次发布）'}
           </p>
           <p>
-            当前:<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+            当前版本：<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
           </p>
         </div>
         <p className="c-review-note">

@@ -53,7 +53,7 @@ describe('lore category layout', () => {
       params: Promise.resolve({ version: 'v52' }),
     }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('正在展开设定集');
+    expect(screen.getByRole('status')).toHaveTextContent('正在加载设定内容');
     expect(screen.getByRole('status').closest('[aria-busy="true"]')).toBeNull();
   });
 });

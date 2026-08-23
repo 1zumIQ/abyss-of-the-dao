@@ -125,7 +125,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       menuFooterItems={menuFooterItems}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}
-      navigationLabel="Wiki 移动端标签导航"
+      navigationLabel="道渊 WIKI 移动端标签导航"
     >
       {children}
     </MobileShell>

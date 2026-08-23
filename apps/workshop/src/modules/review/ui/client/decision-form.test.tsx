@@ -64,7 +64,7 @@ describe('ReviewDecisionForm command outcome', () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole('textbox', { name: '审核备注(可选)' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '审核备注（可选）' }), {
       target: { value: 'Looks good' },
     });
     fireEvent.click(screen.getByRole('button', {
