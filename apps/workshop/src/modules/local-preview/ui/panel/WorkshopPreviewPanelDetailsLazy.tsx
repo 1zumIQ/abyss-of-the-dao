@@ -12,6 +12,7 @@ export interface WorkshopPreviewPanelDetailsLazyProps {
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
   preview: WorkshopPreviewContextValue;
   showFullPreviewAction: boolean;
+  showPreviewActions: boolean;
 }
 
 export const WorkshopPreviewPanelDetailsLazy = dynamic(
