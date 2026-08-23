@@ -884,7 +884,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     if (state.active !== session || session.attempt !== attempt) return;
     try {
       const encoded = workshopTavernHostMessageCodec.encode(message);
-      const transfer = message.type === 'snapshot'
+      const transfer = (message.type === 'snapshot' || message.type === 'result')
         && message.snapshotBytes.buffer instanceof ArrayBuffer
         ? [message.snapshotBytes.buffer]
         : [];

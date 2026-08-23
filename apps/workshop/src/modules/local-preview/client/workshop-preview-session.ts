@@ -629,12 +629,6 @@ export class WorkshopPreviewSession {
     return this.#dispatch({ kind: 'reset-changes' });
   }
 
-  async acceptCurrentState(): Promise<WorkshopPreviewWorkerViewState> {
-    this.#supersedePendingCardImports();
-    await this.start();
-    return this.#dispatch({ kind: 'accept-current-state' });
-  }
-
   async hydrateReleaseDocuments(
     selections: readonly Readonly<{ packageId: string; version: string }>[],
   ): Promise<WorkshopPreviewWorkerViewState> {

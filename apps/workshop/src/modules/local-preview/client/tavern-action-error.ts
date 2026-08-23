@@ -1,7 +1,8 @@
 'use client';
 
-import type {
-  WorkshopTavernFailureDiagnosticV1,
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  type WorkshopTavernFailureDiagnosticV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
@@ -71,6 +72,8 @@ const fieldLabels: Record<
   'character-regex': '当前角色 Regex',
   'character-regex.identity': '当前角色 Regex 标识',
   'character-regex.placement': '当前角色 Regex 匹配位置',
+  'character-regex.find-regex': '当前角色 Regex 查找表达式',
+  'character-regex.replace-string': '当前角色 Regex 替换文本',
   'character-regex.substitute-mode': '当前角色 Regex 替换模式',
   'character-regex.depth': '当前角色 Regex 深度',
   plan: '应用计划',
@@ -80,6 +83,8 @@ const fieldLabels: Record<
   regexes: '角色 Regex',
 };
 
+const textLimitMiB = WORKSHOP_TAVERN_PROTOCOL_LIMITS.text / (1_024 * 1_024);
+
 function formatDiagnostic(
   diagnostic: WorkshopTavernFailureDiagnosticV1 | undefined,
 ): string {
@@ -87,7 +92,10 @@ function formatDiagnostic(
   const field = diagnostic.field === undefined
     ? ''
     : `，字段：${fieldLabels[diagnostic.field]}`;
-  return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}。`;
+  const reason = diagnostic.reason === 'size-limit-exceeded'
+    ? `，原因：单段文字超过 ${textLimitMiB} MiB 上限`
+    : '';
+  return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}${reason}。`;
 }
 
 export function presentWorkshopTavernActionError(

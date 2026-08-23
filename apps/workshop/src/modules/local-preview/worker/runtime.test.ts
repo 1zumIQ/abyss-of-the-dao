@@ -49,6 +49,11 @@ import {
   type WorkshopPreviewWorkerResponse,
 } from './protocol';
 import {
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
+  type WorkshopTavernApplyWorkerResponseV1,
+} from './tavern-apply-protocol';
+import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerRegistryAcceptancePort,
   type WorkshopPreviewWorkerTimer,
@@ -585,12 +590,21 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponseV2[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
       try {
         const response = decodeWorkshopPreviewWorkerResponse(message);
         responses.push(response);
         options.onResponse?.(response);
+        return;
+      } catch {
+        // The runtime shares one Worker transport across independent protocols.
+      }
+      try {
+        tavernApplyResponses.push(
+          workshopTavernApplyWorkerResponseCodec.decode(message).data,
+        );
       } catch {
         detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(message));
       }
@@ -634,6 +648,19 @@ function createHarness(options: Readonly<{
       } as WorkshopPreviewWorkerRequest));
     },
     currentRevision: () => revision,
+    async createTavernApplyPlan(
+      snapshotId: string,
+    ): Promise<readonly WorkshopTavernApplyWorkerResponseV1[]> {
+      tavernApplyResponses.length = 0;
+      await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
+        source: 'daoyuan-workshop-tavern-apply-worker',
+        type: 'create-apply-plan',
+        requestId: `tavern_apply_${revision}`,
+        snapshotId,
+        sessionRevision: revision,
+      }));
+      return [...tavernApplyResponses];
+    },
     async detailNode(
       ownerId: string,
     ): Promise<readonly WorkshopLocalPreviewDetailResponseV2[]> {
@@ -1199,7 +1226,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(afterUndo.projection.graph.nodes).toHaveLength(127);
   });
 
-  it('resets every local change in one action and can accept a new baseline', async () => {
+  it('resets every local change in one action', async () => {
     const fixture = await createSignedFixture(2);
     const harness = createHarness({ fixture });
     await harness.send({
@@ -1225,18 +1252,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(reset.packageIntents).toEqual([]);
     expect(reset.undoDepth).toBe(0);
 
-    const changed = finalState(await harness.send({
-      kind: 'set-package-intent',
-      packageId: fixturePackageId(0),
-      intent: { operation: 'add-unlocked' },
-    }));
-    expect(changed.undoDepth).toBe(1);
-    const accepted = finalState(await harness.send({
-      kind: 'accept-current-state',
-    }));
-    expect(accepted.packageIntents).toEqual(changed.packageIntents);
-    expect(accepted.projection).toEqual(changed.projection);
-    expect(accepted.undoDepth).toBe(0);
   });
 
   it('fails an empty one-step undo without mutating the stable state', async () => {
@@ -1459,6 +1474,44 @@ describe('Workshop preview Worker runtime', () => {
     expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
   });
 
+  it('rejects a Tavern request whose identity differs from its canonical bytes', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_inner_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: null,
+        extensions: [],
+      },
+      diagnostics: [],
+    });
+
+    const rejected = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId: 'snapshot_outer_0123456789',
+      snapshotBytes,
+    });
+
+    expect(rejected.at(-1)).toMatchObject({
+      kind: 'error',
+      failure: { category: 'input', code: 'CARD_INVALID' },
+    });
+  });
+
   it('imports one locally modified reviewed Regex without blocking unrelated checks', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
@@ -1616,6 +1669,83 @@ describe('Workshop preview Worker runtime', () => {
     expect(checked.projection.graph.edges).toContainEqual(expect.objectContaining({
       sourceNodeId: unrelated?.nodeId,
       targetNodeId: core?.nodeId,
+    }));
+
+    const appliedSnapshotId = 'snapshot_custom_regex_applied';
+    const appliedSnapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: appliedSnapshotId,
+      cardName: card.manifest.source.formalName,
+      installation: null,
+      worldbookEntries: [],
+      regexes: card.regexes.map((regex, index) => ({
+        sourceId: `worker-regex-source-${index + 1}`,
+        managed: null,
+        regex: regex.id === card.modifiedEntryId
+          ? { ...regex, enabled: false }
+          : regex,
+      })),
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
+      diagnostics: [],
+    });
+    const appliedBaseline = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId: appliedSnapshotId,
+      snapshotBytes: appliedSnapshotBytes,
+    });
+    expect(appliedBaseline).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+    expect(finalState(appliedBaseline).undoDepth).toBe(0);
+
+    const resetToDefault = await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'reset-entry-switch-default',
+        owner: { kind: 'component', id: card.legacyComponentId },
+        entryId: card.modifiedEntryId,
+      },
+    });
+    expect(resetToDefault).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+    expect(finalState(resetToDefault).undoDepth).toBe(1);
+
+    const recheck = await harness.send({ kind: 'repair' });
+    const recheckPlan = recheck.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!recheckPlan || recheckPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected a post-apply dependency-check hydration plan');
+    }
+    const rechecked = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: recheckPlan.requestId,
+      documents: [],
+    }));
+    expect(rechecked.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+    });
+    const nextPlan = await harness.createTavernApplyPlan(appliedSnapshotId);
+    expect(nextPlan).toContainEqual(expect.objectContaining({
+      type: 'apply-plan',
+      plan: expect.objectContaining({ snapshotId: appliedSnapshotId }),
     }));
   });
 

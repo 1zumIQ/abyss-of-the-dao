@@ -46,9 +46,9 @@ function LocalPreviewPageHeader({
             className={`c-page-head__title ${styles.pageTitle}`}
             id="local-preview-page-title"
           >
-            本地配置预览
+            配置
           </h1>
-          <WorkshopHelpHint label="本地配置预览">
+          <WorkshopHelpHint label="配置">
             选择角色卡，查看已安装内容和可以进行的调整。
           </WorkshopHelpHint>
         </div>
@@ -99,7 +99,7 @@ function LocalPreviewWorkspaceLayout({
     <div className={styles.viewport}>
       <MobileShellChrome
         leadingActions={mobileAction}
-        title="本地配置预览"
+        title="配置"
       />
       <LocalPreviewPageHeader
         action={(

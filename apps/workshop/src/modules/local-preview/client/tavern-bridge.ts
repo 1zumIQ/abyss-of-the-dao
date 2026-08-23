@@ -89,7 +89,9 @@ export type WorkshopTavernApplyStateV1 = Readonly<{
 }>;
 
 export type WorkshopTavernApplyResultV1 = Readonly<{
+  sourceSnapshotId: string;
   snapshotId: string;
+  snapshotBytes: Uint8Array;
   partial: false;
 }>;
 
@@ -425,7 +427,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       pendingActions.delete(message.actionId);
       clearTimer(pending.timer);
       pending.resolve({
+        sourceSnapshotId: message.sourceSnapshotId,
         snapshotId: message.snapshotId,
+        snapshotBytes: message.snapshotBytes,
         partial: message.partial,
       });
       return;

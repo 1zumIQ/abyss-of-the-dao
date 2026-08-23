@@ -115,7 +115,12 @@ type PreparedRecord = Readonly<{
 }>;
 
 type ApplyOutcome =
-  | Readonly<{ kind: 'result'; snapshotId: string }>
+  | Readonly<{
+    kind: 'result';
+    sourceSnapshotId: string;
+    snapshotId: string;
+    snapshotBytes: Uint8Array;
+  }>
   | Readonly<{
     kind: 'failure';
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
@@ -176,7 +181,12 @@ function safeFailureDiagnostic(
     ? error.diagnostic.stage
     : fallback.stage;
   const field = error.diagnostic.field ?? fallback.field;
-  return field === undefined ? { stage } : { stage, field };
+  const reason = error.diagnostic.reason;
+  return {
+    stage,
+    ...(field === undefined ? {} : { field }),
+    ...(reason === undefined ? {} : { reason }),
+  };
 }
 
 function randomToken(): string {
@@ -1498,7 +1508,9 @@ export class WorkshopTavernController {
         this.#emit(emit, {
           type: 'result',
           actionId: message.actionId,
+          sourceSnapshotId: prior.sourceSnapshotId,
           snapshotId: prior.snapshotId,
+          snapshotBytes: Uint8Array.from(prior.snapshotBytes),
           partial: false,
         });
       } else {
@@ -1716,13 +1728,17 @@ export class WorkshopTavernController {
       }
       const outcome: ApplyOutcome = {
         kind: 'result',
-        snapshotId: prepared.capture.snapshot.snapshotId,
+        sourceSnapshotId: prepared.capture.snapshot.snapshotId,
+        snapshotId: finalCapture.snapshot.snapshotId,
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(finalCapture.snapshot),
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {
         type: 'result',
         actionId: message.actionId,
+        sourceSnapshotId: outcome.sourceSnapshotId,
         snapshotId: outcome.snapshotId,
+        snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
     } catch (error) {
