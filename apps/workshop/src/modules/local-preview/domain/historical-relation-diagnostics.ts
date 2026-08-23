@@ -27,11 +27,15 @@ export type LocalPreviewHistoricalRelationSatisfactionV1 =
   | 'conflicting'
   | 'unverified';
 
+export const localPreviewHistoricalRelationDiagnosticCodesV1 = [
+  'DEPENDENCY_MISSING',
+  'DEPENDENCY_RANGE_UNSATISFIED',
+  'DECLARED_CONFLICT',
+  'DEPENDENCY_CYCLE',
+] as const;
+
 export type LocalPreviewHistoricalRelationDiagnosticCodeV1 =
-  | 'DEPENDENCY_MISSING'
-  | 'DEPENDENCY_RANGE_UNSATISFIED'
-  | 'DECLARED_CONFLICT'
-  | 'DEPENDENCY_CYCLE';
+  typeof localPreviewHistoricalRelationDiagnosticCodesV1[number];
 
 export type LocalPreviewHistoricalRelationV1 = Readonly<{
   kind: LocalPreviewHistoricalRelationKindV1;

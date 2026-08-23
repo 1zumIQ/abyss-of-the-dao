@@ -21,10 +21,14 @@ export {
   type WorkshopPreviewDirectSwitchAction,
   type WorkshopPreviewPackageContentAction,
   type WorkshopPreviewPackageIntent,
-  type WorkshopPreviewPackageSelection,
   type WorkshopPreviewReleaseSelections,
   type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewRegistryAvailability,
   type WorkshopPreviewUiError,
   type WorkshopPreviewUiErrorCode,
 } from './WorkshopPreviewProvider';
+
+export {
+  selectWorkshopPreviewPackageSelection,
+  type WorkshopPreviewPackageSelection,
+} from './package-selection';

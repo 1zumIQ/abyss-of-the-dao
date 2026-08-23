@@ -29,15 +29,7 @@ export function WorkshopPreviewActions({
   onRepairFeedback,
 }: WorkshopPreviewActionsProps) {
   const { actions, state } = preview;
-  const stableVerdict = state.projection.graph.verdict;
-  // 求解输入不变时确定性重算结果不变:verdict 判定(含不可满足)下重试必然
-  // 空转,隐藏按钮;仅求解未完成或文档未拉全时重试才可能改变结果。
-  const canRepair = state.card?.status === 'exact'
-    && stableVerdict.status === 'no-verdict'
-    && (
-      stableVerdict.reason === 'resolution-incomplete'
-      || stableVerdict.reason === 'closure-incomplete'
-    );
+  const canRepair = state.projection.capabilities.repair;
 
   if (!canRepair && state.undoDepth === 0) return null;
 

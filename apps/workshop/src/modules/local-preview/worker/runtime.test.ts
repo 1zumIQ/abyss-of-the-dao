@@ -691,6 +691,16 @@ function finalState(responses: readonly WorkshopPreviewWorkerResponse[]) {
   return response.state;
 }
 
+type WorkerViewState = ReturnType<typeof finalState>;
+
+function packageIntentSelections(state: WorkerViewState) {
+  return state.projection.packages.filter(({ intent }) => intent !== null);
+}
+
+function installedPackageSelections(state: WorkerViewState) {
+  return state.projection.packages.filter(({ actual }) => actual);
+}
+
 describe('Workshop preview Worker runtime', () => {
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
@@ -727,11 +737,10 @@ describe('Workshop preview Worker runtime', () => {
     const firstState = finalState(firstImport);
 
     expect(firstState.transition).toBe('first-card-merged');
-    expect(firstState.packageIntents).toHaveLength(1);
-    expect(firstState.installedReleases).toEqual([expect.objectContaining({
+    expect(packageIntentSelections(firstState)).toHaveLength(1);
+    expect(installedPackageSelections(firstState)).toEqual([expect.objectContaining({
       packageId,
-      version,
-      status: 'available',
+      actualVersion: version,
     })]);
     expect(firstState.projection).toMatchObject({
       kind: 'intent-overlay',
@@ -763,7 +772,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(replacementProgress?.kind).toBe('progress');
     if (replacementProgress?.kind !== 'progress') throw new TypeError('Expected progress');
     expect(replacementProgress.state.card).toEqual(firstState.card);
-    expect(replacementProgress.state.packageIntents).toEqual(firstState.packageIntents);
     expect(replacementProgress.state.projection).toEqual(firstState.projection);
     expect(failedReplacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
@@ -774,13 +782,14 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'import-card',
       cardBytes: createCardBytes('BETA'),
     });
-    expect(finalState(nextImport)).toEqual(expect.objectContaining({
+    const nextState = finalState(nextImport);
+    expect(nextState).toEqual(expect.objectContaining({
       transition: 'card-replaced',
-      packageIntents: [],
       undoDepth: 0,
-      locks: 0,
-      exclusions: 0,
     }));
+    expect(packageIntentSelections(nextState)).toEqual([]);
+    expect(nextState.projection.packages.every(({ hardPinned }) => !hardPinned))
+      .toBe(true);
     expect(firstMerge).toHaveBeenCalledTimes(1);
   });
 
@@ -824,8 +833,8 @@ describe('Workshop preview Worker runtime', () => {
     });
     const clearedState = finalState(cleared);
     expect(clearedState.packageIntentDirection).toBe('uninstall');
-    expect(clearedState.packageIntents).toEqual([]);
-    expect(clearedState.locks).toBe(0);
+    expect(packageIntentSelections(clearedState)).toEqual([]);
+    expect(clearedState.projection.packages).toEqual([]);
     expect(clearedState.projection.graph.nodes).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ ownerId: packageId })]),
     );
@@ -866,8 +875,15 @@ describe('Workshop preview Worker runtime', () => {
     const clearedState = finalState(cleared);
     // Unlocking keeps the package installed, so the direction stays 'install'.
     expect(clearedState.packageIntentDirection).toBe('install');
-    expect(clearedState.packageIntents).toEqual([]);
-    expect(clearedState.locks).toBe(0);
+    expect(packageIntentSelections(clearedState)).toEqual([]);
+    expect(clearedState.projection.packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        actual: true,
+        proposed: true,
+        hardPinned: false,
+      }),
+    ]);
     expect(clearedState.projection.graph.nodes).toEqual(
       expect.arrayContaining([expect.objectContaining({
         ownerId: packageId,
@@ -934,15 +950,15 @@ describe('Workshop preview Worker runtime', () => {
         verdict: 'valid-with-warnings',
         reason: null,
       },
-      packageIntents: [{
-        packageId,
-        operation: 'pin',
-        version,
-      }],
       closure: { status: 'complete', releases: 1 },
       undoDepth: 1,
       projection: {
         kind: 'resolved',
+        packages: [expect.objectContaining({
+          packageId,
+          intent: { operation: 'pin', version },
+          hardPinned: true,
+        })],
         graph: {
           nodes: expect.arrayContaining([expect.objectContaining({
             ownerId: packageId,
@@ -953,7 +969,7 @@ describe('Workshop preview Worker runtime', () => {
     });
 
     const undone = finalState(await harness.send({ kind: 'undo' }));
-    expect(undone.packageIntents).toEqual([]);
+    expect(packageIntentSelections(undone)).toEqual([]);
     expect(undone.projection.graph.nodes).toEqual(expect.arrayContaining([
       expect.objectContaining({
         ownerId: packageId,
@@ -1031,7 +1047,7 @@ describe('Workshop preview Worker runtime', () => {
     // still-pinned proposal.
     const undone = finalState(await harness.send({ kind: 'undo' }));
     expect(undone.undoDepth).toBe(0);
-    expect(undone.packageIntents).toEqual([]);
+    expect(packageIntentSelections(undone)).toEqual([]);
     expect(undone.projection).toEqual(prePinState.projection);
   });
 
@@ -1099,12 +1115,11 @@ describe('Workshop preview Worker runtime', () => {
     expect(cancelCurrent).toHaveBeenCalledTimes(2);
     expect(terminatedSolves).toBe(1);
     expect(slowKernel.solve).toHaveBeenCalledOnce();
-    expect(finalState(harness.responses)).toMatchObject({
+    const latestState = finalState(harness.responses);
+    expect(latestState).toMatchObject({
       transition: 'intent-updated',
-      packageIntents: [],
-      locks: 0,
-      exclusions: 0,
     });
+    expect(packageIntentSelections(latestState)).toEqual([]);
     expect(harness.responses).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'error' }),
     ]));
@@ -1206,7 +1221,7 @@ describe('Workshop preview Worker runtime', () => {
         packageId: fixturePackageId(packageIndex),
         intent: { operation: 'add-unlocked' },
       }));
-      expect(accepted.packageIntents).toHaveLength(packageIndex + 1);
+      expect(packageIntentSelections(accepted)).toHaveLength(packageIndex + 1);
     }
 
     const rejected = await harness.send({
@@ -1222,7 +1237,7 @@ describe('Workshop preview Worker runtime', () => {
     }));
 
     const afterUndo = finalState(await harness.send({ kind: 'undo' }));
-    expect(afterUndo.packageIntents).toHaveLength(127);
+    expect(packageIntentSelections(afterUndo)).toHaveLength(127);
     expect(afterUndo.projection.graph.nodes).toHaveLength(127);
   });
 
@@ -1249,7 +1264,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(second.undoDepth).toBe(2);
 
     const reset = finalState(await harness.send({ kind: 'reset-changes' }));
-    expect(reset.packageIntents).toEqual([]);
+    expect(packageIntentSelections(reset)).toEqual([]);
     expect(reset.undoDepth).toBe(0);
 
   });
@@ -1313,7 +1328,7 @@ describe('Workshop preview Worker runtime', () => {
     if (!expired || expired.kind !== 'snapshot-expired') {
       throw new TypeError('Expected snapshot expiry');
     }
-    expect(expired.state.packageIntents).toHaveLength(128);
+    expect(packageIntentSelections(expired.state)).toHaveLength(128);
     expect(expired.state.projection).toMatchObject({
       kind: 'intent-overlay',
       graph: {
@@ -1339,7 +1354,7 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'import-card',
       cardBytes: createCardBytes(),
     }));
-    expect(initial.installedReleases).toHaveLength(1);
+    expect(installedPackageSelections(initial)).toHaveLength(1);
 
     const rejected = await harness.send({
       kind: 'import-card',
@@ -1357,8 +1372,14 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'remove' },
     }));
-    expect(afterRemoval.installedReleases).toHaveLength(1);
-    expect(afterRemoval.installedReleases[0]?.packageId).toBe(packageId);
+    expect(installedPackageSelections(afterRemoval)).toEqual([
+      expect.objectContaining({
+        packageId,
+        actual: true,
+        proposed: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    ]);
   });
 
   it('keeps generic local preview available when Registry acceptance fails', async () => {
@@ -1391,8 +1412,8 @@ describe('Workshop preview Worker runtime', () => {
         reason: 'check-incomplete',
       },
       card: expect.objectContaining({ status: 'generic' }),
-      installedReleases: [],
     }));
+    expect(installedPackageSelections(importedState)).toEqual([]);
     expect(importedState.projection.graph.verdict).toMatchObject({
       status: 'no-verdict',
       reason: 'network-incomplete',

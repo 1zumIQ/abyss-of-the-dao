@@ -47,16 +47,26 @@ export function workshopPreviewCardStatus(state: WorkshopPreviewState): string {
 export function workshopPreviewHeaderStats(
   state: WorkshopPreviewState,
 ): readonly WorkshopPreviewHeaderStat[] {
+  let installed = 0;
+  let adjustments = 0;
+  let locked = 0;
+  let removed = 0;
+  for (const selection of state.projection.packages) {
+    if (selection.actual) installed += 1;
+    if (selection.intent !== null) adjustments += 1;
+    if (selection.hardPinned) locked += 1;
+    if (selection.intent?.operation === 'remove') removed += 1;
+  }
   return Object.freeze([
     { label: '角色卡', value: workshopPreviewCardStatus(state) },
     {
       label: '核心',
       value: state.card?.coreVersion ? `v${state.card.coreVersion}` : '待确认',
     },
-    { label: '已安装', value: String(state.installedReleases.length) },
-    { label: '调整', value: String(state.packageIntents.length) },
-    { label: '锁定', value: String(state.locks) },
-    { label: '移除', value: String(state.exclusions) },
+    { label: '已安装', value: String(installed) },
+    { label: '调整', value: String(adjustments) },
+    { label: '锁定', value: String(locked) },
+    { label: '移除', value: String(removed) },
   ]);
 }
 

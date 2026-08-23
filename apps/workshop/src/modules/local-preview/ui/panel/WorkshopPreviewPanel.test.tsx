@@ -15,12 +15,13 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV2,
-  type LocalPreviewProjectionV2,
+  createEmptyLocalPreviewProjectionV3,
+  type LocalPreviewProjectionV3,
 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
+import { workshopPreviewHeaderStats } from './presentation';
 
 const testState = vi.hoisted(() => ({
   pathname: '/workshop',
@@ -85,8 +86,8 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 /** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
-function invalidVerdictProjection(): LocalPreviewProjectionV2 {
-  const base = createEmptyLocalPreviewProjectionV2('resolution-incomplete');
+function invalidVerdictProjection(): LocalPreviewProjectionV3 {
+  const base = createEmptyLocalPreviewProjectionV3('resolution-incomplete');
   const verdict = {
     status: 'verdict' as const,
     verdict: 'invalid' as const,
@@ -95,8 +96,10 @@ function invalidVerdictProjection(): LocalPreviewProjectionV2 {
   };
   return {
     ...base,
+    kind: 'resolved',
+    capabilities: { repair: false },
     graph: { ...base.graph, verdict },
-  } as LocalPreviewProjectionV2;
+  } as LocalPreviewProjectionV3;
 }
 
 function createPreview(
@@ -104,7 +107,11 @@ function createPreview(
   reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
   packageIntentDirection: WorkshopPreviewContextValue['state']['packageIntentDirection'] = null,
 ): WorkshopPreviewContextValue {
-  const projection = createEmptyLocalPreviewProjectionV2(reason);
+  const projection = {
+    ...createEmptyLocalPreviewProjectionV3(reason),
+    kind: reason === 'resolution-incomplete' ? 'actual-only' as const : 'empty' as const,
+    capabilities: { repair: reason === 'resolution-incomplete' },
+  };
   return {
     actions: {
       activateTavernBridge: vi.fn(async () => undefined),
@@ -159,10 +166,6 @@ function createPreview(
         },
         diagnostics: [],
       },
-      installedReleases: [],
-      packageIntents: [],
-      locks: 0,
-      exclusions: 0,
       undoDepth: 0,
       closure: null,
       transition,
@@ -184,6 +187,33 @@ describe('WorkshopPreviewPanel', () => {
       value: 0,
       writable: true,
     });
+  });
+
+  it('counts removed actual packages from the canonical action selection', () => {
+    const preview = createPreview();
+    const state = {
+      ...preview.state,
+      projection: {
+        ...preview.state.projection,
+        kind: 'intent-overlay' as const,
+        packages: [{
+          packageId: 'dlc:daoyuan.removed',
+          actualVersion: '1.0.0',
+          proposedVersion: null,
+          actual: true,
+          proposed: false,
+          hardPinned: false,
+          intent: { operation: 'remove' as const, version: null },
+        }],
+      },
+    };
+
+    expect(workshopPreviewHeaderStats(state).slice(2)).toEqual([
+      { label: '已安装', value: '1' },
+      { label: '调整', value: '1' },
+      { label: '锁定', value: '0' },
+      { label: '移除', value: '1' },
+    ]);
   });
 
   it('loads details on first expansion and shares the Worker projection', async () => {

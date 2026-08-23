@@ -26,6 +26,9 @@ import {
   WorkshopPreviewConsumerPackagePage as ConsumerPackagePage,
   WorkshopPreviewConsumerPublisherPage as ConsumerPublisherPage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+import type {
+  WorkshopPreviewPackageSelection,
+} from '@/modules/local-preview/ui/session';
 
 const mockedPreview = vi.hoisted(() => ({
   query: vi.fn(),
@@ -60,51 +63,11 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
       actions: Record<string, unknown>;
     }).actions,
   }),
-  useWorkshopPreviewPackageSelection: (selectedPackageId: string) => {
-    const previewState = (mockedPreview.value as {
-      state: Readonly<{
-        card: Readonly<{ status: string }> | null;
-        packageIntents: readonly Readonly<{
-          packageId: string;
-          operation: string;
-          version?: string | null;
-        }>[];
-        projection: Readonly<{
-          graph: Readonly<{
-            nodes: readonly Readonly<{
-              kind: string;
-              ownerId: string;
-              membership: Readonly<{
-                actual: boolean;
-                proposed: boolean;
-              }>;
-              versions: Readonly<{
-                actual: string | null;
-                proposed: string | null;
-              }>;
-              hardPinned: boolean;
-            }>[];
-          }>;
-        }>;
-      }>;
-    }).state;
-    const node = previewState.projection.graph.nodes.find((candidate) => (
-      candidate.kind === 'package'
-      && candidate.ownerId === selectedPackageId
-    ));
-    const intent = previewState.packageIntents.find((candidate) => (
-      candidate.packageId === selectedPackageId
-    )) ?? null;
-    return {
-      actualVersion: node?.versions.actual ?? null,
-      proposedVersion: node?.versions.proposed ?? null,
-      actual: node?.membership.actual ?? false,
-      proposed: node?.membership.proposed ?? false,
-      hardPinned: node?.hardPinned ?? false,
-      intent,
-      unsupportedCard: previewState.card?.status === 'unsupported-card',
-    };
-  },
+  useWorkshopPreviewPackageSelection: () => (
+    (mockedPreview.value as {
+      selection: WorkshopPreviewPackageSelection;
+    }).selection
+  ),
 }));
 
 vi.mock(
@@ -165,13 +128,19 @@ function directoryPage(
   };
 }
 
-function previewState() {
-  return {
-    card: null,
-    readOnly: false,
-    packageIntents: [],
-    projection: { graph: { nodes: [] } },
-  };
+function previewSelection(
+  overrides: Partial<WorkshopPreviewPackageSelection> = {},
+): WorkshopPreviewPackageSelection {
+  return Object.freeze({
+    actualVersion: null,
+    proposedVersion: null,
+    actual: false,
+    proposed: false,
+    hardPinned: false,
+    intent: null,
+    unsupportedCard: false,
+    ...overrides,
+  });
 }
 
 function renderPage(element: ReactNode) {
@@ -291,7 +260,7 @@ describe('consumer directory Registry takeover', () => {
     };
     mockedPreview.value = {
       actions: { setPackageIntent: mockedPreview.setPackageIntent },
-      state: previewState(),
+      selection: previewSelection(),
     };
     mockedDownloadCounts.packageCount = 12_345;
     mockedDownloadCounts.counts = new Map();
@@ -580,10 +549,7 @@ describe('consumer directory Registry takeover', () => {
     const serverPage = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: {
-        ...previewState(),
-        card: { status: 'unsupported-card' },
-      },
+      selection: previewSelection({ unsupportedCard: true }),
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'directory',
@@ -605,22 +571,13 @@ describe('consumer directory Registry takeover', () => {
   it('keeps removal available for an unsupported card with an installed yanked release', async () => {
     mockedPreview.value = {
       ...mockedPreview.value,
-      state: {
-        card: { status: 'unsupported-card' },
-        readOnly: false,
-        packageIntents: [],
-        projection: {
-          graph: {
-            nodes: [{
-              kind: 'package',
-              ownerId: detailPackageId,
-              membership: { actual: true, proposed: true },
-              versions: { actual: '2.0.0', proposed: '2.0.0' },
-              hardPinned: false,
-            }],
-          },
-        },
-      },
+      selection: previewSelection({
+        actualVersion: '2.0.0',
+        proposedVersion: '2.0.0',
+        actual: true,
+        proposed: true,
+        unsupportedCard: true,
+      }),
     };
     mockedRegistry.query.mockResolvedValue({
       kind: 'exact-release',

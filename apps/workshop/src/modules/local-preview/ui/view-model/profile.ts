@@ -3,6 +3,7 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   graphEdges: 1_024,
   graphUnresolvedRelations: 256,
   graphRelationFactsPerSide: 1_280,
+  packageSelections: 128,
   diffNodeItems: 128,
   diffEntryItems: 4_096,
   diagnostics: 64,

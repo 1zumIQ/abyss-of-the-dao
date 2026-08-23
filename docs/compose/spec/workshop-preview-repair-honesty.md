@@ -10,6 +10,8 @@ commits: ba5f9bbe4..6d6eb870c
 
 ## Report
 
+> **后续演进（2026-08-23）**：本规格的 S2.3 只适用于 resolver 已经运行并形成稳定 verdict 的状态；首次导入时 `unchecked + historical invalid` 仍可能由 resolver 自动补齐依赖或调整未锁定版本。当前显隐规则与统一 Projection ownership 由 [Workshop Preview Action Continuity](./workshop-preview-action-continuity.md) 接替。
+
 **What was built** — 「尝试自动处理」从"必然空转却污染撤销栈且无反馈"变为诚实工具：Worker 对可见状态等价（proposal 投影可见面 + closure 内容）的提交不再记录撤销帧，域层 undoStack 同步丢弃对应帧保持双栈对齐；verdict 已定判（含不可满足）时按钮隐藏（重算必然无变化），仅在求解未完成或文档未拉全时展示；点击后给出瞬态反馈「已自动调整。」或「已尝试自动处理，未发现可调整的内容。」。provider 的 `repair()` 返回 `'applied' | 'unchanged' | 'failed'` 三态，由执行前后撤销深度差判定。反馈消息（`useRepairFeedback` hook，5s 自清）渲染进现有状态行时分复用：workspace 的 setupBar 与 picker 的 detail/filestrip 同一行替换，dock 与移动端弹层的头描述行与检查结论同一行替换——按钮行不渲染消息，布局高度不受反馈影响。
 
 **Verification** — `vitest run src/modules/local-preview src/app/workshop/(consumer)/configurations`：48 文件 / 406 测试 PASS（含 3 个新增 runtime 集成场景、1 个域层 discard 测试、provider 三态、面板显隐与反馈、workspace setupBar 时分复用）；`pnpm typecheck`（4 tsconfig）PASS；`pnpm lint --max-warnings=0` PASS；module-boundaries 3312 PASS（pre-commit）。回归测试经 stash-swap 验证对修复前代码确实失败（撤销栈错位）。全量 `pnpm test`（含 workflow 套件）未运行——被用户中断，受影响面已由模块级套件覆盖。
