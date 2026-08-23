@@ -5,6 +5,7 @@ import {
   authoringDraftDataSchemaV1,
   displayLabelSchema,
   draftEntrySchemaV1,
+  draftRegexEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
   worldbookEntityDisplayNameSchemaV1,
@@ -18,6 +19,13 @@ import {
   savedAuthoringDraftSchemaV1,
   workshopDraftIdSchema,
 } from './contracts';
+import {
+  tavernJsonImportEntryCandidateSchemaV1,
+  tavernJsonImportModeSchemaV1,
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
+  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportModeV1,
+} from './tavern-json-import';
 
 export const draftEntryTypeSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
 
@@ -69,6 +77,16 @@ export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
+export const importDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftMutationAddressSchemaV1.extend({
+    mode: tavernJsonImportModeSchemaV1,
+    entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
+      .min(1)
+      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+  }),
+);
+
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
 });
@@ -78,6 +96,7 @@ export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSc
 export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
 export type ReorderDraftEntriesCommandV1 = z.infer<typeof reorderDraftEntriesCommandSchemaV1>;
+export type ImportDraftEntriesCommandV1 = z.infer<typeof importDraftEntriesCommandSchemaV1>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
 
 export type DraftEntryIdentityFactory = Readonly<{
@@ -144,6 +163,125 @@ function nextWorldbookLocalId(draft: AuthoringDraftDataV1): number {
 
 function withValidatedDraft(draft: AuthoringDraftDataV1): AuthoringDraftDataV1 {
   return authoringDraftDataSchemaV1.parse(draft);
+}
+
+function nextAvailableWorldbookLocalId(usedIds: ReadonlySet<number>): number {
+  let candidate = 0;
+  while (usedIds.has(candidate)) candidate += 1;
+  if (!Number.isSafeInteger(candidate)) {
+    throw new WorkshopAuthoringError(
+      'ENTRY_IDENTITY_CHANGED',
+      'No Workshop Worldbook identity is available',
+    );
+  }
+  return candidate;
+}
+
+function importedWorldbookLocalId(
+  sourceId: number,
+  worldbookIds: Set<number>,
+): number {
+  const localId = worldbookIds.has(sourceId)
+    ? nextAvailableWorldbookLocalId(worldbookIds)
+    : sourceId;
+  worldbookIds.add(localId);
+  return localId;
+}
+
+function importedRegexLocalId(
+  sourceId: string | null,
+  regexIds: Set<string>,
+  identities: DraftEntryIdentityFactory,
+): string {
+  if (sourceId !== null && !regexIds.has(sourceId)) {
+    regexIds.add(sourceId);
+    return sourceId;
+  }
+  const localId = draftRegexEntrySchemaV1.shape.id.parse(identities.regexId());
+  if (regexIds.has(localId)) {
+    throw new WorkshopAuthoringError(
+      'ENTRY_IDENTITY_CHANGED',
+      'Generated Regex identity already exists',
+    );
+  }
+  regexIds.add(localId);
+  return localId;
+}
+
+export type ImportedDraftEntries = Readonly<{
+  draft: AuthoringDraftDataV1;
+  createdEntryIds: readonly string[];
+  deletedEntryIds: readonly string[];
+}>;
+
+export function importDraftEntries(
+  current: AuthoringDraftDataV1,
+  input: Readonly<{
+    mode: TavernJsonImportModeV1;
+    entries: readonly TavernJsonImportEntryCandidateV1[];
+  }>,
+  identities: DraftEntryIdentityFactory,
+): ImportedDraftEntries {
+  const replacing = input.mode === 'replace';
+  const entries: Record<string, DraftEntryV1> = replacing
+    ? {}
+    : { ...current.entries };
+  const worldbookOrder = replacing ? [] : [...current.ordering.worldbookOrder];
+  const regexOrder = replacing ? [] : [...current.ordering.regexOrder];
+  const reservedEntryIds = new Set(Object.keys(current.entries));
+  const worldbookIds = new Set<number>();
+  const regexIds = new Set<string>();
+  for (const entry of Object.values(entries)) {
+    if (entry.type === 'regex') regexIds.add(entry.content.id);
+    else worldbookIds.add(entry.content.worldbook.id);
+  }
+
+  const createdEntryIds: string[] = [];
+  for (const candidate of input.entries) {
+    const entryId = entryIdSchema.parse(identities.entryId());
+    if (reservedEntryIds.has(entryId)) {
+      throw new WorkshopAuthoringError(
+        'ENTRY_IDENTITY_CHANGED',
+        'Generated Entry identity already exists',
+      );
+    }
+    reservedEntryIds.add(entryId);
+    let entry: DraftEntryV1;
+    if (candidate.type === 'worldbook') {
+      const localId = importedWorldbookLocalId(candidate.sourceId, worldbookIds);
+      entry = {
+        type: 'worldbook',
+        content: {
+          ...candidate.content,
+          worldbook: { ...candidate.content.worldbook, id: localId },
+        },
+      };
+    } else {
+      const localId = importedRegexLocalId(candidate.sourceId, regexIds, identities);
+      entry = {
+        type: 'regex',
+        content: { ...candidate.content, id: localId },
+      };
+    }
+    entries[entryId] = entry;
+    createdEntryIds.push(entryId);
+    if (entry.type === 'regex') regexOrder.push(entryId);
+    else worldbookOrder.push(entryId);
+  }
+
+  return Object.freeze({
+    draft: withValidatedDraft({
+      ...current,
+      entries,
+      ordering: {
+        ...current.ordering,
+        worldbookOrder,
+        regexOrder,
+      },
+    }),
+    createdEntryIds: Object.freeze(createdEntryIds),
+    deletedEntryIds: Object.freeze(replacing ? Object.keys(current.entries) : []),
+  });
 }
 
 export function createDraftEntry(

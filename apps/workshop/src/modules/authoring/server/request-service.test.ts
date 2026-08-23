@@ -76,6 +76,7 @@ function serviceWith(
     deleteStyle: unused,
     reorderStyles: unused,
     createEntry: unused,
+    importEntries: unused,
     updateEntry: unused,
     convertEntry: unused,
     deleteEntry: unused,

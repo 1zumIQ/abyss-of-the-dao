@@ -32,6 +32,7 @@ const api = vi.hoisted(() => ({
   getAssets: vi.fn(),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
+  importEntries: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
   uploadAndAttachImage: vi.fn(),
@@ -61,6 +62,8 @@ const regexA = 'entry_019f7920-0000-7000-8000-000000000005';
 const regexB = 'entry_019f7920-0000-7000-8000-000000000006';
 const newEntryId = 'entry_019f7920-0000-7000-8000-000000000007';
 const portraitAssetId = 'asset_019f7920-0000-7000-8000-000000000009';
+const regexLocalA = '550e8400-e29b-41d4-a716-446655440000';
+const regexLocalB = '550e8400-e29b-41d4-a716-446655440001';
 
 function deferred<Value>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
@@ -79,11 +82,11 @@ async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
 }
 
 const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
-  { entryId: entryA, type: 'worldbook', label: 'A', order: 0 },
-  { entryId: entryB, type: 'character', label: 'B', order: 1 },
-  { entryId: entryC, type: 'worldbook', label: 'C', order: 2 },
-  { entryId: regexA, type: 'regex', label: 'Regex A', order: 0 },
-  { entryId: regexB, type: 'regex', label: 'Regex B', order: 1 },
+  { entryId: entryA, type: 'worldbook', localId: 0, label: 'A', order: 0 },
+  { entryId: entryB, type: 'character', localId: 1, label: 'B', order: 1 },
+  { entryId: entryC, type: 'worldbook', localId: 2, label: 'C', order: 2 },
+  { entryId: regexA, type: 'regex', localId: regexLocalA, label: 'Regex A', order: 0 },
+  { entryId: regexB, type: 'regex', localId: regexLocalB, label: 'Regex B', order: 1 },
 ];
 
 function entryList(
@@ -209,6 +212,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 beforeEach(() => {
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
+  api.importEntries.mockResolvedValue({ revision: 2, changed: true });
   api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
   api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
   api.getEntryList.mockResolvedValue(entryList(2));
@@ -238,7 +242,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
   it('converts a Character directly because both entity kinds share the complete content shape', async () => {
     api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
-      item.entryId === entryB ? { ...item, type: 'worldbook' as const } : item
+      item.type === 'character' ? { ...item, type: 'worldbook' as const } : item
     ))));
     api.getEntry.mockResolvedValue(entryReadModel(entryB, 'B', 2));
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
@@ -487,7 +491,7 @@ describe('EntryWorkspace ordering coordination', () => {
       initialEntries[1]!,
       initialEntries[0]!,
       initialEntries[2]!,
-      { entryId: newEntryId, type: 'worldbook', label: 'New', order: 3 },
+      { entryId: newEntryId, type: 'worldbook', localId: 3, label: 'New', order: 3 },
       initialEntries[3]!,
       initialEntries[4]!,
     ]));
@@ -516,6 +520,60 @@ describe('EntryWorkspace ordering coordination', () => {
     await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, newEntryId));
   });
 
+  it('flushes ordering before a replace import and unloads the replaced selection', async () => {
+    const importedRegexId = '123e4567-e89b-42d3-a456-426614174001';
+    api.importEntries.mockResolvedValue({ revision: 3, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(3, [{
+      entryId: newEntryId,
+      type: 'regex',
+      localId: importedRegexId,
+      label: 'Imported regex',
+      order: 0,
+    }]));
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.click(screen.getByRole('button', { name: '导入 Tavern JSON' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+      target: {
+        value: JSON.stringify({
+          id: importedRegexId,
+          scriptName: 'Imported regex',
+          findRegex: 'snow',
+          placement: [2],
+        }),
+      },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: '导入模式' }), {
+      target: { value: 'replace' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '预览转换结果' }));
+    fireEvent.click(screen.getByRole('button', { name: '继续覆盖' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '覆盖现有条目？' }))
+      .getByRole('button', { name: '确认覆盖' }));
+
+    await waitFor(() => expect(api.importEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 2,
+      mode: 'replace',
+      entries: [expect.objectContaining({
+        type: 'regex',
+        sourceId: importedRegexId,
+      })],
+    }));
+    expect(api.reorderEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      worldbookOrder: [entryB, entryA, entryC],
+      regexOrder: [regexA, regexB],
+    });
+    await waitFor(() => expect(api.getEntryList).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'A' }))
+      .not.toBeInTheDocument());
+    expect(screen.getByRole('status', { name: '导入结果' }))
+      .toHaveTextContent('已覆盖并导入 1 个条目');
+  });
+
   it('freezes click ordering while create reloads the structurally changed collection', async () => {
     vi.useFakeTimers();
     const createResult = deferred<{
@@ -526,7 +584,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.createEntry.mockReturnValue(createResult.promise);
     api.getEntryList.mockResolvedValue(entryList(2, [
       ...initialEntries.slice(0, 3),
-      { entryId: newEntryId, type: 'worldbook', label: 'New', order: 3 },
+      { entryId: newEntryId, type: 'worldbook', localId: 3, label: 'New', order: 3 },
       ...initialEntries.slice(3),
     ]));
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));

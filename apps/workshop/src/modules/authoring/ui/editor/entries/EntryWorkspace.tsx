@@ -36,6 +36,7 @@ import {
   deleteEntry,
   getEntry,
   getEntryList,
+  importEntries,
   reorderEntries,
   updateEntry,
 } from '../../api/entries';
@@ -59,6 +60,10 @@ import {
 import { useDraftAssets } from '../use-draft-assets';
 import { RegexFields, WorldbookFields } from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
+import {
+  TavernJsonImportDialog,
+  type TavernJsonImportCommitInput,
+} from './TavernJsonImportDialog';
 
 
 type EntryType = DraftEntryV1['type'];
@@ -542,7 +547,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const entryRequestSequence = useRef(0);
   const pendingListFocusRef = useRef<string | null>(null);
@@ -558,7 +566,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const visibleWorldbookEntries = visibleEntries.filter((entry) => entry.type !== 'regex');
   const visibleRegexEntries = visibleEntries.filter((entry) => entry.type === 'regex');
   const filterActive = filter !== 'all' || query !== '';
-  const orderingDisabled = !editable || creating || entryCollectionMutationPending;
+  const orderingDisabled = !editable || creating || importing || entryCollectionMutationPending;
 
   useEffect(() => {
     const targetId = pendingListFocusRef.current;
@@ -636,7 +644,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   async function addEntry() {
-    if (!newLabel || creating) return;
+    if (!newLabel || creating || importing) return;
     setMessage(null);
     setCreating(true);
     try {
@@ -658,6 +666,36 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setMessage(presentWorkshopAuthoringFailure(error, '无法创建条目'));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function commitTavernImport(input: TavernJsonImportCommitInput): Promise<void> {
+    if (importing) return;
+    setMessage(null);
+    setNotice(null);
+    setImporting(true);
+    try {
+      await flushSelected();
+      await listController.structural((expectedRevision) => importEntries({
+        draftId: initialList.draftId,
+        expectedRevision,
+        mode: input.mode,
+        entries: input.entries,
+      }));
+      if (input.mode === 'replace') {
+        entryRequestSequence.current += 1;
+        pendingListFocusRef.current = '';
+        setSelected(null);
+        replaceEntryUrlParam(null);
+      }
+      setImportOpen(false);
+      setNotice(
+        input.mode === 'replace'
+          ? `已覆盖并导入 ${input.entries.length} 个条目。`
+          : `已追加导入 ${input.entries.length} 个条目。`,
+      );
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -766,16 +804,34 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             管理世界书、角色与正则条目，拖拽调整顺序。
           </WorkshopHelpHint>
         </div>
-        <Badge variant="outline">{entries.length}</Badge>
+        <div className="c-entries-head__actions">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!editable || creating || importing || entryCollectionMutationPending}
+            onClick={() => {
+              setMessage(null);
+              setNotice(null);
+              setImportOpen(true);
+            }}
+          >
+            导入 Tavern JSON
+          </Button>
+          <Badge variant="outline">{entries.length}</Badge>
+        </div>
       </header>
+      {notice ? (
+        <p className="c-entries-notice" role="status" aria-label="导入结果">{notice}</p>
+      ) : null}
       <div className={`c-entries-layout${selected ? ' has-selection' : ''}`}>
         <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           <div className="c-entries-browser__create">
-            <NativeSelect aria-label="新条目类型" value={newType} disabled={!editable || creating} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
+            <NativeSelect aria-label="新条目类型" value={newType} disabled={!editable || creating || importing} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
               <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
-            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable || creating} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-            <Button type="button" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
+            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable || creating || importing} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+            <Button type="button" disabled={!editable || !newLabel || creating || importing} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder="搜索条目" aria-label="搜索条目" onChange={(event) => setQuery(event.currentTarget.value)} />
@@ -837,7 +893,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <EntryEditor
                 key={selected.entryId}
                 assets={assetItems}
-                editable={editable}
+                editable={editable && !importing}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
                 onDeleted={handleDeleted}
@@ -862,6 +918,16 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           {message ? <p role="alert" className="c-entries-alert">{message}</p> : null}
         </div>
       </div>
+      <TavernJsonImportDialog
+        existingEntries={entries.map((entry) => ({
+          type: entry.type,
+          localId: entry.localId,
+        }))}
+        importing={importing}
+        open={importOpen}
+        onImport={commitTavernImport}
+        onOpenChange={setImportOpen}
+      />
     </section>
   );
 }
