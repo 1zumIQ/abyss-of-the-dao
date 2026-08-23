@@ -451,28 +451,21 @@ describe('LocalPreviewWorkspace', () => {
     });
     try {
       const preview = createPreview({
-        ...cardState,
+        ...INITIAL_STATE,
         projection: {
-          ...cardState.projection,
+          ...INITIAL_STATE.projection,
           capabilities: { repair: true },
-          graph: {
-            ...cardState.projection.graph,
-            verdict: {
-              status: 'no-verdict' as const,
-              verdict: null,
-              reason: 'resolution-incomplete' as const,
-              diagnosticCodes: [],
-            },
-          },
         },
       });
       render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-      // 异步画布布局就绪后再启用假定时器,避免迟到的布局 setState 落在 act 之外;
-      // 门禁并发负载下放宽等待超时。
-      await screen.findByRole('application', {
-        name: '本地配置内容与依赖关系',
-      }, { timeout: 15_000 });
+      // 此用例只验证反馈计时；等待懒加载图面完成后再启用假定时器，避免
+      // 将无关的动态导入更新遗留到 act 之外。
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: '依赖关系' },
+        { timeout: 15_000 },
+      );
       vi.useFakeTimers();
 
       await act(async () => {
@@ -501,6 +494,12 @@ describe('LocalPreviewWorkspace', () => {
           <LocalPreviewWorkspaceView preview={preview.value} />
         </WorkshopMobileShell>
       </WorkshopBrowserAuthProvider>,
+    );
+
+    await screen.findByRole(
+      'heading',
+      { level: 2, name: '依赖关系' },
+      { timeout: 15_000 },
     );
 
     const mobileButton = screen.getByRole('button', { name: '选择 JSON 文件' });

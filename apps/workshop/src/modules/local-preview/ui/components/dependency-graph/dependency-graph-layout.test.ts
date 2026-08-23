@@ -1,3 +1,4 @@
+import { Position } from '@xyflow/react';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -68,6 +69,19 @@ describe('layoutDependencyGraph', () => {
       for (let other = index + 1; other < layout.nodes.length; other += 1) {
         expect(overlaps(layout.nodes[index]!, layout.nodes[other]!)).toBe(false);
       }
+    }
+  });
+
+  it('projects complete authoritative geometry for every static node', async () => {
+    const layout = await layoutDependencyGraph(dependencyGraphViewFixture());
+
+    for (const node of layout.nodes) {
+      expect(node.skipMeasurement).toBe(true);
+      expect(node.measured).toEqual({ width: node.width, height: node.height });
+      expect(node.handles).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'target', position: Position.Left }),
+        expect.objectContaining({ type: 'source', position: Position.Right }),
+      ]));
     }
   });
 
