@@ -7,7 +7,7 @@
 - 上游仓库：<https://github.com/YttriumCarbide/Daoyuan>
 - Schema 定义：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json>
 - 数据格式参考：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.json>
-
+- 上游 SDK 文档：<https://github.com/YttriumCarbide/Daoyuan/blob/main/docs/sdk.md>
 ---
 
 ## 快速上手
@@ -116,8 +116,8 @@ interface ImageV2 {
 1. **同步只读**：接口纯同步，不发起网络请求，不提供数据修改接口。
 2. **数据范围与类型映射**：
    - 仅包含当前角色已安装且**已启用**的条目；没有图片的条目不会出现在 `entities` 中。
-   - 工坊中的 **角色 (Character)** 条目固定映射为 `'character'`；
-   - 工坊中的 **世界书 (Worldbook)** 条目固定映射为 `'sect'`。
-   - 当前类型仅支持 `'character'` 与 `'sect'`，无 `other` 等额外类型。
+   - 工坊中的 **角色 (Character)** 条目固定映射为 `character`；
+   - 工坊中的 **世界书 (Worldbook)** 条目固定映射为 `sect`。
+   - 当前类型仅支持 `character` 与 `sect`，无 `other` 等额外类型。
 3. **实体合并**：同名且同类型的条目会自动合并图片并去重；若同名但类型冲突（如同时存在同名角色和世界书），为保证数据安全会整批失效并抛错。
 4. **错误处理**：当前角色无图片、正在切换角色或数据冲突时，访问 `images` 会抛出 `code: 'WORKSHOP_IMAGES_UNAVAILABLE'` 错误，不会返回非法空对象。
