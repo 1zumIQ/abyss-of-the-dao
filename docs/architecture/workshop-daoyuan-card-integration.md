@@ -211,10 +211,12 @@ realm、tier 或 beauty eligibility 元数据。
 第三方只使用独立的冻结公共入口：
 
 ```ts
+window.DaoyuanWorkshopAPI.open()
 window.DaoyuanWorkshopAPI.images
 ```
 
-`images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
+`open()` 直接复用内部 host 的打开能力，不创建第二套 modal 或 session 状态；公共入口不暴露关闭、
+卸载或 bridge 管理。`images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
 `daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。Workshop 与 Catalog 数据构建共同消费
 `@daoyuan/catalog/images` 的 schema/types，不维护平行 decoder。该 runtime 不复制 SDK 查询方法，也不读取上游
 `images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的

@@ -734,6 +734,17 @@ async function readWorkshopRuntimeMounts(page: Page) {
   });
 }
 
+async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const publicApi = (window as typeof window & {
+      DaoyuanWorkshopAPI?: { open(): void };
+    }).DaoyuanWorkshopAPI;
+    if (!publicApi) throw new TypeError('Daoyuan Workshop API is unavailable');
+    const { open } = publicApi;
+    open();
+  });
+}
+
 test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uninstall', async ({
   baseURL,
   page,
@@ -762,9 +773,9 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     legacyCharacters: false,
   });
 
-  await clickScriptButton(page, '道渊工坊');
+  await openWorkshopThroughPublicApi(page);
   const modal = page.locator('#daoyuan-workshop-modal');
-  const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
+  const workshopFrame = modal.locator('iframe[title="道渊工坊"]');
   await expect(modal).toBeVisible();
   await expect(workshopFrame).toHaveCount(1);
   const workshopFrameUrl = new URL(
@@ -780,7 +791,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   expect(dialogBounds?.height).toBe(page.viewportSize()?.height);
 
   const surface = page.frameLocator(
-    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
+    '#daoyuan-workshop-modal iframe[title="道渊工坊"]',
   );
   const pageCloseButton = surface.getByRole('button', {
     name: /Tavern 已连接.*关闭 Workshop/u,

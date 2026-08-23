@@ -1367,9 +1367,11 @@ build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 
 session codec 边界失败关闭。
 
 Controller 安装冻结的 `window.__DaoyuanWorkshopRuntime__`，将 host 生命周期与
-`characters` 收拢到同一个内部 singleton，并另装只暴露 `images` 的冻结
+`characters` 收拢到同一个内部 singleton，并另装只暴露 `open()` 与 `images` 的冻结
 `window.DaoyuanWorkshopAPI`。两个旧全局 `window.workshop` 与 `window.DaoYuanWorkshop`
-不保留。公共图片索引从当前角色有效 Workshop managed Worldbook、binding 与 ledger 读取所有
+不保留。公开 `open()` 与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用与
+官方按钮进入同一 modal/session 状态机；公共 API 不暴露 `close()`、`uninstall()`、bridge 或
+`characters`。公共图片索引从当前角色有效 Workshop managed Worldbook、binding 与 ledger 读取所有
 enabled Worldbook/Character：普通 Worldbook 映射为 `sect`，Character 映射为 `character`，
 exact Image 原样注册；同名跨类型冲突导致整次刷新失败关闭。随机候选则独立筛选 Character，普通
 Worldbook 即使有图片也不会进入 rand。Image URL 在写入 ledger 前必须与签名 ReleaseDocument、

@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
-  WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER,
+  readOwnedDaoyuanWorkshopRuntime,
   type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
@@ -32,24 +32,10 @@ function findParent(sourceWindow: Window): Window | undefined {
 
 function hostApi(targetWindow: Window): DaoyuanWorkshopRuntime | undefined {
   const target = targetWindow as Window & Record<string, unknown>;
-  const value = target[WORKSHOP_TAVERN_RUNTIME_KEY];
-  const publicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
-  if (
-    typeof value !== 'object'
-    || value === null
-    || typeof publicApi !== 'object'
-    || publicApi === null
-    || !Object.isFrozen(value)
-    || !Object.isFrozen(publicApi)
-    || (value as Record<PropertyKey, unknown>)[
-      WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER
-    ] !== publicApi
-    || typeof (value as { registerBridge?: unknown }).registerBridge
-      !== 'function'
-  ) {
-    return undefined;
-  }
-  return value as DaoyuanWorkshopRuntime;
+  return readOwnedDaoyuanWorkshopRuntime(
+    target[WORKSHOP_TAVERN_RUNTIME_KEY],
+    target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY],
+  ) ?? undefined;
 }
 
 async function waitForHostApi(
@@ -85,7 +71,7 @@ export async function bootstrapWorkshopTavern(
       );
       return waitForHostApi(targetWindow);
     })();
-  registerWorkshopOpenButton(() => api.open());
+  registerWorkshopOpenButton(api.open);
   return api;
 }
 
