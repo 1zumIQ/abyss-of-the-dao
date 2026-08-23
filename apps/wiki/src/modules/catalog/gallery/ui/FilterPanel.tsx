@@ -12,6 +12,8 @@ import {
   ChevronDown,
   Flame,
   ListOrdered,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   Search,
   Shuffle,
@@ -72,6 +74,8 @@ export interface FilterPanelProps {
   resultStatusLabel?: string;
   activeFilterCount: number;
   onResetFilters: () => void;
+  isCollapsed: boolean;
+  onCollapsedChange: (value: boolean) => void;
 }
 
 export type GalleryFilterControlsProps = Pick<
@@ -115,7 +119,7 @@ const AFFILIATION_GROUPS = [
 ] as const satisfies readonly { title: string; world: World; values: readonly Affiliation[] }[];
 
 export function FilterPanel(props: FilterPanelProps) {
-  const { activeFilterCount } = props;
+  const { activeFilterCount, isCollapsed } = props;
   const canResetFilters = activeFilterCount > 0;
   const [isPinned, setIsPinned] = useState(false);
 
@@ -144,79 +148,103 @@ export function FilterPanel(props: FilterPanelProps) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  const collapseLabel = isCollapsed ? '展开筛选栏' : '收起筛选栏';
+
   return (
-    <section
-      className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`}
-      aria-label="人物筛选"
-    >
-      <div className="c-filter-panel__toolbar">
-        <SearchField
-          query={props.query}
-          onQueryChange={props.onQueryChange}
-          onSearchIntent={props.onSearchIntent}
-          onReset={props.onResetFilters}
-          showReset={activeFilterCount > 0}
-        />
+    <>
+      <section
+        id="gallery-filter-panel"
+        className={cn('c-filter-panel', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        aria-label="人物筛选"
+      >
+        <div className="c-filter-panel__toolbar">
+          <SearchField
+            query={props.query}
+            onQueryChange={props.onQueryChange}
+            onSearchIntent={props.onSearchIntent}
+            onReset={props.onResetFilters}
+            showReset={activeFilterCount > 0}
+          />
 
-        <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
-          <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">
-            <Badge variant="secondary">
-              {props.resultStatusLabel
-                ?? `${props.resultCount}/${props.totalCount} 位`}
-            </Badge>
-            {activeFilterCount > 0 ? (
-              <Badge variant="outline" className="c-filter-panel__active-count">
-                {activeFilterCount} 项筛选
+          <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
+            <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">
+              <Badge variant="secondary">
+                {props.resultStatusLabel
+                  ?? `${props.resultCount}/${props.totalCount} 位`}
               </Badge>
-            ) : null}
-          </div>
+              {activeFilterCount > 0 ? (
+                <Badge variant="outline" className="c-filter-panel__active-count">
+                  {activeFilterCount} 项筛选
+                </Badge>
+              ) : null}
+            </div>
 
-          <div className="c-filter-panel__toolbar-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="c-filter-panel__scroll-top"
-              onClick={handleScrollToTop}
-              aria-label="返回顶部"
-              title="返回顶部"
-            >
-              <ArrowUpToLine aria-hidden="true" />
-            </Button>
-            <SortModeControl
-              mode={props.orderMode}
-              rankingState={props.rankingState}
-              onModeChange={props.onOrderModeChange}
-            />
-            <PortraitVariantButton
-              id="toolbar-portrait-default"
-              active={props.portraitPreferences.female}
-              onActiveChange={(enabled) => props.onPortraitPreferenceChange('female', enabled)}
-              disabled={!props.hasFemalePortraits}
-            />
-            <SpecialPortraitButton
-              id="toolbar-portrait-special"
-              active={props.portraitPreferences.special}
-              onActiveChange={(enabled) => props.onPortraitPreferenceChange('special', enabled)}
-              disabled={!props.hasSpecialPortraits}
-            />
-            <FavoritesOnlyButton
-              id="toolbar-favorites-only"
-              favoritesOnly={props.favoritesOnly}
-              onFavoritesOnlyChange={props.onFavoritesOnlyChange}
-            />
-          </div>
+            <div className="c-filter-panel__toolbar-actions">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="c-filter-panel__scroll-top"
+                onClick={handleScrollToTop}
+                aria-label="返回顶部"
+                title="返回顶部"
+              >
+                <ArrowUpToLine aria-hidden="true" />
+              </Button>
+              <SortModeControl
+                mode={props.orderMode}
+                rankingState={props.rankingState}
+                onModeChange={props.onOrderModeChange}
+              />
+              <PortraitVariantButton
+                id="toolbar-portrait-default"
+                active={props.portraitPreferences.female}
+                onActiveChange={(enabled) => props.onPortraitPreferenceChange('female', enabled)}
+                disabled={!props.hasFemalePortraits}
+              />
+              <SpecialPortraitButton
+                id="toolbar-portrait-special"
+                active={props.portraitPreferences.special}
+                onActiveChange={(enabled) => props.onPortraitPreferenceChange('special', enabled)}
+                disabled={!props.hasSpecialPortraits}
+              />
+              <FavoritesOnlyButton
+                id="toolbar-favorites-only"
+                favoritesOnly={props.favoritesOnly}
+                onFavoritesOnlyChange={props.onFavoritesOnlyChange}
+              />
+            </div>
 
-          <div className="c-filter-panel__actions">
-            <MobileFilterSheet {...props} canResetFilters={canResetFilters} />
+            <div className="c-filter-panel__actions">
+              <MobileFilterSheet {...props} canResetFilters={canResetFilters} />
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="c-filter-panel__desktop c-scroll-region">
-        <FilterGroups {...props} idPrefix="desktop" />
-      </div>
-    </section>
+        <div className="c-filter-panel__desktop c-scroll-region">
+          <FilterGroups {...props} idPrefix="desktop" />
+        </div>
+      </section>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className={cn('c-filter-panel-toggle', isCollapsed && 'is-collapsed')}
+        aria-label={collapseLabel}
+        aria-controls="gallery-filter-panel"
+        aria-expanded={!isCollapsed}
+        title={collapseLabel}
+        onClick={() => props.onCollapsedChange(!isCollapsed)}
+      >
+        {isCollapsed ? (
+          <PanelLeftOpen aria-hidden="true" />
+        ) : (
+          <PanelLeftClose aria-hidden="true" />
+        )}
+        <span>{isCollapsed ? '筛选' : '收起'}</span>
+      </Button>
+    </>
   );
 }
 
