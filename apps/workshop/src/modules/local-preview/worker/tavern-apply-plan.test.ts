@@ -1077,12 +1077,25 @@ function structuralCorePlan(
   regexEnabled: boolean,
   resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
   removedComponentId: string | null = null,
+  selectionCoreVersion: string | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
     installation: null,
-    componentSelection: null,
+    componentSelection: selectionCoreVersion === null
+      ? null
+      : {
+          kind: 'component-selection',
+          installationId: '01890d57-02d8-4cc1-98a1-123456789998',
+          revision: 1,
+          planHash: 'e'.repeat(64),
+          coreVersion: selectionCoreVersion,
+          cardManifestHash: selectionCoreVersion === '5.3.0'
+            ? `sha256:${'f'.repeat(64)}`
+            : `sha256:${'9'.repeat(64)}`,
+          selectedComponentIds: [],
+        },
     worldbookEntries: [{
       sourceId: SOURCE_ID,
       source: 'primary',
@@ -1271,6 +1284,41 @@ describe('Workshop Tavern structural-component apply plan', () => {
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'f'.repeat(64)}`,
       selectedComponentIds: [REGEX_COMPONENT_ID],
+    });
+  });
+
+  it.each([
+    ['old-core', '5.2.0'],
+    ['current', '5.3.0'],
+  ])('re-closes %s unselected components after physical re-enable', (
+    _selectionKind,
+    selectionCoreVersion,
+  ) => {
+    const plan = structuralCorePlan(
+      true,
+      true,
+      'resolved',
+      null,
+      selectionCoreVersion,
+    );
+
+    expect(plan.primarySwitches).toEqual([{
+      sourceId: SOURCE_ID,
+      enabled: false,
+    }]);
+    expect(plan.builtinRegexChanges).toEqual([
+      expect.objectContaining({
+        sourceId: REGEX_SOURCE_ID,
+        sourceEntryId: REGEX_ENTRY_ID,
+        targetEntryId: REGEX_ENTRY_ID,
+        target: expect.objectContaining({ enabled: false }),
+        implementation: null,
+      }),
+    ]);
+    expect(plan.componentSelection).toEqual({
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [],
     });
   });
 

@@ -202,7 +202,7 @@ LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardM
 
 打开预览后的三类状态必须分开：
 
-- `actual`：刚读取的真实 package 安装、普通 CardComponent 逻辑 membership 与条目开关状态，是临时方案的唯一基线。Package 由严格 marker/ledger 恢复；普通组件由 current sidecar 恢复，sidecar 缺失时执行一次无阻断 bootstrap；角色池 implementation 由物理 carrier 识别。
+- `actual`：刚读取的真实 package 安装、普通 CardComponent 逻辑 membership 与条目开关状态，是临时方案的唯一基线。Package 由严格 marker/ledger 恢复；普通组件由精确匹配当前角色卡的 sidecar 恢复，sidecar 缺失时执行一次无阻断 bootstrap，core/hash 不匹配时清空旧的可选组件选择；角色池 implementation 由物理 carrier 识别。
 - `default`：精确 CardManifest 或 PackageRelease 声明的官方默认，只用于对照、显式恢复默认以及新加入包的初始状态。
 - `proposed`：把 `actual` 与用户通过 Workshop 发起的新增、移除、换版、版本锁定和开关操作合并求解后的目标状态；没有预先选择 package 时初始与 `actual` 完全一致。
 
@@ -214,21 +214,21 @@ LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardM
 
 尚未应用的当前会话可以为了说明与撤销，临时区分“用户本次直接加入”和“求解器本次自动加入”。这只是 action provenance，不是 package 类型或可持久化安装属性。只有本次会话中自动加入、尚未真实存在于 `actual` 且后来不再被需要的 package 可以自动从 `proposed` 清理；一旦未来 V2 真正应用并重新读取，本次来源信息必须消失，该 package 与其它已安装 package 完全相同。
 
-导入阶段必须原样检查投影后的 `actual`，`proposed` 初始与其完全一致，resolver 不得为了得到有效结果自动升级、降级、添加、卸载或关闭节点。只有用户主动添加、删除、升级 DLC/MOD、关闭/恢复普通 CardComponent，或点击“修复依赖”后，才进入拟议求解；这些显式动作本身就是授权，不再增加一层“接受方案”状态。求解成功时，直接在一次原子内存变更中更新 `proposed`，把所有自动依赖、package 版本变化和普通组件关闭写入统一差异视图，并提供整次撤销。无解时保留用户的直接意图，不写入任何部分求解结果。
+导入阶段通常原样检查投影后的 `actual`，`proposed` 初始与其完全一致，resolver 不得仅为了得到有效结果静默改写节点。导入期只在三种已有意图要求协调时自动复用一次普通“修复依赖”求解：component-selection sidecar 的 core/hash 不匹配并已清空旧可选组件、导入前已有 package intent，或 Projection 已根据当前依赖事实给出 final unchecked repair capability。这样缺失 sidecar/空 ledger 不需要特殊升级器，现有 package 也会先尝试当前 Registry 中与新 core 兼容的版本；网络或 closure 未完成仍保留为显式重试，不会立即自旋。除此之外，只有用户主动添加、删除、升级 DLC/MOD、关闭/恢复普通 CardComponent，或点击“修复依赖”后，才进入拟议求解；这些动作本身就是授权，不再增加一层“接受方案”状态。求解成功时，直接在一次原子内存变更中更新 `proposed`，把所有自动依赖、package 版本变化和普通组件关闭写入统一差异视图，并提供整次撤销。无解时保留清空后的组件基线与原 package 事实，只记录当前图的依赖解析失败，不写入任何部分求解结果。
 
 用户明确删除 package 会在当前会话形成 hard exclusion：resolver 不得把它作为依赖偷偷加回。resolver 可以为其它已选包尝试不再依赖它的可用版本；无解时保留删除意图并列出依赖者，不自动级联删除。
 
-“修复依赖”可以添加缺失传递依赖、调整未 hard-pin package 的版本，以及清理本次会话自动加入、尚未真实安装且已经不再需要的 package。它不得删除或关闭任何 `actual` package、覆盖 hard pin/hard exclusion。普通可选 CardComponent 不按 package 根处理，而是按稳定 ID 顺序逐个尝试保留的 soft preference：若它与显式 package 目标冲突，resolver 可以省略该组件；省略必须表现为“将关闭组件”、全关成员并支持整次撤销，不能伪装成条目运行开关或静默变化。若所有当前兼容 package 版本与允许的组件选择都无解，才返回真正的依赖解析失败。
+“修复依赖”可以添加缺失传递依赖、调整未 hard-pin package 的版本，以及清理本次会话自动加入、尚未真实安装且已经不再需要的 package。它不得删除或关闭任何 `actual` package、覆盖 hard pin/hard exclusion。普通可选 CardComponent 不按 package 根处理，而是按稳定 ID 顺序逐个尝试保留的 soft preference：若它与显式 package 目标冲突，resolver 可以省略该组件；省略必须表现为“将关闭组件”、全关成员并支持整次撤销，不能伪装成条目运行开关或静默变化。implementation completion 与这些 soft preference attempt 共用一次 action 的迭代和时长预算；每次 attempt 前扣除累计 solver metrics 与单调墙钟耗时并重新检查取消，不能把单次预算乘以组件数量。若所有当前兼容 package 版本与允许的组件选择都无解，才返回真正的依赖解析失败；共享预算耗尽则保持 `resource-exhausted`/`cancelled` 的检查未完成语义。
 
 精确角色卡首次导入后，proposal 在 resolver 尚未运行时保持 `unchecked`；历史关系检查即使已经给出缺少依赖、版本范围不满足、声明冲突或依赖环形成的 `invalid`，仍必须提供一次“自动处理”入口。该能力由 Projection V3 根据 proposal resolution 历史与 verdict 原子投影，UI 不自行从 verdict 猜测。resolver 已完成并得到稳定 `unsatisfiable` 时不重复提供空转入口；`resolution-incomplete` 与 `closure-incomplete` 继续允许重试。只读、过期、非精确角色卡和其它 no-verdict 原因不提供此动作。
 
 仍在 membership 中但成员全部停用的 package 或 CardComponent 继续满足依赖、参与冲突与加载顺序；单个 entry activation 不进入 resolver。普通 CardComponent owner 的“关闭/恢复”是例外：它分别形成 hard exclusion/hard root，并通过 resolver 改变 membership。若依赖目标未选中，resolver 只能选择 Registry 或当前 Manifest 中真实可安装/可寻址的候选；不能把单个条目的“停用/启用”当作安装状态，也不得为规避冲突自动移除既有 package 根。
 
-首次加入 DLC/MOD 时使用被选 PackageRelease 的默认开关。Package owner 与单个 entry 的运行开关直接编辑 `proposed`，不改变 membership；普通 CardComponent owner 关闭/恢复通过 resolver 改变 membership，并分别全关成员或按精确 Manifest 默认恢复。角色池 implementation owner 仍执行受评审 peer 替换，不使用普通关闭语义。所有变化在 apply 前都只作用于 `proposed`。
+首次加入 DLC/MOD 时使用被选 PackageRelease 的默认开关。Package owner 与单个 entry 的运行开关直接编辑 `proposed`，不改变 membership；普通 CardComponent owner 关闭/恢复通过 resolver 改变 membership，并分别全关成员或按精确 Manifest 默认恢复。apply materializer 以当前 Manifest 的安全可寻址普通组件为物理闭包：任何不在 `proposed` membership 的普通组件都必须目标为全关，即使它也不在 `actual`，从而收敛角色卡升级恢复默认开关或宿主外部重新启用造成的漂移。角色池 implementation owner 仍执行受评审 peer 替换，不使用普通关闭语义。所有变化在 apply 前都只作用于 `proposed`。
 
 普通组件 membership 的 durable authority 是禁用世界书条目 `DaoYuan Workshop · Installation Ledger` 中独立的 `daoyuanWorkshopComponentSelection` Envelope v1。它只保存当前 `coreVersion + cardManifestHash + selectedComponentIds`，并与 package ledger 共用 `installationId + revision + planHash` 原子写入；`selectedComponentIds` 不包含必选 core 或角色池 implementation candidates。现有 package ledger v1-v3 reader、ownership 与 package 物理卸载语义完全不变。
 
-component-selection reader 只接受 current v1；未知或未来版本失败关闭，不增加历史 reader。空 `selectedComponentIds` 是有效且权威的“所有普通可选组件均关闭”。sidecar 完全缺失时，为兼容首次安装或旧 ledger，只从当前 Manifest 中“物理可寻址且至少一个成员启用”的普通组件 bootstrap，不阻断 Workshop，并在下一次成功 apply 写入 current v1。sidecar 的 core/hash 与当前角色卡不同时，不读取旧 Manifest：只把仍存在且可寻址的稳定组件 ID 协调为当前 Manifest 的 soft preferences，忽略已删除 ID 并显示升级 warning。package 的旧 exact release 同样只是 installed preference；resolver 优先尝试它，再搜索当前 Registry 中满足新 core 的兼容版本，只有显式 exact pin 或候选全集无解才阻断。
+component-selection reader 只接受 current v1；未知或未来版本失败关闭，不增加历史 reader。空 `selectedComponentIds` 是有效且权威的“所有普通可选组件均关闭”。sidecar 完全缺失时，为兼容首次安装或空 ledger，只从当前 Manifest 中“物理可寻址且至少一个成员启用”的普通组件 bootstrap，不阻断 Workshop，并在下一次成功 apply 写入 current v1。sidecar 的 core/hash 与当前角色卡不同时，不读取旧 Manifest、不迁移稳定 ID，也不保留旧组件偏好：普通可选组件从空集开始，角色池 implementation 重新按当前物理 carrier 识别，并在 hydrate 后自动调用现有 repair/resolver。package 的旧 exact release 仍只是 installed preference；resolver 优先尝试它，再搜索当前 Registry 中满足新 core 的兼容版本，只有显式 exact pin、候选全集无解或当前物理绑定不安全才阻断。
 
 ### 5.1 共享“预览”面板、公开入口与配置完整视图
 
@@ -443,7 +443,7 @@ Package/Release 详情都针对同一固定 Index 读取；它不加载 Solver�
 用户专属结果；只在正式发布门禁和 RegistrySnapshot 构建中针对公共目录运行
 同语义验证，不在用户打开或调整时现场求解。
 
-导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，不运行会改变选择的版本搜索。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。只有用户添加、删除、升级、锁定/解锁版本、关闭/恢复普通 CardComponent、选择受评审 implementation 或触发“修复依赖”后，才执行下面的拟议求解流程。Package owner 与单个条目的运行激活动作直接编辑既有 proposal；普通 CardComponent owner 必须调用 resolver：
+导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，通常不运行会改变选择的版本搜索；core/hash 不匹配导致组件选择清空、导入前已有 package intent，或当前投影已证明需要 repair 时，hydrate 后自动复用同一拟议求解流程一次。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。其余情况下，只有用户添加、删除、升级、锁定/解锁版本、关闭/恢复普通 CardComponent、选择受评审 implementation 或触发“修复依赖”后，才执行下面的拟议求解流程。Package owner 与单个条目的运行激活动作直接编辑既有 proposal；普通 CardComponent owner 必须调用 resolver：
 
 一次调整依次经过：
 
@@ -461,7 +461,7 @@ Index solve
 
 成功结果形成仅存在于当前内存中的临时 lock/closure，至少包含每个精确 `packageId + version + artifactSha256 + releaseDocumentSha256`、CardComponent 有效版本、依赖原因、冲突声明和确定性加载顺序。它不导出、不持久化，也不具有安装效果。
 
-每个会话变更分配单调 `sessionRevision` 和唯一 `actionId`。新的用户操作取消或废弃较旧的求解、ReleaseDocument hydrate 与内容检查；异步结果只有在 `trustDomain + generation + indexSha256 + sessionRevision + actionId` 全部仍匹配时才能原子提交。同步 WASM 求解运行在可抛弃的内层 module Worker：新 epoch 到达时必须终止旧 Worker realm，而不是等待其 5 秒 deadline 后只丢弃结果；最新操作的等待上界因此只包含自己的一次求解预算。针对同一 package 的连续 intent 先合并为最新 desired overlay；如果最新 intent 已等于最后提交状态，则取消旧求解后不再启动无效求解。快速连续点击两个、三个 package 时，过时 Worker 结果不得覆盖新状态。
+每个会话变更分配单调 `sessionRevision` 和唯一 `actionId`。新的用户操作取消或废弃较旧的求解、ReleaseDocument hydrate 与内容检查；异步结果只有在 `trustDomain + generation + indexSha256 + sessionRevision + actionId` 全部仍匹配时才能原子提交。同步 WASM 求解运行在可抛弃的内层 module Worker：新 epoch 到达时必须终止旧 Worker realm，而不是等待其 5 秒 deadline 后只丢弃结果；最新操作的等待上界因此只包含自己的一次求解预算。一次 action 内为完成 implementation 与普通组件 preference 发起的多个 solver attempt 必须共同扣减这一次预算，并在 attempt 之间重新读取取消状态。针对同一 package 的连续 intent 先合并为最新 desired overlay；如果最新 intent 已等于最后提交状态，则取消旧求解后不再启动无效求解。快速连续点击两个、三个 package 时，过时 Worker 结果不得覆盖新状态。
 
 ### 7.2 求解语义与实现依赖
 

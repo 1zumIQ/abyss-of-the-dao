@@ -320,10 +320,17 @@ function checkingState(
   }));
 }
 
-function hasDirectPackageIntents(
+function shouldReconcileAfterImport(
   state: WorkshopPreviewWorkerViewState,
 ): boolean {
-  return state.projection.packages.some(({ intent }) => intent !== null);
+  return (
+    state.projection.capabilities.repair
+    && state.projection.graph.verdict.status === 'verdict'
+  )
+    || state.projection.packages.some(({ intent }) => intent !== null)
+    || state.projection.graph.verdict.diagnosticCodes.includes(
+      'CARD_COMPONENT_SELECTION_RESET',
+    );
 }
 
 function incompleteState(
@@ -537,7 +544,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hasDirectPackageIntents(hydrated)
+    return shouldReconcileAfterImport(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;
@@ -565,7 +572,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hasDirectPackageIntents(hydrated)
+    return shouldReconcileAfterImport(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;
@@ -585,7 +592,7 @@ export class WorkshopPreviewSession {
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
     this.#assertCardImportCurrent(importGeneration);
-    return hasDirectPackageIntents(hydrated)
+    return shouldReconcileAfterImport(hydrated)
       && hydrated.card?.status !== 'unsupported-card'
       ? this.#resolveProposal({ kind: 'repair' })
       : hydrated;

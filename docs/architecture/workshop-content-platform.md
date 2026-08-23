@@ -966,7 +966,7 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
 
-Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与既有 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，旧 core/hash selection 只按仍存在且可寻址的稳定 ID 无痛协调。它不改变 package ledger v1-v3 的历史 readers，也不新增 component-selection 历史 reader。
+Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与既有 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，core/hash 不匹配则清空旧的可选组件选择，并复用普通 resolver 从当前 Manifest/Registry 重新协调 package 与组件依赖。它不改变 package ledger v1-v3 的历史 readers，也不新增 component-selection 历史 reader。
 
 每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
 

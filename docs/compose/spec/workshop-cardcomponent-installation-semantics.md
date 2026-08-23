@@ -34,10 +34,11 @@ unchanged. A new current-only component-selection sidecar in the same disabled c
 record logical selection without becoming package ownership or introducing a new historical
 reader lineage.
 
-Character upgrades must prefer a painless reconcile. A component-selection sidecar produced for
-an older core, an empty package ledger, or a missing sidecar must not block before the current
-CardManifest and pinned Registry have attempted to select current CardComponents and compatible
-PackageReleases. Blocking belongs to an unsatisfiable current dependency graph, an unsafe physical
+Character upgrades must prefer a painless reconcile without migrating old component intent. A
+component-selection sidecar produced for another core or CardManifest resets optional membership
+to empty; the existing resolver then evaluates the current CardManifest and compatible
+PackageReleases from that clean component baseline. An empty package ledger or missing sidecar also
+must not block. Blocking belongs to an unsatisfiable current dependency graph, an unsafe physical
 binding, or an invalid current sidecar—not merely to an older core or Registry identity.
 
 ## [S2] Installation and activation contract
@@ -93,7 +94,7 @@ binding, or an invalid current sidecar—not merely to an older core or Registry
   configuration-helper behavior. They are not CardComponent conflicts and do not remove either
   physically installed realm component.
 
-### [S2.3] Current-core reconcile and empty state
+### [S2.3] Current-only selection, reset and empty state
 
 - The disabled `DaoYuan Workshop · Installation Ledger` control entry carries a second extra value
   with a new current-only v1 codec. It records `installationId`, ledger `revision`, `planHash`, exact
@@ -106,12 +107,16 @@ binding, or an invalid current sidecar—not merely to an older core or Registry
   at least one active member are selected, all-off ordinary components remain available but
   unselected, and the implementation carrier is recognized independently. A successful apply
   writes the first exact sidecar.
-- A valid sidecar naming an older core or CardManifest is an upgrade preference, not a gate. Stable
-  IDs still present and addressable in the current Manifest are retained as soft preferences;
-  removed IDs are ignored with bounded upgrade diagnostics, current required components are added,
-  and implementation identity is re-observed from the new card. Installed package releases are
-  preferences against the current pinned Registry, so compatible newer releases may be selected
-  unless the user hard-pinned an exact version.
+- A valid sidecar naming another core or CardManifest is not migrated. All old optional component
+  IDs are ignored, current required components form the clean baseline, and implementation identity
+  is re-observed from the new card. After ReleaseDocument hydration, the client automatically
+  invokes the ordinary repair action once for this reset. It also follows the existing canonical
+  repair capability when a missing sidecar or package ledger projects a final unchecked current
+  dependency failure; incomplete/network states remain explicit retries. Installed package
+  releases remain preferences against the current pinned
+  Registry, so compatible newer releases may be selected unless the user hard-pinned an exact
+  version. This reuses the normal resolver and does not introduce an upgrade engine or historical
+  component reader.
 - Old Registry generation, old core identity, missing sidecar and an empty package inventory do not
   themselves block. Current dependency/range/conflict failure, an unavailable component required
   by the current closure, ambiguous package ownership, or malformed/unknown-future sidecar bytes do.
@@ -210,7 +215,9 @@ and version batch are not boundaries.
   browser WASM adapter consume the same installation semantics.
 - Presence, range, conflict, cycle, pin and exclusion diagnostics remain bounded and fail closed.
   Preference rejection is not itself an error when the hard current closure resolves; the omitted
-  ordinary component appears as a pending logical close in the proposal diff.
+  ordinary component appears as a pending logical close in the proposal diff. The hard solve,
+  implementation completion and every ordinary retention attempt share one request-level iteration
+  and monotonic duration budget and recheck cancellation before starting another kernel call.
 
 ### [S4.2] Proposal ownership
 
@@ -253,10 +260,12 @@ and version batch are not boundaries.
 - Node and entry inspectors distinguish absent installed content from exact/modified/unverified
   content. An uninstalled candidate has no installed entry status; a pending replacement can show
   its reviewed next content without claiming an alternative is already present.
-- Apply planning compares actual/proposal membership plus entry switches. An ordinary actual-only
-  component emits exact all-off built-in switch targets; an addressable proposal-only component
-  emits reviewed default targets. Package install/update/removal remains ownership-ledger managed,
-  and the injection group remains the narrow reviewed physical rewrite exception.
+- Apply planning compares the current Manifest's safely addressable ordinary components against
+  proposal membership plus entry switches. Every ordinary component absent from proposal emits
+  exact all-off targets even when it was already absent from actual, closing card-upgrade or host
+  drift that physically re-enabled a logically uninstalled member; an addressable proposal-only
+  component emits reviewed default targets. Package install/update/removal remains ownership-ledger
+  managed, and the injection group remains the narrow reviewed physical rewrite exception.
 - The apply plan carries the complete current component selection and CardManifest identity.
   Scripts writes its current-only sidecar into the same ledger control entry and verifies matching
   installation ID, revision, `planHash`, current card identity and selected IDs after readback.
@@ -277,9 +286,12 @@ and version batch are not boundaries.
 - Focused regression proves: a MOD conflict closes an ordinary status-bar component and resolves;
   a dependency selects an addressable off component and restores defaults; explicit close/enable
   calls the resolver while entry switches do not; current exact empty selection remains empty;
-  missing sidecar and empty ledger bootstrap; old-core sidecar plus compatible package releases
-  reconcile against the new Manifest/Registry; only a current unsatisfiable closure or unsafe
-  binding blocks; role-pool custom carrier/replacement and package removal behavior do not regress.
+  missing sidecar and empty ledger bootstrap; old-core sidecar resets optional selection and
+  automatically reconciles compatible package releases against the new Manifest/Registry;
+  logically absent components re-enabled by a new core are physically re-closed; preference
+  attempts share one bounded request budget and stop between attempts on cancellation; only a
+  current unsatisfiable closure or unsafe binding blocks; role-pool custom carrier/replacement and
+  package removal behavior do not regress.
 - Run catalog manifest validation/build, resolver TypeScript and WASM suites, Local Preview domain/
   Worker/view-model/UI tests, shared Tavern codec and Scripts Controller tests, affected workspace
   typecheck/lint, module boundaries, full `pnpm check`, and both platform builds where the changed
@@ -307,7 +319,7 @@ and version batch are not boundaries.
 
 - [x] T13: Establish logical-uninstall and upgrade regressions — acceptance: failing domain tests
   prove a package conflict may omit an ordinary component, a required off component is selected,
-  exact empty/missing/old-core selection states differ, and role-pool behavior remains exclusive
+  exact empty/missing/old-core-reset selection states differ, and role-pool behavior remains exclusive
   (covers: S2.1, S2.2, S2.3, S3.1, S4.1, S6)
 - [x] T14: Add the current-only component-selection sidecar — acceptance: the same ledger control
   entry decodes/writes exact v1 component selection tied to installation ID, revision and plan hash;
@@ -316,7 +328,7 @@ and version batch are not boundaries.
 - [x] T15: Rebase component candidates, proposal intent and resolver preferences — acceptance:
   addressable unselected ordinary components are installable, owner close/enable is resolver-backed,
   package roots can close a conflicting component, current dependencies can reselect it, and
-  old-core/empty state reconciles against the current Manifest and Registry (covers: S2, S3.1,
+  old-core reset/empty state reconciles against the current Manifest and Registry (covers: S2, S3.1,
   S4; depends: T13, T14)
 - [x] T16: Materialize ordinary component selection safely — acceptance: apply turns every member
   of an omitted ordinary component off, restores reviewed defaults for a newly selected addressable
@@ -324,7 +336,7 @@ and version batch are not boundaries.
   the complete current sidecar (covers: S2.1, S2.3, S4.2, S5; depends: T14, T15)
 - [x] T17: Align projection, UI and stable architecture docs — acceptance: graph/diff/inspector copy
   distinguishes component close from package uninstall and entry activation; architecture documents
-  describe sidecar bootstrap, current-core reconcile and the unchanged role-pool exception without
+  describe sidecar bootstrap, current-only reset and the unchanged role-pool exception without
   a parallel state model (covers: S2, S3, S5, S6; depends: T15, T16)
 - [x] T18: Complete fresh local verification — acceptance: focused regressions, relevant Catalog/
   Workshop/Scripts suites, affected typecheck/lint, module boundaries, full check and required local

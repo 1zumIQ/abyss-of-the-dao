@@ -294,7 +294,7 @@ describe('local preview actual state', () => {
     });
   });
 
-  it('reconciles an older-core selection as a current Manifest preference', () => {
+  it('resets an older-core selection before resolving the current Manifest', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: tavernSnapshot({
         kind: 'component-selection',
@@ -310,12 +310,9 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toEqual([
-      'daoyuan.core',
-      'daoyuan.optional',
-    ]);
+    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
     expect(actual.diagnostics).toContainEqual({
-      code: 'CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED',
+      code: 'CARD_COMPONENT_SELECTION_RESET',
       effect: 'warning',
     });
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({

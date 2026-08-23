@@ -31,7 +31,7 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
   'CARD_COMPONENT_SELECTION_INVALID',
   'CARD_COMPONENT_SELECTED_UNAVAILABLE',
-  'CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED',
+  'CARD_COMPONENT_SELECTION_RESET',
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
   'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
   'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
@@ -177,7 +177,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
   CARD_COMPONENT_SELECTION_INVALID: 'blocking',
   CARD_COMPONENT_SELECTED_UNAVAILABLE: 'blocking',
-  CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED: 'warning',
+  CARD_COMPONENT_SELECTION_RESET: 'warning',
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -421,15 +421,11 @@ function componentCatalogAndStates(
       selectedOptionalIds.add(componentId);
     }
   } else {
-    const addressableOptionalIds = new Set(ordinaryCandidates
-      .filter(({ required, addressable }) => !required && addressable)
-      .map(({ id }) => id));
-    for (const componentId of componentSelection.selectedComponentIds) {
-      if (addressableOptionalIds.has(componentId)) {
-        selectedOptionalIds.add(componentId);
-      }
-    }
-    selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_UPGRADE_RECONCILED');
+    // A component selection belongs to one exact CardManifest. Once either
+    // identity changes, old optional membership has no authority in the new
+    // graph: start from required components and let the current resolver
+    // select only what the new package closure requires.
+    selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_RESET');
   }
 
   const components = availableComponents.flatMap(

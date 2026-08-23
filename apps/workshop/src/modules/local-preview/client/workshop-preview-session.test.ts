@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
+import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
+  createLocalPreviewProposalStateV1,
+  type LocalPreviewActualStateV1,
+} from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {
@@ -63,6 +68,47 @@ function projectionWithPackageIntents(
       [packageId, intent] as const
     ))),
     sessionRevision: 0,
+    checking: false,
+    readOnly: false,
+    missingActualReason: 'pending-card-context',
+  });
+}
+
+function projectionWithComponentSelectionReset(
+): WorkshopPreviewWorkerViewState['projection'] {
+  const availableCore = Object.freeze({
+    kind: 'component' as const,
+    id: 'daoyuan.core',
+    version: '5.3.0',
+    required: true,
+    addressable: true,
+    implementation: null,
+    entries: Object.freeze([]),
+  });
+  const actual = Object.freeze({
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    cardContext: 'exact' as const,
+    coreVersion: '5.3.0',
+    cardManifestHash: `sha256:${'e'.repeat(64)}`,
+    closureStatus: 'complete' as const,
+    availableComponents: Object.freeze([availableCore]),
+    components: Object.freeze([Object.freeze({
+      ...availableCore,
+      diagnostics: Object.freeze([]),
+    })]),
+    packages: Object.freeze([]),
+    diagnostics: Object.freeze([Object.freeze({
+      code: 'CARD_COMPONENT_SELECTION_RESET' as const,
+      effect: 'warning' as const,
+    })]),
+  }) satisfies LocalPreviewActualStateV1;
+  return createLocalPreviewProjectionV3({
+    registryIndex: null,
+    actual,
+    proposalState: createLocalPreviewProposalStateV1(actual),
+    closure: null,
+    packageIntents: new Map(),
+    sessionRevision: 1,
     checking: false,
     readOnly: false,
     missingActualReason: 'pending-card-context',
@@ -396,6 +442,67 @@ describe('Workshop preview client session', () => {
     const reconciled = viewState({
       card,
       packageIntents,
+      transition: 'intent-updated',
+    });
+    fake.emit(responseFor(repair, reconciled));
+
+    await expect(imported).resolves.toEqual(reconciled);
+  });
+
+  it('reconciles current dependencies after an old-core component reset', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const card = {
+      status: 'exact' as const,
+      coverage: 'partial' as const,
+      coreVersion: '5.3.0',
+      managedEntries: {
+        exact: 1,
+        modified: 0,
+        unverified: 0,
+        ambiguous: 0,
+        unmatched: 0,
+      },
+      diagnostics: [],
+    };
+    const imported = session.importCardBytes(new Uint8Array([1]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
+    });
+    const prepareActual = fake.requests[2]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepareActual.sessionRevision,
+      actionId: prepareActual.actionId,
+      requestId: prepareActual.actionId,
+      resources: [],
+    });
+    await vi.waitFor(() => {
+      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
+    });
+    const reset = viewState({
+      card,
+      projection: projectionWithComponentSelectionReset(),
+      transition: 'release-documents-hydrated',
+    });
+    fake.emit(responseFor(fake.requests[3]!, reset));
+
+    await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
+    const repair = fake.requests[4]!;
+    const reconciled = viewState({
+      card,
+      projection: projectionWithComponentSelectionReset(),
       transition: 'intent-updated',
     });
     fake.emit(responseFor(repair, reconciled));
