@@ -2643,6 +2643,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/RefreshActionButton.tsx',
+        importPath: '@/modules/shell/ui/RefreshActionButton',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
       },
