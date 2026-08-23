@@ -77,6 +77,38 @@ test.describe('production Workshop prefetch budget', () => {
     );
   });
 
+  test('desktop preview dock stays idle until full-preview intent', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.mouse.move(8, 100);
+    const requests = captureRscRequests(page);
+
+    await page.goto('/workshop/');
+    const dock = page.getByRole('region', { name: '预览' });
+    const target = dock.getByRole('link', { name: '查看完整预览' });
+    await expect(target).toBeVisible();
+    await page.waitForTimeout(1_500);
+
+    expect(requests).toEqual([]);
+
+    const fullTargetResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      const headers = response.request().headers();
+      return url.pathname === '/workshop/configurations'
+        && url.searchParams.has('_rsc')
+        && headers['next-router-prefetch'] === undefined;
+    });
+    await target.hover();
+    expect((await fullTargetResponse).status()).toBe(200);
+    await page.waitForTimeout(500);
+
+    expect(requests.filter(
+      ({ pathname }) => pathname !== '/workshop/configurations',
+    )).toEqual([]);
+    expect(requests.filter(
+      ({ pathname, prefetch }) => pathname === '/workshop/configurations' && prefetch === null,
+    )).toHaveLength(1);
+  });
+
   test('canonical public RSC is cacheable while authoring RSC stays no-store', async ({ request }) => {
     const staticPage = await request.get('/workshop/configurations?_rsc', {
       headers: { RSC: '1' },

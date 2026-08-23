@@ -8,9 +8,10 @@ import type {
 } from '@/modules/local-preview/ui/session';
 
 export interface WorkshopPreviewPanelDetailsLazyProps {
-  graphClassName: string;
+  graphClassName?: string;
   onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
   preview: WorkshopPreviewContextValue;
+  showFullPreviewAction: boolean;
 }
 
 export const WorkshopPreviewPanelDetailsLazy = dynamic(

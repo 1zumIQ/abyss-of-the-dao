@@ -8,6 +8,7 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { workshopPreviewSessionStatus } from './presentation';
+import { WorkshopPreviewFullPreviewLink } from './WorkshopPreviewFullPreviewLink';
 import {
   WorkshopPreviewPanelDetailsLazy,
 } from './WorkshopPreviewPanelDetailsLazy';
@@ -39,16 +40,20 @@ export function WorkshopPreviewPanelContent({
     >
       <WorkshopSectionHead
         actions={
-          <Button
-            aria-controls={contentId}
-            aria-expanded={expanded}
-            onClick={() => onExpandedChange(!expanded)}
-            type="button"
-            variant="outline"
-          >
-            {expanded ? '收起预览' : '展开预览'}
-          </Button>
+          <>
+            <WorkshopPreviewFullPreviewLink />
+            <Button
+              aria-controls={contentId}
+              aria-expanded={expanded}
+              onClick={() => onExpandedChange(!expanded)}
+              type="button"
+              variant="outline"
+            >
+              {expanded ? '收起预览' : '展开预览'}
+            </Button>
+          </>
         }
+        actionsLabel="预览操作"
         className={styles.dockHead}
         compact
         // 描述行时分复用:自动处理反馈短暂替换检查结论,不叠加也不增高。
@@ -63,9 +68,9 @@ export function WorkshopPreviewPanelContent({
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
           <WorkshopPreviewPanelDetailsLazy
-            graphClassName={styles.dockGraph}
             onRepairFeedback={repairFeedback.report}
             preview={preview}
+            showFullPreviewAction={false}
           />
         ) : null}
       </div>
