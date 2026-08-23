@@ -292,6 +292,15 @@ describe('monorepo operational safety', () => {
       scripts: appTurbo.scripts.tasks?.build?.env ?? [],
     };
 
+    for (const buildEnv of Object.values(buildEnvByZone)) {
+      expect(buildEnv).toEqual(expect.arrayContaining([
+        'CI',
+        'NODE_ENV',
+        'SOURCE_DATE_EPOCH',
+        'VERCEL_ENV',
+      ]));
+    }
+
     expect(buildEnvByZone.wiki).toEqual(expect.arrayContaining([
       'CLOUDFLARE_WEB_ANALYTICS_TOKEN',
       'DAOYUAN_ASSET_ORIGIN',

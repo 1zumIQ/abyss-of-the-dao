@@ -4,13 +4,17 @@
   "tasks": {
     "build": {
       "env": [
+        "CI",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
         "NEXT_PUBLIC_SITE_URL",
-        "VERCEL_BRANCH_URL"
+        "NODE_ENV",
+        "SOURCE_DATE_EPOCH",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_ENV"
       ]
     }
   }
