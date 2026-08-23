@@ -474,6 +474,10 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 ```
 
 不提供 Next runtime、zone rewrite、Vercel 或 app env schema。
+共享测试 setup 的公开子路径保持稳定；会改变完整测试运行环境的传递实现归入
+`packages/config/testing/setup/**`。各应用同样将自身的全局 setup 实现归入
+`tooling/testing/setup/**`，使受影响测试的强制重跑边界由职责目录表达，而不是
+在消费端维护易漂移的文件名清单。普通测试 helper 仍由 Vitest 依赖图追踪。
 
 ### 6.3 `@daoyuan/ui`
 
@@ -812,7 +816,7 @@ adoption 等受信任手动运维命令复用同一个 isolated runner；build�
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
-Husky `pre-commit` 只调用 `check:affected`。该命令固定以 `dev-cf` 为 SCM base，对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit；缺少该 ref 时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测，并把 Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。根 `check:root` 始终执行，模块边界也始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
+Husky `pre-commit` 只调用 `check:affected`。该命令先把 `dev-cf` 解析为不可变 commit SHA，再让 Turbo 与 Vitest 共享该 SCM base；对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit。缺少该 ref 时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测；当前文件 inputs 与解析后的基线 SHA共同组成其缓存契约，因此同一基线和源码状态可安全复用，而基线前进或工作区内容变化必然换新哈希。Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。根 `check:root` 始终执行，模块边界也始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 

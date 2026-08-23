@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+function resolveConfigRelativePath(pathname: string): string {
+  return fileURLToPath(new URL(pathname, import.meta.url));
+}
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -39,10 +43,17 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     forceRerunTriggers: [
-      fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url)),
-      fileURLToPath(new URL('./package.json', import.meta.url)),
-      fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
-      fileURLToPath(new URL('./vitest.config.ts', import.meta.url)),
+      resolveConfigRelativePath('../../pnpm-lock.yaml'),
+      resolveConfigRelativePath('../../pnpm-workspace.yaml'),
+      resolveConfigRelativePath('../../tsconfig.json'),
+      resolveConfigRelativePath('../../packages/config/package.json'),
+      resolveConfigRelativePath('../../packages/config/tsconfig/**'),
+      resolveConfigRelativePath('../../packages/config/testing/setup/**'),
+      resolveConfigRelativePath('./package.json'),
+      resolveConfigRelativePath('./tooling/testing/setup/**'),
+      resolveConfigRelativePath('./tsconfig*.json'),
+      resolveConfigRelativePath('./vite.config.ts'),
+      resolveConfigRelativePath('./vitest.config.ts'),
     ],
     include: [
       'src/**/*.test.ts',
@@ -53,7 +64,7 @@ export default defineConfig({
     exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
     setupFiles: [
       '@daoyuan/config/testing/vitest-setup',
-      './tooling/testing/vitest-setup.ts',
+      './tooling/testing/setup/vitest-setup.ts',
       '@daoyuan/config/testing/fail-on-unexpected-console',
     ],
   },

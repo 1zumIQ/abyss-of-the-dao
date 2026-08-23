@@ -24,7 +24,7 @@
       ]
     },
     "test:affected": {
-      "cache": false,
+      "cache": true,
       "dependsOn": ["^typecheck"],
       "env": ["CI", "NODE_ENV", "TURBO_SCM_BASE"],
       "inputs": [
@@ -40,37 +40,27 @@
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
     },
-    "test:workflow": {
-      "dependsOn": ["^typecheck"],
-      "env": ["CI", "NODE_ENV"],
+    "test:runtime-inputs": {
       "inputs": [
-        "package.json",
-        "vitest.workflow.config.ts",
-        "src/modules/assets/**",
-        "src/modules/publication/**",
-        "src/modules/validation/**",
-        "tooling/testing/*workflow*",
-        "$TURBO_ROOT$/pnpm-lock.yaml",
-        "$TURBO_ROOT$/packages/config/testing/**"
+        "$TURBO_DEFAULT$",
+        "!solver/target/**",
+        "!src/**/ui/**",
+        "!src/app/**/page.tsx",
+        "!src/app/**/layout.tsx",
+        "!src/app/**/loading.tsx",
+        "!src/app/**/error.tsx",
+        "!src/**/*.css"
       ]
     },
-    "test:workflow:cloudflare": {
-      "dependsOn": ["^typecheck"],
+    "test:workflow": {
+      "dependsOn": ["test:runtime-inputs", "^typecheck"],
       "env": ["CI", "NODE_ENV"],
-      "inputs": [
-        "package.json",
-        "vitest.workers.config.ts",
-        "src/app/cloudflare-worker.ts",
-        "src/app/cloudflare-worker.workers.test.ts",
-        "src/modules/assets/**",
-        "src/modules/cleanup/**",
-        "src/modules/publication/**",
-        "src/modules/validation/**",
-        "src/platform/providers/cloudflare/**",
-        "tooling/testing/**",
-        "$TURBO_ROOT$/pnpm-lock.yaml",
-        "$TURBO_ROOT$/packages/config/testing/**"
-      ]
+      "inputs": ["package.json", "vitest.workflow.config.ts"]
+    },
+    "test:workflow:cloudflare": {
+      "dependsOn": ["test:runtime-inputs", "^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["package.json", "vitest.workers.config.ts"]
     }
   }
 }

@@ -428,7 +428,10 @@ describe('monorepo operational safety', () => {
   it('keeps affected checks precise without weakening full verification', () => {
     const affected = rootPackage.scripts?.['check:affected'] ?? '';
 
-    expect(affected).toContain('TURBO_SCM_BASE=dev-cf');
+    expect(affected).toContain(
+      'TURBO_SCM_BASE="$(git rev-parse --verify dev-cf)"',
+    );
+    expect(affected).toContain('export TURBO_SCM_BASE');
     expect(affected).toContain(
       'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare --affected --output-logs=new-only',
     );
@@ -441,13 +444,26 @@ describe('monorepo operational safety', () => {
       'vitest run --config vitest.config.ts --changed "$TURBO_SCM_BASE"',
     );
     expect(appTurbo.workshop.tasks?.['test:affected']).toMatchObject({
-      cache: false,
+      cache: true,
       dependsOn: ['^typecheck'],
       env: expect.arrayContaining(['TURBO_SCM_BASE']),
     });
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
+    expect(appTurbo.workshop.tasks?.['test:runtime-inputs']?.inputs).toEqual(
+      expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        '!solver/target/**',
+        '!src/**/ui/**',
+        '!src/**/*.css',
+      ]),
+    );
+    for (const taskName of ['test:workflow', 'test:workflow:cloudflare']) {
+      expect(appTurbo.workshop.tasks?.[taskName]?.dependsOn).toEqual(
+        expect.arrayContaining(['test:runtime-inputs', '^typecheck']),
+      );
+    }
     expect(rootPackage.scripts?.test).toBe('turbo run test');
     expect(rootPackage.scripts?.check).toContain(
       'turbo run typecheck lint test validate:module-boundaries',
