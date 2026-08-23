@@ -24,12 +24,17 @@ const COMPLETE_COVERAGE = Object.freeze({
   presetRegexes: true,
   runtime: true,
   extensions: true,
+  regexExecution: true,
 });
 function snapshot(): LocalSnapshotV1 {
   return Object.freeze({
     format: 'sillytavern-character-card-json',
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
-    environment: Object.freeze({ runtime: null, extensions: [] }),
+    environment: Object.freeze({
+      runtime: null,
+      extensions: [],
+      regexExecution: null,
+    }),
     externalRegexes: Object.freeze([]),
     raw: Object.freeze({ data: Object.freeze({}) }),
     projection: Object.freeze({
@@ -46,6 +51,7 @@ function snapshot(): LocalSnapshotV1 {
         sourceIndex: 0,
         locator: Object.freeze({ sourceId: 'private', sourceName: 'private' }),
         enabled: true,
+        effectiveEnabled: null,
         diagnostics: Object.freeze([]),
       })]),
     }),
@@ -70,6 +76,24 @@ function tavernSnapshot(
     ...snapshot(),
     format: 'workshop-tavern-snapshot' as const,
     coverage: COMPLETE_COVERAGE,
+    environment: Object.freeze({
+      runtime: Object.freeze({
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      }),
+      extensions: Object.freeze([]),
+      regexExecution: Object.freeze({
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      }),
+    }),
+    projection: Object.freeze({
+      ...snapshot().projection,
+      regexes: Object.freeze(snapshot().projection.regexes.map((entry) => (
+        Object.freeze({ ...entry, effectiveEnabled: entry.enabled })
+      ))),
+    }),
     tavern: Object.freeze({
       snapshotId: 'snapshot_0123456789',
       installation: null,
@@ -226,6 +250,11 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
+    expect(actual.regexExecution).toEqual({
+      extensionEnabled: true,
+      characterAllowed: true,
+      activePreset: null,
+    });
     expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
     expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional'))
       .toMatchObject({ addressable: true });
@@ -614,7 +643,7 @@ describe('local preview actual state', () => {
     expect(localPreviewRuntimeStatusV1(actual.components[0]?.entries ?? []))
       .toBe('disabled');
     expect(localPreviewRuntimeStatusV1(actual.components[1]?.entries ?? []))
-      .toBe('enabled');
+      .toBe('unknown');
     expect(actual.packages[0]).toMatchObject({
       id: PACKAGE_ID,
       selectedRelease: { version: '1.0.0', artifactSha256: HASH },
@@ -625,7 +654,7 @@ describe('local preview actual state', () => {
       defaultEnabled: false,
     })]);
     expect(localPreviewRuntimeStatusV1(actual.packages[0]?.entries ?? []))
-      .toBe('enabled');
+      .toBe('unknown');
     expect(actual.diagnostics).toContainEqual({
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
       effect: 'warning',
@@ -780,7 +809,7 @@ describe('local preview actual state', () => {
 
   it('turns declared extension and external Regex observations into stable diagnostics', () => {
     const environmentSnapshot = Object.freeze({
-      ...snapshot(),
+      ...tavernSnapshot(null),
       coverage: COMPLETE_COVERAGE,
       environment: Object.freeze({
         runtime: Object.freeze({
@@ -794,8 +823,12 @@ describe('local preview actual state', () => {
           enabled: true,
           type: 'local',
           version: '4.7.0',
-          upToDate: false,
         })]),
+        regexExecution: Object.freeze({
+          extensionEnabled: true,
+          characterAllowed: true,
+          activePreset: null,
+        }),
       }),
       externalRegexes: Object.freeze([Object.freeze({
         scope: 'global',
@@ -803,6 +836,7 @@ describe('local preview actual state', () => {
           id: 'private',
           enabled: true,
         }),
+        effectiveEnabled: true,
       })]),
     }) as unknown as LocalSnapshotV1;
 
@@ -822,10 +856,6 @@ describe('local preview actual state', () => {
         effect: 'blocking',
       },
       {
-        code: 'TAVERN_EXTENSION_UPDATE_AVAILABLE',
-        effect: 'warning',
-      },
-      {
         code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
         effect: 'warning',
       },
@@ -841,10 +871,6 @@ describe('local preview actual state', () => {
             id: 'JS-Slash-Runner',
             versionRange: '>=4.8.14',
             installed: false,
-            enabled: false,
-            type: null,
-            version: null,
-            upToDate: null,
           })]),
         }),
       }) as unknown as LocalSnapshotV1,
@@ -859,5 +885,99 @@ describe('local preview actual state', () => {
       code: 'TAVERN_EXTENSION_MISSING',
       effect: 'blocking',
     });
+
+    const gated = createLocalPreviewActualStateV1({
+      snapshot: Object.freeze({
+        ...environmentSnapshot,
+        projection: Object.freeze({
+          ...environmentSnapshot.projection,
+          regexes: Object.freeze(environmentSnapshot.projection.regexes.map(
+            (entry) => Object.freeze({ ...entry, effectiveEnabled: false }),
+          )),
+        }),
+        externalRegexes: Object.freeze([Object.freeze({
+          ...environmentSnapshot.externalRegexes[0]!,
+          effectiveEnabled: false,
+        })]),
+        environment: Object.freeze({
+          ...environmentSnapshot.environment,
+          extensions: Object.freeze([]),
+          regexExecution: Object.freeze({
+            extensionEnabled: true,
+            characterAllowed: false,
+            activePreset: null,
+          }),
+        }),
+      }) as unknown as LocalSnapshotV1,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+    expect(gated.components.find(({ id }) => id === 'daoyuan.optional')?.entries[0])
+      .toMatchObject({ enabled: true, effectiveEnabled: false });
+    expect(gated.diagnostics).toContainEqual({
+      code: 'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
+      effect: 'warning',
+    });
+    expect(gated.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
+    }));
+
+    const unsupportedRuntime = createLocalPreviewActualStateV1({
+      snapshot: Object.freeze({
+        ...environmentSnapshot,
+        environment: Object.freeze({
+          ...environmentSnapshot.environment,
+          runtime: Object.freeze({
+            sillyTavernVersion: '1.17.9',
+            tavernHelperVersion: '4.8.19',
+          }),
+        }),
+      }) as unknown as LocalSnapshotV1,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+    expect(unsupportedRuntime.diagnostics).toContainEqual({
+      code: 'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
+      effect: 'blocking',
+    });
+  });
+
+  it('keeps an unobserved Regex execution gate unknown', () => {
+    const baseline = tavernSnapshot(null);
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: Object.freeze({
+        ...baseline,
+        coverage: Object.freeze({
+          ...baseline.coverage,
+          regexExecution: false,
+        }),
+        environment: Object.freeze({
+          ...baseline.environment,
+          regexExecution: null,
+        }),
+        projection: Object.freeze({
+          ...baseline.projection,
+          regexes: Object.freeze(baseline.projection.regexes.map((entry) => (
+            Object.freeze({ ...entry, effectiveEnabled: null })
+          ))),
+        }),
+      }) as LocalSnapshotV1,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.regexExecution).toBeNull();
+    expect(actual.components.flatMap(({ entries }) => entries)
+      .find(({ kind }) => kind === 'regex'))
+      .toMatchObject({ enabled: true, effectiveEnabled: null });
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'TAVERN_REGEX_EXTENSION_DISABLED',
+    }));
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
+    }));
   });
 });

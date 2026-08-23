@@ -41,6 +41,7 @@ const COMPLETE_TAVERN_COVERAGE = Object.freeze({
   presetRegexes: true,
   runtime: true,
   extensions: true,
+  regexExecution: true,
 });
 
 function actual(options: Readonly<{
@@ -51,6 +52,7 @@ function actual(options: Readonly<{
   const includePackage = options.includePackage ?? true;
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${HASH_C}`,
@@ -65,6 +67,7 @@ function actual(options: Readonly<{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
         enabled: true,
+        effectiveEnabled: true,
         defaultEnabled: true,
         bindingStatus: 'exact',
         diagnostics: [],
@@ -79,6 +82,7 @@ function actual(options: Readonly<{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
         enabled: true,
+        effectiveEnabled: true,
         defaultEnabled: true,
         bindingStatus: 'exact',
         diagnostics: [],
@@ -103,6 +107,7 @@ function actual(options: Readonly<{
         entryId: ENTRY_A,
         kind: 'regex',
         enabled: options.entryEnabled ?? false,
+        effectiveEnabled: options.entryEnabled === true ? null : false,
         defaultEnabled: true,
         bindingStatus: 'recognized',
         diagnostics: [],
@@ -110,6 +115,7 @@ function actual(options: Readonly<{
         entryId: ENTRY_B,
         kind: 'regex',
         enabled: true,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'recognized',
         diagnostics: [],
@@ -117,6 +123,28 @@ function actual(options: Readonly<{
       diagnostics: [],
     }] : [],
     diagnostics: [],
+  }) as LocalPreviewActualStateV1;
+}
+
+function actualWithRegexGate(characterAllowed: boolean): LocalPreviewActualStateV1 {
+  const baseline = actual({ entryEnabled: false });
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    coverage: COMPLETE_TAVERN_COVERAGE,
+    regexExecution: {
+      extensionEnabled: true,
+      characterAllowed,
+      activePreset: null,
+    },
+    packages: baseline.packages.map((pkg) => ({
+      ...pkg,
+      entries: pkg.entries.map((entry) => ({
+        ...entry,
+        effectiveEnabled: entry.enabled === null
+          ? null
+          : entry.enabled && characterAllowed,
+      })),
+    })),
   }) as LocalPreviewActualStateV1;
 }
 
@@ -171,6 +199,7 @@ function actualWithRegexImplementation(
         : `daoyuan.regex.pool_${index + 1}.workshop`,
       kind: 'regex' as const,
       enabled: switches[index]!,
+      effectiveEnabled: switches[index] ? null : false,
       defaultEnabled: false,
       bindingStatus: 'exact' as const,
       implementationPeerEntryId: role === 'source'
@@ -219,6 +248,7 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
         entryId: 'daoyuan.worldbook.unlocated',
         kind: 'worldbook',
         enabled: null,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'ambiguous',
         diagnostics: [{
@@ -236,6 +266,7 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
         entryId: 'daoyuan.worldbook.unlocated',
         kind: 'worldbook',
         enabled: null,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'ambiguous',
         diagnostics: [{
@@ -277,6 +308,7 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
         entryId: PEACH_ENTRY_ID,
         kind: 'character',
         enabled: true,
+        effectiveEnabled: true,
         defaultEnabled: true,
         bindingStatus: 'exact',
         diagnostics: [],
@@ -298,6 +330,7 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
         entryId: PEACH_ENTRY_ID,
         kind: 'character',
         enabled: true,
+        effectiveEnabled: true,
         defaultEnabled: true,
         bindingStatus: 'exact',
         diagnostics: [],
@@ -321,6 +354,7 @@ function actualWithUnknownRequiredComponent(): LocalPreviewActualStateV1 {
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
         enabled: null,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'ambiguous',
         diagnostics: [{
@@ -338,6 +372,7 @@ function actualWithUnknownRequiredComponent(): LocalPreviewActualStateV1 {
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook',
         enabled: null,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'ambiguous',
         diagnostics: [{
@@ -581,6 +616,40 @@ describe('local preview proposal state', () => {
     expect(undoLocalPreviewProposalActionV1(disabled).packages).toEqual(before.packages);
   });
 
+  it('recomputes proposed Regex execution from the captured host gate', () => {
+    const allowed = createLocalPreviewProposalStateV1(actualWithRegexGate(true));
+    const enabled = applyLocalPreviewDirectSwitchActionV1(allowed, {
+      actionId: 'enable-allowed-regex',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_A,
+        enabled: true,
+      },
+    });
+    expect(enabled.packages[0]?.entries.find(({ entryId }) => entryId === ENTRY_A))
+      .toMatchObject({ enabled: true, effectiveEnabled: true });
+    expect(createLocalPreviewDiffV1(enabled).nodes.find(({ id }) => id === PACKAGE_ID))
+      .toMatchObject({ afterRuntimeStatus: 'enabled' });
+
+    const denied = createLocalPreviewProposalStateV1(actualWithRegexGate(false));
+    const stillDenied = applyLocalPreviewDirectSwitchActionV1(denied, {
+      actionId: 'enable-denied-regex',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_A,
+        enabled: true,
+      },
+    });
+    expect(stillDenied.packages[0]?.entries.find(({ entryId }) => (
+      entryId === ENTRY_A
+    ))).toMatchObject({ enabled: true, effectiveEnabled: false });
+    expect(createLocalPreviewDiffV1(stillDenied).nodes.find(({ id }) => (
+      id === PACKAGE_ID
+    ))).toMatchObject({ afterRuntimeStatus: 'disabled' });
+  });
+
   it('keeps switch-default reset separate from owner activation', () => {
     const before = createLocalPreviewProposalStateV1(actual({ entryEnabled: false }));
     const resetEntry = applyLocalPreviewDirectSwitchActionV1(before, {
@@ -681,7 +750,11 @@ describe('local preview proposal state', () => {
 
   it('migrates exact versions by entryId and applies defaults only to new entries', () => {
     const current = createLocalPreviewProposalStateV1(actual()).packages[0]!;
-    const migrated = migrateLocalPreviewExactReleaseV1(current, release());
+    const migrated = migrateLocalPreviewExactReleaseV1(
+      current,
+      release(),
+      null,
+    );
 
     expect(migrated.version).toBe('2.0.0');
     expect(migrated.entries).toEqual([
@@ -1005,6 +1078,34 @@ describe('local preview proposal state', () => {
     expect(replacement.undoStack).toEqual([]);
   });
 
+  it('recomputes pre-card Regex intent when Tavern execution gates become known', async () => {
+    const dependency = release({
+      packageId: DEPENDENCY_ID,
+      version: '1.0.0',
+      artifactSha256: HASH_C,
+      entries: [{ entryId: ENTRY_C, kind: 'regex', defaultEnabled: true }],
+    });
+    const selected = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(),
+      {
+        actionId: 'preselect-regex',
+        action: { kind: 'select-exact-release', release: dependency },
+        ...resolvedPorts([dependency], []),
+      },
+    );
+    expect(selected.packages[0]?.entries[0]).toMatchObject({
+      enabled: true,
+      effectiveEnabled: null,
+    });
+
+    const firstCard = selectLocalPreviewActualStateV1(
+      selected,
+      actualWithRegexGate(true),
+    );
+    expect(firstCard.packages.find(({ id }) => id === DEPENDENCY_ID)?.entries[0])
+      .toMatchObject({ enabled: true, effectiveEnabled: true });
+  });
+
   it('rejects a resolver result that violates a hard exclusion', async () => {
     const state = createLocalPreviewProposalStateV1(actual());
     await expect(executeLocalPreviewProposalActionV1(state, {
@@ -1140,6 +1241,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
           entryId: ENTRY_A,
           kind: 'regex',
           enabled: true,
+          effectiveEnabled: null,
           defaultEnabled: true,
           editable: true,
           source: 'release-default',
@@ -1156,6 +1258,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
           entryId: ENTRY_A,
           kind: 'regex',
           enabled: options.entryEnabled ?? true,
+          effectiveEnabled: options.entryEnabled === false ? false : null,
           defaultEnabled: true,
           editable: true,
           source: 'release-default',
@@ -1207,6 +1310,20 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
     expect(localPreviewProposalVisibleStateEqualV1(
       snapshot(),
       snapshot({ excluded: true }),
+    )).toBe(false);
+    const executionChanged = deepFreezeLocalPreviewValue({
+      ...snapshot(),
+      packages: snapshot().packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => ({
+          ...entry,
+          effectiveEnabled: false,
+        })),
+      })),
+    }) as LocalPreviewProposalSnapshotV1;
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot(),
+      executionChanged,
     )).toBe(false);
   });
 

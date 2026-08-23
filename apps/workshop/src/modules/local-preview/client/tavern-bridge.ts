@@ -6,6 +6,7 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
@@ -29,6 +30,39 @@ export { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
+
+export type WorkshopTavernBridgeOperation =
+  | 'capture'
+  | 'prepare'
+  | 'apply'
+  | 'cancel';
+
+export type WorkshopTavernBridgeTransportFailure =
+  | 'unavailable'
+  | 'timeout'
+  | 'not-delivered';
+
+/**
+ * A failure owned by the local iframe transport, before a controller terminal
+ * message exists. Keeping this distinct from controller action failures lets
+ * callers present transport recovery without misclassifying it as a check or
+ * apply-engine failure.
+ */
+export class WorkshopTavernBridgeTransportError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED' as const;
+
+  constructor(
+    readonly operation: WorkshopTavernBridgeOperation,
+    readonly reason: WorkshopTavernBridgeTransportFailure,
+    cause?: unknown,
+  ) {
+    super(
+      'Workshop Tavern transport failed',
+      cause === undefined ? undefined : { cause },
+    );
+    this.name = 'WorkshopTavernBridgeTransportError';
+  }
+}
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -62,6 +96,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
     plan: WorkshopTavernApplyPlanV1,
+    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
@@ -104,6 +139,7 @@ type Connection = {
   attemptId: string;
   channelId: string;
   sessionNonce: string;
+  terminalActionId: string | null;
   port: MessagePort;
   ready: boolean;
 };
@@ -115,10 +151,10 @@ type ModalControl = Readonly<{
   dismissible: boolean;
 }>;
 
-type PendingActionBase = Readonly<{
-  timer: ReturnType<typeof setTimeout>;
+type PendingActionBase = {
+  timer: ReturnType<typeof setTimeout> | null;
   reject(error: Error): void;
-}>;
+};
 
 type PendingAction =
   | (PendingActionBase & Readonly<{
@@ -129,15 +165,33 @@ type PendingAction =
     kind: 'prepare';
     resolve(prepared: WorkshopTavernPreparedApplyV1): void;
   }>)
-  | (PendingActionBase & Readonly<{
+  | (PendingActionBase & {
     kind: 'apply';
     resolve(result: WorkshopTavernApplyResultV1): void;
     onState?: (state: WorkshopTavernApplyStateV1) => void;
-  }>)
+    admitted: boolean;
+  })
   | (PendingActionBase & Readonly<{
     kind: 'cancel';
     resolve(): void;
   }>);
+
+type DeferredSessionInvalidation = Readonly<{
+  actionId: string;
+  reason: 'character-changed' | 'closed' | 'reloaded';
+  dismissible: boolean;
+}>;
+
+type ActionDelivery = Readonly<{
+  message: ReturnType<typeof workshopTavernFrameMessageCodec.encode>;
+  transfer?: Transferable[];
+}>;
+
+type ConsumedApplyTerminal = Readonly<{
+  actionId: string;
+  channelId: string;
+  sessionNonce: string;
+}>;
 
 const UNAVAILABLE_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'unavailable' });
@@ -183,6 +237,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
   let connectionFailureReported = false;
+  let deferredInvalidation: DeferredSessionInvalidation | null = null;
+  let consumedApplyTerminal: ConsumedApplyTerminal | null = null;
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -217,12 +273,54 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     for (const listener of listeners) listener();
   }
 
+  function cancelPendingDeadline(pending: PendingAction): void {
+    if (pending.timer === null) return;
+    clearTimer(pending.timer);
+    pending.timer = null;
+  }
+
+  function takePending(
+    actionId: string,
+    expected: PendingAction,
+  ): PendingAction | null {
+    if (pendingActions.get(actionId) !== expected) return null;
+    pendingActions.delete(actionId);
+    cancelPendingDeadline(expected);
+    return expected;
+  }
+
+  function finishDeferredInvalidation(actionId: string): void {
+    const invalidation = deferredInvalidation;
+    if (invalidation?.actionId !== actionId) return;
+    queueMicrotask(() => {
+      if (deferredInvalidation !== invalidation) return;
+      deferredInvalidation = null;
+      closeConnection({
+        status: 'invalidated',
+        reason: invalidation.reason,
+        dismissible: modalControl?.dismissible ?? invalidation.dismissible,
+      });
+    });
+  }
+
+  function settlePending(
+    actionId: string,
+    expected: PendingAction,
+    settle: (pending: PendingAction) => void,
+  ): boolean {
+    const pending = takePending(actionId, expected);
+    if (!pending) return false;
+    settle(pending);
+    return true;
+  }
+
   function rejectPending(): void {
-    for (const pending of pendingActions.values()) {
-      clearTimer(pending.timer);
-      pending.reject(new WorkshopTavernSessionTerminatedError());
+    deferredInvalidation = null;
+    for (const [actionId, pending] of [...pendingActions]) {
+      settlePending(actionId, pending, (current) => {
+        current.reject(new WorkshopTavernSessionTerminatedError());
+      });
     }
-    pendingActions.clear();
   }
 
   function cancelConnectionDeadline(): void {
@@ -243,6 +341,75 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     rejectPending();
     discardAttempt();
     publish(next);
+  }
+
+  function actionConnection(): Connection | null {
+    const active = connection;
+    if (
+      !active
+      || state.status !== 'ready'
+      || deferredInvalidation !== null
+    ) {
+      return null;
+    }
+    return active;
+  }
+
+  function onActionDeadline(
+    actionId: string,
+    pending: PendingAction,
+  ): void {
+    if (pending.kind === 'apply') {
+      invalidateUnknownApply(actionId);
+      return;
+    }
+    settlePending(actionId, pending, (current) => {
+      current.reject(new WorkshopTavernBridgeTransportError(
+        current.kind,
+        'timeout',
+      ));
+    });
+  }
+
+  function dispatchAction<TResult>(
+    operation: WorkshopTavernBridgeOperation,
+    createPending: (
+      resolve: (result: TResult) => void,
+      reject: (error: Error) => void,
+    ) => PendingAction,
+    createDelivery: (actionId: string, active: Connection) => ActionDelivery,
+  ): Promise<TResult> {
+    const active = actionConnection();
+    if (!active) {
+      return Promise.reject(new WorkshopTavernBridgeTransportError(
+        operation,
+        'unavailable',
+      ));
+    }
+    const actionId = createActionId();
+    return new Promise<TResult>((resolve, reject) => {
+      const pending = createPending(resolve, reject);
+      pendingActions.set(actionId, pending);
+      try {
+        pending.timer = setTimer(() => {
+          onActionDeadline(actionId, pending);
+        }, TAVERN_ACTION_TIMEOUT_MS);
+        const delivery = createDelivery(actionId, active);
+        if (delivery.transfer) {
+          active.port.postMessage(delivery.message, delivery.transfer);
+        } else {
+          active.port.postMessage(delivery.message);
+        }
+      } catch (cause) {
+        settlePending(actionId, pending, (current) => {
+          current.reject(new WorkshopTavernBridgeTransportError(
+            operation,
+            'not-delivered',
+            cause,
+          ));
+        });
+      }
+    });
   }
 
   function setModalDismissible(dismissible: boolean): void {
@@ -275,6 +442,75 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     );
   }
 
+  function recoverConnectionForTerminal(
+    operation: WorkshopTavernClientFailureOperation,
+    error: unknown,
+  ): void {
+    if (!connectionFailureReported) {
+      connectionFailureReported = true;
+      reportWorkshopTavernClientFailure(error, operation);
+    }
+    cancelConnectionDeadline();
+    discardAttempt();
+    publish(CONNECTING_STATE);
+    startConnectionDeadline();
+  }
+
+  function recoverAdmittedApplyConnection(
+    operation: WorkshopTavernClientFailureOperation,
+    error: unknown,
+  ): boolean {
+    const admitted = [...pendingActions.values()].some((pending) => (
+      pending.kind === 'apply' && pending.admitted
+    ));
+    if (!admitted) return false;
+    recoverConnectionForTerminal(operation, error);
+    return true;
+  }
+
+  function acknowledgeApplyTerminal(
+    active: Connection,
+    actionId: string,
+    replay: boolean,
+  ): void {
+    // Promise settlement is deliberately complete before this function runs.
+    // Keeping the consumed identity lets a replay receive another ACK without
+    // ever resolving or rejecting the same action twice.
+    consumedApplyTerminal = Object.freeze({
+      actionId,
+      channelId: active.channelId,
+      sessionNonce: active.sessionNonce,
+    });
+    try {
+      active.port.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: active.channelId,
+        sessionNonce: active.sessionNonce,
+        type: 'terminal-ack',
+        actionId,
+      }));
+    } catch (error) {
+      recoverConnectionForTerminal('port_messageerror', error);
+      return;
+    }
+    finishDeferredInvalidation(actionId);
+    if (replay && deferredInvalidation === null) {
+      queueMicrotask(() => {
+        if (
+          consumedApplyTerminal?.actionId !== actionId
+          || connection !== active
+        ) {
+          return;
+        }
+        closeConnection({
+          status: 'invalidated',
+          reason: 'reloaded',
+          dismissible: false,
+        });
+      });
+    }
+  }
+
   function startConnectionDeadline(): void {
     cancelConnectionDeadline();
     connectionTimer = setTimer(() => {
@@ -291,12 +527,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function invalidateUnknownApply(actionId: string): void {
     const pending = pendingActions.get(actionId);
     if (pending?.kind !== 'apply') return;
-    pendingActions.delete(actionId);
-    clearTimer(pending.timer);
-    pending.reject(new WorkshopTavernBridgeActionError(
-      'apply-outcome-unknown',
-      true,
-    ));
+    settlePending(actionId, pending, (current) => {
+      current.reject(new WorkshopTavernBridgeActionError(
+        'apply-outcome-unknown',
+        true,
+      ));
+    });
     applyOutcomeUnknown = true;
     setModalDismissible(false);
     closeConnection({
@@ -331,8 +567,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
       return;
     }
-    if (message.type === 'ready') {
-      if (active.ready || message.actionId !== active.attemptId) {
+    if (message.type === 'ready' || message.type === 'terminal-ready') {
+      if (
+        active.ready
+        || message.actionId !== active.attemptId
+        || (message.type === 'terminal-ready'
+          ? message.terminalActionId !== active.terminalActionId
+          : active.terminalActionId !== null)
+      ) {
         failConnection(
           'port_message_sequencing',
           new WorkshopTavernClientRuntimeError('port-message-out-of-order'),
@@ -341,17 +583,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       active.ready = true;
       cancelConnectionDeadline();
+      const dismissible = modalControl?.dismissible ?? true;
       modalControl = Object.freeze({
         attemptId: active.attemptId,
         channelId: active.channelId,
         sessionNonce: active.sessionNonce,
-        dismissible: true,
+        dismissible,
       });
       publish({
         status: 'ready',
         releaseId: message.releaseId,
         generation: message.generation,
-        dismissible: true,
+        dismissible,
       });
       return;
     }
@@ -363,6 +606,19 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'session-invalidated') {
+      const activeApply = [...pendingActions].find(([, pending]) => (
+        pending.kind === 'apply'
+      ));
+      if (activeApply) {
+        const [actionId, pending] = activeApply;
+        cancelPendingDeadline(pending);
+        deferredInvalidation = Object.freeze({
+          actionId,
+          reason: message.reason,
+          dismissible: modalControl?.dismissible ?? false,
+        });
+        return;
+      }
       closeConnection({
         status: 'invalidated',
         reason: message.reason,
@@ -389,7 +645,49 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     const pending = pendingActions.get(message.actionId);
-    if (!pending) return;
+    if (message.type === 'result') {
+      if (pending?.kind === 'apply') {
+        const settled = settlePending(message.actionId, pending, (current) => {
+          if (current.kind !== 'apply') return;
+          current.resolve({
+            sourceSnapshotId: message.sourceSnapshotId,
+            snapshotId: message.snapshotId,
+            snapshotBytes: message.snapshotBytes,
+            partial: message.partial,
+          });
+        });
+        if (settled) {
+          acknowledgeApplyTerminal(active, message.actionId, false);
+        }
+        return;
+      }
+      if (active.terminalActionId === message.actionId) {
+        acknowledgeApplyTerminal(active, message.actionId, true);
+      }
+      return;
+    }
+    if (message.type === 'failure' && pending?.kind === 'apply') {
+      const settled = settlePending(message.actionId, pending, (current) => {
+        current.reject(new WorkshopTavernBridgeActionError(
+          message.code,
+          message.partial,
+          message.diagnostic,
+        ));
+      });
+      if (settled) {
+        acknowledgeApplyTerminal(active, message.actionId, false);
+      }
+      return;
+    }
+    if (!pending) {
+      if (message.type === 'failure') {
+        if (active.terminalActionId === message.actionId) {
+          acknowledgeApplyTerminal(active, message.actionId, true);
+        }
+        return;
+      }
+      return;
+    }
     if (message.type === 'apply-state') {
       if (pending.kind !== 'apply') {
         failConnection(
@@ -398,6 +696,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         return;
       }
+      // `preflight` is the controller's admission acknowledgement. From this
+      // point onward the controller owns the only truthful terminal; a local
+      // wall-clock deadline must not race work that may later mutate.
+      cancelPendingDeadline(pending);
+      pending.admitted = true;
       pending.onState?.({
         state: message.state,
         dismissible: message.dismissible,
@@ -405,47 +708,38 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'snapshot' && pending.kind === 'capture') {
-      pendingActions.delete(message.actionId);
-      clearTimer(pending.timer);
-      pending.resolve(Object.freeze({
-        snapshotId: message.snapshotId,
-        snapshotBytes: message.snapshotBytes,
-      }));
-      return;
-    }
-    if (message.type === 'prepared' && pending.kind === 'prepare') {
-      pendingActions.delete(message.actionId);
-      clearTimer(pending.timer);
-      pending.resolve({
-        snapshotId: message.snapshotId,
-        previewId: message.previewId,
-        planHash: message.planHash,
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind !== 'capture') return;
+        current.resolve(Object.freeze({
+          snapshotId: message.snapshotId,
+          snapshotBytes: message.snapshotBytes,
+        }));
       });
       return;
     }
-    if (message.type === 'result' && pending.kind === 'apply') {
-      pendingActions.delete(message.actionId);
-      clearTimer(pending.timer);
-      pending.resolve({
-        sourceSnapshotId: message.sourceSnapshotId,
-        snapshotId: message.snapshotId,
-        snapshotBytes: message.snapshotBytes,
-        partial: message.partial,
+    if (message.type === 'prepared' && pending.kind === 'prepare') {
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind !== 'prepare') return;
+        current.resolve({
+          snapshotId: message.snapshotId,
+          previewId: message.previewId,
+          planHash: message.planHash,
+        });
       });
       return;
     }
     if (message.type === 'failure') {
-      pendingActions.delete(message.actionId);
-      clearTimer(pending.timer);
-      if (pending.kind === 'cancel' && message.code === 'cancelled') {
-        pending.resolve();
-      } else {
-        pending.reject(new WorkshopTavernBridgeActionError(
-          message.code,
-          message.partial,
-          message.diagnostic,
-        ));
-      }
+      settlePending(message.actionId, pending, (current) => {
+        if (current.kind === 'cancel' && message.code === 'cancelled') {
+          current.resolve();
+        } else {
+          current.reject(new WorkshopTavernBridgeActionError(
+            message.code,
+            message.partial,
+            message.diagnostic,
+          ));
+        }
+      });
       return;
     }
     failConnection(
@@ -463,7 +757,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     const connectionIsLive = state.status === 'connecting'
-      || connection !== null;
+      || connection !== null
+      || consumedApplyTerminal !== null;
     if (parentOrigin !== null && event.origin !== parentOrigin) {
       event.ports[0]?.close();
       if (connectionIsLive) {
@@ -510,15 +805,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
       return;
     }
-    if (decoded.data.data.type !== 'ready') {
-      event.ports[0]?.close();
-      failConnection(
-        'window_message_sequencing',
-        new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
-      );
-      return;
-    }
-    if (state.status !== 'connecting') {
+    if (
+      decoded.data.data.type !== 'ready'
+      && decoded.data.data.type !== 'terminal-ready'
+    ) {
       event.ports[0]?.close();
       failConnection(
         'window_message_sequencing',
@@ -527,6 +817,27 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     const ready = decoded.data.data;
+    const pendingTerminal = ready.type === 'terminal-ready'
+      ? pendingActions.get(ready.terminalActionId)
+      : undefined;
+    const terminalRecoveryOffer = ready.type === 'terminal-ready'
+      && (
+        pendingTerminal?.kind === 'apply'
+        || (
+          consumedApplyTerminal?.actionId === ready.terminalActionId
+          && consumedApplyTerminal.channelId === ready.channelId
+          && consumedApplyTerminal.sessionNonce === ready.sessionNonce
+        )
+        || state.status === 'connecting'
+      );
+    if (state.status !== 'connecting' && !terminalRecoveryOffer) {
+      event.ports[0]?.close();
+      failConnection(
+        'window_message_sequencing',
+        new WorkshopTavernClientRuntimeError('window-message-out-of-order'),
+      );
+      return;
+    }
     parentOrigin ??= event.origin;
     discardAttempt();
     const port = event.ports[0];
@@ -534,6 +845,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       attemptId: ready.actionId,
       channelId: ready.channelId,
       sessionNonce: ready.sessionNonce,
+      terminalActionId: ready.type === 'terminal-ready'
+        ? ready.terminalActionId
+        : null,
       port,
       ready: false,
     };
@@ -543,10 +857,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     });
     port.addEventListener('messageerror', () => {
       if (connection === attempt) {
-        failConnection(
-          'port_messageerror',
-          new WorkshopTavernClientRuntimeError('port-messageerror'),
-        );
+        const error = new WorkshopTavernClientRuntimeError('port-messageerror');
+        if (!recoverAdmittedApplyConnection('port_messageerror', error)) {
+          failConnection('port_messageerror', error);
+        }
       }
     });
     port.start();
@@ -630,6 +944,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         connectionFailureReported = false;
         applyOutcomeUnknown = false;
         modalControl = null;
+        consumedApplyTerminal = null;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
         options.targetWindow.addEventListener(
           'messageerror',
@@ -661,6 +976,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           parentOrigin = null;
           applyOutcomeUnknown = false;
           modalControl = null;
+          consumedApplyTerminal = null;
         }
       };
     },
@@ -671,126 +987,113 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return () => listeners.delete(listener);
     },
     captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1> {
-      const active = connection;
-      if (!active || state.status !== 'ready') {
-        return Promise.reject(new Error('Workshop Tavern controller is unavailable'));
-      }
-      const actionId = createActionId();
-      return new Promise((resolve, reject) => {
-        const timer = setTimer(() => {
-          pendingActions.delete(actionId);
-          reject(new Error('Workshop Tavern capture timed out'));
-        }, TAVERN_ACTION_TIMEOUT_MS);
-        pendingActions.set(actionId, {
+      return dispatchAction<WorkshopTavernCapturedSnapshotV1>(
+        'capture',
+        (resolve, reject) => ({
           kind: 'capture',
-          timer,
+          timer: null,
           resolve,
           reject,
-        });
-        active.port.postMessage(workshopTavernFrameMessageCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId: active.channelId,
-          sessionNonce: active.sessionNonce,
-          type: 'capture-snapshot',
-          actionId,
-        }));
-      });
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'capture-snapshot',
+            actionId,
+          }),
+        }),
+      );
     },
     prepareApply(
       plan: WorkshopTavernApplyPlanV1,
+      registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {
-      const active = connection;
-      if (!active || state.status !== 'ready') {
-        return Promise.reject(new Error(
-          'Workshop Tavern controller is unavailable',
-        ));
-      }
-      const actionId = createActionId();
-      return new Promise((resolve, reject) => {
-        const timer = setTimer(() => {
-          pendingActions.delete(actionId);
-          reject(new Error('Workshop Tavern prepare timed out'));
-        }, TAVERN_ACTION_TIMEOUT_MS);
-        pendingActions.set(actionId, {
+      return dispatchAction<WorkshopTavernPreparedApplyV1>(
+        'prepare',
+        (resolve, reject) => ({
           kind: 'prepare',
-          timer,
+          timer: null,
           resolve,
           reject,
-        });
-        const message = workshopTavernFrameMessageCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId: active.channelId,
-          sessionNonce: active.sessionNonce,
-          type: 'prepare-apply',
-          actionId,
-          plan,
-          artifacts: [...artifacts],
-        });
-        const transfer = artifacts.flatMap((artifact) => [
-          artifact.releaseDocumentBytes.buffer,
-          artifact.artifactBytes.buffer,
-        ]).filter((buffer): buffer is ArrayBuffer => (
-          buffer instanceof ArrayBuffer
-        ));
-        active.port.postMessage(message, transfer);
-      });
+        }),
+        (actionId, active) => {
+          const registrySnapshotTransfer = {
+            descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
+            indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
+          };
+          return {
+            message: workshopTavernFrameMessageCodec.encode({
+              source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+              channelId: active.channelId,
+              sessionNonce: active.sessionNonce,
+              type: 'prepare-apply',
+              actionId,
+              plan,
+              registrySnapshot: registrySnapshotTransfer,
+              artifacts: [...artifacts],
+            }),
+            transfer: [...new Set([
+              registrySnapshotTransfer.descriptorBytes.buffer,
+              registrySnapshotTransfer.indexBytes.buffer,
+              ...artifacts.flatMap((artifact) => [
+                artifact.releaseDocumentBytes.buffer,
+                artifact.artifactBytes.buffer,
+              ]),
+            ].filter((buffer): buffer is ArrayBuffer => (
+              buffer instanceof ArrayBuffer
+            )))],
+          };
+        },
+      );
     },
     applyPrepared(
       previewId: string,
       onState?: (state: WorkshopTavernApplyStateV1) => void,
     ): Promise<WorkshopTavernApplyResultV1> {
-      const active = connection;
-      if (!active || state.status !== 'ready') {
-        return Promise.reject(new Error(
-          'Workshop Tavern controller is unavailable',
-        ));
-      }
-      const actionId = createActionId();
-      return new Promise((resolve, reject) => {
-        const timer = setTimer(() => {
-          invalidateUnknownApply(actionId);
-        }, TAVERN_ACTION_TIMEOUT_MS);
-        pendingActions.set(actionId, {
+      return dispatchAction<WorkshopTavernApplyResultV1>(
+        'apply',
+        (resolve, reject) => ({
           kind: 'apply',
-          timer,
+          timer: null,
           resolve,
           reject,
+          admitted: false,
           ...(onState ? { onState } : {}),
-        });
-        active.port.postMessage(workshopTavernFrameMessageCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId: active.channelId,
-          sessionNonce: active.sessionNonce,
-          type: 'apply-prepared',
-          actionId,
-          previewId,
-        }));
-      });
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'apply-prepared',
+            actionId,
+            previewId,
+          }),
+        }),
+      );
     },
     cancelPrepared(): Promise<void> {
-      const active = connection;
-      if (!active || state.status !== 'ready') return Promise.resolve();
-      const actionId = createActionId();
-      return new Promise((resolve, reject) => {
-        const timer = setTimer(() => {
-          pendingActions.delete(actionId);
-          reject(new Error('Workshop Tavern cancel timed out'));
-        }, TAVERN_ACTION_TIMEOUT_MS);
-        pendingActions.set(actionId, {
+      return dispatchAction<void>(
+        'cancel',
+        (resolve, reject) => ({
           kind: 'cancel',
-          timer,
-          resolve,
+          timer: null,
+          resolve: () => resolve(undefined),
           reject,
-        });
-        active.port.postMessage(workshopTavernFrameMessageCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId: active.channelId,
-          sessionNonce: active.sessionNonce,
-          type: 'cancel',
-          actionId,
-        }));
-      });
+        }),
+        (actionId, active) => ({
+          message: workshopTavernFrameMessageCodec.encode({
+            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+            channelId: active.channelId,
+            sessionNonce: active.sessionNonce,
+            type: 'cancel',
+            actionId,
+          }),
+        }),
+      );
     },
     dismissModal(): void {
       requestModalDismissal();
@@ -805,16 +1108,22 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
   getSnapshot: () => UNAVAILABLE_STATE,
   getServerSnapshot: () => UNAVAILABLE_STATE,
   subscribe: () => () => undefined,
-  captureSnapshot: () => Promise.reject(new Error(
-    'Workshop Tavern controller is unavailable',
+  captureSnapshot: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'capture',
+    'unavailable',
   )),
-  prepareApply: () => Promise.reject(new Error(
-    'Workshop Tavern controller is unavailable',
+  prepareApply: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'prepare',
+    'unavailable',
   )),
-  applyPrepared: () => Promise.reject(new Error(
-    'Workshop Tavern controller is unavailable',
+  applyPrepared: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'apply',
+    'unavailable',
   )),
-  cancelPrepared: () => Promise.resolve(),
+  cancelPrepared: () => Promise.reject(new WorkshopTavernBridgeTransportError(
+    'cancel',
+    'unavailable',
+  )),
   dismissModal: () => undefined,
 });
 

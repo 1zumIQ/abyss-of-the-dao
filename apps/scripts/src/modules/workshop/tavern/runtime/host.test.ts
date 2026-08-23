@@ -6,6 +6,7 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernFrameMessage,
+  type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
@@ -82,12 +83,18 @@ function installBridge(
       getWorldbookNames: noArgs,
       getCharWorldbookNames: noArgs,
       getWorldbook: noArgs,
-      getWorkshopWorldbookRaw: noArgs,
+      readWorkshopWorldbookSnapshot: () => ({ status: 'absent' }),
       captureWorkshopCharacterRegexes: () => ({
         target: { sessionIndex: 1, avatar: 'character.png' },
         rawRegexes: [],
       }),
-      getTavernRegexes: noArgs,
+      captureWorkshopRegexExecution: () => ({
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      }),
+      getWorkshopGlobalRegexes: () => [],
+      getWorkshopPresetRegexes: () => [],
       mutateWorkshopCharacterRegexes: noArgs,
       setWorkshopWorldbookEntriesEnabled: noArgs,
       rebindWorkshopCharacterWorldbooks: noArgs,
@@ -285,6 +292,73 @@ function beginDeferredMutation(
   }));
 }
 
+function waitForMutationTerminal(
+  childPort: FakeMessagePort,
+): Promise<Extract<WorkshopTavernHostMessage, {
+  type: 'result' | 'failure';
+}>> {
+  return new Promise((resolve) => {
+    const listener = (event: Event) => {
+      const decoded = workshopTavernHostMessageCodec.decode(
+        (event as MessageEvent<unknown>).data,
+      ).data;
+      if (
+        (decoded.type !== 'result' && decoded.type !== 'failure')
+        || decoded.actionId !== 'action_mutating_0123456789'
+      ) {
+        return;
+      }
+      childPort.removeEventListener('message', listener);
+      resolve(decoded);
+    };
+    childPort.addEventListener('message', listener);
+  });
+}
+
+function acknowledgeMutationTerminal(
+  childPort: FakeMessagePort,
+  offer: Readonly<{ channelId: string; sessionNonce: string }>,
+): void {
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'terminal-ack',
+    actionId: 'action_mutating_0123456789',
+  }));
+}
+
+async function connectTerminalReplay(
+  frameWindow: Window,
+): Promise<Readonly<{
+  childPort: FakeMessagePort;
+  offer: Readonly<{ channelId: string; sessionNonce: string }>;
+}>> {
+  let replayCall: unknown[] | undefined;
+  await vi.waitFor(() => {
+    replayCall = (vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][])
+      .find(([message]) => {
+        const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+        return decoded.success && decoded.data.data.type === 'terminal-ready';
+      });
+    expect(replayCall).toBeDefined();
+  });
+  const [envelope, , transferred] = replayCall!;
+  const offer = workshopTavernHostMessageCodec.decode(envelope).data;
+  if (offer.type !== 'terminal-ready') throw new TypeError('Expected terminal replay');
+  const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+  childPort.start();
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'handshake',
+    actionId: offer.actionId,
+    capabilities: { pageOwnedChrome: true },
+  }));
+  return { childPort, offer };
+}
+
 afterEach(() => {
   vi.useRealTimers();
   resetMessageChannels();
@@ -419,7 +493,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps every close path disabled until the matching apply is terminal', async () => {
+  it('keeps every close path disabled until the matching terminal is acknowledged', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
@@ -476,7 +550,13 @@ describe('Workshop Tavern parent host', () => {
       modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(modal.hidden).toBe(false);
 
+      const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
+      await terminal;
+      expect(modal.hidden).toBe(false);
+      expect(modal.querySelector<HTMLButtonElement>('button')?.disabled)
+        .toBe(true);
+      acknowledgeMutationTerminal(childPort, offer);
       await vi.waitFor(() => {
         const states = vi.mocked(frameWindow.postMessage).mock.calls
           .flatMap(([message]) => {
@@ -498,7 +578,44 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps invalidated-session recovery locked until the mutation settles', async () => {
+  it('retains and exactly replays an unacknowledged mutation terminal', async () => {
+    vi.useFakeTimers();
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      const firstTerminalDelivery = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      const firstTerminal = await firstTerminalDelivery;
+
+      expect(closeButton.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(750);
+      const replay = await connectTerminalReplay(frameWindow);
+      const replayedTerminal = await waitForMutationTerminal(replay.childPort);
+      expect(replayedTerminal).toEqual(firstTerminal);
+      expect(closeButton.disabled).toBe(true);
+
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('keeps invalidated-session recovery locked until the terminal ACK', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
@@ -527,7 +644,11 @@ describe('Workshop Tavern parent host', () => {
       expect(document.getElementById(modalId)).not.toBeNull();
       expect(reloadButton.disabled).toBe(true);
 
+      const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
+      await terminal;
+      expect(reloadButton.disabled).toBe(true);
+      acknowledgeMutationTerminal(childPort, offer);
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
       reloadButton.click();
       expect(reloadButton.hidden).toBe(true);
@@ -550,7 +671,12 @@ describe('Workshop Tavern parent host', () => {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
       api.open();
-      const { modal, childPort, offer } = await connectOpenModal();
+      const {
+        modal,
+        frameWindow: originalFrameWindow,
+        childPort,
+        offer,
+      } = await connectOpenModal();
       const closeButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === '关闭')!;
       const reloadButton = [...modal.querySelectorAll('button')]
@@ -584,6 +710,9 @@ describe('Workshop Tavern parent host', () => {
       expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
+      const replay = await connectTerminalReplay(originalFrameWindow);
+      await waitForMutationTerminal(replay.childPort);
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
       reloadButton.click();
       const reloadedFrame = modal.querySelector('iframe')!;
@@ -991,7 +1120,10 @@ describe('Workshop Tavern parent host', () => {
         displayName,
       )).toBe(false);
 
+      const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
+      await terminal;
+      acknowledgeMutationTerminal(childPort, offer);
       await vi.waitFor(() => {
         expect(Object.keys(publicApi.images.data.entities)).toEqual([displayName]);
       });

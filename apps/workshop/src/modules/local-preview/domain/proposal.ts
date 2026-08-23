@@ -17,6 +17,7 @@ import {
   type LocalPreviewComponentImplementationV1,
   type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
+import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
 import {
   LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1,
   localPreviewResolutionReasonSchemaV1,
@@ -66,6 +67,7 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
   entryId: string;
   kind: LocalPreviewManagedEntryKindV1;
   enabled: boolean | null;
+  effectiveEnabled: boolean | null;
   defaultEnabled: boolean | null;
   implementationPeerEntryId?: string | null;
   /** Whether this exact proposed entry can be changed without guessing a local source. */
@@ -490,6 +492,44 @@ function compareBinaryText(left: string, right: string): number {
   return 0;
 }
 
+function proposedEffectiveEnabled(
+  kind: LocalPreviewManagedEntryKindV1,
+  enabled: boolean | null,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+): boolean | null {
+  return kind === 'regex'
+    ? resolveLocalRegexEffectiveEnabledV1(enabled, 'character', regexExecution)
+    : enabled;
+}
+
+function withProposedEntryEnabled(
+  entry: LocalPreviewProposedEntryV1,
+  enabled: boolean | null,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+): LocalPreviewProposedEntryV1 {
+  return Object.freeze({
+    ...entry,
+    enabled,
+    effectiveEnabled: proposedEffectiveEnabled(
+      entry.kind,
+      enabled,
+      regexExecution,
+    ),
+  });
+}
+
+function withProposedPackageExecution(
+  pkg: LocalPreviewProposedPackageV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+): LocalPreviewProposedPackageV1 {
+  return Object.freeze({
+    ...pkg,
+    entries: Object.freeze(pkg.entries.map((entry) => (
+      withProposedEntryEnabled(entry, entry.enabled, regexExecution)
+    ))),
+  });
+}
+
 function stableDiagnosticCodes(
   codes: readonly LocalPreviewResolutionDiagnosticCode[],
 ): readonly LocalPreviewResolutionDiagnosticCode[] {
@@ -523,6 +563,7 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
 
 function proposedEntryFromActual(
   entry: LocalPreviewActualEntryV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedEntryV1 {
   const editable = entry.bindingStatus === 'exact'
     || entry.bindingStatus === 'modified'
@@ -531,6 +572,11 @@ function proposedEntryFromActual(
     entryId: entry.entryId,
     kind: entry.kind,
     enabled: entry.enabled,
+    effectiveEnabled: proposedEffectiveEnabled(
+      entry.kind,
+      entry.enabled,
+      regexExecution,
+    ),
     defaultEnabled: entry.defaultEnabled,
     implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
     editable,
@@ -540,6 +586,7 @@ function proposedEntryFromActual(
 
 function proposedComponentFromActual(
   component: LocalPreviewActualComponentV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedComponentV1 {
   return Object.freeze({
     kind: 'component',
@@ -547,12 +594,15 @@ function proposedComponentFromActual(
     version: component.version,
     required: component.required,
     implementation: component.implementation ?? null,
-    entries: Object.freeze(component.entries.map(proposedEntryFromActual)),
+    entries: Object.freeze(component.entries.map((entry) => (
+      proposedEntryFromActual(entry, regexExecution)
+    ))),
   });
 }
 
 function proposedPackageFromActual(
   pkg: LocalPreviewActualPackageV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedPackageV1 {
   return Object.freeze({
     kind: 'package',
@@ -561,7 +611,9 @@ function proposedPackageFromActual(
     version: pkg.selectedRelease?.version ?? null,
     artifactSha256: pkg.selectedRelease?.artifactSha256 ?? null,
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
-    entries: Object.freeze(pkg.entries.map(proposedEntryFromActual)),
+    entries: Object.freeze(pkg.entries.map((entry) => (
+      proposedEntryFromActual(entry, regexExecution)
+    ))),
     provenance: 'actual',
   });
 }
@@ -605,8 +657,12 @@ export function createLocalPreviewProposalStateV1(
 ): LocalPreviewProposalStateV1 {
   return createState({
     actual,
-    components: actual?.components.map(proposedComponentFromActual) ?? [],
-    packages: actual?.packages.map(proposedPackageFromActual) ?? [],
+    components: actual?.components.map((component) => (
+      proposedComponentFromActual(component, actual.regexExecution)
+    )) ?? [],
+    packages: actual?.packages.map((pkg) => (
+      proposedPackageFromActual(pkg, actual.regexExecution)
+    )) ?? [],
     hardPins: [],
     hardExclusions: [],
     componentExclusions: [],
@@ -647,6 +703,7 @@ function releaseFromProposedPackage(
 export function migrateLocalPreviewExactReleaseV1(
   current: LocalPreviewProposedPackageV1 | null,
   targetInput: LocalPreviewExactReleaseV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedPackageV1 {
   const target = localPreviewExactReleaseSchemaV1.parse(targetInput);
   const currentEntries = new Map((current?.entries ?? []).map((entry) => (
@@ -657,12 +714,18 @@ export function migrateLocalPreviewExactReleaseV1(
     .map((entry): LocalPreviewProposedEntryV1 => {
       const currentEntry = currentEntries.get(entry.entryId);
       const carriesLocalSwitch = currentEntry?.editable === true;
+      const enabled = carriesLocalSwitch
+        ? currentEntry.enabled ?? entry.defaultEnabled
+        : entry.defaultEnabled;
       return Object.freeze({
         entryId: entry.entryId,
         kind: entry.kind,
-        enabled: carriesLocalSwitch
-          ? currentEntry.enabled ?? entry.defaultEnabled
-          : entry.defaultEnabled,
+        enabled,
+        effectiveEnabled: proposedEffectiveEnabled(
+          entry.kind,
+          enabled,
+          regexExecution,
+        ),
         defaultEnabled: entry.defaultEnabled,
         implementationPeerEntryId: null,
         editable: true,
@@ -714,7 +777,11 @@ export function selectLocalPreviewActualStateV1(
     const target = releaseFromProposedPackage(prior);
     if (!target) return actualPackage;
     return Object.freeze({
-      ...migrateLocalPreviewExactReleaseV1(actualPackage, target),
+      ...migrateLocalPreviewExactReleaseV1(
+        actualPackage,
+        target,
+        actual.regexExecution,
+      ),
       provenance: 'actual' as const,
     });
   });
@@ -722,7 +789,12 @@ export function selectLocalPreviewActualStateV1(
   return createState({
     actual,
     components: base.components,
-    packages: [...merged, ...priorPackages.values()],
+    packages: [
+      ...merged,
+      ...[...priorPackages.values()].map((pkg) => (
+        withProposedPackageExecution(pkg, actual.regexExecution)
+      )),
+    ],
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
     componentExclusions: state.componentExclusions,
@@ -775,6 +847,7 @@ function selectAvailableImplementation(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): readonly LocalPreviewProposedComponentV1[] {
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
@@ -810,10 +883,16 @@ function selectAvailableImplementation(
     implementation,
     entries: Object.freeze(target.entries.map((entry) => {
       const prior = currentEntries.get(entry.implementationPeerEntryId ?? entry.entryId);
+      const enabled = prior?.enabled ?? entry.defaultEnabled;
       return Object.freeze({
         entryId: entry.entryId,
         kind: entry.kind,
-        enabled: prior?.enabled ?? entry.defaultEnabled,
+        enabled,
+        effectiveEnabled: proposedEffectiveEnabled(
+          entry.kind,
+          enabled,
+          regexExecution,
+        ),
         defaultEnabled: entry.defaultEnabled,
         implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
         editable: prior?.editable === true,
@@ -829,6 +908,7 @@ function selectAvailableImplementation(
 
 function proposedComponentFromAvailable(
   candidate: LocalPreviewAvailableComponentV1,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): LocalPreviewProposedComponentV1 {
   if (
     !candidate.addressable
@@ -850,6 +930,11 @@ function proposedComponentFromAvailable(
       entryId: entry.entryId,
       kind: entry.kind,
       enabled: entry.defaultEnabled,
+      effectiveEnabled: proposedEffectiveEnabled(
+        entry.kind,
+        entry.defaultEnabled,
+        regexExecution,
+      ),
       defaultEnabled: entry.defaultEnabled,
       implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
       editable: true,
@@ -862,6 +947,7 @@ function selectAvailableComponent(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
 ): readonly LocalPreviewProposedComponentV1[] {
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
@@ -870,9 +956,10 @@ function selectAvailableComponent(
       components,
       availableComponents,
       targetComponentId,
+      regexExecution,
     );
   }
-  const replacement = proposedComponentFromAvailable(target);
+  const replacement = proposedComponentFromAvailable(target, regexExecution);
   return Object.freeze([
     ...components.filter(({ id }) => id !== targetComponentId),
     replacement,
@@ -951,6 +1038,7 @@ function applyDirectAction(
   let hardPins = state.hardPins;
   let hardExclusions = state.hardExclusions;
   let componentExclusions = state.componentExclusions;
+  const regexExecution = state.actual?.regexExecution ?? null;
 
   switch (action.kind) {
     case 'add-package': {
@@ -971,7 +1059,11 @@ function applyDirectAction(
     }
     case 'select-exact-release': {
       const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
-      const migrated = migrateLocalPreviewExactReleaseV1(current, action.release);
+      const migrated = migrateLocalPreviewExactReleaseV1(
+        current,
+        action.release,
+        regexExecution,
+      );
       packages = replacePackage(packages, Object.freeze({
         ...migrated,
         provenance: state.actual?.packages.some(({ id }) => id === migrated.id)
@@ -1036,6 +1128,7 @@ function applyDirectAction(
         components,
         state.actual?.availableComponents ?? [],
         action.componentId,
+        regexExecution,
       );
       componentExclusions = componentExclusions.filter(
         (componentId) => componentId !== action.componentId,
@@ -1052,6 +1145,7 @@ function applyDirectAction(
           components,
           available,
           action.componentId,
+          regexExecution,
         );
         componentExclusions = componentExclusions.filter(
           (componentId) => componentId !== action.componentId,
@@ -1075,10 +1169,13 @@ function applyDirectAction(
         if (!current) fail('NODE_UNKNOWN');
         requireEditableEntries(current.entries);
         if (current.implementation == null) fail('ACTION_INVALID');
-        const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
-          ...entry,
-          enabled: action.enabled ? entry.defaultEnabled : false,
-        })));
+        const entries = Object.freeze(current.entries.map((entry) => (
+          withProposedEntryEnabled(
+            entry,
+            action.enabled ? entry.defaultEnabled : false,
+            regexExecution,
+          )
+        )));
         components = components.map((component) => component.id === current.id
           ? Object.freeze({
               ...component,
@@ -1089,10 +1186,13 @@ function applyDirectAction(
         const current = packages.find(({ id }) => id === action.target.id);
         if (!current) fail('NODE_UNKNOWN');
         requireEditableEntries(current.entries);
-        const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
-          ...entry,
-          enabled: action.enabled ? entry.defaultEnabled : false,
-        })));
+        const entries = Object.freeze(current.entries.map((entry) => (
+          withProposedEntryEnabled(
+            entry,
+            action.enabled ? entry.defaultEnabled : false,
+            regexExecution,
+          )
+        )));
         packages = packages.map((pkg) => pkg.id === current.id
           ? Object.freeze({
               ...pkg,
@@ -1116,7 +1216,11 @@ function applyDirectAction(
         action.owner,
         (entries) => entries.map((candidate) => (
           candidate.entryId === action.entryId
-            ? Object.freeze({ ...candidate, enabled: action.enabled })
+            ? withProposedEntryEnabled(
+                candidate,
+                action.enabled,
+                regexExecution,
+              )
             : candidate
         )),
       ));
@@ -1131,10 +1235,11 @@ function applyDirectAction(
       ({ components, packages } = replaceOwnerEntries(
         { components, packages },
         owner,
-        (entries) => entries.map((entry) => Object.freeze({
-          ...entry,
-          enabled: entry.defaultEnabled,
-        })),
+        (entries) => entries.map((entry) => withProposedEntryEnabled(
+          entry,
+          entry.defaultEnabled,
+          regexExecution,
+        )),
       ));
       break;
     }
@@ -1153,7 +1258,11 @@ function applyDirectAction(
         owner,
         (entries) => entries.map((candidate) => (
           candidate.entryId === action.entryId
-            ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
+            ? withProposedEntryEnabled(
+                candidate,
+                candidate.defaultEnabled,
+                regexExecution,
+              )
             : candidate
         )),
       ));
@@ -1453,7 +1562,11 @@ function applyResolvedSelection(
     .sort((left, right) => compareBinaryText(left.packageId, right.packageId))
     .map((release): LocalPreviewProposedPackageV1 => {
       const current = currentById.get(release.packageId) ?? null;
-      const migrated = migrateLocalPreviewExactReleaseV1(current, release);
+      const migrated = migrateLocalPreviewExactReleaseV1(
+        current,
+        release,
+        direct.actual?.regexExecution ?? null,
+      );
       return Object.freeze({
         ...migrated,
         provenance: actualIds.has(release.packageId)
@@ -1492,13 +1605,17 @@ function applyResolvedComponentSelections(
         components,
         direct.actual?.availableComponents ?? [],
         selection.componentId,
+        direct.actual?.regexExecution ?? null,
       );
       continue;
     }
     const current = directById.get(selection.componentId);
     components = Object.freeze([
       ...components,
-      current ?? proposedComponentFromAvailable(target),
+      current ?? proposedComponentFromAvailable(
+        target,
+        direct.actual?.regexExecution ?? null,
+      ),
     ]);
   }
   return Object.freeze([...components].sort((left, right) => (
@@ -1663,6 +1780,7 @@ function proposedEntryEqual(
   return left.entryId === right.entryId
     && left.kind === right.kind
     && left.enabled === right.enabled
+    && left.effectiveEnabled === right.effectiveEnabled
     && left.defaultEnabled === right.defaultEnabled
     && left.editable === right.editable
     && left.source === right.source;

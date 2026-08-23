@@ -8,11 +8,13 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
   activateBrowserWorkshopTavernBridgeForDocument,
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
@@ -92,6 +94,22 @@ function ready(actionId = 'connect_0123456789') {
   });
 }
 
+function terminalReady(
+  terminalActionId: string,
+  actionId = 'connect_0123456789',
+) {
+  return workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'terminal-ready',
+    actionId,
+    releaseId: 'release-1',
+    generation: 1,
+    terminalActionId,
+  });
+}
+
 function modalState(
   dismissible: boolean,
   actionId = 'connect_0123456789',
@@ -147,6 +165,7 @@ function snapshotBytes(snapshotId = 'snapshot_0123456789') {
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
@@ -154,6 +173,11 @@ function snapshotBytes(snapshotId = 'snapshot_0123456789') {
         tavernHelperVersion: '4.8.19',
       },
       extensions: [],
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
     },
     diagnostics: [],
   });
@@ -198,10 +222,13 @@ function plan(): WorkshopTavernApplyPlanV1 {
         },
         releaseDocumentSha256,
       },
-      entries: [],
+      entries: [{
+        entryId: 'entry_worldbook_test',
+        kind: 'worldbook',
+        enabled: true,
+        body: { mode: 'restore-signed' },
+      }],
     }],
-    worldbookEntries: [],
-    regexes: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   };
@@ -209,12 +236,16 @@ function plan(): WorkshopTavernApplyPlanV1 {
 
 function artifact(): WorkshopTavernArtifactTransferV1 {
   return {
-    release: {
-      ...plan().packages[0].release,
-      signingKeyId: 'test-signing-key',
-    },
+    release: plan().packages[0].release,
     releaseDocumentBytes: new Uint8Array([1, 2, 3]),
     artifactBytes: new Uint8Array([4, 5, 6, 7]),
+  };
+}
+
+function registrySnapshot(): WorkshopTavernRegistrySnapshotTransferV1 {
+  return {
+    descriptorBytes: new Uint8Array([8, 9]),
+    indexBytes: new Uint8Array([10, 11]),
   };
 }
 
@@ -224,9 +255,11 @@ describe('Workshop Tavern iframe bridge', () => {
 
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
     expect(bridge.getServerSnapshot()).toEqual({ status: 'unavailable' });
-    await expect(bridge.captureSnapshot()).rejects.toThrow(
-      'Workshop Tavern controller is unavailable',
-    );
+    await expect(bridge.captureSnapshot()).rejects.toMatchObject({
+      code: 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED',
+      operation: 'capture',
+      reason: 'unavailable',
+    });
   });
 
   it('connects when the listener precedes the offer and captures through the port', async () => {
@@ -750,6 +783,116 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it.each(['capture', 'prepare', 'apply', 'cancel'] as const)(
+    'settles an unsent %s exactly once and keeps the connection ready',
+    async (operation) => {
+      vi.useFakeTimers();
+      const harness = createWindowHarness();
+      const bridge = createWorkshopTavernBridgeClient({
+        targetWindow: harness.target,
+        createActionId: () => `${operation}_not_delivered_0123456789`,
+      });
+      const disconnect = bridge.connect();
+      const channel = new MessageChannel();
+      channel.port2.addEventListener('message', (event) => {
+        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+        if (decoded.data.type === 'handshake') {
+          channel.port2.postMessage(ready(decoded.data.actionId));
+        }
+      });
+      channel.port2.start();
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [channel.port1],
+        data: ready(),
+      } as unknown as MessageEvent<unknown>);
+      await waitForBridgeStatus(bridge, 'ready');
+
+      const deliveryError = new Error(`${operation} port detached`);
+      vi.spyOn(channel.port1, 'postMessage').mockImplementationOnce(() => {
+        throw deliveryError;
+      });
+      const request = (() => {
+        switch (operation) {
+          case 'capture':
+            return bridge.captureSnapshot();
+          case 'prepare':
+            return bridge.prepareApply(plan(), registrySnapshot(), [artifact()]);
+          case 'apply':
+            return bridge.applyPrepared('preview_0123456789');
+          case 'cancel':
+            return bridge.cancelPrepared();
+        }
+      })();
+      const error = await request.catch((reason: unknown) => reason);
+
+      expect(error).toBeInstanceOf(WorkshopTavernBridgeTransportError);
+      expect(error).toMatchObject({
+        code: 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED',
+        operation,
+        reason: 'not-delivered',
+        cause: deliveryError,
+      });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+
+      disconnect();
+      channel.port2.close();
+    },
+  );
+
+  it('reports a local action deadline as a typed timeout without poisoning the port', async () => {
+    vi.useFakeTimers();
+    const harness = createWindowHarness();
+    const actions = [
+      'capture_timeout_0123456789',
+      'capture_retry_0123456789',
+    ];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let captureRequests = 0;
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      } else if (decoded.data.type === 'capture-snapshot') {
+        captureRequests += 1;
+        if (captureRequests === 2) {
+          channel.port2.postMessage(snapshot(decoded.data.actionId));
+        }
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const first = bridge.captureSnapshot().catch((reason: unknown) => reason);
+    await vi.waitFor(() => expect(captureRequests).toBe(1));
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await expect(first).resolves.toMatchObject({
+      operation: 'capture',
+      reason: 'timeout',
+    });
+    await expect(bridge.captureSnapshot()).resolves.toMatchObject({
+      snapshotId: 'snapshot_0123456789',
+    });
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+
+    disconnect();
+    channel.port2.close();
+  });
+
   it('reports the original dismissal delivery failure before recovery', async () => {
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
@@ -968,7 +1111,11 @@ describe('Workshop Tavern iframe bridge', () => {
     await waitForBridgeStatus(bridge, 'ready');
 
     const transfer = artifact();
-    await expect(bridge.prepareApply(plan(), [transfer])).resolves.toMatchObject({
+    await expect(bridge.prepareApply(
+      plan(),
+      registrySnapshot(),
+      [transfer],
+    )).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
       previewId: 'preview_0123456789',
     });
@@ -977,6 +1124,64 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(transfer.artifactBytes.byteLength).toBe(0);
     expect([...received[0].releaseDocumentBytes]).toEqual([1, 2, 3]);
     expect([...received[0].artifactBytes]).toEqual([4, 5, 6, 7]);
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('copies Registry proof bytes for every consecutive preparation', async () => {
+    const harness = createWindowHarness();
+    const actions = [
+      'prepare_registry_first_0123456789',
+      'prepare_registry_second_0123456789',
+    ];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    const received: number[][][] = [];
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'prepare-apply') return;
+      received.push([
+        [...decoded.data.registrySnapshot.descriptorBytes],
+        [...decoded.data.registrySnapshot.indexBytes],
+      ]);
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'prepared',
+        actionId: decoded.data.actionId,
+        snapshotId: decoded.data.plan.snapshotId,
+        previewId: `preview_registry_${received.length}_0123456789`,
+        planHash: 'd'.repeat(64),
+      }));
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const proof = registrySnapshot();
+    await bridge.prepareApply(plan(), proof, []);
+    await bridge.prepareApply(plan(), proof, []);
+
+    expect([...proof.descriptorBytes]).toEqual([8, 9]);
+    expect([...proof.indexBytes]).toEqual([10, 11]);
+    expect(received).toEqual([
+      [[8, 9], [10, 11]],
+      [[8, 9], [10, 11]],
+    ]);
     disconnect();
     channel.port2.close();
   });
@@ -1008,9 +1213,297 @@ describe('Workshop Tavern iframe bridge', () => {
 
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
     expect(closePort).toHaveBeenCalledTimes(1);
-    await expect(bridge.captureSnapshot()).rejects.toThrow(
-      'Workshop Tavern controller is unavailable',
+    await expect(bridge.captureSnapshot()).rejects.toMatchObject({
+      operation: 'capture',
+      reason: 'unavailable',
+    });
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('waits for the exact apply terminal after controller admission crosses the local deadline', async () => {
+    vi.useFakeTimers();
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => 'apply_progress_0123456789',
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let finishApply!: () => void;
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'apply-prepared') return;
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'apply-state',
+        actionId: decoded.data.actionId,
+        state: 'preflight',
+        dismissible: true,
+      }));
+      finishApply = () => {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'result',
+          actionId: decoded.data.actionId,
+          sourceSnapshotId: 'snapshot_0123456789',
+          snapshotId: 'snapshot_after_progress_0123456789',
+          snapshotBytes: snapshotBytes('snapshot_after_progress_0123456789'),
+          partial: false,
+        }));
+      };
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const states: string[] = [];
+    let settled = false;
+    const outcome = bridge.applyPrepared(
+      'preview_0123456789',
+      (next) => states.push(next.state),
     );
+    void outcome.finally(() => {
+      settled = true;
+    });
+    await vi.waitFor(() => expect(states).toEqual(['preflight']));
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(settled).toBe(false);
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+    finishApply();
+    await expect(outcome).resolves.toMatchObject({
+      snapshotId: 'snapshot_after_progress_0123456789',
+    });
+
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('settles once before ACK and safely acknowledges a replay after sync delivery failure', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const actionId = 'apply_ack_replay_0123456789';
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actionId,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let finishApply!: () => void;
+    let admitApply!: () => void;
+    const admitted = new Promise<void>((resolve) => {
+      admitApply = resolve;
+    });
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'apply-prepared') return;
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'apply-state',
+        actionId,
+        state: 'mutating',
+        dismissible: false,
+      }));
+      finishApply = () => {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'result',
+          actionId,
+          sourceSnapshotId: 'snapshot_before_ack_0123456789',
+          snapshotId: 'snapshot_after_ack_0123456789',
+          snapshotBytes: snapshotBytes('snapshot_after_ack_0123456789'),
+          partial: false,
+        }));
+      };
+      admitApply();
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const events: string[] = [];
+    const outcome = bridge.applyPrepared('preview_0123456789').then((result) => {
+      events.push('settled');
+      return result;
+    });
+    await admitted;
+    vi.spyOn(channel.port1, 'postMessage').mockImplementationOnce(() => {
+      throw new TypeError('terminal ACK delivery failed');
+    });
+    finishApply();
+
+    await expect(outcome).resolves.toMatchObject({
+      snapshotId: 'snapshot_after_ack_0123456789',
+    });
+    expect(events).toEqual(['settled']);
+    expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+
+    const replayChannel = new MessageChannel();
+    const acknowledged = new Promise<void>((resolve) => {
+      replayChannel.port2.addEventListener('message', (event) => {
+        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+        if (decoded.data.type === 'handshake') {
+          replayChannel.port2.postMessage(terminalReady(
+            actionId,
+            decoded.data.actionId,
+          ));
+          replayChannel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+            source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+            channelId,
+            sessionNonce,
+            type: 'result',
+            actionId,
+            sourceSnapshotId: 'snapshot_before_ack_0123456789',
+            snapshotId: 'snapshot_after_ack_0123456789',
+            snapshotBytes: snapshotBytes('snapshot_after_ack_0123456789'),
+            partial: false,
+          }));
+        } else if (decoded.data.type === 'terminal-ack') {
+          events.push('acknowledged');
+          resolve();
+        }
+      });
+    });
+    replayChannel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [replayChannel.port1],
+      data: terminalReady(actionId),
+    } as unknown as MessageEvent<unknown>);
+
+    await acknowledged;
+    await waitForBridgeStatus(bridge, 'invalidated');
+    expect(events).toEqual(['settled', 'acknowledged']);
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'reloaded',
+      dismissible: false,
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('port_messageerror'),
+      expect.any(TypeError),
+    );
+
+    disconnect();
+    channel.port2.close();
+    replayChannel.port2.close();
+  });
+
+  it('settles the active apply before publishing a deferred session invalidation', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => 'apply_invalidated_0123456789',
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let finishApply!: () => void;
+    let invalidationSent!: () => void;
+    const hostInvalidated = new Promise<void>((resolve) => {
+      invalidationSent = resolve;
+    });
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'apply-prepared') return;
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'apply-state',
+        actionId: decoded.data.actionId,
+        state: 'verifying',
+        dismissible: false,
+      }));
+      channel.port2.postMessage(sessionInvalidated('character-changed'));
+      invalidationSent();
+      finishApply = () => {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'result',
+          actionId: decoded.data.actionId,
+          sourceSnapshotId: 'snapshot_0123456789',
+          snapshotId: 'snapshot_before_invalidation_0123456789',
+          snapshotBytes: snapshotBytes('snapshot_before_invalidation_0123456789'),
+          partial: false,
+        }));
+      };
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const events: string[] = [];
+    const unsubscribe = bridge.subscribe(() => {
+      if (bridge.getSnapshot().status === 'invalidated') {
+        events.push('invalidated');
+      }
+    });
+    const outcome = bridge.applyPrepared('preview_0123456789').then((result) => {
+      events.push('result');
+      return result;
+    });
+    await hostInvalidated;
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+    await expect(bridge.captureSnapshot()).rejects.toMatchObject({
+      operation: 'capture',
+      reason: 'unavailable',
+    });
+
+    finishApply();
+    await expect(outcome).resolves.toMatchObject({
+      snapshotId: 'snapshot_before_invalidation_0123456789',
+    });
+    await waitForBridgeStatus(bridge, 'invalidated');
+    expect(events).toEqual(['result', 'invalidated']);
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'character-changed',
+      dismissible: true,
+    });
+
+    unsubscribe();
     disconnect();
     channel.port2.close();
   });
@@ -1116,7 +1609,7 @@ describe('Workshop Tavern iframe bridge', () => {
       dismissible: true,
     });
     await expect(bridge.applyPrepared('preview_retry_0123456789')).rejects
-      .toThrow('Workshop Tavern controller is unavailable');
+      .toMatchObject({ operation: 'apply', reason: 'unavailable' });
     bridge.dismissModal();
     expect(harness.parent.postMessage).toHaveBeenCalledOnce();
 

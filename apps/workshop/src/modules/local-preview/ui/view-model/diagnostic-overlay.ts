@@ -270,15 +270,25 @@ export const localPreviewDiagnosticPresentationV1 = {
     title: '插件版本不兼容',
     description: '请更新或更换为角色卡支持的插件版本。',
   },
-  TAVERN_EXTENSION_STATUS_UNVERIFIED: {
+  TAVERN_RUNTIME_VERSION_UNVERIFIED: {
     category: 'environment',
-    title: '插件状态未完整确认',
-    description: '已读取插件，但无法确认它的版本或安装状态。',
+    title: '无法确认 SillyTavern 版本',
+    description: '请更新 SillyTavern 后重新读取角色。',
   },
-  TAVERN_EXTENSION_UPDATE_AVAILABLE: {
+  TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
     category: 'environment',
-    title: '插件有可用更新',
-    description: '当前版本可继续检查，建议在使用前更新。',
+    title: 'SillyTavern 版本不受支持',
+    description: '请更新到 Workshop 支持的 SillyTavern 版本后重试。',
+  },
+  TAVERN_REGEX_EXTENSION_DISABLED: {
+    category: 'environment',
+    title: '角色 Regex 当前不会运行',
+    description: '请先在 SillyTavern 中启用 Regex 扩展。',
+  },
+  TAVERN_CHARACTER_REGEX_NOT_ALLOWED: {
+    category: 'environment',
+    title: '当前角色尚未允许 Regex',
+    description: '请在 SillyTavern 中允许当前角色运行 Regex。',
   },
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
     category: 'environment',

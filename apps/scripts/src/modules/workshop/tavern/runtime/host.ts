@@ -72,9 +72,15 @@ type SessionRecovery = Readonly<{
   reloadLabel: string;
 }>;
 
+type ApplyTerminal = Extract<
+  WorkshopTavernHostMessage,
+  { type: 'result' | 'failure' }
+>;
+
 type MutationLatch = Readonly<{
   session: ActiveSession;
   actionId: string;
+  terminal: ApplyTerminal | null;
 }>;
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
@@ -366,22 +372,28 @@ function revealFrame(
   iframe.focus({ preventScroll: true });
 }
 
-function disposeAttempt(attempt: ConnectionAttempt | null): void {
+function closeAttemptTransport(attempt: ConnectionAttempt | null): void {
   if (!attempt) return;
   try {
     attempt.stopCharacterChange();
   } catch {
     // Lifecycle cleanup is best-effort per resource; never expose host errors.
   }
-  try {
-    attempt.controller.invalidate();
-  } catch {
-    // Continue closing the transport even if a host adapter misbehaves.
-  }
+  attempt.stopCharacterChange = () => undefined;
   try {
     attempt.port.close();
   } catch {
     // The transferred peer may already have invalidated this channel.
+  }
+}
+
+function disposeAttempt(attempt: ConnectionAttempt | null): void {
+  if (!attempt) return;
+  closeAttemptTransport(attempt);
+  try {
+    attempt.controller.invalidate();
+  } catch {
+    // Continue disposing the session even if a host adapter misbehaves.
   }
 }
 
@@ -539,7 +551,16 @@ function removeLifecycleListener(state: HostState): void {
   state.lifecycleListener = null;
 }
 
-type ApplyStateUpdate = 'none' | 'recovered-terminal';
+type ApplyStateUpdate = 'none' | 'mutation-terminal';
+
+function preserveApplyTerminal(message: ApplyTerminal): ApplyTerminal {
+  return message.type === 'result'
+    ? Object.freeze({
+        ...message,
+        snapshotBytes: Uint8Array.from(message.snapshotBytes),
+      })
+    : Object.freeze({ ...message });
+}
 
 function enterSessionRecovery(
   state: HostState,
@@ -672,6 +693,7 @@ function updateApplyState(
         state.mutation = Object.freeze({
           session,
           actionId: message.actionId,
+          terminal: null,
         });
       } else if (
         mutation.session !== session
@@ -698,8 +720,6 @@ function updateApplyState(
     )) {
       return 'none';
     }
-    const releasedMutation = mutation !== null;
-    if (releasedMutation) state.mutation = null;
     if (modal) {
       modal.status.textContent = message.type === 'result'
         ? '本地更改已完成'
@@ -707,9 +727,15 @@ function updateApplyState(
           ? '操作失败，本地状态可能已部分改变'
           : '操作未完成';
     }
-    if (releasedMutation && session.recovery !== null) {
-      updateDismissibilityControls(state, true);
-      return 'recovered-terminal';
+    if (mutation !== null) {
+      if (mutation.terminal === null) {
+        state.mutation = Object.freeze({
+          ...mutation,
+          terminal: preserveApplyTerminal(message),
+        });
+      }
+      updateDismissibilityControls(state, false);
+      return 'mutation-terminal';
     }
     setDismissible(state, true);
   } else if (message.type === 'session-invalidated') {
@@ -723,6 +749,236 @@ function updateApplyState(
     });
   }
   return 'none';
+}
+
+function finishMutationTerminal(
+  state: HostState,
+  session: ActiveSession,
+  actionId: string,
+): void {
+  const mutation = state.mutation;
+  if (
+    mutation === null
+    || mutation.session !== session
+    || mutation.actionId !== actionId
+    || mutation.terminal === null
+  ) {
+    return;
+  }
+  state.mutation = null;
+  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+  session.retryTimer = null;
+  if (session.recovery !== null) {
+    updateDismissibilityControls(state, true);
+    finishSessionRecovery(state, session);
+    return;
+  }
+  setDismissible(state, true);
+}
+
+function postPreservedTerminal(
+  state: HostState,
+  session: ActiveSession,
+  attempt: ConnectionAttempt,
+): boolean {
+  const mutation = state.mutation;
+  const terminal = mutation?.terminal;
+  if (
+    mutation?.session !== session
+    || terminal === null
+    || terminal === undefined
+    || session.attempt !== attempt
+  ) {
+    return false;
+  }
+  const outbound: ApplyTerminal = terminal.type === 'result'
+    ? {
+        ...terminal,
+        snapshotBytes: Uint8Array.from(terminal.snapshotBytes),
+      }
+    : { ...terminal };
+  try {
+    const encoded = workshopTavernHostMessageCodec.encode(outbound);
+    const transfer = outbound.type === 'result'
+      && outbound.snapshotBytes.buffer instanceof ArrayBuffer
+      ? [outbound.snapshotBytes.buffer]
+      : [];
+    attempt.port.postMessage(encoded, transfer);
+    return true;
+  } catch (error) {
+    failConnection(state, session, 'controller result delivery', error);
+    return false;
+  }
+}
+
+function scheduleTerminalReplay(
+  state: HostState,
+  session: ActiveSession,
+  delay = WORKSHOP_TAVERN_OFFER_RETRY_MS,
+): void {
+  const mutation = state.mutation;
+  if (
+    state.active !== session
+    || mutation?.session !== session
+    || mutation.terminal === null
+  ) {
+    return;
+  }
+  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+  session.retryTimer = setTimeout(() => {
+    session.retryTimer = null;
+    startTerminalReplayAttempt(state, session);
+  }, delay);
+}
+
+function startTerminalReplayAttempt(
+  state: HostState,
+  session: ActiveSession,
+): void {
+  const mutation = state.mutation;
+  const previous = session.attempt;
+  if (
+    state.active !== session
+    || mutation?.session !== session
+    || mutation.terminal === null
+    || previous === null
+    || session.iframe.contentWindow === null
+  ) {
+    return;
+  }
+  const terminalActionId = mutation.actionId;
+
+  enterSessionRecovery(state, session, {
+    message: '正在恢复本地结果确认',
+    reloadLabel: '重新加载',
+  });
+  closeAttemptTransport(previous);
+
+  const portChannel = new MessageChannel();
+  const attempt: ConnectionAttempt = {
+    attemptId: previous.attemptId,
+    channelId: previous.channelId,
+    sessionNonce: previous.sessionNonce,
+    port: portChannel.port1,
+    controller: previous.controller,
+    stopCharacterChange: () => undefined,
+    handshakeReceived: false,
+  };
+  session.attempt = attempt;
+  session.phase = 'offer-sent';
+
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    if (
+      state.active !== session
+      || session.attempt !== attempt
+      || state.mutation?.session !== session
+    ) {
+      return;
+    }
+    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
+    if (!decoded.success) {
+      failConnection(
+        state,
+        session,
+        'frame message decoding',
+        new WorkshopTavernRuntimeError('frame-message-invalid'),
+      );
+      return;
+    }
+    const message = decoded.data.data;
+    if (
+      message.channelId !== attempt.channelId
+      || message.sessionNonce !== attempt.sessionNonce
+    ) {
+      failConnection(
+        state,
+        session,
+        'frame message identity',
+        new WorkshopTavernRuntimeError('frame-message-mismatched'),
+      );
+      return;
+    }
+    if (!attempt.handshakeReceived) {
+      if (
+        message.type !== 'handshake'
+        || message.actionId !== attempt.attemptId
+      ) {
+        failConnection(
+          state,
+          session,
+          'frame message sequencing',
+          new WorkshopTavernRuntimeError('frame-message-out-of-order'),
+        );
+        return;
+      }
+      attempt.handshakeReceived = true;
+      session.phase = 'handshake-confirmed';
+      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+      session.retryTimer = null;
+      try {
+        attempt.port.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId: attempt.channelId,
+          sessionNonce: attempt.sessionNonce,
+          type: 'terminal-ready',
+          actionId: attempt.attemptId,
+          releaseId: state.registration.releaseId,
+          generation: state.generation,
+          terminalActionId,
+        }));
+      } catch (error) {
+        failConnection(state, session, 'controller result delivery', error);
+        scheduleTerminalReplay(state, session);
+        return;
+      }
+      if (postPreservedTerminal(state, session, attempt)) {
+        scheduleTerminalReplay(state, session);
+      }
+      return;
+    }
+    if (message.type === 'terminal-ack') {
+      finishMutationTerminal(state, session, message.actionId);
+      return;
+    }
+    failConnection(
+      state,
+      session,
+      'frame message sequencing',
+      new WorkshopTavernRuntimeError('frame-message-out-of-order'),
+    );
+  };
+  portChannel.port1.addEventListener('message', onMessage);
+  portChannel.port1.addEventListener('messageerror', () => {
+    if (session.attempt !== attempt) return;
+    failConnection(
+      state,
+      session,
+      'port message transport',
+      new WorkshopTavernRuntimeError('port-messageerror'),
+    );
+    scheduleTerminalReplay(state, session);
+  });
+  portChannel.port1.start();
+
+  try {
+    session.iframe.contentWindow.postMessage(
+      workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId: attempt.channelId,
+        sessionNonce: attempt.sessionNonce,
+        type: 'terminal-ready',
+        actionId: attempt.attemptId,
+        releaseId: state.registration.releaseId,
+        generation: state.generation,
+        terminalActionId,
+      }),
+      state.registration.workshopOrigin,
+      [portChannel.port2],
+    );
+  } catch (error) {
+    failConnection(state, session, 'session offer delivery', error);
+  }
+  scheduleTerminalReplay(state, session);
 }
 
 function failConnection(
@@ -760,6 +1016,9 @@ function failConnection(
       message: '连接已中断，正在等待当前更改完成',
       reloadLabel: '重新加载',
     });
+    if (state.mutation.terminal !== null) {
+      scheduleTerminalReplay(state, session);
+    }
     return;
   }
   session.phase = 'failed';
@@ -848,8 +1107,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         return;
       }
       const update = updateApplyState(state, session, message);
-      if (update === 'recovered-terminal') {
-        finishSessionRecovery(state, session);
+      if (update === 'mutation-terminal') {
+        scheduleTerminalReplay(state, session, 0);
       }
       return;
     }
@@ -890,11 +1149,6 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         : [];
       attempt.port.postMessage(encoded, transfer);
     } catch (error) {
-      if (update === 'recovered-terminal') {
-        reportWorkshopTavernFailure('controller result delivery', error);
-        finishSessionRecovery(state, session);
-        return;
-      }
       failConnection(state, session, 'controller result delivery', error);
       return;
     }
@@ -909,8 +1163,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       postTheme(state);
       return;
     }
-    if (update === 'recovered-terminal') {
-      finishSessionRecovery(state, session);
+    if (update === 'mutation-terminal') {
+      scheduleTerminalReplay(state, session);
     }
   };
 
@@ -919,12 +1173,6 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       state.active !== session
       || session.attempt !== attempt
       || session.generation !== state.generation
-    ) {
-      return;
-    }
-    if (
-      session.phase === 'mutation-settling'
-      || session.recovery !== null
     ) {
       return;
     }
@@ -949,6 +1197,16 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         'frame message identity',
         new WorkshopTavernRuntimeError('frame-message-mismatched'),
       );
+      return;
+    }
+    if (message.type === 'terminal-ack') {
+      finishMutationTerminal(state, session, message.actionId);
+      return;
+    }
+    if (
+      session.phase === 'mutation-settling'
+      || session.recovery !== null
+    ) {
       return;
     }
     if (session.phase === 'offer-sent') {

@@ -17,8 +17,12 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
   type WorkshopLocalPreviewDetailRequestV2,
   type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopTavernApplyWorkerRequestV1,
+  type WorkshopTavernApplyWorkerResponseV1,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -87,6 +91,7 @@ function projectionWithComponentSelectionReset(
   });
   const actual = Object.freeze({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact' as const,
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,
@@ -155,6 +160,7 @@ function createFakeWorker() {
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
   const detailRequests: WorkshopLocalPreviewDetailRequestV2[] = [];
+  const tavernApplyRequests: WorkshopTavernApplyWorkerRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -175,9 +181,15 @@ function createFakeWorker() {
         transfer: [...transfer],
       });
       try {
-        detailRequests.push(decodeWorkshopLocalPreviewDetailRequest(cloned));
+        tavernApplyRequests.push(
+          workshopTavernApplyWorkerRequestCodec.decode(cloned).data,
+        );
       } catch {
-        requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+        try {
+          detailRequests.push(decodeWorkshopLocalPreviewDetailRequest(cloned));
+        } catch {
+          requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+        }
       }
     },
     terminate(): void {
@@ -189,6 +201,7 @@ function createFakeWorker() {
     worker,
     requests,
     detailRequests,
+    tavernApplyRequests,
     transferCounts,
     isTerminated: () => terminated,
     emit(response: WorkshopPreviewWorkerResponse): void {
@@ -200,6 +213,12 @@ function createFakeWorker() {
     emitDetail(response: WorkshopLocalPreviewDetailResponseV2): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopLocalPreviewDetailResponse(response),
+      });
+      for (const listener of messages) listener(event);
+    },
+    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV1): void {
+      const event = new MessageEvent('message', {
+        data: workshopTavernApplyWorkerResponseCodec.encode(response),
       });
       for (const listener of messages) listener(event);
     },
@@ -247,6 +266,34 @@ function responseFor(
     sessionRevision: request.sessionRevision,
     actionId: request.actionId,
     state,
+  };
+}
+
+function tavernApplyResponseFor(
+  request: WorkshopTavernApplyWorkerRequestV1,
+): WorkshopTavernApplyWorkerResponseV1 {
+  return {
+    source: 'daoyuan-workshop-tavern-apply-worker',
+    type: 'apply-plan',
+    requestId: request.requestId,
+    sessionRevision: request.sessionRevision,
+    plan: {
+      snapshotId: request.snapshotId,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      componentSelection: {
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'f'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
+      packages: [],
+      builtinRegexChanges: [],
+      primarySwitches: [],
+    },
+    releaseDocuments: [],
   };
 }
 
@@ -793,6 +840,50 @@ describe('Workshop preview client session', () => {
       unsubscribe();
     },
   );
+
+  it('keeps one pinned Registry proof reusable across consecutive apply plans', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    fixture.descriptorBytes.fill(90);
+    fixture.indexBytes.fill(91);
+
+    const firstPending = session.createTavernApplyPlan('snapshot-test');
+    await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(1));
+    fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[0]!));
+    const first = await firstPending;
+
+    expect(first.registrySnapshot).toEqual({
+      descriptorBytes: new Uint8Array([1, 2]),
+      indexBytes: new Uint8Array([3, 4]),
+    });
+    first.registrySnapshot.descriptorBytes.fill(92);
+    first.registrySnapshot.indexBytes.fill(93);
+
+    const secondPending = session.createTavernApplyPlan('snapshot-test');
+    await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(2));
+    fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[1]!));
+    const second = await secondPending;
+
+    expect(second.registrySnapshot).toEqual({
+      descriptorBytes: new Uint8Array([1, 2]),
+      indexBytes: new Uint8Array([3, 4]),
+    });
+    expect(second.registrySnapshot.descriptorBytes).not.toBe(
+      first.registrySnapshot.descriptorBytes,
+    );
+    expect(second.registrySnapshot.indexBytes).not.toBe(
+      first.registrySnapshot.indexBytes,
+    );
+  });
 
   it('does not publish a Registry source for failed or stale bootstrap actions', async () => {
     for (const outcome of ['error', 'stale'] as const) {

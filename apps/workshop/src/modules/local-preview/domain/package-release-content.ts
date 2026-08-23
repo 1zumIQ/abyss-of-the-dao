@@ -76,6 +76,14 @@ export type LocalPreviewPackageControlledContentV1 =
     value: LocalPreviewRegexControlledContentV1;
   }>;
 
+export const localPreviewPackageBodyModesV1 = [
+  'preserve-current',
+  'restore-signed',
+] as const;
+
+export type LocalPreviewPackageBodyModeV1 =
+  typeof localPreviewPackageBodyModesV1[number];
+
 export const localPreviewPackageContentStatuses = [
   'exact',
   'modified-package-content',
@@ -131,6 +139,7 @@ export type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   originalContent: LocalPreviewPackageControlledContentV1;
   actual: PackageEntryContentSnapshotV1;
   proposed: PackageEntryContentSnapshotV1;
+  proposedBodyMode: LocalPreviewPackageBodyModeV1;
 }>;
 
 export type LocalPreviewPackageContentStateV1 = Readonly<{
@@ -138,6 +147,16 @@ export type LocalPreviewPackageContentStateV1 = Readonly<{
   version: string;
   availability: 'available' | 'yanked';
   entries: readonly LocalPreviewPackageContentEntryStateV1[];
+}>;
+
+export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
+  packageId: string;
+  version: string;
+  entries: readonly Readonly<{
+    entryId: string;
+    kind: ReleaseDocumentEntryV1['type'];
+    body: Readonly<{ mode: LocalPreviewPackageBodyModeV1 }>;
+  }>[];
 }>;
 
 export type LocalPreviewPackageContentEntryDetailV1 = Readonly<{
@@ -376,6 +395,7 @@ export type LocalPreviewPackageContentInvariantErrorCode =
   | 'ACTION_INVALID'
   | 'ENTRY_UNKNOWN'
   | 'ENTRY_UNAVAILABLE'
+  | 'BODY_INTENT_INVALID'
   | 'SWITCH_IDENTITY_MISMATCH';
 
 export class LocalPreviewPackageContentInvariantError extends Error {
@@ -613,6 +633,7 @@ function createEntryState(
       originalContent: original,
       actual: unavailable,
       proposed: unavailable,
+      proposedBodyMode: 'preserve-current',
     });
   }
 
@@ -635,6 +656,7 @@ function createEntryState(
     originalContent: original,
     actual,
     proposed: actual,
+    proposedBodyMode: 'preserve-current',
   });
 }
 
@@ -702,6 +724,7 @@ function updateProposedRaw(
   entry: LocalPreviewPackageContentEntryStateV1,
   raw: LocalJsonObject,
   enabled: boolean | null,
+  bodyMode: LocalPreviewPackageBodyModeV1 = entry.proposedBodyMode,
 ): LocalPreviewPackageContentEntryStateV1 {
   const source = entry.proposed.source;
   if (source === null) fail('ENTRY_UNAVAILABLE');
@@ -713,6 +736,7 @@ function updateProposedRaw(
   );
   return Object.freeze({
     ...entry,
+    proposedBodyMode: bodyMode,
     proposed: Object.freeze({
       source,
       raw,
@@ -756,7 +780,12 @@ function restoreEntryOriginal(
     entry.originalContent.value,
   );
   if (!isLocalJsonObject(merged)) fail('ENTRY_UNAVAILABLE');
-  return updateProposedRaw(entry, merged, entry.proposed.enabled);
+  return updateProposedRaw(
+    entry,
+    merged,
+    entry.proposed.enabled,
+    'restore-signed',
+  );
 }
 
 function resetEntrySwitchDefault(
@@ -871,6 +900,105 @@ export function resetLocalPreviewPackageEntrySwitchDefaultV1(
     kind: 'reset-entry-switch-default',
     entryId,
   });
+}
+
+function rawEntryEnabled(
+  kind: ReleaseDocumentEntryV1['type'],
+  raw: LocalJsonObject,
+): boolean | null {
+  const value = kind === 'regex' ? raw.disabled : raw.enabled;
+  return typeof value !== 'boolean'
+    ? null
+    : kind === 'regex'
+      ? !value
+      : value;
+}
+
+function jsonEqual(left: unknown, right: unknown): boolean {
+  try {
+    return canonicalizeJson(left) === canonicalizeJson(right);
+  } catch {
+    return false;
+  }
+}
+
+function validatedNormalizedContent(
+  entry: LocalPreviewPackageContentEntryStateV1,
+  snapshot: PackageEntryContentSnapshotV1,
+): LocalPreviewPackageControlledContentV1 {
+  if (
+    snapshot.source === null
+    || snapshot.raw === null
+    || snapshot.normalizedContent === null
+    || snapshot.source.kind !== expectedSourceKind(entry.kind)
+    || rawEntryEnabled(entry.kind, snapshot.raw) !== snapshot.enabled
+  ) {
+    fail('BODY_INTENT_INVALID');
+  }
+  const normalized = normalizeControlledContent(
+    entry.kind,
+    snapshot.raw,
+    entry.originalSource,
+    entry.originalContent,
+  );
+  if (
+    normalized === null
+    || normalized.kind !== entry.kind
+    || snapshot.normalizedContent.kind !== entry.kind
+    || !jsonEqual(normalized, snapshot.normalizedContent)
+    || snapshot.contentStatus !== contentStatus(normalized, entry.originalContent)
+  ) {
+    fail('BODY_INTENT_INVALID');
+  }
+  return normalized;
+}
+
+/**
+ * Projects the only package-body authority allowed to leave the Worker domain.
+ * The private raw entries are used solely to revalidate Worker state and are
+ * replaced by a bounded intent enum before the planner can construct a wire
+ * plan.
+ */
+export function projectLocalPreviewPackageBodyIntentV1(
+  state: LocalPreviewPackageContentStateV1,
+): LocalPreviewPackageBodyIntentProjectionV1 {
+  if (
+    !packageIdSchemaV1.safeParse(state.packageId).success
+    || !packageVersionSchema.safeParse(state.version).success
+    || (state.availability !== 'available' && state.availability !== 'yanked')
+    || state.entries.length > 4_096
+  ) {
+    fail('BODY_INTENT_INVALID');
+  }
+  const seenEntryIds = new Set<string>();
+  const entries = state.entries.map((entry) => {
+    if (
+      !entryIdSchema.safeParse(entry.entryId).success
+      || seenEntryIds.has(entry.entryId)
+      || entry.originalContent.kind !== entry.kind
+      || !localPreviewPackageBodyModesV1.includes(entry.proposedBodyMode)
+      || !jsonEqual(entry.actual.source, entry.proposed.source)
+    ) {
+      fail('BODY_INTENT_INVALID');
+    }
+    seenEntryIds.add(entry.entryId);
+    const actual = validatedNormalizedContent(entry, entry.actual);
+    const proposed = validatedNormalizedContent(entry, entry.proposed);
+    const valid = entry.proposedBodyMode === 'preserve-current'
+      ? contentEqual(proposed, actual)
+      : contentEqual(proposed, entry.originalContent);
+    if (!valid) fail('BODY_INTENT_INVALID');
+    return Object.freeze({
+      entryId: entry.entryId,
+      kind: entry.kind,
+      body: Object.freeze({ mode: entry.proposedBodyMode }),
+    });
+  });
+  return deepFreezeLocalPreviewValue({
+    packageId: state.packageId,
+    version: state.version,
+    entries,
+  }) as LocalPreviewPackageBodyIntentProjectionV1;
 }
 
 function diagnostics(

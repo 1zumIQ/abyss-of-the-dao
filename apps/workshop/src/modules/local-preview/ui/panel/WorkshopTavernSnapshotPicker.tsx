@@ -11,24 +11,8 @@ import {
 import {
   type ReactNode,
   useEffect,
-  useState,
-  useSyncExternalStore,
 } from 'react';
 
-import {
-  getBrowserWorkshopTavernBridgeClient,
-  type WorkshopTavernApplyStateV1,
-  type WorkshopTavernPreparedApplyV1,
-} from '@/modules/local-preview/client/tavern-bridge';
-import {
-  presentWorkshopTavernActionError,
-  shouldReportWorkshopTavernActionError,
-  type WorkshopTavernAction,
-} from '@/modules/local-preview/client/tavern-action-error';
-import {
-  reportWorkshopTavernClientFailure,
-  type WorkshopTavernClientFailureOperation,
-} from '@/modules/local-preview/client/tavern-console-diagnostics';
 import {
   isLocalPreviewVerdictApplicableV1,
 } from '@/modules/local-preview/ui/view-model';
@@ -36,29 +20,6 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import styles from './workshop-preview-panel.module.css';
-
-type PreparedState = Readonly<{
-  preview: WorkshopTavernPreparedApplyV1;
-  revision: number;
-  releaseId: string;
-  generation: number;
-}>;
-
-type TavernActionFailureOperation = Extract<
-  WorkshopTavernClientFailureOperation,
-  `tavern_${string}`
->;
-
-function reportAndPresentTavernActionFailure(
-  error: unknown,
-  action: WorkshopTavernAction,
-  operation: TavernActionFailureOperation,
-): string {
-  if (shouldReportWorkshopTavernActionError(error)) {
-    reportWorkshopTavernClientFailure(error, operation);
-  }
-  return presentWorkshopTavernActionError(action, error);
-}
 
 export interface WorkshopTavernSnapshotPickerRenderProps {
   action: ReactNode;
@@ -74,114 +35,24 @@ export function WorkshopTavernSnapshotPicker({
   children(props: WorkshopTavernSnapshotPickerRenderProps): ReactNode;
   preview: WorkshopPreviewContextValue;
 }>) {
-  const [capturing, setCapturing] = useState(false);
-  const [preparing, setPreparing] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [prepared, setPrepared] = useState<PreparedState | null>(null);
-  const [applyState, setApplyState] =
-    useState<WorkshopTavernApplyStateV1 | null>(null);
-  const bridge = getBrowserWorkshopTavernBridgeClient();
-  useEffect(() => bridge.connect(), [bridge]);
-  const state = useSyncExternalStore(
-    bridge.subscribe,
-    bridge.getSnapshot,
-    bridge.getServerSnapshot,
-  );
+  useEffect(() => {
+    void preview.actions.activateTavernBridge().catch(() => undefined);
+  }, [preview.actions]);
 
-  const preparedPreview = prepared
-    && state.status === 'ready'
-    && preview.tavernSnapshotAvailable
-    && prepared.revision === preview.revision
-    && prepared.releaseId === state.releaseId
-    && prepared.generation === state.generation
-    ? prepared.preview
+  const { bridge: state, operation, snapshotAvailable } = preview.tavern;
+  const capturing = operation.status === 'capturing';
+  const preparing = operation.status === 'preparing';
+  const applying = operation.status === 'applying';
+  const preparedPreview = operation.status === 'prepared'
+    || operation.status === 'applying'
+    ? operation.preview
     : null;
-
-  async function capture(): Promise<void> {
-    if (state.status !== 'ready' || capturing) return;
-    setActionError(null);
-    setPrepared(null);
-    setApplyState(null);
-    setCapturing(true);
-    try {
-      await preview.actions.cancelTavernPrepared();
-      const snapshot = await bridge.captureSnapshot();
-      if (!await preview.actions.importTavernSnapshot(snapshot)) {
-        setActionError('读取的 Tavern 内容未能完成检查，请重试。');
-      }
-    } catch (error) {
-      setActionError(reportAndPresentTavernActionFailure(
-        error,
-        'capture',
-        'tavern_capture_snapshot',
-      ));
-    } finally {
-      setCapturing(false);
-    }
-  }
-
-  async function prepare(): Promise<void> {
-    if (state.status !== 'ready' || preparing || applying) return;
-    setActionError(null);
-    setApplyState(null);
-    setPreparing(true);
-    try {
-      const next = await preview.actions.prepareTavernApply();
-      setPrepared(next ? {
-        preview: next,
-        revision: preview.revision,
-        releaseId: state.releaseId,
-        generation: state.generation,
-      } : null);
-    } catch (error) {
-      setActionError(reportAndPresentTavernActionFailure(
-        error,
-        'prepare',
-        'tavern_prepare_apply',
-      ));
-    } finally {
-      setPreparing(false);
-    }
-  }
-
-  async function apply(): Promise<void> {
-    if (state.status !== 'ready' || !preparedPreview || applying) return;
-    setActionError(null);
-    setApplying(true);
-    setApplyState(null);
-    try {
-      await preview.actions.applyTavernPrepared(
-        preparedPreview.previewId,
-        setApplyState,
-      );
-    } catch (error) {
-      setActionError(reportAndPresentTavernActionFailure(
-        error,
-        'apply',
-        'tavern_apply_prepared',
-      ));
-    } finally {
-      setPrepared(null);
-      setApplyState(null);
-      setApplying(false);
-    }
-  }
-
-  async function cancel(): Promise<void> {
-    setPrepared(null);
-    setApplyState(null);
-    setActionError(null);
-    try {
-      await preview.actions.cancelTavernPrepared();
-    } catch (error) {
-      setActionError(reportAndPresentTavernActionFailure(
-        error,
-        'cancel',
-        'tavern_cancel_prepared',
-      ));
-    }
-  }
+  const applyState = operation.status === 'applying'
+    ? operation.state
+    : null;
+  const actionError = operation.status === 'failed'
+    ? operation.message
+    : null;
 
   const hasCard = preview.state.card !== null;
   const tavernActionLabel = capturing
@@ -196,7 +67,7 @@ export function WorkshopTavernSnapshotPicker({
     <Button
       disabled={actionDisabled}
       onClick={() => {
-        void capture();
+        void preview.actions.captureTavernSnapshot();
       }}
       type="button"
       variant={hasCard ? 'outline' : 'default'}
@@ -220,7 +91,7 @@ export function WorkshopTavernSnapshotPicker({
   ) : null;
 
   const canPrepare = state.status === 'ready'
-    && preview.tavernSnapshotAvailable
+    && snapshotAvailable
     && isLocalPreviewVerdictApplicableV1(preview.state.analysis)
     && preparedPreview === null;
 
@@ -228,7 +99,7 @@ export function WorkshopTavernSnapshotPicker({
     <Button
       disabled={capturing || preparing || applying}
       onClick={() => {
-        void prepare();
+        void preview.actions.prepareTavernApply();
       }}
       type="button"
     >
@@ -243,9 +114,8 @@ export function WorkshopTavernSnapshotPicker({
     <>
       {applyState?.dismissible !== false ? (
         <Button
-          disabled={applying}
           onClick={() => {
-            void cancel();
+            void preview.actions.cancelTavernPrepared();
           }}
           type="button"
           variant="outline"
@@ -256,7 +126,7 @@ export function WorkshopTavernSnapshotPicker({
       <Button
         disabled={applying}
         onClick={() => {
-          void apply();
+          void preview.actions.applyTavernPrepared(preparedPreview.previewId);
         }}
         type="button"
       >
@@ -277,7 +147,7 @@ export function WorkshopTavernSnapshotPicker({
         className={`c-mobile-topbar__action${previewAction ? '' : ' c-mobile-topbar__action--highlight'}`}
         disabled={actionDisabled}
         onClick={() => {
-          void capture();
+          void preview.actions.captureTavernSnapshot();
         }}
         title={tavernActionLabel}
         type="button"
@@ -294,7 +164,7 @@ export function WorkshopTavernSnapshotPicker({
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={capturing || preparing || applying}
           onClick={() => {
-            void prepare();
+            void preview.actions.prepareTavernApply();
           }}
           title={preparing ? '验证中' : '应用到 SillyTavern'}
           type="button"
@@ -310,9 +180,8 @@ export function WorkshopTavernSnapshotPicker({
         <button
           aria-label="取消应用"
           className="c-mobile-topbar__action"
-          disabled={applying}
           onClick={() => {
-            void cancel();
+            void preview.actions.cancelTavernPrepared();
           }}
           title="取消应用"
           type="button"
@@ -326,7 +195,7 @@ export function WorkshopTavernSnapshotPicker({
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           disabled={applying}
           onClick={() => {
-            void apply();
+            void preview.actions.applyTavernPrepared(preparedPreview.previewId);
           }}
           title={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
           type="button"

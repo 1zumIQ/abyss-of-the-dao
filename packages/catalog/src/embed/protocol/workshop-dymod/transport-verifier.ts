@@ -8,11 +8,19 @@ import {
 import { z } from 'zod';
 
 import {
-  parseWorkshopManagedEntryMarkerV1,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
+  workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernArtifactIdentityV1,
+  type WorkshopTavernRegistryIdentityV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
 } from '../workshop-tavern';
+import {
+  createRegistrySnapshotProtectedMessageV1,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '../workshop-registry-authority';
 import {
   WORKSHOP_DYMOD_LIMITS,
   WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
@@ -28,15 +36,13 @@ import {
 import {
   WorkshopDymodVerificationError,
   workshopDymodVerificationFailure,
+  type WorkshopDymodVerificationStage,
 } from './errors';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from './media-types';
 import {
   inspectWorkshopDymodZipProfile,
   type WorkshopDymodRawZipEntry,
 } from './zip-profile';
-import {
-  projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodWorldbookToTavernV1,
-} from './tavern-projector';
 import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from './release-root-policy';
 import {
@@ -49,18 +55,133 @@ const encoder = new TextEncoder();
 const VERSION_NEEDED = 10;
 const VERSION_MADE_BY = 0x0314;
 const EXTERNAL_ATTRIBUTES = 0o100644 * 0x10000;
+const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
+const REGISTRY_INDEX_MAX_RELEASES = 10_000;
+const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
+const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
+const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
+
+type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
+type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
+
+export type WorkshopDymodVerifiedReleaseEntry = {
+  [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
+    entryId: string;
+    kind: Kind;
+    defaultEnabled: boolean;
+    content: Extract<
+      WorkshopDymodReleaseEntry,
+      { type: Kind }
+    >['content'];
+  }>
+}[WorkshopDymodReleaseEntryKind];
+
+export type WorkshopDymodVerifiedRegistryRelease = Readonly<{
+  packageId: string;
+  version: string;
+  artifact: WorkshopTavernArtifactIdentityV1;
+  releaseDocumentSha256: string;
+}>;
+
+export type WorkshopDymodVerifiedRegistryAuthority = Readonly<{
+  identity: WorkshopTavernRegistryIdentityV1;
+  validFromEpochMilliseconds: number;
+  expiresAtEpochMilliseconds: number;
+  releases: readonly WorkshopDymodVerifiedRegistryRelease[];
+}>;
+
+export type WorkshopDymodVerifiedReleaseMaterial = Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  package: WorkshopReleaseDocument['package'];
+  entries: readonly WorkshopDymodVerifiedReleaseEntry[];
+}>;
+
+export type WorkshopDymodVerifiedTransport = Readonly<{
+  registry: WorkshopDymodVerifiedRegistryAuthority;
+  materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
+}>;
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: Readonly<{
     plan: WorkshopTavernApplyPlanV1;
+    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly z.infer<
       typeof workshopTavernArtifactTransferSchemaV1
     >[];
-  }>): Promise<void>;
+  }>): Promise<WorkshopDymodVerifiedTransport>;
 }>;
+
+export type WorkshopDymodTransportVerifierOptions = Readonly<{
+  now?: () => number;
+}>;
+
+const registryIndexArtifactIdentitySchema = z.looseObject({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  byteLength: z.number().int().positive().safe(),
+  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
+});
+
+const registryIndexReleaseDocumentIdentitySchema = z.looseObject({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  byteLength: z.number().int().positive()
+    .max(REGISTRY_RELEASE_DOCUMENT_MAX_BYTES).safe(),
+  mediaType: z.literal('application/json'),
+});
+
+const registryIndexAvailableReleaseSchema = z.looseObject({
+  version: z.string().min(1).max(256),
+  availability: z.enum(['available', 'yanked']),
+  artifact: registryIndexArtifactIdentitySchema,
+  releaseDocument: registryIndexReleaseDocumentIdentitySchema,
+});
+
+const registryIndexHistoricalReleaseSchema = z.looseObject({
+  version: z.string().min(1).max(256),
+});
+
+const registryIndexPackageSchema = z.looseObject({
+  packageId: z.string().min(1).max(256),
+  availability: z.enum(['available', 'withdrawn']),
+  releases: z.array(z.unknown())
+    .min(1)
+    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+});
+
+/**
+ * Lossless projection of the independently signed Index fields needed to bind
+ * selected apply Releases. This is deliberately not a second full Registry
+ * Index semantic decoder; canonical equality below retains the complete tree.
+ */
+const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  cardManifests: z.array(z.unknown()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  packages: z.array(registryIndexPackageSchema)
+    .max(REGISTRY_INDEX_MAX_PACKAGES),
+});
+
+type RegistryReleaseMembership = Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  releaseDocument: z.infer<
+    typeof registryIndexReleaseDocumentIdentitySchema
+  >;
+}>;
+
+type VerifiedRegistrySnapshot = Readonly<{
+  authority: WorkshopDymodVerifiedRegistryAuthority;
+  memberships: ReadonlyMap<string, RegistryReleaseMembership>;
+}>;
+
+export {
+  WorkshopDymodVerificationError,
+  type WorkshopDymodVerificationStage,
+} from './errors';
 
 function fail(cause?: unknown): never {
   throw workshopDymodVerificationFailure(cause);
+}
+
+function failRegistry(cause?: unknown): never {
+  throw workshopDymodVerificationFailure(cause, 'registry-snapshot');
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -103,22 +224,36 @@ function decodeUtf8(bytes: Uint8Array): string {
 function decodeCanonicalJson<Output>(
   bytes: Uint8Array,
   schema: z.ZodType<Output>,
+  stage: WorkshopDymodVerificationStage = 'artifacts',
 ): Output {
-  const text = decodeUtf8(bytes);
+  let text: string;
+  try {
+    text = decodeUtf8(bytes);
+  } catch (error) {
+    if (error instanceof WorkshopDymodVerificationError) {
+      if (error.stage === stage) throw error;
+      return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+    }
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  }
   let input: unknown;
   try {
     input = JSON.parse(text);
   } catch (error) {
-    return fail(error);
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
   }
   const parsed = schema.safeParse(input);
   if (!parsed.success || requireCanonicalJson(parsed.data) !== text) {
-    return fail(parsed.success ? undefined : parsed.error);
+    const cause = parsed.success ? undefined : parsed.error;
+    return stage === 'registry-snapshot' ? failRegistry(cause) : fail(cause);
   }
   return parsed.data;
 }
 
-function base64url(value: string): Uint8Array {
+function base64url(
+  value: string,
+  stage: WorkshopDymodVerificationStage = 'artifacts',
+): Uint8Array {
   try {
     const padding = '='.repeat((4 - (value.length % 4)) % 4);
     const decoded = atob(
@@ -131,10 +266,52 @@ function base64url(value: string): Uint8Array {
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replace(/=+$/u, '');
-    if (canonical !== value) return fail();
+    if (canonical !== value) {
+      return stage === 'registry-snapshot' ? failRegistry() : fail();
+    }
     return bytes;
   } catch (error) {
-    return fail(error);
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  }
+}
+
+async function verifyEd25519Signature(input: Readonly<{
+  publicKeyBytes: Uint8Array;
+  signatureBytes: Uint8Array;
+  protectedBytes: Uint8Array;
+  stage?: WorkshopDymodVerificationStage;
+}>): Promise<void> {
+  const stage = input.stage ?? 'artifacts';
+  if (
+    input.publicKeyBytes.byteLength !== 32
+    || input.signatureBytes.byteLength !== 64
+  ) {
+    return stage === 'registry-snapshot' ? failRegistry() : fail();
+  }
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      Uint8Array.from(input.publicKeyBytes).buffer,
+      { name: 'Ed25519' },
+      false,
+      ['verify'],
+    );
+    if (!await crypto.subtle.verify(
+      { name: 'Ed25519' },
+      key,
+      Uint8Array.from(input.signatureBytes).buffer,
+      Uint8Array.from(input.protectedBytes).buffer,
+    )) {
+      return stage === 'registry-snapshot' ? failRegistry() : fail();
+    }
+  } catch (error) {
+    if (
+      error instanceof WorkshopDymodVerificationError
+      && error.stage === stage
+    ) {
+      throw error;
+    }
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
   }
 }
 
@@ -146,9 +323,6 @@ async function verifySignature(
   if (!trusted) fail();
   const publicKeyBytes = base64url(trusted.value);
   const signatureBytes = base64url(manifest.signature.value);
-  if (publicKeyBytes.byteLength !== 32 || signatureBytes.byteLength !== 64) {
-    fail();
-  }
   const protectedValue = workshopDymodProtectedSignatureSchemaV1.parse({
     context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
     schemaVersion: manifest.schemaVersion,
@@ -156,31 +330,125 @@ async function verifySignature(
     keyId: manifest.signature.keyId,
     payload: manifest.payload,
   });
-  try {
-    const publicKeyBuffer = Uint8Array.from(publicKeyBytes).buffer;
-    const signatureBuffer = Uint8Array.from(signatureBytes).buffer;
-    const protectedBytes = encoder.encode(
-      requireCanonicalJson(protectedValue),
-    ).buffer;
-    const key = await crypto.subtle.importKey(
-      'raw',
-      publicKeyBuffer,
-      { name: 'Ed25519' },
-      false,
-      ['verify'],
-    );
-    if (!await crypto.subtle.verify(
-      { name: 'Ed25519' },
-      key,
-      signatureBuffer,
-      protectedBytes,
-    )) {
-      fail();
-    }
-  } catch (error) {
-    if (error instanceof WorkshopDymodVerificationError) throw error;
-    fail(error);
+  await verifyEd25519Signature({
+    publicKeyBytes,
+    signatureBytes,
+    protectedBytes: encoder.encode(requireCanonicalJson(protectedValue)),
+  });
+}
+
+async function verifyRegistrySnapshotAuthority(
+  plan: WorkshopTavernApplyPlanV1,
+  transfer: WorkshopTavernRegistrySnapshotTransferV1,
+  registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  observedAtEpochMilliseconds: number,
+): Promise<VerifiedRegistrySnapshot> {
+  const descriptor = decodeCanonicalJson(
+    transfer.descriptorBytes,
+    registrySnapshotDescriptorWireSchemaV1,
+    'registry-snapshot',
+  );
+  if (registry.data.trustDomain !== descriptor.trustDomain) failRegistry();
+  const trusted = registry.data.keys[descriptor.signature.keyId];
+  if (!trusted) failRegistry();
+  await verifyEd25519Signature({
+    publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
+    signatureBytes: base64url(
+      descriptor.signature.value,
+      'registry-snapshot',
+    ),
+    protectedBytes: encoder.encode(requireCanonicalJson(
+      createRegistrySnapshotProtectedMessageV1(descriptor),
+    )),
+    stage: 'registry-snapshot',
+  });
+  if (
+    !Number.isSafeInteger(observedAtEpochMilliseconds)
+    || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
+    || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
+    || !sameJson(plan.registry, {
+      trustDomain: descriptor.trustDomain,
+      generation: descriptor.generation,
+      indexSha256: descriptor.indexSha256,
+    })
+    || transfer.indexBytes.byteLength !== descriptor.indexByteLength
+    || await sha256(transfer.indexBytes) !== descriptor.indexSha256
+  ) {
+    failRegistry();
   }
+
+  const index = decodeCanonicalJson(
+    transfer.indexBytes,
+    registryIndexSelectedMembershipProjectionSchema,
+    'registry-snapshot',
+  );
+  const memberships = new Map<string, RegistryReleaseMembership>();
+  const packageIds = new Set<string>();
+  let releaseCount = 0;
+  for (const pkg of index.packages) {
+    if (packageIds.has(pkg.packageId)) failRegistry();
+    packageIds.add(pkg.packageId);
+    const versions = new Set<string>();
+    for (const releaseInput of pkg.releases) {
+      releaseCount += 1;
+      if (releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+      const historical = registryIndexHistoricalReleaseSchema.safeParse(
+        releaseInput,
+      );
+      if (!historical.success || versions.has(historical.data.version)) {
+        failRegistry();
+      }
+      versions.add(historical.data.version);
+      if (pkg.availability !== 'available') continue;
+      const release = registryIndexAvailableReleaseSchema.safeParse(
+        releaseInput,
+      );
+      if (!release.success) failRegistry();
+      if (release.data.availability !== 'available') continue;
+      const key = `${pkg.packageId}\u0000${release.data.version}`;
+      memberships.set(key, Object.freeze({
+        release: Object.freeze({
+          packageId: pkg.packageId,
+          version: release.data.version,
+          artifact: Object.freeze({
+            sha256: release.data.artifact.sha256,
+            byteLength: release.data.artifact.byteLength,
+            mediaType: release.data.artifact.mediaType,
+          }),
+          releaseDocumentSha256: release.data.releaseDocument.sha256,
+        }),
+        releaseDocument: release.data.releaseDocument,
+      }));
+    }
+  }
+
+  const selectedMemberships = new Map<string, RegistryReleaseMembership>();
+  const selectedReleases: WorkshopDymodVerifiedRegistryRelease[] = [];
+  for (const pkg of plan.packages) {
+    const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
+    const membership = memberships.get(key);
+    if (
+      !membership
+      || !sameJson(pkg.release, membership.release)
+    ) {
+      failRegistry();
+    }
+    selectedMemberships.set(key, membership);
+    selectedReleases.push(membership.release);
+  }
+  return Object.freeze({
+    authority: Object.freeze({
+      identity: Object.freeze({
+        trustDomain: descriptor.trustDomain,
+        generation: descriptor.generation,
+        indexSha256: descriptor.indexSha256,
+      }),
+      validFromEpochMilliseconds: Date.parse(descriptor.createdAt),
+      expiresAtEpochMilliseconds: Date.parse(descriptor.expiresAt),
+      releases: Object.freeze(selectedReleases),
+    }),
+    memberships: selectedMemberships,
+  });
 }
 
 function assertZipMetadata(
@@ -576,151 +844,55 @@ function assertResourceClosure(
   }
 }
 
-function markerFor(
-  markerText: string,
-  document: WorkshopReleaseDocument,
-  artifactSha256: string,
-  entryId: string,
-): void {
-  const marker = parseWorkshopManagedEntryMarkerV1(markerText);
-  if (
-    !marker
-    || marker.title !== document.package.displayName
-    || marker.packageType !== document.package.type
-    || marker.packageId !== document.package.id
-    || marker.version !== document.package.version
-    || marker.artifactSha256Prefix !== artifactSha256.slice(0, 16)
-    || marker.entryId !== entryId
-  ) {
-    fail();
-  }
-}
-
-function assertPlanContent(
-  plan: WorkshopTavernApplyPlanV1,
+function createVerifiedReleaseEntries(
   release: WorkshopTavernApplyPlanV1['packages'][number],
   document: WorkshopReleaseDocument,
-): void {
+): readonly WorkshopDymodVerifiedReleaseEntry[] {
+  const orderedEntryIds = [
+    ...document.ordering.worldbookOrder,
+    ...document.ordering.regexOrder,
+  ];
   if (
-    release.entries.length !== Object.keys(document.entries).length
-    || new Set(release.entries.map(({ entryId }) => entryId)).size
-      !== release.entries.length
+    release.entries.length !== orderedEntryIds.length
+    || orderedEntryIds.length !== Object.keys(document.entries).length
   ) {
     fail();
   }
-  const worldbookTargets = new Map(plan.worldbookEntries
-    .filter(({ identity }) => identity.packageId === release.release.packageId)
-    .map((target) => [target.identity.entryId, target] as const));
-  const regexTargets = new Map(plan.regexes
-    .filter(({ identity }) => identity.packageId === release.release.packageId)
-    .map((target) => [target.identity.entryId, target] as const));
-  for (const inventory of release.entries) {
-    const entry = document.entries[inventory.entryId];
-    if (!entry || entry.type !== inventory.kind) fail();
+  return Object.freeze(orderedEntryIds.map((entryId, index) => {
+    const intent = release.entries[index];
+    const entry = document.entries[entryId];
     if (
-      entry.type !== 'regex'
-      && inventory.kind !== 'regex'
-      && (
-        inventory.displayName !== entry.content.displayName
-        || !sameJson(inventory.images, entry.content.images)
-      )
+      !intent
+      || intent.entryId !== entryId
+      || !entry
+      || intent.kind !== entry.type
     ) {
-      fail();
+      return fail();
     }
-    if (entry.type === 'regex' && inventory.kind === 'regex') {
-      const target = regexTargets.get(inventory.entryId);
-      if (
-        !target
-        || !sameJson(target.identity, {
-          packageId: release.release.packageId,
-          version: release.release.version,
-          artifactSha256: release.release.artifact.sha256,
-          entryId: inventory.entryId,
-          kind: 'regex',
-        })
-      ) {
-        fail();
-      }
-      markerFor(
-        target.regex.scriptName,
-        document,
-        release.release.artifact.sha256,
-        inventory.entryId,
-      );
-      if (!sameJson(
-        target.regex,
-        projectWorkshopDymodRegexToTavernV1(
-          entry.content,
-          target.regex.scriptName,
-          inventory.regexId,
-          inventory.enabled,
-        ),
-      )) {
-        fail();
-      }
-      regexTargets.delete(inventory.entryId);
-    } else if (entry.type !== 'regex' && inventory.kind !== 'regex') {
-      const target = worldbookTargets.get(inventory.entryId);
-      if (
-        !target
-        || !sameJson(target.identity, {
-          packageId: release.release.packageId,
-          version: release.release.version,
-          artifactSha256: release.release.artifact.sha256,
-          entryId: inventory.entryId,
-          kind: entry.type,
-        })
-      ) {
-        fail();
-      }
-      markerFor(
-        target.entry.name,
-        document,
-        release.release.artifact.sha256,
-        inventory.entryId,
-      );
-      if (!sameJson(
-        target.entry,
-        projectWorkshopDymodWorldbookToTavernV1(
-          entry.content.worldbook,
-          target.entry.name,
-          inventory.enabled,
-        ),
-      )) {
-        fail();
-      }
-      worldbookTargets.delete(inventory.entryId);
-    } else {
-      fail();
-    }
-  }
-  if (worldbookTargets.size !== 0 || regexTargets.size !== 0) fail();
+    return Object.freeze({
+      entryId,
+      kind: entry.type,
+      defaultEnabled: entry.defaultEnabled,
+      content: entry.content,
+    }) as WorkshopDymodVerifiedReleaseEntry;
+  }));
 }
 
 async function verifyArtifact(
-  plan: WorkshopTavernApplyPlanV1,
+  selected: WorkshopTavernApplyPlanV1['packages'][number],
+  membership: RegistryReleaseMembership,
   transfer: z.infer<typeof workshopTavernArtifactTransferSchemaV1>,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Promise<void> {
-  const selected = plan.packages.find(({ release }) => (
-    release.packageId === transfer.release.packageId
-    && release.version === transfer.release.version
-  ));
+): Promise<WorkshopDymodVerifiedReleaseMaterial> {
   if (
-    !selected
-    || !sameJson(selected.release, {
-      packageId: transfer.release.packageId,
-      version: transfer.release.version,
-      artifact: transfer.release.artifact,
-      releaseDocumentSha256: transfer.release.releaseDocumentSha256,
-    })
+    !sameJson(transfer.release, membership.release)
     || transfer.artifactBytes.byteLength
-      !== transfer.release.artifact.byteLength
+      !== membership.release.artifact.byteLength
     || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
     || await sha256(transfer.artifactBytes)
-      !== transfer.release.artifact.sha256
+      !== membership.release.artifact.sha256
     || await sha256(transfer.releaseDocumentBytes)
-      !== transfer.release.releaseDocumentSha256
+      !== membership.release.releaseDocumentSha256
     || transfer.releaseDocumentBytes.byteLength
       > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
   ) {
@@ -731,19 +903,13 @@ async function verifyArtifact(
     workshopReleaseDocumentPersistedSchema,
   );
   if (
-    document.package.id !== transfer.release.packageId
-    || document.package.version !== transfer.release.version
-    || !sameJson(document.artifact, transfer.release.artifact)
+    document.package.id !== membership.release.packageId
+    || document.package.version !== membership.release.version
+    || !sameJson(document.artifact, membership.release.artifact)
   ) {
     fail();
   }
   const archive = await readArchive(transfer.artifactBytes);
-  if (
-    archive.manifest.signature.keyId !== transfer.release.signingKeyId
-    || registry.data.trustDomain !== plan.registry.trustDomain
-  ) {
-    fail();
-  }
   await verifySignature(archive.manifest, registry);
   const entryDocuments = await assertFileClosure(
     document,
@@ -752,41 +918,103 @@ async function verifyArtifact(
   );
   assertManifestReleaseClosure(document, archive.manifest, entryDocuments);
   assertResourceClosure(document, archive.manifest);
-  assertPlanContent(plan, selected, document);
+  const entries = createVerifiedReleaseEntries(selected, document);
+  return Object.freeze({
+    release: membership.release,
+    package: document.package,
+    entries,
+  });
 }
 
 /**
  * Verifies transport bytes without any Workshop session, Blob, or Tavern API
- * capability. An absent key registry only blocks operations that actually
- * transfer a changed release; pure uninstall and unchanged-release plans do
- * not gain a synthetic online dependency.
+ * capability. Every apply independently proves its signed RegistrySnapshot;
+ * the iframe's generation and Index hash declarations are never accepted as
+ * ledger provenance on their own.
  */
 export function createWorkshopDymodTransportVerifier(
   publicKeyRegistryInput: unknown,
+  options: WorkshopDymodTransportVerifierOptions = {},
 ): WorkshopDymodTransportVerifier {
+  const now = options.now ?? Date.now;
   return Object.freeze({
     async verify(rawInput) {
+      let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       try {
         const plan = workshopTavernApplyPlanSchemaV1.parse(rawInput.plan);
-        const artifacts = z.array(workshopTavernArtifactTransferSchemaV1)
-          .max(256)
-          .parse(rawInput.artifacts);
-        if (artifacts.length === 0) return;
+        const registrySnapshot =
+          workshopTavernRegistrySnapshotTransferSchemaV1.parse(
+            rawInput.registrySnapshot,
+          );
         requireCanonicalJson(publicKeyRegistryInput);
         const registry = workshopDymodPublicKeyRegistryEnvelopeSchemaV1.parse(
           publicKeyRegistryInput,
         );
-        const keys = new Set<string>();
+        const verifiedRegistry = await verifyRegistrySnapshotAuthority(
+          plan,
+          registrySnapshot,
+          registry,
+          now(),
+        );
+        stage = 'artifacts';
+        const artifacts = z.array(workshopTavernArtifactTransferSchemaV1)
+          .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts)
+          .parse(rawInput.artifacts);
+        const planPackages = new Map(plan.packages.map((pkg) => [
+          `${pkg.release.packageId}\u0000${pkg.release.version}`,
+          pkg,
+        ]));
+        if (planPackages.size !== plan.packages.length) fail();
+
+        const transferKeys = new Set<string>();
+        const artifactHashes = new Set<string>();
+        for (const transfer of artifacts) {
+          const key = `${transfer.release.packageId}\u0000`
+            + transfer.release.version;
+          const selected = planPackages.get(key);
+          const membership = verifiedRegistry.memberships.get(key);
+          if (
+            transferKeys.has(key)
+            || artifactHashes.has(transfer.release.artifact.sha256)
+            || !selected
+            || !membership
+            || transfer.releaseDocumentBytes.byteLength
+              !== membership.releaseDocument.byteLength
+            || !sameJson(transfer.release, membership.release)
+          ) {
+            fail();
+          }
+          transferKeys.add(key);
+          artifactHashes.add(transfer.release.artifact.sha256);
+        }
+        for (const pkg of plan.packages) {
+          const requiresSignedBody = pkg.entries.some(
+            ({ body }) => body.mode === 'restore-signed',
+          );
+          const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
+          if (requiresSignedBody && !transferKeys.has(key)) fail();
+        }
+        const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
         for (const artifact of artifacts) {
           const key = `${artifact.release.packageId}\u0000`
             + artifact.release.version;
-          if (keys.has(key)) fail();
-          keys.add(key);
-          await verifyArtifact(plan, artifact, registry);
+          const selected = planPackages.get(key);
+          const membership = verifiedRegistry.memberships.get(key);
+          if (!selected || !membership) fail();
+          materials.push(await verifyArtifact(
+            selected,
+            membership,
+            artifact,
+            registry,
+          ));
         }
+        return Object.freeze({
+          registry: verifiedRegistry.authority,
+          materials: Object.freeze(materials),
+        });
       } catch (error) {
         if (error instanceof WorkshopDymodVerificationError) throw error;
-        fail(error);
+        throw workshopDymodVerificationFailure(error, stage);
       }
     },
   });

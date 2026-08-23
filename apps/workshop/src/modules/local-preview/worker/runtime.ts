@@ -513,6 +513,7 @@ export class WorkshopPreviewWorkerRuntime {
         recognition,
         proposal,
         closure,
+        packageContent: this.#packageContent,
       });
       this.#emitTavernApply(
         response,

@@ -50,6 +50,7 @@ function actualPackage(id: string) {
 function unsupportedActual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'unsupported-card',
     coreVersion: null,
     cardManifestHash: null,
@@ -86,6 +87,7 @@ function characterActual(): LocalPreviewActualStateV1 {
   }));
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact',
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,
@@ -504,6 +506,7 @@ describe('local preview projection historical diagnostics', () => {
           entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
           kind: 'regex',
           enabled: true,
+          effectiveEnabled: null,
           defaultEnabled: true,
           bindingStatus: 'recognized',
           diagnostics: [],

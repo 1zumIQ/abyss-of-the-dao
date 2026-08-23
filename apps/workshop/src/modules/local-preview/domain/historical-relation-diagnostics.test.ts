@@ -42,6 +42,7 @@ function actualEntries(pkg: PackageFixture) {
     entryId: `${pkg.id}.fixture`,
     kind: 'regex' as const,
     enabled: pkg.entryEnabled,
+    effectiveEnabled: pkg.entryEnabled === false ? false : null,
     defaultEnabled: true,
     bindingStatus: 'recognized' as const,
     diagnostics: [],
@@ -53,6 +54,7 @@ function proposedEntries(pkg: PackageFixture) {
     entryId: `${pkg.id}.fixture`,
     kind: 'regex' as const,
     enabled: pkg.entryEnabled,
+    effectiveEnabled: pkg.entryEnabled === false ? false : null,
     defaultEnabled: true,
     editable: true,
     source: 'actual' as const,
@@ -107,6 +109,7 @@ function proposalState(
   }] : [];
   const actual: LocalPreviewActualStateV1 = {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext,
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,

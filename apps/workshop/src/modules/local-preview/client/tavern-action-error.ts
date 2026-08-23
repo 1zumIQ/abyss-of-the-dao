@@ -78,6 +78,7 @@ const fieldLabels: Record<
   'character-regex.depth': '当前角色 Regex 深度',
   plan: '应用计划',
   artifacts: '安装内容',
+  'registry-snapshot': '版本目录证明',
   snapshot: '本地快照',
   worldbook: '世界书',
   regexes: '角色 Regex',

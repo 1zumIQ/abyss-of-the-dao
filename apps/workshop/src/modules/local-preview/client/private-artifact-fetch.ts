@@ -404,10 +404,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         }
         throwIfAborted(signal);
         return workshopTavernArtifactTransferSchemaV1.parse({
-          release: {
-            ...release,
-            signingKeyId: capability.signingKeyId,
-          },
+          release,
           releaseDocumentBytes: Uint8Array.from(
             rawInput.releaseDocumentBytes,
           ),

@@ -8,6 +8,7 @@ import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,
+  formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
@@ -312,11 +313,115 @@ function customRegexSnapshotBytes(
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
         tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+}
+
+async function installedPackageTavernSnapshotBytes(
+  card: Awaited<ReturnType<typeof customRegexCardFixture>>,
+  fixture: SignedFixture,
+  snapshotId: string,
+): Promise<Uint8Array> {
+  const releaseDocumentSha256 = await sha256(fixture.releaseDocumentBytes);
+  const regexId = '00000000-0000-4000-8000-000000000001';
+  const marker = formatWorkshopManagedEntryMarkerV1({
+    title: 'Worker fixture release',
+    packageType: 'dlc',
+    packageId,
+    version,
+    artifactSha256Prefix: artifactSha256.slice(0, 16),
+    entryId,
+  });
+  return encodeWorkshopTavernSnapshotBytesV1({
+    snapshotId,
+    cardName: card.manifest.source.formalName,
+    installation: {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789401',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: fixture.descriptor.indexSha256,
+      },
+      planHash: '6'.repeat(64),
+      packages: [{
+        packageId,
+        version,
+        artifactSha256,
+        releaseDocumentSha256,
+        entries: [{ entryId, kind: 'regex', regexId }],
+      }],
+    },
+    componentSelection: null,
+    worldbookEntries: [],
+    regexes: [...card.regexes.map((regex, index) => ({
+      sourceId: `worker-regex-source-${index + 1}`,
+      managed: null,
+      regex,
+    })), {
+      sourceId: 'worker-managed-package-regex',
+      managed: {
+        packageId,
+        version,
+        artifactSha256,
+        entryId,
+        kind: 'regex',
+        regexId,
+      },
+      regex: {
+        id: regexId,
+        scriptName: marker,
+        enabled: true,
+        findRegex: 'fixture',
+        replaceString: 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY',
+        trimStrings: [],
+        source: {
+          userInput: true,
+          aiOutput: false,
+          slashCommand: false,
+          worldInfo: false,
+          reasoning: false,
+        },
+        destination: { display: false, prompt: false },
+        runOnEdit: false,
+        minDepth: null,
+        maxDepth: null,
+      },
+    }],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
       },
       extensions: [],
     },
@@ -1489,7 +1594,12 @@ describe('Workshop preview Worker runtime', () => {
     });
   });
 
-  it('imports structured Tavern snapshots and reports their captured coverage', async () => {
+  it.each([
+    { regexExecutionCaptured: true, expectedCoverage: 'complete' as const },
+    { regexExecutionCaptured: false, expectedCoverage: 'partial' as const },
+  ])(
+    'imports structured Tavern snapshots with $expectedCoverage coverage',
+    async ({ regexExecutionCaptured, expectedCoverage }) => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
@@ -1508,12 +1618,20 @@ describe('Workshop preview Worker runtime', () => {
         presetRegexes: true,
         runtime: true,
         extensions: true,
+        regexExecution: regexExecutionCaptured,
       },
       environment: {
         runtime: {
           sillyTavernVersion: '1.18.0',
           tavernHelperVersion: '4.8.19',
         },
+        regexExecution: regexExecutionCaptured
+          ? {
+              extensionEnabled: true,
+              characterAllowed: true,
+              activePreset: null,
+            }
+          : null,
         extensions: [],
       },
       diagnostics: [],
@@ -1527,10 +1645,11 @@ describe('Workshop preview Worker runtime', () => {
 
     expect(finalState(imported).card).toMatchObject({
       status: 'generic',
-      coverage: 'complete',
+      coverage: expectedCoverage,
     });
     expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
-  });
+    },
+  );
 
   it('rejects a Tavern request whose identity differs from its canonical bytes', async () => {
     const fixture = await createSignedFixture();
@@ -1551,9 +1670,15 @@ describe('Workshop preview Worker runtime', () => {
         presetRegexes: true,
         runtime: true,
         extensions: true,
+        regexExecution: true,
       },
       environment: {
         runtime: null,
+        regexExecution: {
+          extensionEnabled: true,
+          characterAllowed: true,
+          activePreset: null,
+        },
         extensions: [],
       },
       diagnostics: [],
@@ -1674,11 +1799,17 @@ describe('Workshop preview Worker runtime', () => {
         presetRegexes: true,
         runtime: true,
         extensions: true,
+        regexExecution: true,
       },
       environment: {
         runtime: {
           sillyTavernVersion: '1.18.0',
           tavernHelperVersion: '4.8.19',
+        },
+        regexExecution: {
+          extensionEnabled: true,
+          characterAllowed: true,
+          activePreset: null,
         },
         extensions: [],
       },
@@ -1827,11 +1958,17 @@ describe('Workshop preview Worker runtime', () => {
         presetRegexes: true,
         runtime: true,
         extensions: true,
+        regexExecution: true,
       },
       environment: {
         runtime: {
           sillyTavernVersion: '1.18.0',
           tavernHelperVersion: '4.8.19',
+        },
+        regexExecution: {
+          extensionEnabled: true,
+          characterAllowed: true,
+          activePreset: null,
         },
         extensions: [],
       },
@@ -1881,6 +2018,107 @@ describe('Workshop preview Worker runtime', () => {
       type: 'apply-plan',
       plan: expect.objectContaining({ snapshotId: appliedSnapshotId }),
     }));
+  });
+
+  it('carries Worker-owned package body provenance into Tavern planning', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_installed_package_body';
+    const imported = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+      ),
+    });
+    expect(imported).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected installed package hydration plan');
+    }
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+
+    await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: packageId },
+        entryId,
+        enabled: false,
+      },
+    });
+    const checking = await harness.send({ kind: 'repair' });
+    const checkPlan = checking.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!checkPlan || checkPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected installed package check plan');
+    }
+    await harness.send({
+      kind: 'complete-release-documents',
+      requestId: checkPlan.requestId,
+      documents: checkPlan.resources.map(() => ({
+        bytes: fixture.releaseDocumentBytes,
+      })),
+    });
+
+    const preservedResponses = await harness.createTavernApplyPlan(snapshotId);
+    const preserved = preservedResponses.find(({ type }) => type === 'apply-plan');
+    if (preserved?.type !== 'apply-plan') {
+      throw new TypeError('Expected a preserved package apply plan');
+    }
+    expect(preserved.plan.packages).toContainEqual(expect.objectContaining({
+      release: expect.objectContaining({ packageId, version }),
+      entries: [{
+        entryId,
+        kind: 'regex',
+        enabled: false,
+        body: { mode: 'preserve-current' },
+      }],
+    }));
+    expect(preserved.releaseDocuments).toEqual([]);
+    expect(preserved.plan).not.toHaveProperty('worldbookEntries');
+    expect(preserved.plan).not.toHaveProperty('regexes');
+    expect(JSON.stringify(preserved.plan)).not.toContain(
+      'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY',
+    );
+    expect(JSON.stringify(preserved.plan)).not.toContain('PRIVATE_RELEASE_BODY');
+
+    await harness.send({
+      kind: 'apply-package-content',
+      packageId,
+      version,
+      operation: { kind: 'restore-entry-original', entryId },
+    });
+    const restoredResponses = await harness.createTavernApplyPlan(snapshotId);
+    const restored = restoredResponses.find(({ type }) => type === 'apply-plan');
+    if (restored?.type !== 'apply-plan') {
+      throw new TypeError('Expected a restored package apply plan');
+    }
+    expect(restored.plan.packages[0]?.entries[0]?.body).toEqual({
+      mode: 'restore-signed',
+    });
+    expect(restored.releaseDocuments).toHaveLength(1);
   });
 
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {

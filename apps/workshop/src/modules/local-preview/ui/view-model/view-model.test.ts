@@ -61,6 +61,7 @@ function entry(entryId: string, enabled: boolean) {
     entryId,
     kind: 'regex' as const,
     enabled,
+    effectiveEnabled: enabled ? null : false,
     defaultEnabled: true,
     editable: true,
     source: 'actual' as const,
@@ -70,6 +71,7 @@ function entry(entryId: string, enabled: boolean) {
 function state(): LocalPreviewProposalStateV1 {
   const actual = {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'exact' as const,
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
@@ -91,6 +93,7 @@ function state(): LocalPreviewProposalStateV1 {
         entryId: ENTRY_OPTIONAL,
         kind: 'regex' as const,
         enabled: true,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'recognized' as const,
         diagnostics: [],
@@ -112,6 +115,7 @@ function state(): LocalPreviewProposalStateV1 {
         entryId: ENTRY_OPTIONAL,
         kind: 'regex' as const,
         enabled: true,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'recognized' as const,
         diagnostics: [],
@@ -136,6 +140,7 @@ function state(): LocalPreviewProposalStateV1 {
         entryId: ENTRY_OLD,
         kind: 'regex' as const,
         enabled: true,
+        effectiveEnabled: null,
         defaultEnabled: true,
         bindingStatus: 'recognized' as const,
         diagnostics: [],
@@ -337,6 +342,7 @@ function characterImplementationState(
   return deepFreezeLocalPreviewValue({
     actual: {
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+      regexExecution: null,
       cardContext: 'exact',
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'e'.repeat(64)}`,
@@ -461,7 +467,8 @@ function contextState(
     diagnostics: [],
   };
   const actual = context === 'pending' ? null : {
-    coverage: 'partial' as const,
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    regexExecution: null,
     cardContext: 'unsupported-card' as const,
     coreVersion: null,
     cardManifestHash: null,
@@ -783,7 +790,7 @@ describe('local preview UI view models', () => {
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
       membership: { actual: true, proposed: true },
-      runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
+      runtimeStatus: { actual: 'unknown', proposed: 'disabled' },
     });
     expect(graph.componentChoices).toEqual([]);
     expect(graph.edges.some(({ kind, attention }) => (
@@ -1186,7 +1193,7 @@ describe('local preview UI view models', () => {
     };
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
-      runtimeStatus: { actual: 'enabled', proposed: 'disabled' },
+      runtimeStatus: { actual: 'unknown', proposed: 'disabled' },
     });
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,

@@ -73,6 +73,7 @@ function snapshot() {
       presetRegexes: true,
       runtime: true,
       extensions: true,
+      regexExecution: true,
     },
     environment: {
       runtime: {
@@ -86,8 +87,16 @@ function snapshot() {
         enabled: true,
         type: 'local' as const,
         version: '4.8.19',
-        upToDate: true,
       }],
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: {
+          apiId: 'openai',
+          name: 'Workshop preset',
+          allowed: false,
+        },
+      },
     },
   };
 }
@@ -103,6 +112,7 @@ describe('Workshop Tavern local snapshot projection', () => {
         presetRegexes: true,
         runtime: true,
         extensions: true,
+        regexExecution: true,
       },
       projection: {
         cardName: '桃幽',
@@ -120,6 +130,7 @@ describe('Workshop Tavern local snapshot projection', () => {
         regexes: [{
           locator: { sourceId: regexId },
           enabled: false,
+          effectiveEnabled: false,
           contentIdentity: {
             kind: 'tavern-observable',
             value: {
@@ -135,13 +146,75 @@ describe('Workshop Tavern local snapshot projection', () => {
     expect(local.environment.extensions[0]).toMatchObject({
       id: 'JS-Slash-Runner',
       version: '4.8.19',
-      upToDate: true,
     });
+    expect(local.environment.extensions[0]).not.toHaveProperty('upToDate');
     expect(local.tavern?.regexSources).toEqual([{
       sourceId: 'regex-source_0123456789',
     }]);
     expect(JSON.stringify(local.raw)).not.toContain('snapshot_0123456789');
     expect(JSON.stringify(local.raw)).not.toContain('source_0123456789');
+  });
+
+  it('keeps raw Regex switches while deriving every effective scope', () => {
+    const baseline = snapshot();
+    const regex = { ...baseline.regexes[0]!.regex, enabled: true };
+    const input = {
+      ...baseline,
+      regexes: [{ ...baseline.regexes[0]!, regex }],
+      environment: {
+        ...baseline.environment,
+        regexExecution: {
+          ...baseline.environment.regexExecution,
+          characterAllowed: false,
+        },
+      },
+      externalRegexes: [
+        {
+          scope: 'global' as const,
+          regex: { ...regex, id: 'global-regex' },
+        },
+        {
+          scope: 'preset' as const,
+          regex: { ...regex, id: 'preset-regex' },
+        },
+      ],
+    };
+
+    const local = createLocalSnapshotFromWorkshopTavern(input);
+
+    expect(local.projection.regexes[0]).toMatchObject({
+      enabled: true,
+      effectiveEnabled: false,
+    });
+    expect(local.externalRegexes).toMatchObject([
+      { scope: 'global', regex: { enabled: true }, effectiveEnabled: true },
+      { scope: 'preset', regex: { enabled: true }, effectiveEnabled: false },
+    ]);
+  });
+
+  it('keeps every Regex execution result unknown when its gate is unavailable', () => {
+    const baseline = snapshot();
+    const regex = { ...baseline.regexes[0]!.regex, enabled: true };
+    const local = createLocalSnapshotFromWorkshopTavern({
+      ...baseline,
+      coverage: { ...baseline.coverage, regexExecution: false },
+      regexes: [{ ...baseline.regexes[0]!, regex }],
+      environment: { ...baseline.environment, regexExecution: null },
+      externalRegexes: [{
+        scope: 'global',
+        regex: { ...regex, id: 'global-regex' },
+      }],
+    });
+
+    expect(local.projection.regexes[0]).toMatchObject({
+      enabled: true,
+      effectiveEnabled: null,
+    });
+    expect(local.externalRegexes).toEqual([{
+      scope: 'global',
+      regex: expect.objectContaining({ enabled: true }),
+      effectiveEnabled: null,
+    }]);
   });
 
   it('preserves safe controller diagnostics outside the compatibility body', () => {

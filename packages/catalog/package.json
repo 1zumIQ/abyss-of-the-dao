@@ -21,6 +21,7 @@
     "./embed/protocol/workshop-character-regex-contract": "./src/embed/protocol/workshop-character-regex-contract.ts",
     "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern.ts",
+    "./embed/protocol/workshop-registry-authority": "./src/embed/protocol/workshop-registry-authority.ts",
     "./embed/protocol/workshop-dymod/contracts": "./src/embed/protocol/workshop-dymod/contracts.ts",
     "./embed/protocol/workshop-dymod/identifiers": "./src/embed/protocol/workshop-dymod/identifiers.ts",
     "./embed/protocol/workshop-dymod/resource-inspector": "./src/embed/protocol/workshop-dymod/resource-inspector.ts",

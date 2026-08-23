@@ -7,6 +7,9 @@ import {
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  WORKSHOP_TAVERN_EXTRA_KEY,
+  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
 } from '../domain';
 import {
   WorkshopTavernAdapterError,
@@ -53,22 +56,18 @@ function rawWorldbookEntry(overrides: Readonly<Record<string, unknown>> = {}) {
 function rawRegex() {
   return {
     id: '123e4567-e89b-42d3-a456-426614174000',
-    script_name: 'Environment Regex',
-    enabled: true,
-    find_regex: '/foo/g',
-    replace_string: 'bar',
-    trim_strings: [],
-    source: {
-      user_input: true,
-      ai_output: false,
-      slash_command: false,
-      world_info: false,
-      reasoning: false,
-    },
-    destination: { display: true, prompt: true },
-    run_on_edit: false,
-    min_depth: null,
-    max_depth: null,
+    scriptName: 'Environment Regex',
+    disabled: false,
+    findRegex: '/foo/g',
+    replaceString: 'bar',
+    trimStrings: [],
+    placement: [1],
+    markdownOnly: true,
+    promptOnly: true,
+    runOnEdit: false,
+    substituteRegex: 2,
+    minDepth: null,
+    maxDepth: null,
   };
 }
 
@@ -91,13 +90,25 @@ function createHost(
       additional: [],
     }),
     getWorldbook: (name: unknown) => worldbooks[String(name)],
-    getWorkshopWorldbookRaw: (name: unknown) => (
+    readWorkshopWorldbookSnapshot: (name: unknown) => (
       Object.prototype.hasOwnProperty.call(worldbooks, String(name))
-        ? JSON.parse(JSON.stringify({ entries: worldbooks[String(name)] }))
-        : null
+        ? {
+            status: 'present',
+            raw: JSON.parse(JSON.stringify({
+              entries: worldbooks[String(name)],
+            })),
+            entries: worldbooks[String(name)],
+          }
+        : { status: 'absent' }
     ),
     captureWorkshopCharacterRegexes: () => characterRegexCapture([]),
-    getTavernRegexes: () => [],
+    captureWorkshopRegexExecution: () => ({
+      extensionEnabled: true,
+      characterAllowed: true,
+      activePreset: null,
+    }),
+    getWorkshopGlobalRegexes: () => [],
+    getWorkshopPresetRegexes: () => [],
     mutateWorkshopCharacterRegexes: () => undefined,
     setWorkshopWorldbookEntriesEnabled: () => undefined,
     createOrReplaceWorldbook: () => undefined,
@@ -106,6 +117,13 @@ function createHost(
 }
 
 describe('SillyTavern Workshop adapter', () => {
+  it('fails closed when the current owner bridge contract is incomplete', () => {
+    expect(() => createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopRegexExecution: undefined,
+    })).toThrow('SillyTavern host is incompatible');
+  });
+
   it('does not project unrelated Worldbooks during ownership scanning', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({ name: 'Current lore' })],
@@ -231,6 +249,65 @@ describe('SillyTavern Workshop adapter', () => {
         controls: [{ kind: 'binding', status: 'invalid' }],
       }],
     });
+  });
+
+  it('round-trips every controlled ledger field without exposing unrelated metadata', async () => {
+    const ledger = {
+      schemaVersion: 3,
+      data: { private: 'ledger' },
+    };
+    const componentSelection = {
+      schemaVersion: 1,
+      data: { private: 'component-selection' },
+    };
+    const replaceWorldbook = vi.fn();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({
+      Current: [rawWorldbookEntry({
+        name: WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+        extra: {
+          [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
+          [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+          anotherExtension: { private: 'must-not-cross-the-adapter' },
+        },
+      })],
+      }),
+      createOrReplaceWorldbook: replaceWorldbook,
+    });
+
+    const worldbook = await adapter.readWorldbook('Current');
+    expect(worldbook).toMatchObject({
+      entries: [{
+        extra: {
+          [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
+          [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+        },
+      }],
+    });
+    expect(worldbook.entries[0]?.extra).not.toHaveProperty('anotherExtension');
+
+    const entry = worldbook.entries[0]!;
+    await adapter.replaceWorldbook('Current', worldbook, [{
+      ...entry,
+      extra: {
+        ...entry.extra,
+        anotherExtension: { private: 'must-not-cross-the-adapter' },
+      },
+    }]);
+
+    expect(replaceWorldbook).toHaveBeenCalledWith(
+      'Current',
+      [expect.objectContaining({
+        extra: {
+          [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
+          [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+        },
+      })],
+      { render: 'debounced' },
+      expect.any(Object),
+    );
+    const writtenEntries = replaceWorldbook.mock.calls[0]?.[1];
+    expect(writtenEntries?.[0]?.extra).not.toHaveProperty('anotherExtension');
   });
 
   it('normalizes raw character Regex values produced by the Tavern editor', async () => {
@@ -430,6 +507,7 @@ describe('SillyTavern Workshop adapter', () => {
     mutate.mockImplementationOnce(() => {
       throw Object.assign(new TypeError('target changed'), {
         code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+        owner: 'daoyuan-workshop-tavern-owner',
       });
     });
     await expect(adapter.mutateCharacterRegexes({
@@ -497,7 +575,11 @@ describe('SillyTavern Workshop adapter', () => {
     const rebind = vi.fn(() => undefined);
     const host = {
       ...createHost({ Current: [rawWorldbookEntry()] }),
-      getWorkshopWorldbookRaw: () => rawWorldbook,
+      readWorkshopWorldbookSnapshot: () => ({
+        status: 'present',
+        raw: rawWorldbook,
+        entries: [rawWorldbookEntry()],
+      }),
       createOrReplaceWorldbook: replace,
       rebindWorkshopCharacterWorldbooks: rebind,
     };
@@ -508,7 +590,7 @@ describe('SillyTavern Workshop adapter', () => {
     expect(replace).toHaveBeenCalledWith(
       'Current',
       expect.any(Array),
-      { render: 'none' },
+      { render: 'debounced' },
       rawWorldbook,
     );
 
@@ -541,22 +623,25 @@ describe('SillyTavern Workshop adapter', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('does not combine Worldbook projection and raw state from different reads', async () => {
-    let rawRead = 0;
+  it('derives Worldbook projection and raw state from one host snapshot', async () => {
+    const readSnapshot = vi.fn(() => ({
+      status: 'present',
+      raw: { revision: 1 },
+      entries: [rawWorldbookEntry()],
+    }));
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [rawWorldbookEntry()] }),
-      getWorkshopWorldbookRaw: () => ({
-        entries: { 0: { uid: 0 } },
-        revision: rawRead++,
-      }),
+      getWorldbook: () => {
+        throw new TypeError('separate projection read is forbidden');
+      },
+      readWorkshopWorldbookSnapshot: readSnapshot,
     });
 
-    await expect(adapter.readWorldbook('Current')).rejects.toMatchObject({
-      diagnostic: {
-        stage: 'content-projection',
-        field: 'worldbook-entry',
-      },
+    await expect(adapter.readWorldbook('Current')).resolves.toMatchObject({
+      name: 'Current',
+      entries: [{ uid: 0 }],
     });
+    expect(readSnapshot).toHaveBeenCalledOnce();
   });
 
   it('reports a safe field for an unsupported raw Regex placement', async () => {
@@ -647,13 +732,24 @@ describe('SillyTavern Workshop adapter', () => {
   });
 
   it('captures global/preset Regex and declared helper installation state', async () => {
-    const regexOptions: unknown[] = [];
+    const readGlobalRegexes = vi.fn(() => [rawRegex()]);
+    const readPresetRegexes = vi.fn(() => [rawRegex()]);
+    const getExtensionStatus = vi.fn(() => {
+      throw new TypeError('Automatic capture must not fetch extension updates');
+    });
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getTavernRegexes: (option: unknown) => {
-        regexOptions.push(option);
-        return [rawRegex()];
-      },
+      getWorkshopGlobalRegexes: readGlobalRegexes,
+      getWorkshopPresetRegexes: readPresetRegexes,
+      captureWorkshopRegexExecution: () => ({
+        extensionEnabled: true,
+        characterAllowed: false,
+        activePreset: {
+          apiId: 'textgenerationwebui',
+          name: 'Current preset',
+          allowed: true,
+        },
+      }),
       getCharacter: () => ({
         data: { extensions: { tavern_helper: { scripts: [] } } },
       }),
@@ -661,24 +757,27 @@ describe('SillyTavern Workshop adapter', () => {
       getTavernHelperVersion: () => '4.8.19',
       isInstalledExtension: () => true,
       getExtensionType: () => 'local',
-      getExtensionStatus: () => ({ is_up_to_date: true }),
+      getExtensionStatus,
     });
 
     const globalRegexes = await adapter.readGlobalRegexes();
     const presetRegexes = await adapter.readPresetRegexes();
     const environment = await adapter.readEnvironment();
 
-    expect(regexOptions).toEqual([
-      { type: 'global' },
-      { type: 'preset', name: 'in_use' },
-    ]);
+    expect(readGlobalRegexes).toHaveBeenCalledOnce();
+    expect(readPresetRegexes).toHaveBeenCalledOnce();
     expect(globalRegexes[0]).toMatchObject({
       scriptName: 'Environment Regex',
       destination: { display: true, prompt: true },
+      substituteRegex: 2,
     });
     expect(presetRegexes).toHaveLength(1);
     expect(environment).toEqual({
-      coverage: { runtime: true, extensions: true },
+      coverage: {
+        runtime: true,
+        extensions: true,
+        regexExecution: true,
+      },
       environment: {
         runtime: {
           sillyTavernVersion: '1.18.0',
@@ -691,18 +790,67 @@ describe('SillyTavern Workshop adapter', () => {
           enabled: true,
           type: 'local',
           version: '4.8.19',
-          upToDate: true,
         }],
+        regexExecution: {
+          extensionEnabled: true,
+          characterAllowed: false,
+          activePreset: {
+            apiId: 'textgenerationwebui',
+            name: 'Current preset',
+            allowed: true,
+          },
+        },
       },
     });
+    expect(getExtensionStatus).not.toHaveBeenCalled();
   });
 
   it('reports unavailable optional environment probes as partial capability', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({ Current: [] }));
 
     await expect(adapter.readEnvironment()).resolves.toEqual({
-      coverage: { runtime: false, extensions: false },
-      environment: { runtime: null, extensions: [] },
+      coverage: {
+        runtime: false,
+        extensions: false,
+        regexExecution: true,
+      },
+      environment: {
+        runtime: null,
+        extensions: [],
+        regexExecution: {
+          extensionEnabled: true,
+          characterAllowed: true,
+          activePreset: null,
+        },
+      },
+    });
+  });
+
+  it('keeps a failed Regex execution probe unknown without hiding other facets', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getTavernVersion: () => '1.18.0',
+      getTavernHelperVersion: () => '4.8.19',
+      getCharacter: () => ({ data: { extensions: {} } }),
+      captureWorkshopRegexExecution: () => Promise.reject(
+        new Error('fixture Regex execution failure'),
+      ),
+    });
+
+    await expect(adapter.readEnvironment()).resolves.toEqual({
+      coverage: {
+        runtime: true,
+        extensions: true,
+        regexExecution: false,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+        regexExecution: null,
+      },
     });
   });
 
@@ -722,7 +870,6 @@ describe('SillyTavern Workshop adapter', () => {
           id: 'JS-Slash-Runner',
           versionRange: '>=4.8.14',
           installed: false,
-          enabled: false,
         }],
       },
     });
