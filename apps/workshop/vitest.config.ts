@@ -48,17 +48,9 @@ export default defineConfig({
       resolveConfigRelativePath('../../tsconfig.json'),
       resolveConfigRelativePath('../../packages/config/package.json'),
       resolveConfigRelativePath('../../packages/config/tsconfig/**'),
-      resolveConfigRelativePath(
-        '../../packages/config/testing/vitest-setup.ts',
-      ),
-      resolveConfigRelativePath(
-        '../../packages/config/testing/fail-on-unexpected-console.ts',
-      ),
-      resolveConfigRelativePath(
-        '../../packages/config/testing/intersection-observer.ts',
-      ),
+      resolveConfigRelativePath('../../packages/config/testing/setup/**'),
       resolveConfigRelativePath('./package.json'),
-      resolveConfigRelativePath('./tooling/testing/vitest-setup.ts'),
+      resolveConfigRelativePath('./tooling/testing/setup/**'),
       resolveConfigRelativePath('./tsconfig*.json'),
       resolveConfigRelativePath('./vite.config.ts'),
       resolveConfigRelativePath('./vitest.config.ts'),
@@ -72,7 +64,7 @@ export default defineConfig({
     exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
     setupFiles: [
       '@daoyuan/config/testing/vitest-setup',
-      './tooling/testing/vitest-setup.ts',
+      './tooling/testing/setup/vitest-setup.ts',
       '@daoyuan/config/testing/fail-on-unexpected-console',
     ],
   },

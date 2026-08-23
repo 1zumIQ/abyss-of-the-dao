@@ -474,6 +474,10 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 ```
 
 不提供 Next runtime、zone rewrite、Vercel 或 app env schema。
+共享测试 setup 的公开子路径保持稳定；会改变完整测试运行环境的传递实现归入
+`packages/config/testing/setup/**`。各应用同样将自身的全局 setup 实现归入
+`tooling/testing/setup/**`，使受影响测试的强制重跑边界由职责目录表达，而不是
+在消费端维护易漂移的文件名清单。普通测试 helper 仍由 Vitest 依赖图追踪。
 
 ### 6.3 `@daoyuan/ui`
 

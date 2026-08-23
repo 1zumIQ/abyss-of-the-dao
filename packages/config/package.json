@@ -9,7 +9,7 @@
     "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
     "./testing/flush-pending-updates": "./testing/flush-pending-updates.ts",
     "./testing/install-synchronous-animation-frame": "./testing/install-synchronous-animation-frame.ts",
-    "./testing/intersection-observer": "./testing/intersection-observer.ts",
+    "./testing/intersection-observer": "./testing/setup/intersection-observer.ts",
     "./testing/server-only": "./testing/server-only.ts",
     "./testing/vitest-setup": "./testing/vitest-setup.ts",
     "./tsconfig/base.json": "./tsconfig/base.json",
