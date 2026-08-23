@@ -46,9 +46,19 @@ export default defineConfig({
       resolveConfigRelativePath('../../pnpm-lock.yaml'),
       resolveConfigRelativePath('../../pnpm-workspace.yaml'),
       resolveConfigRelativePath('../../tsconfig.json'),
-      resolveConfigRelativePath('../../packages/config/**'),
+      resolveConfigRelativePath('../../packages/config/package.json'),
+      resolveConfigRelativePath('../../packages/config/tsconfig/**'),
+      resolveConfigRelativePath(
+        '../../packages/config/testing/vitest-setup.ts',
+      ),
+      resolveConfigRelativePath(
+        '../../packages/config/testing/fail-on-unexpected-console.ts',
+      ),
+      resolveConfigRelativePath(
+        '../../packages/config/testing/intersection-observer.ts',
+      ),
       resolveConfigRelativePath('./package.json'),
-      resolveConfigRelativePath('./tooling/testing/**'),
+      resolveConfigRelativePath('./tooling/testing/vitest-setup.ts'),
       resolveConfigRelativePath('./tsconfig*.json'),
       resolveConfigRelativePath('./vite.config.ts'),
       resolveConfigRelativePath('./vitest.config.ts'),
