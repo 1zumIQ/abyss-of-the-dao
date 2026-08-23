@@ -68,6 +68,11 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   await expect(page.getByText('请选择角色卡', { exact: true }).first())
     .toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(async () => page.evaluate(() => {
+    const scrollingElement = document.scrollingElement;
+    return scrollingElement === null
+      || scrollingElement.scrollHeight <= scrollingElement.clientHeight + 1;
+  })).toBe(true);
 
   await expect.poll(() => workerUrls.length).toBeGreaterThan(0);
   const previewWorkerUrl = workerUrls.find((url) => (
