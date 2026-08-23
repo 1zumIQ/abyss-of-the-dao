@@ -24,9 +24,11 @@ const modalId = 'daoyuan-workshop-modal';
 class FakeMessagePort extends EventTarget {
   peer: FakeMessagePort | null = null;
   closed = false;
+  readonly transfers: (readonly Transferable[])[] = [];
 
-  postMessage(data: unknown): void {
+  postMessage(data: unknown, transfer: readonly Transferable[] = []): void {
     if (this.closed) return;
+    this.transfers.push(transfer);
     queueMicrotask(() => {
       if (this.peer?.closed === false) {
         this.peer.dispatchEvent(new MessageEvent('message', { data }));
@@ -222,7 +224,9 @@ function deferControllerMutation() {
         finishMutation = () => emit({
           ...base,
           type: 'result',
+          sourceSnapshotId: 'snapshot_source_0123456789',
           snapshotId: 'snapshot_terminal_0123456789',
+          snapshotBytes: new Uint8Array([1]),
           partial: false,
         });
         invalidateSession = () => emit({
@@ -480,6 +484,8 @@ describe('Workshop Tavern parent host', () => {
           });
         expect(states.at(-1)).toMatchObject({ dismissible: true });
       });
+      expect(FakeMessageChannel.instances.at(-1)?.port1.transfers)
+        .toContainEqual([expect.any(ArrayBuffer)]);
       dispatchFrameMessage(frameWindow, dismissEnvelope);
       expect(modal.hidden).toBe(true);
     } finally {

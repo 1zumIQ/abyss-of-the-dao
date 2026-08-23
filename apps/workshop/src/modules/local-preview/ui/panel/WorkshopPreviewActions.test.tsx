@@ -40,6 +40,7 @@ function createPreview(
     },
     actionError: null,
     revision: 1,
+    tavernSnapshotAvailable: false,
     registry: { status: 'available', source: 'current', error: null },
     state: workshopPreviewWorkerCurrentViewStateSchema.parse({
       analysis: { status: 'no-verdict', verdict: null, reason },

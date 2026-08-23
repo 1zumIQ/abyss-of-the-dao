@@ -103,10 +103,11 @@ Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
 Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
-原子 rebaseline 为 Envelope v3：writer 只输出 v3，reader 只接受 v3，不保留旧
-Envelope v1-v2、历史 flat/v1-v4 message shape、migration、adapter 或双写。v3 要求角色池
+原子 rebaseline 为 Envelope v4：writer 只输出 v4，reader 只接受 v4，不保留旧
+Envelope v1-v3、历史 flat/v1-v4 message shape、migration、adapter 或双写。v4 要求角色池
 implementation replacement 显式携带相反 reviewed peer 的 source/target carrier，旧的 nullable
-source intent 在 decode 边界失败关闭。这个窄例外只覆盖 `apps/workshop`、
+source intent 在 decode 边界失败关闭；apply success 同时携带计划的 source snapshot identity 与
+经过写后验证的 final snapshot canonical bytes，后者是下一次 apply 的唯一真实基线。这个窄例外只覆盖 `apps/workshop`、
 `apps/scripts` 与共享 codec 共同拥有的 Tavern session 消息，不改变 ownership/ledger、
 Registry、Scripts release metadata 或其它 durable/public 契约的历史读取规则。
 
@@ -192,7 +193,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v3，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；Envelope v1-v2、历史 flat/v1-v4 message shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v4，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；Envelope v1-v3、历史 flat/v1-v4 message shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Catalog Image Manifest | schema v6，usage 为 `version + name + index` | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |

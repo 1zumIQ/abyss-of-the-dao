@@ -49,9 +49,46 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(3);
-    expect(encoded.schemaVersion).toBe(3);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(4);
+    expect(encoded.schemaVersion).toBe(4);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
+  });
+
+  it('carries the verified final snapshot as the next apply baseline', () => {
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_final_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    });
+    const encoded = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'result',
+      actionId: 'action_0123456789',
+      sourceSnapshotId: 'snapshot_source_0123456789',
+      snapshotId: 'snapshot_final_0123456789',
+      snapshotBytes,
+      partial: false,
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toMatchObject({
+      sourceSnapshotId: 'snapshot_source_0123456789',
+      snapshotId: 'snapshot_final_0123456789',
+      snapshotBytes,
+    });
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        sourceSnapshotId: undefined,
+        snapshotBytes: undefined,
+      },
+    }).success).toBe(false);
   });
 
   it('fails closed on future versions and arbitrary RPC fields', () => {

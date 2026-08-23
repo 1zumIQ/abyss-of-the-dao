@@ -12,6 +12,7 @@ const observability = vi.hoisted(() => ({
 }));
 
 const tavernBridge = vi.hoisted(() => {
+  const finalSnapshotBytes = new Uint8Array([7, 8, 9]);
   const client = {
     getSnapshot: vi.fn(() => ({
       status: 'ready' as const,
@@ -25,12 +26,14 @@ const tavernBridge = vi.hoisted(() => {
       planHash: 'a'.repeat(64),
     })),
     applyPrepared: vi.fn(async () => ({
-      snapshotId: 'snapshot-test',
+      sourceSnapshotId: 'snapshot-test',
+      snapshotId: 'snapshot-final',
+      snapshotBytes: finalSnapshotBytes,
       partial: false as const,
     })),
     cancelPrepared: vi.fn(async () => undefined),
   };
-  return { client };
+  return { client, finalSnapshotBytes };
 });
 
 vi.mock('@/platform/observability/client', () => observability);
@@ -363,7 +366,6 @@ function createTestPreviewSessionPort(
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
-    acceptCurrentState: async () => READY_STATE,
     hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
     installComponent: async () => READY_STATE,
@@ -417,7 +419,9 @@ function resetTavernBridgeTestClient(): void {
     planHash: 'a'.repeat(64),
   }));
   tavernBridge.client.applyPrepared.mockResolvedValue({
-    snapshotId: 'snapshot-test',
+    sourceSnapshotId: 'snapshot-test',
+    snapshotId: 'snapshot-final',
+    snapshotBytes: tavernBridge.finalSnapshotBytes,
     partial: false,
   });
   tavernBridge.client.cancelPrepared.mockResolvedValue(undefined);
@@ -1071,14 +1075,14 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
   });
 
-  it('accepts the current history baseline only after Tavern apply succeeds', async () => {
+  it('imports the verified Tavern readback as the next baseline after apply', async () => {
     resetTavernBridgeTestClient();
-    const acceptCurrentState = vi.fn(async () => READY_STATE);
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
     render(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyPlan(),
-          acceptCurrentState,
+          importTavernSnapshot,
         })}
       >
         <TavernApplyProbe />
@@ -1090,7 +1094,10 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
     });
-    expect(acceptCurrentState).toHaveBeenCalledOnce();
+    expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
+      snapshotId: 'snapshot-final',
+      snapshotBytes: tavernBridge.finalSnapshotBytes,
+    });
   });
 
   it('leaves known Tavern prepare failures to the picker presentation owner', async () => {
@@ -1120,17 +1127,17 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('preserves history when Tavern apply fails', async () => {
+  it('does not replace the baseline when Tavern apply fails', async () => {
     resetTavernBridgeTestClient();
     tavernBridge.client.applyPrepared.mockRejectedValueOnce(
       new Error('controller failed'),
     );
-    const acceptCurrentState = vi.fn(async () => READY_STATE);
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
     render(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyPlan(),
-          acceptCurrentState,
+          importTavernSnapshot,
         })}
       >
         <TavernApplyProbe />
@@ -1143,24 +1150,29 @@ describe('Workshop preview React session boundary', () => {
       expect(screen.getByTestId('apply-outcome'))
         .toHaveTextContent('apply-failed');
     });
-    expect(acceptCurrentState).not.toHaveBeenCalled();
+    expect(importTavernSnapshot).toHaveBeenCalledOnce();
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('does not report success when accepting the applied baseline fails', async () => {
+  it('reports a reread requirement when the applied readback cannot be imported', async () => {
     resetTavernBridgeTestClient();
-    const acceptCurrentState = vi.fn(async () => {
-      throw new WorkshopPreviewWorkerActionError({
-        category: 'internal',
-        code: 'INTERNAL',
-        stage: null,
-      });
+    const importTavernSnapshot = vi.fn(async ({ snapshotId }: {
+      snapshotId: string;
+    }) => {
+      if (snapshotId === 'snapshot-final') {
+        throw new WorkshopPreviewWorkerActionError({
+          category: 'internal',
+          code: 'INTERNAL',
+          stage: null,
+        });
+      }
+      return READY_STATE;
     });
     render(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyPlan(),
-          acceptCurrentState,
+          importTavernSnapshot,
         })}
       >
         <TavernApplyProbe />
@@ -1171,10 +1183,10 @@ describe('Workshop preview React session boundary', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('apply-outcome'))
-        .toHaveTextContent('apply-failed');
+        .toHaveTextContent('applied');
     });
-    expect(acceptCurrentState).toHaveBeenCalledOnce();
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('请重新读取当前角色');
   });
 
   it('reports a failed resolver repair with its safe engine stage', async () => {

@@ -195,7 +195,7 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
-  it('dispatches atomic reset and baseline acceptance actions', async () => {
+  it('dispatches the atomic reset action', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const session = new WorkshopPreviewSession({
@@ -214,16 +214,6 @@ describe('Workshop preview client session', () => {
     })));
     await expect(reset).resolves.toMatchObject({ transition: 'changes-reset' });
 
-    const accept = session.acceptCurrentState();
-    await vi.waitFor(() => {
-      expect(fake.requests[2]?.kind).toBe('accept-current-state');
-    });
-    fake.emit(responseFor(fake.requests[2]!, viewState({
-      transition: 'current-state-accepted',
-    })));
-    await expect(accept).resolves.toMatchObject({
-      transition: 'current-state-accepted',
-    });
   });
 
   it('dispatches component installation as a structural resolver action', async () => {

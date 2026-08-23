@@ -32,7 +32,6 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
 import {
-  acceptCurrentLocalPreviewProposalStateV1,
   applyLocalPreviewDirectSwitchActionV1,
   commitPreparedLocalPreviewProposalActionV1,
   createLocalPreviewProposalStateV1,
@@ -764,15 +763,6 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.kind === 'reset-changes') {
       while (this.#undo.length > 0) this.#undoAction();
       return { kind: 'state', transition: 'changes-reset' };
-    }
-    if (request.kind === 'accept-current-state') {
-      this.#undo.length = 0;
-      if (this.#proposalState) {
-        this.#proposalState = acceptCurrentLocalPreviewProposalStateV1(
-          this.#proposalState,
-        );
-      }
-      return { kind: 'state', transition: 'current-state-accepted' };
     }
     if (request.kind === 'apply-direct-switch') {
       this.#applyDirectSwitch(request, request.action);

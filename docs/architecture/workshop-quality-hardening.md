@@ -223,7 +223,7 @@ migration 路径已经由当前关系 baseline pair 与后续 phased migrations 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | PRE-001 | P1 | supersede 不能取消同步 WASM，过时 solve 阻塞最新动作 | 可中断 epoch 或安全重启 Worker；合并未开始的过时动作 | Closed | 同步 WASM 位于可终止的 nested resolver Worker；新 epoch 会合并未开始 intent、终止过期 solve 并重建 worker，最新动作延迟预算有行为测试 | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
-| PRE-002 | P1 | Tavern snapshot 在多次 structured clone 后才检查总大小 | 发送方先执行总预算；使用 canonical transferable bytes 单次 bounded decode | Closed | 当前 Tavern Envelope v3 在发送方编码 canonical bytes 并先执行 16 MiB 总预算，以 transferable 单次传输，接收方只做一次 bounded decode；角色池 replacement source/target carrier 非空，且不保留旧对象 wire reader | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
+| PRE-002 | P1 | Tavern snapshot 在多次 structured clone 后才检查总大小 | 发送方先执行总预算；使用 canonical transferable bytes 单次 bounded decode | Closed | 当前 Tavern Envelope v4 在发送方编码 canonical bytes 并先执行 16 MiB 总预算，以 transferable 单次传输；apply success 将写后验证的 final snapshot 作为下一轮真实基线，接收方只做一次 bounded decode；角色池 replacement source/target carrier 非空，且不保留旧对象 wire reader | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
 | PRE-003 | P2 | 每次动作重新编译完整 10k release/100k relation catalog | 会话级 immutable compiled catalog；动作只叠加 overlay 与可达子图 | Closed | 会话只编译一次 immutable catalog，动作叠加 overlay 并遍历可达子图；compile-count 与大图预算防止退化 | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
 | PRE-004 | P2 | Registry 启动重复完整验真，hot guard 每次复制 bytes 并遍历冻结树 | acceptance port 返回不可构造的 verified capability；热路径不复制 | Closed | acceptance 返回 module-private verified capability；hot guard 为 O(1) identity check，不再复制 bytes 或重复遍历冻结树 | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
 | PRE-005 | P2 | ReleaseDocument closure 64 并发下载且跨边界多轮复制 | 4–6 有界并发/流式 transfer；按实时内存而非仅序列化总量限额 | Closed | closure 并发上限为 6，实时 reservation 与 canonical transferable 总预算为 32 MiB；ack 后释放，high-water 与取消路径有测试 | 无；由 pre-push 本地全门禁持续防回归 | E-PRE-001 |
@@ -466,7 +466,7 @@ PostgreSQL 17 语义时手动运行覆盖 current lineage 与并发套件的
 | D-004 | draft 高频写是否需要拆分持久化行 | Accepted / locally verified | 保留 immutable full Draft base，并按 fixed、entry、style owning boundary 写 slice；父行继续拥有全局 revision 与 materialized identity，数据库同事务 invariant 和完整物化复验阻止双事实源 |
 | D-005 | Registry 已验证快照采用进程 LRU 还是 Runtime Cache | Accepted / locally verified | 采用有条目/字节上限的 module LRU + identity-safe singleflight；不引入跨实例 Runtime Cache，readiness 明确 bypass |
 | D-006 | resolver cancellation 使用 Worker restart 还是 shared atomic epoch | Accepted / locally verified | 使用可终止的 nested resolver Worker + epoch/restart；无需依赖 SharedArrayBuffer/cross-origin isolation |
-| D-007 | Tavern wire 是否升级为 transferable canonical bytes | Accepted / locally verified | 当前 Envelope v3 使用发送方 canonical bytes、16 MiB ingress 总预算、transferable 与接收方单次 bounded decode；角色池 replacement source/target carrier 非空，旧对象 wire 不再读取 |
+| D-007 | Tavern wire 是否升级为 transferable canonical bytes | Accepted / locally verified | 当前 Envelope v4 使用发送方 canonical bytes、16 MiB ingress 总预算、transferable 与接收方单次 bounded decode；apply success 传输 source identity 与写后验证的 final snapshot bytes；角色池 replacement source/target carrier 非空，旧对象 wire 不再读取 |
 | D-008 | publication asset 重试粒度 | Accepted / locally verified | 单对象稳定幂等 durable step，bounded chunk 只负责调度，不重放已验证对象 |
 | D-009 | 高风险 UI 操作确认范围 | Accepted / locally verified | 不可逆、supersede、自封禁/自撤权均使用目标/后果/不可逆性确认；self-action 额外告警 |
 | D-010 | P2/P3 是否允许延期 | Accepted | 本任务内全部 P2 逐项验收，不接受延期；无关 P3 不扩入本次范围 |

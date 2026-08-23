@@ -1199,7 +1199,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(afterUndo.projection.graph.nodes).toHaveLength(127);
   });
 
-  it('resets every local change in one action and can accept a new baseline', async () => {
+  it('resets every local change in one action', async () => {
     const fixture = await createSignedFixture(2);
     const harness = createHarness({ fixture });
     await harness.send({
@@ -1225,18 +1225,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(reset.packageIntents).toEqual([]);
     expect(reset.undoDepth).toBe(0);
 
-    const changed = finalState(await harness.send({
-      kind: 'set-package-intent',
-      packageId: fixturePackageId(0),
-      intent: { operation: 'add-unlocked' },
-    }));
-    expect(changed.undoDepth).toBe(1);
-    const accepted = finalState(await harness.send({
-      kind: 'accept-current-state',
-    }));
-    expect(accepted.packageIntents).toEqual(changed.packageIntents);
-    expect(accepted.projection).toEqual(changed.projection);
-    expect(accepted.undoDepth).toBe(0);
   });
 
   it('fails an empty one-step undo without mutating the stable state', async () => {
@@ -1617,6 +1605,78 @@ describe('Workshop preview Worker runtime', () => {
       sourceNodeId: unrelated?.nodeId,
       targetNodeId: core?.nodeId,
     }));
+
+    const appliedSnapshotId = 'snapshot_custom_regex_applied';
+    const appliedSnapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: appliedSnapshotId,
+      cardName: card.manifest.source.formalName,
+      installation: null,
+      worldbookEntries: [],
+      regexes: card.regexes.map((regex, index) => ({
+        sourceId: `worker-regex-source-${index + 1}`,
+        managed: null,
+        regex: regex.id === card.modifiedEntryId
+          ? { ...regex, enabled: false }
+          : regex,
+      })),
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
+      diagnostics: [],
+    });
+    const appliedBaseline = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId: appliedSnapshotId,
+      snapshotBytes: appliedSnapshotBytes,
+    });
+    expect(appliedBaseline).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+    expect(finalState(appliedBaseline).undoDepth).toBe(0);
+
+    const resetToDefault = await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'reset-entry-switch-default',
+        owner: { kind: 'component', id: card.legacyComponentId },
+        entryId: card.modifiedEntryId,
+      },
+    });
+    expect(resetToDefault).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
+    ]));
+    expect(finalState(resetToDefault).undoDepth).toBe(1);
+
+    const recheck = await harness.send({ kind: 'repair' });
+    const recheckPlan = recheck.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!recheckPlan || recheckPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected a post-apply dependency-check hydration plan');
+    }
+    const rechecked = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: recheckPlan.requestId,
+      documents: [],
+    }));
+    expect(rechecked.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+    });
   });
 
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {
