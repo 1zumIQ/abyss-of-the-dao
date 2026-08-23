@@ -1,0 +1,162 @@
+diff --git a/dist/esm/index.js b/dist/esm/index.js
+index ef024e428453d162f0709bbbc5e3a34d1dfbd107..02c390ad4a30f5d97d93589668c229a33aa205d0 100644
+--- a/dist/esm/index.js
++++ b/dist/esm/index.js
+@@ -792,6 +792,11 @@ function nodeHasDimensions(node) {
+     return ((node.measured?.width ?? node.width ?? node.initialWidth) !== undefined &&
+         (node.measured?.height ?? node.height ?? node.initialHeight) !== undefined);
+ }
++function isSkipMeasurementHonored(node) {
++    const hasWidth = (node.measured?.width ?? node.width) !== undefined;
++    const hasHeight = (node.measured?.height ?? node.height) !== undefined;
++    return !!node.skipMeasurement && hasWidth && hasHeight && !!node.handles;
++}
+ /**
+  * Convert child position to absolute position
+  *
+@@ -1631,12 +1636,17 @@ function adoptUserNodes(nodes, nodeLookup, parentLookup, options = {}) {
+             const positionWithOrigin = getNodePositionWithOrigin(userNode, _options.nodeOrigin);
+             const extent = isCoordinateExtent(userNode.extent) ? userNode.extent : _options.nodeExtent;
+             const clampedPosition = clampPosition(positionWithOrigin, extent, getNodeDimensions(userNode));
++            const useProvidedDimensions = isSkipMeasurementHonored(userNode);
+             internalNode = {
+                 ..._options.defaults,
+                 ...userNode,
+                 measured: {
+-                    width: userNode.measured?.width,
+-                    height: userNode.measured?.height,
++                    width: useProvidedDimensions
++                        ? userNode.width ?? userNode.measured?.width ?? userNode.initialWidth
++                        : userNode.measured?.width,
++                    height: useProvidedDimensions
++                        ? userNode.height ?? userNode.measured?.height ?? userNode.initialHeight
++                        : userNode.measured?.height,
+                 },
+                 internals: {
+                     positionAbsolute: clampedPosition,
+@@ -1824,6 +1834,9 @@ function updateNodeInternals(updates, nodeLookup, parentLookup, domNode, nodeOri
+         if (!node) {
+             continue;
+         }
++        if (isSkipMeasurementHonored(node)) {
++            continue;
++        }
+         if (node.hidden) {
+             nodeLookup.set(node.id, {
+                 ...node,
+@@ -3554,4 +3567,4 @@ function XYResizer({ domNode, nodeId, getStoreItems, onChange, onEnd }) {
+     };
+ }
+ 
+-export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, XYDrag, XYHandle, XYMinimap, XYPanZoom, XYResizer, XY_RESIZER_HANDLE_POSITIONS, XY_RESIZER_LINE_POSITIONS, addEdge, adoptUserNodes, areConnectionMapsEqual, areSetsEqual, boxToRect, calcAutoPan, calculateNodePosition, clamp, clampPosition, clampPositionToParent, createDevWarn, createMarkerIds, defaultAriaLabelConfig, elementSelectionKeys, errorMessages, evaluateAbsolutePosition, fitViewport, getBezierEdgeCenter, getBezierPath, getBoundsOfBoxes, getBoundsOfRects, getConnectedEdges, getConnectionStatus, getDimensions, getEdgeCenter, getEdgeId, getEdgePosition, getEdgeToolbarTransform, getElementsToRemove, getElevatedEdgeZIndex, getEventPosition, getHandleBounds, getHandlePosition, getHostForElement, getIncomers, getInternalNodesBounds, getMarkerId, getNodeDimensions, getNodePositionWithOrigin, getNodeToolbarTransform, getNodesBounds, getNodesInside, getOutgoers, getOverlappingArea, getPointerPosition, getRectsOverlappingArea, getSmoothStepPath, getStraightPath, getViewportForBounds, handleConnectionChange, handleExpandParent, infiniteExtent, initialConnection, isCoordinateExtent, isEdgeBase, isEdgeVisible, isInputDOMNode, isInternalNodeBase, isMacOs, isManualZIndexMode, isMouseEvent, isNodeBase, isNumeric, isRectObject, mergeAriaLabelConfig, nodeHasDimensions, nodeToBox, nodeToRect, oppositePosition, panBy, pointToRendererPoint, reconnectEdge, rectToBox, rendererPointToPoint, shallowNodeData, snapPosition, updateAbsolutePositions, updateConnectionLookup, updateNodeInternals, withResolvers };
++export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, XYDrag, XYHandle, XYMinimap, XYPanZoom, XYResizer, XY_RESIZER_HANDLE_POSITIONS, XY_RESIZER_LINE_POSITIONS, addEdge, adoptUserNodes, areConnectionMapsEqual, areSetsEqual, boxToRect, calcAutoPan, calculateNodePosition, clamp, clampPosition, clampPositionToParent, createDevWarn, createMarkerIds, defaultAriaLabelConfig, elementSelectionKeys, errorMessages, evaluateAbsolutePosition, fitViewport, getBezierEdgeCenter, getBezierPath, getBoundsOfBoxes, getBoundsOfRects, getConnectedEdges, getConnectionStatus, getDimensions, getEdgeCenter, getEdgeId, getEdgePosition, getEdgeToolbarTransform, getElementsToRemove, getElevatedEdgeZIndex, getEventPosition, getHandleBounds, getHandlePosition, getHostForElement, getIncomers, getInternalNodesBounds, getMarkerId, getNodeDimensions, getNodePositionWithOrigin, getNodeToolbarTransform, getNodesBounds, getNodesInside, getOutgoers, getOverlappingArea, getPointerPosition, getRectsOverlappingArea, getSmoothStepPath, getStraightPath, getViewportForBounds, handleConnectionChange, handleExpandParent, infiniteExtent, initialConnection, isCoordinateExtent, isEdgeBase, isEdgeVisible, isInputDOMNode, isInternalNodeBase, isMacOs, isManualZIndexMode, isMouseEvent, isNodeBase, isNumeric, isRectObject, isSkipMeasurementHonored, mergeAriaLabelConfig, nodeHasDimensions, nodeToBox, nodeToRect, oppositePosition, panBy, pointToRendererPoint, reconnectEdge, rectToBox, rendererPointToPoint, shallowNodeData, snapPosition, updateAbsolutePositions, updateConnectionLookup, updateNodeInternals, withResolvers };
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index ef024e428453d162f0709bbbc5e3a34d1dfbd107..02c390ad4a30f5d97d93589668c229a33aa205d0 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -792,6 +792,11 @@ function nodeHasDimensions(node) {
+     return ((node.measured?.width ?? node.width ?? node.initialWidth) !== undefined &&
+         (node.measured?.height ?? node.height ?? node.initialHeight) !== undefined);
+ }
++function isSkipMeasurementHonored(node) {
++    const hasWidth = (node.measured?.width ?? node.width) !== undefined;
++    const hasHeight = (node.measured?.height ?? node.height) !== undefined;
++    return !!node.skipMeasurement && hasWidth && hasHeight && !!node.handles;
++}
+ /**
+  * Convert child position to absolute position
+  *
+@@ -1631,12 +1636,17 @@ function adoptUserNodes(nodes, nodeLookup, parentLookup, options = {}) {
+             const positionWithOrigin = getNodePositionWithOrigin(userNode, _options.nodeOrigin);
+             const extent = isCoordinateExtent(userNode.extent) ? userNode.extent : _options.nodeExtent;
+             const clampedPosition = clampPosition(positionWithOrigin, extent, getNodeDimensions(userNode));
++            const useProvidedDimensions = isSkipMeasurementHonored(userNode);
+             internalNode = {
+                 ..._options.defaults,
+                 ...userNode,
+                 measured: {
+-                    width: userNode.measured?.width,
+-                    height: userNode.measured?.height,
++                    width: useProvidedDimensions
++                        ? userNode.width ?? userNode.measured?.width ?? userNode.initialWidth
++                        : userNode.measured?.width,
++                    height: useProvidedDimensions
++                        ? userNode.height ?? userNode.measured?.height ?? userNode.initialHeight
++                        : userNode.measured?.height,
+                 },
+                 internals: {
+                     positionAbsolute: clampedPosition,
+@@ -1824,6 +1834,9 @@ function updateNodeInternals(updates, nodeLookup, parentLookup, domNode, nodeOri
+         if (!node) {
+             continue;
+         }
++        if (isSkipMeasurementHonored(node)) {
++            continue;
++        }
+         if (node.hidden) {
+             nodeLookup.set(node.id, {
+                 ...node,
+@@ -3554,4 +3567,4 @@ function XYResizer({ domNode, nodeId, getStoreItems, onChange, onEnd }) {
+     };
+ }
+ 
+-export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, XYDrag, XYHandle, XYMinimap, XYPanZoom, XYResizer, XY_RESIZER_HANDLE_POSITIONS, XY_RESIZER_LINE_POSITIONS, addEdge, adoptUserNodes, areConnectionMapsEqual, areSetsEqual, boxToRect, calcAutoPan, calculateNodePosition, clamp, clampPosition, clampPositionToParent, createDevWarn, createMarkerIds, defaultAriaLabelConfig, elementSelectionKeys, errorMessages, evaluateAbsolutePosition, fitViewport, getBezierEdgeCenter, getBezierPath, getBoundsOfBoxes, getBoundsOfRects, getConnectedEdges, getConnectionStatus, getDimensions, getEdgeCenter, getEdgeId, getEdgePosition, getEdgeToolbarTransform, getElementsToRemove, getElevatedEdgeZIndex, getEventPosition, getHandleBounds, getHandlePosition, getHostForElement, getIncomers, getInternalNodesBounds, getMarkerId, getNodeDimensions, getNodePositionWithOrigin, getNodeToolbarTransform, getNodesBounds, getNodesInside, getOutgoers, getOverlappingArea, getPointerPosition, getRectsOverlappingArea, getSmoothStepPath, getStraightPath, getViewportForBounds, handleConnectionChange, handleExpandParent, infiniteExtent, initialConnection, isCoordinateExtent, isEdgeBase, isEdgeVisible, isInputDOMNode, isInternalNodeBase, isMacOs, isManualZIndexMode, isMouseEvent, isNodeBase, isNumeric, isRectObject, mergeAriaLabelConfig, nodeHasDimensions, nodeToBox, nodeToRect, oppositePosition, panBy, pointToRendererPoint, reconnectEdge, rectToBox, rendererPointToPoint, shallowNodeData, snapPosition, updateAbsolutePositions, updateConnectionLookup, updateNodeInternals, withResolvers };
++export { ConnectionLineType, ConnectionMode, MarkerType, PanOnScrollMode, Position, ResizeControlVariant, SelectionMode, XYDrag, XYHandle, XYMinimap, XYPanZoom, XYResizer, XY_RESIZER_HANDLE_POSITIONS, XY_RESIZER_LINE_POSITIONS, addEdge, adoptUserNodes, areConnectionMapsEqual, areSetsEqual, boxToRect, calcAutoPan, calculateNodePosition, clamp, clampPosition, clampPositionToParent, createDevWarn, createMarkerIds, defaultAriaLabelConfig, elementSelectionKeys, errorMessages, evaluateAbsolutePosition, fitViewport, getBezierEdgeCenter, getBezierPath, getBoundsOfBoxes, getBoundsOfRects, getConnectedEdges, getConnectionStatus, getDimensions, getEdgeCenter, getEdgeId, getEdgePosition, getEdgeToolbarTransform, getElementsToRemove, getElevatedEdgeZIndex, getEventPosition, getHandleBounds, getHandlePosition, getHostForElement, getIncomers, getInternalNodesBounds, getMarkerId, getNodeDimensions, getNodePositionWithOrigin, getNodeToolbarTransform, getNodesBounds, getNodesInside, getOutgoers, getOverlappingArea, getPointerPosition, getRectsOverlappingArea, getSmoothStepPath, getStraightPath, getViewportForBounds, handleConnectionChange, handleExpandParent, infiniteExtent, initialConnection, isCoordinateExtent, isEdgeBase, isEdgeVisible, isInputDOMNode, isInternalNodeBase, isMacOs, isManualZIndexMode, isMouseEvent, isNodeBase, isNumeric, isRectObject, isSkipMeasurementHonored, mergeAriaLabelConfig, nodeHasDimensions, nodeToBox, nodeToRect, oppositePosition, panBy, pointToRendererPoint, reconnectEdge, rectToBox, rendererPointToPoint, shallowNodeData, snapPosition, updateAbsolutePositions, updateConnectionLookup, updateNodeInternals, withResolvers };
+diff --git a/dist/esm/types/nodes.d.ts b/dist/esm/types/nodes.d.ts
+index 54d7c86c50bdc0c8a5eb6709a1ee5bc15fe73f63..1b2a9637054413506267e5b85a083522a75966b5 100644
+--- a/dist/esm/types/nodes.d.ts
++++ b/dist/esm/types/nodes.d.ts
+@@ -73,6 +73,11 @@ export type NodeBase<NodeData extends Record<string, unknown> = Record<string, u
+         width?: number;
+         height?: number;
+     };
++    /**
++     * Opt out of dimension and handle measurement when complete authoritative geometry is provided.
++     * Requires real dimensions (`width`/`height` or `measured`) and `handles`.
++     */
++    skipMeasurement?: boolean;
+ } & (undefined extends NodeType ? {
+     /** Type of node defined in nodeTypes */
+     type?: string | undefined;
+diff --git a/dist/esm/utils/general.d.ts b/dist/esm/utils/general.d.ts
+index 75675713278f5e66cbd59c84ddf8f4ee5e470747..da027f4d2f7e483891f34a2f4a9e314c800eb60a 100644
+--- a/dist/esm/utils/general.d.ts
++++ b/dist/esm/utils/general.d.ts
+@@ -58,6 +58,8 @@ export declare function getNodeDimensions(node: {
+     height: number;
+ };
+ export declare function nodeHasDimensions<NodeType extends NodeBase = NodeBase>(node: NodeType): boolean;
++/** @internal */
++export declare function isSkipMeasurementHonored<NodeType extends NodeBase = NodeBase>(node: NodeType): boolean;
+ /**
+  * Convert child position to absolute position
+  *
+diff --git a/dist/umd/types/nodes.d.ts b/dist/umd/types/nodes.d.ts
+index 54d7c86c50bdc0c8a5eb6709a1ee5bc15fe73f63..1b2a9637054413506267e5b85a083522a75966b5 100644
+--- a/dist/umd/types/nodes.d.ts
++++ b/dist/umd/types/nodes.d.ts
+@@ -73,6 +73,11 @@ export type NodeBase<NodeData extends Record<string, unknown> = Record<string, u
+         width?: number;
+         height?: number;
+     };
++    /**
++     * Opt out of dimension and handle measurement when complete authoritative geometry is provided.
++     * Requires real dimensions (`width`/`height` or `measured`) and `handles`.
++     */
++    skipMeasurement?: boolean;
+ } & (undefined extends NodeType ? {
+     /** Type of node defined in nodeTypes */
+     type?: string | undefined;
+diff --git a/dist/umd/utils/general.d.ts b/dist/umd/utils/general.d.ts
+index 75675713278f5e66cbd59c84ddf8f4ee5e470747..da027f4d2f7e483891f34a2f4a9e314c800eb60a 100644
+--- a/dist/umd/utils/general.d.ts
++++ b/dist/umd/utils/general.d.ts
+@@ -58,6 +58,8 @@ export declare function getNodeDimensions(node: {
+     height: number;
+ };
+ export declare function nodeHasDimensions<NodeType extends NodeBase = NodeBase>(node: NodeType): boolean;
++/** @internal */
++export declare function isSkipMeasurementHonored<NodeType extends NodeBase = NodeBase>(node: NodeType): boolean;
+ /**
+  * Convert child position to absolute position
+  *

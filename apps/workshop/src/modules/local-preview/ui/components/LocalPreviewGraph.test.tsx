@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
@@ -48,6 +48,9 @@ type CapturedReactFlowProps = Readonly<{
 const mocks = vi.hoisted(() => ({
   latestProps: null as CapturedReactFlowProps | null,
   fitView: vi.fn(() => Promise.resolve(true)),
+  nodesInitialized: true,
+  viewportInitialized: true,
+  viewportMeasured: true,
 }));
 
 vi.mock('@xyflow/react', async () => {
@@ -125,11 +128,22 @@ vi.mock('@xyflow/react', async () => {
     Position: { Left: 'left', Right: 'right' },
     ReactFlow,
     ReactFlowProvider: ({ children }: Readonly<{ children?: ReactNode }>) => children,
-    useReactFlow: () => ({ fitView: mocks.fitView }),
+    useNodesInitialized: () => mocks.nodesInitialized,
+    useReactFlow: () => ({
+      fitView: mocks.fitView,
+      viewportInitialized: mocks.viewportInitialized,
+    }),
+    useStore: () => mocks.viewportMeasured,
   };
 });
 
 import { LocalPreviewGraph } from './LocalPreviewGraph';
+
+beforeEach(() => {
+  mocks.nodesInitialized = true;
+  mocks.viewportInitialized = true;
+  mocks.viewportMeasured = true;
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -324,7 +338,7 @@ describe('LocalPreviewGraph', () => {
     expect(await screen.findByText(/相关内容与依赖关系/)).toBeInTheDocument();
   });
 
-  it('lets React Flow own initial fitting and defers refitting until structure changes', async () => {
+  it('waits for nodes and a measured viewport, then refits only for structure changes', async () => {
     const frames = new Map<number, FrameRequestCallback>();
     let nextFrameId = 0;
     const requestFrame = vi.spyOn(window, 'requestAnimationFrame')
@@ -338,6 +352,9 @@ describe('LocalPreviewGraph', () => {
         frames.delete(frameId);
       });
     const initialGraph = graphFixture();
+    mocks.nodesInitialized = false;
+    mocks.viewportInitialized = false;
+    mocks.viewportMeasured = false;
     const { rerender, unmount } = render(
       <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
     );
@@ -345,7 +362,35 @@ describe('LocalPreviewGraph', () => {
       timeout: 15_000,
     });
 
+    expect(requestFrame).not.toHaveBeenCalled();
     expect(mocks.fitView).not.toHaveBeenCalled();
+
+    mocks.nodesInitialized = true;
+    rerender(
+      <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
+    );
+    expect(requestFrame).not.toHaveBeenCalled();
+
+    mocks.viewportInitialized = true;
+    rerender(
+      <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
+    );
+    expect(requestFrame).not.toHaveBeenCalled();
+
+    mocks.viewportMeasured = true;
+    rerender(
+      <LocalPreviewGraph graph={initialGraph} overlay={checkingOverlay()} />,
+    );
+    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(1));
+    expect(mocks.latestProps).not.toHaveProperty('fitView');
+
+    const initialFrame = frames.entries().next().value;
+    expect(initialFrame).toBeDefined();
+    act(() => {
+      frames.delete(initialFrame![0]);
+      initialFrame![1](16);
+    });
+    expect(mocks.fitView).toHaveBeenCalledTimes(1);
 
     rerender(
       <LocalPreviewGraph
@@ -361,16 +406,16 @@ describe('LocalPreviewGraph', () => {
       />,
     );
 
-    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(1));
-    expect(mocks.fitView).not.toHaveBeenCalled();
-
-    const firstFrame = frames.entries().next().value;
-    expect(firstFrame).toBeDefined();
-    act(() => {
-      frames.delete(firstFrame![0]);
-      firstFrame![1](16);
-    });
+    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(2));
     expect(mocks.fitView).toHaveBeenCalledTimes(1);
+
+    const structureFrame = frames.entries().next().value;
+    expect(structureFrame).toBeDefined();
+    act(() => {
+      frames.delete(structureFrame![0]);
+      structureFrame![1](32);
+    });
+    expect(mocks.fitView).toHaveBeenCalledTimes(2);
 
     rerender(
       <LocalPreviewGraph
@@ -378,14 +423,14 @@ describe('LocalPreviewGraph', () => {
         overlay={checkingOverlay()}
       />,
     );
-    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(3));
     const pendingFrameId = nextFrameId;
 
     unmount();
 
     expect(cancelFrame).toHaveBeenCalledWith(pendingFrameId);
     expect(frames.has(pendingFrameId)).toBe(false);
-    expect(mocks.fitView).toHaveBeenCalledTimes(1);
+    expect(mocks.fitView).toHaveBeenCalledTimes(2);
 
   });
 
