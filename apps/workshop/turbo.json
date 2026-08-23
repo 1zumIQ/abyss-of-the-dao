@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "env": [
+        "CI",
         "CLOUDFLARE_ENV",
         "DAOYUAN_ENVIRONMENT",
         "DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET",
@@ -14,9 +15,61 @@
         "DAOYUAN_WORKSHOP_ZONE_ENABLED",
         "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
         "NEXT_PUBLIC_SENTRY_DSN",
+        "NODE_ENV",
         "PUBLIC_SITE_ORIGIN",
         "SENTRY_DSN",
+        "SOURCE_DATE_EPOCH",
+        "VERCEL_ENV",
         "WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN"
+      ]
+    },
+    "test:affected": {
+      "cache": false,
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV", "TURBO_SCM_BASE"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
+    },
+    "test:resolver-wasm": {
+      "inputs": [
+        "package.json",
+        "solver/**",
+        "!solver/target/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ]
+    },
+    "test:workflow": {
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "vitest.workflow.config.ts",
+        "src/modules/assets/**",
+        "src/modules/publication/**",
+        "src/modules/validation/**",
+        "tooling/testing/*workflow*",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
+    },
+    "test:workflow:cloudflare": {
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "vitest.workers.config.ts",
+        "src/app/cloudflare-worker.ts",
+        "src/app/cloudflare-worker.workers.test.ts",
+        "src/modules/assets/**",
+        "src/modules/cleanup/**",
+        "src/modules/publication/**",
+        "src/modules/validation/**",
+        "src/platform/providers/cloudflare/**",
+        "tooling/testing/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/packages/config/testing/**"
       ]
     }
   }

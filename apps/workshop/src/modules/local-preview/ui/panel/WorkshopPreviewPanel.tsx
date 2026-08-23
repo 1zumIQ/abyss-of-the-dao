@@ -91,6 +91,7 @@ export function WorkshopPreviewPanel() {
               onRepairFeedback={repairFeedback.report}
               preview={preview}
               showFullPreviewAction
+              showPreviewActions
             />
           </WorkshopOverlayBody>
         </WorkshopModalContent>

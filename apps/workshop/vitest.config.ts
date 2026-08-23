@@ -38,6 +38,12 @@ export default defineConfig({
     // workspace test pools during the root Turbo gate.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    forceRerunTriggers: [
+      fileURLToPath(new URL('../../pnpm-lock.yaml', import.meta.url)),
+      fileURLToPath(new URL('./package.json', import.meta.url)),
+      fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
+      fileURLToPath(new URL('./vitest.config.ts', import.meta.url)),
+    ],
     include: [
       'src/**/*.test.ts',
       'src/**/*.test.tsx',
