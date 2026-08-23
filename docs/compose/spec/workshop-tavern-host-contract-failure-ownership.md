@@ -1,14 +1,57 @@
 ---
 feature: workshop-tavern-host-contract-failure-ownership
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: dev-cf
-commits: bd15fbf6e..<head>
+commits: bd15fbf6e..474abda3521533116fc37f55a27a00cabecef762
 ---
 
 # Workshop Tavern Host Contract And Failure Ownership
 
 ## Report
+
+### Delivered
+
+- 将 JS-Slash-Runner `builtin.saveSettings` 收敛为真实的 `() => Promise<void>` host
+  completion contract，并保留 bounded `/api/settings/get` 解码与 exact readback 作为唯一持久化
+  成功依据；Scripts tests 与 cross-zone fixture 不再伪造布尔成功哨兵。
+- 将 Tavern Controller action failure 的 presentation/reporting ownership 收敛到 Picker；Provider
+  只消费 preparation、管理 session/baseline lifecycle，并把 known bridge action error 原样交还。
+  通用 Worker/Resolver failure policy 中删除了平行的 apply outcome 分类。
+- 将 prepared apply 明确为一次性 capability：apply 终态清除旧确认和进度；新 capture 先取消旧
+  preparation；Provider 以 source snapshot ID + 单调 baseline epoch 防止迟到失败清除更新后的
+  baseline，包括相同 snapshot ID 的 ABA 场景。
+
+### Verification
+
+- Scripts owner bridge：11/11 tests passed；Workshop Picker + Provider 最终定向范围：44/44 tests
+  passed；两个 workspace 的 typecheck 与 lint passed。
+- `pnpm check` passed：43/43 tasks，Workshop 507/507 test files、3898/3898 tests，module
+  boundaries passed。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均 passed；Cloudflare 构建只有既有的 Vinext
+  chunk-size warning。构建生成的纯 `generatedAt` 时间戳差异未纳入交付。
+- 实现提交的 pre-commit `check:affected` passed：18/18 tasks，Scripts 452 tests、Workshop
+  affected 134 tests、workflow suites，以及 3458 个 production sources 的 module-boundary
+  validation。
+- 独立 reviewer 对 `bd15fbf6e..474abda3521533116fc37f55a27a00cabecef762` 的 spec
+  compliance、correctness/regression/security/data integrity、codebase consistency/
+  maintainability/test gaps 三项均为 PASS，`Critical findings: none`，`Open questions: none`。
+- Cross-zone Playwright 未进入测试：3001/3002 由用户另一 worktree
+  `/Users/anq/Documents/other/daoyuan/.worktrees/preview-cf` 的匹配服务占用，未终止或复用这些
+  进程。本次 E2E 文件只同步 void writer fixture；真实 contract 已由第三方声明与 Scripts 回归
+  覆盖。这是已记录的低风险验证边界，不是代码失败。
+
+### Journey log
+
+1. 从原任务现场追到宿主已持久化但 `undefined !== true` 被误判，以及同一错误被 Provider
+   投影成检查引擎失败的双重根因。
+2. 先在 Scripts、Provider 与 Picker 的最窄可观察层建立 void completion、failure ownership、
+   一次性 apply 和 baseline ABA 回归。
+3. 修正 host writer/readback 契约，收敛 action error owner，并用局部 baseline epoch 保护异步
+   生命周期；同步审计同边界 fixture 和错误 taxonomy。
+4. 完成定向、workspace、root check、双平台 fresh build 与提交钩子验证，同时剔除生成物噪音。
+5. 提交实现后由 fresh reviewer 只读审查精确 commit range，三项 verdict 全部通过且无 critical
+   finding。
 
 ## [S1] Problem
 
@@ -84,4 +127,4 @@ settings 已经持久化后，正常的 `undefined` 返回值仍会被抛成写�
 - [x] T1: 建立宿主与 apply 失败回归 — acceptance: `saveSettings()` 返回 `undefined` 且精确回读时成功；known `partial-apply` 到达 Picker、旧 baseline 失效，且 UI 不再显示检查引擎或残留写入状态 (covers: S2.1, S2.2, S2.3, S2.4)
 - [x] T2: 修正并审查 Tavern host writer 契约 — acceptance: owner bridge 使用 `Promise<void>` completion + bounded persisted readback；同边界不存在依赖 invented boolean sentinel 的 host mutation 或测试 mock (covers: S2.1; depends: T1)
 - [x] T3: 收敛 apply failure ownership 与一次性状态 — acceptance: Provider/Picker 各自只拥有一种失败责任，verified result 之前的失败消费 plan 并安全失效匹配 baseline，精确错误只报告一次且不能直接重试旧计划 (covers: S2.2, S2.3; depends: T1)
-- [ ] T4: 完成跨 delivery unit 验证与独立审查 — acceptance: 定向回归、typecheck/lint、根检查和 fresh build 通过，reviewer 对规格符合性、正确性与代码库一致性均无 critical finding (covers: S2.4; depends: T2, T3)
+- [x] T4: 完成跨 delivery unit 验证与独立审查 — acceptance: 定向回归、typecheck/lint、根检查和 fresh build 通过，reviewer 对规格符合性、正确性与代码库一致性均无 critical finding (covers: S2.4; depends: T2, T3)
