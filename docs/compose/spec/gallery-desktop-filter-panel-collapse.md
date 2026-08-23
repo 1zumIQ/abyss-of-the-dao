@@ -1,14 +1,22 @@
 ---
 feature: gallery-desktop-filter-panel-collapse
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: codex/gallery-filter-collapse
-commits: a2f399962f02071bce4666e1cb6bfcda191aa54f..a2f399962f02071bce4666e1cb6bfcda191aa54f
+commits: a2f399962f02071bce4666e1cb6bfcda191aa54f..72db3103e645a0d8c3386b45a14c874484088c1e
 ---
 
 # Gallery 桌面筛选栏折叠
 
 ## Report
+
+**What was built** — 宽屏人物 Gallery 的固定左侧筛选栏现在可以通过右边框中点的小型胶囊按钮收起和恢复。按钮会随状态切换图标、可见文字、`aria-label` 与 `aria-expanded`；收起后人物内容区利用释放的宽度重新居中，展开后恢复原侧栏布局。折叠状态由 Gallery 页面单独拥有，现有搜索、筛选、排序、收藏与立绘状态不复制、不重置，也不跨刷新持久化。
+
+该入口只在现有固定侧栏断点以上出现。窄桌面继续使用顶部筛选栏，移动端继续使用搜索、菜单和底部 Sheet；双主题、键盘语义与 reduced-motion 均沿用现有设计系统和响应式边界。
+
+**Verification** — `pnpm --filter @daoyuan/wiki exec vitest run src/modules/catalog/gallery/ui/FilterPanel.test.tsx src/modules/catalog/gallery/client/GalleryClient.test.tsx`：2 files / 32 tests PASS；Wiki typecheck 与零警告 lint PASS；`pnpm --filter @daoyuan/wiki test`：236 files passed / 5 skipped、1585 tests passed / 34 skipped；`pnpm --filter @daoyuan/wiki build:cloudflare` PASS；提交钩子 affected gate：24/24 tasks PASS，模块边界覆盖 3458 个 production sources。浏览器在 1720×1000 暗色/亮色下确认按钮位于侧栏右边框中点，收起后侧栏隐藏、内容区从约 861px 扩展到 1380px 并居中、搜索值保持；1440 宽度下入口隐藏且原顶部筛选栏可用；390×844 下原移动端搜索/菜单保留且无横向溢出；页面无错误覆盖层或控制台告警。独立审查对规格符合性、正确性与代码库一致性均无关键问题。
+
+**Journey log** — ① 回归测试先在旧实现上因缺少“收起筛选栏”按钮失败，再以受控组件和页面所有权分别覆盖按钮语义与状态保留。② 收起完整侧栏但保持同一 FilterPanel 挂载，可以自然保留筛选状态及组内折叠状态，无需引入 URL 或浏览器存储。③ 新入口使用 `min-width: 93.8125rem` 与既有 `max-width: 93.75rem` 互补，让宽屏收起状态在缩窄后自动退回原顶部栏/移动端交互。④ worktree 的 Cloudflare dev 缺少未跟踪环境文件，浏览器改用本地 Next 运行验证；搜索/CDN 资产因此进入既有受控不可用状态，但折叠、双主题和响应式布局仍获得真实浏览器证据。
 
 ## [S1] Problem
 
@@ -31,7 +39,7 @@ commits: a2f399962f02071bce4666e1cb6bfcda191aa54f..a2f399962f02071bce4666e1cb6bf
 
 ## Tasks
 
-- [ ] T1: 为 FilterPanel 增加受控宽屏折叠入口与可访问状态 — acceptance: 展开与折叠状态分别提供正确的图标、可见文字、`aria-label`、`aria-expanded` 和切换行为，面板保持同一筛选数据来源 (covers: S2)
-- [ ] T2: 让 Gallery 页面拥有折叠状态并联动桌面内容布局 — acceptance: 收起后侧栏隐藏、人物区重新居中扩展，展开后恢复原布局；现有搜索与已选筛选条件跨切换保持不变 (covers: S2; depends: T1)
-- [ ] T3: 完成宽屏精致视觉与响应式边界 — acceptance: 按钮位于侧栏右边框垂直中心、双主题下与现有设计语言一致；侧栏断点以下按钮不可见且移动端现有交互不变；reduced-motion 下无非必要过渡 (covers: S2; depends: T2)
-- [ ] T4: 验证与审查交付 — acceptance: 相关 Gallery 组件测试、Wiki typecheck/lint 与必要构建通过，宽屏和移动端浏览器检查通过，独立审查对规格符合性、正确性及代码库一致性无关键问题 (covers: S2; depends: T1-T3)
+- [x] T1: 为 FilterPanel 增加受控宽屏折叠入口与可访问状态 — acceptance: 展开与折叠状态分别提供正确的图标、可见文字、`aria-label`、`aria-expanded` 和切换行为，面板保持同一筛选数据来源 (covers: S2)
+- [x] T2: 让 Gallery 页面拥有折叠状态并联动桌面内容布局 — acceptance: 收起后侧栏隐藏、人物区重新居中扩展，展开后恢复原布局；现有搜索与已选筛选条件跨切换保持不变 (covers: S2; depends: T1)
+- [x] T3: 完成宽屏精致视觉与响应式边界 — acceptance: 按钮位于侧栏右边框垂直中心、双主题下与现有设计语言一致；侧栏断点以下按钮不可见且移动端现有交互不变；reduced-motion 下无非必要过渡 (covers: S2; depends: T2)
+- [x] T4: 验证与审查交付 — acceptance: 相关 Gallery 组件测试、Wiki typecheck/lint 与必要构建通过，宽屏和移动端浏览器检查通过，独立审查对规格符合性、正确性及代码库一致性无关键问题 (covers: S2; depends: T1-T3)
