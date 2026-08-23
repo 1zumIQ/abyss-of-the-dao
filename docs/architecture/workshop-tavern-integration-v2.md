@@ -205,7 +205,7 @@ private artifact 原始 bytes、产生确定性计划和请求用户确认；con
 
 跨 iframe 协议只表达有界的业务操作，例如读取本地快照、准备/应用已确认
 方案和取消。它不得逐个映射 `getWorldbook`、`createOrReplaceWorldbook`、
-`rebindCharWorldbooks`、`updateTavernRegexesWith` 或其它 JS-Slash-Runner
+`setCurrentCharLorebooks`、`writeExtensionFieldBulk` 或其它宿主
 函数，也不得接受 JavaScript、callback 或跨 realm 对象引用。
 
 根据 3.6 继承的 V1 不变量，Registry availability、候选版本搜索、依赖/冲突
@@ -625,8 +625,11 @@ controller 向 iframe 返回有界的实际状态投影和一个不透明 `snaps
 
 iframe 在固定 Registry generation 上复用 V1 resolver 产生声明式目标方案，
 再通过 `prepare-apply` 交给 controller 做 schema、ownership、release identity
-和能力边界校验，但 controller 不重新求解或评价候选策略。controller 对通过
-输入校验的当前版本规范计划执行域分离 JCS SHA-256，生成 `planHash`，并返回
+和能力边界校验，但 controller 不重新求解或评价候选策略。跨 realm 计划只声明
+entry identity、目标开关和 `preserve-current | restore-signed` 正文意图；controller
+以 prepare capture 的当前持久正文和独立验签所得 ReleaseDocument 物料解析出完整最终目标。
+controller 对 wire intent 与这份可信 resolved target 执行域分离 JCS SHA-256，生成
+`planHash`，并返回
 只绑定以下事实的不透明 `previewId`：
 
 ```text
@@ -647,10 +650,13 @@ controller session
 `apply-prepared` 只携带当前 `previewId` 和一次性 `actionId`，不接受临时替换的
 任意 Tavern 对象或写操作。controller：
 
-1. 按 `installationId` 串行化 apply；已有 apply 时返回结构化 busy 结果，
-   不排队执行可能已经过期的方案。
-2. 在首次写入前重新读取与 capture 相同的完整 read set，以同一 codec 和
-   canonical hash 算法重建 snapshot identity。
+1. 以 controller session 为边界只接纳一个 active action 和一个 writer，
+   与 `installationId` 无关；`apply-prepared` 到达时立即预占 admission，已有
+   action/writer 时返回结构化 busy，不排队执行可能已经过期的方案。
+2. 在首次写入前从宿主持久后端重新读取与 capture 相同的完整 read set，
+   不以当前 realm 的 Worldbook cache 或角色内存代替持久事实，并以同一 codec 和
+   canonical hash 算法重建 snapshot identity；再用 fresh capture 与 prepare 时相同的
+   verified material 重建 resolved target，要求其 `planHash` 完全一致。
 3. 精确比较 controller session、当前 character、installation、ownership、
    ledger revision、Registry identity、`snapshotHash` 与 `planHash`。
 4. 任一不匹配都以结构化 stale/drift 原因拒绝整次 apply，并使 `previewId`
@@ -660,8 +666,12 @@ controller session
    要求重新 capture。
 
 controller 只能串行化自身写入，不能把 Tavern 用户操作或其它脚本变成原子
-CAS。预检通过后的外部并发修改和跨资源失败按 D-007 首错停止并暴露漂移；
-D-005 不虚构宿主不存在的原生事务。
+CAS。当前宿主没有 conditional write，因此每笔持久 GET-before-write 只构成
+optimistic CAS；controller 在每笔新写入前重新验证 session/action fence，写后
+执行持久回读，并在 final capture 中核对完整 Regex 顺序与内容、主世界书目标、
+受控世界书业务条目、绑定和 ledger closure。compare 与 write 之间仍可能存在的
+跨标签 TOCTOU，以及跨资源失败，按 D-007 首错停止并暴露漂移；D-005 不虚构
+宿主不存在的原生事务。
 
 已拒绝自动 rebase：任何基于最新 Tavern 状态重新求解或合并出的方案都不是
 用户刚才审阅的 `planHash`，必须作为新 preview 展示，不能静默执行。
@@ -688,15 +698,27 @@ controller 是**本地执行器的最终输入校验方**。下载授权的详�
    limit 和 Preview/Production 两条默认关闭 emergency stop。这些边缘规则
    不进入 Auth/controller 协议，也不能撤销已经签发的 URL。
 2. iframe 只通过有界、一次性的 transferable buffer 传递原始 bytes 与所选
-   公开 identity，不把签名 URL、credential 或自己解码出的 Worldbook/Regex
-   正文当成可信执行输入。
+   公开 identity，并只声明 `preserve-current | restore-signed` 正文意图；每次 prepare 还旁路传递
+   与生成该计划的 preview bootstrap 相同的 signed RegistrySnapshot descriptor canonical bytes 和
+   完整 canonical Index bytes。不把签名 URL、credential、自己解码出的 Worldbook/Regex 正文、
+   展示元数据、物理 Regex ID 或“已验证”布尔值当成可信执行输入。
 3. controller 从 `unknown` 开始，使用随本地执行器发布的公开验证配置，独立
-   核对 iframe 指定的固定 Registry identity、ReleaseDocument 和 artifact
-   完整 SHA-256、`.dymod` 历史 manifest 原文签名、严格 ZIP profile、文件
-   闭包、Schema、ordering 与资源上限；不另外读取 Registry `current`。
-4. controller 只把自己完成验证、历史版本迁移和当前 Schema 归一化后的领域
-   对象交给 plan-input binding 与 Tavern adapter；任一 package 失败都不返回
-   可应用的部分输入。它不在此重做 availability 或 dependency resolver。
+   验证 descriptor 的 strict canonical JSON、独立 context、trust domain、Ed25519 签名和
+   `[createdAt, expiresAt)`，再核对 Index canonical bytes 的 length/hash、计划 Registry identity，
+   以及每个所选 package/version 的 available release membership、artifact 与 ReleaseDocument identity；
+   随后验证实际 ReleaseDocument/artifact 的完整 SHA-256、`.dymod` 历史 manifest 原文签名、严格
+   ZIP profile、文件闭包、Schema、ordering 与资源上限，不另外读取 Registry `current`。
+   Scripts 的 Index decoder 是对完整签名树执行无损 canonical equality 的 selected-release membership
+   projection，不重复实现 CardManifest、关系图、排序或展示等完整 Registry 业务 decoder。descriptor 的
+   `contentBaseUrl` 仍在签名保护内，但 Scripts 不解析 locator 或从该 URL 取内容，因此不另建一份 origin
+   配置；对本地写入而言，构建内置的 trust domain + keyring 授权的是随 proof 传入并经 hash 绑定的 bytes。
+4. controller verifier 返回只由已验证 descriptor、Index membership、ReleaseDocument 与 manifest
+   构造的 typed authority：Registry identity、有效期、全部 selected release identity 和有 artifact 的
+   signed material。controller 从这份 authority 写 ledger provenance，只把 material 与自己的持久
+   capture 归一化为 resolved target，再交给 Tavern adapter；raw plan 不拥有 durable provenance。
+   `restore-signed`、首装、升级与降级必须有 exact artifact transfer；同一 release 只有全部 entry 均为
+   `preserve-current` 时才允许 zero-artifact，但 signed descriptor + Index membership proof 始终必需。
+   任一 package 失败都不返回可应用的部分输入。它不在此重做 availability 或 dependency resolver。
 5. iframe 可以复用同一纯 verifier 为 UI 生成预览。`apps/scripts` 成为第二个
    真实消费者时，只提取现有签名/`.dymod` reader 所需的 provider-neutral
    纯逻辑与 schemas；不新建第二套格式或额外的安全框架。
@@ -936,8 +958,20 @@ controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
 - modal 关闭按钮、Escape 和 backdrop dismissal 暂时禁用，并用可访问状态
   文案说明“正在应用更改”；
 - 不提供“取消”按钮，也不让关闭 UI 在后台继续 apply；
-- 每个宿主 API 步骤仍有 deadline；apply 到达成功、失败或 timeout 终态后
-  立即恢复关闭能力并展示实际结果；
+- 连接、读取和尚未进入 mutation 的准备步骤保持有界期限；第一个持久写入
+  发出后，页面与 Adapter 不再用 `Promise.race` 或绝对 deadline 伪造终态，
+  而是保持 single-writer latch，等待已开始的宿主调用 settle、持久回读并形成
+  精确成功或部分失败；
+- 最终持久状态验证完成后先交付 result；非权威的运行时刷新在 terminal 之后
+  后台执行，不拥有 durable apply 的成功语义；
+- host 发送进入 mutation 的精确 `result` / `failure` 后，仍保留该 terminal、
+  single-writer latch 和已经排队的 session invalidation。Workshop 页面必须先
+  settle 对应 action，再用同一 `channelId + sessionNonce + actionId` 回传
+  `terminal-ack`；只有匹配 ACK 才释放 latch，并在其后完成角色切换或热重载
+  失效。ACK 同步发送失败、静默丢失或原业务 port 中断时，host 使用新的
+  `MessagePort` 和 `terminal-ready` 恢复握手，在不恢复 mutation capability 的
+  前提下按同一会话/action identity 重放保留的精确 terminal；页面只重复 ACK，
+  不重复 settle；
 - 失败/timeout 是否可能部分应用由 D-007 结果明确标记。
 
 成功连接后，关闭与连接状态由 Workshop desktop navbar / mobile shell top bar
@@ -974,8 +1008,9 @@ key/schema、坏签名或坏 hash 已按 V1 规则停止选择与求解，因此
   cache 中缺少某项仍必需的 ReleaseDocument 或 artifact bytes 时，对应应用
   动作不可用；
 - 不要求一个只执行关闭/卸载且计划本身不读取 package artifact 正文的操作，
-  为了“证明在线”而额外下载无关 artifact；
-- controller 只确认 iframe 提供的原始 bytes 完整且与方案声明一致，再执行
+  为了“证明在线”而额外下载无关 artifact；但同一会话已经固定的 descriptor + Index proof
+  仍随每次 prepare 传递并在 Controller realm 独立验证；
+- controller 只确认 iframe 提供的原始 bytes 完整、仍在有效期内且与方案声明一致，再执行
   D-005 本地 CAS；它不查询 `current`、不比较 generation 新旧、不重新评价
   availability，也不解析依赖；
 - 用户看到的差异、确认的 `planHash` 与实际执行目标完全相同；缺少必需输入
@@ -997,6 +1032,10 @@ Controller 不参与 generation 新旧判断。generation 仍是方案、descrip
 Index、ReleaseDocument 与 artifact 输入共同绑定的精确身份；Controller
 确认这些输入与方案声明的是同一 generation，但不得把数值更大解释成更可信，
 也不得因为此前见过更大值而拒绝当前方案。
+
+Controller 在 prepare 验证 descriptor 的 `[createdAt, expiresAt)`，只在临时 prepared record 保存该
+区间，并在第一笔持久写入前再次检查同一区间。这样等待期间过期和本地时钟回拨都在零写入前失败；
+成功后 descriptor 过期不反转已经完成并由 readback 证明的 durable 结果。
 
 已拒绝在 ledger、Controller 状态或 Workshop Cache Storage 另存
 `maxAcceptedGeneration`。该机制会引入新的持久状态、迁移与恢复语义，而本期
@@ -1064,24 +1103,27 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v3；writer 只写 v3，reader 只接受 v3，不保留 Envelope v1-v2、历史
-  flat/v1-v4 message shape、migration、adapter、双写或历史状态机。角色池 implementation
+  Envelope v8；writer 只写 v8，reader 只接受 v8，不保留 Envelope v1-v7、历史
+  flat/v1-v7 message shape、migration、adapter、双写或历史状态机。角色池 implementation
   replacement 必须携带相反 reviewed peer 的非空 source/target carrier；旧 nullable source
   intent 在 codec 层失败关闭。该例外不扩张到上述 durable 数据、
   Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。v1、历史 v1-v4、flat、future Envelope 或缺 capability 都失败
+  在 codec 层直接失配。历史 v1-v7、flat、future Envelope 或缺 capability 都失败
   关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable
-  bytes 只走 `MessagePort`。业务 port 失效不能复活 mutation capability，但可在
-  iframe 仍存活时保留有界 modal control 到 document/pagehide；
+  bytes 只走 `MessagePort`。业务 port 失效不能复活 mutation capability；已形成
+  的 apply terminal 则由 host 连同 mutation latch 保留到精确 `terminal-ack`。
+  ACK 缺失时 `terminal-ready` 只可在新 port 上重放该 terminal，不能承载新的
+  capture/prepare/apply；
 - snapshot、preview、plan、request 和 response 都是 session-scoped 临时消息，
   Controller reload 后按 D-009b 失效，不提供历史 decoder 复活旧 session；
-- Scripts host 的单向连接状态是
-  `frame-loading → offer-sent → handshake-confirmed | failed`。首个 offer 未被
+- Scripts host 的业务连接状态是
+  `frame-loading → offer-sent → handshake-confirmed | failed`；mutation 后还可进入
+  `mutation-settling → terminal-ready → terminal-ack` 恢复支线。首个 offer 未被
   listener 接收时，host 在总 deadline 内以新的 actionId、channel/session、
   MessageChannel 和 Controller 安全重试；只在匹配 handshake 经 Controller 回出
   ready 后揭示 iframe。正常态由 Workshop 页面 chrome 呈现状态与关闭，最终失败
@@ -1090,11 +1132,14 @@ Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性
   HTTP(S) origin，并同时校验 attempt/channel/session。业务 action 只在 ready
   后发送；`pagehide`、document reload 与 lease 结束释放 port、pending action 和
   listeners。非 embed document 不激活 bridge 或页面会话控件；
-- 旧/future Envelope、缺 ACK/ready、`messageerror`、解码失败、bootstrap/异步
-  Controller 异常都在有界 deadline 或立即确定为固定的
+- 旧/future Envelope、缺 ready、`messageerror`、解码失败、bootstrap/异步
+  Controller 异常都在连接/可取消 action 的有界 deadline，或由已接纳 apply 的唯一
+  controller terminal，立即确定为固定的
   `controller-incompatible` / invalidated 状态。failure response 只携带固定枚举
   的安全阶段/字段诊断；世界书名、角色 ID、正文、关键词、消息 payload、宿主
-  异常文本和 decoder 明细不得进入 iframe 消息、日志或遥测。
+  异常文本和 decoder 明细不得进入 iframe 消息、日志或遥测。已形成 terminal
+  但缺少 ACK 不得伪造新的失败 terminal 或释放 writer；它只进入上述精确重放
+  支线。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
 或旧 session 状态机；durable Envelope 的单向兼容与 pre-launch session v1
@@ -1145,8 +1190,8 @@ installation 的 ledger 字面上是最后一个 Tavern API 写入”。采用�
    中的最终 `installationId + revision 1 + inventory`。
 3. 回读整本副世界书并核对目标内容、两个控制词条及其共同
    `installationId`。
-4. 最后使用一次 `rebindCharWorldbooks` 把该书加入当前角色 `additional[]`，
-   回读绑定并执行最终 capture。只有实际绑定成功、绑定关系词条仍唯一正确、
+4. 最后使用一次 `setCurrentCharLorebooks({ additional })` 把该书加入当前角色
+   `additional[]`，回读绑定并执行最终 capture。只有实际绑定成功、绑定关系词条仍唯一正确、
    ledger 与全部目标状态也匹配时才报告成功。
 
 这意味着首次安装中，ledger-bearing 世界书创建是最后一个**内容写入**，角色
@@ -1209,8 +1254,12 @@ packages[] in resolver loadOrder:
       { entryId, kind: "character", displayName, images },
       { entryId, kind: "regex", regexId }
     ]
-  }
+}
 ```
+
+新 writer 的 `registry` 与每个 package release lock 只能从 Controller verifier 返回的 typed authority
+构造，不能从 iframe plan 或 transfer object 直接复制；两者必须先与已验签 descriptor 和 Index
+membership 精确相等。proof bytes、签名和 validity interval 只存在于本次 prepared record，不进入 ledger。
 
 不持久化 descriptor/Index/ReleaseDocument 原始 bytes、签名、`expiresAt`、
 ReleaseDocument 原始 pathname、availability 诊断、响应头或“已见最高 generation”。
@@ -1258,8 +1307,8 @@ capture snapshot 中显式归一为 `null`，保留 package/entry ownership 并�
 小写 UUIDv4。只有 ID 或只有 marker 命中、任一字段损坏、重复或相互矛盾时都
 视为 ownership drift，apply 在首次写入前整体阻断；controller 不自动认领、
 改名或删除。Regex 正文、开关和其它设置仍来自当前 Tavern snapshot，不复制
-进 ledger；内容被用户修改不移除 ownership，但任何覆盖仍必须出现在新 preview
-中并由用户确认。
+进 ledger；内容被用户修改不移除 ownership。普通 apply 必须以 `preserve-current` 保留这份正文；
+只有新 preview 中由用户明确选择的 `restore-signed` 才可在 artifact 验签后覆盖受控正文。
 
 ### 8.26 D-014b：ledger 的 entry inventory
 
@@ -1296,6 +1345,40 @@ Tavern 世界书数字 UID、source index/name 或主世界书 CardComponent 投
 ownership；把它们复制进 ledger 会制造竞争事实源。`packageType` 也由
 `packageId` namespace 推导，不重复保存。
 
+#### 8.26.1 D-014c：apply 正文来源与物化权限
+
+状态：**已确认**。
+
+跨 iframe apply plan 的 package entry 使用唯一、body-free 的 intent：
+
+```text
+{ entryId, kind, enabled, body: { mode: "preserve-current" | "restore-signed" } }
+```
+
+plan 不携带 Worldbook/Regex 正文、展示名称、图片、marker 文本、Worldbook UID 或物理 Regex ID，
+也不保留与 `packages[].entries[]` 平行的正文数组。Workshop Worker 只拥有用户审阅后的 release、
+entry 开关和正文意图：同一 installed release 默认及开关调整保持 `preserve-current`；用户显式恢复
+对应 entry 时改为 `restore-signed`；首次安装、升级和降级全部使用 `restore-signed`。
+
+Scripts Controller 是正文物化的唯一 owner：
+
+- `preserve-current` 必须精确匹配 capture 中同一 package/release 的完整 ledger inventory，并从
+  prepare capture 与 apply fresh preflight 的受控 Tavern 实体取得正文；Worldbook 保留稳定 UID，
+  Regex 保留 ledger/capture 中唯一的物理 ID，只用 enabled mutation 改开关并保留宿主未知字段；
+- `restore-signed` 必须有 exact transfer，并由 verifier 完成 ReleaseDocument hash、签名、ZIP/file/
+  resource closure、entry count/order/id/kind 验证；正文与展示元数据只取 verifier 返回的 typed
+  signed material。升级/降级可按稳定 `packageId + entryId` 复用既有 UID/Regex ID，新 entry 才采用
+  signed identity；
+- 一个 package 只要有任一 `restore-signed` entry 就必须传一份 artifact。全部 preserve 时可以零
+  artifact；若当前 ledger 缺少可复用的 signed 展示元数据，也允许传 exact artifact 仅补足可信
+  metadata，不能借此覆盖 preserve entry 正文。重复或 foreign transfer 一律失败关闭。
+
+prepare 保存 verified Registry validity、resolved target 和覆盖该目标的域分离 `planHash`。apply 在第一笔
+写入前重新检查 `[createdAt, expiresAt)`，再用 fresh persistent capture 重新物化并要求 hash 不变；
+最终 readback 比较 resolved Worldbook、Regex 正文与顺序、开关、
+bindings、ledger 和 component selection。这样 zero-artifact 只证明“保持 Controller 当前捕获正文”，
+artifact 路径只证明“恢复已签名正文”，iframe 的 raw object 在两条路径上都不具备写入权限。
+
 ### 8.27 D-015a：跨 iframe 的本地 LocalSnapshot 内容边界
 
 状态：**已确认**。
@@ -1318,7 +1401,11 @@ iframe，并由 Workshop Worker 只在当前消费者 modal session 内存中处
 每次 capture 同时按实际成功采集的 facet 生成 capability coverage：主世界书、
 受控额外世界书、角色/全局/预设 Regex、Tavern 运行时和已声明扩展状态分别
 记录，不用固定 `partial` 代替证据。全局/预设 Regex 只传递冲突检查需要的
-有界投影；角色卡声明的扩展传递安装、启用、版本和更新状态。某个可选 host
+有界投影；角色卡声明的扩展只传递可由本地证明的安装、启用、类型与版本，
+不触发远端更新检查。Regex 条目同时保留原始开关与结合扩展总开关、角色授权、
+真实当前 API/preset 授权得到的实际执行状态；门禁读取失败时
+`environment.regexExecution = null` 且 `coverage.regexExecution = false`，所有相关
+`effectiveEnabled` 保持未知，不产生“已关闭”或“未授权”的确定性诊断。未知门禁不得默认授权。某个可选 host
 能力缺失或读取失败只把对应 facet 标为未覆盖，不抹掉其它已验证结果；只有
 全部规定 facet 成功采集时才可声明覆盖完整。
 

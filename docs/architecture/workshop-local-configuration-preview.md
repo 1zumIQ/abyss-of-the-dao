@@ -51,26 +51,36 @@ V1 明确不做：
 
 同一浏览器标签页内，公开目录、Package/Release 详情与配置完整视图共享一个内存态会话；Workshop 消费者页面之间的客户端导航保留它。页面刷新、关闭标签页、离开 Workshop 消费者路由或 `pagehide` 导致文档进入 bfcache 时，角色卡快照和全部调整必须清除；再次进入必须重新选择角色卡 JSON。公开 Registry Index 的 HTTP 缓存不属于用户配置持久化，可以跨页面复用。
 
-### 1.2 V2：SillyTavern 插件提供完整本地快照
+### 1.2 Tavern：Scripts host 提供受控本地快照与应用
 
-V2 尚未实现。未来插件实现与 V1 文件适配器同一语义的版本化 `LocalSnapshotProvider`，在本地提供：
+当前 Tavern 集成通过 Scripts host、session-scoped Envelope v8 与同一语义的
+`LocalSnapshotProvider`，在本地按实际可读能力提供：
 
 - 当前完整角色卡 JSON 与主世界书。
 - 插件安装和统一管理的额外世界书。
-- 当前角色实际生效的角色级、全局级和预设级 Regex，用于完整冲突检查。
-- 插件安装的精确 DLC/MOD 与 PackageRelease 来源登记。
+- 角色级、全局级和预设级 Regex，以及每个作用域的实际执行门禁；读取失败的
+  facet 明确记为未覆盖，不伪造关闭、授权或无冲突。
+- Workshop 安装的精确 DLC/MOD、PackageRelease 来源、ledger 与 component selection。
 
-Mod 世界书词条安装在插件统一管理的额外世界书中。插件不得新增、改写或删除主世界书词条；对于已经安全匹配到 `CardManifest` 的主世界书条目，只能在用户明确调整运行配置时有限修改 `enabled`。安装冲突必须通过安装集合变化解决，不能靠关闭条目绕过。
+MOD 世界书词条安装在 Workshop 统一管理的额外世界书中。Controller 不得新增、
+改写或删除主世界书词条；对于已经安全匹配到 `CardManifest` 的主世界书条目，
+只能在用户明确调整运行配置时有限修改 `enabled`。安装冲突必须通过安装集合变化
+解决，不能靠关闭条目绕过。
 
-Mod 自带 Regex 只安装到角色级作用域并由插件管理。其它已有的角色级、全局级和预设级 Regex 可以进入本地冲突检查，但插件不得修改或删除非插件受控 Regex。
+MOD 自带 Regex 只安装到角色级作用域并由 Workshop 管理。其它已有的角色级、
+全局级和预设级 Regex 可以进入本地冲突检查，但 Controller 不得修改或删除非
+Workshop 受控 Regex。
 
-未来真正应用方案时，插件只能针对生成预览的同一次本地快照执行受控写入；应用前必须重新验证快照身份和受控目标仍未变化，发现漂移就中止并要求重新预览。本条不把应用能力纳入 V1。
+Controller 只能针对生成预览的同一次本地快照执行受控写入；应用前必须从持久
+宿主状态重新验证快照身份和受控目标，发现漂移就中止并要求重新预览。正文保留
+与签名恢复、single-writer、最终回读和 terminal ACK 的完整边界见
+`workshop-tavern-integration-v2.md`。
 
 ## 2. 隐私与信任边界
 
 角色卡、主世界书、额外世界书和 Regex 均视为用户私有的不可信输入：
 
-- V1 由当前浏览器文档读取；V2 由插件在本地读取。
+- V1 由当前浏览器文档读取；Tavern snapshot 由 Scripts host 在本地读取。
 - 原始 JSON、正文、名称、comment、`SourceBinding` 实际定位值和本地内容哈希不得进入任何 HTTP 请求。
 - 原始内容不得进入 Neon、Redis、Blob、Runtime Cache、服务端 session、日志、错误上报、分析或遥测。
 - 浏览器只把原始内容用于本地验证、真实内容预览、`SourceBinding` 匹配和差异计算。
@@ -88,18 +98,22 @@ identity，并把 `.dymod` bytes 改为登录后从 private Store 取得短期�
 
 快照必须声明覆盖范围：
 
-- `partial`：V1 文件输入。能够看到角色卡内的主世界书与卡内 Regex，但无法证明 SillyTavern 中独立存储的额外世界书、全局 Regex 或预设 Regex 状态。
-- `complete`：未来 V2 插件提供主世界书、插件受控额外世界书和全部实际生效 Regex 后的完整本地视图。
+- 文件输入固定为 `partial`：能够看到角色卡内的主世界书与卡内 Regex，但无法
+  证明 SillyTavern 中独立存储的额外世界书、全局 Regex、预设 Regex 或执行门禁。
+- Tavern snapshot 为每个 facet 独立记录 coverage；主世界书、受控额外世界书、
+  各 Regex 作用域、runtime、extensions 与 `regexExecution` 全部为 `true` 时才是
+  `complete`，任一 facet 为 `false` 都是合法 `partial`，对应值保持未知语义。
 
 V1 的测试角色卡 JSON 约定已经内嵌本次检查涉及的全量 Worldbook 与 Regex；因此，只要 Registry 对已识别 PackageRelease 提供 ReleaseDocument，它声明的条目闭包就必须在文件中完整出现。`partial` 只表示 V1 不能证明真实 SillyTavern 外部运行环境中是否还存在额外世界书、全局 Regex 或预设 Regex，不能用来容忍测试文件内的 PackageRelease 条目缺失。withdrawn tombstone 不提供 ReleaseDocument 的特殊降级见 4.5 节；它直接不能形成有效方案。
 
-V1 的外部作用域检查结果固定为 `unverified`。页面只能宣称“角色卡文件内可见范围未发现冲突”，不得显示不加限定的“无冲突”。V2 完整快照才能产生完整环境兼容结论。
+V1 的外部作用域检查结果固定为 `unverified`。页面只能宣称“角色卡文件内可见范围未发现冲突”，不得显示不加限定的“无冲突”。只有 coverage 完整的 Tavern snapshot 才能产生完整环境兼容结论。
 
 快照解析遵守以下边界：
 
-- 文件、插件消息和其它跨进程输入一律从 `unknown` 开始，以版本对应的 Zod Schema 解码。
+- 文件、Tavern 消息和其它跨进程输入一律从 `unknown` 开始，以版本对应的 Zod Schema 解码。
 - V1 角色卡是第三方 SillyTavern JSON，不要求它携带 Workshop `schemaVersion`；解析器保留原始对象，同时建立有界、可验证的当前投影。
-- V2 `LocalSnapshotProvider` 自身必须使用版本化 Envelope；writer 只写当前版本，reader 显式迁移受支持历史版本，未知未来版本失败关闭。
+- Tavern `LocalSnapshotProvider` 使用 pre-launch current-only Envelope v8；writer 只写
+  v8，reader 只接受 v8，不保留历史迁移或双写，未知未来版本失败关闭。
 - V1 文件适配器固定以下 hard cap：原始 UTF-8 文件最多 16 MiB、JSON 最大深度 32、Worldbook 与 Regex 条目合计最多 4,096、JSON 总节点最多 200,000、任一字符串最多 4 MiB。读取前先检查 `File.size`，解码后再对真实 UTF-8 bytes 与结构执行独立检查；超过任一上限时拒绝整份文件，禁止截断，也不得通过上传服务端规避限制。
 
 ## 4. CardManifest、SourceBinding 与 PackageRelease 匹配
@@ -520,7 +534,7 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 
 - 原始本地 bytes 只从文件选择器传给 Worker。网络 adapter 只接受 descriptor/Index 已认证的公共 locator，不能接收或序列化本地正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
-- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v6 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。v6 snapshot 必须携带 captured component selection 或明确的 `null`，apply plan 必须携带目标 selection；apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
+- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v8 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。v8 snapshot 必须携带 captured component selection 或明确的 `null`、SillyTavern 本地版本、本地扩展安装状态，以及 Regex 实际执行门禁或明确的 `null`；每个可选 facet 都携带对应 coverage，值与 coverage 必须一致。apply plan 携带目标 selection，以及逐 entry 的 `preserve-current | restore-signed` 正文意图，不携带正文、展示元数据或物理 Regex ID。每次 `prepare-apply` 另行传递同一次 preview bootstrap 固定的 signed descriptor canonical bytes 与完整 canonical Index bytes，Scripts 在自己的 realm 重新验证签名、有效期、Index hash/length 与所选 release membership；这些 proof bytes 不进入 plan、plan hash 或 durable ledger，zero-artifact preserve 也不能跳过证明。apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线；matching terminal 由 host 保留到页面的精确 ACK。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
 - 外层 Preview Worker 使用当前 Envelope v10 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure 与 Projection V3。Projection V3 原子携带 graph/diff/overlay、repair capability、规范化 package action selections，以及按普通组件激活或角色池方案切换判别的 component choices；组件选择动作统一为 `select-component`，wire 不再重复发送 `installedReleases`、`packageIntents`、`locks` 或 `exclusions` 消费摘要。Worker 只解码 current v10，未知、损坏或未来 Envelope 一律失败关闭。创建它的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Preview Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
