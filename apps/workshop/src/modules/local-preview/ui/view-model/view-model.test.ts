@@ -24,7 +24,7 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-import { localPreviewProjectionSchemaV2 } from './contracts';
+import { localPreviewProjectionSchemaV3 } from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -191,6 +191,27 @@ function state(): LocalPreviewProposalStateV1 {
     usedActionIds: [],
     undoStack: [],
   }) as LocalPreviewProposalStateV1;
+}
+
+function packageSelections(proposal: LocalPreviewProposalStateV1) {
+  const actual = new Map(
+    proposal.actual?.packages.map((pkg) => [pkg.id, pkg] as const) ?? [],
+  );
+  const proposed = new Map(
+    proposal.packages.map((pkg) => [pkg.id, pkg] as const),
+  );
+  const hardPins = new Set(proposal.hardPins.map(({ packageId }) => packageId));
+  return [...new Set([...actual.keys(), ...proposed.keys()])]
+    .sort()
+    .map((packageId) => ({
+      packageId,
+      actualVersion: actual.get(packageId)?.selectedRelease?.version ?? null,
+      proposedVersion: proposed.get(packageId)?.version ?? null,
+      actual: actual.has(packageId),
+      proposed: proposed.has(packageId),
+      hardPinned: hardPins.has(packageId),
+      intent: null,
+    }));
 }
 
 function release(
@@ -1053,6 +1074,8 @@ describe('local preview UI view models', () => {
     });
     const resolved = {
       kind: 'resolved' as const,
+      packages: packageSelections(proposal),
+      capabilities: { repair: false },
       graph,
       diff: unified,
       overlay,
@@ -1064,12 +1087,16 @@ describe('local preview UI view models', () => {
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
     )).toMatchObject({ title: '可选组件' });
-    expect(localPreviewProjectionSchemaV2.parse(resolved).kind).toBe('resolved');
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(localPreviewProjectionSchemaV3.parse(resolved).kind).toBe('resolved');
+    expect(() => localPreviewProjectionSchemaV3.parse({
+      ...resolved,
+      packages: resolved.packages.filter(({ packageId }) => packageId !== CHANGED_ID),
+    })).toThrow();
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       kind: 'actual-only',
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1079,7 +1106,7 @@ describe('local preview UI view models', () => {
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1099,7 +1126,7 @@ describe('local preview UI view models', () => {
       throw new TypeError('Expected an entry diff group');
     }
     const wrongEntryGroupId = entryGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1119,7 +1146,7 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1138,7 +1165,7 @@ describe('local preview UI view models', () => {
       .flatMap(({ items }) => items)
       .find(({ beforeVersion }) => beforeVersion !== null);
     if (!versionedItem) throw new TypeError('Expected a versioned diff item');
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1151,13 +1178,13 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       overlay: { ...overlay, state: 'clear' },
     })).toThrow();
     const firstOverlayItem = overlay.items[0];
     if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1169,7 +1196,7 @@ describe('local preview UI view models', () => {
           : item),
       },
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV2.parse({
+    expect(() => localPreviewProjectionSchemaV3.parse({
       ...resolved,
       graph: {
         ...graph,

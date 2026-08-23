@@ -78,13 +78,13 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV2,
+  createEmptyLocalPreviewProjectionV3,
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionProjectionV2,
-  createLocalPreviewProjectionV2,
+  createLocalPreviewProjectionV3,
   LocalPreviewViewModelProfileError,
   type LocalPreviewInteractionProjectionV2,
-  type LocalPreviewProjectionV2,
+  type LocalPreviewProjectionV3,
 } from '@/modules/local-preview/ui/view-model';
 import {
   reportCaughtWorkshopBrowserFailure,
@@ -303,8 +303,8 @@ export class WorkshopPreviewWorkerRuntime {
   #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingReleaseDocumentHydration | null = null;
   #readOnly = false;
-  #lastStableProjection: LocalPreviewProjectionV2 =
-    createEmptyLocalPreviewProjectionV2();
+  #lastStableProjection: LocalPreviewProjectionV3 =
+    createEmptyLocalPreviewProjectionV3();
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -344,7 +344,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualReleases.clear();
     this.#proposedReleases.clear();
     this.#seenActionIds.clear();
-    this.#lastStableProjection = createEmptyLocalPreviewProjectionV2(
+    this.#lastStableProjection = createEmptyLocalPreviewProjectionV3(
       'snapshot-expired',
     );
   }
@@ -1658,20 +1658,6 @@ export class WorkshopPreviewWorkerRuntime {
         ],
       };
 
-    const installedReleases = [...(this.#recognition?.releases ?? [])]
-      .sort((left, right) => (
-        compareBinaryText(left.packageId, right.packageId)
-        || compareBinaryText(left.version, right.version)
-      ))
-      .map((release) => ({
-        packageId: release.packageId,
-        version: release.version,
-        status: release.status,
-        diagnostics: release.diagnostics.map(({ code }) => code),
-      }));
-    const packageIntents = [...this.#packageIntentCoordinator.current]
-      .sort(([left], [right]) => compareBinaryText(left, right))
-      .map(([packageId, intent]) => ({ packageId, ...intent }));
     const closure = this.#closure === null
       ? null
       : {
@@ -1707,10 +1693,6 @@ export class WorkshopPreviewWorkerRuntime {
       analysis,
       readOnly: this.#readOnly,
       card,
-      installedReleases,
-      packageIntents,
-      locks: this.#packageIntentCoordinator.locks.size,
-      exclusions: this.#packageIntentCoordinator.exclusions.size,
       undoDepth: this.#undo.length,
       closure,
       transition,
@@ -1721,8 +1703,8 @@ export class WorkshopPreviewWorkerRuntime {
     return state;
   }
 
-  #createProjection(): LocalPreviewProjectionV2 {
-    return createLocalPreviewProjectionV2(this.#createProjectionInput());
+  #createProjection(): LocalPreviewProjectionV3 {
+    return createLocalPreviewProjectionV3(this.#createProjectionInput());
   }
 
   #createProjectionInput() {
@@ -1749,7 +1731,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #createInteractionProjection(): LocalPreviewInteractionProjectionV2 {
     const input = this.#createProjectionInput();
-    const projection = createLocalPreviewProjectionV2(input);
+    const projection = createLocalPreviewProjectionV3(input);
     return createLocalPreviewInteractionProjectionV2({
       state: createLocalPreviewEffectiveProposalStateV1(input),
       graph: projection.graph,

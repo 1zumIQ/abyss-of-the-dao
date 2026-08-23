@@ -11,9 +11,6 @@ import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
 } from '@/modules/local-preview/domain/limits';
 import {
-  installedPackageReleaseRecognitionDiagnosticCodes,
-} from '@/modules/local-preview/domain/installed-package-recognition';
-import {
   localCardManifestBindingDiagnosticCodes,
 } from '@/modules/local-preview/domain/card-manifest-binding';
 import {
@@ -33,20 +30,20 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV2,
-  localPreviewProjectionSchemaV2,
+  createEmptyLocalPreviewProjectionV3,
+  localPreviewProjectionSchemaV3,
 } from '@/modules/local-preview/ui/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 8 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 9 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
 ) {
-  return createEmptyLocalPreviewProjectionV2(reason);
+  return createEmptyLocalPreviewProjectionV3(reason);
 }
 
 const actionIdSchema = z.string()
@@ -274,26 +271,6 @@ const workerCardSummarySchemaV1 = z.object({
     .max(4_096),
 });
 
-const workerInstalledReleaseSummarySchemaV1 = z.object({
-  packageId: publicPackageIdSchema,
-  version: publicPackageVersionSchema,
-  status: z.enum([
-    'available',
-    'yanked',
-    'withdrawn',
-    'not-in-snapshot',
-    'artifact-mismatch',
-  ]),
-  diagnostics: z.array(z.enum(installedPackageReleaseRecognitionDiagnosticCodes))
-    .max(16),
-});
-
-const workerPackageIntentSummarySchemaV1 = z.object({
-  packageId: publicPackageIdSchema,
-  operation: z.enum(['add-unlocked', 'pin', 'remove']),
-  version: publicPackageVersionSchema.nullable(),
-});
-
 const workerClosureSummarySchemaV1 = z.object({
   status: z.enum(['complete', 'unverified-withdrawn']),
   releases: z.number().int().nonnegative().safe(),
@@ -311,11 +288,6 @@ const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
 const workshopPreviewWorkerViewStateBaseSchema = z.object({
   readOnly: z.boolean(),
   card: workerCardSummarySchemaV1.nullable(),
-  installedReleases: z.array(workerInstalledReleaseSummarySchemaV1)
-    .max(10_000),
-  packageIntents: z.array(workerPackageIntentSummarySchemaV1).max(10_000),
-  locks: z.number().int().nonnegative().safe(),
-  exclusions: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
   closure: workerClosureSummarySchemaV1.nullable(),
   transition: workerTransitionSchemaV1.nullable(),
@@ -352,7 +324,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
 export const workshopPreviewWorkerCurrentViewStateSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
-    projection: localPreviewProjectionSchemaV2,
+    projection: localPreviewProjectionSchemaV3,
   });
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
@@ -434,11 +406,11 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV7 = createEnvelopeSchema(
+const requestEnvelopeSchemaV9 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentRequestDataSchema,
 );
-const responseEnvelopeSchemaV7 = createEnvelopeSchema(
+const responseEnvelopeSchemaV9 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentResponseDataSchema,
 );
@@ -489,14 +461,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV7,
+  persistedSchema: requestEnvelopeSchemaV9,
   migrate: (persisted) => persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV7,
+  persistedSchema: responseEnvelopeSchemaV9,
   migrate: (persisted) => persisted.data,
 });
 

@@ -48,7 +48,7 @@ import type {
   WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 import {
-  createEmptyLocalPreviewProjectionV2,
+  createEmptyLocalPreviewProjectionV3,
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
@@ -60,6 +60,12 @@ import { reportWorkshopClientFailure } from '@/platform/observability/client';
 import {
   loadBrowserWorkshopPreviewSession,
 } from './load-workshop-preview-session';
+import {
+  createWorkshopPreviewPackageSelection,
+  emptyWorkshopPreviewPackageSelection,
+  equalWorkshopPreviewPackageSelection,
+  type WorkshopPreviewPackageSelection,
+} from './package-selection';
 import {
   classifyWorkshopPreviewFailure,
   WORKSHOP_PREVIEW_UI_ERRORS as UI_ERRORS,
@@ -161,19 +167,6 @@ export type WorkshopPreviewClient = Readonly<{
   localDetails: WorkshopLocalPreviewDetailsClient;
 }>;
 
-type WorkshopPreviewPackageIntentSummary =
-  WorkshopPreviewWorkerViewState['packageIntents'][number];
-
-export type WorkshopPreviewPackageSelection = Readonly<{
-  actualVersion: string | null;
-  proposedVersion: string | null;
-  actual: boolean;
-  proposed: boolean;
-  hardPinned: boolean;
-  intent: WorkshopPreviewPackageIntentSummary | null;
-  unsupportedCard: boolean;
-}>;
-
 type WorkshopPreviewSessionPort = Readonly<{
   getSnapshot(): WorkshopPreviewWorkerViewState;
   getRevision(): number;
@@ -263,19 +256,13 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   },
   readOnly: false,
   card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
   undoDepth: 0,
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV2(),
+  projection: createEmptyLocalPreviewProjectionV3(),
 };
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);
-Object.freeze(INITIAL_PREVIEW_STATE.installedReleases);
-Object.freeze(INITIAL_PREVIEW_STATE.packageIntents);
 Object.freeze(INITIAL_PREVIEW_STATE.projection);
 Object.freeze(INITIAL_PREVIEW_STATE);
 
@@ -309,22 +296,6 @@ const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   actionError: null,
   tavernSnapshotAvailable: false,
 });
-
-const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
-  actualVersion: null,
-  proposedVersion: null,
-  actual: false,
-  proposed: false,
-  hardPinned: false,
-  intent: null,
-  unsupportedCard: false,
-});
-
-const UNSUPPORTED_EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection =
-  Object.freeze({
-    ...EMPTY_PACKAGE_SELECTION,
-    unsupportedCard: true,
-  });
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
@@ -435,17 +406,13 @@ class WorkshopPreviewReactStore {
 
   getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
     return this.#packageSelections.get(packageId)
-      ?? (
-        this.#unsupportedCard
-          ? UNSUPPORTED_EMPTY_PACKAGE_SELECTION
-          : EMPTY_PACKAGE_SELECTION
-      );
+      ?? emptyWorkshopPreviewPackageSelection(this.#unsupportedCard);
   }
 
   getServerPackageSelection(
     _packageId: string,
   ): WorkshopPreviewPackageSelection {
-    return EMPTY_PACKAGE_SELECTION;
+    return emptyWorkshopPreviewPackageSelection(false);
   }
 
   subscribePackageSelection(
@@ -638,31 +605,15 @@ class WorkshopPreviewReactStore {
   #indexPackageSelections(
     state: WorkshopPreviewWorkerViewState,
   ): readonly string[] {
-    const nodesByPackageId = new Map<string, Readonly<{
-      actualVersion: string | null;
-      proposedVersion: string | null;
-      actual: boolean;
-      proposed: boolean;
-      hardPinned: boolean;
-    }>>();
-    for (const node of state.projection.graph.nodes) {
-      if (node.kind !== 'package') continue;
-      nodesByPackageId.set(node.ownerId, Object.freeze({
-        actualVersion: node.versions.actual,
-        proposedVersion: node.versions.proposed,
-        actual: node.membership.actual,
-        proposed: node.membership.proposed,
-        hardPinned: node.hardPinned,
-      }));
-    }
-    const intentsByPackageId = new Map(
-      state.packageIntents.map((intent) => [intent.packageId, intent] as const),
+    const projectedByPackageId = new Map(
+      state.projection.packages.map((selection) => (
+        [selection.packageId, selection] as const
+      )),
     );
     const unsupportedCard = state.card?.status === 'unsupported-card';
     const packageIds = new Set([
       ...this.#packageSelections.keys(),
-      ...nodesByPackageId.keys(),
-      ...intentsByPackageId.keys(),
+      ...projectedByPackageId.keys(),
     ]);
     if (unsupportedCard !== this.#unsupportedCard) {
       for (const packageId of this.#packageListeners.keys()) {
@@ -673,21 +624,16 @@ class WorkshopPreviewReactStore {
     const nextSelections = new Map<string, WorkshopPreviewPackageSelection>();
     const changedPackageIds: string[] = [];
     for (const packageId of packageIds) {
-      const node = nodesByPackageId.get(packageId);
-      const intent = intentsByPackageId.get(packageId) ?? null;
+      const projected = projectedByPackageId.get(packageId);
       const previous = this.getPackageSelection(packageId);
-      const next: WorkshopPreviewPackageSelection = Object.freeze({
-        actualVersion: node?.actualVersion ?? null,
-        proposedVersion: node?.proposedVersion ?? null,
-        actual: node?.actual ?? false,
-        proposed: node?.proposed ?? false,
-        hardPinned: node?.hardPinned ?? false,
-        intent,
-        unsupportedCard,
-      });
-      const stable = equalPackageSelection(previous, next) ? previous : next;
+      const next = projected
+        ? createWorkshopPreviewPackageSelection(projected, unsupportedCard)
+        : emptyWorkshopPreviewPackageSelection(unsupportedCard);
+      const stable = equalWorkshopPreviewPackageSelection(previous, next)
+        ? previous
+        : next;
       if (stable !== previous) changedPackageIds.push(packageId);
-      if (node !== undefined || intent !== null) {
+      if (projected !== undefined) {
         nextSelections.set(packageId, stable);
       }
     }
@@ -1245,20 +1191,6 @@ class WorkshopPreviewReactStore {
       throw new WorkshopPreviewActionSupersededError();
     }
   }
-}
-
-function equalPackageSelection(
-  left: WorkshopPreviewPackageSelection,
-  right: WorkshopPreviewPackageSelection,
-): boolean {
-  return left.actualVersion === right.actualVersion
-    && left.proposedVersion === right.proposedVersion
-    && left.actual === right.actual
-    && left.proposed === right.proposed
-    && left.hardPinned === right.hardPinned
-    && left.unsupportedCard === right.unsupportedCard
-    && left.intent?.operation === right.intent?.operation
-    && left.intent?.version === right.intent?.version;
 }
 
 const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(

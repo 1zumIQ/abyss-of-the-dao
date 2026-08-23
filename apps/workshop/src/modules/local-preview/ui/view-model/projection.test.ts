@@ -16,7 +16,7 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import { createLocalPreviewProjectionV2 } from './projection';
+import { createLocalPreviewProjectionV3 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
 const SOURCE_ID = 'dlc:daoyuan.history_source';
@@ -186,8 +186,73 @@ function characterIndex(
 }
 
 describe('local preview projection historical diagnostics', () => {
+  it('projects repair capability for an unchecked invalid baseline', () => {
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      packages: [actualPackage(SOURCE_ID), actualPackage(TARGET_ID)],
+    }) as LocalPreviewActualStateV1;
+    const projection = createLocalPreviewProjectionV3({
+      registryIndex: index(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+    });
+    expect(projection).toHaveProperty('capabilities.repair', true);
+  });
+
+  it('keeps removed actual package actions outside the proposed graph', () => {
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      packages: [actualPackage(SOURCE_ID)],
+    }) as LocalPreviewActualStateV1;
+    const projection = createLocalPreviewProjectionV3({
+      registryIndex: index(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: null,
+      packageIntents: new Map([[SOURCE_ID, {
+        operation: 'remove',
+        version: null,
+      }]]),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.graph.nodes.some(({ ownerId }) => ownerId === SOURCE_ID))
+      .toBe(false);
+    expect(projection.diff.groups).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        groupId: 'removed',
+        items: expect.arrayContaining([
+          expect.objectContaining({ ownerId: SOURCE_ID }),
+        ]),
+      }),
+    ]));
+    expect(projection).toHaveProperty('packages', [expect.objectContaining({
+      packageId: SOURCE_ID,
+      actual: true,
+      actualVersion: '1.0.0',
+      proposed: false,
+      proposedVersion: null,
+      hardPinned: false,
+      intent: { operation: 'remove', version: null },
+    })]);
+  });
+
   it('keeps an uninstalled implementation candidate outside the unified diff', () => {
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: characterIndex(),
       actual: characterActual(),
       closure: null,
@@ -249,7 +314,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     });
 
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: characterIndex(),
       actual,
       proposalState,
@@ -267,6 +332,7 @@ describe('local preview projection historical diagnostics', () => {
     ));
 
     expect(projection.kind).toBe('resolved');
+    expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.verdict).toMatchObject({
       status: 'verdict',
       verdict: 'invalid',
@@ -323,7 +389,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     });
 
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: characterIndex({ [LEGACY_INJECTION_ID]: '^5.3.0' }),
       actual,
       proposalState,
@@ -362,7 +428,7 @@ describe('local preview projection historical diagnostics', () => {
       }],
     }) as LocalPreviewActualStateV1;
 
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: characterIndex(),
       actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
@@ -417,7 +483,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     );
 
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: index(),
       actual,
       proposalState,
@@ -434,7 +500,7 @@ describe('local preview projection historical diagnostics', () => {
   });
 
   it('keeps unsupported cards no-verdict while exposing proven package facts', () => {
-    const projection = createLocalPreviewProjectionV2({
+    const projection = createLocalPreviewProjectionV3({
       registryIndex: index(),
       actual: unsupportedActual(),
       closure: null,
@@ -465,6 +531,7 @@ describe('local preview projection historical diagnostics', () => {
       state: 'no-verdict',
       title: '暂时无法检查兼容性',
     });
+    expect(projection.capabilities.repair).toBe(false);
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
       .toMatchObject({ verification: 'verified', attention: 'conflict' });
     expect(coreRelation).toMatchObject({

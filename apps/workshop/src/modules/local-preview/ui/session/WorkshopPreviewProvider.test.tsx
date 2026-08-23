@@ -59,7 +59,7 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
 } from '@/modules/local-preview/worker';
-import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -78,15 +78,11 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   },
   readOnly: false,
   card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
   undoDepth: 0,
   closure: null,
   transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV2(),
+  projection: createEmptyLocalPreviewProjectionV3(),
 });
 
 describe('Workshop artifact browser authorization', () => {
@@ -348,7 +344,12 @@ function PackageSelectionProbe({
   const selection = useWorkshopPreviewPackageSelection(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
-      {selection.intent?.operation ?? 'none'}
+      {[
+        selection.actualVersion ?? 'none',
+        String(selection.actual),
+        String(selection.proposed),
+        selection.intent?.operation ?? 'none',
+      ].join('|')}
     </output>
   );
 }
@@ -852,7 +853,7 @@ describe('Workshop preview React session boundary', () => {
     expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
   });
 
-  it('indexes package selection once and isolates unrelated card renders', async () => {
+  it('retains removed actual state and isolates unrelated package renders', async () => {
     let currentState = READY_STATE;
     let revision = 1;
     const listeners = new Set<() => void>();
@@ -896,11 +897,19 @@ describe('Workshop preview React session boundary', () => {
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
-      packageIntents: [{
-        packageId: 'dlc:daoyuan.a',
-        operation: 'add-unlocked',
-        version: null,
-      }],
+      projection: {
+        ...READY_STATE.projection,
+        kind: 'intent-overlay',
+        packages: [{
+          packageId: 'dlc:daoyuan.a',
+          actualVersion: '1.0.0',
+          proposedVersion: null,
+          actual: true,
+          proposed: false,
+          hardPinned: false,
+          intent: { operation: 'remove', version: null },
+        }],
+      },
     });
     revision += 1;
     await act(async () => {
@@ -908,7 +917,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     expect(screen.getByTestId('selection-dlc:daoyuan.a'))
-      .toHaveTextContent('add-unlocked');
+      .toHaveTextContent('1.0.0|true|false|remove');
     expect(packageARender).toHaveBeenCalledTimes(renderBaseline.packageA + 1);
     expect(packageBRender).toHaveBeenCalledTimes(renderBaseline.packageB);
     expect(clientRender).toHaveBeenCalledTimes(renderBaseline.client);

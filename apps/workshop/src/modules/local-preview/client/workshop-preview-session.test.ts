@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
-import { createEmptyLocalPreviewProjectionV2 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
@@ -35,9 +35,57 @@ import {
   type WorkshopPreviewWorkerLike,
 } from './workshop-preview-session';
 
+type PackageIntentFixture = Readonly<{
+  packageId: string;
+  operation: 'add-unlocked' | 'pin' | 'remove';
+  version: string | null;
+}>;
+
+type ViewStateOverrides = Omit<
+  Partial<WorkshopPreviewWorkerViewState>,
+  'projection'
+> & Readonly<{
+  projection?: WorkshopPreviewWorkerViewState['projection'];
+  packageIntents?: readonly PackageIntentFixture[];
+}>;
+
+function projectionWithPackageIntents(
+  packageIntents: readonly PackageIntentFixture[],
+  projection = createEmptyLocalPreviewProjectionV3(),
+): WorkshopPreviewWorkerViewState['projection'] {
+  return {
+    ...projection,
+    kind: projection.kind === 'empty' ? 'intent-overlay' : projection.kind,
+    packages: [...packageIntents]
+      .sort((left, right) => left.packageId.localeCompare(right.packageId))
+      .map((intent) => ({
+        packageId: intent.packageId,
+        actualVersion: null,
+        proposedVersion: intent.operation === 'pin' ? intent.version : null,
+        actual: intent.operation === 'remove',
+        proposed: intent.operation !== 'remove',
+        hardPinned: intent.operation === 'pin',
+        intent: intent.operation === 'pin'
+          ? { operation: 'pin', version: intent.version! }
+          : { operation: intent.operation, version: null },
+      })),
+  };
+}
+
 function viewState(
-  overrides: Partial<WorkshopPreviewWorkerViewState> = {},
+  overrides: ViewStateOverrides = {},
 ): WorkshopPreviewWorkerViewState {
+  const {
+    packageIntents = [],
+    projection: overriddenProjection,
+    ...stateOverrides
+  } = overrides;
+  const projection = packageIntents.length > 0
+    ? projectionWithPackageIntents(
+        packageIntents,
+        overriddenProjection ?? createEmptyLocalPreviewProjectionV3(),
+      )
+    : overriddenProjection ?? createEmptyLocalPreviewProjectionV3();
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
@@ -46,16 +94,12 @@ function viewState(
     },
     readOnly: false,
     card: null,
-    installedReleases: [],
-    packageIntents: [],
-    locks: 0,
-    exclusions: 0,
     undoDepth: 0,
     closure: null,
     transition: null,
     packageIntentDirection: null,
-    projection: createEmptyLocalPreviewProjectionV2(),
-    ...overrides,
+    projection,
+    ...stateOverrides,
   });
 }
 
@@ -725,7 +769,7 @@ describe('Workshop preview client session', () => {
         version: null,
       }],
     })));
-    expect(session.getSnapshot().packageIntents).toEqual([]);
+    expect(session.getSnapshot().projection.packages).toEqual([]);
     fake.emit(responseFor(secondRequest, viewState({
       packageIntents: [{
         packageId: 'dlc:daoyuan.beta',
@@ -735,9 +779,11 @@ describe('Workshop preview client session', () => {
     })));
 
     await expect(second).resolves.toEqual(expect.objectContaining({
-      packageIntents: [expect.objectContaining({
-        packageId: 'dlc:daoyuan.beta',
-      })],
+      projection: expect.objectContaining({
+        packages: [expect.objectContaining({
+          packageId: 'dlc:daoyuan.beta',
+        })],
+      }),
     }));
   });
 
@@ -975,7 +1021,9 @@ describe('Workshop preview client session', () => {
       }],
     })));
     await expect(newerAction).resolves.toEqual(expect.objectContaining({
-      packageIntents: [expect.objectContaining({ packageId: 'dlc:daoyuan.newer' })],
+      projection: expect.objectContaining({
+        packages: [expect.objectContaining({ packageId: 'dlc:daoyuan.newer' })],
+      }),
     }));
   });
 
@@ -1347,7 +1395,7 @@ describe('Workshop preview client session', () => {
         reason: 'snapshot-expired',
       },
       readOnly: true,
-      projection: createEmptyLocalPreviewProjectionV2('snapshot-expired'),
+      projection: createEmptyLocalPreviewProjectionV3('snapshot-expired'),
     });
     fake.emit({
       kind: 'snapshot-expired',

@@ -19,8 +19,8 @@ import {
 } from '@/modules/registry/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV2,
-  createLocalPreviewProjectionV2,
+  createEmptyLocalPreviewProjectionV3,
+  createLocalPreviewProjectionV3,
 } from '@/modules/local-preview/ui/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -45,15 +45,11 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   },
   readOnly: false,
   card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
   undoDepth: 0,
   closure: null,
   transition: 'registry-ready',
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV2(),
+  projection: createEmptyLocalPreviewProjectionV3(),
 });
 
 async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
@@ -101,7 +97,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
   });
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
-  const projection = createLocalPreviewProjectionV2({
+  const projection = createLocalPreviewProjectionV3({
     registryIndex: pinnedIndex,
     actual: null,
     closure: null,
@@ -134,19 +130,6 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
       },
       diagnostics: [],
     },
-    installedReleases: [{
-      packageId: 'mod:pub_v1_example.snow',
-      version: '1.2.3',
-      status: 'available',
-      diagnostics: [],
-    }],
-    packageIntents: [{
-      packageId: selectedPackageId,
-      operation: 'pin',
-      version: selectedVersion,
-    }],
-    locks: 1,
-    exclusions: 0,
     undoDepth: 1,
     closure: null,
     transition: 'intent-updated',
@@ -433,6 +416,7 @@ describe('LocalPreviewWorkspace', () => {
       ...cardState,
       projection: {
         ...cardState.projection,
+        capabilities: { repair: true },
         graph: {
           ...cardState.projection.graph,
           verdict: {
@@ -470,6 +454,7 @@ describe('LocalPreviewWorkspace', () => {
         ...cardState,
         projection: {
           ...cardState.projection,
+          capabilities: { repair: true },
           graph: {
             ...cardState.projection.graph,
             verdict: {

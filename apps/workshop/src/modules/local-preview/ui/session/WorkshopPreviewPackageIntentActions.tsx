@@ -5,7 +5,6 @@
 import { Pin, PinOff } from 'lucide-react';
 import { useState } from 'react';
 
-import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker';
 import {
   useWorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
@@ -35,9 +34,6 @@ import {
   usePackageIntentCommand,
 } from './package-intent-command-store';
 
-type PackageNode =
-  WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
-
 export type { ConsumerPackageSelection };
 
 const ACTION_GLYPHS = {
@@ -59,26 +55,6 @@ function secondaryActionClassName(
     ? 'c-button--outline'
     : 'c-button--ghost';
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
-}
-
-export function selectConsumerPackageSelection(
-  state: WorkshopPreviewWorkerViewState,
-  packageId: string,
-): ConsumerPackageSelection {
-  const node: PackageNode | undefined = state.projection.graph.nodes.find((candidate) => (
-    candidate.kind === 'package' && candidate.ownerId === packageId
-  ));
-  const intent = state.packageIntents.find((candidate) => (
-    candidate.packageId === packageId
-  )) ?? null;
-  return Object.freeze({
-    actualVersion: node?.versions.actual ?? null,
-    proposedVersion: node?.versions.proposed ?? null,
-    actual: node?.membership.actual ?? false,
-    proposed: node?.membership.proposed ?? false,
-    hardPinned: node?.hardPinned ?? false,
-    intent,
-  });
 }
 
 export function PackageIntentRegistryStatus({
