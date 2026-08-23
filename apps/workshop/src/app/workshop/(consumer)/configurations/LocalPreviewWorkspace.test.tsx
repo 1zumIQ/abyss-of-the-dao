@@ -192,6 +192,7 @@ function createPreview(
       },
       actionError: null,
       revision: 1,
+      tavernSnapshotAvailable: false,
       registry: {
         status: 'available',
         source,

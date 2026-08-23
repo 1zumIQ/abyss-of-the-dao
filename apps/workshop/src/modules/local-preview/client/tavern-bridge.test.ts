@@ -130,9 +130,9 @@ function sessionInvalidated(
   });
 }
 
-function snapshot(actionId: string) {
-  const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
-    snapshotId: 'snapshot_0123456789',
+function snapshotBytes(snapshotId = 'snapshot_0123456789') {
+  return encodeWorkshopTavernSnapshotBytesV1({
+    snapshotId,
     cardName: '桃幽',
     installation: null,
     worldbookEntries: [],
@@ -156,6 +156,9 @@ function snapshot(actionId: string) {
     },
     diagnostics: [],
   });
+}
+
+function snapshot(actionId: string) {
   return workshopTavernHostMessageCodec.encode({
     source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
     channelId,
@@ -163,7 +166,7 @@ function snapshot(actionId: string) {
     type: 'snapshot',
     actionId,
     snapshotId: 'snapshot_0123456789',
-    snapshotBytes,
+    snapshotBytes: snapshotBytes(),
   });
 }
 
@@ -481,7 +484,9 @@ describe('Workshop Tavern iframe bridge', () => {
             sessionNonce,
             type: 'result',
             actionId: decoded.data.actionId,
+            sourceSnapshotId: 'snapshot_0123456789',
             snapshotId: 'snapshot_terminal_0123456789',
+            snapshotBytes: snapshotBytes('snapshot_terminal_0123456789'),
             partial: false,
           }));
           harness.dispatch('message', {
@@ -1078,7 +1083,9 @@ describe('Workshop Tavern iframe bridge', () => {
       sessionNonce,
       type: 'result',
       actionId: applyActionId!,
+      sourceSnapshotId: 'snapshot_0123456789',
       snapshotId: 'snapshot_late_0123456789',
+      snapshotBytes: snapshotBytes('snapshot_late_0123456789'),
       partial: false,
     }));
     const lateChannel = new MessageChannel();

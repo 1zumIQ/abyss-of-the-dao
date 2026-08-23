@@ -923,7 +923,8 @@ describe('Workshop Tavern controller', () => {
     } as const;
     await harness.send(applyMessage);
 
-    expect(harness.emitted.at(-1)?.type).toBe('result');
+    const firstOutcome = harness.emitted.at(-1);
+    expect(firstOutcome?.type).toBe('result');
     expect(harness.adapter.calls).toEqual([
       `worldbook:DaoYuan Workshop · ${installationId}`,
       'rebind',
@@ -933,7 +934,16 @@ describe('Workshop Tavern controller', () => {
     const callCount = harness.adapter.calls.length;
 
     await harness.send(applyMessage);
-    expect(harness.emitted.at(-1)?.type).toBe('result');
+    const replayedOutcome = harness.emitted.at(-1);
+    expect(replayedOutcome?.type).toBe('result');
+    if (firstOutcome?.type !== 'result' || replayedOutcome?.type !== 'result') {
+      throw new TypeError('Expected replayed apply outcomes');
+    }
+    expect(replayedOutcome).toMatchObject({
+      sourceSnapshotId: firstOutcome.sourceSnapshotId,
+      snapshotId: firstOutcome.snapshotId,
+    });
+    expect(replayedOutcome.snapshotBytes).toEqual(firstOutcome.snapshotBytes);
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
   });
@@ -1292,7 +1302,10 @@ describe('Workshop Tavern controller', () => {
       [],
     );
 
-    expect(result.snapshotId).toBe(snapshot.snapshotId);
+    expect(result.sourceSnapshotId).toBe(snapshot.snapshotId);
+    expect(result.snapshotId).not.toBe(snapshot.snapshotId);
+    expect(decodeWorkshopTavernSnapshotBytesV1(result.snapshotBytes).snapshotId)
+      .toBe(result.snapshotId);
     expect(adapter.state.regexes).toEqual([
       unrelated,
       { ...target, enabled: false },

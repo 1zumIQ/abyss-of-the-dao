@@ -99,7 +99,9 @@ export function WorkshopTavernSnapshotPicker({
     setCapturing(true);
     try {
       const snapshot = await bridge.captureSnapshot();
-      await preview.actions.importTavernSnapshot(snapshot);
+      if (!await preview.actions.importTavernSnapshot(snapshot)) {
+        setActionError('读取的 Tavern 内容未能完成检查，请重试。');
+      }
     } catch (error) {
       reportTavernActionFailure(error, 'tavern_capture_snapshot');
       setActionError(presentWorkshopTavernActionError('capture', error));
@@ -198,6 +200,7 @@ export function WorkshopTavernSnapshotPicker({
   ) : null;
 
   const canPrepare = state.status === 'ready'
+    && preview.tavernSnapshotAvailable
     && isLocalPreviewVerdictApplicableV1(preview.state.analysis)
     && preparedPreview === null;
 

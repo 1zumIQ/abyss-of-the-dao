@@ -69,6 +69,7 @@ function createPreview(
 ): WorkshopPreviewContextValue {
   return {
     revision: 1,
+    tavernSnapshotAvailable: hasCard,
     state: {
       card: hasCard ? {} : null,
       readOnly: false,
@@ -220,6 +221,20 @@ describe('WorkshopTavernSnapshotPicker', () => {
     );
   });
 
+  it('keeps capture retryable when the Worker rejects the captured snapshot', async () => {
+    const importSnapshot = vi.fn(async () => false);
+    testState.bridge = createBridge(async () => ({
+      snapshotId: 'snapshot_0123456789',
+      snapshotBytes: new Uint8Array([1]),
+    }));
+
+    renderPicker(createPreview(importSnapshot));
+    fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('未能完成检查');
+    expect(screen.getByRole('button', { name: '读取当前角色' })).toBeEnabled();
+  });
+
   it('relabels the capture action after loading', () => {
     testState.bridge = createBridge(vi.fn());
     const view = renderPicker(createPreview());
@@ -241,6 +256,29 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(screen.getByRole('button', { name: '重新读取' }))
       .toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tavern 当前角色' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('does not offer apply without an imported Tavern baseline', () => {
+    testState.bridge = createBridge(vi.fn());
+    const preview = {
+      ...createApplicablePreview(),
+      tavernSnapshotAvailable: false,
+    };
+
+    render(
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ action, previewAction }) => (
+          <div>
+            {action}
+            {previewAction}
+          </div>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    expect(screen.getByRole('button', { name: '重新读取' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '应用到 Tavern' }))
       .not.toBeInTheDocument();
   });
 
