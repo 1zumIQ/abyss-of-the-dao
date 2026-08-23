@@ -16,6 +16,7 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
+import { localPreviewProjectionSchemaV3 } from './contracts';
 import { createLocalPreviewProjectionV3 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
@@ -249,6 +250,38 @@ describe('local preview projection historical diagnostics', () => {
       hardPinned: false,
       intent: { operation: 'remove', version: null },
     })]);
+
+    expect(localPreviewProjectionSchemaV3.safeParse({
+      ...projection,
+      packages: projection.packages.map((selection) => (
+        selection.packageId === SOURCE_ID
+          ? {
+            ...selection,
+            actual: false,
+            actualVersion: null,
+          }
+          : selection
+      )),
+    }).success).toBe(false);
+
+    expect(localPreviewProjectionSchemaV3.safeParse({
+      ...projection,
+      packages: projection.packages.map((selection) => ({
+        ...selection,
+        proposed: true,
+        proposedVersion: selection.actualVersion,
+        intent: null,
+      })),
+      diff: {
+        groups: [],
+        summary: {
+          ...projection.diff.summary,
+          hasChanges: false,
+          changedNodes: 0,
+          changedEntries: 0,
+        },
+      },
+    }).success).toBe(false);
   });
 
   it('keeps an uninstalled implementation candidate outside the unified diff', () => {

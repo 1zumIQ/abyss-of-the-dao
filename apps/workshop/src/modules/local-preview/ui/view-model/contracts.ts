@@ -62,6 +62,23 @@ function addUniqueTextIssues(
   });
 }
 
+function addMatchingFieldIssues(
+  context: z.RefinementCtx,
+  path: readonly PropertyKey[],
+  fields: readonly (readonly [PropertyKey, unknown, unknown])[],
+  message: string,
+): void {
+  fields.forEach(([field, left, right]) => {
+    if (!Object.is(left, right)) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, field],
+        message,
+      });
+    }
+  });
+}
+
 const verdictDiagnosticCodeSchema = z.union([
   z.enum(localPreviewActualDiagnosticCodes),
   z.enum(localPreviewResolutionDiagnosticCodes),
@@ -825,6 +842,9 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
     [selection.packageId, selection] as const
   )));
   const diffNodeItems = projection.diff.groups.flatMap(({ items }) => items);
+  const packageDiffItemsById = new Map(diffNodeItems
+    .filter((item) => item.kind === 'package')
+    .map((item) => [item.ownerId, item] as const));
   const changedGraphNodeIds = new Set(projection.graph.nodes
     .filter(({ change }) => change !== 'preserved')
     .map(({ nodeId }) => nodeId));
@@ -840,12 +860,39 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
   }
   projection.diff.groups.forEach((group, groupIndex) => {
     group.items.forEach((item, itemIndex) => {
-      if (item.kind === 'package' && !packageSelectionsById.has(item.ownerId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'ownerId'],
-          message: 'Package diff items must have a canonical package selection',
-        });
+      if (item.kind === 'package') {
+        const selection = packageSelectionsById.get(item.ownerId);
+        const itemPath = ['diff', 'groups', groupIndex, 'items', itemIndex] as const;
+        if (!selection) {
+          context.addIssue({
+            code: 'custom',
+            path: [...itemPath, 'ownerId'],
+            message: 'Package diff items must have a canonical package selection',
+          });
+        } else {
+          const expectedActual = item.groupId !== 'added';
+          const expectedProposed = item.groupId !== 'removed';
+          if (
+            selection.actual !== expectedActual
+            || selection.proposed !== expectedProposed
+          ) {
+            context.addIssue({
+              code: 'custom',
+              path: [...itemPath, 'groupId'],
+              message: 'Package diff membership must match its canonical selection',
+            });
+          }
+          addMatchingFieldIssues(context, itemPath, [
+            ['beforeVersion', item.beforeVersion, selection.actualVersion],
+            ['afterVersion', item.afterVersion, selection.proposedVersion],
+            ['hardPinned', item.hardPinned, selection.hardPinned],
+            [
+              'hardExcluded',
+              item.hardExcluded,
+              selection.intent?.operation === 'remove',
+            ],
+          ], 'Package diff fields must match their canonical selection');
+        }
       }
       const graphNode = graphNodesById.get(item.nodeId);
       if (!graphNode) return;
@@ -871,15 +918,12 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
         ['hardExcluded', item.hardExcluded, graphNode.hardExcluded],
         ['provenance', item.provenance, graphNode.provenance],
       ];
-      matchingFields.forEach(([field, diffValue, graphValue]) => {
-        if (!Object.is(diffValue, graphValue)) {
-          context.addIssue({
-            code: 'custom',
-            path: ['diff', 'groups', groupIndex, 'items', itemIndex, field],
-            message: 'Diff item fields must match their graph node',
-          });
-        }
-      });
+      addMatchingFieldIssues(
+        context,
+        ['diff', 'groups', groupIndex, 'items', itemIndex],
+        matchingFields,
+        'Diff item fields must match their graph node',
+      );
       const changedEntryCount = item.entryGroups.reduce(
         (count, entryGroup) => count + entryGroup.items.length,
         0,
@@ -916,15 +960,39 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
       ['proposedVersion', selection.proposedVersion, node.versions.proposed],
       ['hardPinned', selection.hardPinned, node.hardPinned],
     ];
-    matchingFields.forEach(([field, selectionValue, graphValue]) => {
-      if (!Object.is(selectionValue, graphValue)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['graph', 'nodes', nodeIndex, field],
-          message: 'Package graph nodes must match their canonical selection',
-        });
-      }
-    });
+    addMatchingFieldIssues(
+      context,
+      ['graph', 'nodes', nodeIndex],
+      matchingFields,
+      'Package graph nodes must match their canonical selection',
+    );
+  });
+
+  projection.packages.forEach((selection, selectionIndex) => {
+    const graphNode = graphNodesById.get(`package:${selection.packageId}`);
+    if (
+      selection.proposed
+      && (graphNode === undefined || graphNode.kind !== 'package')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['packages', selectionIndex, 'proposed'],
+        message: 'Every proposed package selection must have a graph node',
+      });
+    }
+    const actionStateChanged = selection.actual !== selection.proposed
+      || (
+        selection.actual
+        && selection.proposed
+        && selection.actualVersion !== selection.proposedVersion
+      );
+    if (actionStateChanged && !packageDiffItemsById.has(selection.packageId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['packages', selectionIndex],
+        message: 'Every package membership or version change must have a diff item',
+      });
+    }
   });
 
   const verdictDiagnosticCodes = new Set(

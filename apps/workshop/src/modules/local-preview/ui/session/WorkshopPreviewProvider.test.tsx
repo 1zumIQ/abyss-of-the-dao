@@ -54,12 +54,21 @@ import {
   WorkshopTavernBridgeActionError,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  createLocalPreviewProposalStateV1,
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+} from '@/modules/local-preview/domain';
+import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
 } from '@/modules/local-preview/worker';
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import {
+  createEmptyLocalPreviewProjectionV3,
+  createLocalPreviewProjectionV3,
+} from '@/modules/local-preview/ui/view-model';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -84,6 +93,50 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV3(),
 });
+
+function removedActualPackageProjection(packageId: string) {
+  const actual = deepFreezeLocalPreviewValue({
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    cardContext: 'exact',
+    coreVersion: null,
+    cardManifestHash: null,
+    closureStatus: 'not-hydrated',
+    availableComponents: [],
+    components: [],
+    packages: [{
+      kind: 'package',
+      id: packageId,
+      packageType: 'dlc',
+      selectedRelease: {
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available',
+      },
+      observedReleases: [{
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available',
+      }],
+      entries: [],
+      diagnostics: [],
+    }],
+    diagnostics: [],
+  }) as LocalPreviewActualStateV1;
+  return createLocalPreviewProjectionV3({
+    registryIndex: null,
+    actual,
+    proposalState: createLocalPreviewProposalStateV1(actual),
+    closure: null,
+    packageIntents: new Map([[packageId, {
+      operation: 'remove',
+      version: null,
+    }]]),
+    sessionRevision: 1,
+    checking: false,
+    readOnly: false,
+    missingActualReason: 'pending-card-context',
+  });
+}
 
 describe('Workshop artifact browser authorization', () => {
   it('pins authorization and resource fetches to the shared Workshop policy', async () => {
@@ -897,19 +950,7 @@ describe('Workshop preview React session boundary', () => {
 
     currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
-      projection: {
-        ...READY_STATE.projection,
-        kind: 'intent-overlay',
-        packages: [{
-          packageId: 'dlc:daoyuan.a',
-          actualVersion: '1.0.0',
-          proposedVersion: null,
-          actual: true,
-          proposed: false,
-          hardPinned: false,
-          intent: { operation: 'remove', version: null },
-        }],
-      },
+      projection: removedActualPackageProjection('dlc:daoyuan.a'),
     });
     revision += 1;
     await act(async () => {

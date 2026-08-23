@@ -225,16 +225,16 @@ export function presentReleasePackageInstall(
   const removing = selection.intent?.operation === 'remove';
   const retainingInstalledRelease = removing && installed && !selection.proposed;
 
-  let primary: PackageInstallPrimaryAction | null = null;
-  if (context.availability === 'available') {
-    if (retainingInstalledRelease) {
-      primary = {
-        label: '撤销卸载',
-        icon: null,
-        intent: Object.freeze({ operation: 'clear' as const }),
-        disabled: false,
-      };
-    } else if (selection.hardPinned && selected) {
+  let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease
+    ? {
+      label: '撤销卸载',
+      icon: null,
+      intent: Object.freeze({ operation: 'clear' as const }),
+      disabled: false,
+    }
+    : null;
+  if (!retainingInstalledRelease && context.availability === 'available') {
+    if (selection.hardPinned && selected) {
       primary = {
         label: '取消固定',
         icon: 'pin-off',
