@@ -35,6 +35,7 @@ import {
 import {
   draftStylePathSchemaV1,
   entryIdSchema,
+  projectDraftEntryPlatformIdentity,
   type AuthoringDraftDataV1,
   type BlobId,
   type DraftEntryV1,
@@ -1671,7 +1672,14 @@ function orderedEntries(draft: AuthoringDraftDataV1) {
   ].map((entryId, order) => {
     const entry = draft.entries[entryId];
     if (!entry) return integrityFailure('Workshop Draft ordering references a missing entry');
-    return { entryId, type: entry.type, label: entryLabel(entry), order };
+    const identity = projectDraftEntryPlatformIdentity(entry);
+    return {
+      entryId,
+      type: entry.type,
+      localId: identity.localId,
+      label: entryLabel(entry),
+      order,
+    };
   });
 }
 

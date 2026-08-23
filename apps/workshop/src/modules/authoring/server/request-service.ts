@@ -110,6 +110,11 @@ export type WorkshopAuthoringRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<CreatedDraftEntry>;
+  importEntries: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
   updateEntry: (
     request: Request,
     command: unknown,
@@ -396,6 +401,13 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.createEntry(actor, transaction, command),
+      ),
+    ),
+    importEntries: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.importEntries(actor, transaction, command),
       ),
     ),
     updateEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(

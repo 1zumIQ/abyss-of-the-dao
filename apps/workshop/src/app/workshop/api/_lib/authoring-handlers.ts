@@ -8,6 +8,7 @@ import {
   deleteDraftEntryCommandSchemaV1,
   deleteDraftStyleCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
+  importDraftEntriesCommandSchemaV1,
   reorderDraftEntriesCommandSchemaV1,
   reorderDraftStylesCommandSchemaV1,
   updateDraftBasicCommandSchemaV1,
@@ -19,6 +20,7 @@ import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
 } from '@/modules/authoring/domain';
@@ -55,6 +57,8 @@ export const WORKSHOP_README_COMMAND_JSON_MAX_BYTES =
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
 export const WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES =
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
+export const WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES =
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES + WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES;
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
@@ -485,6 +489,21 @@ export function createWorkshopAuthoringHttpHandlers(
       'reorderStyles',
     ),
     createEntry,
+    importEntries: (request: Request, params: Promise<DynamicParameters>) => mutateDraft(
+      request,
+      params,
+      {
+        method: 'POST',
+        operation: 'importEntries',
+        schema: importDraftEntriesCommandSchemaV1,
+        maxBytes: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
+        invoke: (service, command) => service.importEntries(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
+    ),
     updateEntry: (request: Request, params: Promise<DynamicParameters>) => mutateEntry(
       request,
       params,

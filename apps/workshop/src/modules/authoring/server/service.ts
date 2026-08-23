@@ -21,6 +21,8 @@ import {
   deletedDraftAssetSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   getAuthoringDraftCommandSchemaV1,
+  importDraftEntries,
+  importDraftEntriesCommandSchemaV1,
   listAuthoringPackagesCommandSchemaV1,
   reorderDraftEntries,
   reorderDraftEntriesCommandSchemaV1,
@@ -190,6 +192,11 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<CreatedDraftEntry>;
+  importEntries: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
   updateEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -481,6 +488,40 @@ export function createWorkshopAuthoringService<Transaction>(
         },
       }));
       return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    },
+
+    async importEntries(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = importDraftEntriesCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => {
+          const imported = importDraftEntries(currentDraft, command.data, identities);
+          for (const entryId of imported.createdEntryIds) {
+            const entry = imported.draft.entries[entryId];
+            if (!entry) {
+              throw new WorkshopAuthoringError(
+                'DRAFT_DATA_INVALID',
+                'Imported Workshop entry is missing',
+              );
+            }
+            requireWorkshopAuthoringEntrySize(entry);
+          }
+          return {
+            draft: imported.draft,
+            identityDelta: {
+              createdEntryIds: imported.createdEntryIds,
+              deletedEntryIds: imported.deletedEntryIds,
+              createdAssetIds: [],
+              deletedAssetIds: [],
+            },
+            result: null,
+          };
+        },
+      }));
+      return mutation.savedDraft;
     },
 
     async updateEntry(actor, transaction, rawCommand) {

@@ -1,6 +1,6 @@
 ---
 feature: workshop-tavern-json-import
-status: designed
+status: in-progress
 updated: 2026-08-23
 branch: dev-cf
 commits: pending
@@ -39,10 +39,11 @@ storage，服务端只接收已经转换并通过 Workshop import command Schema
 - 当前 SillyTavern 批量 Regex 导出：上述 Regex object 的非空数组；虽然产品最低要求是单条，
   接受当前原生批量导出可保持同一格式边界而不增加第二套转换器。
 
-输入按 UTF-8 预算限制为 16 MiB，单次最多转换 4,096 个条目；超限、空输入、空集合、JSON
-语法错误、顶层结构不支持或所需字段类型错误均产生阻断 issue。JSON 语法错误尽量给出行列；
-字段错误使用 JSON Pointer 风格路径定位。解析器不通过字符串强转修复布尔、数组或数字类型，
-也不在有阻断 issue 时返回可提交结果。
+输入复用 Workshop 本地第三方 JSON 的统一防御预算：UTF-8 总量 16 MiB、嵌套深度 32、节点
+200,000、单字符串 4 MiB，单次最多转换 4,096 个条目。超限、重复 object key、空输入、空集合、
+JSON 语法错误、顶层结构不支持或所需字段类型错误均产生阻断 issue；重复 key 必须在
+`JSON.parse` 静默覆盖前失败。JSON 语法错误尽量给出行列，字段错误使用 JSON Pointer 风格路径
+定位。解析器不通过字符串强转修复布尔、数组或数字类型，也不在有阻断 issue 时返回可提交结果。
 
 文本只做 Workshop 持久化必需的 LF/NFC 规范化，并把发生规范化的路径列为 warning。未知字段、
 有意义但 Workshop 无对应语义的 Tavern 字段，以及确定的兼容转换也必须列为 warning；不静默
@@ -59,7 +60,8 @@ storage，服务端只接收已经转换并通过 Workshop import command Schema
   `after_char`，与现有发布 Schema 的一致性规则相同。`use_regex` 固定为 `true`，图片初始为空。
 - probability、depth、selectiveLogic、recursion、timed effects、group、role、vector、trigger、
   scan/case/whole-word 等当前双方共有字段逐项映射；缺失字段使用 SillyTavern 当前新条目默认值。
-- `addMemo`、character filter、`extra` 以及未知的非空字段没有 Workshop 条目语义时保留可定位
+- `addMemo` 只是 SillyTavern 编辑器展示开关，实际 memo `comment` 已完整映射，因此不生成无意义
+  warning；character filter、`extra` 以及未知的非空字段没有 Workshop 条目语义时仍保留可定位
   warning，不把它们伪装成已迁移字段。
 
 Regex 映射保留 script name、find/replace、trim strings、disabled、run-on-edit、macro substitution、
@@ -94,9 +96,10 @@ Draft 基本信息、relations、README、styles、assets、版本和发布状�
 ### [S2.4] 单次原子 Draft mutation
 
 新增一个 Workshop-only current command，把 `draftId`、`expectedRevision`、`append | replace`
-模式和已经严格解码的 import candidates 一次提交。命令受 16 MiB request cap、条目数量上限、
-每条现有 Authoring 1 MiB section cap、权限、草稿可编辑状态、revision CAS、Draft Schema、配额和
-数据库事务共同保护。
+模式和已经严格解码的 import candidates 一次提交。原始输入仍受 16 MiB 限制；规范化命令另设
+48 MiB 上限，以容纳世界书名称投影和当前默认字段带来的确定性膨胀，同时继续拒绝无界请求。
+命令还受条目数量上限、每条现有 Authoring 1 MiB section cap、权限、草稿可编辑状态、revision
+CAS、Draft Schema、配额和数据库事务共同保护。
 
 Authoring domain reducer 在一个 `persistence.mutateDraft` 调用中分配 `entry_*` UUIDv7、消解
 Worldbook/Regex 本地身份、组装条目 record 与 ordering，并返回完整 created/deleted identity delta。

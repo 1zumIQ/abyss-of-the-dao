@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
+  parseTavernJsonImport,
   workshopAuthoringCanonicalDocumentByteLength,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
@@ -389,6 +390,60 @@ describe('Workshop authoring service', () => {
       entryId: `entry_${ids[0]}`,
       revision: 1,
     });
+  });
+
+  it('imports every decoded Tavern candidate through one trusted Draft mutation', async () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        7: { uid: 7, comment: 'North', content: 'Snow lore' },
+      },
+    }), { mode: 'append', existingEntries: [] });
+    if (!preview.canImport) throw new Error('Expected valid Tavern fixture');
+    let mutateDraftCalls = 0;
+    async function mutateDraft<Result>(
+      _transaction: typeof transaction,
+      record: MutateAuthoringDraftRecord<Result>,
+    ) {
+      mutateDraftCalls += 1;
+      const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
+      expect(mutation.identityDelta).toEqual({
+        createdEntryIds: [`entry_${ids[0]}`],
+        deletedEntryIds: [],
+        createdAssetIds: [],
+        deletedAssetIds: [],
+      });
+      expect(mutation.draft.entries[`entry_${ids[0]}`]).toMatchObject({
+        type: 'worldbook',
+        content: { worldbook: { id: 7, comment: 'North' } },
+      });
+      return {
+        ok: true as const,
+        value: {
+          savedDraft: {
+            draftId: record.draftId,
+            revision: record.expectedRevision + 1,
+            changed: true,
+            payloadBytes: 512,
+          },
+          result: mutation.result,
+        },
+      };
+    }
+    const service = createWorkshopAuthoringService(
+      persistenceWith({ mutateDraft }),
+      () => ids[0],
+    );
+
+    await expect(service.importEntries(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 3,
+        mode: 'append',
+        entries: preview.entries,
+      },
+    })).resolves.toMatchObject({ draftId: ids[2], revision: 4 });
+    expect(mutateDraftCalls).toBe(1);
   });
 
   it('applies section-scoped CAS mutations through the shared Draft transaction', async () => {

@@ -4,6 +4,7 @@ import {
   WorkshopAuthoringError,
   createBlankAuthoringDraft,
   createDraftEntry,
+  parseTavernJsonImport,
   type CreatedPackageDraft,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain';
@@ -16,6 +17,7 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
+  WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
   createWorkshopAuthoringHttpHandlers,
 } from './authoring-handlers';
 
@@ -90,6 +92,7 @@ function serviceWith(
     deleteStyle: unused,
     reorderStyles: unused,
     createEntry: unused,
+    importEntries: unused,
     updateEntry: unused,
     convertEntry: unused,
     deleteEntry: unused,
@@ -398,6 +401,54 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(response.status).toBe(413);
     expect(request.bodyUsed).toBe(false);
     expect(updateReadme).not.toHaveBeenCalled();
+  });
+
+  it('binds bounded Tavern imports to the Draft path before one service call', async () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: { 7: { uid: 7, comment: 'North', content: 'Snow lore' } },
+    }), { mode: 'append', existingEntries: [] });
+    if (!preview.canImport) throw new Error('Expected valid Tavern fixture');
+    const importEntries = vi.fn<WorkshopAuthoringRequestService['importEntries']>(
+      async () => saved,
+    );
+    const handlers = createWorkshopAuthoringHttpHandlers({
+      getRequestService: () => serviceWith({ importEntries }),
+      environment,
+    });
+    const command = (addressedDraftId = draftId) => ({
+      schemaVersion: 1,
+      data: {
+        draftId: addressedDraftId,
+        expectedRevision: 3,
+        mode: 'append',
+        entries: preview.entries,
+      },
+    });
+
+    const success = await handlers.importEntries(
+      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/import`, command()),
+      parameters({ draftId }),
+    );
+    const mismatch = await handlers.importEntries(
+      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/import`, command(otherDraftId)),
+      parameters({ draftId }),
+    );
+    const oversizedRequest = requestWith(
+      'POST',
+      `/workshop/api/drafts/${draftId}/entries/import`,
+      command(),
+      { 'Content-Length': String(WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES + 1) },
+    );
+    const oversized = await handlers.importEntries(
+      oversizedRequest,
+      parameters({ draftId }),
+    );
+
+    expect(success.status).toBe(200);
+    expect(mismatch.status).toBe(400);
+    expect(oversized.status).toBe(413);
+    expect(oversizedRequest.bodyUsed).toBe(false);
+    expect(importEntries).toHaveBeenCalledOnce();
   });
 
   it('binds complete entry mutations to every path identity', async () => {

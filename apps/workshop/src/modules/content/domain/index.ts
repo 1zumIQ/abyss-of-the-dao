@@ -1,3 +1,4 @@
+export * from './bounded-json';
 export * from './draft';
 export * from './draft-slices';
 export * from './draft-entry-identity';

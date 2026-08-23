@@ -1,0 +1,278 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  parseTavernJsonImport,
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
+} from './tavern-json-import';
+
+describe('parseTavernJsonImport', () => {
+  it('projects a current SillyTavern worldbook export and reports visible normalization', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        7: {
+          uid: 7,
+          displayIndex: 12,
+          comment: '北境\r\n传说',
+          content: 'Cafe\u0301',
+          key: ['雪'],
+          keysecondary: ['霜'],
+          constant: false,
+          vectorized: false,
+          selective: true,
+          selectiveLogic: 3,
+          addMemo: true,
+          order: 90,
+          position: 4,
+          disable: true,
+          probability: 80,
+          useProbability: true,
+          depth: 6,
+          role: 2,
+          scanDepth: null,
+          useGroupScoring: null,
+          characterFilter: {
+            isExclude: false,
+            names: ['Xiaoguang'],
+            tags: [],
+          },
+          extra: { provider: 'third-party' },
+        },
+      },
+      originalData: { source: 'character_book' },
+    }), {
+      mode: 'append',
+      existingEntries: [],
+    });
+
+    expect(preview.format).toBe('worldbook');
+    expect(preview.counts).toEqual({ total: 1, worldbook: 1, regex: 0 });
+    expect(preview.canImport).toBe(true);
+    expect(preview.entries).toEqual([
+      expect.objectContaining({
+        type: 'worldbook',
+        sourceId: 7,
+        content: expect.objectContaining({
+          displayName: '北境\n传说',
+          images: [],
+          worldbook: expect.objectContaining({
+            comment: '北境\n传说',
+            content: 'Café',
+            keys: ['雪'],
+            secondary_keys: ['霜'],
+            insertion_order: 90,
+            enabled: false,
+            position: 'after_char',
+            use_regex: true,
+            extensions: expect.objectContaining({
+              display_index: 12,
+              position: 4,
+              probability: 80,
+              selectiveLogic: 3,
+              depth: 6,
+              role: 2,
+              use_group_scoring: false,
+            }),
+          }),
+        }),
+      }),
+    ]);
+    expect(preview.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ severity: 'warning', path: '/entries/7/comment' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/7/content' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/7/useGroupScoring' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/7/characterFilter' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/7/extra' }),
+      expect.objectContaining({ severity: 'warning', path: '/originalData' }),
+    ]));
+    expect(preview.issues).not.toContainEqual(expect.objectContaining({
+      path: '/entries/7/addMemo',
+    }));
+  });
+
+  it('projects native single and bulk Regex exports with SillyTavern legacy placement semantics', () => {
+    const single = parseTavernJsonImport(JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174000',
+      scriptName: '清理空行',
+      findRegex: '/\\n{3,}/g',
+      replaceString: '\n\n',
+      trimStrings: ['unused'],
+      placement: [0],
+      disabled: false,
+      markdownOnly: false,
+      promptOnly: false,
+      runOnEdit: true,
+      substituteRegex: 2,
+      minDepth: -1,
+      maxDepth: null,
+    }), {
+      mode: 'append',
+      existingEntries: [],
+    });
+
+    expect(single.format).toBe('regex-single');
+    expect(single.canImport).toBe(true);
+    expect(single.entries).toEqual([
+      {
+        type: 'regex',
+        sourceId: '123e4567-e89b-42d3-a456-426614174000',
+        content: {
+          scriptName: '清理空行',
+          findRegex: '/\\n{3,}/g',
+          replaceString: '\n\n',
+          trimStrings: ['unused'],
+          placement: [1, 2, 3, 5, 6],
+          disabled: false,
+          markdownOnly: true,
+          promptOnly: true,
+          runOnEdit: true,
+          substituteRegex: 2,
+          minDepth: -1,
+          maxDepth: null,
+        },
+      },
+    ]);
+    expect(single.issues).toContainEqual(expect.objectContaining({
+      severity: 'warning',
+      path: '/placement',
+    }));
+
+    const bulk = parseTavernJsonImport(JSON.stringify([
+      {
+        id: '123e4567-e89b-42d3-a456-426614174000',
+        scriptName: 'A',
+        findRegex: 'a',
+        placement: [4],
+      },
+      {
+        id: '123e4567-e89b-42d3-a456-426614174000',
+        scriptName: 'B',
+        findRegex: 'b',
+        placement: [2],
+      },
+    ]), {
+      mode: 'append',
+      existingEntries: [{
+        type: 'regex',
+        localId: '123e4567-e89b-42d3-a456-426614174000',
+      }],
+    });
+
+    expect(bulk.format).toBe('regex-batch');
+    expect(bulk.counts).toEqual({ total: 2, worldbook: 0, regex: 2 });
+    expect(bulk.entries[0]).toEqual(expect.objectContaining({
+      content: expect.objectContaining({ placement: [3] }),
+    }));
+    expect(bulk.issues.filter((issue) => issue.code === 'identity-conflict')).toHaveLength(3);
+  });
+
+  it('keeps draft-repairable values importable while locating publish constraints', () => {
+    const worldbook = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        2: {
+          uid: 2,
+          comment: '',
+          content: 'Draft lore',
+          position: 8,
+          probability: 101,
+          groupWeight: 0,
+        },
+      },
+    }), { mode: 'append', existingEntries: [] });
+    expect(worldbook.canImport).toBe(true);
+    expect(worldbook.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ severity: 'warning', path: '/entries/2/comment' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/2/position' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/2/probability' }),
+      expect.objectContaining({ severity: 'warning', path: '/entries/2/groupWeight' }),
+    ]));
+
+    const regex = parseTavernJsonImport(JSON.stringify({
+      scriptName: ' Needs trim ',
+      findRegex: 'x',
+      placement: [2],
+      minDepth: -2,
+      maxDepth: 10_000,
+    }), { mode: 'append', existingEntries: [] });
+    expect(regex.canImport).toBe(true);
+    expect(regex.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ severity: 'warning', path: '/scriptName' }),
+      expect.objectContaining({ severity: 'warning', path: '/minDepth' }),
+      expect.objectContaining({ severity: 'warning', path: '/maxDepth' }),
+    ]));
+  });
+
+  it('blocks malformed JSON, unsupported roots, and field type errors without candidates', () => {
+    const malformed = parseTavernJsonImport('{\n  "entries": {', {
+      mode: 'append',
+      existingEntries: [],
+    });
+    expect(malformed.canImport).toBe(false);
+    expect(malformed.entries).toEqual([]);
+    expect(malformed.issues[0]).toEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'json-syntax',
+    }));
+    expect(malformed.issues[0]?.message).toContain('第 2 行');
+
+    const unsupported = parseTavernJsonImport('{"hello":"world"}', {
+      mode: 'append',
+      existingEntries: [],
+    });
+    expect(unsupported.canImport).toBe(false);
+    expect(unsupported.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'unsupported-root',
+      path: '',
+    }));
+
+    const wrongType = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        0: { uid: 0, comment: 42 },
+      },
+    }), {
+      mode: 'replace',
+      existingEntries: [],
+    });
+    expect(wrongType.canImport).toBe(false);
+    expect(wrongType.entries).toEqual([]);
+    expect(wrongType.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'field-invalid',
+      path: '/entries/0/comment',
+    }));
+
+    const duplicateKey = parseTavernJsonImport(
+      '{"scriptName":"First","scriptName":"Second","findRegex":"x","placement":[2]}',
+      { mode: 'append', existingEntries: [] },
+    );
+    expect(duplicateKey.canImport).toBe(false);
+    expect(duplicateKey.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'duplicate-key',
+      path: '/scriptName',
+    }));
+
+    const tooDeep = parseTavernJsonImport(
+      `${'['.repeat(33)}${']'.repeat(33)}`,
+      { mode: 'append', existingEntries: [] },
+    );
+    expect(tooDeep.canImport).toBe(false);
+    expect(tooDeep.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'resource-limit',
+    }));
+  });
+
+  it('rejects source text beyond the bounded import budget', () => {
+    const preview = parseTavernJsonImport(
+      ' '.repeat(WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES + 1),
+      { mode: 'append', existingEntries: [] },
+    );
+    expect(preview.canImport).toBe(false);
+    expect(preview.entries).toEqual([]);
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'source-too-large',
+    }));
+  });
+});

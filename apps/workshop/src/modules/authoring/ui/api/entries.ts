@@ -3,7 +3,11 @@
 import {
   savedAuthoringDraftSchemaV1,
 } from '@/modules/authoring/domain/contracts';
-import { createdDraftEntrySchemaV1 } from '@/modules/authoring/domain/entry-mutations';
+import {
+  createdDraftEntrySchemaV1,
+  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportModeV1,
+} from '@/modules/authoring/domain';
 import {
   workshopAuthoringEntryListSchemaV1,
   workshopAuthoringEntryReadModelSchemaV1,
@@ -48,6 +52,19 @@ export function createEntry(input: Readonly<{
   return requestData(
     draftPath(input.draftId, '/entries'),
     createdDraftEntrySchemaV1,
+    jsonRequest('POST', { schemaVersion: 1, data: input }),
+  );
+}
+
+export function importEntries(input: Readonly<{
+  draftId: string;
+  expectedRevision: number;
+  mode: TavernJsonImportModeV1;
+  entries: readonly TavernJsonImportEntryCandidateV1[];
+}>): Promise<DraftSectionSaveResult> {
+  return requestData(
+    draftPath(input.draftId, '/entries/import'),
+    savedAuthoringDraftSchemaV1,
     jsonRequest('POST', { schemaVersion: 1, data: input }),
   );
 }

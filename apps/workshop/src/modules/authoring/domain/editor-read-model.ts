@@ -2,7 +2,9 @@ import {
   assetIdSchema,
   displayTextSchema,
   draftEntrySchemaV1,
+  draftRegexEntrySchemaV1,
   draftStylePathSchemaV1,
+  draftWorldbookEntrySchemaV1,
   entryIdSchema,
   packageVersionSchema,
   packageSummaryInputSchema,
@@ -202,12 +204,24 @@ export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
   conflicts: z.record(z.string(), z.string()),
 });
 
-export const workshopAuthoringEntrySummarySchemaV1 = z.strictObject({
+const workshopAuthoringEntrySummaryShapeV1 = {
   entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
   label: z.string().max(120),
   order: z.number().int().nonnegative().safe(),
-});
+} as const;
+
+export const workshopAuthoringEntrySummarySchemaV1 = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...workshopAuthoringEntrySummaryShapeV1,
+    type: z.enum(['worldbook', 'character']),
+    localId: draftWorldbookEntrySchemaV1.shape.id,
+  }),
+  z.strictObject({
+    ...workshopAuthoringEntrySummaryShapeV1,
+    type: z.literal('regex'),
+    localId: draftRegexEntrySchemaV1.shape.id,
+  }),
+]);
 
 export const workshopAuthoringEntryListSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
