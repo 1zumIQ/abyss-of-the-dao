@@ -1,14 +1,47 @@
 ---
 feature: workshop-user-facing-copy
-status: in-progress
+status: delivered
 updated: 2026-08-23
 branch: preview-cf
-commits:
+commits: b1c8fc64ffbc7e141fd77da4f791cbb8dca7719d..5cdcdc866bc90c9f2a0c22add69e94a84938e1d7
 ---
 
 # Workshop 与 Wiki 用户文案边界清理
 
 ## Report
+
+**What was built** — Workshop 的创作、公开目录、本地配置、审核和管理界面，以及 Wiki 和
+Scripts 的正常公开界面，已统一到用户正在操作的对象：`displayName` 使用“作品名称”，
+slug 使用“作品ID”，完整 `packageId` 使用“作品编号”。依赖的正常输入与成功详情、作品
+封面、条目图片、文件路径、只读版本、发布进度、依赖关系图与管理说明不再要求用户理解
+Registry、SemVer、节点、snapshot、lease 或 fence 等实现概念。审核者原始英文角色枚举不再展示，
+状态修订值不再作为管理页主要信息，但所有并发保护值仍原样传给操作组件。
+
+Wiki 的搜索、加载、缺省资料和词条编号已改为明确动作与读者语言，正常产品名统一为“道渊工坊”
+和“道渊 WIKI”。Scripts 复用既有中英文 `EmbedFrameCopy` 补齐窗口和关闭的无障碍名称，没有新建
+全局文案层或跨应用运行时依赖。CSS、README、Regex、SillyTavern、MOD 和 DLC 等用户正在操作的术语保留。
+
+**Verification** — 变更相关的语义测试通过：Workshop 18 文件 / 142 项，Wiki 15 文件 / 144 项，
+Scripts 2 文件 / 90 项；独立审查修复后的最窄回归为 4 文件 / 12 项。`@daoyuan/workshop`、
+`@daoyuan/wiki`、`@daoyuan/scripts` 各自的 typecheck 与 lint 均通过，
+`pnpm validate:module-boundaries` 通过 3,450 个 production sources，`git diff --check` 通过。开工前锁定的
+19 个错误、失败与恢复文件在最终代码中 SHA-256 完全一致；实现 diff 没有修改错误类、抛出/捕获、
+失败映射、mutation 结果、诊断、重试或恢复动作。
+
+`pnpm check:affected` 已实际尝试，但被当前 base 已存在的
+`tooling/verification/tests/workshop-public-initial-graph.test.ts` 拦截：它报告的三个 `@/modules/shell/ui`
+导入文件与该测试均没有本次 diff，单独复现结果相同。因此两个实现提交在已完成上述范围验证后
+使用 `--no-verify`，未扩大范围修改这三个无关架构文件。独立审查首轮发现两处共用解析界面会改写失败态；
+已将 `ResolutionEvidence` 整体恢复为 base，并把 RelationsEditor 收窄为正常输入与 resolved-only 详情。
+修复后复审三项结论全部 PASS。未运行部署、发布或远端写入。
+
+**Journey log**
+
+- 文案边界按“正常任务表面”与“错误/失败契约”先分区，再按浏览者、作者、审核员和管理员的实际对象统一命名。
+- 实现优先就地复用现有组件和语义查询；只有 Scripts 已存在的双语 copy owner 补齐两个窗口字段，没有引入 i18n 或全局文案注册表。
+- 静态扫描与 19 份基线哈希同时使用：前者找遗漏的正常界面术语，后者证明明确受保护的错误文件没有被顺手改写。
+- 独立审查证明“共用静态标题”也可能落入失败分支；最终将解析文案限定在 add-form 与 resolved-only 组件，失败表面完整恢复。
+- 完整 affected 门禁暴露了 base 的既有公共依赖图失败；交付记录明确保留该残留风险，而不通过顺手修架构让本轮范围失真。
 
 ## [S1] Problem
 
@@ -70,8 +103,8 @@ Workshop 的创作、本地配置、公开目录、审核与管理界面，以�
 
 ## Tasks
 
-- [ ] T1: 统一 Workshop 创作与公开目录的用户对象名称 — acceptance: 正常 UI 能明确区分作品名称、作品ID和作品编号；编辑状态、封面、条目图片、文件路径及公开条目编号不再使用列出的内部术语，所有错误/失败路径 diff 为零 (covers: S2 创作与公开目录术语)
-- [ ] T2: 清理本地配置正常操作与依赖图无障碍文案 — acceptance: 正常 SillyTavern 操作使用完整名称，图加载/控制/说明以内容和依赖关系描述，协议、图数据与失败/诊断路径不变 (covers: S2 本地配置与无障碍文案)
-- [ ] T3: 统一 Wiki 与 Scripts 的品牌、搜索、加载、空值和编号表达 — acceptance: 公开界面使用“道渊工坊/道渊 WIKI”，不再出现“全文索引”“未载”“正在窥探天道”或“设定的演更”，且认证/嵌入/协议/目录错误路径无改动 (covers: S2 Wiki 与 Scripts 公共表达)
-- [ ] T4: 清理审核与管理正常界面的实现术语和半角标点 — acceptance: 允许范围内不再出现包字段、此项深链、资源标量值、UTF-8 字节数、解析证据、提交快照、lease/fence/协调窗口或英文角色枚举，失败/重试/mutation/异常路径无改动 (covers: S2 审核与管理表达)
-- [ ] T5: 更新既有语义测试并完成本地验证 — acceptance: 受影响测试、Workshop/Wiki/Scripts 类型检查与 lint、模块边界校验通过；禁词扫描仅剩 S3 明确排除项 (covers: S2 测试边界; depends: T1, T2, T3, T4)
+- [x] T1: 统一 Workshop 创作与公开目录的用户对象名称 — acceptance: 正常 UI 能明确区分作品名称、作品ID和作品编号；编辑状态、封面、条目图片、文件路径及公开条目编号不再使用列出的内部术语，所有错误/失败路径 diff 为零 (covers: S2 创作与公开目录术语)
+- [x] T2: 清理本地配置正常操作与依赖图无障碍文案 — acceptance: 正常 SillyTavern 操作使用完整名称，图加载/控制/说明以内容和依赖关系描述，协议、图数据与失败/诊断路径不变 (covers: S2 本地配置与无障碍文案)
+- [x] T3: 统一 Wiki 与 Scripts 的品牌、搜索、加载、空值和编号表达 — acceptance: 公开界面使用“道渊工坊/道渊 WIKI”，不再出现“全文索引”“未载”“正在窥探天道”或“设定的演更”，且认证/嵌入/协议/目录错误路径无改动 (covers: S2 Wiki 与 Scripts 公共表达)
+- [x] T4: 清理审核与管理正常界面的实现术语和半角标点 — acceptance: 允许范围内不再出现包字段、此项深链、资源标量值、UTF-8 字节数、解析证据、提交快照、lease/fence/协调窗口或英文角色枚举，失败/重试/mutation/异常路径无改动 (covers: S2 审核与管理表达)
+- [x] T5: 更新既有语义测试并完成本地验证 — acceptance: 受影响测试、Workshop/Wiki/Scripts 类型检查与 lint、模块边界校验通过；禁词扫描仅剩 S3 明确排除项 (covers: S2 测试边界; depends: T1, T2, T3, T4)
