@@ -1,4 +1,7 @@
 import {
+  createRegistryLosslessCanonicalWireSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+import {
   cardComponentSchemaV1,
   cardCoreVersionSchema,
   cardManifestDataSchemaV2,
@@ -44,7 +47,6 @@ import {
   registrySha256Schema,
 } from './snapshot-common';
 import {
-  createLosslessCanonicalWireSchema,
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,
   type RegistryCanonicalIdentity,
@@ -543,29 +545,33 @@ function addRegistryIndexIssues(
   }
 }
 
-export const registryIndexWireSchemaV1 = createLosslessCanonicalWireSchema(
-  registryIndexObjectSchemaV1,
-  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
-);
-
-export const registryIndexWireSchemaV2 = createLosslessCanonicalWireSchema(
-  registryIndexObjectSchemaV2,
-  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
-);
-
-export const registryIndexWireSchemaV3 = createLosslessCanonicalWireSchema(
-  registryIndexObjectSchemaV3,
-  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
-);
-
-export const registryIndexPersistedWireSchema = createLosslessCanonicalWireSchema(
-  z.discriminatedUnion('schemaVersion', [
+export const registryIndexWireSchemaV1 =
+  createRegistryLosslessCanonicalWireSchema(
     registryIndexObjectSchemaV1,
+    { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+  );
+
+export const registryIndexWireSchemaV2 =
+  createRegistryLosslessCanonicalWireSchema(
     registryIndexObjectSchemaV2,
+    { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+  );
+
+export const registryIndexWireSchemaV3 =
+  createRegistryLosslessCanonicalWireSchema(
     registryIndexObjectSchemaV3,
-  ]),
-  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
-);
+    { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+  );
+
+export const registryIndexPersistedWireSchema =
+  createRegistryLosslessCanonicalWireSchema(
+    z.discriminatedUnion('schemaVersion', [
+      registryIndexObjectSchemaV1,
+      registryIndexObjectSchemaV2,
+      registryIndexObjectSchemaV3,
+    ]),
+    { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+  );
 
 export type RegistryCardManifestV1 = z.infer<typeof registryCardManifestSchemaV1>;
 export type RegistryAvailablePackageReleaseV1 = z.infer<

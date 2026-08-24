@@ -11,9 +11,7 @@ export {
 export {
   getAllModalCharacterRouteParams,
   getModalCharacterRouteData,
-  type FoundModalCharacterRouteData,
   type MissingModalCharacterRouteData,
-  type ModalCharacterLoreLinkEntry,
   type ModalCharacterRouteData,
 } from './character-projection';
 export {

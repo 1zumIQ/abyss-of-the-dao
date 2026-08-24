@@ -226,14 +226,8 @@ export function decodeScriptReleaseManifestJson(source: string): ScriptReleaseMa
   return decodeScriptReleaseManifest(persisted);
 }
 
-export function encodeScriptReleaseManifest(
-  manifest: ScriptReleaseManifest,
-): ScriptReleaseManifestEnvelope {
-  return scriptReleaseManifestCodec.encode(manifest);
-}
-
 export function serializeScriptReleaseManifest(manifest: ScriptReleaseManifest): string {
-  return `${JSON.stringify(encodeScriptReleaseManifest(manifest), null, 2)}\n`;
+  return `${JSON.stringify(scriptReleaseManifestCodec.encode(manifest), null, 2)}\n`;
 }
 
 function migrateScriptReleaseManifest(

@@ -349,13 +349,6 @@ export function parseApplauseQuotaAuthorities(
   };
 }
 
-export function parseApplauseQuotaHeaders(
-  headers: Headers,
-  receivedAtMono: number,
-): ApplauseQuotaAuthority | null {
-  return parseApplauseQuotaAuthorities(headers, receivedAtMono)?.account ?? null;
-}
-
 export function getClientBeijingDayWindow(wallNowMs: number): {
   dayId: string;
   resetAtEpochMs: number;

@@ -13,7 +13,10 @@ import {
   useEffect,
 } from 'react';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import {
+  isWorkshopTavernApplyPhaseDismissible,
+  type WorkshopPreviewContextValue,
+} from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import styles from './workshop-preview-panel.module.css';
@@ -47,6 +50,8 @@ export function WorkshopTavernSnapshotPicker({
   const applyState = operation.status === 'applying'
     ? operation.state
     : null;
+  const applyDismissible = applyState === null
+    || isWorkshopTavernApplyPhaseDismissible(applyState.state);
   const actionError = operation.status === 'failed'
     ? operation.message
     : null;
@@ -109,7 +114,7 @@ export function WorkshopTavernSnapshotPicker({
     </Button>
   ) : preparedPreview ? (
     <>
-      {applyState?.dismissible !== false ? (
+      {applyDismissible ? (
         <Button
           onClick={() => {
             void preview.actions.cancelTavernPrepared();
@@ -173,7 +178,7 @@ export function WorkshopTavernSnapshotPicker({
           )}
         </button>
       ) : null}
-      {preparedPreview && applyState?.dismissible !== false ? (
+      {preparedPreview && applyDismissible ? (
         <button
           aria-label="取消应用"
           className="c-mobile-topbar__action"

@@ -1,11 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  decodeVinextPatchManifest,
-  verifyVinextPatches,
-} from './verify-vinext-patches';
+import { verifyVinextPatches } from './verify-vinext-patches';
+
+let temporaryDirectory: string | undefined;
+
+function writeManifest(input: unknown): string {
+  temporaryDirectory = mkdtempSync(join(tmpdir(), 'daoyuan-vinext-patches-'));
+  const path = join(temporaryDirectory, 'manifest.json');
+  writeFileSync(path, JSON.stringify(input));
+  return path;
+}
 
 describe('vinext patch contract', () => {
+  afterEach(() => {
+    if (temporaryDirectory) rmSync(temporaryDirectory, { recursive: true });
+    temporaryDirectory = undefined;
+  });
+
   it('accepts the installed package capabilities', async () => {
     await expect(verifyVinextPatches()).resolves.toMatchObject({
       package: 'vinext',
@@ -13,8 +27,8 @@ describe('vinext patch contract', () => {
     });
   });
 
-  it('strips additive fields from the current manifest', () => {
-    expect(decodeVinextPatchManifest({
+  it('strips additive fields from the current manifest', async () => {
+    await expect(verifyVinextPatches(writeManifest({
       schemaVersion: 5,
       ignored: true,
       data: {
@@ -31,7 +45,7 @@ describe('vinext patch contract', () => {
         ],
         ignored: true,
       },
-    })).toEqual({
+    }))).resolves.toEqual({
       package: 'vinext',
       packageVersion: '1.0.0-beta.5',
       capabilities: [
@@ -46,21 +60,21 @@ describe('vinext patch contract', () => {
     });
   });
 
-  it('rejects an incomplete patch capability set', () => {
-    expect(() => decodeVinextPatchManifest({
+  it('rejects an incomplete patch capability set', async () => {
+    await expect(verifyVinextPatches(writeManifest({
       schemaVersion: 5,
       data: {
         package: 'vinext',
         packageVersion: '1.0.0-beta.5',
         capabilities: ['intercepted-slot-persistence'],
       },
-    })).toThrow();
+    }))).rejects.toThrow('capability manifest is incompatible');
   });
 
-  it('rejects an unknown future manifest', () => {
-    expect(() => decodeVinextPatchManifest({
+  it('rejects an unknown future manifest', async () => {
+    await expect(verifyVinextPatches(writeManifest({
       schemaVersion: 6,
       data: {},
-    })).toThrow();
+    }))).rejects.toThrow('capability manifest is incompatible');
   });
 });

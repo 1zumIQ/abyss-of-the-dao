@@ -41,6 +41,11 @@ export type ImportPolicyConfig = {
     from: string;
     to: string;
   }[];
+  allowedEntryFamilies: readonly {
+    id: string;
+    sourceIds: readonly string[];
+    targetIds: readonly string[];
+  }[];
 };
 
 export type ImportPolicyContext = {
@@ -69,6 +74,10 @@ export type ImportPolicy = {
   areas: readonly PolicyArea[];
   strictSourceRoots: readonly string[];
   allowedEdges: ReadonlySet<string>;
+  allowedEntryFamilies: readonly {
+    sourceIds: ReadonlySet<string>;
+    targetIds: ReadonlySet<string>;
+  }[];
   testSupportEntries: ReadonlyMap<string, { entryFile: string }>;
 };
 
@@ -95,6 +104,10 @@ export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
     allowedEdges: new Set(
       config.allowedEntryEdges.map(({ from, to }) => `${from}\0${to}`),
     ),
+    allowedEntryFamilies: config.allowedEntryFamilies.map((family) => ({
+      sourceIds: new Set(family.sourceIds),
+      targetIds: new Set(family.targetIds),
+    })),
     testSupportEntries: new Map(
       config.testSupportEntries.map((entry) => [entry.importPath, {
         entryFile: normalizeProjectPath(entry.entryFile),
@@ -155,11 +168,23 @@ export function checkImportPolicy(
   }
   if (sourceArea.id === targetArea.id) return { allowed: true };
 
-  if (!policy.allowedEdges.has(`${sourceArea.id}\0${targetArea.id}`)) {
+  if (!isEntryRelationAllowed(policy, sourceArea.id, targetArea.id)) {
     return denied('disallowed-entry-edge', `Dependency ${sourceArea.id} -> ${targetArea.id} is not registered.`);
   }
   if (!targetArea.publicEntries) return { allowed: true };
   return validateExactPublicEntry(targetPath, specifier, targetArea);
+}
+
+function isEntryRelationAllowed(
+  policy: ImportPolicy,
+  sourceId: string,
+  targetId: string,
+): boolean {
+  return sourceId === targetId
+    || policy.allowedEdges.has(`${sourceId}\0${targetId}`)
+    || policy.allowedEntryFamilies.some((family) => (
+      family.sourceIds.has(sourceId) && family.targetIds.has(targetId)
+    ));
 }
 
 function validateExternalConsumer(

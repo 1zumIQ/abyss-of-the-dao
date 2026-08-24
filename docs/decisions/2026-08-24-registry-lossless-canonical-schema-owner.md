@@ -1,6 +1,6 @@
 # ADR：由共享 Registry authority 单点拥有 lossless canonical Zod wrapper
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

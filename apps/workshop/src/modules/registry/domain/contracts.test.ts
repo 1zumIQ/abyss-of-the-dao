@@ -12,11 +12,10 @@ import {
   MAX_REGISTRY_TARGET_CORE_PATH_STEPS,
   MAX_REGISTRY_TARGETS_PAGE_SIZE,
   WorkshopRegistryError,
-  artifactDownloadResponseCodec,
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
   packageListQueryCodec,
-  packageListResponseCodec,
+  packageListResponseEnvelopeSchemaV2,
   publicExactReleaseDetailSchemaV2,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
@@ -25,19 +24,13 @@ import {
   publicReleaseOverviewSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
   publicReleaseRelationsProjectionSchemaV2,
-  publisherDetailResponseCodec,
   publisherPackageListQueryCodec,
   registryTargetSchemaV1,
   registryTargetsQueryCodec,
-  registryTargetsResponseCodec,
+  registryTargetsResponseEnvelopeSchemaV1,
   registryArtifactDownloadApiPath,
-  registryReleaseReadmeRawApiPath,
-  releaseAssetsResponseCodec,
-  releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
-  releaseReadmeResponseCodec,
   releaseRelationsResponseCodec,
-  sameOriginWorkshopApiUrlSchemaV1,
   workshopRegistryErrorCodeSchema,
   type PublicExactReleaseDetailV2,
   type PublicPackageListItemV1,
@@ -286,7 +279,7 @@ describe('Workshop registry public contracts', () => {
       },
     };
 
-    expect(packageListResponseCodec.safeDecode({
+    expect(packageListResponseEnvelopeSchemaV2.safeParse({
       schemaVersion: 2,
       data: {
         items: [
@@ -296,7 +289,7 @@ describe('Workshop registry public contracts', () => {
         nextCursor: null,
       },
     }).success).toBe(true);
-    expect(packageListResponseCodec.safeDecode({
+    expect(packageListResponseEnvelopeSchemaV2.safeParse({
       schemaVersion: 2,
       data: {
         items: [
@@ -306,27 +299,6 @@ describe('Workshop registry public contracts', () => {
         nextCursor: null,
       },
     }).success).toBe(false);
-  });
-
-  it('accepts only canonical same-origin Workshop artifact endpoints', () => {
-    expect(sameOriginWorkshopApiUrlSchemaV1.safeParse(
-      registryArtifactDownloadApiPath(packageId, latestRelease.version),
-    ).success).toBe(true);
-    expect(sameOriginWorkshopApiUrlSchemaV1.safeParse(
-      `https://workshop.invalid${registryArtifactDownloadApiPath(
-        packageId,
-        latestRelease.version,
-      )}`,
-    ).success).toBe(false);
-    expect(sameOriginWorkshopApiUrlSchemaV1.safeParse(
-      '/workshop/api/registry/../private/artifact',
-    ).success).toBe(false);
-    expect(sameOriginWorkshopApiUrlSchemaV1.safeParse(
-      '/workshop/api/registry/artifact#fragment',
-    ).success).toBe(false);
-    expect(sameOriginWorkshopApiUrlSchemaV1.safeParse(
-      `${registryArtifactDownloadApiPath(packageId, latestRelease.version)}?download=1`,
-    ).success).toBe(false);
   });
 
   it('models selectable components and published packages as a discriminated union', () => {
@@ -477,7 +449,7 @@ describe('Workshop registry public contracts', () => {
         }],
       }),
     );
-    expect(registryTargetsResponseCodec.safeDecode({
+    expect(registryTargetsResponseEnvelopeSchemaV1.safeParse({
       schemaVersion: 1,
       data: { targets, nextCursor: null },
     }).success).toBe(false);
@@ -499,23 +471,26 @@ describe('Workshop registry public contracts', () => {
       schemaVersion: 2,
     }).success).toBe(false);
 
-    const response = registryTargetsResponseCodec.encode({
-      targets: [{
-        kind: 'component',
-        targetId: 'daoyuan.core',
-        displayName: 'DaoYuan Core',
-        availableVersions: ['5.2.0'],
-        availableVersionsTruncated: false,
-        knownCoreDependencyPath: [],
-      }],
-      nextCursor: null,
-    });
-    expect(registryTargetsResponseCodec.safeDecode({
+    const response = {
+      schemaVersion: 1 as const,
+      data: {
+        targets: [{
+          kind: 'component' as const,
+          targetId: 'daoyuan.core',
+          displayName: 'DaoYuan Core',
+          availableVersions: ['5.2.0'],
+          availableVersionsTruncated: false,
+          knownCoreDependencyPath: [],
+        }],
+        nextCursor: null,
+      },
+    };
+    expect(registryTargetsResponseEnvelopeSchemaV1.safeParse({
       ...response,
       internal: true,
       data: { ...response.data, totalReleaseRows: 10_000 },
     })).toEqual({ success: true, data: response });
-    expect(registryTargetsResponseCodec.safeDecode({
+    expect(registryTargetsResponseEnvelopeSchemaV1.safeParse({
       ...response,
       schemaVersion: 2,
     }).success).toBe(false);
@@ -548,7 +523,7 @@ describe('Workshop registry public contracts', () => {
     }).success).toBe(true);
   });
 
-  it('roundtrips every current envelope codec and rejects future versions', () => {
+  it('roundtrips every retained current envelope codec and rejects future versions', () => {
     const cases = [
       {
         name: 'package list query',
@@ -559,14 +534,6 @@ describe('Workshop registry public contracts', () => {
           limit: 30,
         }),
         decode: (value: unknown) => packageListQueryCodec.safeDecode(value),
-      },
-      {
-        name: 'package list response',
-        encoded: packageListResponseCodec.encode({
-          items: [{ ...modListItem, thumbnail: null }],
-          nextCursor: null,
-        }),
-        decode: (value: unknown) => packageListResponseCodec.safeDecode(value),
       },
       {
         name: 'publisher package list query',
@@ -602,36 +569,6 @@ describe('Workshop registry public contracts', () => {
         decode: (value: unknown) => exactReleaseDetailResponseCodec.safeDecode(value),
       },
       {
-        name: 'release README response',
-        encoded: releaseReadmeResponseCodec.encode({
-          packageId,
-          version: exactRelease.version,
-          preview: '# Snow\n',
-          previewTruncated: false,
-          rawUrl: registryReleaseReadmeRawApiPath(packageId, exactRelease.version),
-          allowedImageUrls: [releaseAsset.url],
-        }),
-        decode: (value: unknown) => releaseReadmeResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'release entries response',
-        encoded: releaseEntriesResponseCodec.encode({
-          packageId,
-          version: exactRelease.version,
-          entries: [releaseEntry],
-        }),
-        decode: (value: unknown) => releaseEntriesResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'release assets response',
-        encoded: releaseAssetsResponseCodec.encode({
-          packageId,
-          version: exactRelease.version,
-          assets: [releaseAsset],
-        }),
-        decode: (value: unknown) => releaseAssetsResponseCodec.safeDecode(value),
-      },
-      {
         name: 'release relations response',
         encoded: releaseRelationsResponseCodec.encode({
           packageId,
@@ -645,26 +582,6 @@ describe('Workshop registry public contracts', () => {
         decode: (value: unknown) => releaseRelationsResponseCodec.safeDecode(value),
       },
       {
-        name: 'publisher detail response',
-        encoded: publisherDetailResponseCodec.encode(publisher),
-        decode: (value: unknown) => publisherDetailResponseCodec.safeDecode(value),
-      },
-      {
-        name: 'registry targets response',
-        encoded: registryTargetsResponseCodec.encode({
-          targets: [{
-            kind: 'component',
-            targetId: 'daoyuan.core',
-            displayName: 'DaoYuan Core',
-            availableVersions: ['5.2.0'],
-            availableVersionsTruncated: false,
-            knownCoreDependencyPath: [],
-          }],
-          nextCursor: null,
-        }),
-        decode: (value: unknown) => registryTargetsResponseCodec.safeDecode(value),
-      },
-      {
         name: 'registry targets query',
         encoded: registryTargetsQueryCodec.encode({
           query: 'snow',
@@ -672,16 +589,6 @@ describe('Workshop registry public contracts', () => {
           limit: 20,
         }),
         decode: (value: unknown) => registryTargetsQueryCodec.safeDecode(value),
-      },
-      {
-        name: 'artifact metadata response',
-        encoded: artifactDownloadResponseCodec.encode({
-          packageId,
-          version: exactRelease.version,
-          artifact: exactRelease.artifact,
-          signingKeyId: exactRelease.signingKeyId,
-        }),
-        decode: (value: unknown) => artifactDownloadResponseCodec.safeDecode(value),
       },
     ];
 

@@ -957,6 +957,10 @@ controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
 
 - modal 关闭按钮、Escape 和 backdrop dismissal 暂时禁用，并用可访问状态
   文案说明“正在应用更改”；
+- Controller `apply-state` 只发布 `preflight | mutating | verifying` phase；共享
+  phase 谓词是 dismissibility 的唯一业务判定，`preflight` 可关闭，
+  `mutating` 与 `verifying` 不可关闭。host 仍拥有 mutation latch 与对外
+  `modal-state.dismissible`，Workshop 取消控件消费同一 phase 谓词；
 - 不提供“取消”按钮，也不让关闭 UI 在后台继续 apply；
 - 连接、读取和尚未进入 mutation 的准备步骤保持有界期限；第一个持久写入
   发出后，页面与 Adapter 不再用 `Promise.race` 或绝对 deadline 伪造终态，
@@ -1103,8 +1107,8 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v9；writer 只写 v9，reader 只接受 v9，不保留 Envelope v1-v8、历史
-  flat/v1-v8 message shape、migration、adapter、双写或历史状态机。apply plan 是 strict
+  Envelope v10；writer 只写 v10，reader 只接受 v10，不保留 Envelope v1-v9、历史
+  flat/v1-v9 message shape、migration、adapter、双写或历史状态机。apply plan 是 strict
   `resolved-target | package-removal` union；removal 只携带 snapshot、Registry identity 与
   已安装 package ID，且必须使用 signed RegistrySnapshot、zero ReleaseDocument/artifact 与
   Controller fresh ledger subtraction；Projection 只在没有 package/component/entry switch 或

@@ -2492,7 +2492,6 @@ export class WorkshopTavernController {
       type: 'apply-state',
       actionId: message.actionId,
       state: 'preflight',
-      dismissible: true,
     });
 
     let mutated = false;
@@ -2600,7 +2599,6 @@ export class WorkshopTavernController {
         type: 'apply-state',
         actionId: message.actionId,
         state: 'mutating',
-        dismissible: false,
       });
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
@@ -2670,7 +2668,6 @@ export class WorkshopTavernController {
         type: 'apply-state',
         actionId: message.actionId,
         state: 'verifying',
-        dismissible: false,
       });
       failureDiagnostic = {
         stage: 'apply-final-verification',

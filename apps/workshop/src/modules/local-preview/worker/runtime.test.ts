@@ -936,7 +936,6 @@ describe('Workshop preview Worker runtime', () => {
     });
     const firstState = finalState(firstImport);
 
-    expect(firstState.transition).toBe('first-card-merged');
     expect(packageIntentSelections(firstState)).toHaveLength(1);
     expect(installedPackageSelections(firstState)).toEqual([expect.objectContaining({
       packageId,
@@ -984,7 +983,6 @@ describe('Workshop preview Worker runtime', () => {
     });
     const nextState = finalState(nextImport);
     expect(nextState).toEqual(expect.objectContaining({
-      transition: 'card-replaced',
       undoDepth: 0,
     }));
     expect(packageIntentSelections(nextState)).toEqual([]);
@@ -1021,10 +1019,7 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'pin', version },
     });
-    expect(finalState(repeated)).toMatchObject({
-      transition: 'intent-updated',
-      packageIntentDirection: null,
-    });
+    expect(finalState(repeated).packageIntentDirection).toBeNull();
 
     const cleared = await harness.send({
       kind: 'set-package-intent',
@@ -1120,7 +1115,7 @@ describe('Workshop preview Worker runtime', () => {
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
     const hydratedActual = finalState(actualCompletion);
-    expect(hydratedActual.closure).toMatchObject({ status: 'complete' });
+    expect(hydratedActual.analysis.status).toBe('verdict');
 
     const resolving = await harness.send({
       kind: 'set-package-intent',
@@ -1150,7 +1145,6 @@ describe('Workshop preview Worker runtime', () => {
         verdict: 'valid-with-warnings',
         reason: null,
       },
-      closure: { status: 'complete', releases: 1 },
       undoDepth: 1,
       projection: {
         kind: 'resolved',
@@ -1316,9 +1310,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(terminatedSolves).toBe(1);
     expect(slowKernel.solve).toHaveBeenCalledOnce();
     const latestState = finalState(harness.responses);
-    expect(latestState).toMatchObject({
-      transition: 'intent-updated',
-    });
     expect(packageIntentSelections(latestState)).toEqual([]);
     expect(harness.responses).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'error' }),
@@ -1907,12 +1898,9 @@ describe('Workshop preview Worker runtime', () => {
     });
   });
 
-  it.each([
-    { regexExecutionCaptured: true, expectedCoverage: 'complete' as const },
-    { regexExecutionCaptured: false, expectedCoverage: 'partial' as const },
-  ])(
-    'imports structured Tavern snapshots with $expectedCoverage coverage',
-    async ({ regexExecutionCaptured, expectedCoverage }) => {
+  it.each([true, false])(
+    'imports structured Tavern snapshots with regex execution captured: %s',
+    async (regexExecutionCaptured) => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
@@ -1956,9 +1944,9 @@ describe('Workshop preview Worker runtime', () => {
       snapshotBytes,
     });
 
-    expect(finalState(imported).card).toMatchObject({
+    expect(finalState(imported).card).toEqual({
       status: 'generic',
-      coverage: expectedCoverage,
+      coreVersion: null,
     });
     expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
     },
@@ -2150,11 +2138,7 @@ describe('Workshop preview Worker runtime', () => {
     const state = finalState(imported);
     expect(state.card).toMatchObject({
       status: 'exact',
-      coverage: 'complete',
-    });
-    expect(state.card?.managedEntries).toMatchObject({
-      exact: 8,
-      modified: 1,
+      coreVersion: '5.2.0',
     });
     expect(state.projection.graph.verdict).toMatchObject({
       status: 'no-verdict',
@@ -2558,7 +2542,7 @@ describe('Workshop preview Worker runtime', () => {
     );
   });
 
-  it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {
+  it('issues one-use authenticated ReleaseDocument fetch plans and keeps state on expiry', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
     const fakeTimer = createTimer();
@@ -2604,11 +2588,7 @@ describe('Workshop preview Worker runtime', () => {
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
-    expect(finalState(hydrated).closure).toEqual(expect.objectContaining({
-      status: 'complete',
-      releases: 1,
-      entries: 1,
-    }));
+    expect(hydrated.at(-1)).toEqual(expect.objectContaining({ kind: 'state' }));
 
     const replay = await harness.send({
       kind: 'complete-release-documents',
@@ -2628,7 +2608,6 @@ describe('Workshop preview Worker runtime', () => {
     if (expired?.kind !== 'snapshot-expired') throw new TypeError('Expected expiry');
     expect(expired.state.readOnly).toBe(true);
     expect(expired.state.card).not.toBeNull();
-    expect(expired.state.closure).not.toBeNull();
     expect(expired).toMatchObject({
       sessionRevision: harness.currentRevision(),
       actionId: expect.any(String),
@@ -2737,7 +2716,7 @@ describe('Workshop preview Worker runtime', () => {
     }, 'fast_action');
     await second;
     const committed = finalState(harness.responses);
-    expect(committed.transition).toBe('first-card-merged');
+    expect(committed.card).not.toBeNull();
     releaseFirst();
     await first;
     expect(harness.responses.filter(({ kind }) => kind === 'state')).toHaveLength(1);
@@ -2868,9 +2847,8 @@ describe('Workshop preview Worker runtime', () => {
       throw new TypeError('Expected expiry and progress states');
     }
     expect(expired.state.card).not.toBeNull();
-    expect(expired.state.closure).not.toBeNull();
     expect(progress.state.card).toEqual(expired.state.card);
-    expect(progress.state.closure).toEqual(expired.state.closure);
+    expect(progress.state.projection).toEqual(expired.state.projection);
     expect(replacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'READ_ONLY' }),

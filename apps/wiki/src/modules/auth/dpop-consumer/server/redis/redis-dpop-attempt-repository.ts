@@ -12,7 +12,7 @@ import {
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
-  createUpstashRedisStore,
+  createWikiRedisStore,
   readRedisRestConfig,
   type RedisStore,
 } from '@/platform/redis/server';
@@ -201,12 +201,6 @@ export function createRuntimeDpopAttemptRepository(
   env: Record<string, string | undefined> = process.env,
 ): DpopAttemptRepository {
   const redis = readRedisRestConfig(env);
-  const store = createUpstashRedisStore({
-    ...redis,
-    operationDeadlineMs: DPOP_ATTEMPT_REDIS_DEADLINE_MS,
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
-  });
+  const store = createWikiRedisStore(redis, DPOP_ATTEMPT_REDIS_DEADLINE_MS);
   return new RedisDpopAttemptRepository(store, { environment });
 }

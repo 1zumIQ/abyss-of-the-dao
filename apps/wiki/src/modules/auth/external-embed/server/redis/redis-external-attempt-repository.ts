@@ -4,7 +4,7 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
-  createUpstashRedisStore,
+  createWikiRedisStore,
   readRedisRestConfig,
   type RedisStore,
 } from '@/platform/redis/server';
@@ -139,12 +139,6 @@ export function createRuntimeExternalEmbedAttemptRepository(
   env: Record<string, string | undefined> = process.env,
 ): ExternalEmbedAttemptRepository {
   const redis = readRedisRestConfig(env);
-  const store = createUpstashRedisStore({
-    ...redis,
-    operationDeadlineMs: EXTERNAL_ATTEMPT_REDIS_DEADLINE_MS,
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
-  });
+  const store = createWikiRedisStore(redis, EXTERNAL_ATTEMPT_REDIS_DEADLINE_MS);
   return new RedisExternalEmbedAttemptRepository(store, { environment });
 }

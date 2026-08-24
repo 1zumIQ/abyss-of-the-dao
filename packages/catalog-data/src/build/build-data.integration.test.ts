@@ -11,10 +11,6 @@ import {
 } from './data-cleaner';
 import { loadExtractionConfig } from './extraction-config';
 import {
-  applySourcePortraitOverrides,
-  decodeLegacySourcePortraits,
-} from '../images/portrait-sources';
-import {
   PUBLISHED_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
 } from '@daoyuan/catalog/versioning';
@@ -40,9 +36,9 @@ import {
 import {
   PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
   publicApplauseCharacterRegistryCodec,
-} from '@daoyuan/catalog-data/applause-registry';
+} from '../applause/applause-character-registry';
 import { monorepoRoot } from '@daoyuan/catalog-data/paths';
-import { termSummaryFileCodec } from '@daoyuan/catalog-data/term-summary-contract';
+import { termSummaryFileCodec } from '@daoyuan/catalog-data/term-summaries';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/catalog/versions/v49/source.json');
@@ -64,14 +60,19 @@ function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
 }
 
-function expectSingleImageField(data: ReturnType<typeof buildCharacterData>) {
-  const recordsWithLegacyImages = data.characters.filter((item) => 'images' in item).map((item) => item.name);
-
-  expect(recordsWithLegacyImages).toEqual([]);
+function expectImageAgnosticCharacters(data: ReturnType<typeof buildCharacterData>) {
+  for (const character of data.characters) {
+    expect(character).not.toHaveProperty('image');
+    expect(character).not.toHaveProperty('images');
+    expect(character).not.toHaveProperty('portraitVariants');
+  }
+  expect(data.stats).not.toHaveProperty('imageCount');
+  expect(data.stats).not.toHaveProperty('femalePortraitVariantCount');
+  expect(data.stats).not.toHaveProperty('missingImageCount');
 }
 
 describe('real data build', () => {
-  it('extracts images and only keeps character entries', () => {
+  it('extracts image-agnostic identity and content for character entries', () => {
     const source49 = JSON.parse(fs.readFileSync(source49JsonPath, 'utf8')) as unknown;
     const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
     const source51 = JSON.parse(fs.readFileSync(source51JsonPath, 'utf8')) as unknown;
@@ -82,10 +83,6 @@ describe('real data build', () => {
     );
     const data49 = buildCharacterData(
       source49,
-      applySourcePortraitOverrides(
-        decodeLegacySourcePortraits(source49),
-        manualOverlays.sourceImages.v49,
-      ),
       new Date('2026-06-08T00:00:00.000Z'),
       resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'),
       'v49',
@@ -94,10 +91,6 @@ describe('real data build', () => {
     );
     const data50 = buildCharacterData(
       source50,
-      applySourcePortraitOverrides(
-        decodeLegacySourcePortraits(source50),
-        manualOverlays.sourceImages.v50,
-      ),
       new Date('2026-06-08T00:00:00.000Z'),
       resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'),
       'v50',
@@ -106,10 +99,6 @@ describe('real data build', () => {
     );
     const data51 = buildCharacterData(
       source51,
-      applySourcePortraitOverrides(
-        decodeLegacySourcePortraits(source51),
-        manualOverlays.sourceImages.v51,
-      ),
       new Date('2026-06-08T00:00:00.000Z'),
       resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'),
       'v51',
@@ -118,10 +107,6 @@ describe('real data build', () => {
     );
     const data52 = buildCharacterData(
       source52,
-      applySourcePortraitOverrides(
-        decodeLegacySourcePortraits(source52),
-        manualOverlays.sourceImages.v52,
-      ),
       new Date('2026-06-08T00:00:00.000Z'),
       resolveCharacterOverlaysForVersion({}, manualOverlays, 'v52'),
       'v52',
@@ -137,14 +122,10 @@ describe('real data build', () => {
     expect(data50.characters.length).toBeGreaterThanOrEqual(140);
     expect(data51.characters.length).toBeGreaterThanOrEqual(140);
     expect(data52.characters.length).toBeGreaterThanOrEqual(140);
-    expect(data49.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
-    expect(data50.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
-    expect(data51.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
-    expect(data52.characters.find((item) => item.name === '林若悠')?.image).toContain('https://');
-    expectSingleImageField(data49);
-    expectSingleImageField(data50);
-    expectSingleImageField(data51);
-    expectSingleImageField(data52);
+    expectImageAgnosticCharacters(data49);
+    expectImageAgnosticCharacters(data50);
+    expectImageAgnosticCharacters(data51);
+    expectImageAgnosticCharacters(data52);
     expect(data49.stats.missingGenderCount).toBe(0);
     expect(data50.stats.missingGenderCount).toBe(0);
     expect(data51.stats.missingGenderCount).toBe(0);
@@ -164,7 +145,6 @@ describe('real data build', () => {
     ).toBe(false);
     expect(data51.characters.find((item) => item.name === '林若悠')).toMatchObject({
       realmTier: '玄仙境',
-      image: expect.stringContaining('https://'),
     });
     expect(JSON.stringify(data51.characters)).not.toContain('候小妹');
     expect(data51.characters.find((item) => item.name === '侯小妹')).toMatchObject({
@@ -174,9 +154,7 @@ describe('real data build', () => {
     expect(data51.characters.find((item) => item.name === '白小纯')?.rawText).toContain('和侯小妹一起');
     expect(data51.characters.find((item) => item.name === '乔梦玉')).toBeTruthy();
     expect(data51.characters.find((item) => item.name === '白疏影')).toBeTruthy();
-    expect(data49.characters.find((item) => item.name === '侯小妹')).toMatchObject({
-      image: expect.stringContaining('https://'),
-    });
+    expect(data49.characters.find((item) => item.name === '侯小妹')).toBeTruthy();
     expect(data51.characters.find((item) => item.name === '苏媚')).toMatchObject({
       affiliation: '合欢宗、南梁古国',
       affiliations: ['合欢宗', '南梁古国'],

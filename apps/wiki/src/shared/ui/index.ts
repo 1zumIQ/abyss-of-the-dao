@@ -8,4 +8,3 @@ export * from './SearchHighlight';
 export * from './ToastProvider';
 export * from './WikiMainNavigationLink';
 export * from './useHydrated';
-export * from './useWikiWindowVirtualizer';

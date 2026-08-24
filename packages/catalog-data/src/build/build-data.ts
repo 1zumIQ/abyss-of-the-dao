@@ -34,7 +34,6 @@ import {
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
   type ExtractedCharacterData,
-  type ExtractedCharacterRecord,
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
@@ -58,7 +57,6 @@ import {
   appendSourceImageHistory,
   discoverSourceImages,
   flattenSourceImages,
-  projectSourceImagesToPortraits,
   resolveSourceImageCharacterNames,
   type SourceImageMap,
 } from '../images/portrait-sources';
@@ -67,7 +65,7 @@ import {
   buildPublicApplauseCharacterRegistry,
   publicApplauseCharacterRegistryCodec,
   validateApplauseCharacterRegistry,
-} from '@daoyuan/catalog-data/applause-registry';
+} from '../applause/applause-character-registry';
 import {
   catalogChangelogCodec,
   datasetCharacterCodec,
@@ -147,9 +145,7 @@ const defaultPaths = createBuildPaths(
     : packageRoot,
 );
 
-type CatalogArtifactData = Omit<ExtractedCharacterData, 'characters'> & {
-  characters: CharacterRecord[];
-};
+type CatalogArtifactData = CharacterData;
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   const { sourceFile } = getCatalogVersionRegistration(version);
@@ -450,15 +446,20 @@ export function applyImageAssetManifest(
           return projectCharacterImage(sourceImage, manifestEntry);
         },
     );
-    return toCatalogArtifactCharacter(character, images);
+    return {
+      ...character,
+      images,
+    };
   });
 
   return {
     ...data,
     stats: {
       ...data.stats,
-      imageCount: Object.values(sourceImages)
-        .reduce((count, images) => count + images.length, 0),
+      imageCount: characters.reduce(
+        (count, character) => count + character.images.length,
+        0,
+      ),
       femalePortraitVariantCount: characters.filter(
         (character) => character.images.some((image) => image.theme === 'female'),
       ).length,
@@ -469,22 +470,6 @@ export function applyImageAssetManifest(
       ).length,
     },
     characters,
-  };
-}
-
-function toCatalogArtifactCharacter({
-  image: _image,
-  imageSize: _imageSize,
-  imageOg: _imageOg,
-  imageOgSize: _imageOgSize,
-  imageThumb: _imageThumb,
-  imageThumbSize: _imageThumbSize,
-  portraitVariants: _portraitVariants,
-  ...character
-}: ExtractedCharacterRecord, images: CharacterImage[]): CharacterRecord {
-  return {
-    ...character,
-    images,
   };
 }
 
@@ -1007,7 +992,6 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
     const data = buildCharacterData(
       sources[version],
-      projectSourceImagesToPortraits(discoveredSourceImages[version]),
       generatedAt,
       overlays,
       version,

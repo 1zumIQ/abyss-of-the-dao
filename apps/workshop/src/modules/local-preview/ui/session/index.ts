@@ -11,9 +11,10 @@ export {
 
 export {
   WorkshopPreviewProvider,
+  isWorkshopTavernApplyPhaseDismissible,
   useWorkshopPreview,
   useWorkshopPreviewClient,
-  useWorkshopPreviewPackageSelection,
+  useWorkshopPreviewPackage,
   type WorkshopLocalPreviewDetailsClient,
   type WorkshopPreviewActions,
   type WorkshopPreviewClient,

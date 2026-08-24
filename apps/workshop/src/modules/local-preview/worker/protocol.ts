@@ -11,9 +11,6 @@ import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
 } from '@/modules/local-preview/domain/limits';
 import {
-  localCardManifestBindingDiagnosticCodes,
-} from '@/modules/local-preview/domain/card-manifest-binding';
-import {
   localPreviewDirectSwitchActionSchemaV1,
 } from '@/modules/local-preview/domain/proposal';
 import {
@@ -38,7 +35,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 11 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 12 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -243,40 +240,11 @@ export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   ]),
 ]);
 
-const workerTransitionSchemaV1 = z.enum([
-  'registry-ready',
-  'first-card-merged',
-  'card-replaced',
-  'intent-updated',
-  'undo-applied',
-  'changes-reset',
-  'release-documents-hydrated',
-  'snapshot-expired',
-]);
-
 const workerPackageIntentDirectionSchemaV1 = z.enum(['install', 'uninstall']);
 
 const workerCardSummarySchemaV1 = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
-  coverage: z.enum(['partial', 'complete']),
   coreVersion: z.string().nullable(),
-  managedEntries: z.object({
-    exact: z.number().int().nonnegative().safe(),
-    modified: z.number().int().nonnegative().safe(),
-    unverified: z.number().int().nonnegative().safe(),
-    ambiguous: z.number().int().nonnegative().safe(),
-    unmatched: z.number().int().nonnegative().safe(),
-  }),
-  diagnostics: z.array(z.enum(localCardManifestBindingDiagnosticCodes))
-    .max(4_096),
-});
-
-const workerClosureSummarySchemaV1 = z.object({
-  status: z.enum(['complete', 'unverified-withdrawn']),
-  releases: z.number().int().nonnegative().safe(),
-  releaseDocumentBytes: z.number().int().nonnegative().safe(),
-  entries: z.number().int().nonnegative().safe(),
-  withdrawn: z.number().int().nonnegative().safe(),
 });
 
 const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
@@ -289,10 +257,8 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   readOnly: z.boolean(),
   card: workerCardSummarySchemaV1.nullable(),
   undoDepth: z.number().int().nonnegative().safe(),
-  closure: workerClosureSummarySchemaV1.nullable(),
-  transition: workerTransitionSchemaV1.nullable(),
-  // Direction of the package intent that produced an 'intent-updated'
-  // transition; null for every other transition and for idempotent intents.
+  // Direction of the committed package intent; null for non-package actions
+  // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchemaV1.nullable(),
 });
 
@@ -406,11 +372,11 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV11 = createEnvelopeSchema(
+const requestEnvelopeSchemaV12 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentRequestDataSchema,
 );
-const responseEnvelopeSchemaV11 = createEnvelopeSchema(
+const responseEnvelopeSchemaV12 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentResponseDataSchema,
 );
@@ -461,14 +427,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV11,
+  persistedSchema: requestEnvelopeSchemaV12,
   migrate: (persisted) => persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV11,
+  persistedSchema: responseEnvelopeSchemaV12,
   migrate: (persisted) => persisted.data,
 });
 

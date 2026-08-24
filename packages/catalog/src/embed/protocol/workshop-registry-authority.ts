@@ -1,6 +1,8 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
+const registryUtf8Encoder = new TextEncoder();
+
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
   'daoyuan.workshop.registry-snapshot' as const;
@@ -114,9 +116,13 @@ const registrySnapshotProtectedMessageObjectSchemaV1 = z.strictObject({
   payload: registrySnapshotDescriptorUnsignedPayloadSchemaV1,
 });
 
-function losslessCanonicalSchema<Output>(
+/**
+ * Preserves every member of a Registry cryptographic wire while composing its
+ * domain schema with the strict canonical JSON representation boundary.
+ */
+export function createRegistryLosslessCanonicalWireSchema<Output>(
   schema: z.ZodType<Output>,
-  maxCanonicalByteLength?: number,
+  options: Readonly<{ maxCanonicalByteLength?: number }> = {},
 ) {
   return z.unknown().transform((input, context): Output => {
     let sourceCanonicalJson: string;
@@ -145,9 +151,10 @@ function losslessCanonicalSchema<Output>(
       });
       return z.NEVER;
     }
+    const maxCanonicalByteLength = options.maxCanonicalByteLength;
     if (
       maxCanonicalByteLength !== undefined
-      && new TextEncoder().encode(sourceCanonicalJson).byteLength
+      && registryUtf8Encoder.encode(sourceCanonicalJson).byteLength
         > maxCanonicalByteLength
     ) {
       context.addIssue({
@@ -160,14 +167,19 @@ function losslessCanonicalSchema<Output>(
   });
 }
 
-export const registrySnapshotDescriptorWireSchemaV1 = losslessCanonicalSchema(
-  registrySnapshotDescriptorObjectSchemaV1,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-);
+export const registrySnapshotDescriptorWireSchemaV1 =
+  createRegistryLosslessCanonicalWireSchema(
+    registrySnapshotDescriptorObjectSchemaV1,
+    {
+      maxCanonicalByteLength:
+        REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+    },
+  );
 
-export const registrySnapshotProtectedMessageSchemaV1 = losslessCanonicalSchema(
-  registrySnapshotProtectedMessageObjectSchemaV1,
-);
+export const registrySnapshotProtectedMessageSchemaV1 =
+  createRegistryLosslessCanonicalWireSchema(
+    registrySnapshotProtectedMessageObjectSchemaV1,
+  );
 
 export function createRegistrySnapshotProtectedMessageV1(
   descriptorInput: unknown,

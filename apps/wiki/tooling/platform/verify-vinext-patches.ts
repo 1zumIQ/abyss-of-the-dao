@@ -25,10 +25,6 @@ const vinextPatchManifestSchema = z.object({
   }),
 });
 
-export function decodeVinextPatchManifest(input: unknown) {
-  return vinextPatchManifestSchema.parse(input).data;
-}
-
 function patchContractError(reason: string, cause?: unknown) {
   return new Error(
     [

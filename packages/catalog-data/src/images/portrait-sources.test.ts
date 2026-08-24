@@ -2,17 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applySourceImageOverrides,
-  applySourcePortraitOverrides,
   appendSourceImageHistory,
-  appendSourcePortraitHistory,
   characterImagesFromIndex,
   decodeLegacySourcePortraits,
   decodeImagesJson,
   flattenSourceImages,
-  flattenSourcePortraits,
   parsePortraitUrlArray,
   resolveSourceImageCharacterNames,
-  resolveSourcePortraitCharacterNames,
+  sourcePortraitsToImages,
 } from './portrait-sources';
 
 describe('images.json decoding', () => {
@@ -79,25 +76,26 @@ describe('legacy source adaptation', () => {
       },
     };
 
-    expect(decodeLegacySourcePortraits(source)).toEqual({
+    const portraits = decodeLegacySourcePortraits(source);
+    expect(portraits).toEqual({
       default: { 姬昊天: ['https://example.com/ji.png'] },
       female: { 构军: ['https://example.com/female.png'] },
       special: {},
     });
+    expect(sourcePortraitsToImages(portraits)).toEqual({
+      姬昊天: [{ url: 'https://example.com/ji.png', theme: 'default', tags: [] }],
+      构军: [{ url: 'https://example.com/female.png', theme: 'female', tags: [] }],
+    });
   });
 });
 
-describe('source portrait overrides', () => {
+describe('source image authoring', () => {
   it('replaces or deletes complete ordered lists and preserves usage indices', () => {
-    const portraits = {
-      default: {
-        林若悠: ['https://example.com/old.png'],
-        乔梦玉: ['https://example.com/remove.png'],
-      },
-      female: {},
-      special: {},
+    const images = {
+      林若悠: [{ url: 'https://example.com/old.png', theme: 'default', tags: [] }],
+      乔梦玉: [{ url: 'https://example.com/remove.png', theme: 'default', tags: [] }],
     };
-    const next = applySourcePortraitOverrides(portraits, {
+    const next = applySourceImageOverrides(images, {
       default: {
         林若悠: [
           'https://example.com/new-1.png',
@@ -107,33 +105,31 @@ describe('source portrait overrides', () => {
       },
     });
 
-    expect(next.default).toEqual({
+    expect(next).toEqual({
       林若悠: [
-        'https://example.com/new-1.png',
-        'https://example.com/new-2.png',
+        { url: 'https://example.com/new-1.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/new-2.png', theme: 'default', tags: [] },
       ],
     });
-    expect(flattenSourcePortraits('v53', next).map(({ index }) => index))
+    expect(flattenSourceImages('v53', next).map(({ index }) => index))
       .toEqual([0, 1]);
   });
 
   it('appends history after current images and removes duplicate URLs', () => {
-    const portraits = {
-      default: { 林若悠: ['https://example.com/current.png'] },
-      female: {},
-      special: {},
+    const images = {
+      林若悠: [{ url: 'https://example.com/current.png', theme: 'default', tags: [] }],
     };
 
-    expect(appendSourcePortraitHistory(portraits, {
+    expect(appendSourceImageHistory(images, {
       default: {
         林若悠: [
           'https://example.com/current.png',
           'https://example.com/history.png',
         ],
       },
-    }).default.林若悠).toEqual([
-      'https://example.com/current.png',
-      'https://example.com/history.png',
+    }).林若悠).toEqual([
+      { url: 'https://example.com/current.png', theme: 'default', tags: [] },
+      { url: 'https://example.com/history.png', theme: 'default', tags: [] },
     ]);
   });
 
@@ -236,45 +232,35 @@ describe('theme-aware source images', () => {
   });
 });
 
-describe('portrait character name resolution', () => {
+describe('source image character name resolution', () => {
   it('keeps canonical images first and merges alias-only images once', () => {
-    const portraits = {
-      default: {
-        绛鳞王: [
-          'https://example.com/shared.png',
-          'https://example.com/alias-only.png',
-        ],
-        青衣: ['https://example.com/shared.png'],
-      },
-      female: {},
-      special: {},
+    const images = {
+      绛鳞王: [
+        { url: 'https://example.com/shared.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/alias-only.png', theme: 'default', tags: [] },
+      ],
+      青衣: [{ url: 'https://example.com/shared.png', theme: 'default', tags: [] }],
     };
 
-    expect(resolveSourcePortraitCharacterNames(portraits, [{
+    expect(resolveSourceImageCharacterNames(images, [{
       name: '青衣',
       aliases: ['绛鳞王'],
     }])).toEqual({
-      default: {
-        青衣: [
-          'https://example.com/shared.png',
-          'https://example.com/alias-only.png',
-        ],
-      },
-      female: {},
-      special: {},
+      青衣: [
+        { url: 'https://example.com/shared.png', theme: 'default', tags: [] },
+        { url: 'https://example.com/alias-only.png', theme: 'default', tags: [] },
+      ],
     });
   });
 
-  it('fails closed for unknown and ambiguous portrait names', () => {
-    const portraits = {
-      default: { 别名: ['https://example.com/image.png'] },
-      female: {},
-      special: {},
+  it('fails closed for unknown and ambiguous image names', () => {
+    const images = {
+      别名: [{ url: 'https://example.com/image.png', theme: 'default', tags: [] }],
     };
 
-    expect(() => resolveSourcePortraitCharacterNames(portraits, []))
+    expect(() => resolveSourceImageCharacterNames(images, []))
       .toThrow('unknown character');
-    expect(() => resolveSourcePortraitCharacterNames(portraits, [
+    expect(() => resolveSourceImageCharacterNames(images, [
       { name: '角色一', aliases: ['别名'] },
       { name: '角色二', aliases: ['别名'] },
     ])).toThrow('ambiguous');

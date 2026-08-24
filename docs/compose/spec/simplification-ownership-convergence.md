@@ -1,6 +1,6 @@
 ---
 feature: simplification-ownership-convergence
-status: designed
+status: in-progress
 updated: 2026-08-24
 branch: dev-cf
 ---
@@ -8,6 +8,35 @@ branch: dev-cf
 # origin/main-cf...dev-cf 简化与 owner 收敛
 
 ## Report
+
+- T1–T7 已把 Preview package intent、Worker consumer view、Tavern apply phase、
+  module-boundaries entry families、window virtualizer、Catalog SourceImage 和 Registry
+  canonical wrapper 分别收敛到单一 owner。Workshop-only wire 分别重置为 Preview Envelope
+  v12 与 Tavern Envelope v10；旧版本直接 fail closed，没有迁移、双写或兼容分支。
+- T8–T11 删除零生产消费者的公共子路径、response codec、route/query convenience wrapper、
+  cache 包装器、类型和手写 current-only identity migration；真实 route encoder、Lua ABI、
+  security test、historical Registry reader、browser storage 与 durable Tavern lifecycle 保留。
+- T12 量化确认 generated modal manifest 共 12,507 行 / 427,711 bytes，其中 global routes
+  占 5,276 行 / 95,250 bytes；但没有同时满足 owning spec、等价性、初始化缓存和 bundle
+  收益四项门槛，因此保持 O(1) route mirror。T13 证明 ownership scan 的 tolerant control read
+  与 strict durable projection 并不同构，复用会阻断普通 Worldbook 或增加第三 DTO，因此保持
+  `getWorldbook` seam。T14 只删除 moderation reader mirrors；进入 mutation/audit lineage 的
+  command/audit source versions 保持。
+- 未连接或修改 Preview/Production Neon、R2、Registry、Queue、Workers、DNS；未推送、部署、
+  发布 Scripts、删除 public command 或引入 knip gate。
+- 各实施单元的 focused test/typecheck/lint 均通过；完整 `pnpm check` 通过 47/47 tasks，
+  `pnpm build:cloudflare` 与 `pnpm build:vercel` 均通过 5/5 tasks，后者完成 Wiki 9,072 个
+  static pages。entry-family 改写前后对 254 个 area、64,516 个 pair 做过一次性穷举，除新增
+  的共享 `ui.window-virtualizer` owner edge 外 allow/deny 关系不变；永久测试只保留 policy
+  行为与 validator 契约，不固化配置 hash。
+- 浏览器在本 worktree 临时 Wiki server 上验证 gallery、fortune、changelog 的虚拟滚动、
+  响应式重排与 client navigation scroll reset；Workshop 页面因本地 Materialized Registry
+  current pointer 不可用按设计 fail closed，因此第四个 consumer 由 source、unit test 与两条
+  production build 证明，没有把环境失败伪装成 host 验收。
+- `db:verify-rebaseline` 与 `db:verify-current-lineage` 通过，目标 baseline 与 reviewed
+  consolidation target 等价且第二次 apply 为零。`db:verify:pg17` 已实际运行，但本机缺少
+  `/Users/anq/.orbstack/run/docker.sock`，因此没有伪造 PostgreSQL 17 容器结果；提交和独立
+  review 记录将在 T15 完成后补入。
 
 ## [S1] Problem
 
@@ -32,9 +61,9 @@ Registry reader 退役混在一起。其中部分统计已漂移，Registry v3 �
 
 ## [S2] Design
 
-### [S2.1] Proposed decisions 与实施授权边界
+### [S2.1] Implemented decisions 与实施授权边界
 
-以下 ADR 仍为 Proposed；本规格记录实施设计，不把它们自动视为已接受：
+以下 ADR 已按本规格的独立验收边界实施并标记为 Implemented：
 
 - [Workshop package intent session owner](../../decisions/2026-08-24-workshop-package-intent-session-owner.md)
 - [Preview Worker consumer view state](../../decisions/2026-08-24-preview-worker-consumer-view-state.md)
@@ -44,9 +73,9 @@ Registry reader 退役混在一起。其中部分统计已漂移，Registry v3 �
 - [Catalog SourceImage single intermediate](../../decisions/2026-08-24-catalog-source-image-single-intermediate.md)
 - [Registry lossless canonical schema owner](../../decisions/2026-08-24-registry-lossless-canonical-schema-owner.md)
 
-各 ADR 应按独立、可验证的实现单元提交。Preview package intent、Worker view wire 和
-Tavern apply-state 拥有不同生命周期、协议闭包与验收边界，因此分别记录为三项 Proposed
-决策；不能用一次大改掩盖跨 realm 回归。
+各 ADR 按独立、可验证的实现单元验证。Preview package intent、Worker view wire 和
+Tavern apply-state 拥有不同生命周期、协议闭包与验收边界，因此仍分别记录为三项
+Implemented 决策；不能用一次大改掩盖跨 realm 回归。
 
 ### [S2.2] High-confidence owner convergence
 
@@ -196,8 +225,10 @@ Preview/Production rebaseline 或清空仍需单独授权，不能与 reader 小
 
 ## [S3] Out of Scope
 
-- 不实施任何上述 Proposed ADR 或代码任务；本文本变更只沉淀设计。
-- 不修改当前稳定 architecture 事实；ADR 接受并实施后才更新对应 architecture owner。
+- 不实施 T12/T13 两项未达到证据门槛的 conditional candidate；保持现有 modal route mirror
+  与 `getWorldbook` capability。
+- 不改写本规格列出的稳定 architecture 边界；已实施 ADR 对应的 current owner 事实同步到
+  architecture 文档。
 - 不连接、重建、清空或修改 Preview/Production Neon、R2、Registry、Queue、Workers 或 DNS。
 - 不提交、推送、部署、发布 Scripts 或执行付费/破坏性操作。
 - 不以 knip 数字、导出数量、文件长度或测试数量作为清理目标。
@@ -206,46 +237,46 @@ Preview/Production rebaseline 或清空仍需单独授权，不能与 reader 小
 
 ## Tasks
 
-- [ ] T1: 把 package command state 收敛进 WorkshopPreviewReactStore — acceptance: 新
+- [x] T1: 把 package command state 收敛进 WorkshopPreviewReactStore — acceptance: 新
   Boundary 不继承旧 failed/pending/lastIntent，旧 Promise 不能回写新 session，同 session
   status/action/retry 仍同步 (covers: S2.2)
-- [ ] T2: 缩小 Preview Worker browser view state — acceptance: 五组无人消费摘要从 current
+- [x] T2: 缩小 Preview Worker browser view state — acceptance: 五组无人消费摘要从 current
   wire 与 fixtures 删除，保留 packageIntentDirection/card status/coreVersion、内部 closure、
   strict decoder 与 artifact closure (covers: S2.2)
-- [ ] T3: 由 Tavern apply phase 唯一推导 dismissibility — acceptance: apply-state wire 无
+- [x] T3: 由 Tavern apply phase 唯一推导 dismissibility — acceptance: apply-state wire 无
   dismissible，三种 phase 的 host latch/Workshop controls 行为保持，modal-state 与 terminal
   lifecycle 不变 (covers: S2.2)
-- [ ] T4: 实施 module-boundaries entry-family policy — acceptance: 完整 area universe 的
+- [x] T4: 实施 module-boundaries entry-family policy — acceptance: 完整 area universe 的
   source-target allow/deny relation 与当前生产 imports 的 verdict 均不变，两个展开笛卡尔积
   与重复 edge 归零，validator 拒绝未登记 source/target 与重复表示 (covers: S2.2)
-- [ ] T5: 将 window virtualizer 收敛到 @daoyuan/ui 显式 client 子路径 — acceptance:
+- [x] T5: 将 window virtualizer 收敛到 @daoyuan/ui 显式 client 子路径 — acceptance:
   四个生产消费者共享同一生命周期实现，app-specific grid/presentation 不移动，浏览器滚动
   验收通过 (covers: S2.2)
-- [ ] T6: 删除 Catalog images → portraits → images 反向桥 — acceptance: SourceImageMap 是
+- [x] T6: 删除 Catalog images → portraits → images 反向桥 — acceptance: SourceImageMap 是
   legacy ingress 后唯一图片中间事实，v49-v53 rebuild、alias/theme/stats 与 offline/R2 边界
   保持 (covers: S2.2)
-- [ ] T7: 合并 Registry lossless canonical wrapper — acceptance: 只剩一个 Registry-specific
+- [x] T7: 合并 Registry lossless canonical wrapper — acceptance: 只剩一个 Registry-specific
   实现，canonical bytes、issue path、byte cap、签名/hash 与历史 reader 行为不变
   (covers: S2.2)
-- [ ] T8: 执行 cross-workspace/Scripts 窄死面清理 — acceptance: 每项有 fresh production
+- [x] T8: 执行 cross-workspace/Scripts 窄死面清理 — acceptance: 每项有 fresh production
   consumer 搜索，真实 owner 保留，public commands、streaming security tests 与 canonical
   API 不发生未授权变化 (covers: S2.3)
-- [ ] T9: 执行 Wiki 窄死面与重复 helper 清理 — acceptance: 零消费者 helper/type 删除，
+- [x] T9: 执行 Wiki 窄死面与重复 helper 清理 — acceptance: 零消费者 helper/type 删除，
   intercepted modal、Redis Lua、Vinext capability 与 browser-storage contracts 保持
   (covers: S2.3)
-- [ ] T10: 执行 Workshop/Catalog Data 窄死面清理 — acceptance: 只删除无生产 consumer
+- [x] T10: 执行 Workshop/Catalog Data 窄死面清理 — acceptance: 只删除无生产 consumer
   codec/export/wrapper，不删除 served routes、encoder、目标态 schema、reviewed loaders 或
   真实 test seams，不新增 knip gate (covers: S2.3)
-- [ ] T11: 收敛 current-only Envelope 手写 identity migrations — acceptance: 只替换与
+- [x] T11: 收敛 current-only Envelope 手写 identity migrations — acceptance: 只替换与
   createCurrentVersionedEnvelopeCodec 同构的 codec，wire bytes 和 future-version rejection
   不变 (covers: S2.3)
-- [ ] T12: 为 Wiki modal routes 镜像补齐决策证据 — acceptance: owning spec、初始化缓存、
+- [x] T12: 为 Wiki modal routes 镜像补齐决策证据 — acceptance: owning spec、初始化缓存、
   跨版本 alias/missing/static params 等价性与 bundle/churn 量化完成；证据不足则保持现状
   (covers: S2.4)
-- [ ] T13: 证明或拒绝 managed Worldbook 同 capture snapshot 复用 — acceptance: freshness、
+- [x] T13: 证明或拒绝 managed Worldbook 同 capture snapshot 复用 — acceptance: freshness、
   ordinary-book tolerance、CAS/readback 边界明确，且实现方案能净删除 getWorldbook seam；
   否则记录拒绝 (covers: S2.4)
-- [ ] T14: 拆分 Moderation reader mirrors 与 durable audit lineage — acceptance: reader
+- [x] T14: 拆分 Moderation reader mirrors 与 durable audit lineage — acceptance: reader
   常量镜像可独立删除；durable source versions 在没有远端原子 cutover 证据时保持
   (covers: S2.4)
 - [ ] T15: 完成分单元验证与独立 review — acceptance: 每个实施单元先跑 focused
