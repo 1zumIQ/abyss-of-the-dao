@@ -91,6 +91,7 @@ export type WorkshopTavernControllerOptions = Readonly<{
   generation: number;
   createOpaqueId?: () => string;
   createInstallationId?: () => string;
+  createRegexId?: () => string;
   now?: () => number;
   onApplySucceeded?: () => Promise<void>;
 }>;
@@ -185,6 +186,26 @@ type WorkshopTavernFailureField = NonNullable<
   WorkshopTavernFailureDiagnosticV1['field']
 >;
 
+class WorkshopTavernTargetMaterializationError extends TypeError {
+  constructor(
+    readonly field: Extract<
+      WorkshopTavernFailureField,
+      'plan' | 'regexes' | 'worldbook'
+    >,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WorkshopTavernTargetMaterializationError';
+  }
+}
+
+function targetMaterializationFailure(
+  field: WorkshopTavernTargetMaterializationError['field'],
+  message: string,
+): never {
+  throw new WorkshopTavernTargetMaterializationError(field, message);
+}
+
 function isControlEntry(entry: WorkshopTavernHostWorldbookEntryV1): boolean {
   return entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
     || entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
@@ -251,6 +272,9 @@ function safeFailureDiagnostic(
   fallback: WorkshopTavernFailureDiagnosticV1,
   preserveAdapterStage = true,
 ): WorkshopTavernFailureDiagnosticV1 {
+  if (error instanceof WorkshopTavernTargetMaterializationError) {
+    return { stage: fallback.stage, field: error.field };
+  }
   if (!(error instanceof WorkshopTavernAdapterError)) return fallback;
   const stage = preserveAdapterStage
     ? error.diagnostic.stage
@@ -845,7 +869,10 @@ function currentWorldbookEntry(
     return identity?.packageId === packageId && identity.entryId === entryId;
   }) ?? [];
   if (matches.length > 1) {
-    throw new TypeError('Managed Worldbook target identity is ambiguous');
+    targetMaterializationFailure(
+      'worldbook',
+      'Managed Worldbook target identity is ambiguous',
+    );
   }
   return matches[0] ?? null;
 }
@@ -862,7 +889,10 @@ function currentRegexEntry(
     return identity?.packageId === packageId && identity.entryId === entryId;
   });
   if (matches.length > 1) {
-    throw new TypeError('Managed Regex target identity is ambiguous');
+    targetMaterializationFailure(
+      'regexes',
+      'Managed Regex target identity is ambiguous',
+    );
   }
   return matches[0] ?? null;
 }
@@ -916,10 +946,38 @@ async function resolvedApplyHash(
   );
 }
 
+type MaterializeApplyTargetOptions = Readonly<{
+  createRegexId: () => string;
+  regexIdHints?: ReadonlyMap<string, string>;
+}>;
+
+function allocateManagedRegexId(
+  preferredId: string,
+  occupiedIds: Set<string>,
+  createRegexId: () => string,
+): string {
+  if (!occupiedIds.has(preferredId)) {
+    occupiedIds.add(preferredId);
+    return preferredId;
+  }
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const candidate = createRegexId();
+    if (!occupiedIds.has(candidate)) {
+      occupiedIds.add(candidate);
+      return candidate;
+    }
+  }
+  return targetMaterializationFailure(
+    'regexes',
+    'Managed Regex identity allocation is exhausted',
+  );
+}
+
 function materializeResolvedTarget(
   capture: CaptureRecord,
   plan: WorkshopTavernResolvedTargetApplyPlanV2,
   verification: WorkshopDymodVerifiedTransport,
+  options: MaterializeApplyTargetOptions,
 ): ResolvedApplyTarget {
   const currentPackages = new Map(
     capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
@@ -960,6 +1018,9 @@ function materializeResolvedTarget(
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
   const packages: ResolvedApplyTarget['packages'][number][] = [];
+  const occupiedRegexIds = new Set(
+    capture.state.regexes.map(({ id }) => id),
+  );
 
   for (const pkg of plan.packages) {
     const releaseKeyValue = releaseKey(
@@ -1039,19 +1100,37 @@ function materializeResolvedTarget(
           entry.entryId,
         );
         if (entry.body.mode === 'preserve-current' && !current) {
-          throw new TypeError('Managed Regex body is unavailable for preservation');
+          targetMaterializationFailure(
+            'regexes',
+            'Managed Regex body is unavailable for preservation',
+          );
         }
         if (signed && signed.kind !== 'regex') {
           throw new TypeError('Verified Regex material has the wrong kind');
         }
         if (!signed && currentInventory?.kind !== 'regex') {
-          throw new TypeError('Reusable Regex identity is unavailable');
+          targetMaterializationFailure(
+            'regexes',
+            'Reusable Regex identity is unavailable',
+          );
         }
-        const regexId = current?.id
+        const hintedRegexId = options.regexIdHints?.get(entryKey(
+          verifiedRelease.packageId,
+          entry.entryId,
+        ));
+        const preferredRegexId = hintedRegexId
           ?? (signed?.kind === 'regex' ? signed.content.id : null);
-        if (regexId === null) {
-          throw new TypeError('Managed Regex identity is unavailable');
-        }
+        const regexId = current?.id
+          ?? (preferredRegexId === null
+            ? targetMaterializationFailure(
+                'regexes',
+                'Managed Regex identity is unavailable',
+              )
+            : allocateManagedRegexId(
+                preferredRegexId,
+                occupiedRegexIds,
+                options.createRegexId,
+              ));
         const target = entry.body.mode === 'preserve-current'
           ? workshopTavernObservedRegexSchemaV1.parse({
               ...current!,
@@ -1069,7 +1148,10 @@ function materializeResolvedTarget(
                 substituteRegex: signed.content.substituteRegex,
               })
             : (() => {
-                throw new TypeError('Signed Regex body is unavailable');
+                return targetMaterializationFailure(
+                  'regexes',
+                  'Signed Regex body is unavailable',
+                );
               })();
         const mutation: ResolvedRegexEntry['mutation'] =
           entry.body.mode === 'restore-signed'
@@ -1099,7 +1181,10 @@ function materializeResolvedTarget(
         entry.entryId,
       );
       if (entry.body.mode === 'preserve-current' && !current) {
-        throw new TypeError('Managed Worldbook body is unavailable for preservation');
+        targetMaterializationFailure(
+          'worldbook',
+          'Managed Worldbook body is unavailable for preservation',
+        );
       }
       if (signed && signed.kind !== entry.kind) {
         throw new TypeError('Verified Worldbook material has the wrong kind');
@@ -1142,7 +1227,10 @@ function materializeResolvedTarget(
               uid,
             }
           : (() => {
-              throw new TypeError('Signed Worldbook body is unavailable');
+              return targetMaterializationFailure(
+                'worldbook',
+                'Signed Worldbook body is unavailable',
+              );
             })();
       worldbookEntries.push({ identity, entry: target });
       resolvedInventory.push({
@@ -1177,7 +1265,10 @@ function materializeResolvedTarget(
       desiredRegexIds.has(target.regex.id)
       || desiredRegexNames.has(target.regex.scriptName)
     ) {
-      throw new TypeError('Managed Regex target identity is duplicated');
+      targetMaterializationFailure(
+        'regexes',
+        'Managed Regex target identity is duplicated',
+      );
     }
     desiredRegexIds.add(target.regex.id);
     desiredRegexNames.add(target.regex.scriptName);
@@ -1192,7 +1283,10 @@ function materializeResolvedTarget(
         && !sameJson(collisions[0], target.expected)
       )
     ) {
-      throw new TypeError('Managed Regex target collides with local content');
+      targetMaterializationFailure(
+        'regexes',
+        'Managed Regex target collides with local content',
+      );
     }
   }
 
@@ -1211,13 +1305,20 @@ function materializePackageRemovalTarget(
   verification: WorkshopDymodVerifiedTransport,
 ): ResolvedApplyTarget {
   const managed = capture.managedWorldbook;
+  if (!managed || !validateExistingInventory(capture.state, managed)) {
+    targetMaterializationFailure(
+      'worldbook',
+      'Removal target is not backed by the captured ledger',
+    );
+  }
   if (
-    !managed
-    || !validateExistingInventory(capture.state, managed)
-    || verification.registry.releases.length !== 0
+    verification.registry.releases.length !== 0
     || verification.materials.length !== 0
   ) {
-    throw new TypeError('Removal target is not backed by the captured ledger');
+    targetMaterializationFailure(
+      'plan',
+      'Removal target carries unexpected verified material',
+    );
   }
   const removals = new Set(plan.removePackageIds);
   const installedPackageIds = new Set(
@@ -1241,13 +1342,16 @@ function materializePackageRemovalTarget(
   const regexes: ResolvedRegexEntry[] = [];
   const worldbook = findWorldbook(capture.state, managed.name);
   if (worldbook === undefined) {
-    throw new TypeError('Managed Worldbook is unavailable');
+    targetMaterializationFailure('worldbook', 'Managed Worldbook is unavailable');
   }
   for (const entry of worldbook.entries) {
     if (isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
     if (identity === null) {
-      throw new TypeError('Managed Worldbook inventory is invalid');
+      targetMaterializationFailure(
+        'worldbook',
+        'Managed Worldbook inventory is invalid',
+      );
     }
     const key = entryKey(identity.packageId, identity.entryId);
     if (!retainedEntryKeys.has(key)) continue;
@@ -1289,10 +1393,20 @@ function materializeApplyTarget(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlanV2,
   verification: WorkshopDymodVerifiedTransport,
+  options: MaterializeApplyTargetOptions,
 ): ResolvedApplyTarget {
   return plan.kind === 'resolved-target'
-    ? materializeResolvedTarget(capture, plan, verification)
+    ? materializeResolvedTarget(capture, plan, verification, options)
     : materializePackageRemovalTarget(capture, plan, verification);
+}
+
+function resolvedRegexIdHints(
+  resolved: ResolvedApplyTarget,
+): ReadonlyMap<string, string> {
+  return new Map(resolved.regexes.map(({ identity, regex }) => [
+    entryKey(identity.packageId, identity.entryId),
+    regex.id,
+  ]));
 }
 
 function nextFreeUid(used: Set<number>): number {
@@ -1302,7 +1416,10 @@ function nextFreeUid(used: Set<number>): number {
       return uid;
     }
   }
-  throw new TypeError('Managed Worldbook has no available entry UID');
+  return targetMaterializationFailure(
+    'worldbook',
+    'Managed Worldbook has no available entry UID',
+  );
 }
 
 function buildLedger(
@@ -1666,6 +1783,7 @@ export class WorkshopTavernController {
   readonly #generation: number;
   readonly #createOpaqueId: () => string;
   readonly #createInstallationId: () => string;
+  readonly #createRegexId: () => string;
   readonly #now: () => number;
   readonly #onApplySucceeded: () => Promise<void>;
   #capture: CaptureRecord | null = null;
@@ -1692,6 +1810,7 @@ export class WorkshopTavernController {
     this.#generation = options.generation;
     this.#createOpaqueId = options.createOpaqueId ?? randomToken;
     this.#createInstallationId = options.createInstallationId ?? randomUuidV4;
+    this.#createRegexId = options.createRegexId ?? randomUuidV4;
     this.#now = options.now ?? Date.now;
     this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
   }
@@ -2087,10 +2206,15 @@ export class WorkshopTavernController {
         registrySnapshot,
         artifacts,
       });
+      failureDiagnostic = {
+        stage: 'apply-preflight',
+        field: 'plan',
+      };
       const resolved = materializeApplyTarget(
         capture,
         plan,
         verification,
+        { createRegexId: this.#createRegexId },
       );
       const planHash = await resolvedApplyHash(plan, resolved);
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -2243,6 +2367,10 @@ export class WorkshopTavernController {
         preflight,
         prepared.plan,
         prepared.verification,
+        {
+          createRegexId: this.#createRegexId,
+          regexIdHints: resolvedRegexIdHints(prepared.resolved),
+        },
       );
       if (await resolvedApplyHash(prepared.plan, resolved) !== prepared.planHash) {
         const outcome: ApplyOutcome = {
