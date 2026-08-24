@@ -1,14 +1,53 @@
 ---
 feature: workshop-preview-graph-conflict-actions
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
-commits: ec111d97c21a0c02d98f6ce44acc28620cb26eca..ec111d97c21a0c02d98f6ce44acc28620cb26eca
+commits: ec111d97c21a0c02d98f6ce44acc28620cb26eca..b7bc3dca148ca7f92b34b15f4df010ee828fcf8a
 ---
 
 # Workshop 依赖图冲突节点快捷处理
 
 ## Report
+
+### What shipped
+
+- Projection graph contract 新增必需的 `canChangeMembership`，统一决定 graph 与 inspector 的 membership
+  动作能力。已安装且尚未提交移除的 Package、用户本次直接选择的 proposed-only Package、以及安全可寻址
+  的普通可选 CardComponent 才可操作；solver 自动依赖、hard-excluded、required、角色池、不可寻址和
+  read-only 节点全部失败关闭。
+- 完整配置页与 compact/dock 图通过同一个 `WorkshopPreviewGraphSurface` adapter 复用现有
+  remove/clear/component deactivate session actions。可操作冲突节点在原尺寸 card 内显示右侧红色 Trash
+  动作区，具有精确可访问名称、单次 pending latch，并隔离节点选择、拖动与画布平移。
+- Projection schema、interaction consumer、fixtures、测试和两份稳定架构文档同步更新；没有新增兼容
+  reader、Worker 协议、resolver 语义、自动级联删除、第二套错误反馈或远端写入。
+
+### Verification
+
+- Test-first baseline：最初聚焦回归按预期为 `3 files failed / 4 behavior failures`；实现后聚焦行为为
+  `4 files / 40 tests passed`。首轮 reviewer 发现 solver proposed-only Package 的 `clear` 会静默 no-op，
+  新增 producer 回归先以“expected false, received true”失败，再修复为 `2 files / 32 tests passed`。
+- Workshop unit：`510 files / 3968 tests passed`；Local Preview 扩展回归：`55 files / 638 tests passed`。
+- Workshop typecheck、Workshop lint、`git diff --check` 均通过；module boundaries 覆盖
+  `3462 production sources`；根 Cloudflare build 为 `5/5 tasks successful`。
+- 两个实现提交的 pre-commit gate 均为 `26/26 tasks successful`；最终 affected suite 为
+  `31 files / 307 tests passed`，workflow 为 `8/8`，Cloudflare Worker tests 为 `18/18`。
+- 浏览器验证确认当前 worktree 的 3001 Workshop 页面在清理旧热更新上下文后可正常进入“配置/依赖关系”
+  页面。该独立浏览器没有 Tavern host 与真实 conflict proposal，因此没有把假数据注入或组件截图冒充真实
+  端到端证据；红色动作区的像素观感与真实宿主触屏命中保留为视觉验证边界。
+- 独立 review 精确覆盖
+  `ec111d97c21a0c02d98f6ce44acc28620cb26eca..b7bc3dca148ca7f92b34b15f4df010ee828fcf8a`。
+  首轮 1 个 critical 与 2 个 non-critical testing gaps 均已修复；第二轮对 spec compliance、correctness、
+  codebase consistency 全部判定通过，critical 与 non-critical findings 均为 0，并独立重跑
+  `2 files / 32 tests passed`。
+
+### Journey evidence
+
+1. 用户在依赖图中直接识别红色冲突端点，不需要先打开右侧详情寻找隐藏操作。
+2. 可安全退出的冲突 card 右侧显示“移除… / 取消安装… / 停用…”图标按钮；不可提交动作的节点不显示伪入口。
+3. 点击 card 正文仍选择节点；点击动作区只提交现有 membership mutation，不触发节点选择或画布手势。
+4. 请求期间全部图内冲突动作单飞禁用；完成后沿现有 session revision 重新投影，失败继续进入既有错误区域。
+5. 完整配置页与 compact/dock 图消费同一 capability 与 adapter，不存在页面分叉。
 
 ## [S1] Problem
 
@@ -72,18 +111,18 @@ Package 移除、取消安装和普通 Card 组件停用能力。但是解决冲
 
 ## Tasks
 
-- [ ] T1: 建立 graph capability 与 Flow 快捷动作失败回归 — acceptance: 当前实现因缺少节点能力和
+- [x] T1: 建立 graph capability 与 Flow 快捷动作失败回归 — acceptance: 当前实现因缺少节点能力和
   “移除/取消安装/停用”可访问按钮而失败，测试覆盖双端可操作、不可操作端和点击不选择节点
   (covers: S2.1, S2.2, S2.4)
-- [ ] T2: 收敛节点 membership capability — acceptance: graph projection 成为 Package/普通组件退出
+- [x] T2: 收敛节点 membership capability — acceptance: graph projection 成为 Package/普通组件退出
   权限的单一事实源，interaction projection 复用该字段，required/角色池/read-only 节点失败关闭，
   current-only schema 与 fixture 同步 (covers: S2.1, S2.4; depends: T1)
-- [ ] T3: 实现共享 Flow 冲突节点动作 card — acceptance: 完整配置页与 compact/dock 共用一个 session
+- [x] T3: 实现共享 Flow 冲突节点动作 card — acceptance: 完整配置页与 compact/dock 共用一个 session
   action adapter；可操作冲突节点在原尺寸 card 右侧显示红色按钮并执行 remove/clear/deactivate，
   pending、焦点、节点选择和既有错误反馈保持正确 (covers: S2.2, S2.3, S2.4; depends: T2)
-- [ ] T4: 同步稳定架构事实并完成工程验证 — acceptance: 本地配置预览架构记录 Flow 直接退出能力；
+- [x] T4: 同步稳定架构事实并完成工程验证 — acceptance: 本地配置预览架构记录 Flow 直接退出能力；
   聚焦 Vitest、Workshop typecheck/lint、module boundaries、diff check 与必要构建检查全部通过
   (covers: S2.1, S2.2, S2.3, S2.4; depends: T3)
-- [ ] T5: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，
+- [x] T5: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性，
   无未解决 critical finding；spec 记录 reviewed range、最终验证和 journey evidence
   (covers: S1, S2; depends: T4)
