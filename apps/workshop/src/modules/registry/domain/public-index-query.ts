@@ -1,7 +1,6 @@
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
@@ -685,17 +684,13 @@ export const consumerPublisherPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerPublisherPageSchemaVersion,
   dataSchema: consumerPublisherPageSchemaV1,
 });
-export const consumerPackagePageCodec = createVersionedEnvelopeCodec({
+export const consumerPackagePageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerPackagePageSchemaVersion,
   dataSchema: consumerPackagePageSchemaV1,
-  persistedSchema: consumerPackagePageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
-export const consumerExactReleasePageCodec = createVersionedEnvelopeCodec({
+export const consumerExactReleasePageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerExactReleasePageSchemaVersion,
   dataSchema: consumerExactReleasePageSchemaV1,
-  persistedSchema: consumerExactReleasePageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type MaterializedExactReleaseV1 = z.infer<
