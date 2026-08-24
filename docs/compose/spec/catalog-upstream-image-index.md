@@ -1,7 +1,7 @@
 ---
 feature: catalog-upstream-image-index
 status: delivered
-updated: 2026-08-20
+updated: 2026-08-24
 branch: preview-cf
 commits: d5a8ac38c43e3f99c4a51ef0fdaf24041a8353bc..714c2c155
 ---
@@ -25,6 +25,12 @@ commits: d5a8ac38c43e3f99c4a51ef0fdaf24041a8353bc..714c2c155
 - Final gates passed: focused Catalog Data 70 tests, `check:affected` 42/42, 3398 production-source
   module boundaries, `build:cloudflare` 5/5 and deterministic `build:data`. Independent review of
   `d5a8ac38c..714c2c155` passed with no unresolved findings.
+- 2026-08-24 follow-up audit found that the delivered external artifacts already have one ordered
+  `images` fact, but the build and R2 tooling still retain an internal
+  `SourceImageMap → legacy portrait buckets → SourceImageMap` bridge to reuse the old character
+  cleaner. Its proposed removal is owned by
+  [`2026-08-24-catalog-source-image-single-intermediate.md`](../../decisions/2026-08-24-catalog-source-image-single-intermediate.md);
+  the current delivered behavior remains unchanged until that ADR is accepted and implemented.
 
 ## [S1] Problem
 
