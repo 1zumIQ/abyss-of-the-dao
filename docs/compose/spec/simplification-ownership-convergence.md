@@ -1,8 +1,9 @@
 ---
 feature: simplification-ownership-convergence
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: dev-cf
+commits: b43244892734b97a10a0fc5f57c9a225e4e451c6..b5ae863ef06370a2d9bcf01e91e6be6a80281f1b
 ---
 
 # origin/main-cf...dev-cf 简化与 owner 收敛
@@ -29,14 +30,20 @@ branch: dev-cf
   static pages。entry-family 改写前后对 254 个 area、64,516 个 pair 做过一次性穷举，除新增
   的共享 `ui.window-virtualizer` owner edge 外 allow/deny 关系不变；永久测试只保留 policy
   行为与 validator 契约，不固化配置 hash。
+- 实现提交 `b5ae863ef06370a2d9bcf01e91e6be6a80281f1b` 的 pre-commit gate 再次通过
+  50/50 tasks，其中 Workshop affected suite 覆盖 510 个 test files、3,985 个 tests，另含
+  8 个 workflow tests、18 个 Cloudflare Worker tests 与 7 个 Rust resolver tests。
 - 浏览器在本 worktree 临时 Wiki server 上验证 gallery、fortune、changelog 的虚拟滚动、
   响应式重排与 client navigation scroll reset；Workshop 页面因本地 Materialized Registry
   current pointer 不可用按设计 fail closed，因此第四个 consumer 由 source、unit test 与两条
   production build 证明，没有把环境失败伪装成 host 验收。
 - `db:verify-rebaseline` 与 `db:verify-current-lineage` 通过，目标 baseline 与 reviewed
   consolidation target 等价且第二次 apply 为零。`db:verify:pg17` 已实际运行，但本机缺少
-  `/Users/anq/.orbstack/run/docker.sock`，因此没有伪造 PostgreSQL 17 容器结果；提交和独立
-  review 记录将在 T15 完成后补入。
+  `/Users/anq/.orbstack/run/docker.sock`，因此没有伪造 PostgreSQL 17 容器结果。
+- 独立 reviewer 对 `b43244892734b97a10a0fc5f57c9a225e4e451c6..b5ae863ef06370a2d9bcf01e91e6be6a80281f1b`
+  完成 spec compliance、correctness、data integrity 与 codebase consistency 审查，critical
+  与 non-critical actionable finding 均为零；其独立补跑的 Catalog 26、Workshop 101、
+  module-boundaries 33 个关键契约测试与 `git diff --check` 均通过。
 
 ## [S1] Problem
 
@@ -279,6 +286,6 @@ Preview/Production rebaseline 或清空仍需单独授权，不能与 reader 小
 - [x] T14: 拆分 Moderation reader mirrors 与 durable audit lineage — acceptance: reader
   常量镜像可独立删除；durable source versions 在没有远端原子 cutover 证据时保持
   (covers: S2.4)
-- [ ] T15: 完成分单元验证与独立 review — acceptance: 每个实施单元先跑 focused
+- [x] T15: 完成分单元验证与独立 review — acceptance: 每个实施单元先跑 focused
   test/typecheck/lint，再按边界运行 module/build/browser/PG17；review 分别确认 spec compliance、
   correctness 与 codebase consistency，无未解决 critical finding (covers: S2.1, S2.2, S2.3, S2.4)
