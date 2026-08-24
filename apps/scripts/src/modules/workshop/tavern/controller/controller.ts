@@ -1655,6 +1655,20 @@ function regexMutationChangesState(
   return !sameJson(currentOrder, mutation.managedOrderIds);
 }
 
+function exactRegexByIdentity(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  identity: Readonly<{ id: string; scriptName: string }>,
+): WorkshopTavernObservedRegexV1 | null {
+  const matches = regexes.filter((regex) => (
+    regex.id === identity.id || regex.scriptName === identity.scriptName
+  ));
+  return matches.length === 1
+    && matches[0]!.id === identity.id
+    && matches[0]!.scriptName === identity.scriptName
+    ? matches[0]!
+    : null;
+}
+
 function preflightMatches(
   prepared: PreparedRecord,
   preflight: CaptureRecord,
@@ -1684,7 +1698,22 @@ function preflightMatches(
   if (!sameJson(freshManagedRegexes, capturedManagedRegexes)) return false;
 
   for (const { regex, expected } of prepared.resolved.regexes) {
-    if (expected !== null || previousManagedIds.has(regex.id)) continue;
+    if (expected !== null) {
+      if (previousManagedIds.has(regex.id)) continue;
+      const captured = exactRegexByIdentity(
+        prepared.capture.state.regexes,
+        expected,
+      );
+      const fresh = exactRegexByIdentity(preflight.state.regexes, expected);
+      if (
+        captured === null
+        || fresh === null
+        || !sameJson(captured, expected)
+        || !sameJson(fresh, captured)
+      ) return false;
+      continue;
+    }
+    if (previousManagedIds.has(regex.id)) continue;
     if (
       prepared.capture.state.regexes.some((candidate) => (
         candidate.id === regex.id || candidate.scriptName === regex.scriptName
@@ -1699,22 +1728,18 @@ function preflightMatches(
     ? prepared.plan.builtinRegexChanges
     : [];
   for (const change of builtinRegexChanges) {
-    const captured = prepared.capture.state.regexes.filter((regex) => (
-      regex.id === change.sourceIdentity.id
-      || regex.scriptName === change.sourceIdentity.scriptName
-    ));
-    const fresh = preflight.state.regexes.filter((regex) => (
-      regex.id === change.sourceIdentity.id
-      || regex.scriptName === change.sourceIdentity.scriptName
-    ));
+    const captured = exactRegexByIdentity(
+      prepared.capture.state.regexes,
+      change.sourceIdentity,
+    );
+    const fresh = exactRegexByIdentity(
+      preflight.state.regexes,
+      change.sourceIdentity,
+    );
     if (
-      captured.length !== 1
-      || fresh.length !== 1
-      || captured[0]!.id !== change.sourceIdentity.id
-      || captured[0]!.scriptName !== change.sourceIdentity.scriptName
-      || fresh[0]!.id !== change.sourceIdentity.id
-      || fresh[0]!.scriptName !== change.sourceIdentity.scriptName
-      || !sameJson(fresh[0], captured[0])
+      captured === null
+      || fresh === null
+      || !sameJson(fresh, captured)
     ) return false;
   }
 
