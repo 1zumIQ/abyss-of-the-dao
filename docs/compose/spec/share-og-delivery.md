@@ -1,14 +1,49 @@
 ---
 feature: share-og-delivery
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: dev-cf
-commits:
+commits: 3abf23baf8987a1623d7860724eb2c9bf35444d0..004f67d8ca058d74cc87cfdf13de3a0f6ae193a7
 ---
 
 # Share OG Delivery
 
 ## Report
+
+**What was built** — Direct and short share routes now provide their canonical
+public path to one shared metadata projection. The resulting document exposes
+a canonical link and complete website Open Graph identity, including
+`og:url`, `og:type`, site name, and a typed 1200x630 PNG, while short-share
+metadata continues to exclude the stored message and selected fragment.
+
+The generated robots policy retains the general `/api/` exclusion and adds the
+specific public `/api/og` allow rule. Successful OG images now use the existing
+provider abstraction for a one-hour CDN freshness window while browsers
+revalidate; every 400, 404, and caught 500 response is explicitly `no-store`
+for both layers. No image layout, route URL, persistence contract, remote state,
+or deployment was changed.
+
+**Verification** — The regression set first failed with seven missing-contract
+assertions, then passed with 31/31 tests. The expanded related set passed 8
+files / 51 tests. `pnpm --filter @daoyuan/wiki lint`,
+`pnpm --filter @daoyuan/wiki typecheck`, and
+`pnpm --filter @daoyuan/wiki build:cloudflare` passed. A current-worktree local
+Cloudflare HTTP probe verified serialized robots rules, canonical and complete
+OG tags, the successful two-layer cache policy, and two-layer `no-store` on a
+404. The implementation pre-commit gate passed 24/24 tasks, including 236 Wiki
+test files / 1,583 passing tests (34 skipped) and module boundaries across
+3,460 production sources. Independent review of
+`3abf23baf8987a1623d7860724eb2c9bf35444d0..004f67d8ca058d74cc87cfdf13de3a0f6ae193a7`
+found no spec, correctness, or codebase-consistency findings.
+
+**Journey log** — (1) Production diagnosis separated three cooperating causes:
+incomplete page metadata, robots blocking the public image, and repeated
+uncached image rendering. (2) An existing port-3000 listener belonged to a
+different checkout and exposed stale behavior; isolated port-3100 probes were
+used for the reviewed build and the process was stopped afterward. (3) Passing
+headers through `ImageResponse` options preserved the existing renderer while
+making the final HTTP response policy observable. (4) Real Production CDN
+`HIT`/`Age` remains a post-deployment read-only verification boundary.
 
 ## [S1] Problem
 
@@ -69,7 +104,7 @@ unchanged.
 
 ## Tasks
 
-- [ ] T1: Add metadata regressions for direct and short share routes — acceptance: generated metadata exposes a canonical URL plus complete website Open Graph identity, and short metadata contains no stored message or fragment (covers: S2.1)
-- [ ] T2: Add robots and OG response-policy regressions — acceptance: `/api/og` is specifically allowed while `/api/` remains disallowed; successful images expose browser and provider CDN policies; every tested 4xx/5xx response is `no-store` (covers: S2.2, S2.3)
-- [ ] T3: Implement the shared metadata projection and provider-aware OG response policy — acceptance: T1 and T2 pass without changing rendering content or public route shape (covers: S2.1, S2.2, S2.3; depends: T1, T2)
-- [ ] T4: Verify the Wiki delivery boundary — acceptance: focused tests, Wiki typecheck and lint, and a fresh Cloudflare build pass (covers: S2.1, S2.2, S2.3; depends: T3)
+- [x] T1: Add metadata regressions for direct and short share routes — acceptance: generated metadata exposes a canonical URL plus complete website Open Graph identity, and short metadata contains no stored message or fragment (covers: S2.1)
+- [x] T2: Add robots and OG response-policy regressions — acceptance: `/api/og` is specifically allowed while `/api/` remains disallowed; successful images expose browser and provider CDN policies; every tested 4xx/5xx response is `no-store` (covers: S2.2, S2.3)
+- [x] T3: Implement the shared metadata projection and provider-aware OG response policy — acceptance: T1 and T2 pass without changing rendering content or public route shape (covers: S2.1, S2.2, S2.3; depends: T1, T2)
+- [x] T4: Verify the Wiki delivery boundary — acceptance: focused tests, Wiki typecheck and lint, and a fresh Cloudflare build pass (covers: S2.1, S2.2, S2.3; depends: T3)
