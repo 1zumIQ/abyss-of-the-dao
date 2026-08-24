@@ -30,6 +30,7 @@ import {
   WorkshopDymodVerificationError,
   type WorkshopDymodVerifiedRegistryAuthority,
   type WorkshopDymodVerifiedRegistryRelease,
+  type WorkshopDymodVerifiedReleaseEntry,
   type WorkshopDymodVerifiedReleaseMaterial,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
@@ -180,6 +181,7 @@ type ResolvedApplyTarget = Readonly<{
   packages: WorkshopTavernInstallationLedger['packages'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly ResolvedRegexEntry[];
+  unmanagedRegexRemovals: readonly WorkshopTavernObservedRegexV1[];
 }>;
 
 type WorkshopTavernFailureField = NonNullable<
@@ -528,7 +530,7 @@ function validateExistingInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,
 ): boolean {
-  const { entries, duplicate } = inventoryMaps(managed.ledger);
+  const { releases, entries, duplicate } = inventoryMaps(managed.ledger);
   if (duplicate) return false;
   const worldbook = findWorldbook(state, managed.name);
   if (!worldbook) return false;
@@ -545,9 +547,19 @@ function validateExistingInventory(
   for (const regex of state.regexes) {
     const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
     if (!marker) continue;
+    const key = entryKey(marker.packageId, marker.entryId);
+    const inventory = entries.get(key);
+    if (inventory === undefined) continue;
+    const release = releases.get(marker.packageId);
+    if (
+      !release
+      || inventory.kind !== 'regex'
+      || inventory.regexId !== regex.id
+      || marker.version !== release.version
+      || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
+    ) return false;
     const identity = managedIdentityForRegex(regex, managed.ledger);
     if (!identity) return false;
-    const key = entryKey(identity.packageId, identity.entryId);
     if (observed.has(key)) return false;
     observed.add(key);
   }
@@ -899,9 +911,10 @@ function currentRegexEntry(
 
 function verifiedMaterialEntriesMatch(
   material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: WorkshopTavernResolvedTargetApplyPlanV2[
-    'packages'
-  ][number]['entries'],
+  entries: readonly Readonly<{
+    entryId: string;
+    kind: 'worldbook' | 'character' | 'regex';
+  }>[],
 ): boolean {
   return material.entries.length === entries.length
     && material.entries.every((entry, index) => {
@@ -932,6 +945,7 @@ function resolvedApplyHashPayload(
       packages: resolved.packages,
       worldbookEntries: resolved.worldbookEntries,
       regexes: resolved.regexes.map(({ expected: _expected, ...target }) => target),
+      unmanagedRegexRemovals: resolved.unmanagedRegexRemovals,
     },
   };
 }
@@ -970,6 +984,25 @@ function allocateManagedRegexId(
   return targetMaterializationFailure(
     'regexes',
     'Managed Regex identity allocation is exhausted',
+  );
+}
+
+function matchesSignedMarkerRegex(
+  candidate: WorkshopTavernObservedRegexV1,
+  marker: string,
+  signed: Extract<WorkshopDymodVerifiedReleaseEntry, { kind: 'regex' }>,
+): boolean {
+  return sameJson(
+    candidate,
+    workshopTavernObservedRegexSchemaV1.parse({
+      ...projectWorkshopDymodRegexToTavernV1(
+        signed.content,
+        marker,
+        candidate.id,
+        candidate.enabled,
+      ),
+      substituteRegex: signed.content.substituteRegex,
+    }),
   );
 }
 
@@ -1017,6 +1050,7 @@ function materializeResolvedTarget(
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
+  const unmanagedRegexRemovals: WorkshopTavernObservedRegexV1[] = [];
   const packages: ResolvedApplyTarget['packages'][number][] = [];
   const occupiedRegexIds = new Set(
     capture.state.regexes.map(({ id }) => id),
@@ -1127,18 +1161,7 @@ function materializeResolvedTarget(
         }
         const markerCandidate = markerMatches[0] ?? null;
         const adoptable = markerCandidate !== null && signed?.kind === 'regex'
-          && sameJson(
-            markerCandidate,
-            workshopTavernObservedRegexSchemaV1.parse({
-              ...projectWorkshopDymodRegexToTavernV1(
-                signed.content,
-                marker!,
-                markerCandidate.id,
-                markerCandidate.enabled,
-              ),
-              substituteRegex: signed.content.substituteRegex,
-            }),
-          )
+          && matchesSignedMarkerRegex(markerCandidate, marker!, signed)
           ? markerCandidate
           : null;
         const hintedRegexId = options.regexIdHints?.get(entryKey(
@@ -1278,6 +1301,71 @@ function materializeResolvedTarget(
     materials.delete(releaseKeyValue);
   }
 
+  const previousManagedRegexIds = managedRegexIds(capture);
+  const removalRegexIds = new Set<string>();
+  for (const pkg of plan.unmanagedRegexRemovals) {
+    const releaseKeyValue = releaseKey(
+      pkg.release.packageId,
+      pkg.release.version,
+    );
+    const verifiedRelease = verifiedReleases.get(releaseKeyValue);
+    const material = materials.get(releaseKeyValue);
+    if (
+      !verifiedRelease
+      || !material
+      || currentPackages.has(pkg.release.packageId)
+      || !sameJson(material.release, verifiedRelease)
+      || material.package.id !== verifiedRelease.packageId
+      || material.package.version !== verifiedRelease.version
+      || !verifiedMaterialEntriesMatch(material, pkg.entries)
+    ) {
+      targetMaterializationFailure(
+        'regexes',
+        'Unmanaged Regex removal is not backed by signed material',
+      );
+    }
+    const materialEntries = new Map(material.entries.map((entry) => (
+      [entry.entryId, entry] as const
+    )));
+    for (const entry of pkg.entries) {
+      const signed = materialEntries.get(entry.entryId);
+      if (signed?.kind !== 'regex') {
+        targetMaterializationFailure(
+          'regexes',
+          'Unmanaged Regex removal has the wrong signed kind',
+        );
+      }
+      const marker = formatWorkshopManagedEntryMarker({
+        title: material.package.displayName,
+        packageType: material.package.type,
+        packageId: verifiedRelease.packageId,
+        version: verifiedRelease.version,
+        artifactSha256Prefix: verifiedRelease.artifact.sha256.slice(0, 16),
+        entryId: entry.entryId,
+      });
+      const matches = capture.state.regexes.filter(
+        ({ scriptName }) => scriptName === marker,
+      );
+      const candidate = matches[0];
+      if (
+        matches.length !== 1
+        || candidate === undefined
+        || previousManagedRegexIds.has(candidate.id)
+        || removalRegexIds.has(candidate.id)
+        || !matchesSignedMarkerRegex(candidate, marker, signed)
+      ) {
+        targetMaterializationFailure(
+          'regexes',
+          'Unmanaged Regex removal target is not exact',
+        );
+      }
+      removalRegexIds.add(candidate.id);
+      unmanagedRegexRemovals.push(candidate);
+    }
+    verifiedReleases.delete(releaseKeyValue);
+    materials.delete(releaseKeyValue);
+  }
+
   if (verifiedReleases.size !== 0) {
     throw new TypeError('Verified Registry release is not selected by the plan');
   }
@@ -1317,12 +1405,28 @@ function materializeResolvedTarget(
     }
   }
 
+  const claimedRegexIds = new Set([
+    ...previousManagedRegexIds,
+    ...regexes.flatMap(({ expected }) => expected === null ? [] : [expected.id]),
+    ...unmanagedRegexRemovals.map(({ id }) => id),
+  ]);
+  if (capture.state.regexes.some((regex) => (
+    parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+    && !claimedRegexIds.has(regex.id)
+  ))) {
+    targetMaterializationFailure(
+      'regexes',
+      'Unmanaged Regex marker is not covered by the apply target',
+    );
+  }
+
   return Object.freeze({
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
+    unmanagedRegexRemovals: Object.freeze(unmanagedRegexRemovals),
   });
 }
 
@@ -1413,6 +1517,7 @@ function materializePackageRemovalTarget(
     packages,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
+    unmanagedRegexRemovals: Object.freeze([]),
   });
 }
 
@@ -1578,6 +1683,15 @@ function buildRegexMutation(
   const desiredManagedIds = new Set(
     resolved.regexes.map(({ regex }) => regex.id),
   );
+  const removals = [
+    ...[...previousManagedIds]
+      .filter((id) => !desiredManagedIds.has(id))
+      .map((id) => requireUniqueRegexById(capture.state.regexes, id)),
+    ...resolved.unmanagedRegexRemovals,
+  ];
+  if (new Set(removals.map(({ id }) => id)).size !== removals.length) {
+    throw new TypeError('Regex removal target is duplicated');
+  }
   const updates: WorkshopTavernCharacterRegexMutation['updates'][number][] = [];
   const builtinRegexChanges = prepared.plan.kind === 'resolved-target'
     ? prepared.plan.builtinRegexChanges
@@ -1631,11 +1745,7 @@ function buildRegexMutation(
   return Object.freeze({
     target: capture.characterRegexCapture.target,
     expectedRawRegexes: capture.characterRegexCapture.rawRegexes,
-    removals: Object.freeze([...previousManagedIds]
-      .filter((id) => !desiredManagedIds.has(id))
-      .map((id) => ({
-        expected: requireUniqueRegexById(capture.state.regexes, id),
-      }))),
+    removals: Object.freeze(removals.map((expected) => ({ expected }))),
     updates: Object.freeze(updates),
     managedOrderIds: Object.freeze(resolved.regexes.map(
       ({ regex }) => regex.id,
@@ -1810,6 +1920,25 @@ function finalInstallationIntegrityMismatch(
   finalCapture: CaptureRecord,
   finalManaged: ManagedWorldbook | null,
 ): WorkshopTavernFailureField | null {
+  const desiredRegexIds = new Set(
+    prepared.resolved.regexes.map(({ regex }) => regex.id),
+  );
+  const previousManagedRegexIds = managedRegexIds(prepared.capture);
+  const removedRegexes = [
+    ...prepared.capture.state.regexes.filter(({ id }) => (
+      previousManagedRegexIds.has(id)
+      && !desiredRegexIds.has(id)
+    )),
+    ...prepared.resolved.unmanagedRegexRemovals,
+  ];
+  if (removedRegexes.some((removed) => (
+    finalCapture.state.regexes.some((candidate) => (
+      candidate.id === removed.id
+      || candidate.scriptName === removed.scriptName
+    ))
+  ))) {
+    return 'regexes';
+  }
   if (
     finalCapture.blocked
     || !finalManaged

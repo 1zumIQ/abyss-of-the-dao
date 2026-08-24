@@ -34,6 +34,7 @@ const plan: WorkshopTavernResolvedTargetApplyPlanV2 = {
     selectedComponentIds: [],
   },
   packages: [],
+  unmanagedRegexRemovals: [],
   builtinRegexChanges: [],
   primarySwitches: [],
 };

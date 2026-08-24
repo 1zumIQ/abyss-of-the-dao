@@ -291,8 +291,12 @@ function verifiedTransportFor(
       materials: [],
     };
   }
+  const selectedPackages = [
+    ...selectedPlan.packages,
+    ...selectedPlan.unmanagedRegexRemovals,
+  ];
   const releases: readonly WorkshopDymodVerifiedRegistryRelease[] =
-    selectedPlan.packages.map(({ release }) => ({
+    selectedPackages.map(({ release }) => ({
       packageId: release.packageId,
       version: release.version,
       artifact: { ...release.artifact },
@@ -303,7 +307,7 @@ function verifiedTransportFor(
     release,
   ]));
   const materials = artifacts.map((artifact) => {
-    const selected = selectedPlan.packages.find(({ release }) => (
+    const selected = selectedPackages.find(({ release }) => (
       release.packageId === artifact.release.packageId
       && release.version === artifact.release.version
     ));
@@ -711,6 +715,7 @@ function plan(
         selectedComponentIds: [],
       },
       packages: [],
+      unmanagedRegexRemovals: [],
       builtinRegexChanges: [],
       primarySwitches: [],
     };
@@ -746,6 +751,7 @@ function plan(
         body: { mode: bodyMode },
       }],
     }],
+    unmanagedRegexRemovals: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   };
@@ -810,6 +816,7 @@ function managedRegexPlan(
         body: { mode: bodyMode },
       })),
     }],
+    unmanagedRegexRemovals: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   });
@@ -2352,6 +2359,139 @@ describe('Workshop Tavern controller', () => {
       ...existing,
       enabled: false,
     }]);
+  });
+
+  it('removes one exact signed unmanaged marker Regex and reapplies cleanly', async () => {
+    const adapter = new FakeAdapter();
+    const marker = managedRegexMarker(0);
+    const existing = {
+      ...projectWorkshopDymodRegexToTavernV1(
+        signedRegex(0, '1.0.0'),
+        marker,
+        uncontrolledRegexId,
+        true,
+      ),
+      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+    };
+    adapter.state = { ...adapter.state, regexes: [existing] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const signedPlan = managedRegexPlan(snapshot.snapshotId, [0]);
+    const selectedPlan = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      unmanagedRegexRemovals: [{
+        release: signedPlan.packages[0]!.release,
+        entries: [{ entryId: managedRegexEntryIds[0], kind: 'regex' as const }],
+      }],
+    };
+
+    await apply(
+      harness,
+      selectedPlan,
+      'action_apply_unmanaged_marker_removal_01',
+      [artifactTransfer(signedPlan)],
+    );
+
+    expect(adapter.state.regexes).toEqual([]);
+    expect(managedLedger(adapter).packages).toEqual([]);
+
+    const reread = await capture(harness);
+    await apply(
+      harness,
+      plan(reread.snapshotId, { installed: false }),
+      'action_apply_after_unmanaged_marker_removal_01',
+      [],
+    );
+    expect(adapter.state.regexes).toEqual([]);
+    expect(managedLedger(adapter).revision).toBe(2);
+  });
+
+  it('rejects an uncovered unmanaged marker Regex before any write', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      regexes: [{
+        ...projectWorkshopDymodRegexToTavernV1(
+          signedRegex(0, '1.0.0'),
+          managedRegexMarker(0),
+          uncontrolledRegexId,
+          true,
+        ),
+        substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_uncovered_marker_01',
+      plan: plan(snapshot.snapshotId, { installed: false }),
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'apply-preflight',
+        field: 'regexes',
+      },
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('rejects a tampered unmanaged marker Regex before any write', async () => {
+    const adapter = new FakeAdapter();
+    const marker = managedRegexMarker(0);
+    adapter.state = {
+      ...adapter.state,
+      regexes: [{
+        ...projectWorkshopDymodRegexToTavernV1(
+          signedRegex(0, '1.0.0'),
+          marker,
+          uncontrolledRegexId,
+          true,
+        ),
+        replaceString: 'locally changed body',
+        substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+      }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const signedPlan = managedRegexPlan(snapshot.snapshotId, [0]);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_tampered_unmanaged_marker_01',
+      plan: {
+        ...plan(snapshot.snapshotId, { installed: false }),
+        unmanagedRegexRemovals: [{
+          release: signedPlan.packages[0]!.release,
+          entries: [{
+            entryId: managedRegexEntryIds[0],
+            kind: 'regex' as const,
+          }],
+        }],
+      },
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(signedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'apply-preflight',
+        field: 'regexes',
+      },
+    });
+    expect(adapter.calls).toEqual([]);
   });
 
   it.each([

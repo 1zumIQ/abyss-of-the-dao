@@ -67,4 +67,59 @@ describe('Workshop Tavern apply preparation', () => {
 
     expect(() => createWorkshopTavernApplyPreparation(invalidDraft)).toThrow();
   });
+
+  it('downloads signed material for an unmanaged Regex removal', () => {
+    const release = {
+      packageId: 'mod:publisher.example',
+      version: '1.0.0',
+      artifact: {
+        sha256: 'b'.repeat(64),
+        byteLength: 1,
+        mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      },
+      releaseDocumentSha256: 'c'.repeat(64),
+    };
+    const draft: WorkshopTavernApplyPlanDraftV1 = {
+      workerResponse: {
+        source: 'daoyuan-workshop-tavern-apply-worker',
+        type: 'apply-plan',
+        requestId: 'request_unmanaged_regex_removal_01',
+        sessionRevision: 4,
+        plan: {
+          kind: 'resolved-target',
+          snapshotId: 'snapshot_unmanaged_regex_removal_01',
+          registry: {
+            trustDomain: 'preview',
+            generation: '4',
+            indexSha256: 'a'.repeat(64),
+          },
+          componentSelection: {
+            coreVersion: '5.3.0',
+            cardManifestHash: `sha256:${'d'.repeat(64)}`,
+            selectedComponentIds: [],
+          },
+          packages: [],
+          unmanagedRegexRemovals: [{
+            release,
+            entries: [{
+              entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+              kind: 'regex',
+            }],
+          }],
+          builtinRegexChanges: [],
+          primarySwitches: [],
+        },
+        releaseDocuments: [{ release, bytes: new Uint8Array([3]) }],
+      },
+      registrySnapshot: {
+        descriptorBytes: new Uint8Array([1]),
+        indexBytes: new Uint8Array([2]),
+      },
+    };
+
+    expect(createWorkshopTavernApplyPreparation(draft).downloads).toEqual([{
+      release,
+      releaseDocumentBytes: new Uint8Array([3]),
+    }]);
+  });
 });

@@ -462,6 +462,7 @@ async function createVerifierFixture(
         body: { mode: 'restore-signed' as const },
       }] : [])],
     }],
+    unmanagedRegexRemovals: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   });
@@ -613,6 +614,38 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).rejects.toMatchObject({
       code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
       stage: 'artifacts',
+    });
+  });
+
+  it('independently verifies signed material for an unmanaged Regex removal', async () => {
+    const selected = regexFixture.plan.packages[0]!;
+    const plan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
+      ...regexFixture.plan,
+      packages: [],
+      unmanagedRegexRemovals: [{
+        release: selected.release,
+        entries: selected.entries.map(({ entryId }) => ({
+          entryId,
+          kind: 'regex' as const,
+        })),
+      }],
+    });
+
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: regexFixture.registrySnapshot,
+      artifacts: [],
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'artifacts',
+    });
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: regexFixture.registrySnapshot,
+      artifacts: [regexFixture.transfer],
+    })).resolves.toMatchObject({
+      registry: { releases: [selected.release] },
+      materials: [{ entries: [{ kind: 'regex' }] }],
     });
   });
 

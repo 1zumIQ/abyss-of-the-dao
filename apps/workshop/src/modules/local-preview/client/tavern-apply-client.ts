@@ -55,7 +55,10 @@ export function createWorkshopTavernApplyPreparation(
   }
   const downloads: WorkshopTavernArtifactDownloadInputV1[] = [];
   if (plan.kind === 'resolved-target') {
-    for (const pkg of plan.packages) {
+    for (const pkg of [
+      ...plan.packages,
+      ...plan.unmanagedRegexRemovals,
+    ]) {
       const release = workshopTavernReleaseIdentitySchemaV1.parse(pkg.release);
       const key = releaseKey(release.packageId, release.version);
       const document = documents.get(key);

@@ -1,6 +1,6 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: delivered
+status: in-progress
 updated: 2026-08-24
 branch: preview-cf
 base: 0ab2ef11b03227e59958279e19479b2d75a8d3d0
@@ -8,6 +8,30 @@ commits: 493a9eb93..b3132d0de
 ---
 
 # Workshop 冲突处理后的组件恢复与应用
+
+## Amendment 2026-08-24: repeated apply final verification
+
+用户在已安装一次并重新读取后再次应用，仍稳定得到 `final-readback / worldbook` 失败。上一版交付只在
+`b6d73f5a5` 上完成过真实应用；最终代码 `b3132d0de` 仅重建、重载和重新读取，没有再次执行确认应用，
+因此不能证明最终代码的重复应用闭环，原交付结论无效。
+
+现场持久化状态表明这不是 Tavern 的 Worldbook 规范化差异：失败流程创建了新的 revision 1 空 package
+ledger，并启用了内置 `MVU状态栏`，但 proposal 已移除、尚未进入 ledger 的自定义状态栏 Regex 仍被启用。
+最终库存核对把这个未纳管 marker 当成 ledger 漂移，因而直到写入后才以 `worldbook` 报错；下一次读取也
+随即被部分状态阻断。
+
+最终构建的首次真实复测还暴露了同一生命周期的上游断层：Worker 原先用一个 `closure` 同时承载读取后
+actual 与当前 proposal 的 ReleaseDocument 权威。用户移除自定义 MOD 后，空的 proposal closure 覆盖了
+actual closure，导致尚未进入 ledger 的 Regex 虽已被精确认出，却无法形成签名移除证明，安全地在任何
+写入前以 `package-plan-invalid` 失败。修复后 actual closure 与 proposal closure 分别由实际状态和提案状态
+持有，并要求来自同一固定 Registry Index；目标包只读取 proposal closure，未纳管移除只读取 actual
+closure，不合并两个闭包，也不引入第二套状态机。
+
+本轮把“同一最终构建连续应用两次”提升为硬验收，并补齐首次纳管的对称移除路径：Worker 只能为已由
+当前 Registry/ReleaseDocument 闭包精确识别、但尚未进入 ledger 且已退出 proposal 的 Regex 生成移除
+意图；Controller 必须独立验签制品、按 marker 与完整 observable 正文解析本地目标并做 fresh CAS，不能
+接收 Workshop 指定的物理 Regex ID。无法证明的 marker 在任何写入前失败关闭。最终 inventory 只把
+ledger 声明的 Regex 当作 owned，同时显式核对本次从旧 ledger 移除的 Regex 确实消失。
 
 ## Report
 
@@ -24,6 +48,13 @@ commits: 493a9eb93..b3132d0de
   仍由 verifier 严格验证；verified transport 之后的本地 Regex/世界书/plan 问题报告
   `apply-preflight`。私有制品失败分为登录失效、暂时不可用、校验失败，UI 给出不同下一步，Console
   只记录安全阶段，不记录 URL、状态码、令牌、响应正文或角色内容。
+- 重复应用的移除链路不再依赖 ledger 已拥有目标。Worker 传递 Registry 身份、ReleaseDocument 身份与
+  逻辑 entryId，不传 Tavern 物理 Regex ID 或正文；Scripts 独立验证 ReleaseDocument 与 artifact，再从
+  fresh capture 中按唯一 marker 和完整 observable 正文解析目标，并复用既有 CAS 写入。ledger-owned
+  inventory 与本次签名证明的未纳管 retirement 各自有清晰边界。
+- Worker 将读取后的 actual ReleaseDocument closure 与可变 proposal closure 分离保存，action checkpoint
+  同时回滚二者。用户从 proposal 移除一个实际存在的包时，即使目标 closure 为空，apply plan 仍可使用
+  同一 Registry 快照下的 actual closure 形成移除证明；新快照导入会同时清空两条权威并重新水合。
 
 ### Verification
 
@@ -35,6 +66,14 @@ commits: 493a9eb93..b3132d0de
 - 最终本地 Preview bundle 使用
   `pnpm build:script --channel preview --app-origin http://127.0.0.1:3001 --asset-origin http://127.0.0.1:3002`
   构建通过；未发布、未部署、未写 Registry/R2/数据库或 Git 远端。
+- 重复应用修复后的相关回归：Scripts 2 files / 66 tests、Workshop 8 files / 204 tests、Catalog protocol
+  1 file / 19 tests，全部 PASS；Scripts、Workshop、Catalog 的 typecheck 与 lint 全部 PASS，
+  `git diff --check` PASS。新增 Worker runtime 回归覆盖 actual package 已识别、proposal 将其移除并水合
+  为空 closure 后，最终计划仍携带无物理 ID 的签名 Regex retirement；测试 transport 会真实 detach
+  transferable，并证明同一 proposal 连续生成两次计划仍得到完整 canonical bytes。协议回归同时证明
+  target 与 retirement 共用 256-release 总预算，恰好上限通过、超过一项失败。
+- 最终全包回归：Scripts 48 files / 508 tests、Workshop unit 510 files / 3979 tests、Catalog
+  30 files / 194 tests，全部 PASS；module boundaries 覆盖 3462 个 production sources，PASS。
 - Fresh independent review：PASS；reviewed range 为
   `0ab2ef11b03227e59958279e19479b2d75a8d3d0..b3132d0de`。首轮审查发现无台账首次纳管 Regex 的
   prepare/apply CAS 缺口；`b3132d0de` 增加完整 identity/observable preflight 比较和删除/开关漂移
@@ -42,21 +81,28 @@ commits: 493a9eb93..b3132d0de
 
 ### Real Chrome / SillyTavern journey
 
-1. 在真实 Chrome、`http://127.0.0.1:8000` SillyTavern、当前 3001 Workshop 和 3002 Preview Scripts
-   中读取 `《道渊》v5.3`；冲突恢复与自动处理把内置 `MVU 状态栏` 从主图移入“未激活组件”。详情继续
-   提供“激活 MVU 状态栏”，实际点击会重新形成预期冲突；撤销后回到自定义状态栏方案。
-2. 首次应用在私有制品服务可用后完成 prepare → 用户确认 → apply → final capture；随后重新读取显示
-   Tavern 已连接、检查完成、11 个节点/11 条关系、已安装 1、零调整和零待处理。最终 Preview bundle
-   重建后再次完整重载并重新读取，结果相同；旧的“安装内容读取或校验失败”与“写入中途失败”均未出现。
-3. 持久化终检确认 `《道渊》v5.3.png` 中两个内置状态栏 Regex 均为 `disabled: true`，自定义状态栏
-   Regex 为 `disabled: false`，且同一发布 marker 只有 1 项。新 managed Worldbook
-   `DaoYuan Workshop · 4faa171e-4b96-4f20-ae6e-f7952add3473.json` 包含 binding v1、ledger v3、
-   revision 1 与 component selection；ledger 复用现有 Regex ID
-   `39e14711-8acd-49b9-aa8b-b5c2ab88111b`，没有复制条目。
-4. 三个原有 Worldbook 与恢复副本逐字节 hash 相同；settings 只保留成功绑定和测试期间 SillyTavern UI
-   所需的变更。恢复目录为 `/tmp/daoyuan-tavern-conflict-e2e.spRtwS`，包含测试前 settings、三个原有
-   Worldbook 和当时当前角色 `《道渊》v5.31.png`。真实写入随后明确切换并作用于用户已授权修改的
-   `《道渊》v5.3`；该成功配置按授权保留，没有伪称恢复目录包含它的写前副本。
+1. 先把用户报告失败后的 `《道渊》v5.3.png`、settings 与全部 worlds 保存到
+   `/tmp/daoyuan-tavern-repeat-failure.z84j92`。同一份最终 Preview bundle 在真实 Chrome、
+   `http://127.0.0.1:8000` SillyTavern、当前 3001 Workshop 和 3002 Scripts 中重新读取该部分写入状态；
+   读取成功并显示 11 个节点/11 条关系，自定义状态栏 MOD 已安装，内置 `MVU 状态栏` 位于“未激活组件”
+   且仍可通过可访问按钮激活。
+2. 实际点击激活内置状态栏后出现预期的 12 个节点/13 条关系与 2 个冲突；移除自定义 MOD 后恢复为
+   11 个节点/11 条关系、1 项调整、1 项移除、0 个待处理。首次点击应用完成 Worker 计划与独立制品校验
+   并进入确认框；主动取消后不重新读取，立即再次点击应用仍成功进入相同确认框，证明 transferable 没有
+   破坏 Worker 持有的 actual ReleaseDocument closure。第二次确认后完成 fresh CAS 写入和 final capture，
+   自动回到“检查完成”：内置状态栏激活，自定义 MOD 消失，已安装/调整/移除均为 0，没有再出现
+   `final-readback / worldbook`。
+3. 在同一最终 bundle、同一新捕获状态上立即执行第二次应用。确认框明确显示“当前没有准备中的调整”；
+   确认后仍通过 final capture 并回到“检查完成”。再次主动“重新读取”后仍为 11 个节点/11 条关系，
+   内置状态栏激活，自定义 MOD 不在实际图中，零调整、零移除。浏览器日志无新的 Workshop apply、
+   verification 或世界书错误。
+4. 持久化终检确认 managed Worldbook
+   `DaoYuan Workshop · f4caecff-ceba-4629-ba26-ffa5e4051167.json` 只含 binding 与 ledger 两个内部条目；
+   ledger 为 schema v3、revision 3、`packages: []`，component selection 包含
+   `daoyuan.regex.core.mvu.statusbar`。`《道渊》v5.3.png` 中 `MVU状态栏`
+   (`1a17b0eb-48a4-43a7-bcd2-0160eb72465f`) 为 `disabled: false`；自定义 Regex ID
+   `39e14711-8acd-49b9-aa8b-b5c2ab88111b` 与发布 marker 均不存在。该成功配置按用户授权保留；没有
+   push、deploy、发布或修改 Registry/R2/数据库。
 
 ## [S1] Problem
 
@@ -156,3 +202,13 @@ Regex 当成未受控名称冲突。与此同时，私有安装内容客户端�
 - [x] T5: 完成 fresh 独立审查与交付记录 — acceptance: reviewer 覆盖规格符合性、正确性、数据完整性、
   安全边界和代码库一致性，无未解决 critical finding；spec 记录 reviewed range、验证与 journey evidence
   (covers: S1, S2; depends: T4)
+- [x] T6: 固化重复应用的真实失败 — acceptance: 保存当前失败后的角色、settings 与 worlds；回归测试以
+  已安装 ledger 为初始状态执行第二次 apply，并能在修复前复现 `final-readback / worldbook`，同时证明
+  真实所有权或正文漂移仍失败关闭 (covers: Amendment 2026-08-24)
+- [x] T7: 补齐未纳管 Regex 的已验证移除与最终库存边界 — acceptance: Worker 只为精确认出的未纳管
+  Regex 生成无物理 ID 的移除意图；Controller 独立验签后解析目标并 fresh CAS，无法证明的 marker 在
+  写入前失败；owned inventory 与旧 ledger 移除终检各自明确，不新增兼容 reader、双写或通用重试层
+  (covers: Amendment 2026-08-24; depends: T6)
+- [ ] T8: 在最终构建完成连续两次真实应用 — acceptance: 同一最终 Preview bundle 中完整执行两次
+  prepare → confirm → apply → readback，二者均成功；持久化 ledger、managed Worldbook 与角色 Regex
+  满足所有权和内容不变量；fresh reviewer 复核最终 diff (covers: Amendment 2026-08-24; depends: T7)

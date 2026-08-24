@@ -110,11 +110,17 @@ implementation replacement 显式携带相反 reviewed peer 的 source/target ca
 source intent 在 decode 边界失败关闭；apply success 同时携带计划的 source snapshot identity 与
 经过写后验证的 final snapshot canonical bytes，后者是下一次 apply 的唯一真实基线。apply plan
 是 strict `resolved-target | package-removal` union：前者只携带 entry identity、目标开关与
-`preserve-current | restore-signed` 正文意图，不携带正文、展示元数据、marker 或物理 Regex ID；
+`preserve-current | restore-signed` 正文意图；当一个可验证的 Regex-only Release 退出目标且尚未
+进入 ledger 时，还可携带该 release 与完整 Regex entry identity 作为退场证明。两种路径都不携带
+正文、展示元数据、marker 或物理 Regex ID；Scripts 必须独立验证 Registry membership、
+ReleaseDocument、artifact 签名与正文，再从 fresh capture 以严格 marker 和完整 observable 唯一
+解析退场目标。marker 相同但正文被修改、目标不唯一或未被计划覆盖时都在首个写入前失败关闭。
 后者只携带当前 snapshot、Registry identity 与非空有序 package ID 集合，不能携带 component、entry、
 ReleaseDocument 或 artifact。当前正文只能由 Scripts Controller 的新鲜持久 capture 产生，恢复、首装
 与版本切换的正文只能由 Controller 已验签的 ReleaseDocument 产生；removal 则只能从 fresh captured
 ledger 和已验证 physical inventory 单调过滤既有 ownership，不能由 Workshop 指定物理 locator 或正文。
+带合法 Workshop marker 但未被 ledger 声明的 Regex 不属于 durable inventory；它只可经上述签名退场
+证明移除，不能被吸收成 ledger ownership，也不能让最终 ledger 核对误报世界书损坏。
 同一 release 的
 zero-artifact 路径只允许全部正文为 `preserve-current`，matching apply terminal 由 host 保留到
 页面发回精确 `terminal-ack`。每次 `prepare-apply` 还必须旁路携带同一次 preview bootstrap 固定的
@@ -219,7 +225,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v9，单段正文 1 MiB，snapshot/component apply selection、strict resolved-target/package-removal plan、body-free preserve/restore intent、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；Envelope v1-v8、历史 flat/v1-v8 message shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v9，单段正文 1 MiB，snapshot/component apply selection、strict resolved-target/package-removal plan、body-free preserve/restore intent、无物理 locator 的签名 unmanaged Regex 退场证明、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；Envelope v1-v8、历史 flat/v1-v8 message shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger writer v3、reader v1-v3 / 独立 component selection strict Envelope v1 | package ledger 保留既有历史 readers；component selection current-only，键缺失 bootstrap、空 selection 有效，未知或未来 schema 失败关闭 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |

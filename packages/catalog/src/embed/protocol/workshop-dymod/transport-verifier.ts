@@ -64,6 +64,11 @@ const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
 
 type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
 type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
+type WorkshopTavernVerifiedPlanPackage =
+  WorkshopTavernResolvedTargetApplyPlanV2['packages'][number]
+  | WorkshopTavernResolvedTargetApplyPlanV2[
+    'unmanagedRegexRemovals'
+  ][number];
 
 export type WorkshopDymodVerifiedReleaseEntry = {
   [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
@@ -426,7 +431,10 @@ async function verifyRegistrySnapshotAuthority(
   const selectedMemberships = new Map<string, RegistryReleaseMembership>();
   const selectedReleases: WorkshopDymodVerifiedRegistryRelease[] = [];
   if (plan.kind === 'resolved-target') {
-    for (const pkg of plan.packages) {
+    for (const pkg of [
+      ...plan.packages,
+      ...plan.unmanagedRegexRemovals,
+    ]) {
       const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
       const membership = memberships.get(key);
       if (
@@ -848,7 +856,7 @@ function assertResourceClosure(
 }
 
 function createVerifiedReleaseEntries(
-  release: WorkshopTavernResolvedTargetApplyPlanV2['packages'][number],
+  release: WorkshopTavernVerifiedPlanPackage,
   document: WorkshopReleaseDocument,
 ): readonly WorkshopDymodVerifiedReleaseEntry[] {
   const orderedEntryIds = [
@@ -882,7 +890,7 @@ function createVerifiedReleaseEntries(
 }
 
 async function verifyArtifact(
-  selected: WorkshopTavernResolvedTargetApplyPlanV2['packages'][number],
+  selected: WorkshopTavernVerifiedPlanPackage,
   membership: RegistryReleaseMembership,
   transfer: z.infer<typeof workshopTavernArtifactTransferSchemaV1>,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
@@ -970,11 +978,15 @@ export function createWorkshopDymodTransportVerifier(
             materials: Object.freeze([]),
           });
         }
-        const planPackages = new Map(plan.packages.map((pkg) => [
+        const selectedPackages = [
+          ...plan.packages,
+          ...plan.unmanagedRegexRemovals,
+        ];
+        const planPackages = new Map(selectedPackages.map((pkg) => [
           `${pkg.release.packageId}\u0000${pkg.release.version}`,
           pkg,
         ]));
-        if (planPackages.size !== plan.packages.length) fail();
+        if (planPackages.size !== selectedPackages.length) fail();
 
         const transferKeys = new Set<string>();
         const artifactHashes = new Set<string>();
@@ -1003,6 +1015,10 @@ export function createWorkshopDymodTransportVerifier(
           );
           const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
           if (requiresSignedBody && !transferKeys.has(key)) fail();
+        }
+        for (const pkg of plan.unmanagedRegexRemovals) {
+          const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
+          if (!transferKeys.has(key)) fail();
         }
         const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
         for (const artifact of artifacts) {

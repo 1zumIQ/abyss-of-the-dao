@@ -723,6 +723,7 @@ async function signedProjectionFixture() {
       selectedComponentIds: [],
     },
     packages: [{ release, entries: packageEntries }],
+    unmanagedRegexRemovals: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   });

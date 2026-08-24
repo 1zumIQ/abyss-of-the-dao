@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 /** @vitest-environment jsdom */
 
@@ -363,6 +364,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('准备安装 v2.0.0')).toBeInTheDocument();
     expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
     expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
+    await flushPendingUpdates();
   });
 
   it('undoes through the shared session without duplicating Registry notices', () => {

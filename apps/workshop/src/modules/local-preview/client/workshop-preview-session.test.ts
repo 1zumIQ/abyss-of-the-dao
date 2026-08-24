@@ -295,6 +295,7 @@ function tavernApplyResponseFor(
         selectedComponentIds: [],
       },
       packages: [],
+      unmanagedRegexRemovals: [],
       builtinRegexChanges: [],
       primarySwitches: [],
     },
