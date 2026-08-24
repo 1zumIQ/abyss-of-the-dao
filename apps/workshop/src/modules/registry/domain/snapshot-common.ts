@@ -43,10 +43,8 @@ export {
   registryTrustDomainSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 
-export const RegistryIndexSchemaVersionV1 = 1 as const;
-export const RegistryIndexSchemaVersionV2 = 2 as const;
-export const RegistryIndexSchemaVersion = 3 as const;
-export const ReleaseDocumentSchemaVersion = 2 as const;
+export const RegistryIndexSchemaVersion = 1 as const;
+export const ReleaseDocumentSchemaVersion = 1 as const;
 
 export const REGISTRY_INDEX_MAX_BROTLI_BYTES = 4 * 1_024 * 1_024;
 export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;

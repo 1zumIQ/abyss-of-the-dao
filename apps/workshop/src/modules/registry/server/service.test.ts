@@ -34,6 +34,7 @@ import type {
   WorkshopRegistryPersistence,
   WorkshopRegistryPublisherRead,
   WorkshopRegistryReleaseSummaryRead,
+  WorkshopRegistryReleaseWithAvailabilityRead,
   WorkshopRegistryTargetDependencyNodeRead,
   WorkshopRegistryTargetPackageRead,
   WorkshopRegistryTargetSearchReadInput,
@@ -161,7 +162,7 @@ function releaseContent(version: string) {
   });
 }
 
-function releaseSnapshot(
+function releaseSummary(
   version: string,
   releaseId: string,
   releasedAt = publishedAt,
@@ -177,13 +178,24 @@ function releaseSnapshot(
   };
 }
 
+function releaseWithAvailability(
+  version: string,
+  releaseId: string,
+  releasedAt = publishedAt,
+): WorkshopRegistryReleaseWithAvailabilityRead {
+  return {
+    ...releaseSummary(version, releaseId, releasedAt),
+    availability: 'available',
+  };
+}
+
 function exactReleaseFixture(
   version = '10.0.0',
   releaseId = releaseIdV10,
 ): Readonly<{
   exact: WorkshopRegistryExactReleaseRead;
 }> {
-  const summary = releaseSnapshot(version, releaseId);
+  const summary = releaseWithAvailability(version, releaseId);
   const content = releaseContent(version);
   const compiled = compileDymodContent({
     submissionContent: content.data,
@@ -227,7 +239,7 @@ function exactReleaseFixture(
   });
   const snapshotEnvelopeHash = sha256(requireCanonicalJson(snapshotEnvelope));
   const approvalCatalog = {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: { cardManifests: [], packages: [] },
   };
   const buildPlan = publicationBuildPlanCodec.encode({
@@ -323,7 +335,7 @@ function exactReleaseFixture(
 
 type MutableState = {
   visiblePackage: WorkshopRegistryVisiblePackageRead | null;
-  releases: WorkshopRegistryReleaseSummaryRead[];
+  releases: WorkshopRegistryReleaseWithAvailabilityRead[];
   exact: WorkshopRegistryExactReleaseRead | null;
   publisher: WorkshopRegistryPublisherRead | null;
   listRows: WorkshopRegistryPackageReleaseSummaryRead[];
@@ -340,7 +352,7 @@ function createHarness(
   const fixture = exactReleaseFixture();
   const state: MutableState = {
     visiblePackage,
-    releases: [releaseSnapshot('10.0.0', releaseIdV10)],
+    releases: [releaseWithAvailability('10.0.0', releaseIdV10)],
     exact: fixture.exact,
     publisher,
     listRows: [],
@@ -427,7 +439,7 @@ describe('Workshop Registry service', () => {
 
   it('fails closed for corrupt bounded release summary projections', async () => {
     const corrupt = {
-      ...releaseSnapshot('10.0.0', releaseIdV10),
+      ...releaseSummary('10.0.0', releaseIdV10),
       displayName: '',
       type: 'mod' as const,
       publisher,
@@ -442,8 +454,12 @@ describe('Workshop Registry service', () => {
   });
 
   it('uses SemVer for history and latest detail', async () => {
-    const release2 = releaseSnapshot('2.0.0', releaseIdV2, '2026-07-20T00:00:00Z');
-    const release10 = releaseSnapshot('10.0.0', releaseIdV10, '2026-07-19T00:00:00Z');
+    const release2 = releaseWithAvailability(
+      '2.0.0', releaseIdV2, '2026-07-20T00:00:00Z',
+    );
+    const release10 = releaseWithAvailability(
+      '10.0.0', releaseIdV10, '2026-07-19T00:00:00Z',
+    );
     const fixture10 = exactReleaseFixture('10.0.0', releaseIdV10);
     const { service } = createHarness({
       releases: [release2, release10],
@@ -459,8 +475,8 @@ describe('Workshop Registry service', () => {
   });
 
   it('uses SemVer for bounded package target versions', async () => {
-    const release2 = releaseSnapshot('2.0.0', releaseIdV2, '2026-07-20T00:00:00Z');
-    const release10 = releaseSnapshot('10.0.0', releaseIdV10, '2026-07-19T00:00:00Z');
+    const release2 = releaseSummary('2.0.0', releaseIdV2, '2026-07-20T00:00:00Z');
+    const release10 = releaseSummary('10.0.0', releaseIdV10, '2026-07-19T00:00:00Z');
     const { service } = createHarness({
       targetPackages: [{
         packageRecordId,
@@ -499,7 +515,7 @@ describe('Workshop Registry service', () => {
 
   it('projects an indirect core path from the trusted published dependency graph', async () => {
     const bridgeId = 'dlc:daoyuan.bridge';
-    const latest = releaseSnapshot('10.0.0', releaseIdV10);
+    const latest = releaseSummary('10.0.0', releaseIdV10);
     const harness = createHarness({
       targetPackages: [{
         packageRecordId,
@@ -553,7 +569,7 @@ describe('Workshop Registry service', () => {
         packageId,
         type: 'mod',
         publisher,
-        releases: [releaseSnapshot('10.0.0', releaseIdV10)],
+        releases: [releaseSummary('10.0.0', releaseIdV10)],
       }],
       targetDependencyNodes: [{
         packageId,
@@ -588,7 +604,7 @@ describe('Workshop Registry service', () => {
         packageId,
         type: 'mod',
         publisher,
-        releases: [releaseSnapshot('10.0.0', releaseIdV10)],
+        releases: [releaseSummary('10.0.0', releaseIdV10)],
       }],
       targetDependencyNodes: [{
         packageId,
@@ -607,8 +623,8 @@ describe('Workshop Registry service', () => {
   });
 
   it('binds publisher pagination cursors to the publisher scope', async () => {
-    const first = releaseSnapshot('10.0.0', releaseIdV10, '2026-07-20T00:00:00Z');
-    const second = releaseSnapshot('2.0.0', releaseIdV2, '2026-07-19T00:00:00Z');
+    const first = releaseSummary('10.0.0', releaseIdV10, '2026-07-20T00:00:00Z');
+    const second = releaseSummary('2.0.0', releaseIdV2, '2026-07-19T00:00:00Z');
     const { service } = createHarness({
       listRows: [first, second].map((release) => ({
         ...release,
@@ -723,7 +739,7 @@ describe('Workshop Registry service', () => {
 
   it('aggregates each public page from one read transaction snapshot', async () => {
     const target = {
-      ...releaseSnapshot('10.0.0', releaseIdV10),
+      ...releaseSummary('10.0.0', releaseIdV10),
       type: 'mod' as const,
       publisher,
     };
@@ -750,7 +766,7 @@ describe('Workshop Registry service', () => {
   });
 
   it('fails closed before projecting oversized release history', async () => {
-    const summary = releaseSnapshot('10.0.0', releaseIdV10);
+    const summary = releaseWithAvailability('10.0.0', releaseIdV10);
     const historyHarness = createHarness({
       releases: Array.from(
         { length: MAX_REGISTRY_RELEASE_HISTORY_ITEMS + 1 },
@@ -762,7 +778,7 @@ describe('Workshop Registry service', () => {
   });
 
   it('bounds target versions with explicit truncation and server search limits', async () => {
-    const releases = Array.from({ length: 33 }, (_, index) => releaseSnapshot(
+    const releases = Array.from({ length: 33 }, (_, index) => releaseSummary(
       `1.${32 - index}.0`,
       `019b1022-8a8e-7a86-96e8-${(20_000 + index).toString(16).padStart(12, '0')}`,
     ));

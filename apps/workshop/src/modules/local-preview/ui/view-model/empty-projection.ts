@@ -2,7 +2,7 @@ import type {
   LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewProjectionV3 } from './contracts';
+import type { LocalPreviewProjectionV1 } from './contracts';
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 
 function emptyList<Item>(): Item[] {
@@ -16,11 +16,11 @@ function emptyList<Item>(): Item[] {
  * activation. Keep this leaf free of projection, graph, diff, and schema
  * implementations so mounting the consumer layout cannot pull them eagerly.
  */
-export function createEmptyLocalPreviewProjectionV3(
+export function createEmptyLocalPreviewProjectionV1(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
-): LocalPreviewProjectionV3 {
+): LocalPreviewProjectionV1 {
   const diagnosticCodes = emptyList<
-    LocalPreviewProjectionV3['graph']['verdict']['diagnosticCodes'][number]
+    LocalPreviewProjectionV1['graph']['verdict']['diagnosticCodes'][number]
   >();
   const verdict = Object.freeze({
     status: 'no-verdict' as const,
@@ -29,13 +29,13 @@ export function createEmptyLocalPreviewProjectionV3(
     diagnosticCodes,
   });
   const graph = Object.freeze({
-    nodes: emptyList<LocalPreviewProjectionV3['graph']['nodes'][number]>(),
-    edges: emptyList<LocalPreviewProjectionV3['graph']['edges'][number]>(),
+    nodes: emptyList<LocalPreviewProjectionV1['graph']['nodes'][number]>(),
+    edges: emptyList<LocalPreviewProjectionV1['graph']['edges'][number]>(),
     unresolvedRelations: emptyList<
-      LocalPreviewProjectionV3['graph']['unresolvedRelations'][number]
+      LocalPreviewProjectionV1['graph']['unresolvedRelations'][number]
     >(),
     componentChoices: emptyList<
-      LocalPreviewProjectionV3['graph']['componentChoices'][number]
+      LocalPreviewProjectionV1['graph']['componentChoices'][number]
     >(),
     verdict,
     summary: Object.freeze({
@@ -52,7 +52,7 @@ export function createEmptyLocalPreviewProjectionV3(
     }),
   });
   const diff = Object.freeze({
-    groups: emptyList<LocalPreviewProjectionV3['diff']['groups'][number]>(),
+    groups: emptyList<LocalPreviewProjectionV1['diff']['groups'][number]>(),
     summary: Object.freeze({
       hasChanges: false,
       changedNodes: 0,
@@ -67,7 +67,7 @@ export function createEmptyLocalPreviewProjectionV3(
     title,
     description,
     ariaLive: 'polite' as const,
-    items: emptyList<LocalPreviewProjectionV3['overlay']['items'][number]>(),
+    items: emptyList<LocalPreviewProjectionV1['overlay']['items'][number]>(),
     minimumConflict: null,
     highlightedNodeIds: emptyList<string>(),
     highlightedEdgeIds: emptyList<string>(),
@@ -77,7 +77,7 @@ export function createEmptyLocalPreviewProjectionV3(
 
   return Object.freeze({
     kind: 'empty',
-    packages: emptyList<LocalPreviewProjectionV3['packages'][number]>(),
+    packages: emptyList<LocalPreviewProjectionV1['packages'][number]>(),
     capabilities: Object.freeze({ repair: false, tavernApply: null }),
     graph,
     diff,

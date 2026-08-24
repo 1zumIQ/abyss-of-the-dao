@@ -16,7 +16,7 @@ import {
 } from './contracts';
 
 export const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
-export const WorkshopPackageGovernanceSchemaVersion = 2 as const;
+export const WorkshopPackageGovernanceSchemaVersion = 1 as const;
 
 export const workshopPackageGovernanceTypeFilterSchema = z.enum([
   'all',
@@ -50,7 +50,7 @@ export const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
   publishedAt: z.iso.datetime({ offset: true }),
 });
 
-export const workshopPackageGovernanceItemSchemaV2 = z.object({
+export const workshopPackageGovernanceItemSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: z.union([
     dlcPackageSchemaV1.shape.id,
@@ -118,8 +118,8 @@ export const workshopPackageGovernanceItemSchemaV2 = z.object({
   }
 });
 
-export const workshopPackageGovernanceReadModelSchemaV2 = z.object({
-  items: z.array(workshopPackageGovernanceItemSchemaV2)
+export const workshopPackageGovernanceReadModelSchemaV1 = z.object({
+  items: z.array(workshopPackageGovernanceItemSchemaV1)
     .max(WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS),
   nextCursor: workshopPackageGovernanceCursorSchemaV1.nullable(),
 });
@@ -127,7 +127,7 @@ export const workshopPackageGovernanceReadModelSchemaV2 = z.object({
 export const workshopPackageGovernanceResponseCodec =
   createCurrentVersionedEnvelopeCodec({
     schemaVersion: WorkshopPackageGovernanceSchemaVersion,
-    dataSchema: workshopPackageGovernanceReadModelSchemaV2,
+    dataSchema: workshopPackageGovernanceReadModelSchemaV1,
   });
 
 export type WorkshopPackageGovernanceTypeFilter = z.infer<
@@ -142,9 +142,9 @@ export type WorkshopPackageGovernanceCursorV1 = z.infer<
 export type ListWorkshopPackageGovernanceQueryV1 = z.infer<
   typeof listWorkshopPackageGovernanceQuerySchemaV1
 >;
-export type WorkshopPackageGovernanceItemV2 = z.infer<
-  typeof workshopPackageGovernanceItemSchemaV2
+export type WorkshopPackageGovernanceItemV1 = z.infer<
+  typeof workshopPackageGovernanceItemSchemaV1
 >;
-export type WorkshopPackageGovernanceReadModelV2 = z.infer<
-  typeof workshopPackageGovernanceReadModelSchemaV2
+export type WorkshopPackageGovernanceReadModelV1 = z.infer<
+  typeof workshopPackageGovernanceReadModelSchemaV1
 >;

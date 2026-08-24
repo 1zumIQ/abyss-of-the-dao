@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   workshopRegistryMaintenanceSummaryCodec,
-  workshopRegistryMaintenanceSummarySchemaV2,
+  workshopRegistryMaintenanceSummarySchemaV1,
 } from './maintenance-transport';
 
 const current = Object.freeze({
-  schemaVersion: 2,
+  schemaVersion: 1,
   data: {
     environment: 'preview',
     local: {
@@ -22,16 +22,16 @@ const current = Object.freeze({
   },
 } as const);
 
-describe('Workshop Registry maintenance V2 transport', () => {
-  it('writes and decodes only the current V2 response lineage', () => {
-    expect(workshopRegistryMaintenanceSummarySchemaV2.parse(current)).toEqual(current);
+describe('Workshop Registry maintenance v1 transport', () => {
+  it('writes and decodes only the current v1 response lineage', () => {
+    expect(workshopRegistryMaintenanceSummarySchemaV1.parse(current)).toEqual(current);
     expect(workshopRegistryMaintenanceSummaryCodec.encode(current.data)).toEqual(current);
   });
 
-  it('rejects future versions and invalid V2 drain semantics', () => {
+  it('rejects future versions and invalid v1 drain semantics', () => {
     expect(workshopRegistryMaintenanceSummaryCodec.safeDecode({
       ...current,
-      schemaVersion: 3,
+      schemaVersion: 2,
     }).success).toBe(false);
     expect(workshopRegistryMaintenanceSummaryCodec.safeDecode({
       ...current,

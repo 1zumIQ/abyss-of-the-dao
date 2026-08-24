@@ -1,5 +1,5 @@
 import type {
-  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphNodeViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 export type LocalPreviewConflictNodeAction =
@@ -18,7 +18,7 @@ export type LocalPreviewConflictNodeAction =
  * excluded because they do not change dependency-graph membership.
  */
 export function localPreviewConflictNodeAction(
-  node: LocalPreviewGraphNodeViewModelV2,
+  node: LocalPreviewGraphNodeViewModelV1,
 ): LocalPreviewConflictNodeAction | null {
   if (
     node.attention !== 'conflict'

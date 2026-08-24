@@ -26,6 +26,11 @@ export type WorkshopRegistryReleaseSummaryRead = Readonly<{
   publishedAt: string;
 }>;
 
+export type WorkshopRegistryReleaseWithAvailabilityRead =
+  WorkshopRegistryReleaseSummaryRead & Readonly<{
+    availability: 'available' | 'yanked';
+  }>;
+
 export type WorkshopRegistryPackageReleaseSummaryRead =
   WorkshopRegistryReleaseSummaryRead & Readonly<{
     type: WorkshopRegistryPackageType;
@@ -59,7 +64,7 @@ export type WorkshopRegistryReleaseAssetRead = Readonly<{
 }>;
 
 export type WorkshopRegistryReleaseCoreRead =
-  WorkshopRegistryReleaseSummaryRead & Readonly<{
+  WorkshopRegistryReleaseWithAvailabilityRead & Readonly<{
     snapshotEnvelope: unknown;
     snapshotEnvelopeHash: string | null;
     snapshotSourceSubmissionId: string | null;
@@ -132,7 +137,7 @@ export type WorkshopRegistryPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     packageRecordId: string,
     limit: number,
-  ) => Promise<readonly WorkshopRegistryReleaseSummaryRead[]>;
+  ) => Promise<readonly WorkshopRegistryReleaseWithAvailabilityRead[]>;
   readExactRelease: (
     transaction: Transaction,
     packageRecordId: string,

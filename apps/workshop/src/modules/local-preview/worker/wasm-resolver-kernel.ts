@@ -8,8 +8,8 @@ import type {
 } from '@/modules/local-preview/domain/resolver/wire';
 
 import {
-  decodeWorkshopResolverWorkerResponseV2,
-  encodeWorkshopResolverWorkerRequestV2,
+  decodeWorkshopResolverWorkerResponseV1,
+  encodeWorkshopResolverWorkerRequestV1,
 } from './resolver-worker-protocol';
 
 type ResolverWorkerMessageListener = (event: MessageEvent<unknown>) => void;
@@ -93,7 +93,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
   const onMessage = (event: MessageEvent<unknown>): void => {
     let response;
     try {
-      response = decodeWorkshopResolverWorkerResponseV2(event.data);
+      response = decodeWorkshopResolverWorkerResponseV1(event.data);
     } catch {
       failWorker('worker-communication');
       return;
@@ -149,7 +149,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
       return new Promise((resolve, reject) => {
         pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
         try {
-          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV2({
+          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV1({
             kind: 'solve',
             requestId: nextRequestId,
             input,

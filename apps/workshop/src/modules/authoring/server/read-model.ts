@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   WorkshopAuthoringAssetsReadModelV1,
-  WorkshopAuthoringDashboardV2,
+  WorkshopAuthoringDashboardV1,
   WorkshopAuthoringEditorBasicV1,
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringEditorRelationsV1,
@@ -71,7 +71,7 @@ export interface WorkshopAuthoringReadModel<Transaction> {
   readDashboard(
     transaction: Transaction,
     actor: WorkshopActor,
-  ): Promise<WorkshopAuthoringDashboardV2>;
+  ): Promise<WorkshopAuthoringDashboardV1>;
   readEditorShell(
     transaction: Transaction,
     actor: WorkshopActor,

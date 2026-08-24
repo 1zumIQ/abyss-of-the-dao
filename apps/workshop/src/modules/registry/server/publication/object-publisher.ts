@@ -6,15 +6,15 @@ import {
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryCanonicalIdentity,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV1,
   type ReleaseDocument,
-  type ReleaseDocumentWireV2,
+  type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -80,9 +80,9 @@ export type PublishRegistryIndexObjectV1Input = Readonly<{
 export type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV3;
+  indexPackage: RegistryAvailablePackageV1;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;
@@ -134,11 +134,11 @@ async function prepareRegistryIndex(
       supplied.identity,
     );
     const suppliedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV3,
+      registryIndexWireSchemaV1,
       supplied.current,
     );
     const verifiedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV3,
+      registryIndexWireSchemaV1,
       verified.current,
     );
     if (
@@ -184,7 +184,7 @@ async function prepareReleaseDocument(
       supplied.identity.bytes,
     );
     const suppliedWire = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
+      releaseDocumentWireSchemaV1,
       supplied.wire,
     );
     if (

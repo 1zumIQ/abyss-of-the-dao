@@ -2,13 +2,13 @@
 
 import { useMemo, type ReactNode } from 'react';
 
-import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
+import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 
 import { usePackageDownloadCounts } from './use-package-download-counts';
 import { VirtualizedPackageGrid } from './VirtualizedPackageGrid';
 
 export interface ConsumerPackageDirectoryProps<
-  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 > {
   items: readonly Item[];
   title: string;
@@ -28,7 +28,7 @@ export interface ConsumerPackageDirectoryProps<
  * 空态以及静态/虚拟化列表，页面不再分别组装这些行为。
  */
 export function ConsumerPackageDirectory<
-  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 >({
   items,
   title,

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  resolverResponseDataSchemaV2,
-  type ResolverRequestDataV2,
-  type ResolverResponseDataV2,
+  resolverResponseDataSchemaV1,
+  type ResolverRequestDataV1,
+  type ResolverResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV2,
-  type TrustedPackageReleaseV2,
-  type TrustedPackageV2,
+  type TrustedCatalogSnapshotDataV1,
+  type TrustedPackageReleaseV1,
+  type TrustedPackageV1,
 } from './contracts';
 import { resolveWorkshopConfiguration } from './solver';
 
@@ -75,8 +75,8 @@ function manifest(
 function release(
   version: string,
   dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
-  options: Partial<TrustedPackageReleaseV2> = {},
-): TrustedPackageReleaseV2 {
+  options: Partial<TrustedPackageReleaseV1> = {},
+): TrustedPackageReleaseV1 {
   return {
     availability: 'available',
     version,
@@ -91,8 +91,8 @@ function release(
 
 function availablePackage(
   id: typeof alphaId | typeof betaId,
-  releases: TrustedPackageReleaseV2[],
-): TrustedPackageV2 {
+  releases: TrustedPackageReleaseV1[],
+): TrustedPackageV1 {
   return {
     availability: 'available',
     id,
@@ -103,14 +103,14 @@ function availablePackage(
 
 function catalog(
   components: TrustedCardManifestV1['components'] = [],
-  packages: TrustedPackageV2[] = [],
-): TrustedCatalogSnapshotDataV2 {
+  packages: TrustedPackageV1[] = [],
+): TrustedCatalogSnapshotDataV1 {
   return { cardManifests: [manifest(components)], packages };
 }
 
 function request(
-  overrides: Partial<ResolverRequestDataV2> = {},
-): ResolverRequestDataV2 {
+  overrides: Partial<ResolverRequestDataV1> = {},
+): ResolverRequestDataV1 {
   return {
     cardDataName: '《道渊》v5.2.0',
     retainedComponentIds: [],
@@ -123,21 +123,21 @@ function request(
 }
 
 function resolve(
-  resolverRequest: ResolverRequestDataV2,
-  trustedCatalog: TrustedCatalogSnapshotDataV2,
-): ResolverResponseDataV2 {
-  return resolverResponseDataSchemaV2.parse(
+  resolverRequest: ResolverRequestDataV1,
+  trustedCatalog: TrustedCatalogSnapshotDataV1,
+): ResolverResponseDataV1 {
+  return resolverResponseDataSchemaV1.parse(
     resolveWorkshopConfiguration(resolverRequest, trustedCatalog),
   );
 }
 
-function expectResolved(response: ResolverResponseDataV2) {
+function expectResolved(response: ResolverResponseDataV1) {
   expect(response.status).toBe('resolved');
   if (response.status !== 'resolved') throw new Error('Expected resolved response');
   return response;
 }
 
-function expectFailed(response: ResolverResponseDataV2) {
+function expectFailed(response: ResolverResponseDataV1) {
   expect(response.status).toBe('failed');
   if (response.status !== 'failed') throw new Error('Expected failed response');
   return response;
@@ -322,7 +322,7 @@ describe('Workshop installation resolver', () => {
 
   it('retains an exact release from a soft-deleted installed package', () => {
     const retainedRelease = release('1.0.0');
-    const softDeleted: TrustedPackageV2 = {
+    const softDeleted: TrustedPackageV1 = {
       availability: 'unavailable',
       id: alphaId,
       type: 'mod',

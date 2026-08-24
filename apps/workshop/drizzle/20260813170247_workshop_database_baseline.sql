@@ -1359,13 +1359,13 @@ CREATE TABLE "workshop_release_publications" (
     and jsonb_typeof("workshop_release_publications"."input_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_release_publications"."input_envelope" -> 'data') = 'object'
   ) is true
-      and "workshop_release_publications"."input_envelope" ->> 'schemaVersion' = '2'
+      and "workshop_release_publications"."input_envelope" ->> 'schemaVersion' = '1'
       and "workshop_release_publications"."input_envelope" #>> '{data,configuration}' = 'configured'
       and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog}') = 'object'
       and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,schemaVersion}')
         = 'number'
       and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,data}') = 'object'
-      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalog,schemaVersion}' = '2'
+      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalog,schemaVersion}' = '1'
       and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and "workshop_release_publications"."planned_release_id" is not null
       and "workshop_release_publications"."input_envelope" #>> '{data,plannedReleaseId}'
@@ -1577,7 +1577,7 @@ CREATE TABLE "workshop_registry_publication_requests" (
     and jsonb_typeof("workshop_registry_publication_requests"."source_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_registry_publication_requests"."source_envelope" -> 'data') = 'object'
   ) is true
-        and "workshop_registry_publication_requests"."source_envelope" ->> 'schemaVersion' = '3'
+        and "workshop_registry_publication_requests"."source_envelope" ->> 'schemaVersion' = '1'
         and "workshop_registry_publication_requests"."source_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_registry_requests_source_revision" CHECK ("workshop_registry_publication_requests"."source_availability_revision" between 0 and 9007199254740991),
 	CONSTRAINT "workshop_registry_requests_source_shape" CHECK ((case "workshop_registry_publication_requests"."kind"
@@ -2184,7 +2184,7 @@ CREATE TABLE "workshop_validation_snapshots" (
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog}') = 'object'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,schemaVersion}')
         = 'number'
-      and "workshop_validation_snapshots"."content_envelope" #>> '{data,trustedCatalog,schemaVersion}' = '2'
+      and "workshop_validation_snapshots"."content_envelope" #>> '{data,trustedCatalog,schemaVersion}' = '1'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,data}') = 'object'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,assetSources}') = 'object'
     ) is true),

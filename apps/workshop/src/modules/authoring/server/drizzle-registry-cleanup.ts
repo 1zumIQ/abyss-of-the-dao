@@ -3,7 +3,7 @@ import 'server-only';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { blobCleanupObjectUrlV2 } from '@/modules/publication/domain';
+import { blobCleanupObjectUrlV1 } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';
@@ -78,7 +78,7 @@ function releaseDocumentDestination(
   url: string,
   pathname: string,
 ) {
-  const expectedUrl = blobCleanupObjectUrlV2(publicOrigin, pathname);
+  const expectedUrl = blobCleanupObjectUrlV1(publicOrigin, pathname);
   if (url !== expectedUrl) {
     throw new Error('Registry ReleaseDocument destination identity is invalid');
   }

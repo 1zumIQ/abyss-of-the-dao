@@ -26,7 +26,7 @@ function validateDrainAccounting(
   }
 }
 
-const registryMaintenanceInitialDrainSchemaV2 = z.strictObject({
+const registryMaintenanceInitialDrainSchemaV1 = z.strictObject({
   ...registryMaintenanceInitialDrainFields,
   hasMore: z.boolean(),
 }).superRefine((value, context) => {
@@ -40,7 +40,7 @@ const registryMaintenanceInitialDrainSchemaV2 = z.strictObject({
   }
 });
 
-const registryMaintenanceActionSchemaV2 = z.discriminatedUnion('kind', [
+const registryMaintenanceActionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('none'),
     reason: z.enum(['current', 'descriptor_fresh', 'backlog_remaining']),
@@ -53,27 +53,27 @@ const registryMaintenanceActionSchemaV2 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const workshopRegistryMaintenanceExecutionSchemaV2 = z.strictObject({
-  initialDrain: registryMaintenanceInitialDrainSchemaV2,
-  action: registryMaintenanceActionSchemaV2,
+export const workshopRegistryMaintenanceExecutionSchemaV1 = z.strictObject({
+  initialDrain: registryMaintenanceInitialDrainSchemaV1,
+  action: registryMaintenanceActionSchemaV1,
 });
 
-export const workshopRegistryMaintenanceSummarySchemaV2 = createEnvelopeSchema(
-  2,
+export const workshopRegistryMaintenanceSummarySchemaV1 = createEnvelopeSchema(
+  1,
   z.object({
     environment: workshopMaintenanceExecutionEnvironmentSchema,
-    local: workshopRegistryMaintenanceExecutionSchemaV2,
-    relayedPreview: workshopRegistryMaintenanceExecutionSchemaV2.nullable(),
+    local: workshopRegistryMaintenanceExecutionSchemaV1,
+    relayedPreview: workshopRegistryMaintenanceExecutionSchemaV1.nullable(),
   }),
 );
 
 export const workshopRegistryMaintenanceSummaryCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: workshopRegistryMaintenanceSummarySchemaV2.shape.data,
-  persistedSchema: workshopRegistryMaintenanceSummarySchemaV2,
+  schemaVersion: 1,
+  dataSchema: workshopRegistryMaintenanceSummarySchemaV1.shape.data,
+  persistedSchema: workshopRegistryMaintenanceSummarySchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopRegistryMaintenanceExecution = z.infer<
-  typeof workshopRegistryMaintenanceExecutionSchemaV2
+  typeof workshopRegistryMaintenanceExecutionSchemaV1
 >;

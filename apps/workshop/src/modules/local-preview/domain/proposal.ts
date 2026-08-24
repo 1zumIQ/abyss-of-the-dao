@@ -200,22 +200,22 @@ export type LocalPreviewResolvedPackageSelectionV1 = z.infer<
   typeof localPreviewResolvedPackageSelectionSchemaV1
 >;
 
-const localPreviewResolvedComponentSelectionSchemaV2 = z.strictObject({
+const localPreviewResolvedComponentSelectionSchemaV1 = z.strictObject({
   componentId: componentIdSchema,
   version: packageVersionSchema,
 });
 
-export type LocalPreviewResolvedComponentSelectionV2 = z.infer<
-  typeof localPreviewResolvedComponentSelectionSchemaV2
+export type LocalPreviewResolvedComponentSelectionV1 = z.infer<
+  typeof localPreviewResolvedComponentSelectionSchemaV1
 >;
 
 const resolutionDiagnosticCodeSchema = z.enum(localPreviewResolutionDiagnosticCodes);
 const stableDiagnosticCodesSchema = z.array(resolutionDiagnosticCodeSchema);
 
-export const localPreviewResolutionResultSchemaV2 = z.discriminatedUnion('status', [
+export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('resolved'),
-    components: z.array(localPreviewResolvedComponentSelectionSchemaV2),
+    components: z.array(localPreviewResolvedComponentSelectionSchemaV1),
     packages: z.array(localPreviewResolvedPackageSelectionSchemaV1),
     diagnosticCodes: stableDiagnosticCodesSchema,
   }),
@@ -235,35 +235,35 @@ export const localPreviewResolutionResultSchemaV2 = z.discriminatedUnion('status
   }),
 ]);
 
-export type LocalPreviewResolutionResultV2 = z.infer<
-  typeof localPreviewResolutionResultSchemaV2
+export type LocalPreviewResolutionResultV1 = z.infer<
+  typeof localPreviewResolutionResultSchemaV1
 >;
 
-export const LocalPreviewResolutionRequestSchemaVersion = 4 as const;
+export const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
 
-const localPreviewComponentCandidateSchemaV4 = z.strictObject({
+const localPreviewComponentCandidateSchemaV1 = z.strictObject({
   componentId: componentIdSchema,
   version: packageVersionSchema,
 });
 
-const localPreviewImplementationPreferenceSchemaV4 = z.strictObject({
+const localPreviewImplementationPreferenceSchemaV1 = z.strictObject({
   preferredComponentId: componentIdSchema,
   version: packageVersionSchema,
   candidateComponentIds: z.array(componentIdSchema).length(2),
 });
 
-export const localPreviewResolutionRequestSchemaV4 = z.strictObject({
+export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
   schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
   actionId: actionIdSchema,
   sessionRevision: z.number().int().nonnegative().safe(),
   operation: z.enum(['reconcile', 'repair']),
   coreVersion: packageVersionSchema.nullable(),
-  availableComponents: z.array(localPreviewComponentCandidateSchemaV4).max(128),
+  availableComponents: z.array(localPreviewComponentCandidateSchemaV1).max(128),
   rootComponents: z.array(componentIdSchema).max(128),
   preferredComponents: z.array(componentIdSchema).max(128),
   excludedComponents: z.array(componentIdSchema).max(128),
   implementationPreferences: z.array(
-    localPreviewImplementationPreferenceSchemaV4,
+    localPreviewImplementationPreferenceSchemaV1,
   ).max(16),
   packages: z.array(z.strictObject({
     packageId: packageIdSchemaV1,
@@ -334,14 +334,14 @@ export const localPreviewResolutionRequestSchemaV4 = z.strictObject({
   }
 });
 
-export type LocalPreviewResolutionRequestV4 = z.infer<
-  typeof localPreviewResolutionRequestSchemaV4
+export type LocalPreviewResolutionRequestV1 = z.infer<
+  typeof localPreviewResolutionRequestSchemaV1
 >;
 
 /** A thin, public-facts-only port for the browser-local Rust/WASM adapter. */
-export type LocalPreviewResolverPortV4 = Readonly<{
-  resolve(request: LocalPreviewResolutionRequestV4):
-    Promise<LocalPreviewResolutionResultV2>;
+export type LocalPreviewResolverPortV1 = Readonly<{
+  resolve(request: LocalPreviewResolutionRequestV1):
+    Promise<LocalPreviewResolutionResultV1>;
 }>;
 
 export const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
@@ -697,10 +697,10 @@ function releaseFromProposedPackage(
 }
 
 /**
- * Migrates one exact PackageRelease by stable entryId. Existing switches are
+ * Rebases one exact PackageRelease by stable entryId. Existing switches are
  * carried, new entries use release defaults, and removed entries disappear.
  */
-export function migrateLocalPreviewExactReleaseV1(
+export function rebaseLocalPreviewExactReleaseV1(
   current: LocalPreviewProposedPackageV1 | null,
   targetInput: LocalPreviewExactReleaseV1,
   regexExecution: LocalPreviewActualStateV1['regexExecution'],
@@ -788,7 +788,7 @@ export function selectLocalPreviewActualStateV1(
     const target = releaseFromProposedPackage(prior);
     if (!target) return actualPackage;
     return Object.freeze({
-      ...migrateLocalPreviewExactReleaseV1(
+      ...rebaseLocalPreviewExactReleaseV1(
         actualPackage,
         target,
         actual.regexExecution,
@@ -1079,7 +1079,7 @@ function applyDirectAction(
     }
     case 'select-exact-release': {
       const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
-      const migrated = migrateLocalPreviewExactReleaseV1(
+      const migrated = rebaseLocalPreviewExactReleaseV1(
         current,
         action.release,
         regexExecution,
@@ -1350,12 +1350,12 @@ function resolutionRequest(
   direct: LocalPreviewProposalSnapshotV1,
   actionId: string,
   action: LocalPreviewProposalActionV1,
-): LocalPreviewResolutionRequestV4 {
+): LocalPreviewResolutionRequestV1 {
   const pins = new Map(direct.hardPins.map((pin) => [pin.packageId, pin.version] as const));
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
-  const implementationPreferences = new Map<string, LocalPreviewResolutionRequestV4[
+  const implementationPreferences = new Map<string, LocalPreviewResolutionRequestV1[
     'implementationPreferences'
   ][number]>();
   for (const component of direct.components) {
@@ -1419,7 +1419,7 @@ function resolutionRequest(
       provenance: pkg.provenance,
     })),
     hardExclusions: direct.hardExclusions,
-  }) as LocalPreviewResolutionRequestV4;
+  }) as LocalPreviewResolutionRequestV1;
 }
 
 function implementationGroupKey(
@@ -1430,7 +1430,7 @@ function implementationGroupKey(
 
 function assertResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
-  selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  selections: readonly LocalPreviewResolvedComponentSelectionV1[],
   action: LocalPreviewProposalActionV1,
 ): void {
   const availableById = new Map((direct.actual?.availableComponents ?? []).map(
@@ -1457,7 +1457,7 @@ function assertResolvedComponentSelections(
     implementationCandidates.set(implementation.sourceComponentId, key);
     implementationCandidates.set(implementation.generatedComponentId, key);
   }
-  const selectedById = new Map<string, LocalPreviewResolvedComponentSelectionV2>();
+  const selectedById = new Map<string, LocalPreviewResolvedComponentSelectionV1>();
   const selectedImplementationGroups = new Set<string>();
 
   for (const selection of selections) {
@@ -1582,7 +1582,7 @@ function applyResolvedSelection(
     .sort((left, right) => compareBinaryText(left.packageId, right.packageId))
     .map((release): LocalPreviewProposedPackageV1 => {
       const current = currentById.get(release.packageId) ?? null;
-      const migrated = migrateLocalPreviewExactReleaseV1(
+      const migrated = rebaseLocalPreviewExactReleaseV1(
         current,
         release,
         direct.actual?.regexExecution ?? null,
@@ -1600,7 +1600,7 @@ function applyResolvedSelection(
 
 function applyResolvedComponentSelections(
   direct: LocalPreviewProposalSnapshotV1,
-  selections: readonly LocalPreviewResolvedComponentSelectionV2[],
+  selections: readonly LocalPreviewResolvedComponentSelectionV1[],
   action: LocalPreviewProposalActionV1,
 ): readonly LocalPreviewProposedComponentV1[] {
   assertResolvedComponentSelections(direct, selections, action);
@@ -1648,7 +1648,7 @@ export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   action: LocalPreviewProposalActionV1;
   before: LocalPreviewProposalStateV1;
   direct: LocalPreviewProposalSnapshotV1;
-  result: LocalPreviewResolutionResultV2;
+  result: LocalPreviewResolutionResultV1;
 }>;
 
 /**
@@ -1661,7 +1661,7 @@ export async function prepareLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV4;
+    resolver: LocalPreviewResolverPortV1;
   }>,
 ): Promise<PreparedLocalPreviewProposalActionV1> {
   const actionId = actionIdSchema.safeParse(input.actionId);
@@ -1672,7 +1672,7 @@ export async function prepareLocalPreviewProposalActionV1(
   }
 
   const direct = applyDirectAction(state, action.data);
-  const result = localPreviewResolutionResultSchemaV2.parse(await input.resolver.resolve(
+  const result = localPreviewResolutionResultSchemaV1.parse(await input.resolver.resolve(
     resolutionRequest(state, direct, actionId.data, action.data),
   ));
   if (result.status === 'resolved') {
@@ -1752,7 +1752,7 @@ export async function executeLocalPreviewProposalActionV1(
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
-    resolver: LocalPreviewResolverPortV4;
+    resolver: LocalPreviewResolverPortV1;
     releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
   }>,
 ): Promise<LocalPreviewProposalStateV1> {

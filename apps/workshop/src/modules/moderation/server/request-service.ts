@@ -5,9 +5,9 @@ import {
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
 import type {
-  RestoreWorkshopPackageCommandV2,
-  SoftDeleteWorkshopPackageCommandV2,
-  WorkshopPackageModerationMutationV2,
+  RestoreWorkshopPackageCommandV1,
+  SoftDeleteWorkshopPackageCommandV1,
+  WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
 
 import type { WorkshopModerationService } from './service';
@@ -17,14 +17,14 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type WorkshopModerationRequestService = Readonly<{
   softDeletePackage: (
     request: Request,
-    command: SoftDeleteWorkshopPackageCommandV2,
+    command: SoftDeleteWorkshopPackageCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageModerationMutationV2>;
+  ) => Promise<WorkshopPackageModerationMutationV1>;
   restorePackage: (
     request: Request,
-    command: RestoreWorkshopPackageCommandV2,
+    command: RestoreWorkshopPackageCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageModerationMutationV2>;
+  ) => Promise<WorkshopPackageModerationMutationV1>;
 }>;
 
 export function createWorkshopModerationRequestService<Transaction>(
@@ -35,9 +35,9 @@ export function createWorkshopModerationRequestService<Transaction>(
     request: Request,
     environment: WorkshopEnvironment | undefined,
     operation: Parameters<WorkshopRequestIdentity<Transaction>['withMutationActor']>[1],
-  ): Promise<WorkshopPackageModerationMutationV2> {
+  ): Promise<WorkshopPackageModerationMutationV1> {
     const outcome = await identity.withMutationActor(request, operation, environment);
-    return outcome.result as WorkshopPackageModerationMutationV2;
+    return outcome.result as WorkshopPackageModerationMutationV1;
   }
 
   return Object.freeze({

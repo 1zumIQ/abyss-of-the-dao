@@ -29,11 +29,11 @@ describe('validation domain contracts', () => {
     }).success).toBe(false);
     expect(validationSnapshotDataSchemaV1.safeParse({
       ...snapshot,
-      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 1 },
+      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 2 },
     }).success).toBe(false);
     expect(validationSnapshotDataSchemaV1.safeParse({
       ...snapshot,
-      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 3 },
+      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 99 },
     }).success).toBe(false);
 
     const draft = {

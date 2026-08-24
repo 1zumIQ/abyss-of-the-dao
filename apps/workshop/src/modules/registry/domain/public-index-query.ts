@@ -30,8 +30,7 @@ import {
   MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
-  packageListResponseDataSchemaV2,
-  publicPackageListItemSchemaV2,
+  publicPackageListItemSchemaV1,
   publicPublisherDetailSchemaV1,
   publicPublisherSummarySchemaV1,
   publicReleaseSummarySchemaV1,
@@ -39,9 +38,9 @@ import {
   registryTargetsQueryCodec,
   registryTargetsResponseDataSchemaV1,
   type PackageListQueryV1,
-  type PackageListResponseDataV2,
+  type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicPackageListItemV2,
+  type PublicPackageListItemV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
   type RegistryTargetsQueryV1,
@@ -68,8 +67,8 @@ import {
   registryReleaseDocumentLocatorSchemaV1,
 } from './snapshot-common';
 import type {
-  RegistryAvailablePackageReleaseV3,
-  RegistryAvailablePackageV3,
+  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageV1,
   RegistryIndex,
 } from './snapshot-index';
 
@@ -374,8 +373,8 @@ export const materializedPublisherPageSchemaV1 = z.strictObject({
   packages: packageListResponseDataSchemaV1,
 });
 
-export const ConsumerDirectoryPageSchemaVersion = 2 as const;
-export const ConsumerPublisherPageSchemaVersion = 2 as const;
+export const ConsumerDirectoryPageSchemaVersion = 1 as const;
+export const ConsumerPublisherPageSchemaVersion = 1 as const;
 export const ConsumerPackagePageSchemaVersion = 1 as const;
 export const ConsumerExactReleasePageSchemaVersion = 1 as const;
 export const CONSUMER_DIRECTORY_MAX_PAGE_SIZE = 30;
@@ -395,8 +394,8 @@ const consumerRecentAvailableVersionsSchemaV1 = z.array(packageVersionSchema)
     });
   });
 
-export const consumerDirectoryItemSchemaV2 = z.intersection(
-  publicPackageListItemSchemaV2,
+export const consumerDirectoryItemSchemaV1 = z.intersection(
+  publicPackageListItemSchemaV1,
   z.object({
     recentAvailableVersions: consumerRecentAvailableVersionsSchemaV1,
   }),
@@ -410,8 +409,8 @@ export const consumerDirectoryItemSchemaV2 = z.intersection(
   }
 });
 
-export const consumerDirectoryPageSchemaV2 = z.object({
-  items: z.array(consumerDirectoryItemSchemaV2)
+export const consumerDirectoryPageSchemaV1 = z.object({
+  items: z.array(consumerDirectoryItemSchemaV1)
     .max(CONSUMER_DIRECTORY_MAX_PAGE_SIZE)
     .superRefine((items, context) => {
       const packageIds = new Set<string>();
@@ -444,12 +443,12 @@ export const consumerDirectoryPageSchemaV2 = z.object({
         });
       });
     }),
-  nextCursor: packageListResponseDataSchemaV2.shape.nextCursor,
+  nextCursor: packageListResponseDataSchemaV1.shape.nextCursor,
 });
 
-export const consumerPublisherPageSchemaV2 = z.object({
+export const consumerPublisherPageSchemaV1 = z.object({
   publisher: publicPublisherDetailSchemaV1,
-  packages: consumerDirectoryPageSchemaV2,
+  packages: consumerDirectoryPageSchemaV1,
 }).superRefine((page, context) => {
   page.packages.items.forEach((item, index) => {
     if (item.publisher?.publisherId === page.publisher.publisherId) return;
@@ -669,25 +668,25 @@ export const consumerExactReleasePageEnvelopeSchemaV1 = createEnvelopeSchema(
   ConsumerExactReleasePageSchemaVersion,
   consumerExactReleasePageSchemaV1,
 );
-export const consumerDirectoryPageEnvelopeSchemaV2 = createEnvelopeSchema(
+export const consumerDirectoryPageEnvelopeSchemaV1 = createEnvelopeSchema(
   ConsumerDirectoryPageSchemaVersion,
-  consumerDirectoryPageSchemaV2,
+  consumerDirectoryPageSchemaV1,
 );
-export const consumerPublisherPageEnvelopeSchemaV2 = createEnvelopeSchema(
+export const consumerPublisherPageEnvelopeSchemaV1 = createEnvelopeSchema(
   ConsumerPublisherPageSchemaVersion,
-  consumerPublisherPageSchemaV2,
+  consumerPublisherPageSchemaV1,
 );
 
 export const consumerDirectoryPageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerDirectoryPageSchemaVersion,
-  dataSchema: consumerDirectoryPageSchemaV2,
-  persistedSchema: consumerDirectoryPageEnvelopeSchemaV2,
+  dataSchema: consumerDirectoryPageSchemaV1,
+  persistedSchema: consumerDirectoryPageEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 export const consumerPublisherPageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerPublisherPageSchemaVersion,
-  dataSchema: consumerPublisherPageSchemaV2,
-  persistedSchema: consumerPublisherPageEnvelopeSchemaV2,
+  dataSchema: consumerPublisherPageSchemaV1,
+  persistedSchema: consumerPublisherPageEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 export const consumerPackagePageCodec = createVersionedEnvelopeCodec({
@@ -724,17 +723,17 @@ export type MaterializedExactReleasePageV1 = z.infer<
 export type MaterializedPublisherPageV1 = z.infer<
   typeof materializedPublisherPageSchemaV1
 >;
-export type ConsumerDirectoryItemV2 = z.infer<
-  typeof consumerDirectoryItemSchemaV2
+export type ConsumerDirectoryItemV1 = z.infer<
+  typeof consumerDirectoryItemSchemaV1
 >;
 export type ConsumerExactReleaseV1 = z.infer<
   typeof consumerExactReleaseSchemaV1
 >;
-export type ConsumerDirectoryPageV2 = z.infer<
-  typeof consumerDirectoryPageSchemaV2
+export type ConsumerDirectoryPageV1 = z.infer<
+  typeof consumerDirectoryPageSchemaV1
 >;
-export type ConsumerPublisherPageV2 = z.infer<
-  typeof consumerPublisherPageSchemaV2
+export type ConsumerPublisherPageV1 = z.infer<
+  typeof consumerPublisherPageSchemaV1
 >;
 export type ConsumerPackagePageV1 = z.infer<
   typeof consumerPackagePageSchemaV1
@@ -744,12 +743,12 @@ export type ConsumerExactReleasePageV1 = z.infer<
 >;
 
 export type PublicIndexQuery = Readonly<{
-  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV2>;
+  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
   getPublisher: (publisherId: string) => PublicPublisherDetailV1;
   listPublisherPackages: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
-  ) => Promise<PackageListResponseDataV2>;
+  ) => Promise<PackageListResponseDataV1>;
   getPublisherPage: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
@@ -765,11 +764,11 @@ export type PublicIndexQuery = Readonly<{
   ) => MaterializedExactReleasePageV1;
   getConsumerDirectoryPage: (
     query: PackageListQueryV1,
-  ) => Promise<ConsumerDirectoryPageV2>;
+  ) => Promise<ConsumerDirectoryPageV1>;
   getConsumerPublisherPage: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
-  ) => Promise<ConsumerPublisherPageV2>;
+  ) => Promise<ConsumerPublisherPageV1>;
   getConsumerPackagePage: (packageId: string) => ConsumerPackagePageV1;
   getConsumerExactReleasePage: (
     packageId: string,
@@ -781,14 +780,14 @@ export type PublicIndexQuery = Readonly<{
 }>;
 
 type AvailableIndexRelease = Extract<
-  RegistryAvailablePackageReleaseV3,
+  RegistryAvailablePackageReleaseV1,
   Readonly<{ availability: 'available' }>
 >;
 
 type DirectoryCandidate = Readonly<{
-  package: RegistryAvailablePackageV3;
+  package: RegistryAvailablePackageV1;
   latestRelease: AvailableIndexRelease;
-  item: PublicPackageListItemV2;
+  item: PublicPackageListItemV1;
 }>;
 
 function registryNotFound(
@@ -816,7 +815,7 @@ function parsePublisherId(value: string): string {
 }
 
 function publicPublisher(
-  publisher: RegistryAvailablePackageV3['publisher'],
+  publisher: RegistryAvailablePackageV1['publisher'],
 ): PublicPublisherSummaryV1 | null {
   return publisher === null
     ? null
@@ -824,7 +823,7 @@ function publicPublisher(
 }
 
 function releaseSummary(
-  release: RegistryAvailablePackageReleaseV3,
+  release: RegistryAvailablePackageReleaseV1,
 ): z.infer<typeof materializedReleaseHistoryItemSchemaV1> {
   return materializedReleaseHistoryItemSchemaV1.parse({
     version: release.version,
@@ -836,8 +835,8 @@ function releaseSummary(
 }
 
 function exactRelease(
-  workshopPackage: RegistryAvailablePackageV3,
-  release: RegistryAvailablePackageReleaseV3,
+  workshopPackage: RegistryAvailablePackageV1,
+  release: RegistryAvailablePackageReleaseV1,
 ): MaterializedExactReleaseV1 {
   const common = {
     packageId: workshopPackage.packageId,
@@ -883,8 +882,8 @@ function exactRelease(
 }
 
 function consumerExactRelease(
-  workshopPackage: RegistryAvailablePackageV3,
-  release: RegistryAvailablePackageReleaseV3,
+  workshopPackage: RegistryAvailablePackageV1,
+  release: RegistryAvailablePackageReleaseV1,
 ): ConsumerExactReleaseV1 {
   const materialized = exactRelease(workshopPackage, release);
   return consumerExactReleaseSchemaV1.parse({
@@ -911,7 +910,7 @@ function consumerExactRelease(
 }
 
 function latestAvailableRelease(
-  workshopPackage: RegistryAvailablePackageV3,
+  workshopPackage: RegistryAvailablePackageV1,
 ): AvailableIndexRelease | null {
   return workshopPackage.releases.find((release): release is AvailableIndexRelease => (
     release.availability === registryReleaseAvailabilitySchemaV1.enum.available
@@ -931,10 +930,10 @@ function resolveAuthenticatedThumbnailUrl(
 }
 
 function projectListItem(
-  workshopPackage: RegistryAvailablePackageV3,
+  workshopPackage: RegistryAvailablePackageV1,
   release: DirectoryCandidate['latestRelease'],
   contentBaseUrl: string,
-): PublicPackageListItemV2 {
+): PublicPackageListItemV1 {
   const thumbnail = release.thumbnail === null
     ? null
     : {
@@ -943,7 +942,7 @@ function projectListItem(
         height: release.thumbnail.height,
         blurDataURL: release.thumbnail.blurDataURL,
       };
-  return publicPackageListItemSchemaV2.parse({
+  return publicPackageListItemSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
     latestRelease: releaseSummary(release),
@@ -954,14 +953,14 @@ function projectListItem(
 
 function projectConsumerDirectoryItem(
   candidate: DirectoryCandidate,
-): ConsumerDirectoryItemV2 {
+): ConsumerDirectoryItemV1 {
   const recentAvailableVersions = candidate.package.releases
     .filter((release): release is AvailableIndexRelease => (
       release.availability === registryReleaseAvailabilitySchemaV1.enum.available
     ))
     .slice(0, CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT)
     .map(({ version }) => version);
-  return consumerDirectoryItemSchemaV2.parse({
+  return consumerDirectoryItemSchemaV1.parse({
     ...candidate.item,
     recentAvailableVersions,
   });
@@ -1046,7 +1045,7 @@ type MaterializedComponentTargetCandidate = Readonly<{
 type MaterializedPackageTargetCandidate = Readonly<{
   kind: 'package';
   targetId: string;
-  workshopPackage: RegistryAvailablePackageV3;
+  workshopPackage: RegistryAvailablePackageV1;
   latestRelease: AvailableIndexRelease;
   availableVersions: readonly string[];
   availableVersionsTruncated: boolean;
@@ -1173,7 +1172,7 @@ export function createPublicIndexQuery(
   contentBaseUrl: string,
 ): PublicIndexQuery {
   const authenticatedContentBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  const packages = new Map<string, RegistryAvailablePackageV3>();
+  const packages = new Map<string, RegistryAvailablePackageV1>();
   const publishers = new Map<string, PublicPublisherDetailV1>();
   const directoryCandidates: DirectoryCandidate[] = [];
 
@@ -1244,7 +1243,7 @@ export function createPublicIndexQuery(
     compareBinaryText(left.targetId, right.targetId)
   ));
 
-  const requirePackage = (rawPackageId: string): RegistryAvailablePackageV3 => {
+  const requirePackage = (rawPackageId: string): RegistryAvailablePackageV1 => {
     const packageId = parsePackageId(rawPackageId);
     const workshopPackage = packages.get(packageId);
     if (!workshopPackage) throw registryNotFound('PACKAGE_NOT_FOUND');
@@ -1258,7 +1257,7 @@ export function createPublicIndexQuery(
     return publisher;
   };
 
-  const history = (workshopPackage: RegistryAvailablePackageV3) => (
+  const history = (workshopPackage: RegistryAvailablePackageV1) => (
     materializedReleaseHistorySchemaV1.parse({
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
@@ -1266,13 +1265,13 @@ export function createPublicIndexQuery(
     })
   );
 
-  const latest = (workshopPackage: RegistryAvailablePackageV3) => {
+  const latest = (workshopPackage: RegistryAvailablePackageV1) => {
     const release = latestAvailableRelease(workshopPackage);
     return release === null ? null : exactRelease(workshopPackage, release);
   };
 
   const packageSummary = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
   ): MaterializedPackageSummaryV1 => {
     const release = latestAvailableRelease(workshopPackage);
     return materializedPackageSummarySchemaV1.parse({
@@ -1284,7 +1283,7 @@ export function createPublicIndexQuery(
   };
 
   const packageDetail = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
   ): MaterializedPackageDetailV1 => materializedPackageDetailSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
@@ -1293,7 +1292,7 @@ export function createPublicIndexQuery(
   });
 
   const consumerPackageSummary = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
   ) => {
     const release = latestAvailableRelease(workshopPackage);
     return consumerPackageSummarySchemaV1.parse({
@@ -1305,7 +1304,7 @@ export function createPublicIndexQuery(
   };
 
   const consumerPackageDetail = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
   ) => {
     const release = latestAvailableRelease(workshopPackage);
     return consumerPackageDetailSchemaV1.parse({
@@ -1319,9 +1318,9 @@ export function createPublicIndexQuery(
   };
 
   const requireExactRelease = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
     rawVersion: string,
-  ): RegistryAvailablePackageReleaseV3 => {
+  ): RegistryAvailablePackageReleaseV1 => {
     const version = parseVersion(rawVersion);
     const release = workshopPackage.releases.find((candidate) => (
       candidate.version === version
@@ -1331,7 +1330,7 @@ export function createPublicIndexQuery(
   };
 
   const exact = (
-    workshopPackage: RegistryAvailablePackageV3,
+    workshopPackage: RegistryAvailablePackageV1,
     rawVersion: string,
   ): MaterializedExactReleaseV1 => exactRelease(
     workshopPackage,
@@ -1398,9 +1397,9 @@ export function createPublicIndexQuery(
 
   const list = async (
     input: DirectoryListInput,
-  ): Promise<PackageListResponseDataV2> => {
+  ): Promise<PackageListResponseDataV1> => {
     const { page, nextCursor } = await selectDirectoryPage(input);
-    return packageListResponseDataSchemaV2.parse({
+    return packageListResponseDataSchemaV1.parse({
       items: page.map(({ item }) => item),
       nextCursor,
     });
@@ -1408,12 +1407,12 @@ export function createPublicIndexQuery(
 
   const consumerList = async (
     input: DirectoryListInput,
-  ): Promise<ConsumerDirectoryPageV2> => {
+  ): Promise<ConsumerDirectoryPageV1> => {
     const { page, nextCursor } = await selectDirectoryPage({
       ...input,
       limit: Math.min(input.limit, CONSUMER_DIRECTORY_MAX_PAGE_SIZE),
     });
-    return consumerDirectoryPageSchemaV2.parse({
+    return consumerDirectoryPageSchemaV1.parse({
       items: page.map(projectConsumerDirectoryItem),
       nextCursor,
     });
@@ -1496,7 +1495,7 @@ export function createPublicIndexQuery(
         type: 'mod',
         publisherId: publisher.publisherId,
       });
-      return consumerPublisherPageSchemaV2.parse({ publisher, packages });
+      return consumerPublisherPageSchemaV1.parse({ publisher, packages });
     },
 
     getConsumerPackagePage(rawPackageId) {

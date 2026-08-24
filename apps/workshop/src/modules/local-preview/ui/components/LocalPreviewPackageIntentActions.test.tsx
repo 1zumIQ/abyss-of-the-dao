@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  LocalPreviewInteractionNodeV2,
+  LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewPackageIntentActions } from './LocalPreviewPackageIntentActions';
@@ -13,8 +13,8 @@ const PACKAGE_ID = 'dlc:daoyuan.package_actions';
 const VERSION = '1.2.3';
 
 function packageNode(
-  overrides: Partial<LocalPreviewInteractionNodeV2> = {},
-): LocalPreviewInteractionNodeV2 {
+  overrides: Partial<LocalPreviewInteractionNodeV1> = {},
+): LocalPreviewInteractionNodeV1 {
   return {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',

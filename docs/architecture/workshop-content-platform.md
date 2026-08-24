@@ -52,7 +52,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 - 可选依赖、peer dependency、recommend、provide 或 replace 等扩展依赖语义。
 - MOD 共同维护者、所有权转移、组织发布者或 Workshop fork 功能。
 
-第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。正式 `.dymod` 已按 Patch 1 走 private 交付：canonical Workshop 入口以 `200` 能力 Envelope 签发短期 exact-object 读取能力，浏览器再以无 Cookie/Auth/DPoP headers 的独立请求读取 private 对象；历史 V1 public artifact 只保留到逐环境迁移和 cleanup 完成。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
+第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。正式 `.dymod` 已按 Patch 1 走 private 交付：canonical Workshop 入口以 `200` 能力 Envelope 签发短期 exact-object 读取能力，浏览器再以无 Cookie/Auth/DPoP headers 的独立请求读取 private 对象；pre-launch public artifact bytes 已在环境 rebaseline 中清理，当前 Registry 不保留 public artifact locator。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
 
 ## 3. 核心术语
 
@@ -928,7 +928,7 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
-RegistrySnapshot descriptor V1、Registry Index V3 与 ReleaseDocument V2 的精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+RegistrySnapshot descriptor、Registry Index、CardManifest 与 ReleaseDocument 的 current-only v1 精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
 
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
@@ -966,7 +966,7 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
 
-Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与既有 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，core/hash 不匹配则清空旧的可选组件选择，并复用普通 resolver 从当前 Manifest/Registry 重新协调 package 与组件依赖。它不改变 package ledger v1-v3 的历史 readers，也不新增 component-selection 历史 reader。
+Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，core/hash 不匹配则清空旧的可选组件选择，并复用普通 resolver 从当前 Manifest/Registry 重新协调 package 与组件依赖。package ledger 的当前 exact-image 形状直接成为唯一 Envelope v1；reader 不再接受旧 v1/v2 形状或原 v3 tag，不做 migration、回填或 grandfather。component-selection 同样不增加历史 reader，未知或损坏输入失败关闭。
 
 每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
 
@@ -1274,9 +1274,9 @@ Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelo
 迁移只在读取时生成内存视图，下一次成功写操作才在同一事务中保存当前 schema，GET 不产生迁移回写。
 没有登记历史版本的 pre-launch current-only 契约直接拒绝旧值。
 
-RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict schema
-lineage；writer 都只产生当前版本。Registry Index reader 对其 owning contract 已登记的 V1/V2 wire
-先验证 hash/身份，再纯迁移并复验当前 V3；descriptor V1 与 ReleaseDocument V2 没有历史 reader。
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict current-only v1
+schema lineage；writer/reader 都只接受各自当前 v1，先验证 canonical bytes、hash、签名与身份，不保留
+rebaseline 前 reader、migration 或 fallback。CardManifest 同样只接受当前 v1。
 V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；Local Preview
 Provider 消息使用同 build 的 current-only Envelope。LocalSnapshot 和临时方案均不得因 schema
 migration 写入任何持久介质。

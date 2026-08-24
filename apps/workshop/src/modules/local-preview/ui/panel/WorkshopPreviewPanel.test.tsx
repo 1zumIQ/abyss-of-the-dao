@@ -15,8 +15,8 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  type LocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
@@ -86,8 +86,8 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 /** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
-function invalidVerdictProjection(): LocalPreviewProjectionV3 {
-  const base = createEmptyLocalPreviewProjectionV3('resolution-incomplete');
+function invalidVerdictProjection(): LocalPreviewProjectionV1 {
+  const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
   const verdict = {
     status: 'verdict' as const,
     verdict: 'invalid' as const,
@@ -99,7 +99,7 @@ function invalidVerdictProjection(): LocalPreviewProjectionV3 {
     kind: 'resolved',
     capabilities: { repair: false, tavernApply: null },
     graph: { ...base.graph, verdict },
-  } as LocalPreviewProjectionV3;
+  } as LocalPreviewProjectionV1;
 }
 
 function createPreview(
@@ -107,7 +107,7 @@ function createPreview(
   packageIntentDirection: WorkshopPreviewContextValue['state']['packageIntentDirection'] = null,
 ): WorkshopPreviewContextValue {
   const projection = {
-    ...createEmptyLocalPreviewProjectionV3(reason),
+    ...createEmptyLocalPreviewProjectionV1(reason),
     kind: reason === 'resolution-incomplete' ? 'actual-only' as const : 'empty' as const,
     capabilities: {
       repair: reason === 'resolution-incomplete',

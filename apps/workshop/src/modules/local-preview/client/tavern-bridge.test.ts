@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV3,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -198,7 +198,7 @@ function snapshot(actionId: string) {
 const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 
-function plan(): WorkshopTavernApplyPlanV3 {
+function plan(): WorkshopTavernApplyPlanV1 {
   const release = {
     packageId: 'mod:publisher.example',
     version: '1.0.0',

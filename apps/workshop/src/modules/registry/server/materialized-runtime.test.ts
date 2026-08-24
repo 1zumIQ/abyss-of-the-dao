@@ -69,7 +69,7 @@ async function signedChain() {
     'raw',
     keyPair.publicKey,
   ));
-  const index = { schemaVersion: 3, cardManifests: [], packages: [] } as const;
+  const index = { schemaVersion: 1, cardManifests: [], packages: [] } as const;
   const indexIdentity = await identifyRegistryIndex(index);
   const unsigned = {
     schemaVersion: 1,

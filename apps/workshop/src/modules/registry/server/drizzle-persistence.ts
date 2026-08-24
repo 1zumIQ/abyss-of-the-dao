@@ -39,6 +39,7 @@ import type {
   WorkshopRegistryPersistence,
   WorkshopRegistryPublisherRead,
   WorkshopRegistryReleaseSummaryRead,
+  WorkshopRegistryReleaseWithAvailabilityRead,
   WorkshopRegistryTargetDependencyNodeRead,
   WorkshopRegistryTargetPackageRead,
   WorkshopRegistryTargetSearchReadInput,
@@ -50,6 +51,10 @@ const publishedAtIso = (column: SQLWrapper) => sql<string>`
     ${column} at time zone 'UTC',
     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
   )
+`;
+
+const releaseAvailability = (yankedAt: SQLWrapper) => sql<'available' | 'yanked'>`
+  case when ${yankedAt} is null then 'available' else 'yanked' end
 `;
 
 function literalIlikePattern(value: string): string {
@@ -211,7 +216,7 @@ async function readReleaseSummaries(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   limit: number,
-): Promise<readonly WorkshopRegistryReleaseSummaryRead[]> {
+): Promise<readonly WorkshopRegistryReleaseWithAvailabilityRead[]> {
   return transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
@@ -220,6 +225,7 @@ async function readReleaseSummaries(
     displayName: workshopPackageReleases.displayName,
     summary: workshopPackageReleases.summary,
     publishedAt: publishedAtIso(workshopPackageReleases.publishedAt),
+    availability: releaseAvailability(workshopPackageReleases.yankedAt),
   }).from(workshopPackageReleases).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
@@ -242,6 +248,7 @@ async function readExactRelease(
     displayName: workshopPackageReleases.displayName,
     summary: workshopPackageReleases.summary,
     publishedAt: publishedAtIso(workshopPackageReleases.publishedAt),
+    availability: releaseAvailability(workshopPackageReleases.yankedAt),
     snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
     snapshotEnvelopeHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
     snapshotSourceSubmissionId:

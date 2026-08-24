@@ -338,11 +338,11 @@ beforeEach(async () => {
         ids.packageA,
         ids.releaseA2,
         JSON.stringify({
-          schemaVersion: 2,
+          schemaVersion: 1,
           data: {
             configuration: 'configured',
             approvalCatalog: {
-              schemaVersion: 2,
+              schemaVersion: 1,
               data: { cardManifests: [], packages: [] },
             },
             approvalCatalogHash: 'a'.repeat(64),

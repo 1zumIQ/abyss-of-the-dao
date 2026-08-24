@@ -43,9 +43,9 @@ function packageOutcome(input: Readonly<{
   const availabilityUpdatedAt = input.availabilityUpdatedAt
     ?? '2026-07-19T01:00:00.000Z';
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
-      sourceCommandSchemaVersion: 2 as const,
+      sourceCommandSchemaVersion: 1 as const,
       mutationId: input.mutationId ?? mutationIds[0],
       changed: true,
       state: {
@@ -114,7 +114,7 @@ describe('PackageModerationAction', () => {
     expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeDisabled();
   });
 
-  it('reuses the V2 mutation ID only while an exact retry outcome is unknown', async () => {
+  it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new WorkshopMutationError(
         '网络连接失败，操作结果尚未确认，请使用相同内容重试',
@@ -140,7 +140,7 @@ describe('PackageModerationAction', () => {
     const firstBody = mocks.sendMutation.mock.calls[0]?.[0].body;
     const secondBody = mocks.sendMutation.mock.calls[1]?.[0].body;
     expect(firstBody).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         mutationId: mutationIds[0],
         expectedAvailability: 'available',

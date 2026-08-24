@@ -13,12 +13,11 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV3,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV3,
-  type ReleaseDocumentWireV2,
+  type RegistryAvailablePackageV1,
+  type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -57,14 +56,14 @@ function cloneBytes(bytes: Uint8Array): Uint8Array {
 }
 
 async function verifiedIndex(
-  input: unknown = { schemaVersion: 3, cardManifests: [], packages: [] },
+  input: unknown = { schemaVersion: 1, cardManifests: [], packages: [] },
 ): Promise<VerifiedRegistryIndex> {
-  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, input).bytes;
+  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, input).bytes;
   return verifyRegistryIndexCanonicalBytes(bytes);
 }
 
 const releaseDocument = {
-  schemaVersion: 2,
+  schemaVersion: 1,
   package: {
     type: 'mod',
     id: packageId,
@@ -113,19 +112,19 @@ const releaseDocument = {
 } as const;
 
 type ReleaseFixture = Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
-  indexPackage: RegistryAvailablePackageV3;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  indexPackage: RegistryAvailablePackageV1;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
   const bytes = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV2,
+    releaseDocumentWireSchemaV1,
     releaseDocument,
   ).bytes;
   const verifiedDocument = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
     currentSchemaVersion: ReleaseDocumentSchemaVersion,
-    schema: releaseDocumentWireSchemaV2,
+    schema: releaseDocumentWireSchemaV1,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   });
@@ -158,10 +157,8 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
         },
         dependencies: releaseDocument.dependencies,
         conflicts: releaseDocument.conflicts,
-        artifact: {
-          ...releaseDocument.artifact,
-          pathname: `packages/${packageRecordId}/releases/${releaseVersion}/artifact.dymod`,
-        },
+        thumbnail: null,
+        artifact: releaseDocument.artifact,
         releaseDocument: {
           pathname: releaseDocumentPathname,
           sha256: verifiedDocument.identity.sha256,
@@ -339,13 +336,13 @@ describe('Registry immutable canonical object publisher', () => {
     expect(bodyBytes(putInput)).toEqual(verified.identity.bytes);
   });
 
-  it('publishes historical V1 bytes while retaining the migrated current model', async () => {
-    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
+  it('publishes canonical V1 bytes while retaining the verified current model', async () => {
+    const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
       cardManifests: [],
       packages: [],
     });
-    const verified = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+    const verified = await verifyRegistryIndexCanonicalBytes(canonical.bytes);
     const pathname = indexPathname(verified);
     const harness = createPublicStore();
 
@@ -360,9 +357,9 @@ describe('Registry immutable canonical object publisher', () => {
     });
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3 },
+      current: { schemaVersion: 1 },
     });
-    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(historical.bytes);
+    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(canonical.bytes);
   });
 
   it('accepts an exact immutable replay after the provider rejects overwrite', async () => {
@@ -575,7 +572,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV3;
+    } as RegistryAvailablePackageV1;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

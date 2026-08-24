@@ -17,10 +17,10 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  type ConsumerDirectoryPageV2,
+  type ConsumerDirectoryPageV1,
   type ConsumerExactReleasePageV1,
   type ConsumerPackagePageV1,
-  type ConsumerPublisherPageV2,
+  type ConsumerPublisherPageV1,
 } from '@/modules/registry/domain/public-index-query';
 import type {
   WorkshopRegistryFailureCategory,
@@ -311,24 +311,24 @@ function requireResult<ResultKind extends Exclude<
   >;
 }
 
-const decodeDirectoryInitial = (input: unknown): ConsumerDirectoryPageV2 => (
+const decodeDirectoryInitial = (input: unknown): ConsumerDirectoryPageV1 => (
   consumerDirectoryPageCodec.decode(input).data
 );
 const decodeDirectoryResult = (
   result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerDirectoryPageV2 | null => {
+): ConsumerDirectoryPageV1 | null => {
   const matched = requireResult(result, 'directory');
   return matched === null
     ? null
     : consumerDirectoryPageCodec.decode(matched.projection).data;
 };
 
-const decodePublisherInitial = (input: unknown): ConsumerPublisherPageV2 => (
+const decodePublisherInitial = (input: unknown): ConsumerPublisherPageV1 => (
   consumerPublisherPageCodec.decode(input).data
 );
 const decodePublisherResult = (
   result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerPublisherPageV2 | null => {
+): ConsumerPublisherPageV1 | null => {
   const matched = requireResult(result, 'publisher');
   return matched === null
     ? null
@@ -362,9 +362,9 @@ const decodeExactReleaseResult = (
 };
 
 export function usePinnedDirectoryProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerDirectoryPageV2>,
+  PinnedProjectionOptions<ConsumerDirectoryPageV1>,
   'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerDirectoryPageV2> {
+>): PinnedConsumerProjection<ConsumerDirectoryPageV1> {
   return usePinnedConsumerProjection({
     ...options,
     decodeInitial: decodeDirectoryInitial,
@@ -373,9 +373,9 @@ export function usePinnedDirectoryProjection(options: Omit<
 }
 
 export function usePinnedPublisherProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerPublisherPageV2>,
+  PinnedProjectionOptions<ConsumerPublisherPageV1>,
   'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerPublisherPageV2> {
+>): PinnedConsumerProjection<ConsumerPublisherPageV1> {
   return usePinnedConsumerProjection({
     ...options,
     decodeInitial: decodePublisherInitial,

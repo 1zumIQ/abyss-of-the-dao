@@ -1,5 +1,5 @@
 import {
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -13,7 +13,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 
-export const WorkshopTavernApplyWorkerSchemaVersion = 3 as const;
+export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
 export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
@@ -88,7 +88,7 @@ const workshopTavernApplyPlanWorkerResponseBaseSchemaV1 = z.strictObject({
 
 export const workshopTavernApplyPlanWorkerResponseSchemaV1 =
   workshopTavernApplyPlanWorkerResponseBaseSchemaV1.extend({
-    plan: workshopTavernApplyPlanSchemaV3,
+    plan: workshopTavernApplyPlanSchemaV1,
     releaseDocuments: releaseDocumentTransfersSchemaV1,
   });
 

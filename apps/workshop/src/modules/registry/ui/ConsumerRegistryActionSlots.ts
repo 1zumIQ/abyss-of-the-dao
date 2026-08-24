@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain/public-index-query';
 
 export type ConsumerRegistryProjectionStatus =
   | 'loading'
@@ -16,7 +16,7 @@ export type WorkshopRegistryFailureCategory =
   | 'unknown';
 
 export type ConsumerDirectoryPackageActionProps = Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
   interactive: boolean;
 }>;
 

@@ -9,8 +9,8 @@ import {
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  createLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -19,8 +19,8 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV2,
-  type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopLocalPreviewDetailRequestV1,
+  type WorkshopLocalPreviewDetailResponseV1,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV1,
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -64,7 +64,7 @@ type ViewStateOverrides = Omit<
 function projectionWithPackageIntents(
   packageIntents: readonly PackageIntentFixture[],
 ): WorkshopPreviewWorkerViewState['projection'] {
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual: null,
     closure: null,
@@ -109,7 +109,7 @@ function projectionWithComponentSelectionReset(
       effect: 'warning' as const,
     })]),
   }) satisfies LocalPreviewActualStateV1;
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
@@ -137,7 +137,7 @@ function viewState(
   }
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
-    : overriddenProjection ?? createEmptyLocalPreviewProjectionV3();
+    : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
@@ -161,7 +161,7 @@ function createFakeWorker() {
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
-  const detailRequests: WorkshopLocalPreviewDetailRequestV2[] = [];
+  const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
   const tavernApplyRequests: WorkshopTavernApplyWorkerRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
@@ -212,7 +212,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitDetail(response: WorkshopLocalPreviewDetailResponseV2): void {
+    emitDetail(response: WorkshopLocalPreviewDetailResponseV1): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopLocalPreviewDetailResponse(response),
       });
@@ -1552,7 +1552,7 @@ describe('Workshop preview client session', () => {
         reason: 'snapshot-expired',
       },
       readOnly: true,
-      projection: createEmptyLocalPreviewProjectionV3('snapshot-expired'),
+      projection: createEmptyLocalPreviewProjectionV1('snapshot-expired'),
     });
     fake.emit({
       kind: 'snapshot-expired',
