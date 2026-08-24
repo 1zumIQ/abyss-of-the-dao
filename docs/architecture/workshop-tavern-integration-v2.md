@@ -1,10 +1,10 @@
 # Workshop V2 Tavern 集成与本地安装规格
 
-> 状态：已确认（实现基线；尚未实现）
+> 状态：已实施（Workshop 尚未正式发布）
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-08-23
+> 最近更新：2026-08-24
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -20,8 +20,8 @@
 Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置预览扩展为
 对当前 Tavern 角色的真实 DLC/MOD 管理能力。
 
-本文与配套 ADR 已完成 P0/P1 决策确认，可作为后续实现输入。实现状态、测试
-结果与发布状态必须另行核验，不得因规格已确认而表述为已经交付。
+本文与配套 ADR 已完成 P0/P1 决策确认，并记录当前实现边界。Workshop 尚未正式
+发布；测试、Scripts release 与部署状态仍必须按每次交付证据另行核验。
 
 ## 1. 核心目标
 
@@ -1103,20 +1103,21 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v9；writer 只写 v9，reader 只接受 v9，不保留 Envelope v1-v8、历史
-  flat/v1-v8 message shape、migration、adapter、双写或历史状态机。apply plan 是 strict
-  `resolved-target | package-removal` union；removal 只携带 snapshot、Registry identity 与
-  已安装 package ID，且必须使用 signed RegistrySnapshot、zero ReleaseDocument/artifact 与
-  Controller fresh ledger subtraction；Projection 只在没有 package/component/entry switch 或
-  package-content workspace delta 时签发该 capability，并同时检查 inventory 的
-  `contentChangedFromActual` 与 `switchChangedFromActual`，不能让只删除 inventory 的 plan 吞掉其它可见调整。角色池 implementation
-  replacement 必须携带相反 reviewed peer 的非空 source/target carrier；旧 nullable source
-  intent 在 codec 层失败关闭。该例外不扩张到上述 durable 数据、
-  Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
+  Envelope v10；writer 只写 v10，reader 只接受 v10，不保留 Envelope v1-v9、历史
+  flat/v1-v9 message shape、migration、adapter、双写或历史状态机。apply wire 只接受一个 strict
+  `source-target` plan：source/target 完整描述本次 Workshop 可控的 package/entry 库存、component
+  selection、Card Regex 与主世界书开关，target entry 使用 `preserve-current | restore-signed` 正文意图，
+  根级 `evidence` 是本次 plan 唯一的签名 release 证据集合。Projection 仍可区分普通 proposal 与
+  unsupported-card removal 的 eligibility，但 planner 必须把两者降为同一 source-target 合同；source-only
+  package/entry 自然删除，不存在独立 removal variant、materializer、CAS 或 readback。Controller prepare
+  只物化一次，确认后以 fresh normalized source 做 CAS，分阶段持久化，并只以 final normalized readback
+  与完整 target canonical equality 判定成功。角色池 implementation replacement 必须携带相反 reviewed
+  peer 的非空 source/target carrier；旧 nullable source intent 在 codec 层失败关闭。该例外不扩张到上述
+  durable 数据、Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。历史 v1-v8、flat、future Envelope 或缺 capability 都失败
+  在 codec 层直接失配。历史 v1-v9、flat、future Envelope 或缺 capability 都失败
   关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable

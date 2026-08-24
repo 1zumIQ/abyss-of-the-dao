@@ -1,12 +1,17 @@
 ---
 feature: workshop-tavern-package-removal-integrity
-status: delivered
+status: superseded
 updated: 2026-08-24
 branch: preview-cf
 commits: 16d2c591b3ff9dcbb3dde62e3dd17a0e48164251..16d2c591b3ff9dcbb3dde62e3dd17a0e48164251
+superseded-by: workshop-conflict-recovery-apply
 ---
 
 # Workshop Tavern Package Removal Integrity
+
+> 历史交付记录：其中的 `resolved-target | package-removal` apply wire 与 Controller removal
+> materializer 已由 [`workshop-conflict-recovery-apply.md`](./workshop-conflict-recovery-apply.md)
+> 的完整 source → target plan 取代；本文后续内容仅保留当时问题、决策和验证证据，不再是当前架构事实源。
 
 ## Report
 
