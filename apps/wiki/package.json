@@ -50,6 +50,7 @@
   },
   "imports": {
     "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.mjs",
+    "#publishing/public-discovery-cache": "./src/modules/catalog/publishing/config/public-discovery-cache.mjs",
     "#wiki/provider/analytics": {
       "cloudflare": "./src/app/composition/providers/cloudflare/analytics.tsx",
       "default": "./src/app/composition/providers/vercel/analytics.tsx"

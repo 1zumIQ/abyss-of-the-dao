@@ -124,6 +124,8 @@ describe('Sitemap & Robots routing files', () => {
       const body = await response.text();
 
       expect(response.headers.get('content-type')).toContain('text/markdown; charset=utf-8');
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=3600');
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       expect(body).toContain('# Daoyuan Markdown Sitemap');
       expect(body.indexOf('## v52')).toBeLessThan(body.indexOf('## v51'));

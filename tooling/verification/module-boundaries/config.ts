@@ -737,6 +737,12 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/publishing/config',
     entryFile: 'apps/wiki/src/modules/catalog/publishing/config/agent-friendly.mjs',
     importPath: '#publishing/agent-friendly',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/publishing/config/public-discovery-cache.mjs',
+        importPath: '#publishing/public-discovery-cache',
+      },
+    ],
     runtimeKind: 'browser-safe'
   },
   {
@@ -3422,6 +3428,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.publishing.server', to: 'platform.http.server' },
   { from: 'catalog.publishing.server', to: 'catalog.publishing.assets' },
   { from: 'catalog.publishing.server', to: 'catalog.publishing.metadata' },
+  { from: 'catalog.publishing.server', to: 'catalog.publishing.config' },
   { from: 'catalog.sharing.modal-opening', to: 'catalog.sharing.domain' },
   { from: 'catalog.sharing.modal-opening', to: 'catalog.modal.contracts' },
   { from: 'catalog.sharing.modal-opening', to: 'catalog.modal.client' },
