@@ -51,8 +51,8 @@ const componentChoiceGroups = [
   },
   {
     action: 'switch-role-pool',
-    title: '其他角色池方案',
-    listLabel: '其他角色池方案列表',
+    title: '其他方案',
+    listLabel: '其他方案列表',
     actionLabel: '切换到',
     pendingLabel: '正在切换到',
     unavailableLabel: '当前无法切换',
