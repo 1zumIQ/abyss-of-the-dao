@@ -120,11 +120,11 @@ export const workshopTavernApplyWorkerResponseDataSchemaV1 = z.union([
   workshopTavernApplyWorkerErrorResponseSchemaV1,
 ]);
 
-const requestEnvelopeSchemaV2 = createEnvelopeSchema(
+const requestEnvelopeSchemaV3 = createEnvelopeSchema(
   WorkshopTavernApplyWorkerSchemaVersion,
   workshopTavernApplyWorkerRequestDataSchemaV1,
 );
-const responseEnvelopeSchemaV2 = createEnvelopeSchema(
+const responseEnvelopeSchemaV3 = createEnvelopeSchema(
   WorkshopTavernApplyWorkerSchemaVersion,
   workshopTavernApplyWorkerResponseDataSchemaV1,
 );
@@ -133,7 +133,7 @@ export const workshopTavernApplyWorkerRequestCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
-    persistedSchema: requestEnvelopeSchemaV2,
+    persistedSchema: requestEnvelopeSchemaV3,
     migrate: (persisted) => persisted.data,
   });
 
@@ -141,7 +141,7 @@ export const workshopTavernApplyWorkerResponseCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerResponseDataSchemaV1,
-    persistedSchema: responseEnvelopeSchemaV2,
+    persistedSchema: responseEnvelopeSchemaV3,
     migrate: (persisted) => persisted.data,
   });
 
