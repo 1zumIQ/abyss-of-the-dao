@@ -55,7 +55,6 @@ type UserPreferencesContextValue = {
   imagePreferences: ImagePreferences;
   isFavoriteListHydrated: boolean;
   isPortraitHydrated: boolean;
-  isImageHydrated: boolean;
   isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
   setPortraitPreference: (variant: AlternatePortraitVariant, enabled: boolean) => void;
@@ -133,7 +132,7 @@ export function UserPreferencesProvider({
     DEFAULT_PORTRAIT_PREFERENCES,
     portraitStorageCodec,
   );
-  const [storedImagePreferences, setStoredImagePreferences, isImageHydrated] = useLocalStorageState(
+  const [storedImagePreferences, setStoredImagePreferences] = useLocalStorageState(
     IMAGE_PREFERENCES_STORAGE_KEY,
     DEFAULT_IMAGE_PREFERENCES,
     imagePreferencesStorageCodec,
@@ -256,7 +255,6 @@ export function UserPreferencesProvider({
     imagePreferences,
     isFavoriteListHydrated,
     isPortraitHydrated,
-    isImageHydrated,
     isVersionHydrated,
     setDefaultVersion: setStoredVersion,
     setPortraitPreference,
@@ -273,7 +271,6 @@ export function UserPreferencesProvider({
     favoriteNames,
     imagePreferences,
     isFavoriteListHydrated,
-    isImageHydrated,
     isPortraitHydrated,
     isVersionHydrated,
     mergeImportedPreferences,

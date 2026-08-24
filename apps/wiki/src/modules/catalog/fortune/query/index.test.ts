@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  getFortuneDescriptionsData,
-  getFortuneDescriptionsResource,
-  getFortuneSummaryData,
-} from './index';
+import { getFortuneDescriptionsResource, getFortuneSummaryData } from './index';
 
 describe('fortune query', () => {
   afterEach(() => {
@@ -41,11 +37,11 @@ describe('fortune query', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const [summary, descriptions, resource] = await Promise.all([
+    const [summary, resource] = await Promise.all([
       getFortuneSummaryData('v52'),
-      getFortuneDescriptionsData('v52'),
       getFortuneDescriptionsResource('v52'),
     ]);
+    const descriptions = resource.data;
 
     expect(descriptions).toMatchObject({
       sourceVersion: summary.sourceVersion,
@@ -66,6 +62,6 @@ describe('fortune query', () => {
 
   it('rejects non-published versions', async () => {
     await expect(getFortuneSummaryData('latest')).rejects.toThrow('Invalid version');
-    await expect(getFortuneDescriptionsData('latest')).rejects.toThrow('Invalid version');
+    await expect(getFortuneDescriptionsResource('latest')).rejects.toThrow('Invalid version');
   });
 });

@@ -2,7 +2,6 @@ import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import type { SearchOutcome } from '@daoyuan/search/provider';
 import type { SearchMatchTier } from '@daoyuan/search/ranking';
@@ -177,16 +176,9 @@ const catalogSearchRevisionDescriptorDataSchema = z.object({
     fortunes: catalogSearchScopeDescriptorSchema,
   }),
 });
-const catalogSearchManifestEnvelopeSchema = createEnvelopeSchema(
-  CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-  catalogSearchManifestDataSchema,
-);
-
-export const catalogSearchManifestCodec = createVersionedEnvelopeCodec({
+export const catalogSearchManifestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
   dataSchema: catalogSearchManifestDataSchema,
-  persistedSchema: catalogSearchManifestEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export const catalogSearchRevisionDescriptorSchema = createEnvelopeSchema(
@@ -210,7 +202,7 @@ export type CatalogSearchManifestData = z.infer<
   typeof catalogSearchManifestDataSchema
 >;
 export type CatalogSearchManifest = z.infer<
-  typeof catalogSearchManifestEnvelopeSchema
+  typeof catalogSearchManifestCodec.currentSchema
 >;
 export type SearchRevisionDescriptor = z.infer<
   typeof catalogSearchRevisionDescriptorSchema

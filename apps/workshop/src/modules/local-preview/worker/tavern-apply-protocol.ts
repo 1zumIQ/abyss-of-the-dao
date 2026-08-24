@@ -3,8 +3,7 @@ import {
   workshopTavernReleaseIdentitySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -120,29 +119,16 @@ export const workshopTavernApplyWorkerResponseDataSchemaV1 = z.union([
   workshopTavernApplyWorkerErrorResponseSchemaV1,
 ]);
 
-const requestEnvelopeSchemaV3 = createEnvelopeSchema(
-  WorkshopTavernApplyWorkerSchemaVersion,
-  workshopTavernApplyWorkerRequestDataSchemaV1,
-);
-const responseEnvelopeSchemaV3 = createEnvelopeSchema(
-  WorkshopTavernApplyWorkerSchemaVersion,
-  workshopTavernApplyWorkerResponseDataSchemaV1,
-);
-
 export const workshopTavernApplyWorkerRequestCodec =
-  createVersionedEnvelopeCodec({
+  createCurrentVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
-    persistedSchema: requestEnvelopeSchemaV3,
-    migrate: (persisted) => persisted.data,
   });
 
 export const workshopTavernApplyWorkerResponseCodec =
-  createVersionedEnvelopeCodec({
+  createCurrentVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerResponseDataSchemaV1,
-    persistedSchema: responseEnvelopeSchemaV3,
-    migrate: (persisted) => persisted.data,
   });
 
 export type WorkshopTavernApplyWorkerRequestV1 = z.infer<

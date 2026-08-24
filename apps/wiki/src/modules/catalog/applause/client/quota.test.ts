@@ -6,7 +6,6 @@ import {
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
   parseApplauseQuotaAuthorities,
-  parseApplauseQuotaHeaders,
   parseApplauseQuotaSessionRecord,
   type ApplauseCharacterQuotaValue,
   type ApplauseQuotaSessionRecord,
@@ -22,7 +21,7 @@ function headers(rateLimit = '"applause-day";r=173;t=14400', date = DATE): Heade
 
 describe('applause quota header contract', () => {
   it('parses the pinned policy against the independent Beijing midnight', () => {
-    expect(parseApplauseQuotaHeaders(headers(), 250)).toEqual({
+    expect(parseApplauseQuotaAuthorities(headers(), 250)?.account).toEqual({
       policy: 'applause-day',
       dayId: '2026-07-10',
       remaining: 173,
@@ -58,10 +57,10 @@ describe('applause quota header contract', () => {
   });
 
   it('ignores well-formed unknown policies but rejects duplicate target policies', () => {
-    expect(parseApplauseQuotaHeaders(headers(
+    expect(parseApplauseQuotaAuthorities(headers(
       '"another-policy";flag;token=abc/def;note="ok", "applause-day";t=14400;r=173',
-    ), 0)?.remaining).toBe(173);
-    expect(parseApplauseQuotaHeaders(headers(
+    ), 0)?.account.remaining).toBe(173);
+    expect(parseApplauseQuotaAuthorities(headers(
       '"applause-day";r=173;t=14400, "applause-day";r=172;t=14400',
     ), 0)).toBeNull();
   });
@@ -78,7 +77,7 @@ describe('applause quota header contract', () => {
     '"another-policy";invalid=@, "applause-day";r=173;t=14400',
   ])('rejects malformed or inconsistent RateLimit %p', (rateLimit) => {
     const value = rateLimit === null ? new Headers({ Date: DATE }) : headers(rateLimit);
-    expect(parseApplauseQuotaHeaders(value, 0)).toBeNull();
+    expect(parseApplauseQuotaAuthorities(value, 0)).toBeNull();
   });
 
   it.each([
@@ -86,7 +85,7 @@ describe('applause quota header contract', () => {
     'Fri, 10 Jul 2026 12:00:00 GMT, Fri, 10 Jul 2026 12:00:00 GMT',
     'invalid',
   ])('rejects a non-canonical Date anchor %p', (date) => {
-    expect(parseApplauseQuotaHeaders(headers(undefined, date), 0)).toBeNull();
+    expect(parseApplauseQuotaAuthorities(headers(undefined, date), 0)).toBeNull();
   });
 });
 

@@ -51,20 +51,9 @@ function createPreview(
       readOnly: false,
       card: repairable ? {
         status: 'exact',
-        coverage: 'partial',
         coreVersion: '5.2.0',
-        managedEntries: {
-          exact: 1,
-          modified: 0,
-          unverified: 0,
-          ambiguous: 0,
-          unmatched: 0,
-        },
-        diagnostics: [],
       } : null,
       undoDepth,
-      closure: null,
-      transition: null,
       packageIntentDirection: null,
       projection: {
         ...createEmptyLocalPreviewProjectionV3(reason),

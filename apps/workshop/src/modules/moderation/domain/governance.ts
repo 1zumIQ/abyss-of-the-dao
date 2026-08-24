@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -127,42 +124,11 @@ export const workshopPackageGovernanceReadModelSchemaV2 = z.object({
   nextCursor: workshopPackageGovernanceCursorSchemaV1.nullable(),
 });
 
-export const workshopPackageGovernanceResponseSchemaV2 = createEnvelopeSchema(
-  WorkshopPackageGovernanceSchemaVersion,
-  workshopPackageGovernanceReadModelSchemaV2,
-);
-
-const currentWorkshopPackageGovernanceReadDataSchema = z.object({
-  sourceGovernanceSchemaVersion: z.literal(2),
-  ...workshopPackageGovernanceReadModelSchemaV2.shape,
-});
-
-export const workshopPackageGovernanceReadDataSchema =
-  currentWorkshopPackageGovernanceReadDataSchema;
-
-const workshopPackageGovernanceResponseReader = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageGovernanceSchemaVersion,
-  dataSchema: workshopPackageGovernanceReadDataSchema,
-  persistedSchema: workshopPackageGovernanceResponseSchemaV2,
-  migrate: (persisted) => ({
-    sourceGovernanceSchemaVersion: 2 as const,
-    ...persisted.data,
-  }),
-});
-
-const workshopPackageGovernanceResponseWriter = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageGovernanceSchemaVersion,
-  dataSchema: workshopPackageGovernanceReadModelSchemaV2,
-  persistedSchema: workshopPackageGovernanceResponseSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
-export const workshopPackageGovernanceResponseCodec = Object.freeze({
-  ...workshopPackageGovernanceResponseReader,
-  currentSchema: workshopPackageGovernanceResponseWriter.currentSchema,
-  encode: workshopPackageGovernanceResponseWriter.encode,
-  encodeJson: workshopPackageGovernanceResponseWriter.encodeJson,
-});
+export const workshopPackageGovernanceResponseCodec =
+  createCurrentVersionedEnvelopeCodec({
+    schemaVersion: WorkshopPackageGovernanceSchemaVersion,
+    dataSchema: workshopPackageGovernanceReadModelSchemaV2,
+  });
 
 export type WorkshopPackageGovernanceTypeFilter = z.infer<
   typeof workshopPackageGovernanceTypeFilterSchema
@@ -181,7 +147,4 @@ export type WorkshopPackageGovernanceItemV2 = z.infer<
 >;
 export type WorkshopPackageGovernanceReadModelV2 = z.infer<
   typeof workshopPackageGovernanceReadModelSchemaV2
->;
-export type WorkshopPackageGovernanceReadData = z.infer<
-  typeof workshopPackageGovernanceReadDataSchema
 >;

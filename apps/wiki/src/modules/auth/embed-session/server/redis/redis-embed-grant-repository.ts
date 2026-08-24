@@ -3,7 +3,7 @@ import 'server-only';
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
-  createUpstashRedisStore,
+  createWikiRedisStore,
   readRedisRestConfig,
   type RedisStringStore,
 } from '@/platform/redis/server';
@@ -64,12 +64,6 @@ export function createRuntimeEmbedGrantRepository(
   env: Record<string, string | undefined> = process.env,
 ): EmbedGrantRepository {
   const redis = readRedisRestConfig(env);
-  const store = createUpstashRedisStore({
-    ...redis,
-    operationDeadlineMs: EMBED_GRANT_REDIS_DEADLINE_MS,
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
-  });
+  const store = createWikiRedisStore(redis, EMBED_GRANT_REDIS_DEADLINE_MS);
   return new RedisEmbedGrantRepository(store, { environment });
 }

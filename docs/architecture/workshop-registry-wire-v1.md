@@ -257,6 +257,10 @@ type ReleaseDocumentWireV2 = {
 
 - descriptor writer 只发送当前 strict v1，Index writer 只发送当前 strict v3，ReleaseDocument writer
   只发送当前 strict v2；三者都使用 RFC 8785 canonical UTF-8 bytes。
+- `@daoyuan/catalog/embed/protocol/workshop-registry-authority` 以单一
+  Registry-specific lossless canonical Zod wrapper 执行 strict JSON preflight、领域 parse、
+  issue path 传递、member-loss 检查与可选 UTF-8 byte cap；Index、ReleaseDocument 与
+  signed descriptor 不得各自复制该 wrapper。
 - `indexSha256/indexByteLength` 计算 canonical 未压缩完整 Index；HTTP Brotli bytes 不参与内容身份。
 - Index 中 ReleaseDocument `sha256/byteLength` 计算该文档 canonical 未压缩 bytes。
 - JCS 决定所有 object/record key 顺序；publisher 不另写手工 key sorter。

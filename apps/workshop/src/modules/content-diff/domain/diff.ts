@@ -1,4 +1,3 @@
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -12,8 +11,6 @@ import {
   packageIdentitySchemaV1,
   semverRangeSchema,
 } from '@/modules/content/domain';
-
-export const ReviewDiffSchemaVersion = 1 as const;
 
 const jsonPointerSchema = z.string().regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
 
@@ -252,11 +249,6 @@ export const reviewDiffDataSchemaV1 = z.object({
     });
   }
 });
-
-export const reviewDiffResponseSchemaV1 = createEnvelopeSchema(
-  ReviewDiffSchemaVersion,
-  reviewDiffDataSchemaV1,
-);
 
 export type ReviewJsonValueChangeV1 = z.infer<typeof reviewJsonValueChangeSchemaV1>;
 export type ReviewTextDiffPartV1 = z.infer<typeof reviewTextDiffPartSchemaV1>;

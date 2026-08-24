@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   PUBLISHED_VERSION_KEYS,
-  normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
@@ -27,6 +26,7 @@ import {
 import {
   parseWikiProviderAssetOriginConfig,
 } from '#wiki/provider/assets';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 export type CharacterRouteResolution = {
   character: CharacterRecord;
@@ -50,7 +50,7 @@ type CharacterRouteParamOptions = {
 };
 
 export async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const index = await loadDatasetIndex(version);
   const characters = await Promise.all(
     index.characters.map(async (entry) => {
@@ -75,42 +75,18 @@ export async function findDatasetCharacterByName(
   return (await resolveCharacterRouteName(versionValue, nameValue))?.character ?? null;
 }
 
-export async function getCharacterByCanonicalName(
-  versionValue: unknown,
-  nameValue: string,
-): Promise<CharacterRecord | null> {
-  const resolution = await resolveCharacterRouteName(versionValue, nameValue);
-  if (!resolution || resolution.matchedBy !== 'name') return null;
-  return resolution.character;
-}
-
-export async function getCharacterById(
-  versionValue: unknown,
-  idValue: unknown,
-): Promise<CharacterRecord | null> {
-  const version = requireServerVersion(versionValue);
-  const characterId = parseCharacterId(idValue);
-  if (characterId === undefined) return null;
-
-  const index = await loadDatasetIndex(version);
-  const entry = index.characters.find((item) => item.id === characterId);
-  if (!entry) return null;
-
-  return projectCharacterAssetOrigin((await loadDatasetCharacter(version, entry.id)).character);
-}
-
 export async function getCharacterTermSummary(
   versionValue: unknown,
   character: CharacterRecord,
 ): Promise<string> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   return loadCharacterTermSummary(version, character);
 }
 
 export async function getCharacterNavigationEntries(
   versionValue: unknown,
 ): Promise<CharacterNavigationEntry[]> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const index = await loadDatasetIndex(version);
   return index.characters.map(toNavigationEntry);
 }
@@ -119,7 +95,7 @@ export async function resolveCharacterRouteName(
   versionValue: unknown,
   rawName: string,
 ): Promise<CharacterRouteResolution | null> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const decodedName = decodeCharacterRouteName(rawName).trim();
   if (!decodedName) return null;
 
@@ -239,24 +215,6 @@ function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigation
     name: entry.name,
     aliases: [...entry.aliases],
   };
-}
-
-function requireServerVersion(value: unknown): VersionKey {
-  const version = normalizeVersionKey(value);
-  if (!version) throw new Error('Invalid version');
-  return version;
-}
-
-function parseCharacterId(value: unknown): number | undefined {
-  const raw = typeof value === 'number'
-    ? String(value)
-    : typeof value === 'string'
-      ? value.trim()
-      : '';
-  if (!/^\d+$/.test(raw)) return undefined;
-
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
 export function projectCharacterAssetOrigin(

@@ -476,12 +476,6 @@ function absoluteSpanStart(
   return run.start + span.start;
 }
 
-export type UnwrapOptions = {
-  root: Document | DocumentFragment | Element;
-  widgetId?: string;
-  maxOperations?: number;
-};
-
 /**
  * Shared unwrap primitive for reapply, fallback, and uninstall.
  * Preserves light DOM children — does not flatten to a single text node.

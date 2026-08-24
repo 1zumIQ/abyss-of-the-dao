@@ -25,10 +25,6 @@ export function createApplauseStorageKeyspace(
   });
 }
 
-export function getApplauseCountsKey(environment: ApplauseEnvironment): string {
-  return createApplauseStorageKeyspace(environment).counts;
-}
-
 export function getApplauseTotalField(characterId: number): string {
   return `t:${characterId}`;
 }
@@ -48,18 +44,6 @@ export function getApplauseCountFields(
     `y:${periods.year}:${characterId}`,
     getApplauseTotalField(characterId),
   ];
-}
-
-export function getApplauseWriteKeys(
-  environment: ApplauseEnvironment,
-  sourceIdentifier: string,
-  accountIdentifier: string,
-): [string, string, string] {
-  return getApplauseWriteKeysFor(
-    createApplauseStorageKeyspace(environment),
-    sourceIdentifier,
-    accountIdentifier,
-  );
 }
 
 export function getApplauseWriteKeysFor(

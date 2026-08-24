@@ -10,7 +10,6 @@ import {
   type CreateSharePayload,
   type CreateShareResult,
 } from '@/modules/catalog/sharing/domain';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import {
   getRequestHeadersOrigin,
   type HttpHeaderReader,
@@ -22,6 +21,7 @@ import {
   type SharePayload,
   type ShareStore,
 } from './share-repository';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 type CreateShareLinkOptions = {
   origin: string;
@@ -49,8 +49,7 @@ export async function createShareLink(
 
   if (!name) throw new Error('Name is required');
 
-  const version = normalizeVersionKey(payload.version);
-  if (!version) throw new Error('Invalid version');
+  const version = requireWikiCatalogVersion(payload.version);
 
   const character = await findCharacter(version, name);
   if (!character) throw new Error('Character not found');

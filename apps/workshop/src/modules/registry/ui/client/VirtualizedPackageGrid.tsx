@@ -11,9 +11,9 @@ import {
 } from 'react';
 
 import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
+import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 
 import { PackageCard } from '@/modules/registry/ui/PackageCard';
-import { useWorkshopWindowVirtualizer } from './useWorkshopWindowVirtualizer';
 
 export interface VirtualizedPackageGridProps<
   Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
@@ -151,7 +151,7 @@ export function VirtualizedPackageGrid<
   const {
     isActive: isVirtualizing,
     virtualizer: rowVirtualizer,
-  } = useWorkshopWindowVirtualizer<HTMLDivElement>({
+  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,

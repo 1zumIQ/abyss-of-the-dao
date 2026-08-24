@@ -54,67 +54,6 @@ export class UnsupportedRegistryWireSchemaVersionError extends TypeError {
   }
 }
 
-function addZodIssues(error: z.ZodError, context: z.RefinementCtx): void {
-  for (const issue of error.issues) {
-    context.addIssue({ ...issue, path: issue.path });
-  }
-}
-
-/**
- * Makes strictness cover the complete cryptographic JSON tree, including
- * composed schemas that intentionally strip unknown keys at ordinary HTTP
- * boundaries. The canonical comparison prevents a member from silently
- * disappearing before it can be hashed or signed.
- */
-export function createLosslessCanonicalWireSchema<Output>(
-  schema: z.ZodType<Output>,
-  options: Readonly<{ maxCanonicalByteLength?: number }> = {},
-) {
-  return z.unknown().transform((input, context): Output => {
-    let sourceCanonicalJson: string;
-    try {
-      sourceCanonicalJson = requireCanonicalJson(input);
-    } catch (error) {
-      context.addIssue({
-        code: 'custom',
-        message: error instanceof Error
-          ? error.message
-          : 'Registry wire value must use the strict JSON data model',
-      });
-      return z.NEVER;
-    }
-
-    const parsed = schema.safeParse(input);
-    if (!parsed.success) {
-      addZodIssues(parsed.error, context);
-      return z.NEVER;
-    }
-
-    const parsedCanonicalJson = requireCanonicalJson(parsed.data);
-    if (parsedCanonicalJson !== sourceCanonicalJson) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Registry wire decoding must preserve every JSON member',
-      });
-      return z.NEVER;
-    }
-
-    const maxCanonicalByteLength = options.maxCanonicalByteLength;
-    if (
-      maxCanonicalByteLength !== undefined
-      && utf8Encoder.encode(sourceCanonicalJson).byteLength > maxCanonicalByteLength
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: `Registry canonical JSON exceeds ${maxCanonicalByteLength} bytes`,
-      });
-      return z.NEVER;
-    }
-
-    return parsed.data;
-  });
-}
-
 export function decodeCurrentRegistryWire<Output>(
   lineage: UnsupportedRegistryWireSchemaVersionError['lineage'],
   currentSchemaVersion: number,

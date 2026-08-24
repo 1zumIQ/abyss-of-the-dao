@@ -5,7 +5,6 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
-  reviewDiffResponseSchemaV1,
   reviewSubmissionDetailReadModelSchemaV1,
 } from '@/modules/review/domain';
 import {
@@ -149,15 +148,6 @@ describe('Workshop deterministic review diff', () => {
     expect(diff.readmeChange).toMatchObject({ kind: 'added' });
     expect(diff.styleChanges).toMatchObject([{ kind: 'added' }]);
     expect(JSON.stringify(diff)).not.toContain('"_t"');
-    expect(reviewDiffResponseSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: diff,
-    }).success).toBe(false);
-    expect(reviewDiffResponseSchemaV1.parse({
-      schemaVersion: 1,
-      extension: true,
-      data: { ...diff, extension: true },
-    })).toEqual({ schemaVersion: 1, data: diff });
   });
 
   it('separates asset rename and content replacement and reports text changes', () => {
