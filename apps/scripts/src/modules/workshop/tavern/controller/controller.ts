@@ -4,12 +4,14 @@ import {
   encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernPackageRemovalApplyPlanV2,
+  type WorkshopTavernResolvedTargetApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernFrameMessage,
@@ -74,7 +76,7 @@ type WorkshopTavernHostMessageBody =
 
 export type WorkshopTavernArtifactVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV1;
+    plan: WorkshopTavernApplyPlanV2;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Promise<WorkshopDymodVerifiedTransport>;
@@ -131,7 +133,7 @@ type CaptureRecord = Readonly<{
 type PreparedRecord = Readonly<{
   previewId: string;
   capture: CaptureRecord;
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   verification: WorkshopDymodVerifiedTransport;
   resolved: ResolvedApplyTarget;
   planHash: string;
@@ -696,7 +698,7 @@ function createSnapshotProjection(
 }
 
 function planEntryIdentities(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernResolvedTargetApplyPlanV2,
 ): ReadonlyMap<string, PlanEntryIdentity> {
   const identities = new Map<string, PlanEntryIdentity>();
   for (const pkg of plan.packages) {
@@ -717,10 +719,28 @@ function planEntryIdentities(
 
 function assertPlanClosure(
   prepared: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
 ): void {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
+  }
+  if (plan.kind === 'package-removal') {
+    const managed = prepared.managedWorldbook;
+    if (!managed || !validateExistingInventory(prepared.state, managed)) {
+      throw new TypeError('Installed package inventory is unavailable');
+    }
+    const installedPackageIds = new Set(
+      managed.ledger.packages.map(({ packageId }) => packageId),
+    );
+    if (
+      plan.removePackageIds.length === 0
+      || plan.removePackageIds.some((packageId) => (
+        !installedPackageIds.has(packageId)
+      ))
+    ) {
+      throw new TypeError('Removal plan is not bound to the captured ledger');
+    }
+    return;
   }
   const packageIds = new Set<string>();
   for (const pkg of plan.packages) {
@@ -798,7 +818,9 @@ function exactInstalledRelease(
 
 function exactEntryInventory(
   installed: WorkshopTavernInstallationLedger['packages'][number],
-  entries: WorkshopTavernApplyPlanV1['packages'][number]['entries'],
+  entries: WorkshopTavernResolvedTargetApplyPlanV2[
+    'packages'
+  ][number]['entries'],
 ): boolean {
   return installed.entries.length === entries.length
     && installed.entries.every((entry, index) => {
@@ -847,7 +869,9 @@ function currentRegexEntry(
 
 function verifiedMaterialEntriesMatch(
   material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: WorkshopTavernApplyPlanV1['packages'][number]['entries'],
+  entries: WorkshopTavernResolvedTargetApplyPlanV2[
+    'packages'
+  ][number]['entries'],
 ): boolean {
   return material.entries.length === entries.length
     && material.entries.every((entry, index) => {
@@ -868,7 +892,7 @@ function exactReusableEntityMetadata(
 }
 
 function resolvedApplyHashPayload(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   resolved: ResolvedApplyTarget,
 ) {
   return {
@@ -883,7 +907,7 @@ function resolvedApplyHashPayload(
 }
 
 async function resolvedApplyHash(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   resolved: ResolvedApplyTarget,
 ): Promise<string> {
   return domainHash(
@@ -894,7 +918,7 @@ async function resolvedApplyHash(
 
 function materializeResolvedTarget(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernResolvedTargetApplyPlanV2,
   verification: WorkshopDymodVerifiedTransport,
 ): ResolvedApplyTarget {
   const currentPackages = new Map(
@@ -1181,6 +1205,96 @@ function materializeResolvedTarget(
   });
 }
 
+function materializePackageRemovalTarget(
+  capture: CaptureRecord,
+  plan: WorkshopTavernPackageRemovalApplyPlanV2,
+  verification: WorkshopDymodVerifiedTransport,
+): ResolvedApplyTarget {
+  const managed = capture.managedWorldbook;
+  if (
+    !managed
+    || !validateExistingInventory(capture.state, managed)
+    || verification.registry.releases.length !== 0
+    || verification.materials.length !== 0
+  ) {
+    throw new TypeError('Removal target is not backed by the captured ledger');
+  }
+  const removals = new Set(plan.removePackageIds);
+  const installedPackageIds = new Set(
+    managed.ledger.packages.map(({ packageId }) => packageId),
+  );
+  if (
+    removals.size !== plan.removePackageIds.length
+    || [...removals].some((packageId) => !installedPackageIds.has(packageId))
+  ) {
+    throw new TypeError('Removal target package inventory is invalid');
+  }
+
+  const packages = managed.ledger.packages.filter(
+    ({ packageId }) => !removals.has(packageId),
+  );
+  const retainedEntryKeys = new Set(packages.flatMap((pkg) => (
+    pkg.entries.map((entry) => entryKey(pkg.packageId, entry.entryId))
+  )));
+  const observedEntryKeys = new Set<string>();
+  const worldbookEntries: ResolvedWorldbookEntry[] = [];
+  const regexes: ResolvedRegexEntry[] = [];
+  const worldbook = findWorldbook(capture.state, managed.name);
+  if (worldbook === undefined) {
+    throw new TypeError('Managed Worldbook is unavailable');
+  }
+  for (const entry of worldbook.entries) {
+    if (isControlEntry(entry)) continue;
+    const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+    if (identity === null) {
+      throw new TypeError('Managed Worldbook inventory is invalid');
+    }
+    const key = entryKey(identity.packageId, identity.entryId);
+    if (!retainedEntryKeys.has(key)) continue;
+    if (observedEntryKeys.has(key)) {
+      throw new TypeError('Retained managed entry is duplicated');
+    }
+    observedEntryKeys.add(key);
+    worldbookEntries.push({ identity, entry });
+  }
+  for (const regex of capture.state.regexes) {
+    const identity = managedIdentityForRegex(regex, managed.ledger);
+    if (identity === null) continue;
+    const key = entryKey(identity.packageId, identity.entryId);
+    if (!retainedEntryKeys.has(key)) continue;
+    if (observedEntryKeys.has(key)) {
+      throw new TypeError('Retained managed entry is duplicated');
+    }
+    observedEntryKeys.add(key);
+    regexes.push({
+      identity: { ...identity, kind: 'regex' },
+      expected: regex,
+      regex,
+      mutation: 'none',
+    });
+  }
+  if (observedEntryKeys.size !== retainedEntryKeys.size) {
+    throw new TypeError('Retained managed inventory is incomplete');
+  }
+
+  return Object.freeze({
+    managedName: managed.name,
+    packages,
+    worldbookEntries: Object.freeze(worldbookEntries),
+    regexes: Object.freeze(regexes),
+  });
+}
+
+function materializeApplyTarget(
+  capture: CaptureRecord,
+  plan: WorkshopTavernApplyPlanV2,
+  verification: WorkshopDymodVerifiedTransport,
+): ResolvedApplyTarget {
+  return plan.kind === 'resolved-target'
+    ? materializeResolvedTarget(capture, plan, verification)
+    : materializePackageRemovalTarget(capture, plan, verification);
+}
+
 function nextFreeUid(used: Set<number>): number {
   for (let uid = 0; uid <= 1_000_000; uid += 1) {
     if (!used.has(uid)) {
@@ -1195,11 +1309,17 @@ function buildLedger(
   prepared: PreparedRecord,
   resolved: ResolvedApplyTarget = prepared.resolved,
 ): WorkshopTavernInstallationLedger {
+  const registry = prepared.plan.kind === 'resolved-target'
+    ? prepared.verification.registry.identity
+    : prepared.capture.managedWorldbook?.ledger.registry;
+  if (registry === undefined) {
+    throw new TypeError('Removal ledger provenance is unavailable');
+  }
   return {
     kind: 'installation-ledger',
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
-    registry: prepared.verification.registry.identity,
+    registry,
     planHash: prepared.planHash,
     packages: resolved.packages,
   };
@@ -1207,7 +1327,17 @@ function buildLedger(
 
 function buildComponentSelection(
   prepared: PreparedRecord,
-): WorkshopTavernComponentSelection {
+): WorkshopTavernComponentSelection | null {
+  if (prepared.plan.kind === 'package-removal') {
+    const captured = prepared.capture.managedWorldbook?.componentSelection;
+    return captured === null || captured === undefined
+      ? null
+      : {
+          ...captured,
+          revision: prepared.capture.expectedRevision + 1,
+          planHash: prepared.planHash,
+        };
+  }
   return {
     kind: 'component-selection',
     installationId: prepared.capture.installationId,
@@ -1235,15 +1365,23 @@ function buildManagedWorldbook(
     installationId: prepared.capture.installationId,
     characterId: prepared.capture.characterId,
   };
+  const componentSelection = buildComponentSelection(prepared);
+  const ledgerEntry = componentSelection === null
+    ? createWorkshopTavernControlEntry(
+        'ledger',
+        ledgerUid,
+        buildLedger(prepared, resolved),
+      )
+    : createWorkshopTavernControlEntry(
+        'ledger',
+        ledgerUid,
+        buildLedger(prepared, resolved),
+        componentSelection,
+      );
   return Object.freeze([
     ...entries,
     createWorkshopTavernControlEntry('binding', bindingUid, binding),
-    createWorkshopTavernControlEntry(
-      'ledger',
-      ledgerUid,
-      buildLedger(prepared, resolved),
-      buildComponentSelection(prepared),
-    ),
+    ledgerEntry,
   ]);
 }
 
@@ -1297,7 +1435,10 @@ function buildRegexMutation(
     resolved.regexes.map(({ regex }) => regex.id),
   );
   const updates: WorkshopTavernCharacterRegexMutation['updates'][number][] = [];
-  for (const change of prepared.plan.builtinRegexChanges) {
+  const builtinRegexChanges = prepared.plan.kind === 'resolved-target'
+    ? prepared.plan.builtinRegexChanges
+    : [];
+  for (const change of builtinRegexChanges) {
     const expected = requireUniqueRegexLocator(
       capture.state.regexes,
       change.sourceIdentity,
@@ -1410,7 +1551,10 @@ function preflightMatches(
     ) return false;
   }
 
-  for (const change of prepared.plan.builtinRegexChanges) {
+  const builtinRegexChanges = prepared.plan.kind === 'resolved-target'
+    ? prepared.plan.builtinRegexChanges
+    : [];
+  for (const change of builtinRegexChanges) {
     const captured = prepared.capture.state.regexes.filter((regex) => (
       regex.id === change.sourceIdentity.id
       || regex.scriptName === change.sourceIdentity.scriptName
@@ -1430,7 +1574,10 @@ function preflightMatches(
     ) return false;
   }
 
-  for (const item of prepared.plan.primarySwitches) {
+  const primarySwitches = prepared.plan.kind === 'resolved-target'
+    ? prepared.plan.primarySwitches
+    : [];
+  for (const item of primarySwitches) {
     const source = prepared.capture.sources.get(item.sourceId);
     if (!source || source.kind !== 'worldbook') return false;
     const captured = findWorldbook(prepared.capture.state, source.worldbookName)
@@ -1448,8 +1595,9 @@ function preflightMatches(
 
 function builtinRegexTargetsMatch(
   regexes: readonly WorkshopTavernObservedRegexV1[],
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
 ): boolean {
+  if (plan.kind === 'package-removal') return true;
   return plan.builtinRegexChanges.every((change) => {
     const matches = regexes.filter((regex) => (
       regex.id === change.sourceIdentity.id
@@ -1473,7 +1621,10 @@ function primaryWorldbookChanges(
     Map<number, boolean>
   >();
   const targets = new Set<string>();
-  for (const item of prepared.plan.primarySwitches) {
+  const primarySwitches = prepared.plan.kind === 'resolved-target'
+    ? prepared.plan.primarySwitches
+    : [];
+  for (const item of primarySwitches) {
     const source = prepared.capture.sources.get(item.sourceId);
     if (!source || source.kind !== 'worldbook') {
       throw new TypeError('Primary source disappeared');
@@ -2013,7 +2164,7 @@ export class WorkshopTavernController {
     try {
       const capture = this.#capture;
       if (!capture) throw new TypeError('Snapshot is unavailable');
-      const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
+      const plan = workshopTavernApplyPlanSchemaV2.parse(message.plan);
       failureDiagnostic = {
         stage: 'action-input',
         field: 'registry-snapshot',
@@ -2037,7 +2188,7 @@ export class WorkshopTavernController {
         registrySnapshot,
         artifacts,
       });
-      const resolved = materializeResolvedTarget(
+      const resolved = materializeApplyTarget(
         capture,
         plan,
         verification,
@@ -2189,7 +2340,7 @@ export class WorkshopTavernController {
         );
         return;
       }
-      const resolved = materializeResolvedTarget(
+      const resolved = materializeApplyTarget(
         preflight,
         prepared.plan,
         prepared.verification,

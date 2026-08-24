@@ -4,8 +4,11 @@ import {
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   evaluateLocalPreviewVerdictV1,
+  hasLocalPreviewPackageWorkspaceChangesV1,
   isLocalSnapshotCoverageComplete,
   isLocalPreviewRepairAvailableV1,
+  isLocalPreviewVerdictApplicableV1,
+  localPreviewProposalVisibleStateEqualV1,
   migrateLocalPreviewExactReleaseV1,
   type HydratedReleaseDocumentClosureV1,
   type LocalPreviewActualStateV1,
@@ -23,6 +26,7 @@ import {
   localPreviewProjectionSchemaV3,
   type LocalPreviewPackageSelectionViewModelV1,
   type LocalPreviewProjectionV3,
+  type LocalPreviewTavernApplyCapabilityV1,
 } from './contracts';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
@@ -55,13 +59,73 @@ export type LocalPreviewProjectionInputV3 = Readonly<{
   /** Worker-owned direct edits; omitted before actual-state verification. */
   proposalState?: LocalPreviewProposalStateV1 | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
-  packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
   packageIntents: ReadonlyMap<string, LocalPreviewDirectPackageIntentV1>;
   sessionRevision: number;
   checking: boolean;
   readOnly: boolean;
+  /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
+  tavernInstallationPackageIds: readonly string[] | null;
   missingActualReason: 'pending-card-context' | 'network-incomplete';
 }>;
+
+function sameTextList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length
+    && left.every((value, index) => value === right[index]);
+}
+
+function hasBlockingActualDiagnostic(actual: LocalPreviewActualStateV1): boolean {
+  return [
+    ...actual.diagnostics,
+    ...actual.components.flatMap(({ diagnostics }) => diagnostics),
+    ...actual.packages.flatMap(({ diagnostics }) => diagnostics),
+  ].some(({ effect }) => effect === 'blocking');
+}
+
+function createTavernApplyCapability(
+  input: LocalPreviewProjectionInputV3,
+  verdict: LocalPreviewVerdictResultV1,
+): LocalPreviewTavernApplyCapabilityV1 {
+  if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
+  if (isLocalPreviewVerdictApplicableV1(verdict)) {
+    return Object.freeze({ mode: 'resolved-target' });
+  }
+
+  const actual = input.actual;
+  if (
+    actual?.cardContext !== 'unsupported-card'
+    || hasBlockingActualDiagnostic(actual)
+    || input.packageIntents.size === 0
+    || [...input.packageContent.values()].some(
+      hasLocalPreviewPackageWorkspaceChangesV1,
+    )
+    || [...input.packageIntents.values()].some(
+      ({ operation }) => operation !== 'remove',
+    )
+  ) return null;
+
+  const removePackageIds = [...input.packageIntents.keys()].sort(
+    compareBinaryText,
+  );
+  const actualPackageIds = new Set(actual.packages.map(({ id }) => id));
+  const installedPackageIds = new Set(input.tavernInstallationPackageIds);
+  if (removePackageIds.some((packageId) => (
+    !actualPackageIds.has(packageId) || !installedPackageIds.has(packageId)
+  ))) return null;
+
+  const baseline = createLocalPreviewProposalStateV1(actual);
+  const direct = input.proposalState ?? baseline;
+  if (
+    direct.actual !== actual
+    || !localPreviewProposalVisibleStateEqualV1(direct, baseline)
+    || !sameTextList(direct.componentExclusions, baseline.componentExclusions)
+  ) return null;
+
+  return Object.freeze({
+    mode: 'package-removal',
+    removePackageIds,
+  });
+}
 
 function compareBinaryText(left: string, right: string): number {
   if (left < right) return -1;
@@ -410,7 +474,7 @@ function proposalVerdict(
     closureComplete: exactClosureComplete(state, input.closure),
     diagnostics: [
       ...historicalDiagnostics,
-      ...contentAndScopeDiagnostics(state, input.packageContent ?? new Map()),
+      ...contentAndScopeDiagnostics(state, input.packageContent),
     ],
   });
 }
@@ -514,7 +578,8 @@ function assembleProjection(
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
   packageIntents: LocalPreviewProjectionInputV3['packageIntents'],
   readOnly: boolean,
-  packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
+  tavernApply: LocalPreviewTavernApplyCapabilityV1,
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
 ): LocalPreviewProjectionV3 {
   const graph = createLocalPreviewGraphViewModelV2({
     state,
@@ -530,6 +595,7 @@ function assembleProjection(
     packages: createPackageSelections(state, packageIntents),
     capabilities: {
       repair: isLocalPreviewRepairAvailableV1({ state, verdict, readOnly }),
+      tavernApply,
     },
     graph,
     diff: createLocalPreviewUnifiedDiffViewModelV1({
@@ -573,6 +639,7 @@ export function createLocalPreviewProjectionV3(
     input.registryIndex,
     input.packageIntents,
     input.readOnly,
+    createTavernApplyCapability(input, verdict),
     input.packageContent,
   );
 }

@@ -1,5 +1,5 @@
 import type {
-  WorkshopTavernApplyPlanV1,
+  WorkshopTavernResolvedTargetApplyPlanV2,
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type {
@@ -20,7 +20,8 @@ vi.mock(
 
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 
-const plan: WorkshopTavernApplyPlanV1 = {
+const plan: WorkshopTavernResolvedTargetApplyPlanV2 = {
+  kind: 'resolved-target',
   snapshotId: 'snapshot_0123456789',
   registry: {
     trustDomain: 'preview',

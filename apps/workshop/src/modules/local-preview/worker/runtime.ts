@@ -22,9 +22,6 @@ import {
   type LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
 import {
-  isLocalPreviewVerdictApplicableV1,
-} from '@/modules/local-preview/domain/verdict';
-import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
   projectLocalPreviewPackageContentEntryDetailV1,
@@ -122,6 +119,7 @@ import {
 } from './runtime-package-intents';
 import {
   createWorkshopTavernApplyPlanDraft,
+  createWorkshopTavernPackageRemovalPlanDraft,
   WorkshopTavernApplyPlanFailure,
 } from './tavern-apply-plan';
 import {
@@ -462,19 +460,11 @@ export class WorkshopPreviewWorkerRuntime {
     this.#expireIfNecessary(true);
     const registry = this.#registry;
     const snapshot = this.#snapshot;
-    const binding = this.#binding;
-    const recognition = this.#recognition;
-    const proposal = this.#proposalState;
-    const closure = this.#closure;
     if (
       this.#readOnly
       || request.sessionRevision !== this.#latestRevision
       || registry === null
       || snapshot === null
-      || binding === null
-      || recognition === null
-      || proposal === null
-      || closure === null
       || snapshot.format !== 'workshop-tavern-snapshot'
       || snapshot.tavern?.snapshotId !== request.snapshotId
     ) {
@@ -491,8 +481,8 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     try {
-      const verdict = this.#createProjection().graph.verdict;
-      if (!isLocalPreviewVerdictApplicableV1(verdict)) {
+      const capability = this.#createProjection().capabilities.tavernApply;
+      if (capability === null) {
         this.#emitTavernApply({
           source: request.source,
           type: 'error',
@@ -502,19 +492,50 @@ export class WorkshopPreviewWorkerRuntime {
         });
         return true;
       }
-      const response = createWorkshopTavernApplyPlanDraft({
-        requestId: request.requestId,
-        snapshotId: request.snapshotId,
-        sessionRevision: request.sessionRevision,
-        descriptor: registry.descriptor,
-        index: registry.index.current,
-        snapshot,
-        binding,
-        recognition,
-        proposal,
-        closure,
-        packageContent: this.#packageContent,
-      });
+      let response: WorkshopTavernApplyWorkerResponseV1;
+      if (capability.mode === 'package-removal') {
+        response = createWorkshopTavernPackageRemovalPlanDraft({
+          requestId: request.requestId,
+          snapshotId: request.snapshotId,
+          sessionRevision: request.sessionRevision,
+          descriptor: registry.descriptor,
+          snapshot,
+          removePackageIds: capability.removePackageIds,
+        });
+      } else {
+        const binding = this.#binding;
+        const recognition = this.#recognition;
+        const proposal = this.#proposalState;
+        const closure = this.#closure;
+        if (
+          binding === null
+          || recognition === null
+          || proposal === null
+          || closure === null
+        ) {
+          this.#emitTavernApply({
+            source: request.source,
+            type: 'error',
+            requestId: request.requestId,
+            sessionRevision: request.sessionRevision,
+            code: 'not-ready',
+          });
+          return true;
+        }
+        response = createWorkshopTavernApplyPlanDraft({
+          requestId: request.requestId,
+          snapshotId: request.snapshotId,
+          sessionRevision: request.sessionRevision,
+          descriptor: registry.descriptor,
+          index: registry.index.current,
+          snapshot,
+          binding,
+          recognition,
+          proposal,
+          closure,
+          packageContent: this.#packageContent,
+        });
+      }
       this.#emitTavernApply(
         response,
         response.releaseDocuments.map(({ bytes }) => bytes.buffer)
@@ -928,12 +949,6 @@ export class WorkshopPreviewWorkerRuntime {
     }>,
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
-    const registry = this.#requireRegistry();
-    const pkg = registry.index.current.packages.find(
-      (candidate) => candidate.packageId === request.packageId,
-    );
-    if (!pkg) throw new PackageSelectionError();
-    const packageType = request.packageId.startsWith('dlc:') ? 'dlc' : 'mod';
     if (this.#binding?.status === 'unsupported-card') {
       if (
         request.intent.operation === 'add-unlocked'
@@ -946,7 +961,7 @@ export class WorkshopPreviewWorkerRuntime {
         previousIntent: this.#packageIntentCoordinator.current.get(
           request.packageId,
         ),
-        actual: this.#actualReleases.has(request.packageId),
+        actual: this.#hasCapturedInstalledPackage(request.packageId),
       });
       this.#applyUnsupportedPackageIntent(request.packageId, request.intent);
       return {
@@ -955,6 +970,12 @@ export class WorkshopPreviewWorkerRuntime {
         packageIntentDirection: direction,
       };
     }
+    const registry = this.#requireRegistry();
+    const pkg = registry.index.current.packages.find(
+      (candidate) => candidate.packageId === request.packageId,
+    );
+    if (!pkg) throw new PackageSelectionError();
+    const packageType = request.packageId.startsWith('dlc:') ? 'dlc' : 'mod';
     if (
       request.intent.operation === 'add-unlocked'
       && (
@@ -1054,7 +1075,9 @@ export class WorkshopPreviewWorkerRuntime {
   ): void {
     const previousIntent = this.#packageIntentCoordinator.current.get(packageId);
     if (intent.operation === 'remove') {
-      if (!this.#actualReleases.has(packageId)) throw new PackageSelectionError();
+      if (!this.#hasCapturedInstalledPackage(packageId)) {
+        throw new PackageSelectionError();
+      }
     } else if (intent.operation !== 'clear' || previousIntent === undefined) {
       throw new PackageSelectionError();
     }
@@ -1067,6 +1090,16 @@ export class WorkshopPreviewWorkerRuntime {
     }));
     this.#packageIntentCoordinator.commit(packageId, intent);
     this.#rebuildProposed();
+  }
+
+  #hasCapturedInstalledPackage(packageId: string): boolean {
+    return this.#actualReleases.has(packageId)
+      || (
+        this.#snapshot?.format === 'workshop-tavern-snapshot'
+        && (this.#snapshot.tavern?.installation?.packages.some(
+          (installed) => installed.packageId === packageId,
+        ) ?? false)
+      );
   }
 
   async #executeProposalAction(
@@ -1748,6 +1781,12 @@ export class WorkshopPreviewWorkerRuntime {
       sessionRevision: Math.max(0, this.#latestRevision),
       checking: false,
       readOnly: this.#readOnly,
+      tavernInstallationPackageIds: this.#snapshot?.format
+        === 'workshop-tavern-snapshot'
+        ? Object.freeze(this.#snapshot.tavern?.installation?.packages.map(
+            ({ packageId }) => packageId,
+          ) ?? [])
+        : null,
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
         : 'pending-card-context',

@@ -9,10 +9,11 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernResolvedTargetApplyPlanV2,
   type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -103,7 +104,7 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV1;
+    plan: WorkshopTavernApplyPlanV2;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly z.infer<
       typeof workshopTavernArtifactTransferSchemaV1
@@ -338,7 +339,7 @@ async function verifySignature(
 }
 
 async function verifyRegistrySnapshotAuthority(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   transfer: WorkshopTavernRegistrySnapshotTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
   observedAtEpochMilliseconds: number,
@@ -424,17 +425,19 @@ async function verifyRegistrySnapshotAuthority(
 
   const selectedMemberships = new Map<string, RegistryReleaseMembership>();
   const selectedReleases: WorkshopDymodVerifiedRegistryRelease[] = [];
-  for (const pkg of plan.packages) {
-    const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
-    const membership = memberships.get(key);
-    if (
-      !membership
-      || !sameJson(pkg.release, membership.release)
-    ) {
-      failRegistry();
+  if (plan.kind === 'resolved-target') {
+    for (const pkg of plan.packages) {
+      const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
+      const membership = memberships.get(key);
+      if (
+        !membership
+        || !sameJson(pkg.release, membership.release)
+      ) {
+        failRegistry();
+      }
+      selectedMemberships.set(key, membership);
+      selectedReleases.push(membership.release);
     }
-    selectedMemberships.set(key, membership);
-    selectedReleases.push(membership.release);
   }
   return Object.freeze({
     authority: Object.freeze({
@@ -845,7 +848,7 @@ function assertResourceClosure(
 }
 
 function createVerifiedReleaseEntries(
-  release: WorkshopTavernApplyPlanV1['packages'][number],
+  release: WorkshopTavernResolvedTargetApplyPlanV2['packages'][number],
   document: WorkshopReleaseDocument,
 ): readonly WorkshopDymodVerifiedReleaseEntry[] {
   const orderedEntryIds = [
@@ -879,7 +882,7 @@ function createVerifiedReleaseEntries(
 }
 
 async function verifyArtifact(
-  selected: WorkshopTavernApplyPlanV1['packages'][number],
+  selected: WorkshopTavernResolvedTargetApplyPlanV2['packages'][number],
   membership: RegistryReleaseMembership,
   transfer: z.infer<typeof workshopTavernArtifactTransferSchemaV1>,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
@@ -941,7 +944,7 @@ export function createWorkshopDymodTransportVerifier(
     async verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       try {
-        const plan = workshopTavernApplyPlanSchemaV1.parse(rawInput.plan);
+        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,
@@ -960,6 +963,13 @@ export function createWorkshopDymodTransportVerifier(
         const artifacts = z.array(workshopTavernArtifactTransferSchemaV1)
           .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts)
           .parse(rawInput.artifacts);
+        if (plan.kind === 'package-removal') {
+          if (artifacts.length !== 0) fail();
+          return Object.freeze({
+            registry: verifiedRegistry.authority,
+            materials: Object.freeze([]),
+          });
+        }
         const planPackages = new Map(plan.packages.map((pkg) => [
           `${pkg.release.packageId}\u0000${pkg.release.version}`,
           pkg,

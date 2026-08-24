@@ -772,6 +772,41 @@ describe('local preview proposal state', () => {
     expect(migrated.entries.some(({ entryId }) => entryId === ENTRY_B)).toBe(false);
   });
 
+  it('retains an observed exact-release switch without making it editable', () => {
+    const current = createLocalPreviewProposalStateV1(actual({
+      packageVersion: '1.0.0',
+      entryEnabled: false,
+    })).packages[0]!;
+    const unhydrated = deepFreezeLocalPreviewValue({
+      ...current,
+      entries: current.entries.map((entry) => (
+        entry.entryId === ENTRY_A
+          ? { ...entry, editable: false }
+          : entry
+      )),
+    });
+    const migrated = migrateLocalPreviewExactReleaseV1(
+      unhydrated,
+      release({
+        version: '1.0.0',
+        artifactSha256: HASH_A,
+        entries: [{
+          entryId: ENTRY_A,
+          kind: 'regex',
+          defaultEnabled: true,
+        }],
+      }),
+      null,
+    );
+
+    expect(migrated.entries).toEqual([expect.objectContaining({
+      entryId: ENTRY_A,
+      enabled: false,
+      editable: false,
+      source: 'actual',
+    })]);
+  });
+
   it('atomically records user and solver additions and undoes the whole action', async () => {
     const before = createLocalPreviewProposalStateV1(actual());
     const dependency = release({
@@ -949,6 +984,121 @@ describe('local preview proposal state', () => {
     const restored = undoLocalPreviewProposalActionV1(after);
     expect(restored.packages[0]?.id).toBe(PACKAGE_ID);
     expect(restored.hardExclusions).toEqual([]);
+  });
+
+  it('restores the exact actual package without replacing local switches with release defaults', async () => {
+    const before = createLocalPreviewProposalStateV1(actual({
+      packageVersion: '1.0.0',
+      entryEnabled: false,
+    }));
+    const removed = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'remove-actual-before-clear',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      resolver: {
+        resolve: async () => ({
+          status: 'unsatisfiable',
+          packages: [],
+          diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+        }),
+      },
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    });
+    const exactActualRelease = release({
+      version: '1.0.0',
+      artifactSha256: HASH_A,
+      entries: [{
+        entryId: ENTRY_A,
+        kind: 'regex',
+        defaultEnabled: true,
+      }, {
+        entryId: ENTRY_B,
+        kind: 'regex',
+        defaultEnabled: true,
+      }],
+    });
+
+    const restored = await executeLocalPreviewProposalActionV1(removed, {
+      actionId: 'clear-actual-removal',
+      action: {
+        kind: 'add-package',
+        packageId: PACKAGE_ID,
+        packageType: 'dlc',
+      },
+      ...resolvedPorts([exactActualRelease]),
+    });
+
+    expect(restored.packages).toEqual(before.packages);
+    expect(restored.hardExclusions).toEqual([]);
+    expect(createLocalPreviewDiffV1(restored).summary).toEqual({
+      addedNodes: 0,
+      removedNodes: 0,
+      versionChangedNodes: 0,
+      runtimeStatusChangedNodes: 0,
+      changedEntries: 0,
+    });
+  });
+
+  it('keeps interleaved edits in strict action order when an uninstall is cleared', async () => {
+    const before = createLocalPreviewProposalStateV1(actual({
+      packageVersion: '1.0.0',
+      entryEnabled: false,
+    }));
+    const removed = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'remove-before-interleaved-edit',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      resolver: {
+        resolve: async () => ({
+          status: 'unsatisfiable',
+          packages: [],
+          diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+        }),
+      },
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    });
+    const edited = applyLocalPreviewDirectSwitchActionV1(removed, {
+      actionId: 'interleaved-component-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: 'daoyuan.core' },
+        entryId: 'daoyuan.worldbook.core',
+        enabled: false,
+      },
+    });
+    const restored = await executeLocalPreviewProposalActionV1(edited, {
+      actionId: 'clear-after-interleaved-edit',
+      action: {
+        kind: 'add-package',
+        packageId: PACKAGE_ID,
+        packageType: 'dlc',
+      },
+      ...resolvedPorts([release({
+        version: '1.0.0',
+        artifactSha256: HASH_A,
+        entries: [{
+          entryId: ENTRY_A,
+          kind: 'regex',
+          defaultEnabled: true,
+        }, {
+          entryId: ENTRY_B,
+          kind: 'regex',
+          defaultEnabled: true,
+        }],
+      })]),
+    });
+
+    expect(restored.packages[0]?.entries[0]).toMatchObject({
+      entryId: ENTRY_A,
+      enabled: false,
+    });
+    expect(restored.components[0]?.entries[0]?.enabled).toBe(false);
+    const undoClear = undoLocalPreviewProposalActionV1(restored);
+    expect(undoClear.packages).toEqual([]);
+    expect(undoClear.components[0]?.entries[0]?.enabled).toBe(false);
+    const undoEdit = undoLocalPreviewProposalActionV1(undoClear);
+    expect(undoEdit.packages).toEqual([]);
+    expect(undoEdit.components[0]?.entries[0]?.enabled).toBe(true);
+    expect(undoLocalPreviewProposalActionV1(undoEdit).packages)
+      .toEqual(before.packages);
   });
 
   it('rejects duplicate add before the resolver can change an installed version', async () => {

@@ -68,12 +68,14 @@ function projectionWithPackageIntents(
     registryIndex: null,
     actual: null,
     closure: null,
+    packageContent: new Map(),
     packageIntents: new Map(packageIntents.map(({ packageId, ...intent }) => (
       [packageId, intent] as const
     ))),
     sessionRevision: 0,
     checking: false,
     readOnly: false,
+    tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
 }
@@ -112,10 +114,12 @@ function projectionWithComponentSelectionReset(
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
     closure: null,
+    packageContent: new Map(),
     packageIntents: new Map(),
     sessionRevision: 1,
     checking: false,
     readOnly: false,
+    tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
 }
@@ -278,6 +282,7 @@ function tavernApplyResponseFor(
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     plan: {
+      kind: 'resolved-target',
       snapshotId: request.snapshotId,
       registry: {
         trustDomain: 'preview',

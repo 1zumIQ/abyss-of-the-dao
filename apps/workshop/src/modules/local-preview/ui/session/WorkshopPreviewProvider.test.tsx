@@ -164,6 +164,7 @@ function removedActualPackageProjection(packageId: string) {
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
     closure: null,
+    packageContent: new Map(),
     packageIntents: new Map([[packageId, {
       operation: 'remove',
       version: null,
@@ -171,6 +172,7 @@ function removedActualPackageProjection(packageId: string) {
     sessionRevision: 1,
     checking: false,
     readOnly: false,
+    tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
 }
@@ -553,6 +555,7 @@ function tavernApplyPlan() {
     requestId: 'request-test',
     sessionRevision: 1,
     plan: {
+      kind: 'resolved-target' as const,
       snapshotId: 'snapshot-test',
       registry: {
         trustDomain: 'preview' as const,

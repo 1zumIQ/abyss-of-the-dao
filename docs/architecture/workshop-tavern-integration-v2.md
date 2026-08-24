@@ -1103,15 +1103,20 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v8；writer 只写 v8，reader 只接受 v8，不保留 Envelope v1-v7、历史
-  flat/v1-v7 message shape、migration、adapter、双写或历史状态机。角色池 implementation
+  Envelope v9；writer 只写 v9，reader 只接受 v9，不保留 Envelope v1-v8、历史
+  flat/v1-v8 message shape、migration、adapter、双写或历史状态机。apply plan 是 strict
+  `resolved-target | package-removal` union；removal 只携带 snapshot、Registry identity 与
+  已安装 package ID，且必须使用 signed RegistrySnapshot、zero ReleaseDocument/artifact 与
+  Controller fresh ledger subtraction；Projection 只在没有 package/component/entry switch 或
+  package-content workspace delta 时签发该 capability，并同时检查 inventory 的
+  `contentChangedFromActual` 与 `switchChangedFromActual`，不能让只删除 inventory 的 plan 吞掉其它可见调整。角色池 implementation
   replacement 必须携带相反 reviewed peer 的非空 source/target carrier；旧 nullable source
   intent 在 codec 层失败关闭。该例外不扩张到上述 durable 数据、
   Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。历史 v1-v7、flat、future Envelope 或缺 capability 都失败
+  在 codec 层直接失配。历史 v1-v8、flat、future Envelope 或缺 capability 都失败
   关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable

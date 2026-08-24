@@ -17,7 +17,7 @@ import {
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the current-only browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 8 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 9 as const;
 /**
  * The current host contract depends on SillyTavern's public
  * `writeExtensionFieldBulk` character writer.
@@ -861,7 +861,8 @@ function addBuiltinRegexImplementationIssues(
   }
 }
 
-export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
+export const workshopTavernResolvedTargetApplyPlanSchemaV2 = z.strictObject({
+  kind: z.literal('resolved-target'),
   snapshotId: opaqueIdSchema,
   registry: workshopTavernRegistryIdentitySchemaV1,
   componentSelection: workshopTavernComponentSelectionStateSchemaV1,
@@ -910,6 +911,38 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
   addBuiltinRegexImplementationIssues(plan.builtinRegexChanges, context);
 });
 
+const workshopTavernRemovalPackageIdsSchemaV2 = z.array(
+  workshopTavernReleaseIdentitySchemaV1.shape.packageId,
+).min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).superRefine(
+  (packageIds, context) => {
+    const unique = new Set(packageIds);
+    const sorted = [...packageIds].sort((left, right) => (
+      left < right ? -1 : left > right ? 1 : 0
+    ));
+    if (
+      unique.size !== packageIds.length
+      || packageIds.some((packageId, index) => packageId !== sorted[index])
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Removal package IDs must be unique and sorted',
+      });
+    }
+  },
+);
+
+export const workshopTavernPackageRemovalApplyPlanSchemaV2 = z.strictObject({
+  kind: z.literal('package-removal'),
+  snapshotId: opaqueIdSchema,
+  registry: workshopTavernRegistryIdentitySchemaV1,
+  removePackageIds: workshopTavernRemovalPackageIdsSchemaV2,
+});
+
+export const workshopTavernApplyPlanSchemaV2 = z.discriminatedUnion('kind', [
+  workshopTavernResolvedTargetApplyPlanSchemaV2,
+  workshopTavernPackageRemovalApplyPlanSchemaV2,
+]);
+
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   releaseDocumentBytes: transferableBytesSchema,
@@ -948,7 +981,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       ...frameMessageBase,
       type: z.literal('prepare-apply'),
       actionId: actionIdSchema,
-      plan: workshopTavernApplyPlanSchemaV1,
+      plan: workshopTavernApplyPlanSchemaV2,
       registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1,
       artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
         .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
@@ -1138,11 +1171,11 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-const workshopTavernFrameMessageEnvelopeSchemaV8 = createEnvelopeSchema(
+const workshopTavernFrameMessageEnvelopeSchemaV9 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
 );
-const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
+const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1150,14 +1183,14 @@ const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
-  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV8,
+  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV9,
   migrate: (persisted) => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
-  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV8,
+  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV9,
   migrate: (persisted) => persisted.data,
 });
 
@@ -1206,8 +1239,14 @@ export type WorkshopTavernCapturedInstallationSummaryV1 = z.infer<
 export type WorkshopTavernSnapshotV1 = z.infer<
   typeof workshopTavernSnapshotSchemaV1
 >;
-export type WorkshopTavernApplyPlanV1 = z.infer<
-  typeof workshopTavernApplyPlanSchemaV1
+export type WorkshopTavernApplyPlanV2 = z.infer<
+  typeof workshopTavernApplyPlanSchemaV2
+>;
+export type WorkshopTavernResolvedTargetApplyPlanV2 = z.infer<
+  typeof workshopTavernResolvedTargetApplyPlanSchemaV2
+>;
+export type WorkshopTavernPackageRemovalApplyPlanV2 = z.infer<
+  typeof workshopTavernPackageRemovalApplyPlanSchemaV2
 >;
 export type WorkshopTavernBuiltinRegexChangeV1 = z.infer<
   typeof workshopTavernBuiltinRegexChangeSchemaV1

@@ -1,6 +1,7 @@
 import {
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernPackageRemovalApplyPlanSchemaV2,
   workshopTavernReleaseIdentitySchemaV1,
+  workshopTavernResolvedTargetApplyPlanSchemaV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createEnvelopeSchema,
@@ -14,7 +15,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 
-export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
+export const WorkshopTavernApplyWorkerSchemaVersion = 2 as const;
 export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
@@ -80,14 +81,29 @@ const releaseDocumentTransfersSchemaV1 = z.unknown().superRefine(
     .max(REGISTRY_PREVIEW_MAX_RELEASES),
 );
 
-export const workshopTavernApplyPlanWorkerResponseSchemaV1 = z.strictObject({
+const workshopTavernApplyPlanWorkerResponseBaseSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('apply-plan'),
   requestId: requestIdSchema,
   sessionRevision: sessionRevisionSchema,
-  plan: workshopTavernApplyPlanSchemaV1,
-  releaseDocuments: releaseDocumentTransfersSchemaV1,
 });
+
+export const workshopTavernResolvedTargetApplyPlanWorkerResponseSchemaV1 =
+  workshopTavernApplyPlanWorkerResponseBaseSchemaV1.extend({
+    plan: workshopTavernResolvedTargetApplyPlanSchemaV2,
+    releaseDocuments: releaseDocumentTransfersSchemaV1,
+  });
+
+export const workshopTavernPackageRemovalApplyPlanWorkerResponseSchemaV1 =
+  workshopTavernApplyPlanWorkerResponseBaseSchemaV1.extend({
+    plan: workshopTavernPackageRemovalApplyPlanSchemaV2,
+    releaseDocuments: z.tuple([]),
+  });
+
+export const workshopTavernApplyPlanWorkerResponseSchemaV1 = z.union([
+  workshopTavernResolvedTargetApplyPlanWorkerResponseSchemaV1,
+  workshopTavernPackageRemovalApplyPlanWorkerResponseSchemaV1,
+]);
 
 export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
@@ -111,17 +127,16 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
   }
 });
 
-export const workshopTavernApplyWorkerResponseDataSchemaV1 =
-  z.discriminatedUnion('type', [
-    workshopTavernApplyPlanWorkerResponseSchemaV1,
-    workshopTavernApplyWorkerErrorResponseSchemaV1,
-  ]);
+export const workshopTavernApplyWorkerResponseDataSchemaV1 = z.union([
+  workshopTavernApplyPlanWorkerResponseSchemaV1,
+  workshopTavernApplyWorkerErrorResponseSchemaV1,
+]);
 
-const requestEnvelopeSchemaV1 = createEnvelopeSchema(
+const requestEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopTavernApplyWorkerSchemaVersion,
   workshopTavernApplyWorkerRequestDataSchemaV1,
 );
-const responseEnvelopeSchemaV1 = createEnvelopeSchema(
+const responseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopTavernApplyWorkerSchemaVersion,
   workshopTavernApplyWorkerResponseDataSchemaV1,
 );
@@ -130,7 +145,7 @@ export const workshopTavernApplyWorkerRequestCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
-    persistedSchema: requestEnvelopeSchemaV1,
+    persistedSchema: requestEnvelopeSchemaV2,
     migrate: (persisted) => persisted.data,
   });
 
@@ -138,7 +153,7 @@ export const workshopTavernApplyWorkerResponseCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
     dataSchema: workshopTavernApplyWorkerResponseDataSchemaV1,
-    persistedSchema: responseEnvelopeSchemaV1,
+    persistedSchema: responseEnvelopeSchemaV2,
     migrate: (persisted) => persisted.data,
   });
 
@@ -151,4 +166,10 @@ export type WorkshopTavernApplyWorkerResponseV1 = z.infer<
 export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
   WorkshopTavernApplyWorkerResponseV1,
   { type: 'apply-plan' }
+>;
+export type WorkshopTavernResolvedTargetApplyPlanWorkerResponseV1 = z.infer<
+  typeof workshopTavernResolvedTargetApplyPlanWorkerResponseSchemaV1
+>;
+export type WorkshopTavernPackageRemovalApplyPlanWorkerResponseV1 = z.infer<
+  typeof workshopTavernPackageRemovalApplyPlanWorkerResponseSchemaV1
 >;

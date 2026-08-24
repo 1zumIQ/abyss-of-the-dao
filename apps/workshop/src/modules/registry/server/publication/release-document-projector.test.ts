@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernResolvedTargetApplyPlanSchemaV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -709,7 +709,8 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
+  const tavernPlan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
+    kind: 'resolved-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
       trustDomain: descriptor.trustDomain,
