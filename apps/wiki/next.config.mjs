@@ -1,6 +1,9 @@
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import {
+  createPublicMetadataDiscoveryHeaderRules,
+} from '#publishing/public-discovery-cache';
 import { z } from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
@@ -175,6 +178,7 @@ const nextConfig = {
         source: '/:path*',
         headers: [{ key: 'X-Daoyuan-Zone', value: 'wiki' }],
       },
+      ...createPublicMetadataDiscoveryHeaderRules(platformProvider),
       {
         source: '/applause-character-registry.json',
         headers: [

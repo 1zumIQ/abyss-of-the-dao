@@ -33,6 +33,11 @@ import {
   loadDatasetIndex,
   loadLoreIndex,
 } from '@daoyuan/catalog-data/server';
+import {
+  PUBLIC_DISCOVERY_BROWSER_CACHE_CONTROL,
+  PUBLIC_DISCOVERY_CDN_CACHE_CONTROL,
+} from '#publishing/public-discovery-cache';
+import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { absoluteAgentUrl } from './agent-markdown-paths';
 
 type FrontmatterValue = string | string[];
@@ -91,9 +96,11 @@ export function createMarkdownDetailResponse(markdown: string, canonicalUrl: str
   });
 }
 
-export function createMarkdownDocumentResponse(markdown: string): Response {
+export function createMarkdownSitemapResponse(markdown: string): Response {
   return new Response(markdown, {
     headers: {
+      'Cache-Control': PUBLIC_DISCOVERY_BROWSER_CACHE_CONTROL,
+      ...createWikiProviderCacheHeaders(PUBLIC_DISCOVERY_CDN_CACHE_CONTROL),
       'Content-Type': MARKDOWN_CONTENT_TYPE,
       'X-Content-Type-Options': 'nosniff',
     },
