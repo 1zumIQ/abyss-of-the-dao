@@ -1,14 +1,27 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
 base: 2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb
+commits: c91da2e6f58e9931781de9f52aa7f9f387420afb..38f0c72096a399ed1dd66dcda267e712f60359f2
 ---
 
 # Workshop source → target 应用收敛
 
 ## Report
+
+已交付一条唯一的 Workshop Tavern 应用数据流：单一 evidence closure 生成完整 source/target plan，
+Controller 在 prepare 中一次性物化并固定宿主 source/target，确认后对 fresh normalized source 执行 CAS，
+随后按 Regex、主世界书、managed Worldbook/ledger 和首次角色绑定分阶段持久化，最后以一次权威回读的
+normalized full target equality 判定成功。旧 plan kind、双 closure、`unmanagedRegexRemovals` 以及
+Controller 的 package-removal 特殊 materialize/CAS/readback 状态机均已删除。
+
+真实 SillyTavern 旅程完成了角色池冲突双向切换、每次应用后的重新读取以及零调整第二次应用；被替换的
+CardComponent 始终保留为可再次激活的替代方案，测试结束后角色恢复到初始 Workshop 角色池状态。
+实现同时修复 iframe 初始双 load 与 terminal replay 的生命周期边界，避免重连销毁已完成 mutation 的
+Controller/terminal。Catalog、Scripts、Workshop、根检查、Cloudflare/Vercel 构建和 Preview script
+构建全部通过；同一独立 reviewer 在阻断项修正后对精确提交区间复审并给出 PASS。
 
 ## [S1] Problem
 
@@ -113,6 +126,44 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
 - [x] T4: 收敛 final readback 为完整 target equality — acceptance: 一次 final capture 的规范化结果必须等于
   prepared target；删除旧库存特例核对，source-only package 自然消失，成功 snapshot 可直接成为下一次
   baseline (covers: S2.5; depends: T3)
-- [ ] T5: 完成分层与真实宿主验收 — acceptance: 聚焦回归、相关工作区全测、类型/ lint /模块边界、fresh
+- [x] T5: 完成分层与真实宿主验收 — acceptance: 聚焦回归、相关工作区全测、类型/ lint /模块边界、fresh
   Preview build 通过；真实 Tavern 完成 conflict → apply → readback → no-op second apply，fresh reviewer
   对规格符合性、正确性和代码库一致性无未解决 critical finding (covers: S2.6; depends: T2, T4)
+
+## Journey Evidence
+
+- 在 `http://127.0.0.1:8000` 的真实 SillyTavern 中读取《道渊》v5.3 当前状态；初始角色池为
+  “Workshop 角色池注入”，“原版角色池注入”为替代方案。
+- 选择“原版角色池注入”后，Workshop 生成 1 个角色池切换、8 个目标 entry 的完整 source/target plan；
+  用户确认后应用成功，重新读取显示原版为当前方案、Workshop 仍在其他角色池方案中，待处理调整为 0。
+- 对已收敛状态再次应用，确认框显示无待处理调整；应用和重新读取均成功，current、alternative 与
+  pending 状态没有漂移。
+- 反向选择 Workshop 方案并再次应用、重新读取；最终恢复初始 Workshop current，原版仍作为可操作的
+  alternative 保留，待处理调整为 0，页面无失败提示。
+- 旅程结束时 Chrome error/warning 日志为空。测试没有 push、部署、发布或修改远端 Registry/数据库/R2。
+
+## Verification Evidence
+
+- 聚焦回归：Scripts Tavern host 25/25 通过；Workshop apply Worker protocol 1/1 通过。其中新增回归真实覆盖
+  terminal-ready 已发出、replay handshake 前发生 iframe load、随后仍可得到完全相同 terminal 并 ACK。
+- Catalog：32 个测试文件通过、1 个跳过；303 个测试通过、1 个跳过。
+- Scripts：48 个测试文件、510 个测试全部通过。
+- Workshop：Rust resolver 7 个测试通过；510 个测试文件、3979 个单元测试通过；workflow 8/8；
+  Cloudflare Workers 6 个测试文件、18 个测试通过。
+- 根 `pnpm check`：47/47 tasks 成功，覆盖受影响 workspace 的 typecheck、lint、测试和模块边界。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均为 5/5 tasks 成功；
+  `pnpm build:script --channel preview --app-origin http://127.0.0.1:3001` 退出码为 0。
+- 实现修正提交的 pre-commit gate 为 38/38 tasks 成功；受影响 Workshop suite 为 346 个测试文件、
+  2971 个测试通过。`git diff --check` 通过。
+
+## Review Evidence
+
+- 独立 reviewer 首轮审查 `2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb..0619064c2a7183ee3957a1f6f339cde5254fea19`
+  时阻断了 terminal replay 前 iframe load 会进入普通重连、两处现行架构文档仍声称 apply 重新物化 target/hash、
+  缺少真实冲突 E2E，以及 apply Worker 私有 codec 的 V2 残留命名。
+- `38f0c72096a399ed1dd66dcda267e712f60359f2` 修复全部四项：以 mutation latch 区分初始双 load 与 terminal
+  replay、增加能区分修复前后行为的回归、修正文档、统一 V3 命名，并补齐真实双向冲突旅程。
+- 同一 reviewer 随后复审精确区间
+  `2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb..38f0c72096a399ed1dd66dcda267e712f60359f2`，
+  对规格符合性、正确性、安全性、数据完整性、回归风险、可维护性和过度设计逐项确认，最终结论为
+  **PASS**；Critical、High、Medium、Low 均无 finding，必须修复项为 none。
