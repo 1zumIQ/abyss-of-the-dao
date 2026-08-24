@@ -2354,6 +2354,57 @@ describe('Workshop Tavern controller', () => {
     }]);
   });
 
+  it.each([
+    ['removed', (_existing: WorkshopTavernObservedRegexV1) => []],
+    ['changed', (existing: WorkshopTavernObservedRegexV1) => [{
+      ...existing,
+      enabled: !existing.enabled,
+    }]],
+  ])('rejects an adopted signed marker Regex that is %s after prepare', async (
+    _change,
+    changeRegexes,
+  ) => {
+    const adapter = new FakeAdapter();
+    const marker = managedRegexMarker(0);
+    const existing = {
+      ...projectWorkshopDymodRegexToTavernV1(
+        signedRegex(0, '1.0.0'),
+        marker,
+        uncontrolledRegexId,
+        true,
+      ),
+      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+    };
+    adapter.state = { ...adapter.state, regexes: [existing] };
+    const createRegexId = vi.fn(() => remappedRegexId);
+    const harness = createHarness(adapter, { createRegexId });
+    const snapshot = await capture(harness);
+    const prepared = await prepare(
+      harness,
+      managedRegexPlan(snapshot.snapshotId, [0], { enabled: false }),
+    );
+    adapter.state = {
+      ...adapter.state,
+      regexes: changeRegexes(existing),
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: `action_apply_stale_marker_${_change}_01`,
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(createRegexId).not.toHaveBeenCalled();
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.regexes).toEqual(changeRegexes(existing));
+  });
+
   it('rejects a local ownership-marker collision before creating a managed Regex', async () => {
     const adapter = new FakeAdapter();
     const marker = managedRegexMarker(0);
