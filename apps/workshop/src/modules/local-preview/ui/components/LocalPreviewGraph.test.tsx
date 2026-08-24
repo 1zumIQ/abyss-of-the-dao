@@ -71,6 +71,13 @@ vi.mock('@xyflow/react', async () => {
             <div
               aria-label={node.ariaLabel}
               key={node.id}
+              onClick={() => {
+                props.onNodesChange?.([{
+                  type: 'select',
+                  id: node.id,
+                  selected: true,
+                }]);
+              }}
               onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
                 if (event.key === 'Enter') {
                   props.onNodesChange?.([{
@@ -368,6 +375,10 @@ describe('LocalPreviewGraph', () => {
       onSelectedNodeIdChange,
     });
 
+    fireEvent.click(screen.getByText('MVU 状态栏'));
+    expect(onSelectedNodeIdChange).toHaveBeenCalledWith(component.nodeId);
+    onSelectedNodeIdChange.mockClear();
+
     fireEvent.click(screen.getByRole('button', { name: '停用 MVU 状态栏' }));
     await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
       kind: 'deactivate-component',
@@ -431,6 +442,7 @@ describe('LocalPreviewGraph', () => {
       canChangeMembership: true,
       membership: { actual: false, proposed: true },
       versions: { actual: null, proposed: '1.0.0' },
+      provenance: 'user' as const,
       attention: 'conflict' as const,
       blocked: true,
     };

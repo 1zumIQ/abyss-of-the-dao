@@ -23,9 +23,10 @@ Package 移除、取消安装和普通 Card 组件停用能力。但是解决冲
 ### [S2.1] Projection-owned membership capability
 
 - Flow graph node 增加一个必需的 `canChangeMembership` 能力事实。能力由现有 Projection owner 按当前
-  proposal、read-only 状态和 CardManifest 结构一次计算：拟议集合中的 Package 可退出；普通 Card
-  组件只有在非 required、addressable 且不属于 implementation 角色池时可停用；required、角色池、
-  不可寻址、只读或已退出拟议集合的节点不可操作。
+  proposal、action provenance、read-only 状态和 CardManifest 结构一次计算：尚未提交移除意图的已安装
+  Package 可移除，用户本次直接选择且尚未安装的 Package 可取消；solver 自动引入且没有 direct intent
+  的 Package 不显示无效入口。普通 Card 组件只有在非 required、addressable 且不属于 implementation
+  角色池时可停用；required、角色池、不可寻址、只读或已退出拟议集合的节点不可操作。
 - 节点详情 interaction projection 直接复用 graph node 的该能力，不再单独重复 CardManifest 条件。
   React 只消费能力，不根据标题、ID、冲突颜色或条目开关猜测权限。
 - 该字段属于未上线 Workshop 同一构建闭包内的 current-only Projection graph contract；producer、Zod

@@ -548,6 +548,11 @@ describe('local preview UI view models', () => {
       .toHaveProperty('canChangeMembership', false);
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
       .toHaveProperty('canChangeMembership', true);
+    expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID))
+      .toMatchObject({
+        canChangeMembership: true,
+        provenance: 'user',
+      });
     expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items)
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
@@ -595,6 +600,7 @@ describe('local preview UI view models', () => {
     expect(activationGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
       .toMatchObject({
         componentRole: 'ordinary',
+        canChangeMembership: true,
         statusLabels: expect.arrayContaining(['准备激活']),
       });
     expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
@@ -609,6 +615,66 @@ describe('local preview UI view models', () => {
     expect(readOnlyGraph.nodes.every(({ canChangeMembership }) => (
       !canChangeMembership
     ))).toBe(true);
+  });
+
+  it('fails package membership changes closed without an effective direct intent', () => {
+    const baseline = state();
+    const solverProposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      packages: baseline.packages.map((pkg) => pkg.id === ADDED_ID
+        ? { ...pkg, provenance: 'solver' as const }
+        : pkg),
+    }) as LocalPreviewProposalStateV1;
+    const solverGraph = createLocalPreviewGraphViewModelV2({
+      state: solverProposal,
+      diff: createLocalPreviewDiffV1(solverProposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+      readOnly: false,
+    });
+    expect(solverGraph.nodes.find(({ ownerId }) => ownerId === ADDED_ID))
+      .toMatchObject({
+        canChangeMembership: false,
+        provenance: 'solver',
+      });
+
+    const excludedProposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      hardExclusions: [...baseline.hardExclusions, CHANGED_ID],
+    }) as LocalPreviewProposalStateV1;
+    const excludedGraph = createLocalPreviewGraphViewModelV2({
+      state: excludedProposal,
+      diff: createLocalPreviewDiffV1(excludedProposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+      readOnly: false,
+    });
+    expect(excludedGraph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
+      .toHaveProperty('canChangeMembership', false);
+  });
+
+  it('does not expose membership changes for an unaddressable ordinary component', () => {
+    const baseline = state();
+    const unaddressableProposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      actual: {
+        ...baseline.actual!,
+        availableComponents: baseline.actual!.availableComponents.map((component) => (
+          component.id === OPTIONAL_ID
+            ? { ...component, addressable: false }
+            : component
+        )),
+      },
+    }) as LocalPreviewProposalStateV1;
+    const unaddressableGraph = createLocalPreviewGraphViewModelV2({
+      state: unaddressableProposal,
+      diff: createLocalPreviewDiffV1(unaddressableProposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+      readOnly: false,
+    });
+    expect(unaddressableGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
+      .toHaveProperty('canChangeMembership', false);
   });
 
   it('keeps the selected role-pool solution visible and offers its alternative', () => {

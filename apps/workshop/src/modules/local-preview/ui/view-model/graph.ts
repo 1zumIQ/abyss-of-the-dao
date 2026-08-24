@@ -940,7 +940,15 @@ function canChangeNodeMembership(
   proposed: GraphSideNode | undefined,
 ): boolean {
   if (input.readOnly || proposed === undefined) return false;
-  if (node.kind === 'package') return true;
+  if (node.kind === 'package') {
+    if (input.state.hardExclusions.includes(node.ownerId)) return false;
+    const installed = input.state.actual?.packages.some(({ id }) => (
+      id === node.ownerId
+    )) ?? false;
+    if (installed) return true;
+    return input.state.packages.find(({ id }) => id === node.ownerId)?.provenance
+      === 'user';
+  }
   const available = input.state.actual?.availableComponents.find(({ id }) => (
     id === node.ownerId
   ));

@@ -228,6 +228,20 @@ const graphNodeSchema = z.object({
       message: 'Only optional ordinary components can change membership',
     });
   }
+  if (
+    node.canChangeMembership
+    && node.kind === 'package'
+    && (
+      node.hardExcluded
+      || (!node.membership.actual && node.provenance !== 'user')
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['canChangeMembership'],
+      message: 'Package membership changes require an effective direct intent',
+    });
+  }
   if (!node.membership.actual && !node.membership.proposed) {
     context.addIssue({
       code: 'custom',
