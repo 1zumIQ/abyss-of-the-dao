@@ -261,7 +261,7 @@ component-selection reader 只接受 current v1；未知或未来版本失败关
 面板主体是一张单一、合并的有向依赖图：
 
 - 默认图直接展示 `proposal` 的完整选择集合及其 dependency/conflict/load-order 关系。`actual` 只为同一 owner 提供 before 对照；actual-only、已停用/卸载或已被替换的节点不进入主图，完整变化保留在统一差异与 Projection V3 action selection 中。所有拟议选中节点都显示，成员条目全关但 owner 仍在 membership 时继续显示，并以运行状态 badge 表示 `disabled`。
-- 画布边角的组件选择区由 `CardManifest candidates - (actual.components ∪ proposal.components)` 派生。物理可寻址的普通 component candidate 进入“未激活组件”并提供“激活”；未选中的互斥 implementation 单列为“其他角色池方案”并提供“切换到”，当前角色池方案不以安装状态表达。locator 不安全的普通内置组件不得现场合成。
+- 画布边角的组件选择区由 `CardManifest candidates - (actual.components ∪ proposal.components)` 派生。物理可寻址的普通 component candidate 进入“未激活组件”并提供“激活”；未选中的互斥 implementation 单列为“其他方案”并提供“切换到”，当前角色池方案不以安装状态表达。locator 不安全的普通内置组件不得现场合成。
 - 每个可达 `packageId` 或 CardComponent 只有一个可视节点；package 节点同时携带 `actual` 与 `proposed` 的精确 PackageRelease 版本，换版不复制成两个节点。共享依赖通过多条入边自然表达，不复制节点，也不增加“同时被谁依赖”的冗余说明。条目正文不成为依赖节点。
 - 节点直接区分保留、换版、版本锁定与冲突，并按 owner 类型表达变化：Package 使用“准备安装 / 已安装 / 将卸载”，普通 component 使用“准备激活 / 已激活 / 将停用”，互斥 implementation 使用“当前角色池方案 / 准备切换 / 将切换”。actual-only owner 只出现在统一差异而不进入 proposed 主图。dependency 始终按 membership 扩张：仍被选择但全部停用的目标正常满足依赖并继续扩张，未选择且没有可操作 component choice 或 Package candidate 的目标形成阻断证据；conflict 只有两个选中端点都在 proposed 图中时才展示，不能把仅有冲突声明的组件拉入默认图。
 - 图布局是确定性的只读分析结果。用户可以平移、缩放、聚焦和选择节点，但不得拖拽节点或边来暗示依赖、加载顺序或配置已经改变；所有状态改变通过明确操作完成。

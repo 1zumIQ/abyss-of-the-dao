@@ -393,7 +393,7 @@ function componentChoices(
         ? 'activate' as const
         : 'switch-role-pool' as const;
       const actionable = candidate.addressable;
-      const stateLabel = action === 'activate' ? '未激活' : '其他角色池方案';
+      const stateLabel = action === 'activate' ? '未激活' : '其他方案';
       let capabilityLabel: string;
       if (action === 'activate') {
         capabilityLabel = actionable ? '可以激活' : '当前无法激活';

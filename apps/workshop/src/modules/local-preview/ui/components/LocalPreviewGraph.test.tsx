@@ -619,7 +619,7 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'switch-role-pool',
             actionable: true,
-            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他角色池方案，可以切换',
+            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他方案，可以切换',
           },
         ] as readonly LocalPreviewGraphComponentChoiceV2[])}
         selectComponent={selectComponent}
@@ -628,7 +628,7 @@ describe('LocalPreviewGraph', () => {
     );
 
     const inactiveRegion = screen.getByRole('group', { name: '未激活组件' });
-    const rolePoolRegion = screen.getByRole('group', { name: '其他角色池方案' });
+    const rolePoolRegion = screen.getByRole('group', { name: '其他方案' });
     expect(inactiveRegion).not.toHaveAttribute('open');
     expect(rolePoolRegion).not.toHaveAttribute('open');
     expect(screen.getByText('2 项内容')).toBeInTheDocument();
@@ -640,7 +640,7 @@ describe('LocalPreviewGraph', () => {
     })).toBeInTheDocument();
 
     fireEvent.click(within(inactiveRegion).getByText('未激活组件'));
-    fireEvent.click(within(rolePoolRegion).getByText('其他角色池方案'));
+    fireEvent.click(within(rolePoolRegion).getByText('其他方案'));
 
     expect(inactiveRegion).toHaveAttribute('open');
     expect(rolePoolRegion).toHaveAttribute('open');

@@ -153,7 +153,7 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
 - 在 `http://127.0.0.1:8000` 的真实 SillyTavern 中读取《道渊》v5.3 当前状态；初始角色池为
   “Workshop 角色池注入”，“原版角色池注入”为替代方案。
 - 选择“原版角色池注入”后，Workshop 生成 1 个角色池切换、8 个目标 entry 的完整 source/target plan；
-  用户确认后应用成功，重新读取显示原版为当前方案、Workshop 仍在其他角色池方案中，待处理调整为 0。
+  用户确认后应用成功，重新读取显示原版为当前方案、Workshop 仍在其他方案中，待处理调整为 0。
 - 对已收敛状态再次应用，确认框显示无待处理调整；应用和重新读取均成功，current、alternative 与
   pending 状态没有漂移。
 - 反向选择 Workshop 方案并再次应用、重新读取；最终恢复初始 Workshop current，原版仍作为可操作的
