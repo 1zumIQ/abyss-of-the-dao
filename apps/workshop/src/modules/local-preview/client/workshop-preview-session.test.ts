@@ -282,22 +282,30 @@ function tavernApplyResponseFor(
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     plan: {
-      kind: 'resolved-target',
+      kind: 'source-target',
       snapshotId: request.snapshotId,
       registry: {
         trustDomain: 'preview',
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [],
+      evidence: [],
+      source: {
+        componentSelection: null,
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
       },
-      packages: [],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        componentSelection: {
+          coreVersion: '5.2.0',
+          cardManifestHash: `sha256:${'f'.repeat(64)}`,
+          selectedComponentIds: [],
+        },
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
+      },
     },
     releaseDocuments: [],
   };

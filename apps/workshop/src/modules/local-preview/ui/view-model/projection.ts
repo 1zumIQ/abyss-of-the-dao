@@ -88,7 +88,7 @@ function createTavernApplyCapability(
 ): LocalPreviewTavernApplyCapabilityV1 {
   if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
   if (isLocalPreviewVerdictApplicableV1(verdict)) {
-    return Object.freeze({ mode: 'resolved-target' });
+    return Object.freeze({ mode: 'source-target' });
   }
 
   const actual = input.actual;
@@ -378,7 +378,7 @@ function contentAndScopeDiagnostics(
   return Object.freeze(diagnostics);
 }
 
-function exactClosureComplete(
+function targetEvidenceComplete(
   state: LocalPreviewProposalStateV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
 ): boolean {
@@ -406,7 +406,7 @@ function exactClosureComplete(
     pkg.version !== null
     && pkg.availability === 'available'
     && hydrated.has(releaseKey(pkg.id, pkg.version))
-  )) && hydrated.size === state.packages.length;
+  ));
 }
 
 function proposalVerdict(
@@ -471,7 +471,7 @@ function proposalVerdict(
   return evaluateLocalPreviewVerdictV1({
     state,
     phase: 'complete',
-    closureComplete: exactClosureComplete(state, input.closure),
+    closureComplete: targetEvidenceComplete(state, input.closure),
     diagnostics: [
       ...historicalDiagnostics,
       ...contentAndScopeDiagnostics(state, input.packageContent),

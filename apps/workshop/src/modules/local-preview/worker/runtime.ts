@@ -50,6 +50,7 @@ import {
   type PreparedLocalPreviewProposalActionV1,
 } from '@/modules/local-preview/domain/proposal';
 import {
+  composeHydratedReleaseDocumentEvidenceV1,
   hydrateExactReleaseDocumentClosureV1,
   hydratedReleaseDocumentClosuresEquivalentV1,
   ReleaseDocumentClosureHydrationError,
@@ -119,7 +120,6 @@ import {
 } from './runtime-package-intents';
 import {
   createWorkshopTavernApplyPlanDraft,
-  createWorkshopTavernPackageRemovalPlanDraft,
   WorkshopTavernApplyPlanFailure,
 } from './tavern-apply-plan';
 import {
@@ -296,8 +296,7 @@ export class WorkshopPreviewWorkerRuntime {
   #hasImportedCard = false;
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
-  #actualClosure: HydratedReleaseDocumentClosureV1 | null = null;
-  #closure: HydratedReleaseDocumentClosureV1 | null = null;
+  #evidenceClosure: HydratedReleaseDocumentClosureV1 | null = null;
   #actualState: LocalPreviewActualStateV1 | null = null;
   #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingReleaseDocumentHydration | null = null;
@@ -333,8 +332,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#snapshot = null;
     this.#binding = null;
     this.#recognition = null;
-    this.#actualClosure = null;
-    this.#closure = null;
+    this.#evidenceClosure = null;
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
@@ -494,28 +492,38 @@ export class WorkshopPreviewWorkerRuntime {
         });
         return true;
       }
+      const recognition = this.#recognition;
+      if (recognition === null) {
+        this.#emitTavernApply({
+          source: request.source,
+          type: 'error',
+          requestId: request.requestId,
+          sessionRevision: request.sessionRevision,
+          code: 'not-ready',
+        });
+        return true;
+      }
       let response: WorkshopTavernApplyWorkerResponseV1;
       if (capability.mode === 'package-removal') {
-        response = createWorkshopTavernPackageRemovalPlanDraft({
+        response = createWorkshopTavernApplyPlanDraft({
+          mode: 'remove-packages',
           requestId: request.requestId,
           snapshotId: request.snapshotId,
           sessionRevision: request.sessionRevision,
           descriptor: registry.descriptor,
+          index: registry.index.current,
           snapshot,
+          recognition,
+          evidenceClosure: this.#evidenceClosure,
           removePackageIds: capability.removePackageIds,
         });
       } else {
         const binding = this.#binding;
-        const recognition = this.#recognition;
         const proposal = this.#proposalState;
-        const actualClosure = this.#actualClosure;
-        const closure = this.#closure;
         if (
           binding === null
-          || recognition === null
           || proposal === null
-          || actualClosure === null
-          || closure === null
+          || this.#evidenceClosure === null
         ) {
           this.#emitTavernApply({
             source: request.source,
@@ -527,6 +535,7 @@ export class WorkshopPreviewWorkerRuntime {
           return true;
         }
         response = createWorkshopTavernApplyPlanDraft({
+          mode: 'proposal',
           requestId: request.requestId,
           snapshotId: request.snapshotId,
           sessionRevision: request.sessionRevision,
@@ -536,8 +545,7 @@ export class WorkshopPreviewWorkerRuntime {
           binding,
           recognition,
           proposal,
-          actualClosure,
-          closure,
+          evidenceClosure: this.#evidenceClosure,
           packageContent: this.#packageContent,
         });
       }
@@ -662,8 +670,7 @@ export class WorkshopPreviewWorkerRuntime {
       hasImportedCard: this.#hasImportedCard,
       binding: this.#binding,
       recognition: this.#recognition,
-      actualClosure: this.#actualClosure,
-      closure: this.#closure,
+      evidenceClosure: this.#evidenceClosure,
       actualState: this.#actualState,
       proposalState: this.#proposalState,
       packageContent: this.#packageContent,
@@ -682,8 +689,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#hasImportedCard = checkpoint.hasImportedCard;
     this.#binding = checkpoint.binding;
     this.#recognition = checkpoint.recognition;
-    this.#actualClosure = checkpoint.actualClosure;
-    this.#closure = checkpoint.closure;
+    this.#evidenceClosure = checkpoint.evidenceClosure;
     this.#actualState = checkpoint.actualState;
     this.#proposalState = checkpoint.proposalState;
     restoreWorkshopPreviewWorkerCheckpointCollections(checkpoint, {
@@ -943,8 +949,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#snapshot = snapshot;
     this.#binding = binding;
     this.#recognition = recognition;
-    this.#actualClosure = null;
-    this.#closure = null;
+    this.#evidenceClosure = null;
     this.#hasImportedCard = true;
     this.#rebuildActualAndProposed();
     this.#rebuildActualStateAndContent();
@@ -1145,7 +1150,7 @@ export class WorkshopPreviewWorkerRuntime {
       mutation,
       undo: Object.freeze({
         kind: 'proposal' as const,
-        previousClosure: this.#closure,
+        previousEvidenceClosure: this.#evidenceClosure,
         previousPackageContent: Object.freeze([...this.#packageContent]),
         intent,
       }),
@@ -1212,21 +1217,30 @@ export class WorkshopPreviewWorkerRuntime {
 
   #commitProposalAction(
     pending: PendingProposalCommit,
-    closure: HydratedReleaseDocumentClosureV1 | null,
+    hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
   ): void {
     const releaseDefaults = pending.prepared.result.status === 'resolved'
-      ? closure === null
+      ? hydratedTargetEvidence === null
         ? null
         : this.#releaseDefaultsForClosure(
             pending.prepared.result.packages,
-            closure,
+            hydratedTargetEvidence,
           )
       : null;
     this.#proposalState = commitPreparedLocalPreviewProposalActionV1(
       pending.prepared,
       releaseDefaults,
     );
-    this.#closure = closure;
+    const targetSelections = pending.prepared.result.status === 'resolved'
+      ? pending.prepared.result.packages.map(({ packageId, version }) => ({
+          packageId,
+          version,
+        }))
+      : [];
+    this.#evidenceClosure = this.#composeEvidenceClosure(
+      hydratedTargetEvidence,
+      targetSelections,
+    );
     if (pending.mutation.kind === 'intent') {
       this.#packageIntentCoordinator.commit(
         pending.mutation.packageId,
@@ -1243,8 +1257,8 @@ export class WorkshopPreviewWorkerRuntime {
       pending.prepared.before,
       this.#proposalState,
     ) && hydratedReleaseDocumentClosuresEquivalentV1(
-      closure,
-      pending.undo.previousClosure,
+      this.#evidenceClosure,
+      pending.undo.previousEvidenceClosure,
     )) {
       this.#proposalState = discardLastLocalPreviewProposalUndoFrameV1(
         this.#proposalState,
@@ -1253,6 +1267,41 @@ export class WorkshopPreviewWorkerRuntime {
       this.#undo.push(pending.undo);
     }
     this.#rebuildProposedFromProposalState();
+  }
+
+  #composeEvidenceClosure(
+    addition: HydratedReleaseDocumentClosureV1 | null,
+    targetSelections: readonly Readonly<{
+      packageId: string;
+      version: string;
+    }>[],
+  ): HydratedReleaseDocumentClosureV1 | null {
+    const sources = [this.#evidenceClosure, addition].filter(
+      (candidate): candidate is HydratedReleaseDocumentClosureV1 => (
+        candidate !== null
+      ),
+    );
+    if (sources.length === 0) return null;
+    const selections = new Map<string, Readonly<{
+      packageId: string;
+      version: string;
+    }>>();
+    for (const [packageId, version] of this.#actualReleases) {
+      selections.set(localPreviewPackageContentKey(packageId, version), {
+        packageId,
+        version,
+      });
+    }
+    for (const selection of targetSelections) {
+      selections.set(
+        localPreviewPackageContentKey(selection.packageId, selection.version),
+        selection,
+      );
+    }
+    return composeHydratedReleaseDocumentEvidenceV1({
+      sources,
+      selections: [...selections.values()],
+    });
   }
 
   #synchronizePackageContentFromProposal(): void {
@@ -1278,7 +1327,7 @@ export class WorkshopPreviewWorkerRuntime {
     const proposal = this.#proposalState ?? createLocalPreviewProposalStateV1(
       this.#actualState,
     );
-    const previousClosure = this.#closure;
+    const previousEvidenceClosure = this.#evidenceClosure;
     const previousPackageContent = Object.freeze([...this.#packageContent]);
     this.#proposalState = applyLocalPreviewDirectSwitchActionV1(proposal, {
       actionId: request.actionId,
@@ -1287,7 +1336,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#synchronizePackageContentFromProposal();
     this.#undo.push(Object.freeze({
       kind: 'proposal',
-      previousClosure,
+      previousEvidenceClosure,
       previousPackageContent,
       intent: null,
     }));
@@ -1308,7 +1357,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (!this.#proposalState) throw new UndoUnavailableError();
     this.#proposalState = undoLocalPreviewProposalActionV1(this.#proposalState);
-    this.#closure = undo.previousClosure;
+    this.#evidenceClosure = undo.previousEvidenceClosure;
     this.#packageContent.clear();
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
@@ -1487,20 +1536,21 @@ export class WorkshopPreviewWorkerRuntime {
     });
     this.#assertCommitFence(request, actionEpoch, pending.registry);
     if (pending.lane === 'actual') {
-      this.#actualClosure = closure;
-      this.#closure = closure;
+      this.#evidenceClosure = closure;
       this.#rebuildActualStateAndContent();
     } else if (pending.proposal) {
       this.#commitProposalAction(pending.proposal, closure);
     } else {
-      this.#closure = closure;
+      this.#evidenceClosure = this.#composeEvidenceClosure(
+        closure,
+        pending.selections,
+      );
     }
   }
 
   #clearTransientPlan(): void {
     this.#pendingHydration = null;
-    this.#actualClosure = null;
-    this.#closure = null;
+    this.#evidenceClosure = null;
     this.#actualState = null;
     this.#proposalState = null;
     this.#packageContent.clear();
@@ -1545,7 +1595,7 @@ export class WorkshopPreviewWorkerRuntime {
       snapshot: this.#snapshot,
       binding: this.#binding,
       recognition: this.#recognition,
-      closure: this.#closure,
+      closure: this.#evidenceClosure,
     });
     const provisionalActual = this.#actualState;
     const currentProposal = this.#proposalState
@@ -1560,7 +1610,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
     this.#rebuildProposedFromProposalState();
     this.#packageContent.clear();
-    for (const release of this.#closure?.releases ?? []) {
+    for (const release of this.#evidenceClosure?.releases ?? []) {
       const recognition = this.#recognition.releases.find((candidate) => (
         candidate.packageId === release.packageId
         && candidate.version === release.version
@@ -1726,14 +1776,14 @@ export class WorkshopPreviewWorkerRuntime {
         ],
       };
 
-    const closure = this.#closure === null
+    const closure = this.#evidenceClosure === null
       ? null
       : {
-        status: this.#closure.status,
-        releases: this.#closure.usage.releases,
-        releaseDocumentBytes: this.#closure.usage.releaseDocumentBytes,
-        entries: this.#closure.usage.entries,
-        withdrawn: this.#closure.withdrawn.length,
+        status: this.#evidenceClosure.status,
+        releases: this.#evidenceClosure.usage.releases,
+        releaseDocumentBytes: this.#evidenceClosure.usage.releaseDocumentBytes,
+        entries: this.#evidenceClosure.usage.entries,
+        withdrawn: this.#evidenceClosure.withdrawn.length,
       } as const;
 
     const projection = checking
@@ -1785,7 +1835,7 @@ export class WorkshopPreviewWorkerRuntime {
       registryIndex: this.#registry?.index ?? null,
       actual: this.#actualState,
       proposalState: this.#proposalState,
-      closure: this.#closure,
+      closure: this.#evidenceClosure,
       packageContent,
       packageIntents: this.#packageIntentCoordinator.current,
       sessionRevision: Math.max(0, this.#latestRevision),

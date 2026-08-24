@@ -63,7 +63,7 @@ function createPreview(input: Readonly<{
                 removePackageIds: ['mod:publisher.example'],
               }
             : input.applicable
-              ? { mode: 'resolved-target' }
+              ? { mode: 'source-target' }
               : null,
         },
         diff: {

@@ -17,7 +17,7 @@ import {
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the current-only browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 9 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 10 as const;
 /**
  * The current host contract depends on SillyTavern's public
  * `writeExtensionFieldBulk` character writer.
@@ -723,102 +723,77 @@ export const workshopTavernPlanEntryBodySchemaV1 = z.strictObject({
   mode: z.enum(['preserve-current', 'restore-signed']),
 });
 
-const workshopTavernPlanInventoryEntrySchemaV1 = z.strictObject({
+export const workshopTavernPlanReleaseSchemaV1 = z.strictObject({
+  packageId: boundedIdentifierSchema,
+  version: boundedIdentifierSchema,
+  artifactSha256: lowercaseSha256Schema,
+  releaseDocumentSha256: lowercaseSha256Schema,
+});
+
+const workshopTavernPlanSourceEntrySchemaV1 = z.strictObject({
   entryId: boundedIdentifierSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
   enabled: z.boolean(),
+});
+
+const workshopTavernPlanTargetEntrySchemaV1 =
+  workshopTavernPlanSourceEntrySchemaV1.extend({
   body: workshopTavernPlanEntryBodySchemaV1,
 });
 
-export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
-  release: workshopTavernReleaseIdentitySchemaV1,
-  entries: z.array(workshopTavernPlanInventoryEntrySchemaV1)
+export const workshopTavernPlanSourcePackageSchemaV1 = z.strictObject({
+  release: workshopTavernPlanReleaseSchemaV1,
+  entries: z.array(workshopTavernPlanSourceEntrySchemaV1)
     .min(1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
-export const workshopTavernUnmanagedRegexRemovalPackageSchemaV1 = z.strictObject({
-  release: workshopTavernReleaseIdentitySchemaV1,
-  entries: z.array(z.strictObject({
-    entryId: boundedIdentifierSchema,
-    kind: z.literal('regex'),
-  })).min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+export const workshopTavernPlanTargetPackageSchemaV1 = z.strictObject({
+  release: workshopTavernPlanReleaseSchemaV1,
+  entries: z.array(workshopTavernPlanTargetEntrySchemaV1)
+    .min(1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
-const workshopTavernBuiltinRegexImplementationSchemaV1 = z.strictObject({
-  sourceComponentId: z.enum([
-    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
-    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-  ]),
-  targetComponentId: z.enum([
-    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
-    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-  ]),
-});
-
-const workshopTavernBuiltinRegexStateSchemaV1 = z.strictObject({
-  enabled: z.boolean(),
-  content: workshopTavernRegexObservableContentSchemaV1,
-});
-
-export const workshopTavernBuiltinRegexChangeSchemaV1 = z.strictObject({
+const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   sourceId: opaqueIdSchema,
-  sourceEntryId: boundedIdentifierSchema,
-  targetEntryId: boundedIdentifierSchema,
+  entryId: boundedIdentifierSchema,
+  componentId: z.enum([
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+  ]).nullable(),
   sourceIdentity: z.strictObject({
     id: lowercaseUuidV4Schema,
     scriptName: z.string().min(1).max(1_024),
   }),
-  initial: workshopTavernBuiltinRegexStateSchemaV1,
-  target: workshopTavernBuiltinRegexStateSchemaV1,
-  implementation: workshopTavernBuiltinRegexImplementationSchemaV1.nullable(),
-}).superRefine((change, context) => {
-  const contentUnchanged = canonicalizeJson(change.initial.content)
-    === canonicalizeJson(change.target.content);
-  if (change.implementation === null) {
-    if (
-      change.sourceEntryId !== change.targetEntryId
-      || !contentUnchanged
-      || change.initial.enabled === change.target.enabled
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['implementation'],
-        message: 'Ordinary built-in Regex change must only change enabled',
-      });
-    }
-    return;
-  }
-  if (
-    change.implementation.sourceComponentId
-      === change.implementation.targetComponentId
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['implementation'],
-      message: 'Built-in Regex implementation change is invalid',
-    });
-  }
+  enabled: z.boolean(),
+  content: workshopTavernRegexObservableContentSchemaV1,
 });
 
-function addDuplicateBuiltinRegexIdentityIssues(
-  changes: readonly z.infer<typeof workshopTavernBuiltinRegexChangeSchemaV1>[],
+const workshopTavernPrimaryWorldbookStateSchemaV1 = z.strictObject({
+  sourceId: opaqueIdSchema,
+  enabled: z.boolean(),
+});
+
+function addDuplicateCardRegexIdentityIssues(
+  states: readonly z.infer<typeof workshopTavernCardRegexStateSchemaV1>[],
   context: z.RefinementCtx,
+  statePath: 'source' | 'target',
 ): void {
   const sourceIds = new Set<string>();
   const regexIds = new Set<string>();
   const scriptNames = new Set<string>();
-  for (const [index, change] of changes.entries()) {
-    for (const [set, value, path] of [
-      [sourceIds, change.sourceId, ['sourceId']],
-      [regexIds, change.sourceIdentity.id, ['sourceIdentity', 'id']],
-      [scriptNames, change.sourceIdentity.scriptName, ['sourceIdentity', 'scriptName']],
+  for (const [index, state] of states.entries()) {
+    for (const [set, value, fieldPath] of [
+      [sourceIds, state.sourceId, ['sourceId']],
+      [regexIds, state.sourceIdentity.id, ['sourceIdentity', 'id']],
+      [scriptNames, state.sourceIdentity.scriptName, ['sourceIdentity', 'scriptName']],
     ] as const) {
       if (set.has(value)) {
         context.addIssue({
           code: 'custom',
-          path: ['builtinRegexChanges', index, ...path],
-          message: 'Built-in Regex change identities must be unique',
+          path: [statePath, 'cardRegexes', index, ...fieldPath],
+          message: 'Card Regex state identities must be unique',
         });
       }
       set.add(value);
@@ -826,17 +801,76 @@ function addDuplicateBuiltinRegexIdentityIssues(
   }
 }
 
-function addBuiltinRegexImplementationIssues(
-  changes: readonly z.infer<typeof workshopTavernBuiltinRegexChangeSchemaV1>[],
+function addCardRegexTransitionIssues(
+  source: readonly z.infer<typeof workshopTavernCardRegexStateSchemaV1>[],
+  target: readonly z.infer<typeof workshopTavernCardRegexStateSchemaV1>[],
   context: z.RefinementCtx,
 ): void {
-  const implementationChanges = changes.filter(
-    (change) => change.implementation !== null,
-  );
-  if (implementationChanges.length === 0) return;
-  const implementation = implementationChanges[0]!.implementation!;
-  const sameImplementation = implementationChanges.every((change) => (
-    canonicalizeJson(change.implementation) === canonicalizeJson(implementation)
+  addDuplicateCardRegexIdentityIssues(source, context, 'source');
+  addDuplicateCardRegexIdentityIssues(target, context, 'target');
+  const targetBySourceId = new Map(target.map((state) => (
+    [state.sourceId, state] as const
+  )));
+  if (targetBySourceId.size !== source.length || target.length !== source.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['target', 'cardRegexes'],
+      message: 'Card Regex source and target scopes must be identical',
+    });
+    return;
+  }
+  const implementationTransitions: Array<Readonly<{
+    source: z.infer<typeof workshopTavernCardRegexStateSchemaV1>;
+    target: z.infer<typeof workshopTavernCardRegexStateSchemaV1>;
+  }>> = [];
+  for (const [index, initial] of source.entries()) {
+    const desired = targetBySourceId.get(initial.sourceId);
+    if (
+      desired === undefined
+      || canonicalizeJson(desired.sourceIdentity)
+        !== canonicalizeJson(initial.sourceIdentity)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['target', 'cardRegexes', index],
+        message: 'Card Regex target must preserve its captured identity',
+      });
+      continue;
+    }
+    if (initial.componentId === null || desired.componentId === null) {
+      if (
+        initial.componentId !== null
+        || desired.componentId !== null
+        || initial.entryId !== desired.entryId
+        || canonicalizeJson(initial.content) !== canonicalizeJson(desired.content)
+        || initial.enabled === desired.enabled
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['target', 'cardRegexes', index],
+          message: 'Ordinary Card Regex transitions may only change enabled',
+        });
+      }
+      continue;
+    }
+    if (initial.componentId === desired.componentId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['target', 'cardRegexes', index, 'componentId'],
+        message: 'Card Regex implementation transition must change component',
+      });
+      continue;
+    }
+    implementationTransitions.push({ source: initial, target: desired });
+  }
+  if (implementationTransitions.length === 0) return;
+  const implementation = {
+    sourceComponentId: implementationTransitions[0]!.source.componentId!,
+    targetComponentId: implementationTransitions[0]!.target.componentId!,
+  };
+  const sameImplementation = implementationTransitions.every((transition) => (
+    transition.source.componentId === implementation.sourceComponentId
+    && transition.target.componentId === implementation.targetComponentId
   ));
   const expectedMembers = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
   const membersAreReviewed = expectedMembers.every((reviewed) => {
@@ -844,157 +878,272 @@ function addBuiltinRegexImplementationIssues(
       === WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy
       ? reviewed.sourceEntryId
       : reviewed.generatedEntryId;
-    return implementationChanges.some((change) => (
-      change.sourceEntryId === reviewed.sourceEntryId
-      && change.targetEntryId === expectedTargetEntryId
+    return implementationTransitions.some((transition) => (
+      transition.source.entryId === reviewed.sourceEntryId
+      && transition.target.entryId === expectedTargetEntryId
     ));
   });
-  const hasMutation = implementationChanges.some((change) => (
-    change.sourceEntryId !== change.targetEntryId
-    || change.initial.enabled !== change.target.enabled
-    || canonicalizeJson(change.initial.content)
-      !== canonicalizeJson(change.target.content)
+  const hasMutation = implementationTransitions.some((transition) => (
+    transition.source.entryId !== transition.target.entryId
+    || transition.source.enabled !== transition.target.enabled
+    || canonicalizeJson(transition.source.content)
+      !== canonicalizeJson(transition.target.content)
   ));
   if (
-    implementationChanges.length !== expectedMembers.length
+    implementationTransitions.length !== expectedMembers.length
     || !sameImplementation
     || !membersAreReviewed
     || !hasMutation
   ) {
     context.addIssue({
       code: 'custom',
-      path: ['builtinRegexChanges'],
-      message: 'Built-in Regex implementation must use one reviewed group',
+      path: ['target', 'cardRegexes'],
+      message: 'Card Regex implementation must use one reviewed group',
     });
   }
 }
 
-export const workshopTavernResolvedTargetApplyPlanSchemaV2 = z.strictObject({
-  kind: z.literal('resolved-target'),
-  snapshotId: opaqueIdSchema,
-  registry: workshopTavernRegistryIdentitySchemaV1,
-  componentSelection: workshopTavernComponentSelectionStateSchemaV1,
-  packages: z.array(workshopTavernPlanPackageSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
-  unmanagedRegexRemovals: z.array(
-    workshopTavernUnmanagedRegexRemovalPackageSchemaV1,
-  ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
-  builtinRegexChanges: z.array(
-    workshopTavernBuiltinRegexChangeSchemaV1,
-  ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  primarySwitches: z.array(z.strictObject({
-    sourceId: opaqueIdSchema,
-    enabled: z.boolean(),
-  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-}).superRefine((plan, context) => {
+function addPlanPackageIssues(
+  packages: readonly Readonly<{
+    release: z.infer<typeof workshopTavernPlanReleaseSchemaV1>;
+    entries: readonly Readonly<{ entryId: string }>[];
+  }>[],
+  context: z.RefinementCtx,
+  path: 'source' | 'target',
+): void {
   const packageIds = new Set<string>();
   const entryIds = new Set<string>();
-  let entryCount = 0;
-  for (const [packageIndex, pkg] of plan.packages.entries()) {
+  for (const [packageIndex, pkg] of packages.entries()) {
     if (packageIds.has(pkg.release.packageId)) {
       context.addIssue({
         code: 'custom',
-        path: ['packages', packageIndex, 'release', 'packageId'],
+        path: [path, 'packages', packageIndex, 'release', 'packageId'],
         message: 'Plan package IDs must be unique',
       });
     }
     packageIds.add(pkg.release.packageId);
     for (const [entryIndex, entry] of pkg.entries.entries()) {
-      entryCount += 1;
       if (entryIds.has(entry.entryId)) {
         context.addIssue({
           code: 'custom',
-          path: ['packages', packageIndex, 'entries', entryIndex, 'entryId'],
+          path: [path, 'packages', packageIndex, 'entries', entryIndex, 'entryId'],
           message: 'Plan entry IDs must be unique',
         });
       }
       entryIds.add(entry.entryId);
     }
   }
-  for (const [packageIndex, pkg] of plan.unmanagedRegexRemovals.entries()) {
-    if (packageIds.has(pkg.release.packageId)) {
-      context.addIssue({
-        code: 'custom',
-        path: [
-          'unmanagedRegexRemovals',
-          packageIndex,
-          'release',
-          'packageId',
-        ],
-        message: 'Target and removal package IDs must be disjoint and unique',
-      });
-    }
-    packageIds.add(pkg.release.packageId);
-    for (const [entryIndex, entry] of pkg.entries.entries()) {
-      entryCount += 1;
-      if (entryIds.has(entry.entryId)) {
-        context.addIssue({
-          code: 'custom',
-          path: [
-            'unmanagedRegexRemovals',
-            packageIndex,
-            'entries',
-            entryIndex,
-            'entryId',
-          ],
-          message: 'Target and removal entry IDs must be unique',
-        });
-      }
-      entryIds.add(entry.entryId);
-    }
-  }
+}
+
+function addPrimaryWorldbookTransitionIssues(
+  source: readonly z.infer<typeof workshopTavernPrimaryWorldbookStateSchemaV1>[],
+  target: readonly z.infer<typeof workshopTavernPrimaryWorldbookStateSchemaV1>[],
+  context: z.RefinementCtx,
+): void {
+  const sourceIds = new Set(source.map(({ sourceId }) => sourceId));
+  const targetIds = new Set(target.map(({ sourceId }) => sourceId));
   if (
-    plan.packages.length + plan.unmanagedRegexRemovals.length
-      > WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages
+    sourceIds.size !== source.length
+    || targetIds.size !== target.length
+    || sourceIds.size !== targetIds.size
+    || [...sourceIds].some((sourceId) => !targetIds.has(sourceId))
   ) {
     context.addIssue({
       code: 'custom',
-      path: ['unmanagedRegexRemovals'],
-      message: 'Plan release count exceeds its aggregate limit',
+      path: ['target', 'primaryWorldbooks'],
+      message: 'Primary Worldbook source and target scopes must be identical',
     });
+    return;
   }
-  if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packages'],
-      message: 'Plan entry count exceeds its aggregate limit',
-    });
-  }
-  addDuplicateBuiltinRegexIdentityIssues(plan.builtinRegexChanges, context);
-  addBuiltinRegexImplementationIssues(plan.builtinRegexChanges, context);
-});
-
-const workshopTavernRemovalPackageIdsSchemaV2 = z.array(
-  workshopTavernReleaseIdentitySchemaV1.shape.packageId,
-).min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).superRefine(
-  (packageIds, context) => {
-    const unique = new Set(packageIds);
-    const sorted = [...packageIds].sort((left, right) => (
-      left < right ? -1 : left > right ? 1 : 0
-    ));
-    if (
-      unique.size !== packageIds.length
-      || packageIds.some((packageId, index) => packageId !== sorted[index])
-    ) {
+  const sourceById = new Map(source.map((state) => [state.sourceId, state]));
+  for (const [index, desired] of target.entries()) {
+    if (sourceById.get(desired.sourceId)?.enabled === desired.enabled) {
       context.addIssue({
         code: 'custom',
-        message: 'Removal package IDs must be unique and sorted',
+        path: ['target', 'primaryWorldbooks', index, 'enabled'],
+        message: 'Primary Worldbook transitions must change enabled',
       });
     }
-  },
-);
+  }
+}
 
-export const workshopTavernPackageRemovalApplyPlanSchemaV2 = z.strictObject({
-  kind: z.literal('package-removal'),
-  snapshotId: opaqueIdSchema,
-  registry: workshopTavernRegistryIdentitySchemaV1,
-  removePackageIds: workshopTavernRemovalPackageIdsSchemaV2,
+const workshopTavernApplySourceSchemaV1 = z.strictObject({
+  componentSelection: workshopTavernComponentSelectionStateSchemaV1.nullable(),
+  packages: z.array(workshopTavernPlanSourcePackageSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  cardRegexes: z.array(workshopTavernCardRegexStateSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  primaryWorldbooks: z.array(workshopTavernPrimaryWorldbookStateSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
-export const workshopTavernApplyPlanSchemaV2 = z.discriminatedUnion('kind', [
-  workshopTavernResolvedTargetApplyPlanSchemaV2,
-  workshopTavernPackageRemovalApplyPlanSchemaV2,
-]);
+const workshopTavernApplyTargetSchemaV1 = z.strictObject({
+  componentSelection: workshopTavernComponentSelectionStateSchemaV1.nullable(),
+  packages: z.array(workshopTavernPlanTargetPackageSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  cardRegexes: z.array(workshopTavernCardRegexStateSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  primaryWorldbooks: z.array(workshopTavernPrimaryWorldbookStateSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
+function planReleaseKey(
+  release: z.infer<typeof workshopTavernPlanReleaseSchemaV1>,
+): string {
+  return `${release.packageId}\u0000${release.version}\u0000`
+    + `${release.artifactSha256}\u0000${release.releaseDocumentSha256}`;
+}
+
+function evidenceReleaseKey(
+  release: z.infer<typeof workshopTavernReleaseIdentitySchemaV1>,
+): string {
+  return planReleaseKey({
+    packageId: release.packageId,
+    version: release.version,
+    artifactSha256: release.artifact.sha256,
+    releaseDocumentSha256: release.releaseDocumentSha256,
+  });
+}
+
+export const workshopTavernSourceTargetApplyPlanSchemaV3 = z.strictObject({
+  kind: z.literal('source-target'),
+  snapshotId: opaqueIdSchema,
+  registry: workshopTavernRegistryIdentitySchemaV1,
+  evidence: z.array(workshopTavernReleaseIdentitySchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
+  source: workshopTavernApplySourceSchemaV1,
+  target: workshopTavernApplyTargetSchemaV1,
+}).superRefine((plan, context) => {
+  addPlanPackageIssues(plan.source.packages, context, 'source');
+  addPlanPackageIssues(plan.target.packages, context, 'target');
+  addCardRegexTransitionIssues(
+    plan.source.cardRegexes,
+    plan.target.cardRegexes,
+    context,
+  );
+  addPrimaryWorldbookTransitionIssues(
+    plan.source.primaryWorldbooks,
+    plan.target.primaryWorldbooks,
+    context,
+  );
+
+  const sourceReleases = new Map(plan.source.packages.map((pkg) => (
+    [planReleaseKey(pkg.release), pkg] as const
+  )));
+  const targetReleases = new Map(plan.target.packages.map((pkg) => (
+    [planReleaseKey(pkg.release), pkg] as const
+  )));
+  for (const [key, sourcePackage] of sourceReleases) {
+    const targetPackage = targetReleases.get(key);
+    if (targetPackage === undefined) continue;
+    const sourceInventory = sourcePackage.entries.map(({ entryId, kind }) => ({
+      entryId,
+      kind,
+    }));
+    const targetInventory = targetPackage.entries.map(({ entryId, kind }) => ({
+      entryId,
+      kind,
+    }));
+    if (canonicalizeJson(sourceInventory) !== canonicalizeJson(targetInventory)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['target', 'packages'],
+        message: 'The same release must keep one exact entry inventory',
+      });
+    }
+  }
+  const selectedReleaseKeys = new Set([
+    ...sourceReleases.keys(),
+    ...targetReleases.keys(),
+  ]);
+  const releaseIdentityByCoordinate = new Map<string, string>();
+  for (const state of [plan.source, plan.target]) {
+    for (const pkg of state.packages) {
+      const coordinate = `${pkg.release.packageId}\u0000${pkg.release.version}`;
+      const identity = planReleaseKey(pkg.release);
+      const existing = releaseIdentityByCoordinate.get(coordinate);
+      if (existing !== undefined && existing !== identity) {
+        context.addIssue({
+          code: 'custom',
+          path: ['target', 'packages'],
+          message: 'One release coordinate must have one exact identity',
+        });
+      }
+      releaseIdentityByCoordinate.set(coordinate, identity);
+    }
+  }
+  if (selectedReleaseKeys.size > WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages) {
+    context.addIssue({
+      code: 'custom',
+      path: ['target', 'packages'],
+      message: 'Plan release closure exceeds its aggregate limit',
+    });
+  }
+
+  const logicalEntryKeys = new Set<string>();
+  for (const state of [plan.source, plan.target]) {
+    for (const pkg of state.packages) {
+      for (const entry of pkg.entries) {
+        logicalEntryKeys.add(`${pkg.release.packageId}\u0000${entry.entryId}`);
+      }
+    }
+    for (const entry of state.cardRegexes) {
+      logicalEntryKeys.add(`card-regex\u0000${entry.sourceId}`);
+    }
+    for (const entry of state.primaryWorldbooks) {
+      logicalEntryKeys.add(`primary-worldbook\u0000${entry.sourceId}`);
+    }
+  }
+  if (logicalEntryKeys.size > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
+    context.addIssue({
+      code: 'custom',
+      path: ['target'],
+      message: 'Plan entry closure exceeds its aggregate limit',
+    });
+  }
+
+  const evidenceKeys = new Set<string>();
+  for (const [index, release] of plan.evidence.entries()) {
+    const key = evidenceReleaseKey(release);
+    if (evidenceKeys.has(key) || !selectedReleaseKeys.has(key)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['evidence', index],
+        message: 'Plan evidence must be unique and selected by source or target',
+      });
+    }
+    evidenceKeys.add(key);
+  }
+
+  for (const [packageIndex, pkg] of plan.target.packages.entries()) {
+    const sourcePackage = sourceReleases.get(planReleaseKey(pkg.release));
+    for (const [entryIndex, entry] of pkg.entries.entries()) {
+      if (entry.body.mode === 'restore-signed') {
+        if (!evidenceKeys.has(planReleaseKey(pkg.release))) {
+          context.addIssue({
+            code: 'custom',
+            path: ['target', 'packages', packageIndex, 'entries', entryIndex, 'body'],
+            message: 'Signed restore requires plan evidence',
+          });
+        }
+        continue;
+      }
+      const sourceEntry = sourcePackage?.entries.find((candidate) => (
+        candidate.entryId === entry.entryId
+      ));
+      if (sourceEntry?.kind !== entry.kind) {
+        context.addIssue({
+          code: 'custom',
+          path: ['target', 'packages', packageIndex, 'entries', entryIndex, 'body'],
+          message: 'Preserve-current requires the exact source entry',
+        });
+      }
+    }
+  }
+});
+
+export const workshopTavernApplyPlanSchemaV3 =
+  workshopTavernSourceTargetApplyPlanSchemaV3;
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
@@ -1034,7 +1183,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       ...frameMessageBase,
       type: z.literal('prepare-apply'),
       actionId: actionIdSchema,
-      plan: workshopTavernApplyPlanSchemaV2,
+      plan: workshopTavernApplyPlanSchemaV3,
       registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1,
       artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
         .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
@@ -1224,11 +1373,11 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-const workshopTavernFrameMessageEnvelopeSchemaV9 = createEnvelopeSchema(
+const workshopTavernFrameMessageEnvelopeSchemaV10 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageDataSchemaV1,
 );
-const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
+const workshopTavernHostMessageEnvelopeSchemaV10 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1236,14 +1385,14 @@ const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
-  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV9,
+  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV10,
   migrate: (persisted) => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
-  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV9,
+  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV10,
   migrate: (persisted) => persisted.data,
 });
 
@@ -1292,18 +1441,22 @@ export type WorkshopTavernCapturedInstallationSummaryV1 = z.infer<
 export type WorkshopTavernSnapshotV1 = z.infer<
   typeof workshopTavernSnapshotSchemaV1
 >;
-export type WorkshopTavernApplyPlanV2 = z.infer<
-  typeof workshopTavernApplyPlanSchemaV2
+export type WorkshopTavernPlanReleaseV1 = z.infer<
+  typeof workshopTavernPlanReleaseSchemaV1
 >;
-export type WorkshopTavernResolvedTargetApplyPlanV2 = z.infer<
-  typeof workshopTavernResolvedTargetApplyPlanSchemaV2
+export type WorkshopTavernPlanSourcePackageV1 = z.infer<
+  typeof workshopTavernPlanSourcePackageSchemaV1
 >;
-export type WorkshopTavernPackageRemovalApplyPlanV2 = z.infer<
-  typeof workshopTavernPackageRemovalApplyPlanSchemaV2
+export type WorkshopTavernPlanTargetPackageV1 = z.infer<
+  typeof workshopTavernPlanTargetPackageSchemaV1
 >;
-export type WorkshopTavernBuiltinRegexChangeV1 = z.infer<
-  typeof workshopTavernBuiltinRegexChangeSchemaV1
+export type WorkshopTavernCardRegexStateV1 = z.infer<
+  typeof workshopTavernCardRegexStateSchemaV1
 >;
+export type WorkshopTavernSourceTargetApplyPlanV3 = z.infer<
+  typeof workshopTavernSourceTargetApplyPlanSchemaV3
+>;
+export type WorkshopTavernApplyPlanV3 = WorkshopTavernSourceTargetApplyPlanV3;
 export type WorkshopTavernArtifactTransferV1 = z.infer<
   typeof workshopTavernArtifactTransferSchemaV1
 >;

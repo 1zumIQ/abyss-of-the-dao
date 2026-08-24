@@ -555,22 +555,30 @@ function tavernApplyPlan() {
     requestId: 'request-test',
     sessionRevision: 1,
     plan: {
-      kind: 'resolved-target' as const,
+      kind: 'source-target' as const,
       snapshotId: 'snapshot-test',
       registry: {
         trustDomain: 'preview' as const,
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [],
+      evidence: [],
+      source: {
+        componentSelection: null,
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
       },
-      packages: [],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        componentSelection: {
+          coreVersion: '5.2.0',
+          cardManifestHash: `sha256:${'f'.repeat(64)}`,
+          selectedComponentIds: [],
+        },
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
+      },
     },
     releaseDocuments: [],
   };

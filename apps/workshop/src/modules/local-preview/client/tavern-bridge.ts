@@ -4,7 +4,7 @@ import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlanV3,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -95,7 +95,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribe(listener: () => void): () => void;
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
-    plan: WorkshopTavernApplyPlanV2,
+    plan: WorkshopTavernApplyPlanV3,
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
@@ -1007,7 +1007,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
     },
     prepareApply(
-      plan: WorkshopTavernApplyPlanV2,
+      plan: WorkshopTavernApplyPlanV3,
       registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {

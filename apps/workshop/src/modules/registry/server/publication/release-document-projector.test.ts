@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernResolvedTargetApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -709,23 +709,39 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
-    kind: 'resolved-target',
+  const tavernPlan = workshopTavernApplyPlanSchemaV3.parse({
+    kind: 'source-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
       trustDomain: descriptor.trustDomain,
       generation: descriptor.generation,
       indexSha256: descriptor.indexSha256,
     },
-    componentSelection: {
-      coreVersion: '5.2.0',
-      cardManifestHash: `sha256:${'c'.repeat(64)}`,
-      selectedComponentIds: [],
+    evidence: [release],
+    source: {
+      componentSelection: null,
+      packages: [],
+      cardRegexes: [],
+      primaryWorldbooks: [],
     },
-    packages: [{ release, entries: packageEntries }],
-    unmanagedRegexRemovals: [],
-    builtinRegexChanges: [],
-    primarySwitches: [],
+    target: {
+      componentSelection: {
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'c'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
+      packages: [{
+        release: {
+          packageId: release.packageId,
+          version: release.version,
+          artifactSha256: release.artifact.sha256,
+          releaseDocumentSha256: release.releaseDocumentSha256,
+        },
+        entries: packageEntries,
+      }],
+      cardRegexes: [],
+      primaryWorldbooks: [],
+    },
   });
   const keyRegistry: WorkshopDymodPublicKeyRegistryEnvelopeV1 = {
     schemaVersion: 1,
@@ -793,10 +809,17 @@ describe('ReleaseDocument publication projector', () => {
       .digest('hex');
     const rewrittenPlan = {
       ...exact.plan,
-      packages: exact.plan.packages.map((pkg) => ({
-        ...pkg,
-        release: { ...pkg.release, releaseDocumentSha256 },
+      evidence: exact.plan.evidence.map((release) => ({
+        ...release,
+        releaseDocumentSha256,
       })),
+      target: {
+        ...exact.plan.target,
+        packages: exact.plan.target.packages.map((pkg) => ({
+          ...pkg,
+          release: { ...pkg.release, releaseDocumentSha256 },
+        })),
+      },
     };
     const rewrittenTransfer = {
       ...exact.transfer,

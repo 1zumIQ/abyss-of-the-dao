@@ -3,8 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernResolvedTargetApplyPlanSchemaV2,
-  type WorkshopTavernResolvedTargetApplyPlanV2,
+  workshopTavernApplyPlanSchemaV3,
+  type WorkshopTavernApplyPlanV3,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -92,7 +92,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernResolvedTargetApplyPlanV2;
+  plan: WorkshopTavernApplyPlanV3;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -439,32 +439,45 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
-    kind: 'resolved-target',
+  const plan = workshopTavernApplyPlanSchemaV3.parse({
+    kind: 'source-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
-    componentSelection: {
-      coreVersion: '5.2.0',
-      cardManifestHash: `sha256:${'c'.repeat(64)}`,
-      selectedComponentIds: [],
+    evidence: [release],
+    source: {
+      componentSelection: null,
+      packages: [],
+      cardRegexes: [],
+      primaryWorldbooks: [],
     },
-    packages: [{
-      release,
-      entries: [{
-        entryId: dymodTestEntryId,
-        kind: releaseEntry.type,
-        enabled: true,
-        body: { mode: 'restore-signed' },
-      }, ...(includeSecondEntry ? [{
-        entryId: secondEntryId,
-        kind: 'worldbook' as const,
-        enabled: true,
-        body: { mode: 'restore-signed' as const },
-      }] : [])],
-    }],
-    unmanagedRegexRemovals: [],
-    builtinRegexChanges: [],
-    primarySwitches: [],
+    target: {
+      componentSelection: {
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'c'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
+      packages: [{
+        release: {
+          packageId: release.packageId,
+          version: release.version,
+          artifactSha256: release.artifact.sha256,
+          releaseDocumentSha256: release.releaseDocumentSha256,
+        },
+        entries: [{
+          entryId: dymodTestEntryId,
+          kind: releaseEntry.type,
+          enabled: true,
+          body: { mode: 'restore-signed' },
+        }, ...(includeSecondEntry ? [{
+          entryId: secondEntryId,
+          kind: 'worldbook' as const,
+          enabled: true,
+          body: { mode: 'restore-signed' as const },
+        }] : [])],
+      }],
+      cardRegexes: [],
+      primaryWorldbooks: [],
+    },
   });
   return {
     plan,
@@ -495,10 +508,17 @@ async function withReleaseDocument(
     plan: {
       ...fixture.plan,
       registry: registryAuthority.identity,
-      packages: fixture.plan.packages.map((pkg) => ({
-        ...pkg,
-        release: { ...pkg.release, releaseDocumentSha256 },
+      evidence: fixture.plan.evidence.map((release) => ({
+        ...release,
+        releaseDocumentSha256,
       })),
+      target: {
+        ...fixture.plan.target,
+        packages: fixture.plan.target.packages.map((pkg) => ({
+          ...pkg,
+          release: { ...pkg.release, releaseDocumentSha256 },
+        })),
+      },
     },
     transfer: {
       ...fixture.transfer,
@@ -559,11 +579,11 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       identity: fixture.plan.registry,
       validFromEpochMilliseconds: Date.parse('2026-08-24T00:00:00.000Z'),
       expiresAtEpochMilliseconds: Date.parse('2026-08-31T00:00:00.000Z'),
-      releases: [fixture.plan.packages[0]!.release],
+      releases: [fixture.plan.evidence[0]],
     });
     expect(verified.registry.identity).not.toBe(fixture.plan.registry);
     expect(verified.registry.releases[0])
-      .not.toBe(fixture.plan.packages[0]!.release);
+      .not.toBe(fixture.plan.evidence[0]);
     expect(materials[0]!.release).toBe(verified.registry.releases[0]);
     expect(materials[0]!.release).not.toBe(fixture.transfer.release);
 
@@ -617,18 +637,18 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('independently verifies signed material for an unmanaged Regex removal', async () => {
-    const selected = regexFixture.plan.packages[0]!;
-    const plan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
+  it('independently verifies signed evidence for a source-only Regex', async () => {
+    const selected = regexFixture.plan.target.packages[0]!;
+    const plan = workshopTavernApplyPlanSchemaV3.parse({
       ...regexFixture.plan,
-      packages: [],
-      unmanagedRegexRemovals: [{
-        release: selected.release,
-        entries: selected.entries.map(({ entryId }) => ({
-          entryId,
-          kind: 'regex' as const,
-        })),
-      }],
+      source: {
+        ...regexFixture.plan.source,
+        packages: [{
+          release: selected.release,
+          entries: selected.entries.map(({ body: _body, ...entry }) => entry),
+        }],
+      },
+      target: { ...regexFixture.plan.target, packages: [] },
     });
 
     await expect(transportVerifier().verify({
@@ -644,14 +664,19 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       registrySnapshot: regexFixture.registrySnapshot,
       artifacts: [regexFixture.transfer],
     })).resolves.toMatchObject({
-      registry: { releases: [selected.release] },
+      registry: { releases: [regexFixture.plan.evidence[0]] },
       materials: [{ entries: [{ kind: 'regex' }] }],
     });
   });
 
   it('requires Registry authority but no artifact for preserve-current', async () => {
     const plan = structuredClone(fixture.plan);
-    plan.packages[0]!.entries[0]!.body.mode = 'preserve-current';
+    plan.source.packages = plan.target.packages.map((pkg) => ({
+      release: pkg.release,
+      entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
+    }));
+    plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
+    plan.evidence = [];
 
     await expect(transportVerifier(null).verify({
       plan,
@@ -667,11 +692,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       artifacts: [],
     });
     expect(preserved).toMatchObject({
-      registry: { releases: [plan.packages[0]!.release] },
+      registry: { releases: [] },
       materials: [],
     });
-    expect(preserved.registry.releases[0])
-      .not.toBe(plan.packages[0]!.release);
     await expect(transportVerifier(
       registry(),
       preserved.registry.validFromEpochMilliseconds,
@@ -682,13 +705,20 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({ materials: [] });
   });
 
-  it('verifies removal-only Registry authority while rejecting release material', async () => {
-    const removalPlan = {
-      kind: 'package-removal' as const,
-      snapshotId: fixture.plan.snapshotId,
-      registry: fixture.plan.registry,
-      removePackageIds: [fixture.plan.packages[0]!.release.packageId],
-    };
+  it('verifies source-only Registry authority while rejecting extra material', async () => {
+    const selected = fixture.plan.target.packages[0]!;
+    const removalPlan = workshopTavernApplyPlanSchemaV3.parse({
+      ...fixture.plan,
+      evidence: [],
+      source: {
+        ...fixture.plan.source,
+        packages: [{
+          release: selected.release,
+          entries: selected.entries.map(({ body: _body, ...entry }) => entry),
+        }],
+      },
+      target: { ...fixture.plan.target, packages: [] },
+    });
 
     await expect(transportVerifier().verify({
       plan: removalPlan,
@@ -734,7 +764,12 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('rejects tampered Registry authority before zero-artifact preservation', async () => {
     const preservePlan = structuredClone(fixture.plan);
-    preservePlan.packages[0]!.entries[0]!.body.mode = 'preserve-current';
+    preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
+      release: pkg.release,
+      entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
+    }));
+    preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
+    preservePlan.evidence = [];
     const descriptor = decodeRegistryDescriptor(
       fixture.registrySnapshot.descriptorBytes,
     );
@@ -839,7 +874,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     );
     const plan = structuredClone(fixture.plan);
     plan.registry = authority.identity;
-    plan.packages[0]!.entries[0]!.body.mode = 'preserve-current';
+    plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
 
     await expect(transportVerifier().verify({
       plan,
@@ -896,10 +931,17 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       ...fixture,
       plan: {
         ...fixture.plan,
-        packages: fixture.plan.packages.map((pkg) => ({
-          ...pkg,
-          release: { ...pkg.release, releaseDocumentSha256: paddedHash },
+        evidence: fixture.plan.evidence.map((release) => ({
+          ...release,
+          releaseDocumentSha256: paddedHash,
         })),
+        target: {
+          ...fixture.plan.target,
+          packages: fixture.plan.target.packages.map((pkg) => ({
+            ...pkg,
+            release: { ...pkg.release, releaseDocumentSha256: paddedHash },
+          })),
+        },
       },
       transfer: {
         ...fixture.transfer,
@@ -1025,7 +1067,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     ]);
 
     const reversed = structuredClone(orderedFixture.plan);
-    reversed.packages[0]!.entries.reverse();
+    reversed.target.packages[0]!.entries.reverse();
     await expect(verifier.verify({
       plan: reversed,
       registrySnapshot: orderedFixture.registrySnapshot,
@@ -1033,7 +1075,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
 
     const missing = structuredClone(orderedFixture.plan);
-    missing.packages[0]!.entries.pop();
+    missing.target.packages[0]!.entries.pop();
     await expect(verifier.verify({
       plan: missing,
       registrySnapshot: orderedFixture.registrySnapshot,
@@ -1041,7 +1083,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
 
     const wrongKind = structuredClone(orderedFixture.plan);
-    wrongKind.packages[0]!.entries[0]!.kind = 'character';
+    wrongKind.target.packages[0]!.entries[0]!.kind = 'character';
     await expect(verifier.verify({
       plan: wrongKind,
       registrySnapshot: orderedFixture.registrySnapshot,
@@ -1100,7 +1142,8 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const updated = await withReleaseDocument(fixture, releaseDocument);
     const plan = structuredClone(updated.plan);
-    plan.packages[0]!.release.artifact.sha256 = artifactSha256;
+    plan.evidence[0]!.artifact.sha256 = artifactSha256;
+    plan.target.packages[0]!.release.artifactSha256 = artifactSha256;
     const transfer = {
       ...updated.transfer,
       release: {
