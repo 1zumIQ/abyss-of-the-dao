@@ -60,24 +60,38 @@ vi.mock('@xyflow/react', async () => {
     mocks.latestProps = props;
     return (
       <div aria-label={props['aria-label']} role="application">
-        {props.nodes.map((node) => (
-          <button
-            aria-label={node.ariaLabel}
-            key={node.id}
-            onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-              if (event.key === 'Enter') {
-                props.onNodesChange?.([{
-                  type: 'select',
-                  id: node.id,
-                  selected: true,
-                }]);
-              }
-            }}
-            type="button"
-          >
-            {node.data.viewModel.title}
-          </button>
-        ))}
+        {props.nodes.map((node) => {
+          const Node = props.nodeTypes[node.type!]! as ComponentType<Readonly<{
+            data: DependencyGraphFlowNode['data'];
+            id: string;
+            selected: boolean;
+            type: DependencyGraphFlowNode['type'];
+          }>>;
+          return (
+            <div
+              aria-label={node.ariaLabel}
+              key={node.id}
+              onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+                if (event.key === 'Enter') {
+                  props.onNodesChange?.([{
+                    type: 'select',
+                    id: node.id,
+                    selected: true,
+                  }]);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+            >
+              <Node
+                data={node.data}
+                id={node.id}
+                selected={node.selected ?? false}
+                type={node.type}
+              />
+            </div>
+          );
+        })}
         {props.edges.map((edge) => (
           <button
             aria-label={edge.ariaLabel}
@@ -160,6 +174,7 @@ function node(
     componentRole: kind === 'component' ? 'ordinary' : null,
     title: kind === 'component' ? '道源核心' : '功能包',
     required: kind === 'component',
+    canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
     versions: { actual: '1.0.0', proposed: '1.0.0' },
     runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
@@ -325,6 +340,121 @@ describe('LocalPreviewGraph', () => {
       .not.toBeInTheDocument();
     expect(within(canvas).queryByText('需要注意的关系'))
       .not.toBeInTheDocument();
+  });
+
+  it('lets users exit either actionable conflict endpoint without selecting it', async () => {
+    const onConflictAction = vi.fn(async () => true);
+    const onSelectedNodeIdChange = vi.fn();
+    const component = {
+      ...node('component:daoyuan.statusbar', 'component'),
+      title: 'MVU 状态栏',
+      required: false,
+      canChangeMembership: true,
+      attention: 'conflict' as const,
+      blocked: true,
+    };
+    const extension = {
+      ...node('package:mod:publisher.custom-statusbar', 'package'),
+      packageType: 'mod' as const,
+      title: '自定义 MVU 状态栏',
+      canChangeMembership: true,
+      attention: 'conflict' as const,
+      blocked: true,
+    };
+
+    await renderGraph({
+      graph: graphFixture([component, extension]),
+      onConflictAction,
+      onSelectedNodeIdChange,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '停用 MVU 状态栏' }));
+    await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
+      kind: 'deactivate-component',
+      componentId: 'daoyuan.statusbar',
+    }));
+    expect(onSelectedNodeIdChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', {
+      name: '移除 自定义 MVU 状态栏',
+    }));
+    await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
+      kind: 'remove-package',
+      packageId: 'mod:publisher.custom-statusbar',
+    }));
+    expect(onSelectedNodeIdChange).not.toHaveBeenCalled();
+  });
+
+  it('does not invent a conflict action for immutable or unrelated nodes', async () => {
+    const onConflictAction = vi.fn(async () => true);
+    const immutableConflict = {
+      ...node('component:daoyuan.core', 'component'),
+      attention: 'conflict' as const,
+      blocked: true,
+      canChangeMembership: false,
+    };
+    const removableButHealthy = {
+      ...node('package:mod:publisher.healthy', 'package'),
+      packageType: 'mod' as const,
+      title: '正常扩展',
+      canChangeMembership: true,
+    };
+
+    await renderGraph({
+      graph: graphFixture([immutableConflict, removableButHealthy]),
+      onConflictAction,
+    });
+
+    expect(screen.queryByRole('button', { name: '停用 道源核心' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '移除 正常扩展' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('serializes conflict exits and labels a proposed-only package as cancellation', async () => {
+    let finishAction!: (applied: boolean) => void;
+    const onConflictAction = vi.fn(() => new Promise<boolean>((resolve) => {
+      finishAction = resolve;
+    }));
+    const component = {
+      ...node('component:daoyuan.statusbar', 'component'),
+      title: 'MVU 状态栏',
+      required: false,
+      canChangeMembership: true,
+      attention: 'conflict' as const,
+      blocked: true,
+    };
+    const pendingExtension = {
+      ...node('package:mod:publisher.pending-statusbar', 'package'),
+      packageType: 'mod' as const,
+      title: '候选状态栏',
+      canChangeMembership: true,
+      membership: { actual: false, proposed: true },
+      versions: { actual: null, proposed: '1.0.0' },
+      attention: 'conflict' as const,
+      blocked: true,
+    };
+
+    await renderGraph({
+      graph: graphFixture([component, pendingExtension]),
+      onConflictAction,
+    });
+
+    const cancel = screen.getByRole('button', { name: '取消安装 候选状态栏' });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(onConflictAction).toHaveBeenCalledWith({
+      kind: 'cancel-package-install',
+      packageId: 'mod:publisher.pending-statusbar',
+    }));
+    expect(cancel).toBeDisabled();
+    expect(cancel).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '停用 MVU 状态栏' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '停用 MVU 状态栏' }));
+    expect(onConflictAction).toHaveBeenCalledTimes(1);
+
+    finishAction(true);
+    await waitFor(() => expect(cancel).toBeEnabled());
   });
 
   it('keeps dependency-chain guidance beside the legend title on demand', async () => {

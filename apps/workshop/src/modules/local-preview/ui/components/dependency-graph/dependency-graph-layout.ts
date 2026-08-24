@@ -49,6 +49,12 @@ export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
   highlighted: boolean;
   unresolvedCount: number;
   dimmed: boolean;
+  conflictAction: Readonly<{
+    disabled: boolean;
+    label: string;
+    pending: boolean;
+    run(): void;
+  }> | null;
 }>;
 
 export type DependencyGraphEdgeData = Record<string, unknown> & Readonly<{
@@ -225,6 +231,7 @@ export async function layoutDependencyGraph(
       highlighted: false,
       unresolvedCount: unresolvedCountByNodeId.get(viewModel.nodeId) ?? 0,
       dimmed: false,
+      conflictAction: null,
     },
   }));
   const edges = sortedEdges.map((viewModel): DependencyGraphFlowEdge => ({

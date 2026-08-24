@@ -76,6 +76,7 @@ function graph(
       componentRole: null,
       title: '交互测试包',
       required: false,
+      canChangeMembership: true,
       membership: { actual: true, proposed: true },
       versions: { actual: VERSION, proposed: VERSION },
       runtimeStatus: { actual: 'disabled', proposed: 'disabled' },
@@ -245,7 +246,11 @@ function componentGraph(
       kind: 'component',
       ownerId,
       packageType: null,
+      componentRole: ownerId === 'daoyuan.ordinary_component'
+        ? 'ordinary'
+        : 'role-pool',
       title: 'Workshop 角色池注入',
+      canChangeMembership: ownerId === 'daoyuan.ordinary_component',
       membership: {
         actual: runtimeStatus.actual !== null,
         proposed: runtimeStatus.proposed !== null,

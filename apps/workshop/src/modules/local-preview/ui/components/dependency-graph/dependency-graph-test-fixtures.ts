@@ -17,6 +17,7 @@ export function dependencyGraphNodeFixture(
     componentRole: kind === 'component' ? 'ordinary' : null,
     title: nodeId,
     required: kind === 'component',
+    canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
     versions: { actual: '1.0.0', proposed: '1.0.0' },
     runtimeStatus: { actual: 'enabled', proposed: 'enabled' },

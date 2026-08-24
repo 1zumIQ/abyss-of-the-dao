@@ -536,6 +536,7 @@ describe('local preview UI view models', () => {
       diff,
       verdict,
       registryIndex: verifiedIndex(),
+      readOnly: false,
     });
     const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
 
@@ -543,6 +544,10 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
     expect(graph.summary.accessibleText).toContain('将停用组件 1 项');
     expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID))
+      .toHaveProperty('canChangeMembership', false);
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
+      .toHaveProperty('canChangeMembership', true);
     expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items)
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
@@ -566,6 +571,7 @@ describe('local preview UI view models', () => {
       diff: createLocalPreviewDiffV1(applied),
       verdict,
       registryIndex: verifiedIndex(),
+      readOnly: false,
     });
     expect(appliedGraph.componentChoices).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -584,6 +590,7 @@ describe('local preview UI view models', () => {
       diff: createLocalPreviewDiffV1(activationProposal),
       verdict,
       registryIndex: verifiedIndex(),
+      readOnly: false,
     });
     expect(activationGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
       .toMatchObject({
@@ -591,12 +598,24 @@ describe('local preview UI view models', () => {
         statusLabels: expect.arrayContaining(['准备激活']),
       });
     expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
+
+    const readOnlyGraph = createLocalPreviewGraphViewModelV2({
+      state: baseline,
+      diff: createLocalPreviewDiffV1(baseline),
+      verdict,
+      registryIndex: verifiedIndex(),
+      readOnly: true,
+    });
+    expect(readOnlyGraph.nodes.every(({ canChangeMembership }) => (
+      !canChangeMembership
+    ))).toBe(true);
   });
 
   it('keeps the selected role-pool solution visible and offers its alternative', () => {
     const proposal = characterImplementationState('legacy');
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
       registryIndex: characterImplementationIndex(),
@@ -612,6 +631,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
       .toMatchObject({
         componentRole: 'role-pool',
+        canChangeMembership: false,
         statusLabels: expect.arrayContaining(['当前角色池方案']),
       });
     expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
@@ -635,6 +655,7 @@ describe('local preview UI view models', () => {
     const proposal = characterImplementationState('legacy', 'custom');
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
       registryIndex: characterImplementationIndex(),
@@ -653,6 +674,7 @@ describe('local preview UI view models', () => {
     const registryIndex = characterImplementationIndex();
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff,
       verdict,
       registryIndex,
@@ -706,6 +728,7 @@ describe('local preview UI view models', () => {
     });
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: {
         status: 'no-verdict',
@@ -731,6 +754,7 @@ describe('local preview UI view models', () => {
     const baseline = state();
     const graph = createLocalPreviewGraphViewModelV2({
       state: baseline,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(baseline),
       verdict,
       registryIndex: dependencyChainIndex(),
@@ -751,6 +775,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
       registryIndex: verifiedIndex(),
@@ -766,6 +791,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
       registryIndex: verifiedIndex(),
@@ -837,6 +863,7 @@ describe('local preview UI view models', () => {
     };
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: contentVerdict,
       registryIndex: contextIndex(),
@@ -863,6 +890,7 @@ describe('local preview UI view models', () => {
     const diff = createLocalPreviewDiffV1(proposal);
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff,
       verdict,
       registryIndex: verifiedIndex(),
@@ -919,6 +947,7 @@ describe('local preview UI view models', () => {
     };
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: checkingVerdict,
       registryIndex: verifiedIndex(),
@@ -946,6 +975,7 @@ describe('local preview UI view models', () => {
     };
     const missingGraph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: missingVerdict,
       registryIndex: verifiedIndex(),
@@ -977,6 +1007,7 @@ describe('local preview UI view models', () => {
     };
     const cyclicGraph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: cyclicVerdict,
       registryIndex: cyclicRangeIndex(),
@@ -1016,6 +1047,7 @@ describe('local preview UI view models', () => {
     }) as LocalPreviewProposalStateV1;
     const graph = createLocalPreviewGraphViewModelV2({
       state: unverifiedProposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(unverifiedProposal),
       verdict,
       registryIndex: verifiedIndex(),
@@ -1047,6 +1079,7 @@ describe('local preview UI view models', () => {
       };
       const graph = createLocalPreviewGraphViewModelV2({
         state: proposal,
+        readOnly: false,
         diff: createLocalPreviewDiffV1(proposal),
         verdict: contextVerdict,
         registryIndex: contextIndex(),
@@ -1069,6 +1102,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
       registryIndex: null,
@@ -1112,6 +1146,7 @@ describe('local preview UI view models', () => {
     } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
     expect(() => createLocalPreviewGraphViewModelV2({
       state: contextState('pending'),
+      readOnly: false,
       diff: oversizedNodeDiff,
       verdict: {
         status: 'no-verdict',
@@ -1141,6 +1176,7 @@ describe('local preview UI view models', () => {
     const proposal = contextState('pending');
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
       verdict: {
         status: 'no-verdict',
@@ -1170,6 +1206,7 @@ describe('local preview UI view models', () => {
     const registryIndex = verifiedIndex();
     const graph = createLocalPreviewGraphViewModelV2({
       state: proposal,
+      readOnly: false,
       diff,
       verdict,
       registryIndex,

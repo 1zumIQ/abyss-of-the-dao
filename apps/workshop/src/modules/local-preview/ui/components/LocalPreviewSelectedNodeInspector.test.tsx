@@ -26,6 +26,7 @@ function graph(): LocalPreviewGraphViewModelV2 {
       componentRole: null,
       title: '选择详情测试包',
       required: false,
+      canChangeMembership: true,
       membership: { actual: true, proposed: true },
       versions: { actual: '1.2.3', proposed: '1.2.3' },
       runtimeStatus: { actual: 'enabled', proposed: 'enabled' },

@@ -35,6 +35,7 @@ export function WorkshopPreviewGraphExplorer({
         active
         className={graphClassName}
         compact={compact}
+        conflictActions={preview.actions}
         headerStats={workshopPreviewHeaderStats(preview.state)}
         selectComponent={preview.actions.selectComponent}
         onSelectedNodeIdChange={setSelectedNodeId}

@@ -1,11 +1,16 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useCallback } from 'react';
 
 import type {
+  LocalPreviewGraphConflictAction,
   LocalPreviewGraphHeaderStat,
   LocalPreviewGraphProps,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
+import type {
+  WorkshopPreviewActions,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { LocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './workshop-preview-panel.module.css';
@@ -30,6 +35,10 @@ export interface WorkshopPreviewGraphSurfaceProps {
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
   selectComponent?: LocalPreviewGraphProps['selectComponent'];
+  conflictActions?: Pick<
+    WorkshopPreviewActions,
+    'applyDirectSwitch' | 'setPackageIntent'
+  >;
   onSelectedNodeIdChange?(nodeId: string | null): void;
   renderOverlay?: boolean;
 }
@@ -41,9 +50,29 @@ export function WorkshopPreviewGraphSurface({
   compact = false,
   headerStats = [],
   selectComponent,
+  conflictActions,
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: WorkshopPreviewGraphSurfaceProps) {
+  const onConflictAction = useCallback((
+    action: LocalPreviewGraphConflictAction,
+  ): Promise<boolean> => {
+    if (!conflictActions) return Promise.resolve(false);
+    if (action.kind === 'deactivate-component') {
+      return conflictActions.applyDirectSwitch({
+        kind: 'set-owner-activation',
+        target: { kind: 'component', id: action.componentId },
+        enabled: false,
+      });
+    }
+    return conflictActions.setPackageIntent(
+      action.packageId,
+      action.kind === 'remove-package'
+        ? { operation: 'remove' }
+        : { operation: 'clear' },
+    );
+  }, [conflictActions]);
+
   if (!active) return null;
   return (
     <LazyLocalPreviewGraph
@@ -51,6 +80,7 @@ export function WorkshopPreviewGraphSurface({
       compact={compact}
       graph={projection.graph}
       headerStats={headerStats}
+      onConflictAction={conflictActions ? onConflictAction : undefined}
       selectComponent={selectComponent}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
       overlay={projection.overlay}

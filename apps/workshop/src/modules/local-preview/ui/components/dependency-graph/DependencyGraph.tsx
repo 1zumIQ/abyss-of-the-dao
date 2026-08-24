@@ -36,6 +36,11 @@ import type {
 } from '@/modules/local-preview/ui/view-model';
 
 import {
+  localPreviewConflictNodeAction,
+  localPreviewConflictNodeActionLabel,
+  type LocalPreviewConflictNodeAction,
+} from '../local-preview-conflict-action';
+import {
   focusNeighborhood,
   overlayHighlightReferences,
   type DependencyGraphFocus,
@@ -61,6 +66,7 @@ export interface DependencyGraphProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
   /** 画布叠层追加内容(组件选择折叠区)。 */
   children?: ReactNode;
 }
@@ -125,12 +131,14 @@ function DependencyGraphFlow({
   layout,
   overlay,
   compact,
+  onConflictAction,
   onSelectedNodeIdChange,
 }: Readonly<{
   graph: LocalPreviewGraphViewModelV2;
   layout: DependencyGraphLayout;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact: boolean;
+  onConflictAction?: DependencyGraphProps['onConflictAction'];
   onSelectedNodeIdChange?: DependencyGraphProps['onSelectedNodeIdChange'];
 }>) {
   const { fitView, viewportInitialized } = useReactFlow<
@@ -143,6 +151,25 @@ function DependencyGraphFlow({
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [pendingConflictNodeId, setPendingConflictNodeId] = useState<string | null>(null);
+  const pendingConflictNodeIdRef = useRef<string | null>(null);
+
+  const requestConflictAction = useCallback((
+    nodeId: string,
+    action: LocalPreviewConflictNodeAction,
+  ) => {
+    if (!onConflictAction || pendingConflictNodeIdRef.current !== null) return;
+    pendingConflictNodeIdRef.current = nodeId;
+    setPendingConflictNodeId(nodeId);
+    void Promise.resolve()
+      .then(() => onConflictAction(action))
+      .catch(() => false)
+      .finally(() => {
+        if (pendingConflictNodeIdRef.current !== nodeId) return;
+        pendingConflictNodeIdRef.current = null;
+        setPendingConflictNodeId(null);
+      });
+  }, [onConflictAction]);
 
   // 诊断高亮是同步映射,不触发布局重算;布局因 graph 变化异步到达时,
   // 旧帧继续渲染,选择与视口都不会丢失。
@@ -168,14 +195,35 @@ function DependencyGraphFlow({
     [activeFocus, highlightedLayout.edges],
   );
 
-  const nodes = useMemo(() => highlightedLayout.nodes.map((node) => ({
-    ...node,
-    selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
-    data: {
-      ...node.data,
-      dimmed: neighborhood !== null && !neighborhood.nodeIds.has(node.id),
-    },
-  })), [currentSelection, highlightedLayout.nodes, neighborhood]);
+  const nodes = useMemo(() => highlightedLayout.nodes.map((node) => {
+    const conflictAction = onConflictAction
+      ? localPreviewConflictNodeAction(node.data.viewModel)
+      : null;
+    return {
+      ...node,
+      selected: currentSelection?.kind === 'node' && currentSelection.id === node.id,
+      data: {
+        ...node.data,
+        dimmed: neighborhood !== null && !neighborhood.nodeIds.has(node.id),
+        conflictAction: conflictAction === null ? null : {
+          disabled: pendingConflictNodeId !== null,
+          label: localPreviewConflictNodeActionLabel(
+            conflictAction,
+            node.data.viewModel.title,
+          ),
+          pending: pendingConflictNodeId === node.id,
+          run: () => requestConflictAction(node.id, conflictAction),
+        },
+      },
+    };
+  }), [
+    currentSelection,
+    highlightedLayout.nodes,
+    neighborhood,
+    onConflictAction,
+    pendingConflictNodeId,
+    requestConflictAction,
+  ]);
   const edges = useMemo(() => highlightedLayout.edges.map((edge) => ({
     ...edge,
     selected: currentSelection?.kind === 'edge' && currentSelection.id === edge.id,
@@ -413,6 +461,7 @@ export function DependencyGraph({
   graph,
   overlay,
   compact = false,
+  onConflictAction,
   onSelectedNodeIdChange,
   children,
 }: DependencyGraphProps) {
@@ -447,6 +496,7 @@ export function DependencyGraph({
             compact={compact}
             graph={graph}
             layout={layout}
+            onConflictAction={onConflictAction}
             onSelectedNodeIdChange={onSelectedNodeIdChange}
             overlay={overlay}
           />
