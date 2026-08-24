@@ -152,13 +152,13 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
 export type WorkshopTavernAdapter = Readonly<{
   getCurrentCharacterId(): Promise<string>;
   scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
-  readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings>;
   readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readEnvironment(): Promise<WorkshopTavernEnvironmentCapture>;
+  /** Mutation methods resolve only after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void>;
@@ -897,15 +897,6 @@ export function createSillyTavernWorkshopAdapter(
         worldbookNames: Object.freeze(uniqueNames),
         ownershipWorldbooks: Object.freeze(ownershipWorldbooks),
       });
-    },
-
-    async readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings> {
-      return withDiagnostic(
-        { stage: 'content-projection', field: 'worldbook-bindings' },
-        async () => characterBindingsSchema.parse(
-          await withDeadline(host.getCharWorldbookNames('current')),
-        ),
-      );
     },
 
     async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {

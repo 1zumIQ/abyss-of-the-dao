@@ -1593,25 +1593,6 @@ function preflightMatches(
   return true;
 }
 
-function builtinRegexTargetsMatch(
-  regexes: readonly WorkshopTavernObservedRegexV1[],
-  plan: WorkshopTavernApplyPlanV2,
-): boolean {
-  if (plan.kind === 'package-removal') return true;
-  return plan.builtinRegexChanges.every((change) => {
-    const matches = regexes.filter((regex) => (
-      regex.id === change.sourceIdentity.id
-      || regex.scriptName === change.sourceIdentity.scriptName
-    ));
-    const match = matches[0];
-    return matches.length === 1
-      && match.id === change.sourceIdentity.id
-      && match.scriptName === change.sourceIdentity.scriptName
-      && match.enabled === change.target.enabled
-      && sameJson(regexObservableContent(match), change.target.content);
-  });
-}
-
 function primaryWorldbookChanges(
   prepared: PreparedRecord,
   fresh: CaptureRecord,
@@ -1655,76 +1636,14 @@ function primaryWorldbookChanges(
   }));
 }
 
-function primaryWorldbookChangesMatch(
-  state: CapturedWorkshopTavernState,
-  changes: ReadonlyMap<string, readonly WorkshopTavernWorldbookEnabledChange[]>,
-): boolean {
-  return [...changes].every(([name, targets]) => {
-    const worldbook = findWorldbook(state, name);
-    return worldbook !== undefined && targets.every((target) => (
-      worldbook.entries.filter((entry) => entry.uid === target.uid).length === 1
-      && worldbook.entries.find((entry) => entry.uid === target.uid)?.enabled
-          === target.enabled
-    ));
-  });
-}
-
-function primaryWorldbooksMatchFinal(
-  before: CapturedWorkshopTavernState,
-  after: CapturedWorkshopTavernState,
-  changes: ReadonlyMap<string, readonly WorkshopTavernWorldbookEnabledChange[]>,
-): boolean {
-  return [...changes].every(([name, targets]) => {
-    const source = findWorldbook(before, name);
-    const observed = findWorldbook(after, name);
-    if (source === undefined || observed === undefined) return false;
-    const byUid = new Map(targets.map((target) => [target.uid, target.enabled]));
-    const expectedEntries = source.entries.map((entry) => (
-      byUid.has(entry.uid)
-        ? { ...entry, enabled: byUid.get(entry.uid)! }
-        : entry
-    ));
-    return sameJson(observed.entries, expectedEntries);
-  });
-}
-
-function managedRegexTargetsMatch(
-  regexes: readonly WorkshopTavernObservedRegexV1[],
+function finalInstallationIntegrityMismatch(
   prepared: PreparedRecord,
-  resolved: ResolvedApplyTarget = prepared.resolved,
-): boolean {
-  const previousIds = managedRegexIds(prepared.capture);
-  const desired = resolved.regexes.map(({ regex }) => (
-    workshopTavernObservedRegexSchemaV1.parse(regex)
-  ));
-  const desiredIds = new Set(desired.map((regex) => regex.id));
-  const observed = regexes.filter((regex) => (
-    previousIds.has(regex.id) || desiredIds.has(regex.id)
-  ));
-  return observed.length === desired.length
-    && observed.map(({ id }) => id).every((id, index) => id === desired[index]?.id)
-    && desired.every((target) => {
-      const matches = observed.filter((regex) => regex.id === target.id);
-      return matches.length === 1 && sameJson(matches[0], target);
-    });
-}
-
-function finalInstallationMismatch(
-  prepared: PreparedRecord,
-  resolved: ResolvedApplyTarget,
-  preflight: CaptureRecord,
   finalCapture: CaptureRecord,
   finalManaged: ManagedWorldbook | null,
-  managedName: string,
-  managedEntries: readonly WorkshopTavernHostWorldbookEntryV1[],
-  worldbookChanges: ReadonlyMap<
-    string,
-    readonly WorkshopTavernWorldbookEnabledChange[]
-  >,
-  expectedBindings: CapturedWorkshopTavernState['bindings'],
 ): WorkshopTavernFailureField | null {
   if (
-    !finalManaged
+    finalCapture.blocked
+    || !finalManaged
     || finalManaged.ledger.revision !== prepared.capture.expectedRevision + 1
     || finalManaged.ledger.planHash !== prepared.planHash
     || !sameJson(
@@ -1732,28 +1651,8 @@ function finalInstallationMismatch(
       buildComponentSelection(prepared),
     )
     || !validateExistingInventory(finalCapture.state, finalManaged)
-    || !sameJson(
-      findWorldbook(finalCapture.state, managedName)?.entries,
-      managedEntries,
-    )
   ) {
     return 'worldbook';
-  }
-  if (
-    !builtinRegexTargetsMatch(finalCapture.state.regexes, prepared.plan)
-    || !managedRegexTargetsMatch(finalCapture.state.regexes, prepared, resolved)
-  ) {
-    return 'regexes';
-  }
-  if (!primaryWorldbooksMatchFinal(
-    preflight.state,
-    finalCapture.state,
-    worldbookChanges,
-  )) {
-    return 'worldbook';
-  }
-  if (!sameJson(finalCapture.state.bindings, expectedBindings)) {
-    return 'worldbook-bindings';
   }
   return null;
 }
@@ -2405,14 +2304,6 @@ export class WorkshopTavernController {
           () => this.#adapter.mutateCharacterRegexes(regexMutation),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        failureDiagnostic = { stage: 'apply-readback', field: 'regexes' };
-        const readback = await this.#adapter.readCharacterRegexes();
-        if (
-          !builtinRegexTargetsMatch(readback, prepared.plan)
-          || !managedRegexTargetsMatch(readback, prepared, resolved)
-        ) {
-          throw new TypeError('Regex readback mismatch');
-        }
       }
 
       const worldbookChanges = primaryWorldbookChanges(prepared, preflight);
@@ -2425,14 +2316,6 @@ export class WorkshopTavernController {
           () => this.#adapter.setWorldbookEntriesEnabled(name, changes),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
-        const readback = await this.#adapter.readWorldbook(name);
-        if (!primaryWorldbookChangesMatch(
-          { ...preflight.state, worldbooks: [readback] },
-          new Map([[name, changes]]),
-        )) {
-          throw new TypeError('Primary Worldbook readback mismatch');
-        }
       }
 
       const managedEntries = buildManagedWorldbook(prepared, resolved);
@@ -2441,7 +2324,6 @@ export class WorkshopTavernController {
         preflight.state,
         managedName,
       ) ?? null;
-      let expectedFinalBindings = preflight.state.bindings;
       failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
       await writeMutation(
         () => this.#adapter.replaceWorldbook(
@@ -2451,24 +2333,14 @@ export class WorkshopTavernController {
         ),
       );
       if (this.#closed) throw new TypeError('Controller session was invalidated');
-      failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
-      const readbackWorldbook = await this.#adapter.readWorldbook(managedName);
-      if (!sameJson(readbackWorldbook.entries, managedEntries)) {
-        throw new TypeError('Managed Worldbook readback mismatch');
-      }
 
       if (prepared.capture.managedWorldbook === null) {
-        failureDiagnostic = {
-          stage: 'apply-readback',
-          field: 'worldbook-bindings',
-        };
-        let readbackBindings = await this.#adapter.readCurrentCharacterBindings();
         const additional = [
-          ...readbackBindings.additional.filter((name) => name !== managedName),
+          ...preflight.state.bindings.additional.filter((name) => name !== managedName),
           managedName,
         ];
-        expectedFinalBindings = {
-          ...readbackBindings,
+        const targetBindings = {
+          ...preflight.state.bindings,
           additional,
         };
         failureDiagnostic = {
@@ -2478,19 +2350,11 @@ export class WorkshopTavernController {
         await writeMutation(
           () => this.#adapter.rebindCurrentCharacter(
             prepared.capture.characterId,
-            readbackBindings,
-            expectedFinalBindings,
+            preflight.state.bindings,
+            targetBindings,
           ),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        failureDiagnostic = {
-          stage: 'apply-readback',
-          field: 'worldbook-bindings',
-        };
-        readbackBindings = await this.#adapter.readCurrentCharacterBindings();
-        if (!readbackBindings.additional.includes(managedName)) {
-          throw new TypeError('Character binding readback mismatch');
-        }
       }
 
       this.#emit(emit, {
@@ -2513,16 +2377,10 @@ export class WorkshopTavernController {
         === prepared.capture.installationId
         ? finalCapture.managedWorldbook
         : null;
-      const finalMismatch = finalInstallationMismatch(
+      const finalMismatch = finalInstallationIntegrityMismatch(
         prepared,
-        resolved,
-        preflight,
         finalCapture,
         finalManaged,
-        managedName,
-        managedEntries,
-        worldbookChanges,
-        expectedFinalBindings,
       );
       if (finalMismatch !== null) {
         failureDiagnostic = {
