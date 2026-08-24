@@ -249,7 +249,7 @@ function projectRelations(
 }
 
 /**
- * Composes every public compatibility read from exactly one verified current
+ * Composes every public read from exactly one verified current
  * Index generation and, when needed, one hash-bound ReleaseDocument. There is
  * deliberately no persistence or fallback port in this dependency surface.
  */

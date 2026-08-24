@@ -6,7 +6,6 @@ import {
   attachedNormalizedImageSchemaV1,
   attachNormalizedImageCommandCodec,
   beginImageUploadCommandCodec,
-  reservedImageUploadSchemaV1,
   cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
@@ -20,7 +19,6 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
   type AttachedNormalizedImageV1,
-  type ReservedImageUploadV1,
   type CancelledImageUploadV1,
   type NormalizedImageUploadV1,
   type NormalizedPrivateImageMetadataV1,
@@ -248,11 +246,6 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     transaction: Transaction,
     prepared: PreparedWorkshopImageUpload,
   ) => Promise<PersistedUploadReservation>;
-  beginUpload: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<WorkshopBegunImageUploadMutation>;
   cancelUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -306,10 +299,6 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   runGcCleanup: (privateObjectId: string) => Promise<WorkshopImageCleanupResult>;
 }>;
 
-export type WorkshopBegunImageUploadMutation = ReservedImageUploadV1 & Readonly<{
-  expiryOutboxId: string | null;
-}>;
-
 export type WorkshopAttachedImageMutation = AttachedNormalizedImageV1 & Readonly<{
   gcOutboxId: string | null;
 }>;
@@ -326,8 +315,17 @@ export type WorkshopImageCleanupResult =
     }>;
 
 export type WorkshopImageUploadReservation = Readonly<{
-  response: ReservedImageUploadV1;
+  data: WorkshopImageUploadReservationData;
   uploadPolicy: WorkshopClientUploadPolicy;
+}>;
+
+export type WorkshopImageUploadReservationData = Readonly<{
+  uploadIntentId: string;
+  serverChosenUploadPathname: ServerOwnedBlobPathname;
+  status: 'reserved';
+  expiresAt: string;
+  maximumSizeInBytes: number;
+  allowedMediaTypes: typeof WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES;
 }>;
 
 export type PreparedWorkshopImageUpload = Readonly<{
@@ -789,16 +787,13 @@ export function createWorkshopImageAssetService<Transaction>(
     }>,
   ): WorkshopImageUploadReservation {
     return Object.freeze({
-      response: reservedImageUploadSchemaV1.parse({
-        schemaVersion: 1,
-        data: {
-          uploadIntentId: intent.uploadIntentId,
-          serverChosenUploadPathname: intent.quarantinePathname,
-          status: 'reserved',
-          expiresAt: intent.expiresAt.toISOString(),
-          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-          allowedMediaTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-        },
+      data: Object.freeze({
+        uploadIntentId: intent.uploadIntentId,
+        serverChosenUploadPathname: intent.quarantinePathname,
+        status: 'reserved',
+        expiresAt: intent.expiresAt.toISOString(),
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        allowedMediaTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
       }),
       uploadPolicy: imageUploadPolicy(intent),
     });
@@ -845,18 +840,6 @@ export function createWorkshopImageAssetService<Transaction>(
     prepareUpload,
     projectUploadReservation: imageUploadReservation,
     reserveUpload,
-    async beginUpload(actor, transaction, rawCommand) {
-      const prepared = prepareUpload(rawCommand);
-      const persisted = await reserveUpload(actor, transaction, prepared);
-      const response = (persisted.intent.uploadIntentId === prepared.record.uploadIntentId
-        ? prepared.reservation
-        : imageUploadReservation(persisted.intent)).response;
-      return Object.freeze({
-        ...response,
-        expiryOutboxId: persisted.expiryOutboxId,
-      });
-    },
-
     async authorizeUpload(actor, transaction, input) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const intent = unwrap(await persistence.authorizeUpload(transaction, {

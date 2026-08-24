@@ -89,11 +89,8 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   isReadOnly: z.boolean(),
   removedAt: timestampSchema.nullable(),
   latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
-  // Field presence is additive, but the nested target shape changed within this
-  // schema version (contentVersion added): producers and readers rebaseline together.
-  thumbnailPreview: workshopDraftAssetPreviewTargetSchemaV1.nullable().default(null),
-  // Same-version additive field: absent in older responses, readers default it to null.
-  latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable().default(null),
+  thumbnailPreview: workshopDraftAssetPreviewTargetSchemaV1.nullable(),
+  latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable(),
   actions: z.array(workshopAuthoringDashboardActionSchemaV1).max(2),
   lastChangedAt: timestampSchema,
 }).superRefine((item, context) => {

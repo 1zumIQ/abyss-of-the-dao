@@ -185,8 +185,8 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     contentType: string,
   ): Promise<BegunImageUploadV1> {
     const uploadPolicy = validateClientUploadPolicy(reservation.uploadPolicy, {
-      pathname: reservation.response.data.serverChosenUploadPathname,
-      uploadIntentId: reservation.response.data.uploadIntentId,
+      pathname: reservation.data.serverChosenUploadPathname,
+      uploadIntentId: reservation.data.uploadIntentId,
       uploadCallbackUrl,
       now: now(),
     });
@@ -197,9 +197,9 @@ export function createWorkshopImageAssetRequestService<Transaction>(
       signal: request.signal,
     });
     return begunImageUploadSchemaV1.parse({
-      ...reservation.response,
+      schemaVersion: 1,
       data: {
-        ...reservation.response.data,
+        ...reservation.data,
         uploadGrant: grant.clientToken,
       },
     });

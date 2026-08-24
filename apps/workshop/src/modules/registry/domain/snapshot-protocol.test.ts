@@ -164,7 +164,7 @@ const index = {
     }, {
       version: '1.0.0',
       availability: 'yanked',
-      displayName: 'Protocol fixture legacy',
+      displayName: 'Protocol fixture archived',
       summary: 'A yanked historical release',
       publishedAt: '2026-07-19T00:00:00.000Z',
       counts: {
@@ -460,7 +460,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(Object.isFrozen(encoded)).toBe(true);
   });
 
-  it('rejects hostile raw wire bytes before schema migration', async () => {
+  it('rejects hostile raw wire bytes before schema decoding', async () => {
     const canonicalDescriptor = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,
       descriptor,

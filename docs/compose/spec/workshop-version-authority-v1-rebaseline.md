@@ -30,6 +30,13 @@ bytes。只改版本常量而保留兼容状态机不算完成。
 只为旧形状存在的分支、fixture、测试；当前 V2/V3/V4/V11/V12 codec、schema、type、projection 与 helper
 统一重命名为 V1 或无版本名 owner，不留下暗示多版本并存的生产标识。
 
+当前 v1 中声明的字段必须由 producer 完整写出：字段值允许 `null` 不等于字段可以缺失，reader 不使用
+`.default()` 接受旧响应。只在同一进程函数间流动、不持久化也不跨 HTTP/Worker 边界的中间数据保持
+无版本结构，不创建额外 `schemaVersion: 1` Envelope。reader schema 与 writer/persisted schema 完全
+相同的 current-only owner 直接使用 `createCurrentVersionedEnvelopeCodec()`；不保留 identity migration、
+reader/writer 双壳或无意义 facade。CardManifest 等依赖 strict outer Envelope 语义的 owner 保持其严格
+校验，不为统一外观改变 unknown-field 行为。
+
 Installation Ledger 采用同一规则：当前 v3 的 ledger 语义形状直接成为唯一 v1，删除旧 v1/v2 ledger
 shape、decoder 与 migration，不回填、不 grandfather、不兼容已存在的历史 ledger bytes。现有 v1 binding
 与 component selection 若已是当前唯一形状则保持 v1，不另造版本层。
@@ -57,6 +64,16 @@ Installation Ledger 的 producer/consumer 在同一 checkout 一次性切换。
 Registry 当前 v3 形状直接成为唯一 v1，ReleaseDocument 当前 v2 形状直接成为唯一 v1；删除 Registry
 Index v1/v2 历史 reader/migration，不保留数字复用下的旧 v1 形状。所有 CardManifest 与 Registry 派生
 artifact 用现有生成器从新 owner 重新生成，不能手工修补生成文件。
+
+Materialized Registry 是 package list、history、detail、publisher 与 target search 的唯一公共读取 owner；
+删除没有生产入口的直接 Neon 公共 service/runtime、Publication read adapter 及其宽 persistence port，
+不再为第二套读取实现复制 materialized Registry 语义。Authoring 关系验证只保留实际需要的
+`readAvailableTargetPackageIds` 窄 port 与 Drizzle adapter，并由 Authoring relation catalog 自己拥有。
+
+Image upload 的唯一公共 v1 由 request/HTTP owner 在 provider grant 成功后构造并校验；asset service 仅
+准备、持久化和投影无版本 reservation data。删除没有生产调用者的 service-level `beginUpload()` 和只为
+它存在的内部版本 Envelope。Registry Index composer 的 failure union 只保留生产分支实际可产生的状态，
+current-only 注释和测试措辞不再暗示 compatibility/migration。
 
 ### [S2.3] Direct persistence and generated-artifact rebaseline
 
@@ -110,10 +127,13 @@ Vercel builds。最终 owner-aware 扫描必须证明 37 个根权威全部为 v
   focused contract tests 证明 current round-trip 与旧/未知版本拒绝 (covers: S2.1, S2.2)
 - [x] T2: 收敛 authoring、moderation、publication、assets、workflow 与 cleanup contracts —
   acceptance: owner、数据库字段/约束、fixtures 与 tests 一致使用唯一 v1，无历史 reader/adapter/alias，
+  Dashboard nullable 字段必须存在，Image reservation 内部数据无版本且没有无人调用的 `beginUpload()`，
   observable behavior 保持不变 (covers: S2.1, S2.2, S2.3)
 - [x] T3: 收敛 Registry、CardManifest、ReleaseDocument、consumer projections 与生成闭包 —
   acceptance: 当前 Registry v3 与 ReleaseDocument v2 形状成为唯一 v1，旧 Registry readers/migrations
-  删除，所有生成 artifact 经 owner 工具重建并通过 closure/proof tests (covers: S2.1, S2.2, S2.3)
+  以及无生产入口的 Neon 公共读取栈删除，Authoring 只依赖自有窄 relation port；current-only codec 无
+  identity migration/双壳，不可达 composer 状态消失；所有生成 artifact 经 owner 工具重建并通过
+  closure/proof tests (covers: S2.1, S2.2, S2.3)
 - [x] T4: 直接 rebaseline database lineage、deployment artifact、compatibility evidence 与架构事实 —
   acceptance: 最终 migrations/CHECK/catalog manifests/hashes 只表达 v1，deployment artifact 旧 reader
   删除，schema-evolution 与 operator 文档准确且保护边界未变 (covers: S2.2, S2.3, S2.4)

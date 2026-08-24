@@ -2289,10 +2289,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/registry/server/publication/runtime',
       },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/runtime.ts',
-        importPath: '@/modules/registry/server/runtime',
-      },
     ],
     runtimeKind: 'server',
   },

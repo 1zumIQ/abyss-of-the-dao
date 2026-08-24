@@ -66,6 +66,8 @@ describe('unprovisioned authoring dashboard', () => {
       isReadOnly: false,
       removedAt: null,
       latestRelease: null,
+      thumbnailPreview: null,
+      latestRejection: null,
       actions: [],
       lastChangedAt: '2026-07-19T01:00:00.000Z',
     };
@@ -88,7 +90,7 @@ describe('unprovisioned authoring dashboard', () => {
     }).success).toBe(false);
   });
 
-  it('defaults a missing latestRejection to null and validates its shape', () => {
+  it('requires latestRejection and validates its nullable shape', () => {
     const basePackage = {
       packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
       packageId: 'dlc:daoyuan.official',
@@ -101,16 +103,20 @@ describe('unprovisioned authoring dashboard', () => {
       isReadOnly: false,
       removedAt: null,
       latestRelease: null,
+      thumbnailPreview: null,
       actions: [],
       lastChangedAt: '2026-07-19T01:00:00.000Z',
     };
 
-    // Older responses without the additive field still decode.
-    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [basePackage],
-    });
-    expect(legacy.packages[0]?.latestRejection).toBeNull();
+    }).success).toBe(false);
+
+    expect(workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{ ...basePackage, latestRejection: null }],
+    }).packages[0]?.latestRejection).toBeNull();
 
     const withRejection = workshopAuthoringDashboardSchemaV1.parse({
       ...createUnprovisionedAuthoringDashboard(),
@@ -139,7 +145,7 @@ describe('unprovisioned authoring dashboard', () => {
     }).success).toBe(false);
   });
 
-  it('decodes an additive private thumbnail preview target without exposing storage identity', () => {
+  it('requires a nullable private thumbnail preview target without exposing storage identity', () => {
     const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
     const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac39005';
     const basePackage = {
@@ -154,15 +160,20 @@ describe('unprovisioned authoring dashboard', () => {
       isReadOnly: false,
       removedAt: null,
       latestRelease: null,
+      latestRejection: null,
       actions: [],
       lastChangedAt: '2026-07-19T01:00:00.000Z',
     };
 
-    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [basePackage],
-    });
-    expect(legacy.packages[0]?.thumbnailPreview).toBeNull();
+    }).success).toBe(false);
+
+    expect(workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{ ...basePackage, thumbnailPreview: null }],
+    }).packages[0]?.thumbnailPreview).toBeNull();
 
     const dashboard = workshopAuthoringDashboardSchemaV1.parse({
       ...createUnprovisionedAuthoringDashboard(),

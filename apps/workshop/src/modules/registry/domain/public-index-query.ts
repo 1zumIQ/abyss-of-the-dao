@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -180,10 +181,9 @@ const materializedYankedExactReleaseSchemaV1 = z.strictObject({
 }).superRefine(addExactReleaseIssues);
 
 /**
- * Index-only exact release projection. Unlike the legacy Neon projection, it
- * does not invent `.dymod` signing-key or README-presence facts that are not in
- * the Registry Index. A yanked release structurally cannot expose an install
- * pathname or download URL.
+ * Index-only exact release projection. It does not invent `.dymod` signing-key
+ * or README-presence facts that are not in the Registry Index. A yanked release
+ * structurally cannot expose an install pathname or download URL.
  */
 export const materializedExactReleaseSchemaV1 = z.union([
   materializedAvailableExactReleaseSchemaV1,
@@ -677,17 +677,13 @@ export const consumerPublisherPageEnvelopeSchemaV1 = createEnvelopeSchema(
   consumerPublisherPageSchemaV1,
 );
 
-export const consumerDirectoryPageCodec = createVersionedEnvelopeCodec({
+export const consumerDirectoryPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerDirectoryPageSchemaVersion,
   dataSchema: consumerDirectoryPageSchemaV1,
-  persistedSchema: consumerDirectoryPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
-export const consumerPublisherPageCodec = createVersionedEnvelopeCodec({
+export const consumerPublisherPageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ConsumerPublisherPageSchemaVersion,
   dataSchema: consumerPublisherPageSchemaV1,
-  persistedSchema: consumerPublisherPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 export const consumerPackagePageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerPackagePageSchemaVersion,
@@ -1014,7 +1010,7 @@ function directoryCandidateMatchesQuery(
 }
 
 const WORKSHOP_REGISTRY_SEARCH_MATCH_TIER = Object.freeze({
-  legacySubstring: 0,
+  substring: 0,
 } as const);
 
 function candidateIsAfterCursor(
@@ -1211,7 +1207,7 @@ export function createPublicIndexQuery(
       .filter((candidate) => directoryCandidateMatchesQuery(candidate, query))
       .map((candidate) => ({
         key: candidate.package.packageId,
-        matchTier: WORKSHOP_REGISTRY_SEARCH_MATCH_TIER.legacySubstring,
+        matchTier: WORKSHOP_REGISTRY_SEARCH_MATCH_TIER.substring,
         score: 0,
       })),
   });

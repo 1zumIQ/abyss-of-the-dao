@@ -12,6 +12,7 @@ import {
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@/modules/resolution/server/published-catalog';
+import { loadPublishedWorkshopRegistryCardCatalog } from '@/modules/registry/server';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
@@ -40,8 +41,11 @@ import {
   createWorkshopAuthoringReadModelRequestService,
 } from './read-model-request-service';
 import {
-  createRuntimeWorkshopAuthoringRelationCatalog,
+  createWorkshopAuthoringRegistryRelationCatalog,
 } from './registry-relation-catalog';
+import {
+  createDrizzleWorkshopAuthoringRegistryRelationLookup,
+} from './drizzle-registry-relation-catalog';
 import {
   createWorkshopAuthoringRequestService,
 } from './request-service';
@@ -68,7 +72,10 @@ export function createWorkshopAuthoringRuntime(
     undefined,
     undefined,
     undefined,
-    createRuntimeWorkshopAuthoringRelationCatalog(),
+    createWorkshopAuthoringRegistryRelationCatalog(
+      createDrizzleWorkshopAuthoringRegistryRelationLookup(),
+      loadPublishedWorkshopRegistryCardCatalog,
+    ),
   );
   const readModel = createDrizzleWorkshopAuthoringReadModel();
   const draftDiff = createWorkshopAuthoringDraftDiffService({
