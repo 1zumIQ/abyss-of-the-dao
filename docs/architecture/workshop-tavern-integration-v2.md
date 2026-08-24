@@ -654,11 +654,12 @@ controller session
    与 `installationId` 无关；`apply-prepared` 到达时立即预占 admission，已有
    action/writer 时返回结构化 busy，不排队执行可能已经过期的方案。
 2. 在首次写入前从宿主持久后端重新读取与 capture 相同的完整 read set，
-   不以当前 realm 的 Worldbook cache 或角色内存代替持久事实，并以同一 codec 和
-   canonical hash 算法重建 snapshot identity；再用 fresh capture 与 prepare 时相同的
-   verified material 重建 resolved target，要求其 `planHash` 完全一致。
+   不以当前 realm 的 Worldbook cache 或角色内存代替持久事实；使用 prepare 固定的同一 scope
+   规范化 fresh capture，并要求它与 prepared source 完全相等。apply 不重新物化 target、
+   不重新分配物理身份，也不通过第二个 hash 反推一致性。
 3. 精确比较 controller session、当前 character、installation、ownership、
-   ledger revision、Registry identity、`snapshotHash` 与 `planHash`。
+   ledger revision、Registry authority 与完整 normalized source；`planHash` 继续绑定 prepare
+   已固定的 plan 和物化 target。
 4. 任一不匹配都以结构化 stale/drift 原因拒绝整次 apply，并使 `previewId`
    失效；用户必须重新 capture、preview 和确认。
 5. 一个 `actionId` 最多启动一次执行。重复投递绝不再次写入；controller
@@ -667,9 +668,9 @@ controller session
 
 controller 只能串行化自身写入，不能把 Tavern 用户操作或其它脚本变成原子
 CAS。当前宿主没有 conditional write，因此每笔持久 GET-before-write 只构成
-optimistic CAS；controller 在每笔新写入前重新验证 session/action fence，写后
-执行持久回读，并在 final capture 中核对完整 Regex 顺序与内容、主世界书目标、
-受控世界书业务条目、绑定和 ledger closure。compare 与 write 之间仍可能存在的
+optimistic CAS；controller 在每笔新写入前重新验证 session/action fence，各 resource owner
+在 mutation resolve 前完成自己的持久化确认，controller 最后只执行一次 authoritative capture，
+并要求同一 scope 的规范化结果与 prepared target 完全相等。compare 与 write 之间仍可能存在的
 跨标签 TOCTOU，以及跨资源失败，按 D-007 首错停止并暴露漂移；D-005 不虚构
 宿主不存在的原生事务。
 
@@ -1379,10 +1380,10 @@ Scripts Controller 是正文物化的唯一 owner：
   artifact；若当前 ledger 缺少可复用的 signed 展示元数据，也允许传 exact artifact 仅补足可信
   metadata，不能借此覆盖 preserve entry 正文。重复或 foreign transfer 一律失败关闭。
 
-prepare 保存 verified Registry validity、resolved target 和覆盖该目标的域分离 `planHash`。apply 在第一笔
-写入前重新检查 `[createdAt, expiresAt)`，再用 fresh persistent capture 重新物化并要求 hash 不变；
-最终 readback 比较 resolved Worldbook、Regex 正文与顺序、开关、
-bindings、ledger 和 component selection。这样 zero-artifact 只证明“保持 Controller 当前捕获正文”，
+prepare 保存 verified Registry validity、materialized source/target、统一 readback scope 和覆盖目标的域分离
+`planHash`。apply 在第一笔写入前重新检查 `[createdAt, expiresAt)`，再要求 fresh persistent capture 的
+规范化结果与 prepared source 完全相等；它不重新物化 target 或重新分配身份。最终 readback 使用同一
+规范化函数与完整 prepared target 做 canonical equality。这样 zero-artifact 只证明“保持 Controller 当前捕获正文”，
 artifact 路径只证明“恢复已签名正文”，iframe 的 raw object 在两条路径上都不具备写入权限。
 
 ### 8.27 D-015a：跨 iframe 的本地 LocalSnapshot 内容边界
