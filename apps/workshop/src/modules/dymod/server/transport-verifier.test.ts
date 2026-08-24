@@ -3,8 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernApplyPlanSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  workshopTavernResolvedTargetApplyPlanSchemaV2,
+  type WorkshopTavernResolvedTargetApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -92,7 +92,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernResolvedTargetApplyPlanV2;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -439,7 +439,8 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernApplyPlanSchemaV1.parse({
+  const plan = workshopTavernResolvedTargetApplyPlanSchemaV2.parse({
+    kind: 'resolved-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
     componentSelection: {
@@ -646,6 +647,35 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       registrySnapshot: fixture.registrySnapshot,
       artifacts: [],
     })).resolves.toMatchObject({ materials: [] });
+  });
+
+  it('verifies removal-only Registry authority while rejecting release material', async () => {
+    const removalPlan = {
+      kind: 'package-removal' as const,
+      snapshotId: fixture.plan.snapshotId,
+      registry: fixture.plan.registry,
+      removePackageIds: [fixture.plan.packages[0]!.release.packageId],
+    };
+
+    await expect(transportVerifier().verify({
+      plan: removalPlan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [],
+    })).resolves.toMatchObject({
+      registry: {
+        identity: fixture.plan.registry,
+        releases: [],
+      },
+      materials: [],
+    });
+    await expect(transportVerifier().verify({
+      plan: removalPlan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'artifacts',
+    });
   });
 
   it('verifies selected Release membership in signed Registry Index v1-v3 bytes', async () => {

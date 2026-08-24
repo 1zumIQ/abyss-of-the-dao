@@ -101,6 +101,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     registryIndex: pinnedIndex,
     actual: null,
     closure: null,
+    packageContent: new Map(),
     packageIntents: new Map([[selectedPackageId, {
       operation: 'pin',
       version: selectedVersion,
@@ -108,6 +109,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     sessionRevision: 3,
     checking: false,
     readOnly: false,
+    tavernInstallationPackageIds: null,
     missingActualReason: 'pending-card-context',
   });
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
@@ -420,7 +422,7 @@ describe('LocalPreviewWorkspace', () => {
       ...cardState,
       projection: {
         ...cardState.projection,
-        capabilities: { repair: true },
+        capabilities: { repair: true, tavernApply: null },
         graph: {
           ...cardState.projection.graph,
           verdict: {
@@ -458,7 +460,7 @@ describe('LocalPreviewWorkspace', () => {
         ...INITIAL_STATE,
         projection: {
           ...INITIAL_STATE.projection,
-          capabilities: { repair: true },
+          capabilities: { repair: true, tavernApply: null },
         },
       });
       render(<LocalPreviewWorkspaceView preview={preview.value} />);

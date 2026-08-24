@@ -13,9 +13,6 @@ import {
   useEffect,
 } from 'react';
 
-import {
-  isLocalPreviewVerdictApplicableV1,
-} from '@/modules/local-preview/ui/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
@@ -92,7 +89,7 @@ export function WorkshopTavernSnapshotPicker({
 
   const canPrepare = state.status === 'ready'
     && snapshotAvailable
-    && isLocalPreviewVerdictApplicableV1(preview.state.analysis)
+    && preview.state.projection.capabilities.tavernApply !== null
     && preparedPreview === null;
 
   const previewAction = canPrepare ? (

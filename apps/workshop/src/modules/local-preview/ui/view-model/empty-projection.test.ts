@@ -13,10 +13,12 @@ describe('dependency-light empty local preview projection', () => {
       registryIndex: null,
       actual: null,
       closure: null,
+      packageContent: new Map(),
       packageIntents: new Map(),
       sessionRevision: 0,
       checking: false,
       readOnly: false,
+      tavernInstallationPackageIds: null,
       missingActualReason: 'pending-card-context',
     });
 

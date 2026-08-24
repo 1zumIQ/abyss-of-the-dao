@@ -1,10 +1,11 @@
-import type {
-  LocalPreviewDiffV1,
-  LocalPreviewEntryDiffV1,
-  LocalPreviewPackageContentInventoryV1,
-  LocalPreviewNodeDiffV1,
-  LocalPreviewRuntimeStatusV1,
-  VerifiedPinnedRegistryIndexV1,
+import {
+  hasLocalPreviewPackageContentChangesV1,
+  type LocalPreviewDiffV1,
+  type LocalPreviewEntryDiffV1,
+  type LocalPreviewPackageContentInventoryV1,
+  type LocalPreviewNodeDiffV1,
+  type LocalPreviewRuntimeStatusV1,
+  type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewGraphViewModelV2 } from './graph';
@@ -290,9 +291,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const packageContent = node.kind === 'package' && node.beforeVersion !== null
       ? input.packageContent?.get(`${node.id}\u0000${node.beforeVersion}`)
       : undefined;
-    const hasContentChanges = packageContent?.entries.some(
-      ({ contentChangedFromActual }) => contentChangedFromActual,
-    ) ?? false;
+    const hasContentChanges = packageContent !== undefined
+      && hasLocalPreviewPackageContentChangesV1(packageContent);
     const groupId = nodeGroupId(node, hasContentChanges);
     if (groupId === null) return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);

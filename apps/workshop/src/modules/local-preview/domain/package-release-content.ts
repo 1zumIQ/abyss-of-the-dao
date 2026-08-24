@@ -1078,6 +1078,25 @@ export function projectLocalPreviewPackageContentInventoryV1(
   ) as LocalPreviewPackageContentInventoryV1;
 }
 
+/** Whether the projected package body differs from its captured actual body. */
+export function hasLocalPreviewPackageContentChangesV1(
+  inventory: LocalPreviewPackageContentInventoryV1,
+): boolean {
+  return inventory.entries.some(({ contentChangedFromActual }) => (
+    contentChangedFromActual
+  ));
+}
+
+/** Whether any package-content workspace value differs from captured actual. */
+export function hasLocalPreviewPackageWorkspaceChangesV1(
+  inventory: LocalPreviewPackageContentInventoryV1,
+): boolean {
+  return inventory.entries.some(({
+    contentChangedFromActual,
+    switchChangedFromActual,
+  }) => contentChangedFromActual || switchChangedFromActual);
+}
+
 /** @deprecated Prefer `projectLocalPreviewPackageContentInventoryV1`. */
 export function projectLocalPreviewPackageContentDetailsV1(
   state: LocalPreviewPackageContentStateV1,

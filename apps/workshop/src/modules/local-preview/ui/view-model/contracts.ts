@@ -798,9 +798,48 @@ export const localPreviewProjectionKindsV3 = [
   'resolved',
 ] as const;
 
+const localPreviewRemovalPackageIdsSchemaV1 = boundedArray(
+  ownerIdSchema,
+  localPreviewViewModelProfileV1.packageSelections,
+  'Removal package IDs',
+).superRefine((packageIds, context) => {
+  if (packageIds.length === 0) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Removal package IDs must not be empty',
+    });
+  }
+  addUniqueTextIssues(
+    packageIds,
+    context,
+    [],
+    'Removal package IDs must be unique',
+  );
+  packageIds.forEach((packageId, index) => {
+    if (index > 0 && packageIds[index - 1]! >= packageId) {
+      context.addIssue({
+        code: 'custom',
+        path: [index],
+        message: 'Removal package IDs must use stable binary order',
+      });
+    }
+  });
+});
+
+export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
+  z.strictObject({ mode: z.literal('resolved-target') }),
+  z.strictObject({
+    mode: z.literal('package-removal'),
+    removePackageIds: localPreviewRemovalPackageIdsSchemaV1,
+  }),
+]).nullable();
+
 const localPreviewProjectionShapeV3 = {
   packages: localPreviewPackageSelectionsSchemaV1,
-  capabilities: z.object({ repair: z.boolean() }),
+  capabilities: z.strictObject({
+    repair: z.boolean(),
+    tavernApply: localPreviewTavernApplyCapabilitySchemaV1,
+  }),
   graph: localPreviewGraphViewModelSchemaV2,
   diff: localPreviewUnifiedDiffViewModelSchemaV1,
   overlay: localPreviewDiagnosticOverlayViewModelSchemaV1,
@@ -830,6 +869,7 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
     || projection.diff.summary.hasChanges
     || projection.packages.length > 0
     || projection.capabilities.repair
+    || projection.capabilities.tavernApply !== null
   )) {
     context.addIssue({
       code: 'custom',
@@ -851,6 +891,64 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
   const packageSelectionsById = new Map(projection.packages.map((selection) => (
     [selection.packageId, selection] as const
   )));
+  const tavernApply = projection.capabilities.tavernApply;
+  if (tavernApply?.mode === 'resolved-target' && (
+    projection.graph.verdict.status !== 'verdict'
+    || projection.graph.verdict.verdict === 'invalid'
+  )) {
+    context.addIssue({
+      code: 'custom',
+      path: ['capabilities', 'tavernApply'],
+      message: 'Resolved-target apply requires an applicable verdict',
+    });
+  }
+  if (tavernApply?.mode === 'package-removal') {
+    if (
+      projection.graph.verdict.status !== 'no-verdict'
+      || projection.graph.verdict.reason !== 'unsupported-card'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['capabilities', 'tavernApply'],
+        message: 'Removal apply requires an unsupported card',
+      });
+    }
+    for (const [index, packageId] of tavernApply.removePackageIds.entries()) {
+      const selection = packageSelectionsById.get(packageId);
+      if (
+        !selection
+        || !selection.actual
+        || selection.proposed
+        || selection.intent?.operation !== 'remove'
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['capabilities', 'tavernApply', 'removePackageIds', index],
+          message: 'Removal capability must match an actual-only remove intent',
+        });
+      }
+    }
+    const selectedRemovalIds = projection.packages
+      .filter((selection) => (
+        selection.actual
+        && !selection.proposed
+        && selection.intent?.operation === 'remove'
+      ))
+      .map(({ packageId }) => packageId)
+      .sort();
+    if (
+      selectedRemovalIds.length !== tavernApply.removePackageIds.length
+      || selectedRemovalIds.some((packageId, index) => (
+        packageId !== tavernApply.removePackageIds[index]
+      ))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['capabilities', 'tavernApply', 'removePackageIds'],
+        message: 'Removal capability must include every actual-only remove',
+      });
+    }
+  }
   const diffNodeItems = projection.diff.groups.flatMap(({ items }) => items);
   const packageDiffItemsById = new Map(diffNodeItems
     .filter((item) => item.kind === 'package')
@@ -1170,4 +1268,8 @@ export type LocalPreviewProjectionV3 = Readonly<z.infer<
 
 export type LocalPreviewPackageSelectionViewModelV1 = Readonly<z.infer<
   typeof localPreviewPackageSelectionViewModelSchemaV1
+>>;
+
+export type LocalPreviewTavernApplyCapabilityV1 = Readonly<z.infer<
+  typeof localPreviewTavernApplyCapabilitySchemaV1
 >>;

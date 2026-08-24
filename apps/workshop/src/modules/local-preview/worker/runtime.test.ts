@@ -117,6 +117,13 @@ function fixtureArtifactSha256(packageIndex: number): string {
     : packageIndex.toString(16).padStart(64, '0');
 }
 
+function fixtureEntryId(packageIndex: number): string {
+  return packageIndex === 0
+    ? entryId
+    : `entry_018f0000-0000-7000-8000-${(packageIndex + 1)
+      .toString().padStart(12, '0')}`;
+}
+
 function fixturePackageRecordId(packageIndex: number): string {
   return `018f0000-0000-7000-8000-${(packageIndex + 2).toString().padStart(12, '0')}`;
 }
@@ -335,20 +342,84 @@ async function installedPackageTavernSnapshotBytes(
   card: Awaited<ReturnType<typeof customRegexCardFixture>>,
   fixture: SignedFixture,
   snapshotId: string,
+  cardName = card.manifest.source.formalName,
+  packageEnabled = true,
+  packageIndexes: readonly number[] = [0],
 ): Promise<Uint8Array> {
-  const releaseDocumentSha256 = await sha256(fixture.releaseDocumentBytes);
-  const regexId = '00000000-0000-4000-8000-000000000001';
-  const marker = formatWorkshopManagedEntryMarkerV1({
-    title: 'Worker fixture release',
-    packageType: 'dlc',
-    packageId,
-    version,
-    artifactSha256Prefix: artifactSha256.slice(0, 16),
-    entryId,
-  });
+  const installedPackages = await Promise.all(packageIndexes.map(
+    async (packageIndex) => {
+      const releaseDocumentBytes = fixture.releaseDocumentBytesByPackage[
+        packageIndex
+      ];
+      if (!releaseDocumentBytes) throw new TypeError('Missing package fixture');
+      const installedPackageId = fixturePackageId(packageIndex);
+      const installedArtifactSha256 = fixtureArtifactSha256(packageIndex);
+      const installedEntryId = fixtureEntryId(packageIndex);
+      const regexId = `00000000-0000-4000-8000-${(packageIndex + 1)
+        .toString().padStart(12, '0')}`;
+      const title = packageIndex === 0
+        ? 'Worker fixture release'
+        : `Worker fixture release ${packageIndex}`;
+      const marker = formatWorkshopManagedEntryMarkerV1({
+        title,
+        packageType: 'dlc',
+        packageId: installedPackageId,
+        version,
+        artifactSha256Prefix: installedArtifactSha256.slice(0, 16),
+        entryId: installedEntryId,
+      });
+      return Object.freeze({
+        ledger: {
+          packageId: installedPackageId,
+          version,
+          artifactSha256: installedArtifactSha256,
+          releaseDocumentSha256: await sha256(releaseDocumentBytes),
+          entries: [{
+            entryId: installedEntryId,
+            kind: 'regex' as const,
+            regexId,
+          }],
+        },
+        content: {
+          sourceId: `worker-managed-package-regex-${packageIndex + 1}`,
+          managed: {
+            packageId: installedPackageId,
+            version,
+            artifactSha256: installedArtifactSha256,
+            entryId: installedEntryId,
+            kind: 'regex' as const,
+            regexId,
+          },
+          regex: {
+            id: regexId,
+            scriptName: marker,
+            enabled: packageEnabled,
+            findRegex: packageIndex === 0
+              ? 'fixture'
+              : `fixture-${packageIndex + 1}`,
+            replaceString: packageIndex === 0
+              ? 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY'
+              : `LOCALLY_MODIFIED_PACKAGE_REGEX_BODY_${packageIndex + 1}`,
+            trimStrings: [],
+            source: {
+              userInput: true,
+              aiOutput: false,
+              slashCommand: false,
+              worldInfo: false,
+              reasoning: false,
+            },
+            destination: { display: false, prompt: false },
+            runOnEdit: false,
+            minDepth: null,
+            maxDepth: null,
+          },
+        },
+      });
+    },
+  ));
   return encodeWorkshopTavernSnapshotBytesV1({
     snapshotId,
-    cardName: card.manifest.source.formalName,
+    cardName,
     installation: {
       installationId: '01890d57-02d8-4cc1-98a1-123456789401',
       revision: 1,
@@ -358,13 +429,7 @@ async function installedPackageTavernSnapshotBytes(
         indexSha256: fixture.descriptor.indexSha256,
       },
       planHash: '6'.repeat(64),
-      packages: [{
-        packageId,
-        version,
-        artifactSha256,
-        releaseDocumentSha256,
-        entries: [{ entryId, kind: 'regex', regexId }],
-      }],
+      packages: installedPackages.map(({ ledger }) => ledger),
     },
     componentSelection: null,
     worldbookEntries: [],
@@ -372,36 +437,7 @@ async function installedPackageTavernSnapshotBytes(
       sourceId: `worker-regex-source-${index + 1}`,
       managed: null,
       regex,
-    })), {
-      sourceId: 'worker-managed-package-regex',
-      managed: {
-        packageId,
-        version,
-        artifactSha256,
-        entryId,
-        kind: 'regex',
-        regexId,
-      },
-      regex: {
-        id: regexId,
-        scriptName: marker,
-        enabled: true,
-        findRegex: 'fixture',
-        replaceString: 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY',
-        trimStrings: [],
-        source: {
-          userInput: true,
-          aiOutput: false,
-          slashCommand: false,
-          worldInfo: false,
-          reasoning: false,
-        },
-        destination: { display: false, prompt: false },
-        runOnEdit: false,
-        minDepth: null,
-        maxDepth: null,
-      },
-    }],
+    })), ...installedPackages.map(({ content }) => content)],
     externalRegexes: [],
     coverage: {
       primaryWorldbook: true,
@@ -439,103 +475,116 @@ async function createSignedFixture(
   descriptorBytes: Uint8Array<ArrayBuffer>;
   indexBytes: Uint8Array<ArrayBuffer>;
   releaseDocumentBytes: Uint8Array<ArrayBuffer>;
+  releaseDocumentBytesByPackage: readonly Uint8Array<ArrayBuffer>[];
   rawPublicKey: Uint8Array;
 }>> {
-  const releaseDocumentInput = {
-    schemaVersion: 2,
-    package: {
-      type: 'dlc',
-      id: packageId,
-      name: packageId.slice('dlc:'.length),
-      version,
-      displayName: 'Worker fixture release',
-    },
-    summary: 'A strict Worker fixture release',
-    artifact: {
-      sha256: artifactSha256,
-      byteLength: 2_048,
-      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-    },
-    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-    conflicts: {},
-    entries: {
-      [entryId]: {
-        type: 'regex',
-        defaultEnabled: true,
-        content: {
-          id: '00000000-0000-4000-8000-000000000001',
-          scriptName: 'Worker fixture entry',
-          disabled: false,
-          runOnEdit: false,
-          findRegex: 'fixture',
-          trimStrings: [],
-          replaceString: 'PRIVATE_RELEASE_BODY',
-          placement: [1],
-          substituteRegex: 0,
-          minDepth: null,
-          maxDepth: null,
-          markdownOnly: false,
-          promptOnly: false,
+  const releaseDocuments = await Promise.all(Array.from(
+    { length: packageCount },
+    async (_, packageIndex) => {
+      const indexedPackageId = fixturePackageId(packageIndex);
+      const indexedEntryId = fixtureEntryId(packageIndex);
+      const releaseDocumentInput = {
+        schemaVersion: 2,
+        package: {
+          type: 'dlc',
+          id: indexedPackageId,
+          name: indexedPackageId.slice('dlc:'.length),
+          version,
+          displayName: packageIndex === 0
+            ? 'Worker fixture release'
+            : `Worker fixture release ${packageIndex}`,
         },
-      },
-    },
-    ordering: {
-      worldbookOrder: [],
-      regexOrder: [entryId],
-      styleOrder: [stylePath],
-    },
-    readme: releaseReadme,
-    styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
-    assets: {},
-  } as const;
-  const releaseDocument = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV2,
-    releaseDocumentInput,
-  );
-  const releaseDocumentSha256 = await sha256(releaseDocument.bytes);
-  const packages = Array.from({ length: packageCount }, (_, packageIndex) => {
-    const indexedPackageId = fixturePackageId(packageIndex);
-    const indexedArtifactSha256 = fixtureArtifactSha256(packageIndex);
-    const indexedPackageRecordId = fixturePackageRecordId(packageIndex);
-    return {
-      packageId: indexedPackageId,
-      type: 'dlc',
-      availability: 'available',
-      publisher: null,
-      releases: [{
-        version,
-        availability: 'available',
-        displayName: packageIndex === 0
-          ? releaseDocumentInput.package.displayName
-          : `Worker fixture release ${packageIndex}`,
-        summary: releaseDocumentInput.summary,
-        publishedAt: createdAt,
-        counts: {
-          dependencies: 1,
-          conflicts: 0,
-          worldbookEntries: 0,
-          characterEntries: 0,
-          regexEntries: 1,
-          styles: 1,
-          assets: 0,
-        },
-        dependencies: releaseDocumentInput.dependencies,
-        conflicts: {},
-        thumbnail: null,
+        summary: 'A strict Worker fixture release',
         artifact: {
-          ...releaseDocumentInput.artifact,
-          sha256: indexedArtifactSha256,
+          sha256: fixtureArtifactSha256(packageIndex),
+          byteLength: 2_048,
+          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
-        releaseDocument: {
-          pathname: `packages/${indexedPackageRecordId}/releases/${version}`
-            + '/release-document.json',
-          sha256: releaseDocumentSha256,
-          byteLength: releaseDocument.byteLength,
-          mediaType: 'application/json',
+        dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+        conflicts: {},
+        entries: {
+          [indexedEntryId]: {
+            type: 'regex',
+            defaultEnabled: true,
+            content: {
+              id: `00000000-0000-4000-8000-${(packageIndex + 1)
+                .toString().padStart(12, '0')}`,
+              scriptName: packageIndex === 0
+                ? 'Worker fixture entry'
+                : `Worker fixture entry ${packageIndex + 1}`,
+              disabled: false,
+              runOnEdit: false,
+              findRegex: packageIndex === 0
+                ? 'fixture'
+                : `fixture-${packageIndex + 1}`,
+              trimStrings: [],
+              replaceString: packageIndex === 0
+                ? 'PRIVATE_RELEASE_BODY'
+                : `PRIVATE_RELEASE_BODY_${packageIndex + 1}`,
+              placement: [1],
+              substituteRegex: 0,
+              minDepth: null,
+              maxDepth: null,
+              markdownOnly: false,
+              promptOnly: false,
+            },
+          },
         },
-      }],
-    } satisfies RegistryIndex['packages'][number];
-  });
+        ordering: {
+          worldbookOrder: [],
+          regexOrder: [indexedEntryId],
+          styleOrder: [stylePath],
+        },
+        readme: releaseReadme,
+        styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
+        assets: {},
+      } as const;
+      const encoded = encodeRegistryCanonicalJson(
+        releaseDocumentWireSchemaV2,
+        releaseDocumentInput,
+      );
+      return Object.freeze({
+        input: releaseDocumentInput,
+        encoded,
+        sha256: await sha256(encoded.bytes),
+      });
+    },
+  ));
+  const primaryReleaseDocument = releaseDocuments[0];
+  if (!primaryReleaseDocument) throw new TypeError('Expected a package fixture');
+  const packages = releaseDocuments.map((releaseDocument, packageIndex) => ({
+    packageId: releaseDocument.input.package.id,
+    type: 'dlc',
+    availability: 'available',
+    publisher: null,
+    releases: [{
+      version,
+      availability: 'available',
+      displayName: releaseDocument.input.package.displayName,
+      summary: releaseDocument.input.summary,
+      publishedAt: createdAt,
+      counts: {
+        dependencies: 1,
+        conflicts: 0,
+        worldbookEntries: 0,
+        characterEntries: 0,
+        regexEntries: 1,
+        styles: 1,
+        assets: 0,
+      },
+      dependencies: releaseDocument.input.dependencies,
+      conflicts: {},
+      thumbnail: null,
+      artifact: releaseDocument.input.artifact,
+      releaseDocument: {
+        pathname: `packages/${fixturePackageRecordId(packageIndex)}`
+          + `/releases/${version}/release-document.json`,
+        sha256: releaseDocument.sha256,
+        byteLength: releaseDocument.encoded.byteLength,
+        mediaType: 'application/json',
+      },
+    }],
+  } satisfies RegistryIndex['packages'][number]));
   const index = {
     schemaVersion: 3,
     cardManifests: cardManifest === null
@@ -616,7 +665,10 @@ async function createSignedFixture(
       descriptor,
     ).bytes),
     indexBytes: Uint8Array.from(indexIdentity.bytes),
-    releaseDocumentBytes: Uint8Array.from(releaseDocument.bytes),
+    releaseDocumentBytes: Uint8Array.from(primaryReleaseDocument.encoded.bytes),
+    releaseDocumentBytesByPackage: Object.freeze(releaseDocuments.map(
+      ({ encoded }) => Uint8Array.from(encoded.bytes),
+    )),
     rawPublicKey: new Uint8Array(await globalThis.crypto.subtle.exportKey(
       'raw',
       keyPair.publicKey,
@@ -1346,6 +1398,260 @@ describe('Workshop preview Worker runtime', () => {
       entryGroups: [],
     });
     expect(removed.projection.diff.summary.changedEntries).toBe(0);
+  });
+
+  it('creates a ledger-bound removal plan for an unsupported Tavern card', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_unsupported_package_removal';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        'PRIVATE_UNSUPPORTED_CARD',
+      ),
+    });
+
+    const removed = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    }));
+    expect(removed).toMatchObject({
+      card: { status: 'unsupported-card' },
+      projection: {
+        kind: 'intent-overlay',
+        capabilities: {
+          tavernApply: {
+            mode: 'package-removal',
+            removePackageIds: [packageId],
+          },
+        },
+      },
+    });
+
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    expect(responses).toContainEqual(expect.objectContaining({
+      type: 'apply-plan',
+      plan: {
+        kind: 'package-removal',
+        snapshotId,
+        registry: expect.any(Object),
+        removePackageIds: [packageId],
+      },
+      releaseDocuments: [],
+    }));
+  });
+
+  it('rejects unsupported removal while a retained package is changing', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(2, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_unsupported_mixed_package_change';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        'PRIVATE_UNSUPPORTED_CARD',
+        false,
+        [0, 1],
+      ),
+    });
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected actual hydration plan');
+    }
+    expect(actualPlan.resources).toHaveLength(2);
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: fixture.releaseDocumentBytesByPackage.map((bytes) => ({
+        bytes,
+      })),
+    });
+
+    const removedPackageId = fixturePackageId(1);
+    const removal = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId: removedPackageId,
+      intent: { operation: 'remove' },
+    }));
+    expect(removal.projection.capabilities.tavernApply).toEqual({
+      mode: 'package-removal',
+      removePackageIds: [removedPackageId],
+    });
+
+    const mixed = finalState(await harness.send({
+      kind: 'apply-package-content',
+      packageId,
+      version,
+      operation: { kind: 'restore-entry-original', entryId },
+    }));
+    expect(mixed.projection.capabilities.tavernApply).toBeNull();
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+
+    const restoredRemoval = finalState(await harness.send({ kind: 'undo' }));
+    expect(restoredRemoval.projection.capabilities.tavernApply).toEqual({
+      mode: 'package-removal',
+      removePackageIds: [removedPackageId],
+    });
+
+    const mixedSwitch = finalState(await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'reset-entry-switch-default',
+        owner: { kind: 'package', id: packageId },
+        entryId,
+      },
+    }));
+    expect(mixedSwitch.projection.capabilities.tavernApply).toBeNull();
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+
+    const restoredSwitch = finalState(await harness.send({ kind: 'undo' }));
+    expect(restoredSwitch.projection.capabilities.tavernApply).toEqual({
+      mode: 'package-removal',
+      removePackageIds: [removedPackageId],
+    });
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({
+        type: 'apply-plan',
+        plan: {
+          kind: 'package-removal',
+          snapshotId,
+          registry: expect.any(Object),
+          removePackageIds: [removedPackageId],
+        },
+        releaseDocuments: [],
+      }),
+    );
+  });
+
+  it('cancels an uninstall without changing the captured package switch', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_cancel_package_removal';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        false,
+      ),
+    });
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected actual hydration plan');
+    }
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+
+    const removalPlanning = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    });
+    const removalPlan = removalPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected removal hydration plan');
+    }
+    expect(removalPlan.resources).toEqual([]);
+    const removed = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: removalPlan.requestId,
+      documents: [],
+    }));
+    expect(removed.projection.packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        actual: true,
+        proposed: false,
+      }),
+    ]);
+
+    const restorePlanning = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'clear' },
+    });
+    const restorePlan = restorePlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!restorePlan || restorePlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected restore hydration plan');
+    }
+    const restored = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: restorePlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    }));
+    expect(restored.projection.diff.summary).toMatchObject({
+      hasChanges: false,
+      changedEntries: 0,
+    });
+    expect(restored.projection.packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        actual: true,
+        proposed: true,
+      }),
+    ]);
+
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    const planned = responses.find(({ type }) => type === 'apply-plan');
+    if (
+      planned?.type !== 'apply-plan'
+      || planned.plan.kind !== 'resolved-target'
+    ) {
+      throw new TypeError('Expected restored resolved-target plan');
+    }
+    expect(planned.plan.packages[0]?.entries).toEqual([
+      expect.objectContaining({ entryId, enabled: false }),
+    ]);
   });
 
   it('rolls back a direct intent that exceeds the bounded projection profile', async () => {
@@ -2084,7 +2390,10 @@ describe('Workshop preview Worker runtime', () => {
 
     const preservedResponses = await harness.createTavernApplyPlan(snapshotId);
     const preserved = preservedResponses.find(({ type }) => type === 'apply-plan');
-    if (preserved?.type !== 'apply-plan') {
+    if (
+      preserved?.type !== 'apply-plan'
+      || preserved.plan.kind !== 'resolved-target'
+    ) {
       throw new TypeError('Expected a preserved package apply plan');
     }
     expect(preserved.plan.packages).toContainEqual(expect.objectContaining({
@@ -2112,7 +2421,10 @@ describe('Workshop preview Worker runtime', () => {
     });
     const restoredResponses = await harness.createTavernApplyPlan(snapshotId);
     const restored = restoredResponses.find(({ type }) => type === 'apply-plan');
-    if (restored?.type !== 'apply-plan') {
+    if (
+      restored?.type !== 'apply-plan'
+      || restored.plan.kind !== 'resolved-target'
+    ) {
       throw new TypeError('Expected a restored package apply plan');
     }
     expect(restored.plan.packages[0]?.entries[0]?.body).toEqual({

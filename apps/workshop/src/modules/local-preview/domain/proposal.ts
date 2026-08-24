@@ -709,11 +709,20 @@ export function migrateLocalPreviewExactReleaseV1(
   const currentEntries = new Map((current?.entries ?? []).map((entry) => (
     [entry.entryId, entry] as const
   )));
+  const exactCurrentRelease = current?.id === target.packageId
+    && current.packageType === target.packageType
+    && current.version === target.version
+    && current.artifactSha256 === target.artifactSha256;
   const entries = Object.freeze([...target.entries]
     .sort((left, right) => compareBinaryText(left.entryId, right.entryId))
     .map((entry): LocalPreviewProposedEntryV1 => {
       const currentEntry = currentEntries.get(entry.entryId);
-      const carriesLocalSwitch = currentEntry?.editable === true;
+      const carriesObservedActualSwitch = exactCurrentRelease
+        && currentEntry?.source === 'actual'
+        && currentEntry.kind === entry.kind
+        && typeof currentEntry.enabled === 'boolean';
+      const carriesLocalSwitch = currentEntry?.editable === true
+        || carriesObservedActualSwitch;
       const enabled = carriesLocalSwitch
         ? currentEntry.enabled ?? entry.defaultEnabled
         : entry.defaultEnabled;
@@ -728,7 +737,9 @@ export function migrateLocalPreviewExactReleaseV1(
         ),
         defaultEnabled: entry.defaultEnabled,
         implementationPeerEntryId: null,
-        editable: true,
+        editable: carriesObservedActualSwitch
+          ? currentEntry.editable
+          : true,
         source: carriesLocalSwitch
           ? currentEntry.source
           : 'release-default',
@@ -1044,16 +1055,25 @@ function applyDirectAction(
     case 'add-package': {
       const existing = packages.find(({ id }) => id === action.packageId);
       if (existing) fail('PACKAGE_ALREADY_SELECTED');
-      packages = Object.freeze([...packages, Object.freeze({
-        kind: 'package' as const,
-        id: action.packageId,
-        packageType: action.packageType,
-        version: null,
-        artifactSha256: null,
-        availability: 'unresolved' as const,
-        entries: Object.freeze([]),
-        provenance: 'user' as const,
-      })]);
+      const actual = state.actual?.packages.find(
+        ({ id }) => id === action.packageId,
+      );
+      if (actual && actual.packageType !== action.packageType) {
+        fail('RESOLUTION_RESULT_INVALID');
+      }
+      const included = actual
+        ? proposedPackageFromActual(actual, regexExecution)
+        : Object.freeze({
+            kind: 'package' as const,
+            id: action.packageId,
+            packageType: action.packageType,
+            version: null,
+            artifactSha256: null,
+            availability: 'unresolved' as const,
+            entries: Object.freeze([]),
+            provenance: 'user' as const,
+          });
+      packages = Object.freeze([...packages, included]);
       hardExclusions = hardExclusions.filter((id) => id !== action.packageId);
       break;
     }

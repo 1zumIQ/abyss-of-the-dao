@@ -1186,7 +1186,7 @@ describe('local preview UI view models', () => {
     const resolved = {
       kind: 'resolved' as const,
       packages: packageSelections(proposal),
-      capabilities: { repair: false },
+      capabilities: { repair: false, tavernApply: null },
       graph,
       diff: unified,
       overlay,

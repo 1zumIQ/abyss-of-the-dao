@@ -31,6 +31,7 @@ function createPreview(input: Readonly<{
   snapshotAvailable?: boolean;
   hasCard?: boolean;
   applicable?: boolean;
+  removalOnly?: boolean;
 }> = {}): WorkshopPreviewContextValue {
   const hasCard = input.hasCard ?? input.snapshotAvailable ?? false;
   return {
@@ -54,6 +55,17 @@ function createPreview(input: Readonly<{
           },
       projection: {
         ...createEmptyLocalPreviewProjectionV3(),
+        capabilities: {
+          repair: false,
+          tavernApply: input.removalOnly
+            ? {
+                mode: 'package-removal',
+                removePackageIds: ['mod:publisher.example'],
+              }
+            : input.applicable
+              ? { mode: 'resolved-target' }
+              : null,
+        },
         diff: {
           groups: [],
           summary: {
@@ -138,6 +150,21 @@ describe('WorkshopTavernSnapshotPicker', () => {
     renderPicker(createPreview({ hasCard: true, applicable: true }));
     expect(screen.queryByRole('button', { name: '应用到 SillyTavern' }))
       .not.toBeInTheDocument();
+  });
+
+  it('offers apply for a removal-only unsupported Tavern card', () => {
+    const preview = createPreview({
+      hasCard: true,
+      snapshotAvailable: true,
+      removalOnly: true,
+    });
+    renderPicker(preview);
+
+    fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
+      'button',
+      { name: '应用到 SillyTavern' },
+    ));
+    expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
   });
 
   it('projects a prepared operation across picker remounts', () => {

@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernResolvedTargetApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -198,8 +198,9 @@ function snapshot(actionId: string) {
 const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 
-function plan(): WorkshopTavernApplyPlanV1 {
+function plan(): WorkshopTavernResolvedTargetApplyPlanV2 {
   return {
+    kind: 'resolved-target',
     snapshotId: 'snapshot_0123456789',
     registry: {
       trustDomain: 'preview',

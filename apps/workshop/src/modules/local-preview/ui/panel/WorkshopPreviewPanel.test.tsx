@@ -97,7 +97,7 @@ function invalidVerdictProjection(): LocalPreviewProjectionV3 {
   return {
     ...base,
     kind: 'resolved',
-    capabilities: { repair: false },
+    capabilities: { repair: false, tavernApply: null },
     graph: { ...base.graph, verdict },
   } as LocalPreviewProjectionV3;
 }
@@ -110,7 +110,10 @@ function createPreview(
   const projection = {
     ...createEmptyLocalPreviewProjectionV3(reason),
     kind: reason === 'resolution-incomplete' ? 'actual-only' as const : 'empty' as const,
-    capabilities: { repair: reason === 'resolution-incomplete' },
+    capabilities: {
+      repair: reason === 'resolution-incomplete',
+      tavernApply: null,
+    },
   };
   return {
     actions: {

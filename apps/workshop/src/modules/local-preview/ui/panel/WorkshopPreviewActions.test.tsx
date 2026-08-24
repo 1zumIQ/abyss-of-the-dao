@@ -69,7 +69,7 @@ function createPreview(
       projection: {
         ...createEmptyLocalPreviewProjectionV3(reason),
         kind: repairable ? 'actual-only' : 'empty',
-        capabilities: { repair: repairable },
+        capabilities: { repair: repairable, tavernApply: null },
       },
     }),
   };

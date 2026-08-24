@@ -38,7 +38,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 10 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 11 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -406,11 +406,11 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV10 = createEnvelopeSchema(
+const requestEnvelopeSchemaV11 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentRequestDataSchema,
 );
-const responseEnvelopeSchemaV10 = createEnvelopeSchema(
+const responseEnvelopeSchemaV11 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentResponseDataSchema,
 );
@@ -461,14 +461,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV10,
+  persistedSchema: requestEnvelopeSchemaV11,
   migrate: (persisted) => persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV10,
+  persistedSchema: responseEnvelopeSchemaV11,
   migrate: (persisted) => persisted.data,
 });
 

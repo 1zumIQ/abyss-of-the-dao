@@ -13,7 +13,7 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
@@ -70,8 +70,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(8);
-    expect(encoded.schemaVersion).toBe(8);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(9);
+    expect(encoded.schemaVersion).toBe(9);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -224,6 +224,7 @@ describe('Workshop Tavern protocol codecs', () => {
       type: 'prepare-apply',
       actionId: 'action_0123456789',
       plan: {
+        kind: 'resolved-target',
         snapshotId: 'snapshot_0123456789',
         registry: {
           trustDomain: 'preview',
@@ -250,6 +251,34 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernRegistrySnapshotTransferSchemaV1.safeParse({
       descriptorBytes: new ArrayBuffer(1),
       indexBytes: new Uint8Array([1]),
+    }).success).toBe(false);
+  });
+
+  it('limits removal-only plans to a sorted non-empty package set', () => {
+    const removalPlan = {
+      kind: 'package-removal',
+      snapshotId: 'snapshot_0123456789',
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      removePackageIds: ['dlc:publisher.alpha', 'mod:publisher.beta'],
+    } as const;
+
+    expect(workshopTavernApplyPlanSchemaV2.parse(removalPlan))
+      .toEqual(removalPlan);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...removalPlan,
+      removePackageIds: [],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...removalPlan,
+      removePackageIds: ['mod:publisher.beta', 'dlc:publisher.alpha'],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...removalPlan,
+      componentSelection: emptyComponentSelection,
     }).success).toBe(false);
   });
 
@@ -302,9 +331,9 @@ describe('Workshop Tavern protocol codecs', () => {
     });
     expect(workshopTavernFrameMessageCodec.safeDecode({
       ...currentFrame,
-      schemaVersion: 7,
+      schemaVersion: 8,
     }).success).toBe(false);
-    for (const schemaVersion of [2, 3, 4, 5, 6, 7]) {
+    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8]) {
       expect(workshopTavernHostMessageCodec.safeDecode({
         schemaVersion,
         data: legacyHostData,
@@ -575,8 +604,9 @@ describe('Workshop Tavern protocol codecs', () => {
           targetComponentId:
             WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
         },
-      }));
+    }));
     const plan = {
+      kind: 'resolved-target' as const,
       snapshotId: 'snapshot_0123456789',
       registry: {
         trustDomain: 'preview',
@@ -589,13 +619,13 @@ describe('Workshop Tavern protocol codecs', () => {
       primarySwitches: [],
     };
 
-    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       worldbookEntries: [],
       regexes: [],
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => ({
         ...change,
@@ -614,7 +644,7 @@ describe('Workshop Tavern protocol codecs', () => {
         },
       })),
     }).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change) => ({
         ...change,
@@ -625,7 +655,7 @@ describe('Workshop Tavern protocol codecs', () => {
         },
       })),
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (
         index === 0
@@ -636,7 +666,7 @@ describe('Workshop Tavern protocol codecs', () => {
           : change
       )),
     }).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (
         index === 1
@@ -644,18 +674,18 @@ describe('Workshop Tavern protocol codecs', () => {
           : change
       )),
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.slice(0, 7),
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: implementationChanges.map((change, index) => (
         index === 0 ? { ...change, targetEntryId: change.sourceEntryId } : change
       )),
     }).success).toBe(false);
 
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       builtinRegexChanges: [{
         ...implementationChanges[0],
@@ -668,7 +698,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(true);
   });
 
-  it('carries only bounded body intent and rejects pre-v8 plan bodies', () => {
+  it('carries only bounded body intent and rejects pre-v9 plan bodies', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -700,6 +730,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernPlanPackageSchemaV1.parse(currentPlanPackage))
       .toEqual(currentPlanPackage);
     const plan = {
+      kind: 'resolved-target' as const,
       snapshotId: 'snapshot_0123456789',
       registry: {
         trustDomain: 'preview' as const,
@@ -711,8 +742,8 @@ describe('Workshop Tavern protocol codecs', () => {
       builtinRegexChanges: [],
       primarySwitches: [],
     };
-    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       packages: [{
         ...currentPlanPackage,
@@ -722,7 +753,7 @@ describe('Workshop Tavern protocol codecs', () => {
         ],
       }],
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       packages: [currentPlanPackage, currentPlanPackage],
     }).success).toBe(false);
