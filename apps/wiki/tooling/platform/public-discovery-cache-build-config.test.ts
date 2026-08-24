@@ -36,25 +36,17 @@ function headersFor(provider: 'cloudflare' | 'vercel'): HeaderRule[] {
   return JSON.parse(result.stdout) as HeaderRule[];
 }
 
-function discoveryHeadersFor(provider: 'cloudflare' | 'vercel') {
-  const cdnHeader = provider === 'cloudflare'
-    ? 'Cloudflare-CDN-Cache-Control'
-    : 'Vercel-CDN-Cache-Control';
-
+function publicDiscoveryPolicyRulesFor(provider: 'cloudflare' | 'vercel') {
   return headersFor(provider)
-    .filter(({ source }) => source === '/robots.txt' || source.startsWith('/sitemap'))
+    .filter(({ headers }) => headers.some(({ key, value }) =>
+      value === BROWSER_CACHE_CONTROL
+      || key === 'Cloudflare-CDN-Cache-Control'
+      || key === 'Vercel-CDN-Cache-Control'))
     .map(({ source, headers }) => ({
       source,
       headers: Object.fromEntries(headers.map(({ key, value }) => [key, value])),
     }))
-    .sort((left, right) => left.source.localeCompare(right.source))
-    .map(({ source, headers }) => ({
-      source,
-      headers: {
-        'Cache-Control': headers['Cache-Control'],
-        [cdnHeader]: headers[cdnHeader],
-      },
-    }));
+    .sort((left, right) => left.source.localeCompare(right.source));
 }
 
 describe('public discovery document build cache policy', () => {
@@ -62,7 +54,7 @@ describe('public discovery document build cache policy', () => {
     ['cloudflare', 'Cloudflare-CDN-Cache-Control'],
     ['vercel', 'Vercel-CDN-Cache-Control'],
   ] as const)('uses the %s CDN override on exactly the discovery paths', (provider, cdnHeader) => {
-    expect(discoveryHeadersFor(provider)).toEqual(METADATA_DISCOVERY_PATHS.map((source) => ({
+    expect(publicDiscoveryPolicyRulesFor(provider)).toEqual(METADATA_DISCOVERY_PATHS.map((source) => ({
       source,
       headers: {
         'Cache-Control': BROWSER_CACHE_CONTROL,
