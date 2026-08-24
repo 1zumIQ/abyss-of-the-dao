@@ -9,7 +9,7 @@ import {
 } from '@/modules/auth/dpop-consumer/server';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 import {
-  createUpstashRedisStore,
+  createWikiRedisStore,
   readRedisRestConfig,
 } from '@/platform/redis/server';
 import {
@@ -76,13 +76,7 @@ export function getApplauseRuntimeServices(
   const signature = configSignature(config, redis, catalog);
   if (cachedServices && cachedSignature === signature) return cachedServices;
 
-  const redisStore = createUpstashRedisStore({
-    ...redis,
-    operationDeadlineMs: REDIS_OPERATION_DEADLINE_MS,
-    retry: { retries: 0 },
-    enableAutoPipelining: false,
-    enableTelemetry: false,
-  });
+  const redisStore = createWikiRedisStore(redis, REDIS_OPERATION_DEADLINE_MS);
   const repository = new RedisApplauseRepository(redisStore, {
     keyspace: createApplauseStorageKeyspace(config.environment),
   });

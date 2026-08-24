@@ -229,7 +229,6 @@ function deferControllerMutation() {
           ...base,
           type: 'apply-state',
           state: 'mutating',
-          dismissible: false,
         });
         finishMutation = () => emit({
           ...base,

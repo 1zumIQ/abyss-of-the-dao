@@ -1,6 +1,6 @@
 # ADR：由 @daoyuan/ui 单点拥有 App Router window virtualizer 生命周期
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

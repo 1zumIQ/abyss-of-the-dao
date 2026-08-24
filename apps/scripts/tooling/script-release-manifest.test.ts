@@ -6,7 +6,7 @@ import {
   createScriptReleaseManifest,
   decodeScriptReleaseManifest,
   decodeScriptReleaseManifestJson,
-  encodeScriptReleaseManifest,
+  serializeScriptReleaseManifest,
 } from './script-release-manifest';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
@@ -81,7 +81,10 @@ describe('script release manifest codec', () => {
   });
 
   it('encodes only the current Envelope and strips additive current fields when decoding', () => {
-    const encoded = encodeScriptReleaseManifest(currentManifest);
+    const encoded = JSON.parse(serializeScriptReleaseManifest(currentManifest)) as {
+      schemaVersion: number;
+      data: typeof currentManifest;
+    };
 
     expect(encoded).toEqual({
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
@@ -109,14 +112,14 @@ describe('script release manifest codec', () => {
     expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
       'Failed to decode script release manifest (schemaVersion: unreadable).',
     );
-    expect(() => encodeScriptReleaseManifest({
+    expect(() => serializeScriptReleaseManifest({
       ...currentManifest,
       files: {
         ...currentManifest.files,
         applauseMin: undefined,
       },
     })).toThrow('must declare both applause files');
-    expect(() => encodeScriptReleaseManifest({
+    expect(() => serializeScriptReleaseManifest({
       ...currentManifest,
       files: {
         ...currentManifest.files,

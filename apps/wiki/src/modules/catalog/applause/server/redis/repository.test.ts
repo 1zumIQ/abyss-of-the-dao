@@ -8,9 +8,8 @@ import {
   APPLAUSE_GLOBAL_LIMIT_FIELDS,
   createApplauseStorageKeyspace,
   getApplauseCountFields,
-  getApplauseCountsKey,
   getApplauseWeekField,
-  getApplauseWriteKeys,
+  getApplauseWriteKeysFor,
 } from './storage-keys';
 import {
   slidingAllowsAt as modelSlidingAllowsAt,
@@ -168,7 +167,10 @@ describe('RedisApplauseRepository', () => {
       [7, { day: 1, week: 2, month: 3, year: 4, total: 5 }],
       [62, { day: 6, week: 7, month: 8, year: 9, total: 10 }],
     ]));
-    expect(hmget).toHaveBeenCalledWith(getApplauseCountsKey('development'), ...fields);
+    expect(hmget).toHaveBeenCalledWith(
+      createApplauseStorageKeyspace('development').counts,
+      ...fields,
+    );
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
@@ -185,7 +187,10 @@ describe('RedisApplauseRepository', () => {
       [7, { day: 0, week: 3, month: 0, year: 0, total: 0 }],
       [62, { day: 0, week: 0, month: 0, year: 0, total: 4 }],
     ]));
-    expect(hmget).toHaveBeenCalledWith(getApplauseCountsKey('development'), ...fields);
+    expect(hmget).toHaveBeenCalledWith(
+      createApplauseStorageKeyspace('development').counts,
+      ...fields,
+    );
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
@@ -242,7 +247,11 @@ describe('RedisApplauseRepository', () => {
       },
     });
     expect(execute).toHaveBeenCalledWith(
-      getApplauseWriteKeys('production', 'source-hmac', 'account-hmac'),
+      getApplauseWriteKeysFor(
+        createApplauseStorageKeyspace('production'),
+        'source-hmac',
+        'account-hmac',
+      ),
       [encodeApplauseWriteCommand({
         limits: { write10s: 24, delta10s: 300, delta10m: 3_000, delta24h: 20_000 },
         periods,
@@ -253,7 +262,11 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('keeps account and character quota state in one account-day key', () => {
-    expect(getApplauseWriteKeys('production', 'source-hmac', 'account-hmac')).toEqual([
+    expect(getApplauseWriteKeysFor(
+      createApplauseStorageKeyspace('production'),
+      'source-hmac',
+      'account-hmac',
+    )).toEqual([
       'applause:v2:production:counts',
       'applause:v2:production:rl:source:source-hmac',
       'applause:v2:production:rl:account-day:v1:account-hmac',

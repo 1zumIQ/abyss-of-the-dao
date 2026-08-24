@@ -10,6 +10,7 @@ import {
   WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV1,
+  isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
@@ -71,8 +72,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(9);
-    expect(encoded.schemaVersion).toBe(9);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(10);
+    expect(encoded.schemaVersion).toBe(10);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -395,6 +396,33 @@ describe('Workshop Tavern protocol codecs', () => {
       .toMatchObject({ type: 'dismiss-modal', actionId: attemptId });
     expect(workshopTavernHostMessageCodec.decode(modalState).data)
       .toEqual(modalState.data);
+  });
+
+  it('derives apply dismissibility from phase and rejects the old mirror', () => {
+    expect([
+      isWorkshopTavernApplyPhaseDismissible('preflight'),
+      isWorkshopTavernApplyPhaseDismissible('mutating'),
+      isWorkshopTavernApplyPhaseDismissible('verifying'),
+    ]).toEqual([true, false, false]);
+
+    const applyState = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'apply-state',
+      actionId: 'action_0123456789',
+      state: 'preflight',
+    });
+    expect(workshopTavernHostMessageCodec.decode(applyState).data).toEqual(
+      applyState.data,
+    );
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...applyState,
+      data: {
+        ...applyState.data,
+        dismissible: true,
+      },
+    }).success).toBe(false);
   });
 
   it('carries only compatible bounded diagnostics', () => {

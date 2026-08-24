@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -17,7 +16,7 @@ import {
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the current-only browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 9 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 10 as const;
 /**
  * The current host contract depends on SillyTavern's public
  * `writeExtensionFieldBulk` character writer.
@@ -1166,12 +1165,27 @@ const workshopTavernHostPreparedMessageSchema = z.strictObject({
   previewId: opaqueIdSchema,
   planHash: lowercaseSha256Schema,
 });
+export const workshopTavernApplyPhaseSchemaV1 = z.enum([
+  'preflight',
+  'mutating',
+  'verifying',
+]);
+
+export type WorkshopTavernApplyPhaseV1 = z.infer<
+  typeof workshopTavernApplyPhaseSchemaV1
+>;
+
+export function isWorkshopTavernApplyPhaseDismissible(
+  phase: WorkshopTavernApplyPhaseV1,
+): boolean {
+  return phase === 'preflight';
+}
+
 const workshopTavernHostApplyStateMessageSchema = z.strictObject({
   ...hostMessageBase,
   type: z.literal('apply-state'),
   actionId: actionIdSchema,
-  state: z.enum(['preflight', 'mutating', 'verifying']),
-  dismissible: z.boolean(),
+  state: workshopTavernApplyPhaseSchemaV1,
 });
 const workshopTavernHostResultMessageSchema = z.strictObject({
   ...hostMessageBase,
@@ -1224,27 +1238,14 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-const workshopTavernFrameMessageEnvelopeSchemaV9 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  workshopTavernFrameMessageDataSchemaV1,
-);
-const workshopTavernHostMessageEnvelopeSchemaV9 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  workshopTavernHostMessageDataSchemaV1,
-);
-
-export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
+export const workshopTavernFrameMessageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
-  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV9,
-  migrate: (persisted) => persisted.data,
 });
 
-export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
+export const workshopTavernHostMessageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
-  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV9,
-  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<

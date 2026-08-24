@@ -75,6 +75,3 @@ export const sourceLimiterStateCodec = createVersionedEnvelopeCodec({
       }
     : persisted.data,
 });
-
-export type ApplauseGlobalLimiterState = z.infer<typeof globalLimiterStateCodec.currentSchema>;
-export type ApplauseSourceLimiterState = z.infer<typeof sourceLimiterStateCodec.currentSchema>;

@@ -13,6 +13,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.{ts,tsx}',
       'tooling/**/*.test.{ts,tsx}',
+      'e2e/**/*.test.{ts,tsx}',
     ],
     setupFiles: ['@daoyuan/config/testing/vitest-setup'],
   },

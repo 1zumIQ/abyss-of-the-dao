@@ -1,6 +1,6 @@
 # ADR：Catalog build 只保留 SourceImageMap 作为图片中间事实
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

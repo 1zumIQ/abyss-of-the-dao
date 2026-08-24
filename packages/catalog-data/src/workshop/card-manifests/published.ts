@@ -3,7 +3,6 @@ import {
   type PublishedCardManifestLoader,
   type PublishedCardManifestSource,
 } from './loader';
-import { createCardManifestExactNameIndex } from './catalog-integrity';
 import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
@@ -38,17 +37,4 @@ export function loadPublishedCardManifestReviewedSnapshot(coreVersion: unknown) 
 }
 export function loadPublishedCardManifestSnapshot(coreVersion: unknown) {
   return getPublishedCardManifestLoader().loadSnapshot(coreVersion);
-}
-let publishedCardManifestExactNameIndex: Promise<
-  ReturnType<typeof createCardManifestExactNameIndex>
-> | undefined;
-export function loadPublishedCardManifestExactNameIndex() {
-  publishedCardManifestExactNameIndex ??= Promise.all(
-    publishedCardCoreVersions.map((coreVersion) => (
-      loadPublishedCardManifestSnapshot(coreVersion)
-    )),
-  ).then((snapshots) => createCardManifestExactNameIndex(
-    snapshots.map(({ manifest }) => manifest),
-  ));
-  return publishedCardManifestExactNameIndex;
 }

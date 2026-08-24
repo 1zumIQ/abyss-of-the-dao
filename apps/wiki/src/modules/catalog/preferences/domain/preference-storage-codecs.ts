@@ -12,7 +12,6 @@ import {
   portraitPreferencesFromVariant,
   portraitPreferencesForVariant,
   sanitizeFavoriteList,
-  type PortraitPreferences,
 } from './preferences';
 
 export const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
@@ -93,5 +92,3 @@ export function encodeFavoriteListPreference(value: string[]): string {
 export function encodeVersionPreference(value: VersionKey): string {
   return versionStorageCodec.encodeJson(value);
 }
-
-export type StoredPortraitPreference = PortraitPreferences;

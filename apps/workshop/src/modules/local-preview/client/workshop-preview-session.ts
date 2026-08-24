@@ -289,8 +289,6 @@ function createEmptyState(): WorkshopPreviewWorkerViewState {
     readOnly: false,
     card: null,
     undoDepth: 0,
-    closure: null,
-    transition: null,
     packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection(),
   }));
@@ -306,8 +304,6 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
     readOnly: true,
     card: null,
     undoDepth: 0,
-    closure: null,
-    transition: null,
     packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection('snapshot-expired'),
   }));
@@ -324,7 +320,7 @@ function checkingState(
       verdict: null,
       reason: 'checking',
     },
-    transition: null,
+    packageIntentDirection: null,
   }));
 }
 
@@ -354,7 +350,7 @@ function incompleteState(
       reason: expired ? 'snapshot-expired' : 'check-incomplete',
     },
     readOnly: expired || current.readOnly,
-    transition: expired ? 'snapshot-expired' : null,
+    packageIntentDirection: null,
   }));
 }
 

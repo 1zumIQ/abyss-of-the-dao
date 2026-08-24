@@ -18,7 +18,6 @@ import {
 } from '@/modules/local-preview/domain/installed-package-recognition';
 import {
   decodeLocalSnapshotBytes,
-  isLocalSnapshotCoverageComplete,
   type LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
 import {
@@ -172,7 +171,6 @@ type PendingReleaseDocumentHydration =
 type WorkerExecutionOutcome =
   | Readonly<{
     kind: 'state';
-    transition: WorkshopPreviewWorkerViewState['transition'];
     packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
   }>
   | Readonly<{
@@ -396,7 +394,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'progress',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
-        state: this.#createViewState(null, true),
+        state: this.#createViewState(true),
       });
       const actionEpoch = this.#sessionEpoch;
       const outcome = await this.#execute(request, actionEpoch);
@@ -418,7 +416,6 @@ export class WorkshopPreviewWorkerRuntime {
         return true;
       }
       const state = this.#createViewState(
-        outcome.transition,
         false,
         outcome.packageIntentDirection ?? null,
       );
@@ -744,23 +741,18 @@ export class WorkshopPreviewWorkerRuntime {
   ): Promise<WorkerExecutionOutcome> {
     if (request.kind === 'bootstrap-registry') {
       await this.#bootstrapRegistry(request, actionEpoch);
-      return { kind: 'state', transition: 'registry-ready' };
+      return { kind: 'state' };
     }
 
     if (request.kind === 'expire') {
       this.#expireIfNecessary(true);
-      return {
-        kind: 'state',
-        transition: this.#readOnly ? 'snapshot-expired' : null,
-      };
+      return { kind: 'state' };
     }
 
     this.#requireWritable();
     if (request.kind === 'import-card') {
-      return {
-        kind: 'state',
-        transition: await this.#importCard(request, actionEpoch),
-      };
+      await this.#importCard(request, actionEpoch);
+      return { kind: 'state' };
     }
     if (request.kind === 'import-tavern-snapshot') {
       const snapshot = decodeWorkshopTavernSnapshotBytesV1(
@@ -772,14 +764,12 @@ export class WorkshopPreviewWorkerRuntime {
           'Tavern snapshot identity does not match its request',
         );
       }
-      return {
-        kind: 'state',
-        transition: await this.#importSnapshot(
-          request,
-          actionEpoch,
-          createLocalSnapshotFromVerifiedWorkshopTavern(snapshot),
-        ),
-      };
+      await this.#importSnapshot(
+        request,
+        actionEpoch,
+        createLocalSnapshotFromVerifiedWorkshopTavern(snapshot),
+      );
+      return { kind: 'state' };
     }
     if (request.kind === 'set-package-intent') {
       return this.#executePackageIntent(request, actionEpoch);
@@ -797,11 +787,11 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (request.kind === 'undo') {
       this.#undoAction();
-      return { kind: 'state', transition: 'undo-applied' };
+      return { kind: 'state' };
     }
     if (request.kind === 'reset-changes') {
       while (this.#undo.length > 0) this.#undoAction();
-      return { kind: 'state', transition: 'changes-reset' };
+      return { kind: 'state' };
     }
     if (request.kind === 'apply-direct-switch') {
       const action = request.action;
@@ -829,7 +819,7 @@ export class WorkshopPreviewWorkerRuntime {
         }
       }
       this.#applyDirectSwitch(request, action);
-      return { kind: 'state', transition: 'intent-updated' };
+      return { kind: 'state' };
     }
     if (request.kind === 'repair') {
       return this.#executeProposalAction(
@@ -845,7 +835,7 @@ export class WorkshopPreviewWorkerRuntime {
         request.version,
         request.operation,
       );
-      return { kind: 'state', transition: 'intent-updated' };
+      return { kind: 'state' };
     }
     if (request.kind === 'prepare-release-documents') {
       return this.#prepareReleaseDocuments(request, actionEpoch);
@@ -855,7 +845,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     await this.#completeReleaseDocuments(request, actionEpoch);
-    return { kind: 'state', transition: 'release-documents-hydrated' };
+    return { kind: 'state' };
   }
 
   async #bootstrapRegistry(
@@ -896,7 +886,7 @@ export class WorkshopPreviewWorkerRuntime {
   async #importCard(
     request: Extract<WorkshopPreviewWorkerRequest, { kind: 'import-card' }>,
     actionEpoch: number,
-  ): Promise<'first-card-merged' | 'card-replaced'> {
+  ): Promise<void> {
     const snapshot = decodeLocalSnapshotBytes(request.cardBytes);
     return this.#importSnapshot(request, actionEpoch, snapshot);
   }
@@ -905,7 +895,7 @@ export class WorkshopPreviewWorkerRuntime {
     request: WorkshopPreviewWorkerRequest,
     actionEpoch: number,
     snapshot: LocalSnapshotV1,
-  ): Promise<'first-card-merged' | 'card-replaced'> {
+  ): Promise<void> {
     const registry = this.#registry;
     const isFirstCard = !this.#hasImportedCard;
     const [binding, recognition] = registry
@@ -948,7 +938,6 @@ export class WorkshopPreviewWorkerRuntime {
     this.#hasImportedCard = true;
     this.#rebuildActualAndProposed();
     this.#rebuildActualStateAndContent();
-    return isFirstCard ? 'first-card-merged' : 'card-replaced';
   }
 
   async #executePackageIntent(
@@ -974,7 +963,6 @@ export class WorkshopPreviewWorkerRuntime {
       this.#applyUnsupportedPackageIntent(request.packageId, request.intent);
       return {
         kind: 'state',
-        transition: 'intent-updated',
         packageIntentDirection: direction,
       };
     }
@@ -1016,7 +1004,7 @@ export class WorkshopPreviewWorkerRuntime {
     );
     if (this.#packageIntentCoordinator.desiredMatchesCurrent(request.packageId)) {
       // Idempotent intents change nothing and must not broadcast a direction.
-      return { kind: 'state', transition: 'intent-updated' };
+      return { kind: 'state' };
     }
     const direction = packageIntentDirectionOf({
       intent: request.intent,
@@ -1155,7 +1143,6 @@ export class WorkshopPreviewWorkerRuntime {
       this.#commitProposalAction(pending, null);
       return {
         kind: 'state',
-        transition: 'intent-updated',
         packageIntentDirection: pending.mutation.kind === 'intent'
           ? pending.mutation.direction
           : null,
@@ -1623,7 +1610,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'snapshot-expired',
         sessionRevision: this.#latestRevision,
         actionId: this.#latestActionId,
-        state: this.#createViewState('snapshot-expired', false),
+        state: this.#createViewState(false),
       });
     }
   }
@@ -1684,57 +1671,20 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #createViewState(
-    transition: WorkshopPreviewWorkerViewState['transition'],
     checking: boolean,
     packageIntentDirection: WorkshopPreviewPackageIntentDirection | null = null,
   ): WorkshopPreviewWorkerViewState {
-    const entryCounts = {
-      exact: 0,
-      modified: 0,
-      unverified: 0,
-      ambiguous: 0,
-      unmatched: 0,
-    };
-    for (const entry of this.#binding?.entries ?? []) {
-      entryCounts[entry.status] += 1;
-    }
-
     const card: WorkshopPreviewWorkerViewState['card'] = this.#snapshot === null
       ? null
       : this.#binding === null
         ? {
           status: 'generic',
-          coverage: isLocalSnapshotCoverageComplete(this.#snapshot.coverage)
-            ? 'complete'
-            : 'partial',
           coreVersion: null,
-          managedEntries: entryCounts,
-          diagnostics: [],
         }
-      : {
-        status: this.#binding.status,
-        coverage: isLocalSnapshotCoverageComplete(this.#binding.coverage)
-          ? 'complete'
-          : 'partial',
-        coreVersion: this.#binding.coreVersion,
-        managedEntries: entryCounts,
-        diagnostics: [
-          ...this.#binding.diagnostics.map(({ code }) => code),
-          ...this.#binding.entries.flatMap(({ diagnostics }) => (
-            diagnostics.map(({ code }) => code)
-          )),
-        ],
-      };
-
-    const closure = this.#closure === null
-      ? null
-      : {
-        status: this.#closure.status,
-        releases: this.#closure.usage.releases,
-        releaseDocumentBytes: this.#closure.usage.releaseDocumentBytes,
-        entries: this.#closure.usage.entries,
-        withdrawn: this.#closure.withdrawn.length,
-      } as const;
+        : {
+          status: this.#binding.status,
+          coreVersion: this.#binding.coreVersion,
+        };
 
     const projection = checking
       ? this.#lastStableProjection
@@ -1762,8 +1712,6 @@ export class WorkshopPreviewWorkerRuntime {
       readOnly: this.#readOnly,
       card,
       undoDepth: this.#undo.length,
-      closure,
-      transition,
       packageIntentDirection,
       projection,
     });

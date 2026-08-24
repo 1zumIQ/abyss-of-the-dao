@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
@@ -9,6 +8,7 @@ import {
   resolveModalCharacterAssetData,
   type ResolvedModalCharacterAssetData,
 } from '@/modules/catalog/client-data/server/modal-assets-manifest';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 export type ModalCharacterAssetRouteData = ResolvedModalCharacterAssetData;
 
@@ -16,8 +16,7 @@ export async function getModalCharacterAssetRouteData(
   versionValue: unknown,
   rawName: string,
 ): Promise<ModalCharacterAssetRouteData | null> {
-  const version = normalizeVersionKey(versionValue);
-  if (!version) throw new Error('Invalid version');
+  const version = requireWikiCatalogVersion(versionValue);
   return resolveModalCharacterAssetData(version, rawName);
 }
 

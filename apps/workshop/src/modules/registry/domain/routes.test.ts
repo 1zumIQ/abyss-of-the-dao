@@ -4,23 +4,14 @@ import {
   decodeCanonicalWorkshopRouteSegment,
   registryArtifactDownloadApiPath,
   registryArtifactDownloadPathSchemaV1,
-  registryExactReleaseApiPath,
-  registryPackageApiPath,
-  registryPublisherApiPath,
-  registryPublisherPackagesApiPath,
   registryReleaseHistoryApiPath,
-  registryReleaseAssetsApiPath,
-  registryReleaseEntriesApiPath,
-  registryReleaseReadmeApiPath,
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
-  registryReleaseRelationsApiPath,
   workshopExactReleasePagePath,
   workshopPackagePagePath,
 } from './index';
 
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const packageId = `mod:${publisherId}.snow`;
+const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 
 describe('Workshop registry routes', () => {
   it('decodes exactly one canonical dynamic-route segment layer', () => {
@@ -41,41 +32,17 @@ describe('Workshop registry routes', () => {
   it('uses one canonical encoded package identity across API and page routes', () => {
     const encodedPackageId = encodeURIComponent(packageId);
 
-    expect(registryPackageApiPath(packageId)).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}`,
-    );
     expect(registryReleaseHistoryApiPath(packageId)).toBe(
       `/workshop/api/registry/packages/${encodedPackageId}/releases`,
     );
-    expect(registryExactReleaseApiPath(packageId, '10.2.0')).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0`,
-    );
-    expect(registryReleaseReadmeApiPath(packageId, '10.2.0')).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0/readme`,
-    );
     expect(registryReleaseReadmeRawApiPath(packageId, '10.2.0')).toBe(
       `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0/readme/raw`,
-    );
-    expect(registryReleaseEntriesApiPath(packageId, '10.2.0')).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0/entries`,
-    );
-    expect(registryReleaseAssetsApiPath(packageId, '10.2.0')).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0/assets`,
-    );
-    expect(registryReleaseRelationsApiPath(packageId, '10.2.0')).toBe(
-      `/workshop/api/registry/packages/${encodedPackageId}/releases/10.2.0/relations`,
     );
     expect(workshopPackagePagePath(packageId)).toBe(
       `/workshop/packages/${encodedPackageId}`,
     );
     expect(workshopExactReleasePagePath(packageId, '10.2.0')).toBe(
       `/workshop/packages/${encodedPackageId}/releases/10.2.0`,
-    );
-    expect(registryPublisherApiPath(publisherId)).toBe(
-      `/workshop/api/registry/publishers/${publisherId}`,
-    );
-    expect(registryPublisherPackagesApiPath(publisherId)).toBe(
-      `/workshop/api/registry/publishers/${publisherId}/packages`,
     );
   });
 

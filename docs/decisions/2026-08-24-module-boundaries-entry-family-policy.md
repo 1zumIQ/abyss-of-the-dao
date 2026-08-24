@@ -1,6 +1,6 @@
 # ADR：用显式 source-target family policy 替换 module-boundaries 入口边笛卡尔积
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

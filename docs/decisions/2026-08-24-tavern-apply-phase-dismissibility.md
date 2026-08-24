@@ -1,6 +1,6 @@
 # ADR：由 Tavern apply phase 唯一决定 apply-state dismissibility
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

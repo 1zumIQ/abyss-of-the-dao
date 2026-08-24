@@ -15,7 +15,6 @@ import {
 } from '@/modules/administration/domain';
 import {
   requestWorkshopData,
-  WorkshopDataError,
 } from '@/modules/client-data';
 import {
   workshopPublisherDetailResponseSchemaV1,
@@ -156,17 +155,7 @@ export async function getAdministrationPackages(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,
   );
-  if (response.data.sourceGovernanceSchemaVersion !== 2) {
-    throw new WorkshopDataError(
-      'decode',
-      '软件包治理接口返回了不受管理界面支持的旧版数据',
-      200,
-    );
-  }
-  return {
-    items: response.data.items,
-    nextCursor: response.data.nextCursor,
-  };
+  return response.data;
 }
 
 function packageReleasePath(

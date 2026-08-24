@@ -1,6 +1,6 @@
 # ADR：让 Preview Worker browser view 只投影生产消费者状态
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >

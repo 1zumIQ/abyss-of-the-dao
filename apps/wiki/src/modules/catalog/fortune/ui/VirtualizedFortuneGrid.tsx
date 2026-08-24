@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
+import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
-import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {
@@ -133,7 +133,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
   const {
     isActive: isVirtualizing,
     virtualizer: rowVirtualizer,
-  } = useWikiWindowVirtualizer<HTMLDivElement>({
+  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,

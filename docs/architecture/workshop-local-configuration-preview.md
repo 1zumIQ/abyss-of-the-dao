@@ -53,7 +53,7 @@ V1 明确不做：
 
 ### 1.2 Tavern：Scripts host 提供受控本地快照与应用
 
-当前 Tavern 集成通过 Scripts host、session-scoped Envelope v9 与同一语义的
+当前 Tavern 集成通过 Scripts host、session-scoped Envelope v10 与同一语义的
 `LocalSnapshotProvider`，在本地按实际可读能力提供：
 
 - 当前完整角色卡 JSON 与主世界书。
@@ -112,8 +112,8 @@ V1 的外部作用域检查结果固定为 `unverified`。页面只能宣称“�
 
 - 文件、Tavern 消息和其它跨进程输入一律从 `unknown` 开始，以版本对应的 Zod Schema 解码。
 - V1 角色卡是第三方 SillyTavern JSON，不要求它携带 Workshop `schemaVersion`；解析器保留原始对象，同时建立有界、可验证的当前投影。
-- Tavern `LocalSnapshotProvider` 使用 pre-launch current-only Envelope v9；writer 只写
-  v9，reader 只接受 v9，不保留历史迁移或双写，未知未来版本失败关闭。
+- Tavern `LocalSnapshotProvider` 使用 pre-launch current-only Envelope v10；writer 只写
+  v10，reader 只接受 v10，不保留历史迁移或双写，未知未来版本失败关闭。
 - V1 文件适配器固定以下 hard cap：原始 UTF-8 文件最多 16 MiB、JSON 最大深度 32、Worldbook 与 Regex 条目合计最多 4,096、JSON 总节点最多 200,000、任一字符串最多 4 MiB。读取前先检查 `File.size`，解码后再对真实 UTF-8 bytes 与结构执行独立检查；超过任一上限时拒绝整份文件，禁止截断，也不得通过上传服务端规避限制。
 
 ## 4. CardManifest、SourceBinding 与 PackageRelease 匹配
@@ -246,7 +246,9 @@ component-selection reader 只接受 current v1；未知或未来版本失败关
 
 ### 5.1 共享“预览”面板、公开入口与配置完整视图
 
-公开目录、Package/Release 详情与配置完整视图共享同一个标签页内存态会话和一个可展开的“预览”面板。它不是 package 收藏篮或另一份配置；面板展示的是 `actual + 本次调整 -> proposed` 完整状态的依赖分析结果。所有入口只修改同一状态，不通过 URL、Cookie、服务端 session 或运行时 API 传递用户配置：
+公开目录、Package/Release 详情与配置完整视图共享同一个标签页内存态会话和一个可展开的“预览”面板。它不是 package 收藏篮或另一份配置；面板展示的是 `actual + 本次调整 -> proposed` 完整状态的依赖分析结果。所有入口只修改同一状态，不通过 URL、Cookie、服务端 session 或运行时 API 传递用户配置。Package command 的 pending/failed/retry/success 与 selection 同属每个 `WorkshopPreviewReactStore` Boundary；旧 Boundary 的异步结果必须经 session/action/command identity fence，不能回写新会话。
+
+会话内状态遵守：
 
 - 公开目录每个 package card 提供可访问的 split `+`。直接点击主 `+` 创建未锁定的 package 安装意图，候选优先使用当前浏览器固定 Index 中最新可用版本，但 resolver 可以为了完整兼容选择其它版本；所有变化必须在图中明确显示。
 - card 的下拉菜单只提供当前固定 Index 中最新三个 `available` 精确版本；选择任一版本形成 hard pin。菜单不按当前角色卡或已有 package 的兼容性预先过滤，允许用户先组合多项调整再查看结果；`yanked` release、`withdrawn` package 或当前 Index 不存在的版本不可选择。
@@ -534,9 +536,9 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 
 - 原始本地 bytes 只从文件选择器传给 Worker。网络 adapter 只接受 descriptor/Index 已认证的公共 locator，不能接收或序列化本地正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
-- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v9 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。v9 snapshot 必须携带 captured component selection 或明确的 `null`、SillyTavern 本地版本、本地扩展安装状态，以及 Regex 实际执行门禁或明确的 `null`；每个可选 facet 都携带对应 coverage，值与 coverage 必须一致。apply plan 是 strict `resolved-target | package-removal` union：前者携带目标 selection 与逐 entry 的 `preserve-current | restore-signed` 正文意图，不携带正文、展示元数据或物理 Regex ID；后者只携带同一 snapshot、Registry identity 与非空有序的已安装 package ID，不得携带 component/entry change、ReleaseDocument 或 artifact。每次 `prepare-apply` 另行传递同一次 preview bootstrap 固定的 signed descriptor canonical bytes 与完整 canonical Index bytes，Scripts 在自己的 realm 重新验证签名、有效期、Index hash/length 与所选 release membership；这些 proof bytes 不进入 plan、plan hash 或 durable ledger，zero-artifact preserve/removal 也不能跳过证明。removal target 只能从 Controller 的 fresh captured ledger 与 physical inventory 单调过滤，retained package 的物理身份、正文、开关、顺序与 Registry provenance 均不能由 Workshop 覆盖。apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线；matching terminal 由 host 保留到页面的精确 ACK。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
+- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v10 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。v10 snapshot 必须携带 captured component selection 或明确的 `null`、SillyTavern 本地版本、本地扩展安装状态，以及 Regex 实际执行门禁或明确的 `null`；每个可选 facet 都携带对应 coverage，值与 coverage 必须一致。apply plan 是 strict `resolved-target | package-removal` union：前者携带目标 selection 与逐 entry 的 `preserve-current | restore-signed` 正文意图，不携带正文、展示元数据或物理 Regex ID；后者只携带同一 snapshot、Registry identity 与非空有序的已安装 package ID，不得携带 component/entry change、ReleaseDocument 或 artifact。每次 `prepare-apply` 另行传递同一次 preview bootstrap 固定的 signed descriptor canonical bytes 与完整 canonical Index bytes，Scripts 在自己的 realm 重新验证签名、有效期、Index hash/length 与所选 release membership；这些 proof bytes 不进入 plan、plan hash 或 durable ledger，zero-artifact preserve/removal 也不能跳过证明。removal target 只能从 Controller 的 fresh captured ledger 与 physical inventory 单调过滤，retained package 的物理身份、正文、开关、顺序与 Registry provenance 均不能由 Workshop 覆盖。apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线；matching terminal 由 host 保留到页面的精确 ACK。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
-- 外层 Preview Worker 使用当前 Envelope v11 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure 与 Projection V3。Projection V3 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections，以及按普通组件激活或角色池方案切换判别的 component choices；`tavernApply` 只能是 applicable proposal 的 `resolved-target`，或真实 Tavern snapshot 上 ledger-backed、无混合变化的 unsupported-card `package-removal`，UI 与计划创建都消费该同一 authority。Removal-only 的“无混合变化”同时覆盖 package/component/entry 开关与 Worker-owned package-content workspace；已 hydration 但 `proposed` 正文和开关仍分别等于 `actual` 不构成变化，任一 `contentChangedFromActual` 或 `switchChangedFromActual` 则关闭 capability。组件选择动作统一为 `select-component`，wire 不再重复发送 `installedReleases`、`packageIntents`、`locks` 或 `exclusions` 消费摘要。Worker 只解码 current v11；Tavern apply Worker 只解码 current Envelope v2，并让 removal response 在 schema 层固定为零 ReleaseDocument。未知、损坏或未来 Envelope 一律失败关闭。创建它们的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
+- 外层 Preview Worker 使用当前 Envelope v12 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure 与 Projection V3。Projection V3 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections，以及按普通组件激活或角色池方案切换判别的 component choices；`tavernApply` 只能是 applicable proposal 的 `resolved-target`，或真实 Tavern snapshot 上 ledger-backed、无混合变化的 unsupported-card `package-removal`，UI 与计划创建都消费该同一 authority。Removal-only 的“无混合变化”同时覆盖 package/component/entry 开关与 Worker-owned package-content workspace；已 hydration 但 `proposed` 正文和开关仍分别等于 `actual` 不构成变化，任一 `contentChangedFromActual` 或 `switchChangedFromActual` 则关闭 capability。组件选择动作统一为 `select-component`，browser view 只保留生产 UI 消费的 `packageIntentDirection`、card `status/coreVersion` 与 analysis/projection，不再投影 Worker 内部 transition、closure summary 或 card coverage/managedEntries/diagnostics。Worker 只解码 current v12；Tavern apply Worker 只解码 current Envelope v2，并让 removal response 在 schema 层固定为零 ReleaseDocument。未知、损坏或未来 Envelope 一律失败关闭。创建它们的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。
 - V1 重新选择角色卡时，Worker 先使全部进行中结果失效，再清除 `actual/proposed`、pin/exclusion、action provenance 与撤销历史，然后从新文件完整重建；不能把旧卡调整迁移过去。

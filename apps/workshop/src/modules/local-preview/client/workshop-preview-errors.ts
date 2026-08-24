@@ -137,6 +137,39 @@ export class WorkshopTavernBridgeActionError extends Error {
   }
 }
 
+export type WorkshopTavernBridgeOperation =
+  | 'capture'
+  | 'prepare'
+  | 'apply'
+  | 'cancel';
+
+export type WorkshopTavernBridgeTransportFailure =
+  | 'unavailable'
+  | 'timeout'
+  | 'not-delivered';
+
+/**
+ * A failure owned by the local iframe transport, before a controller terminal
+ * message exists. Keeping this distinct from controller action failures lets
+ * callers present transport recovery without misclassifying it as a check or
+ * apply-engine failure.
+ */
+export class WorkshopTavernBridgeTransportError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED' as const;
+
+  constructor(
+    readonly operation: WorkshopTavernBridgeOperation,
+    readonly reason: WorkshopTavernBridgeTransportFailure,
+    cause?: unknown,
+  ) {
+    super(
+      'Workshop Tavern transport failed',
+      cause === undefined ? undefined : { cause },
+    );
+    this.name = 'WorkshopTavernBridgeTransportError';
+  }
+}
+
 export class WorkshopTavernSessionTerminatedError extends Error {
   readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
 

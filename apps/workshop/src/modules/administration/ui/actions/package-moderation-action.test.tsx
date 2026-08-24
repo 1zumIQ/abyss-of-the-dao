@@ -45,7 +45,6 @@ function packageOutcome(input: Readonly<{
   return {
     schemaVersion: 2 as const,
     data: {
-      sourceResponseSchemaVersion: 2 as const,
       sourceCommandSchemaVersion: 2 as const,
       mutationId: input.mutationId ?? mutationIds[0],
       changed: true,

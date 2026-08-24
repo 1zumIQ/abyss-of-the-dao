@@ -208,10 +208,7 @@ describe('Workshop package availability state and HTTP responses', () => {
         additiveMutation: true,
         state: { ...encoded.data.state, additiveState: true },
       },
-    }).data).toEqual({
-      sourceResponseSchemaVersion: 2,
-      ...mutation,
-    });
+    }).data).toEqual(mutation);
   });
 
   it('fails closed on historical and future HTTP response versions', () => {
@@ -324,7 +321,6 @@ describe('Workshop package governance responses', () => {
       ...encoded,
       additiveEnvelope: true,
     }).data).toEqual({
-      sourceGovernanceSchemaVersion: 2,
       items: [governanceItemV2],
       nextCursor: null,
     });

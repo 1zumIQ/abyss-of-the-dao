@@ -9,7 +9,6 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { versionStorageCodec } from '@/modules/catalog/preferences/domain';
 import { normalizeOrigin, parseOriginList } from '@/platform/http';
 
 export { normalizeOrigin, parseOriginList } from '@/platform/http';
@@ -333,10 +332,4 @@ export function buildMigrationImportUrl(canonicalOrigin: string, code: string): 
   }
 
   return ok(`${normalizedOrigin}/migrate#import=${code}`);
-}
-
-export function hasMeaningfulStoredDefaultVersion(rawStoredVersion: string | null, currentDefault: VersionKey = DEFAULT_VERSION_KEY): boolean {
-  if (!rawStoredVersion) return false;
-  const decoded = versionStorageCodec.safeDecodeJson(rawStoredVersion);
-  return decoded.success && decoded.data.data !== currentDefault;
 }

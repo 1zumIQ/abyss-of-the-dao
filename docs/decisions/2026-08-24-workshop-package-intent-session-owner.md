@@ -1,6 +1,6 @@
 # ADR：由 Workshop Preview session store 拥有 package intent command state
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-24
 >
