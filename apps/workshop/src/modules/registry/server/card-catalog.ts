@@ -8,7 +8,9 @@ import {
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
-import type { WorkshopRegistryCardCatalogLoader } from './service';
+export type WorkshopRegistryCardCatalogLoader = () => Promise<
+  readonly PublishedCardManifestSnapshot[]
+>;
 
 type PublishedWorkshopRegistryCardCatalogSources = Readonly<{
   coreVersions: readonly string[];

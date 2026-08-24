@@ -2,15 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopRegistryCardCatalogLoader,
-  WorkshopRegistryPersistence,
 } from '@/modules/registry/server';
 
-import { createWorkshopAuthoringRegistryRelationCatalog } from './registry-relation-catalog';
-
-vi.mock('@/modules/registry/server', () => ({
-  createDrizzleWorkshopRegistryPersistence: vi.fn(),
-  loadPublishedWorkshopRegistryCardCatalog: vi.fn(),
-}));
+import {
+  createWorkshopAuthoringRegistryRelationCatalog,
+  type WorkshopAuthoringRegistryRelationLookup,
+} from './registry-relation-catalog';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const availablePackageId = `mod:${publisherId}.available`;
@@ -30,7 +27,7 @@ function createCardCatalogLoader(
 describe('Workshop authoring trusted relation catalog', () => {
   it('accepts an empty relation set without loading either catalog', async () => {
     const readAvailableTargetPackageIds = vi.fn<
-      WorkshopRegistryPersistence<void>['readAvailableTargetPackageIds']
+      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
     >(async () => []);
     const loadCardCatalog = createCardCatalogLoader();
     const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
@@ -45,7 +42,7 @@ describe('Workshop authoring trusted relation catalog', () => {
 
   it('resolves CardManifest component targets locally without a database query', async () => {
     const readAvailableTargetPackageIds = vi.fn<
-      WorkshopRegistryPersistence<void>['readAvailableTargetPackageIds']
+      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
     >(async () => []);
     const loadCardCatalog = createCardCatalogLoader([
       'daoyuan.core',
@@ -66,7 +63,7 @@ describe('Workshop authoring trusted relation catalog', () => {
 
   it('queries only sorted, deduplicated non-Card targets and fails closed for a miss', async () => {
     const readAvailableTargetPackageIds = vi.fn<
-      WorkshopRegistryPersistence<void>['readAvailableTargetPackageIds']
+      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
     >(async (_transaction, packageIds) => packageIds.filter(
       (packageId) => packageId !== missingPackageId,
     ));
@@ -94,7 +91,7 @@ describe('Workshop authoring trusted relation catalog', () => {
 
   it('accepts mixed CardManifest and published package targets when all exist', async () => {
     const readAvailableTargetPackageIds = vi.fn<
-      WorkshopRegistryPersistence<void>['readAvailableTargetPackageIds']
+      WorkshopAuthoringRegistryRelationLookup<void>['readAvailableTargetPackageIds']
     >(async (_transaction, packageIds) => packageIds);
     const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(
       { readAvailableTargetPackageIds },

@@ -135,7 +135,7 @@ describe('Workshop image asset request service', () => {
     const prepared = {
       sourceMediaType: 'image/jpeg',
       record: { uploadIntentId },
-      reservation: { response, uploadPolicy: policy },
+      reservation: { data: response.data, uploadPolicy: policy },
     };
     const prepareUpload = vi.fn(() => prepared as never);
     const reserveUpload = vi.fn(async () => ({
@@ -184,16 +184,13 @@ describe('Workshop image asset request service', () => {
     const prepareUpload = vi.fn(() => ({
       sourceMediaType: 'image/png',
       reservation: {
-        response: {
-          schemaVersion: 1,
-          data: {
-            uploadIntentId,
-            serverChosenUploadPathname: pathname,
-            status: 'reserved',
-            expiresAt: '2026-08-13T12:00:00.000Z',
-            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-          },
+        data: {
+          uploadIntentId,
+          serverChosenUploadPathname: pathname,
+          status: 'reserved',
+          expiresAt: '2026-08-13T12:00:00.000Z',
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
         },
         uploadPolicy: {
           pathname,
@@ -237,16 +234,13 @@ describe('Workshop image asset request service', () => {
       sourceMediaType: 'image/png',
       record: { uploadIntentId },
       reservation: {
-        response: {
-          schemaVersion: 1,
-          data: {
-            uploadIntentId,
-            serverChosenUploadPathname: pathname,
-            status: 'reserved',
-            expiresAt: 'invalid-date',
-            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-          },
+        data: {
+          uploadIntentId,
+          serverChosenUploadPathname: pathname,
+          status: 'reserved',
+          expiresAt: 'invalid-date',
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
         },
         uploadPolicy: {
           pathname,
@@ -296,16 +290,13 @@ describe('Workshop image asset request service', () => {
       uploadPathname: ServerOwnedBlobPathname,
       validUntil: number,
     ) => ({
-      response: {
-        schemaVersion: 1 as const,
-        data: {
-          uploadIntentId: intentId,
-          serverChosenUploadPathname: uploadPathname,
-          status: 'reserved' as const,
-          expiresAt: '2026-08-13T12:00:00.000Z',
-          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
-        },
+      data: {
+        uploadIntentId: intentId,
+        serverChosenUploadPathname: uploadPathname,
+        status: 'reserved' as const,
+        expiresAt: '2026-08-13T12:00:00.000Z',
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
       },
       uploadPolicy: {
         pathname: uploadPathname,

@@ -113,17 +113,12 @@ export type RegistryIndexCompositionFailure =
   | 'renewal-index-invalid'
   | 'package-not-found'
   | 'release-not-found'
-  | 'release-package-withdrawn'
-  | 'release-package-identity-mismatch'
   | 'release-package-record-mismatch'
   | 'package-record-already-owned'
   | 'release-version-already-published'
   | 'release-version-not-newer'
-  | 'release-availability-transition-invalid'
   | 'restored-artifact-identity-mismatch'
-  | 'package-availability-transition-invalid'
   | 'restored-package-history-mismatch'
-  | 'publisher-profile-not-found'
   | 'composed-index-budget-exceeded'
   | 'composed-index-invalid';
 

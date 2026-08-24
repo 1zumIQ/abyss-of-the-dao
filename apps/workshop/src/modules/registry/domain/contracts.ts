@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -387,11 +388,9 @@ export const releaseHistoryResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseHistorySchemaV1,
 );
 
-export const releaseHistoryResponseCodec = createVersionedEnvelopeCodec({
+export const releaseHistoryResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseHistoryResponseSchemaVersion,
   dataSchema: publicReleaseHistorySchemaV1,
-  persistedSchema: releaseHistoryResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export const publicReleaseRelationMapSchemaV1 = z.record(
@@ -580,11 +579,9 @@ export const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicExactReleaseDetailSchemaV1,
 );
 
-export const exactReleaseDetailResponseCodec = createVersionedEnvelopeCodec({
+export const exactReleaseDetailResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
   dataSchema: publicExactReleaseDetailSchemaV1,
-  persistedSchema: exactReleaseDetailResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 const publicReleasePartitionIdentityShapeV1 = {
@@ -723,11 +720,9 @@ export const releaseRelationsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseRelationsProjectionSchemaV1,
 );
 
-export const releaseRelationsResponseCodec = createVersionedEnvelopeCodec({
+export const releaseRelationsResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
   dataSchema: publicReleaseRelationsProjectionSchemaV1,
-  persistedSchema: releaseRelationsResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export const publicPackageDetailSchemaV1 = z.object({
@@ -757,11 +752,9 @@ export const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicPackageDetailSchemaV1,
 );
 
-export const packageDetailResponseCodec = createVersionedEnvelopeCodec({
+export const packageDetailResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
   dataSchema: publicPackageDetailSchemaV1,
-  persistedSchema: packageDetailResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export const publicPublisherDetailSchemaV1 = z.object({

@@ -282,11 +282,6 @@ const begunImageUploadDataSchemaV1 = z.object({
   uploadGrant: z.string().min(1).max(16_384),
 }).superRefine(validateBegunImageUploadPathname);
 
-export const reservedImageUploadSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object(begunImageUploadDataShape).superRefine(validateBegunImageUploadPathname),
-);
-
 export const begunImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   begunImageUploadDataSchemaV1,
@@ -412,7 +407,6 @@ export type GetDraftAssetPreviewCommandV1 = z.infer<
   typeof getDraftAssetPreviewCommandSchemaV1
 >;
 export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
-export type ReservedImageUploadV1 = z.infer<typeof reservedImageUploadSchemaV1>;
 export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
 export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;
 export type AttachedNormalizedImageV1 = z.infer<typeof attachedNormalizedImageSchemaV1>;

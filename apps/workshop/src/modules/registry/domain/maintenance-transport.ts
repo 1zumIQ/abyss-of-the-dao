@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -58,21 +57,19 @@ export const workshopRegistryMaintenanceExecutionSchemaV1 = z.strictObject({
   action: registryMaintenanceActionSchemaV1,
 });
 
-export const workshopRegistryMaintenanceSummarySchemaV1 = createEnvelopeSchema(
-  1,
-  z.object({
-    environment: workshopMaintenanceExecutionEnvironmentSchema,
-    local: workshopRegistryMaintenanceExecutionSchemaV1,
-    relayedPreview: workshopRegistryMaintenanceExecutionSchemaV1.nullable(),
-  }),
-);
-
-export const workshopRegistryMaintenanceSummaryCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: workshopRegistryMaintenanceSummarySchemaV1.shape.data,
-  persistedSchema: workshopRegistryMaintenanceSummarySchemaV1,
-  migrate: (persisted) => persisted.data,
+const workshopRegistryMaintenanceSummaryDataSchemaV1 = z.object({
+  environment: workshopMaintenanceExecutionEnvironmentSchema,
+  local: workshopRegistryMaintenanceExecutionSchemaV1,
+  relayedPreview: workshopRegistryMaintenanceExecutionSchemaV1.nullable(),
 });
+
+export const workshopRegistryMaintenanceSummaryCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: workshopRegistryMaintenanceSummaryDataSchemaV1,
+});
+
+export const workshopRegistryMaintenanceSummarySchemaV1 =
+  workshopRegistryMaintenanceSummaryCodec.currentSchema;
 
 export type WorkshopRegistryMaintenanceExecution = z.infer<
   typeof workshopRegistryMaintenanceExecutionSchemaV1

@@ -101,7 +101,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
       sourceMediaType: 'image/png' as const,
       record: { uploadIntentId },
       reservation: {
-        response: begunResponse,
+        data: begunResponse.data,
         uploadPolicy: {
           pathname,
           allowedContentTypes: [...WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES],

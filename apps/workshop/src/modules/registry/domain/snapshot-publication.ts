@@ -1,7 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -303,38 +302,13 @@ export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnio
   ],
 );
 
-export const registrySnapshotPublicationSourceEnvelopeSchemaV1 = createEnvelopeSchema(
-  RegistrySnapshotPublicationSourceSchemaVersion,
-  registrySnapshotPublicationSourceDataSchemaV1,
-);
-
-export const registrySnapshotPublicationSourceReadDataSchema =
-  registrySnapshotPublicationSourceDataSchemaV1;
-
-const registrySnapshotPublicationSourceReaderCodec = createVersionedEnvelopeCodec({
-  schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
-  dataSchema: registrySnapshotPublicationSourceReadDataSchema,
-  persistedSchema: registrySnapshotPublicationSourceEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
-const registrySnapshotPublicationSourceWriterCodec = createVersionedEnvelopeCodec({
+export const registrySnapshotPublicationSourceCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV1,
-  persistedSchema: registrySnapshotPublicationSourceEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
-/**
- * Registry publication requests are ordinary persisted Envelopes: same-version
- * additive fields are stripped, while an unknown future version fails closed.
- */
-export const registrySnapshotPublicationSourceCodec = Object.freeze({
-  ...registrySnapshotPublicationSourceReaderCodec,
-  currentSchema: registrySnapshotPublicationSourceWriterCodec.currentSchema,
-  encode: registrySnapshotPublicationSourceWriterCodec.encode,
-  encodeJson: registrySnapshotPublicationSourceWriterCodec.encodeJson,
-});
+export const registrySnapshotPublicationSourceEnvelopeSchemaV1 =
+  registrySnapshotPublicationSourceCodec.currentSchema;
 
 export type RegistrySnapshotIndexIdentityV1 = z.infer<
   typeof registrySnapshotIndexIdentitySchemaV1
@@ -373,5 +347,5 @@ export type RegistrySnapshotPublicationSourceEnvelopeV1 = z.infer<
   typeof registrySnapshotPublicationSourceEnvelopeSchemaV1
 >;
 export type RegistrySnapshotPublicationSourceReadData = z.infer<
-  typeof registrySnapshotPublicationSourceReadDataSchema
+  typeof registrySnapshotPublicationSourceDataSchemaV1
 >;
