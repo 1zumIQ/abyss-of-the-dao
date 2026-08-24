@@ -424,10 +424,6 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  async readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings> {
-    return clone(this.state.bindings);
-  }
-
   async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
     const worldbook = this.state.worldbooks.find(
       (candidate) => candidate.name === name,
@@ -2489,7 +2485,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it.each(['content', 'order'] as const)(
-    'rejects managed Regex %s drift during final verification',
+    'uses safe managed Regex %s changes in the final committed baseline',
     async (tamperKind) => {
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
@@ -2516,19 +2512,18 @@ describe('Workshop Tavern controller', () => {
         previewId: prepared.previewId,
       });
 
-      expect(harness.emitted.at(-1)).toMatchObject({
-        type: 'failure',
-        code: 'partial-apply',
-        partial: true,
-        diagnostic: {
-          stage: 'apply-final-verification',
-          field: 'regexes',
-        },
-      });
+      const result = harness.emitted.at(-1);
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      if (result?.type !== 'result') throw new TypeError('Expected result');
+      const finalSnapshot = decodeWorkshopTavernSnapshotBytesV1(
+        result.snapshotBytes,
+      );
+      expect(finalSnapshot.regexes.map(({ regex }) => regex))
+        .toEqual(adapter.state.regexes);
     },
   );
 
-  it('rejects primary Worldbook drift during final verification', async () => {
+  it('uses safe primary Worldbook edits in the final committed baseline', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {
       ...entry(),
@@ -2560,7 +2555,7 @@ describe('Workshop Tavern controller', () => {
                 ...worldbook,
                 entries: worldbook.entries.map((candidate) => (
                   candidate.uid === primaryEntry.uid
-                    ? { ...candidate, enabled: true }
+                    ? { ...candidate, content: 'concurrent local edit' }
                     : candidate
                 )),
               }
@@ -2576,18 +2571,18 @@ describe('Workshop Tavern controller', () => {
       previewId: prepared.previewId,
     });
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'partial-apply',
-      partial: true,
-      diagnostic: {
-        stage: 'apply-final-verification',
-        field: 'worldbook',
-      },
-    });
+    const result = harness.emitted.at(-1);
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    if (result?.type !== 'result') throw new TypeError('Expected result');
+    expect(decodeWorkshopTavernSnapshotBytesV1(result.snapshotBytes)
+      .worldbookEntries[0]?.entry).toMatchObject({
+        uid: primaryEntry.uid,
+        enabled: false,
+        content: 'concurrent local edit',
+      });
   });
 
-  it('rejects managed Worldbook content drift during final verification', async () => {
+  it('uses safe managed Worldbook edits in the final committed baseline', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -2619,18 +2614,16 @@ describe('Workshop Tavern controller', () => {
       previewId: prepared.previewId,
     });
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'partial-apply',
-      partial: true,
-      diagnostic: {
-        stage: 'apply-final-verification',
-        field: 'worldbook',
-      },
-    });
+    const result = harness.emitted.at(-1);
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    if (result?.type !== 'result') throw new TypeError('Expected result');
+    expect(decodeWorkshopTavernSnapshotBytesV1(result.snapshotBytes)
+      .worldbookEntries.some(({ entry: observed }) => (
+        observed.content === 'concurrent local edit'
+      ))).toBe(true);
   });
 
-  it('rejects binding drift during final verification', async () => {
+  it('uses safe additional bindings in the final committed baseline', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -2658,13 +2651,87 @@ describe('Workshop Tavern controller', () => {
       previewId: prepared.previewId,
     });
 
+    const result = harness.emitted.at(-1);
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(adapter.state.bindings.additional).toContain('Concurrent Addon');
+  });
+
+  it('rejects a broken managed inventory in the final committed baseline', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    const prepared = await prepare(harness, selectedPlan);
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((worldbook) => (
+          worldbook.name === managedName
+            ? {
+                ...worldbook,
+                entries: worldbook.entries.map((candidate) => (
+                  candidate.name.startsWith('[MOD]')
+                    ? { ...candidate, name: 'Unowned local entry' }
+                    : candidate
+                )),
+              }
+            : worldbook
+        )),
+      };
+    });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_inventory_broken_01',
+      previewId: prepared.previewId,
+    });
+
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
       partial: true,
       diagnostic: {
         stage: 'apply-final-verification',
-        field: 'worldbook-bindings',
+        field: 'worldbook',
+      },
+    });
+  });
+
+  it('rejects a missing managed binding in the final committed baseline', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    const prepared = await prepare(harness, selectedPlan);
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        bindings: {
+          ...adapter.state.bindings,
+          additional: adapter.state.bindings.additional.filter(
+            (name) => name !== managedName,
+          ),
+        },
+      };
+    });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_binding_missing_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: {
+        stage: 'apply-final-verification',
+        field: 'worldbook',
       },
     });
   });
@@ -3278,22 +3345,27 @@ describe('Workshop Tavern controller', () => {
     const snapshot = await capture(harness);
     const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0]);
     const prepared = await prepare(harness, selectedPlan);
-    const readbackStarted = deferred<void>();
-    const releaseReadback = deferred<void>();
-    adapter.readCharacterRegexes = async () => {
-      readbackStarted.resolve();
-      await releaseReadback.promise;
-      return clone(adapter.state.regexes);
+    const finalCaptureStarted = deferred<void>();
+    const releaseFinalCapture = deferred<void>();
+    const scanOwnership = adapter.scanOwnership.bind(adapter);
+    let scanCount = 0;
+    adapter.scanOwnership = async () => {
+      scanCount += 1;
+      if (scanCount === 2) {
+        finalCaptureStarted.resolve();
+        await releaseFinalCapture.promise;
+      }
+      return scanOwnership();
     };
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const actionId = 'action_apply_role_switch_readback_01';
+    const actionId = 'action_apply_role_switch_final_capture_01';
     const pendingApply = harness.send({
       ...frameBase(),
       type: 'apply-prepared',
       actionId,
       previewId: prepared.previewId,
     });
-    await readbackStarted.promise;
+    await finalCaptureStarted.promise;
     adapter.state = {
       ...adapter.state,
       characterId: 'other-character.png',
@@ -3304,7 +3376,7 @@ describe('Workshop Tavern controller', () => {
     );
     expect(harness.emitted.some(({ type }) => type === 'session-invalidated'))
       .toBe(false);
-    releaseReadback.resolve();
+    releaseFinalCapture.resolve();
     await pendingApply;
 
     const failureIndex = harness.emitted.findIndex((event) => (
@@ -3319,7 +3391,6 @@ describe('Workshop Tavern controller', () => {
       partial: true,
     });
     expect(invalidationIndex).toBeGreaterThan(failureIndex);
-    expect(adapter.calls).toEqual(['regex']);
   });
 
   it('cancels a prepared plan before the first Tavern mutation', async () => {
