@@ -41,16 +41,16 @@ function getWorkshopImages() {
 }
 ```
 
-### 3. 配合 `daoyuan-images` SDK 使用
-返回的索引结构与上游 `images.json` 相同，可直接传给 `daoyuan-images` 的查询函数：
+### 3. 配合 `daoyuan-images/query` SDK 使用
+返回的索引结构与上游 `images.json` 相同，可直接传给 `daoyuan-images/query` 的链式查询函数：
 
 ```javascript
-import { getEntity, imagesForTheme } from 'daoyuan-images';
+import { query } from 'daoyuan-images/query';
 
 const index = getWorkshopImages();
 if (index) {
-  const character = getEntity(index, '林雪');
-  const femaleImages = imagesForTheme(index, '林雪', 'female');
+  const characterImages = query(index).entity('林雪').all();
+  const femaleImages = query(index).entity('林雪').theme('female').all();
 }
 ```
 
@@ -66,20 +66,6 @@ if (index) {
 
   // 按标签筛选
   const battleImages = entity?.images.filter(img => img.tags.includes('battle'));
-}
-```
-
-### 5. 监听角色切换
-酒馆切换角色时，工坊会自动刷新图片索引：
-
-```javascript
-if (typeof eventOn === 'function') {
-  eventOn('chat_id_changed', () => {
-    setTimeout(() => {
-      const index = getWorkshopImages();
-      console.log('新角色的工坊图片:', index);
-    }, 100);
-  });
 }
 ```
 
