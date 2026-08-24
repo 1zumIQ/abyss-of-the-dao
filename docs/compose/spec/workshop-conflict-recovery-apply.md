@@ -1,10 +1,10 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
 base: 0ab2ef11b03227e59958279e19479b2d75a8d3d0
-commits: 493a9eb93..b3132d0de
+commits: 493a9eb93..e37e48e5a
 ---
 
 # Workshop 冲突处理后的组件恢复与应用
@@ -74,10 +74,18 @@ ledger 声明的 Regex 当作 owned，同时显式核对本次从旧 ledger 移�
   target 与 retirement 共用 256-release 总预算，恰好上限通过、超过一项失败。
 - 最终全包回归：Scripts 48 files / 508 tests、Workshop unit 510 files / 3979 tests、Catalog
   30 files / 194 tests，全部 PASS；module boundaries 覆盖 3462 个 production sources，PASS。
+- 最终代码提交 `e37e48e5a` 的完整 pre-commit gate：PASS，38/38 tasks；其中 Workshop affected
+  347/347 files、2975/2975 tests，Workflow 8/8 files、Cloudflare Workflow 6/6 files，相关 typecheck、
+  lint、Catalog、Scripts 与 module-boundary tasks 全部通过。首次 gate 曾暴露图布局测试在断言后仍有
+  React 延迟更新；改为复用仓库统一的 `flushPendingUpdates` 后，该文件独立 13/13 与完整 gate 均稳定通过。
 - Fresh independent review：PASS；reviewed range 为
   `0ab2ef11b03227e59958279e19479b2d75a8d3d0..b3132d0de`。首轮审查发现无台账首次纳管 Regex 的
   prepare/apply CAS 缺口；`b3132d0de` 增加完整 identity/observable preflight 比较和删除/开关漂移
   回归后复核通过，无剩余 Critical、High 或 Medium finding。
+- 重复应用补丁的 fresh independent review 覆盖 `7bbe8ba0a..e37e48e5a`。首轮指出 transferred
+  `canonicalBytes` 会让取消后重试读取 detached buffer，以及 packages/retirements 分别限额却缺少总预算；
+  最终实现复制 transferable 所有权、统一 256-release 总预算并补齐边界回归。复核结论为 PASS，无剩余
+  Critical、High 或 Medium finding。
 
 ### Real Chrome / SillyTavern journey
 
@@ -209,6 +217,6 @@ Regex 当成未受控名称冲突。与此同时，私有安装内容客户端�
   Regex 生成无物理 ID 的移除意图；Controller 独立验签后解析目标并 fresh CAS，无法证明的 marker 在
   写入前失败；owned inventory 与旧 ledger 移除终检各自明确，不新增兼容 reader、双写或通用重试层
   (covers: Amendment 2026-08-24; depends: T6)
-- [ ] T8: 在最终构建完成连续两次真实应用 — acceptance: 同一最终 Preview bundle 中完整执行两次
+- [x] T8: 在最终构建完成连续两次真实应用 — acceptance: 同一最终 Preview bundle 中完整执行两次
   prepare → confirm → apply → readback，二者均成功；持久化 ledger、managed Worldbook 与角色 Regex
   满足所有权和内容不变量；fresh reviewer 复核最终 diff (covers: Amendment 2026-08-24; depends: T7)
