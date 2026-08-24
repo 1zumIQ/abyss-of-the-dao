@@ -15,7 +15,7 @@ import {
   dymodManifestSchemaV1,
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
-import { publicationBuildPlanEnvelopeSchemaV2 } from './build-plan';
+import { publicationBuildPlanEnvelopeSchemaV1 } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
@@ -44,7 +44,7 @@ export const publicationArtifactIdentitySchemaV1 = z.strictObject({
 export const publicationBuildDataSchemaV1 = z.object({
   buildId: publicationBuildIdSchema,
   releasePublicationId: releasePublicationIdSchema,
-  buildPlan: publicationBuildPlanEnvelopeSchemaV2,
+  buildPlan: publicationBuildPlanEnvelopeSchemaV1,
   buildPlanHash: sha256Schema,
   buildProfileHash: sha256Schema,
   objectInventoryHash: sha256Schema,
@@ -72,7 +72,7 @@ export const publicationBuildDataSchemaV1 = z.object({
     context.addIssue({
       code: 'custom',
       path: ['releasePublicationId'],
-      message: 'Publication build must preserve its configured V2 plan identity',
+      message: 'Publication build must preserve its configured plan identity',
     });
   }
   if (

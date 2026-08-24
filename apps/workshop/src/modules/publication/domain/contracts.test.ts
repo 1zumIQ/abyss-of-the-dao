@@ -16,7 +16,7 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV1,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
@@ -27,8 +27,8 @@ import {
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  type FrozenPublicationPlanV2,
-  type PackageReleasePrivateDataV3,
+  type FrozenPublicationPlanV1,
+  type PackageReleasePrivateDataV1,
   type PublicationAttemptDataV1,
   type PublicationObjectLedger,
 } from './index';
@@ -129,7 +129,7 @@ const sourceLineage = Object.freeze({
   baseReleaseId: null,
 });
 
-function configuredPlan(): FrozenPublicationPlanV2 {
+function configuredPlan(): FrozenPublicationPlanV1 {
   return {
     configuration: 'configured',
     plannedReleaseId: ids.release,
@@ -144,7 +144,7 @@ function configuredPlan(): FrozenPublicationPlanV2 {
     publicStoreIdentity: 'workshop-preview-blob-public',
     publicOrigin: origin,
     approvalCatalog: {
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { cardManifests: [], packages: [] },
     },
     approvalCatalogHash: hashes.catalog,
@@ -277,7 +277,7 @@ function worldbook() {
   };
 }
 
-function releaseFixture(): PackageReleasePrivateDataV3 {
+function releaseFixture(): PackageReleasePrivateDataV1 {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
   const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
@@ -456,7 +456,7 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
   };
 }
 
-describe('publication build plan V2', () => {
+describe('publication build plan v1', () => {
   it('fails closed for M10 lineage-only rows after the rebaseline', () => {
     const legacyLineage: Record<string, unknown> = { ...sourceLineage };
     delete legacyLineage.baseReleaseId;
@@ -468,21 +468,21 @@ describe('publication build plan V2', () => {
     expect(publicationBuildPlanCodec.safeDecode(legacy).success).toBe(false);
   });
 
-  it('roundtrips only complete V2 plans and rejects environment drift', () => {
+  it('roundtrips only complete v1 plans and rejects environment drift', () => {
     const plan = configuredPlan();
     const envelope = publicationBuildPlanCodec.encode(plan);
     expect(publicationBuildPlanCodec.decode(envelope).data)
       .toEqual(plan);
     expectOrdinaryEnvelopeCompatibility(publicationBuildPlanCodec, envelope);
     expect(publicationBuildPlanCodec.safeDecode({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { ...plan, trustDomain: 'production' },
     }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         ...plan,
-        approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 1 },
+        approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 },
       },
     }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 3, data: plan }).success)
@@ -779,7 +779,7 @@ describe('publication cleanup handoff', () => {
       failure: null,
     };
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: waiting,
     }).success).toBe(true);
     expectOrdinaryEnvelopeCompatibility(
@@ -791,15 +791,15 @@ describe('publication cleanup handoff', () => {
       blobCleanupBatchCodec.encode(waiting),
     );
     expect(blobCleanupBatchCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: waiting,
     }).success).toBe(false);
     expect(blobCleanupBatchCodec.safeDecode({
       schemaVersion: 1,
       data: { ...waiting, itemCount: 102 },
-    }).success).toBe(false);
+    }).success).toBe(true);
     expect(blobCleanupBatchCodec.encode({ ...waiting, itemCount: 102 })).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { ...waiting, itemCount: 102 },
     });
     expect(blobCleanupBatchCodec.safeDecode({
@@ -807,11 +807,11 @@ describe('publication cleanup handoff', () => {
       data: waiting,
     }).success).toBe(false);
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { ...waiting, status: 'pending' },
     }).success).toBe(false);
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         ...waiting,
         status: 'pending',
@@ -848,16 +848,16 @@ describe('publication cleanup handoff', () => {
       failure: null,
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: item,
     }).success).toBe(false);
     const pendingItem = { ...item, status: 'pending' as const };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: pendingItem,
     }).success).toBe(true);
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         ...pendingItem,
         sourceObjectId: ids.artifactObject,
@@ -893,11 +893,11 @@ describe('publication cleanup handoff', () => {
       },
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: recovered,
     }).success).toBe(true);
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         ...recovered,
         destination: {
@@ -952,11 +952,11 @@ describe('publication cleanup handoff', () => {
     };
 
     expect(blobCleanupItemCodec.encode(releaseDocument)).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: releaseDocument,
     });
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { ...releaseDocument, buildPlanHash: hashes.plan },
     }).success).toBe(false);
     expect(blobCleanupItemCodec.safeDecode({
@@ -986,12 +986,12 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleasePrivateDataSchemaV3.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV1.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchemaV1.safeParse({
       ...release,
       relations: [],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV1.safeParse({
       ...release,
       assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
@@ -1003,7 +1003,7 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV1.safeParse({
       ...release,
       authoringSnapshot: snapshot,
     }).success).toBe(false);
@@ -1014,11 +1014,11 @@ describe('PackageRelease closure', () => {
     const asset = release.assets[0];
     expect(asset).toBeDefined();
 
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV1.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV1.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);

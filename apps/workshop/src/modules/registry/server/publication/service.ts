@@ -12,11 +12,11 @@ import type {
 } from '@/modules/dymod/server';
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PackageReleasePrivateDataV3,
+  PackageReleasePrivateDataV1,
   PublicationExecutionFenceV1,
   PublicationFailureV1,
-  PublicationWorkflowFailureRecordV2,
-  PublicationWorkflowFailureRecordStepResultDataV2,
+  PublicationWorkflowFailureRecordV1,
+  PublicationWorkflowFailureRecordStepResultDataV1,
   PublicationWorkflowPublishRegistryResult,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
@@ -34,21 +34,21 @@ import {
   WORKSHOP_COVER_ASSET_PATH,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageReleaseSchemaV3,
-  releaseDocumentWireSchemaV2,
+  registryAvailablePackageReleaseSchemaV1,
+  releaseDocumentWireSchemaV1,
   registryContentBaseUrlSchema,
-  registryAvailablePackageSchemaV3,
+  registryAvailablePackageSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV1,
   type RegistryIndex,
-  type RegistryReleasePublishedMutationV3,
+  type RegistryReleasePublishedMutationV1,
   type RegistrySnapshotPublicationSourceReadData,
   type RegistrySnapshotDescriptorWireV1,
-  type ReleaseDocumentWireV2,
+  type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -97,7 +97,7 @@ import {
 } from './persistence';
 import {
   RegistryReleaseDocumentProjectionError,
-  projectReleaseDocumentWireV2,
+  projectReleaseDocumentWireV1,
   type RegistryReleaseDocumentPublicationPort,
 } from './release-document-projector';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
@@ -116,7 +116,7 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
   ): PublicationWorkflowPublishRegistryResult & Readonly<{
     recovery: 'recovered';
   }>;
-  parseFailureRecord(input: unknown): PublicationWorkflowFailureRecordV2;
+  parseFailureRecord(input: unknown): PublicationWorkflowFailureRecordV1;
   parsePublishRegistryResult(
     input: unknown,
   ): PublicationWorkflowPublishRegistryResult;
@@ -126,7 +126,7 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV3;
+  ): PackageReleasePrivateDataV1;
 }>;
 
 export type WorkshopRegistryPublicationService =
@@ -289,10 +289,10 @@ type CurrentPointerObservation = Readonly<{
 
 type ReleasePublicationProjection = Readonly<{
   finalization: PublicationFinalizationRead;
-  source: RegistryReleasePublishedMutationV3;
+  source: RegistryReleasePublishedMutationV1;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
-    ReleaseDocumentWireV2
+    ReleaseDocumentWireV1
   >;
 }>;
 
@@ -300,8 +300,8 @@ type LockedReleasePublicationProjectionFacts = Readonly<{
   finalization: PublicationFinalizationRead;
   defaultPublishedAt: string;
   packageProjection: RegistryReleasePackageProjectionRead;
-  document: ReleaseDocumentWireV2;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
+  document: ReleaseDocumentWireV1;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
 }>;
 
 type ClaimedRegistryRequest = Readonly<{
@@ -324,7 +324,7 @@ type RegistryExecutionPhase =
   | 'reconcile';
 
 function countReleaseDocumentEntries(
-  document: ReleaseDocumentWireV2,
+  document: ReleaseDocumentWireV1,
 ) {
   const entries = Object.values(document.entries);
   return Object.freeze({
@@ -339,8 +339,8 @@ function countReleaseDocumentEntries(
 }
 
 export function projectReleaseThumbnail(
-  assets: ReleaseDocumentWireV2['assets'],
-): RegistryReleasePublishedMutationV3['release']['thumbnail'] {
+  assets: ReleaseDocumentWireV1['assets'],
+): RegistryReleasePublishedMutationV1['release']['thumbnail'] {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
@@ -630,14 +630,14 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }>,
   ): void {
     const source = request.source;
-    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV3 => (
+    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV1 => (
       candidate.availability === 'available'
       && candidate.packageId === source.package.packageId
     ));
     const release = pkg?.releases.find(({ version }) => (
       version === source.release.version
     ));
-    const expectedRelease = registryAvailablePackageReleaseSchemaV3.parse(
+    const expectedRelease = registryAvailablePackageReleaseSchemaV1.parse(
       source.release,
     );
     if (
@@ -735,18 +735,18 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    const document = projectReleaseDocumentWireV2(
+    const document = projectReleaseDocumentWireV1(
       finalization,
       publicationBusiness,
     );
     const documentBytes = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
+      releaseDocumentWireSchemaV1,
       document,
     );
     const verifiedDocument = await verifyRegistryCanonicalWireBytes({
       lineage: 'release-document',
       currentSchemaVersion: ReleaseDocumentSchemaVersion,
-      schema: releaseDocumentWireSchemaV2,
+      schema: releaseDocumentWireSchemaV1,
       bytes: documentBytes.bytes,
       maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     });
@@ -796,7 +796,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         mediaType: document.artifact.mediaType,
       },
     };
-    const targetPackage = registryAvailablePackageSchemaV3.parse({
+    const targetPackage = registryAvailablePackageSchemaV1.parse({
       packageId: packageProjection.packageId,
       type: packageProjection.type,
       availability: 'available',
@@ -827,7 +827,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     });
     return Object.freeze({
       finalization,
-      source: source.data as RegistryReleasePublishedMutationV3,
+      source: source.data as RegistryReleasePublishedMutationV1,
       sourceEnvelope: source,
       verifiedDocument,
     });
@@ -1803,7 +1803,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.current.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV3 => (
+      (pkg): pkg is RegistryAvailablePackageV1 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId
       ),
@@ -2111,7 +2111,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     rawRecord: Parameters<WorkshopRegistryPublicationWorkflowStepService[
       'recordExecutionFailure'
     ]>[0],
-  ): Promise<PublicationWorkflowFailureRecordStepResultDataV2> {
+  ): Promise<PublicationWorkflowFailureRecordStepResultDataV1> {
     const record = publicationBusiness.parseFailureRecord(rawRecord);
     if (
       record.phase.owner !== 'registry'

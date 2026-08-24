@@ -3,7 +3,7 @@ import 'server-only';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import {
   WorkshopModerationError,
-  WorkshopModerationProtocolSchemaVersion,
+  WorkshopModerationHttpErrorSchemaVersion,
   WorkshopReleaseModerationError,
   workshopModerationErrorCodeSchema,
   workshopReleaseModerationErrorCodeSchema,
@@ -22,7 +22,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION =
-  WorkshopModerationProtocolSchemaVersion;
+  WorkshopModerationHttpErrorSchemaVersion;
 
 const workshopModerationTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,

@@ -35,6 +35,7 @@ import {
   publicReleaseEntriesProjectionSchemaV1,
   publicReleaseEntriesSchemaV1,
   publicReleaseHistorySchemaV1,
+  publicReleaseHistoryItemSchemaV1,
   publicReleaseOverviewSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
   publicReleaseReadmeSchemaV1,
@@ -77,6 +78,7 @@ import type {
   WorkshopRegistryPublisherRead,
   WorkshopRegistryReleaseCoreRead,
   WorkshopRegistryReleaseSummaryRead,
+  WorkshopRegistryReleaseWithAvailabilityRead,
   WorkshopRegistryTargetDependencyNodeRead,
   WorkshopRegistryTargetPackageRead,
   WorkshopRegistryVisiblePackageRead,
@@ -283,12 +285,20 @@ function projectReleaseSummary(
   });
 }
 
+function projectReleaseHistoryItem(row: WorkshopRegistryReleaseWithAvailabilityRead) {
+  return publicReleaseHistoryItemSchemaV1.parse({
+    ...projectReleaseSummary(row),
+    availability: row.availability,
+  });
+}
+
 function projectListItem(row: WorkshopRegistryPackageReleaseSummaryRead) {
   return publicPackageListItemSchemaV1.parse({
     packageId: row.packageId,
     type: row.type,
     latestRelease: projectReleaseSummary(row),
     publisher: publicPublisher(row.publisher),
+    thumbnail: null,
   });
 }
 
@@ -588,6 +598,7 @@ function projectReleaseOverview(
     packageId: read.release.packageId,
     type: packageType,
     version: read.release.version,
+    availability: read.release.availability,
     displayName: content.package.displayName,
     summary: content.summary,
     contentCounts,
@@ -600,10 +611,12 @@ function projectReleaseOverview(
       sha256: read.release.artifactSha256,
       byteLength: read.release.artifactByteLength,
       contentType: read.release.artifactContentType,
-      downloadUrl: registryArtifactDownloadApiPath(
-        read.release.packageId,
-        read.release.version,
-      ),
+      downloadUrl: read.release.availability === 'available'
+        ? registryArtifactDownloadApiPath(
+            read.release.packageId,
+            read.release.version,
+          )
+        : null,
     },
     signingKeyId: read.release.signingKeyId,
     publishedAt: read.release.publishedAt,
@@ -989,7 +1002,7 @@ export function createWorkshopRegistryService<Transaction>(
     const history = publicReleaseHistorySchemaV1.parse({
       packageId,
       type: workshopPackage.type,
-      releases: releaseRows.map(projectReleaseSummary),
+      releases: releaseRows.map(projectReleaseHistoryItem),
     });
     return Object.freeze({ workshopPackage, releaseRows, history });
   };

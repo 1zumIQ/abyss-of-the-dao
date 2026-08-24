@@ -21,8 +21,8 @@ import {
 import {
   decodeRegistryAvailablePackage,
   decodeRegistryIndexVersionedWire,
-  type RegistryAvailablePackageReleaseV3,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageReleaseV1,
+  type RegistryAvailablePackageV1,
   type RegistryIndex,
   type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
@@ -139,17 +139,17 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV3,
+  pkg: RegistryAvailablePackageV1,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV3 {
+): RegistryAvailablePackageReleaseV1 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV3,
-  release: RegistryAvailablePackageReleaseV3,
+  pkg: RegistryAvailablePackageV1,
+  release: RegistryAvailablePackageReleaseV1,
 ) {
   const shared = {
     type: pkg.type,
@@ -189,8 +189,8 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   releaseVersion: string,
   documentInput: unknown,
 ): Readonly<{
-  package: RegistryAvailablePackageV3;
-  release: RegistryAvailablePackageReleaseV3;
+  package: RegistryAvailablePackageV1;
+  release: RegistryAvailablePackageReleaseV1;
   document: ReleaseDocument;
 }> {
   const pkg = decodeRegistryAvailablePackage(packageInput);

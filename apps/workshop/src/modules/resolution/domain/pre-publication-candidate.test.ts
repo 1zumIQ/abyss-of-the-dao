@@ -4,15 +4,15 @@ import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
 } from './pre-publication-candidate';
-import type { TrustedCatalogSnapshotDataV2 } from './contracts';
+import type { TrustedCatalogSnapshotDataV1 } from './contracts';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const candidateId = `mod:${publisherId}.candidate` as const;
 const dependencyId = 'dlc:daoyuan.foundation' as const;
 
 function catalog(
-  packages: TrustedCatalogSnapshotDataV2['packages'] = [],
-): TrustedCatalogSnapshotDataV2 {
+  packages: TrustedCatalogSnapshotDataV1['packages'] = [],
+): TrustedCatalogSnapshotDataV1 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',

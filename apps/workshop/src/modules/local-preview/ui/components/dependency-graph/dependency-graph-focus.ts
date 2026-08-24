@@ -1,11 +1,11 @@
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 /** 诊断 overlay 驱动的高亮引用:冲突结论存在显式最小冲突集时收窄到该集合。 */
 export function overlayHighlightReferences(
-  graph: LocalPreviewGraphViewModelV2,
+  graph: LocalPreviewGraphViewModelV1,
   overlay: LocalPreviewDiagnosticOverlayViewModelV1,
 ): Readonly<{
   nodeIds: ReadonlySet<string>;

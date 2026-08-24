@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPackageWithdrawnMutationV2,
+  type RegistryPackageWithdrawnMutationV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -43,7 +43,7 @@ function packageTarget(
   availabilityRevision = 3,
   availabilityUpdatedAt = UPDATED_AT,
 ): RegistryPackageAvailabilityTarget {
-  const source: RegistryPackageWithdrawnMutationV2 = {
+  const source: RegistryPackageWithdrawnMutationV1 = {
     kind: 'package_withdrawn',
     packageRecordId: PACKAGE_RECORD_ID,
     availabilityRevision,

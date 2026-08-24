@@ -9,9 +9,9 @@ import type { ElkExtendedEdge, ElkNode } from 'elkjs';
 import ELK from 'elkjs/lib/elk.bundled.js';
 
 import type {
-  LocalPreviewGraphEdgeViewModelV2,
-  LocalPreviewGraphNodeViewModelV2,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 /** 紧凑节点的画布几何尺寸(布局坐标,非移动布局尺寸)。 */
@@ -45,7 +45,7 @@ export type DependencyGraphPoint = Readonly<{
 }>;
 
 export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
-  viewModel: LocalPreviewGraphNodeViewModelV2;
+  viewModel: LocalPreviewGraphNodeViewModelV1;
   highlighted: boolean;
   unresolvedCount: number;
   dimmed: boolean;
@@ -58,7 +58,7 @@ export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
 }>;
 
 export type DependencyGraphEdgeData = Record<string, unknown> & Readonly<{
-  viewModel: LocalPreviewGraphEdgeViewModelV2;
+  viewModel: LocalPreviewGraphEdgeViewModelV1;
   highlighted: boolean;
   dimmed: boolean;
   /** ELK 正交路由折线(含起止点),画布坐标系。 */
@@ -158,7 +158,7 @@ function fallbackPoints(
  * dependency-graph-focus.ts),避免 overlay 变化触发重新布局。
  */
 export async function layoutDependencyGraph(
-  graph: LocalPreviewGraphViewModelV2,
+  graph: LocalPreviewGraphViewModelV1,
 ): Promise<DependencyGraphLayout> {
   const sortedNodes = [...graph.nodes].sort((left, right) => (
     compareText(left.nodeId, right.nodeId)

@@ -1,7 +1,7 @@
 /**
  * Orders CardManifest source names by unsigned UTF-16 code units.
  *
- * This is the deterministic order already used by the CardManifest V2 wire
+ * This is the deterministic order used by the current CardManifest v1 wire
  * contract and by RFC 8785 for JSON member names. Keep it here so builders,
  * decoders, and Registry projections cannot silently choose different Unicode
  * comparators (for example UTF-8 bytes or locale-sensitive collation).

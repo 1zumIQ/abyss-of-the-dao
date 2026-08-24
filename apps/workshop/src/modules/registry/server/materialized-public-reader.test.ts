@@ -7,8 +7,8 @@ import {
   packageListQueryCodec,
   decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
-  type ReleaseDocumentWireV2,
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -29,10 +29,10 @@ const assetId = 'asset_018f0000-0000-7000-8000-000000000003';
 const contentBaseUrl = 'https://workshop-content.example/';
 const sha = (character: string) => character.repeat(64);
 
-function document(version: string, label: string): ReleaseDocumentWireV2 {
+function document(version: string, label: string): ReleaseDocumentWireV1 {
   const assetSha256 = version === '2.0.0' ? sha('a') : sha('b');
-  return releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  return releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
     package: {
       type: 'mod',
       id: packageId,
@@ -98,7 +98,7 @@ function document(version: string, label: string): ReleaseDocumentWireV2 {
 }
 
 async function release(
-  current: ReleaseDocumentWireV2,
+  current: ReleaseDocumentWireV1,
   availability: 'available' | 'yanked',
 ) {
   const identity = await identifyReleaseDocument(current);
@@ -130,18 +130,10 @@ async function release(
       mediaType: 'application/json',
     },
     artifact: current.artifact,
+    thumbnail: null,
   } as const;
   return {
-    projection: availability === 'available'
-      ? {
-          ...common,
-          artifact: {
-            ...common.artifact,
-            pathname:
-              `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-          },
-        }
-      : common,
+    projection: common,
     identity,
   } as const;
 }
@@ -236,7 +228,7 @@ function fetchFrom(
   };
 }
 
-describe('materialized Registry public compatibility reader', () => {
+describe('materialized Registry public reader', () => {
   it('serves available discovery and full RD-backed sections without Neon facts', async () => {
     const current = await fixture();
     const registry = reader(current.snapshot, fetchFrom(current.bytesByUrl));

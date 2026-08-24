@@ -6,11 +6,11 @@ import sharp from 'sharp';
 
 import {
   assertWorkshopWebpContainer,
-  normalizedPrivateImageMetadataSchema,
+  normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 
 export { PublicationImageVerificationError } from './image-verifier-error';
@@ -73,9 +73,9 @@ async function fullyDecodeStaticWebp(
  */
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
-  rawExpected: NormalizedPrivateImageMetadata,
+  rawExpected: NormalizedPrivateImageMetadataV1,
 ): Promise<void> {
-  const parsed = normalizedPrivateImageMetadataSchema.safeParse(rawExpected);
+  const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!parsed.success) fail(parsed.error);
   const expected = parsed.data;
   if (

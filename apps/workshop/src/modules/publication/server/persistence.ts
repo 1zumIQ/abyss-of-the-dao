@@ -1,16 +1,16 @@
 import 'server-only';
 
-import type { NormalizedPrivateImageMetadata } from '@/modules/assets/domain';
-import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
+import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
-  BlobCleanupBatchDataV2,
-  BlobCleanupItemDataV3,
-  FrozenPublicationPlanV2,
+  BlobCleanupBatchDataV1,
+  BlobCleanupItemDataV1,
+  FrozenPublicationPlanV1,
   PackageReleaseAuthoringSnapshotDataV1,
-  PackageReleasePrivateDataV3,
+  PackageReleasePrivateDataV1,
   PublicationAttemptDataV1,
   PublicationBuildDataV1,
   PublicationExecutionFenceV1,
@@ -100,7 +100,7 @@ export type PublicationResolvedAssetSource = Readonly<{
   access: 'private' | 'public';
   pathname: ServerOwnedBlobPathname;
   etag: string;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
 }>;
 
 /**
@@ -124,9 +124,9 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 >;
 
 type PublicationFrozenInputsRead = Readonly<{
-  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  trustedCatalog: TrustedCatalogSnapshotDataV2;
+  trustedCatalog: TrustedCatalogSnapshotDataV1;
 }>;
 
 /** Frozen DB data required to seal the complete object inventory. */
@@ -212,7 +212,7 @@ export type PublicationCurrentEligibilityLock = Readonly<{
 
 export type MaterializeReleaseRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleasePrivateDataV3;
+  release: PackageReleasePrivateDataV1;
 }>;
 
 export type MaterializeReleaseResult = Readonly<{
@@ -388,8 +388,8 @@ export interface WorkshopPublicationCleanupHandoffPort<Transaction> {
 }
 
 export type ClaimPublicationCleanupResult =
-  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV2 }>
-  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV2 }>;
+  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV1 }>
+  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV1 }>;
 
 export interface WorkshopPublicationCleanupPersistence<Transaction> {
   claimBatch(
@@ -403,7 +403,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
   listItems(
     transaction: Transaction,
     cleanupBatchId: string,
-  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV3[]>>;
+  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV1[]>>;
   freezeItemDestination(
     transaction: Transaction,
     record: Readonly<{
@@ -412,7 +412,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       destination: PublicationObjectDestination;
       updatedAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
   recordItemDeleted(
     transaction: Transaction,
     record: Readonly<{
@@ -420,7 +420,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       cleanupItemId: string;
       deletedAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
   recordItemFailure(
     transaction: Transaction,
     record: Readonly<{
@@ -430,9 +430,9 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       failedAt: string;
       nextAttemptAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
   completeBatch(
     transaction: Transaction,
     record: Readonly<{ cleanupBatchId: string; completedAt: string }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV2>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV1>>;
 }

@@ -15,8 +15,8 @@ import {
   publicationBuildCodec,
   publicationBuildPlanCodec,
   releaseArtifactPathname,
-  type FrozenPublicationPlanV2,
-  type PackageReleasePrivateDataV3,
+  type FrozenPublicationPlanV1,
+  type PackageReleasePrivateDataV1,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -110,7 +110,7 @@ function createRelease(input: Readonly<{
   packageRecordId: string;
   slug: string;
   version: string;
-}>): PackageReleasePrivateDataV3 {
+}>): PackageReleasePrivateDataV1 {
   const id = (offset: number) => uuid(input.sequence * 32 + offset);
   const resolvedPackageId = packageId(input.slug);
   const entryUuid = id(11);
@@ -161,10 +161,10 @@ function createRelease(input: Readonly<{
     baseReleaseId: null,
   };
   const approvalCatalog = {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: { cardManifests: [], packages: [] },
   };
-  const planData: FrozenPublicationPlanV2 = {
+  const planData: FrozenPublicationPlanV1 = {
     configuration: 'configured',
     plannedReleaseId: releaseId,
     sourceLineage,
@@ -295,10 +295,10 @@ function createRelease(input: Readonly<{
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-let availableRelease: PackageReleasePrivateDataV3;
-let deletedRelease: PackageReleasePrivateDataV3;
+let availableRelease: PackageReleasePrivateDataV1;
+let deletedRelease: PackageReleasePrivateDataV1;
 
-async function insertRelease(release: PackageReleasePrivateDataV3): Promise<void> {
+async function insertRelease(release: PackageReleasePrivateDataV1): Promise<void> {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const manifest = build.signedManifest;

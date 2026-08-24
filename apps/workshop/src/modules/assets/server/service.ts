@@ -3,27 +3,27 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  attachedNormalizedImageSchemaV3,
+  attachedNormalizedImageSchemaV1,
   attachNormalizedImageCommandCodec,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV3,
+  reservedImageUploadSchemaV1,
   cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
-  normalizedImageUploadSchemaV3,
+  normalizedImageUploadSchemaV1,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type AttachedNormalizedImageV3,
-  type BegunImageUploadV3,
+  type AttachedNormalizedImageV1,
+  type ReservedImageUploadV1,
   type CancelledImageUploadV1,
-  type NormalizedImageUploadV3,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedImageUploadV1,
+  type NormalizedPrivateImageMetadataV1,
   type WorkshopImageErrorCode,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
@@ -278,7 +278,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   completeNormalization: (
     claim: NormalizeImageClaim | ReadyImageClaim,
     options?: WorkshopBlobOperationOptions,
-  ) => Promise<NormalizedImageUploadV3>;
+  ) => Promise<NormalizedImageUploadV1>;
   attachImage: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -306,11 +306,11 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   runGcCleanup: (privateObjectId: string) => Promise<WorkshopImageCleanupResult>;
 }>;
 
-export type WorkshopBegunImageUploadMutation = BegunImageUploadV3 & Readonly<{
+export type WorkshopBegunImageUploadMutation = ReservedImageUploadV1 & Readonly<{
   expiryOutboxId: string | null;
 }>;
 
-export type WorkshopAttachedImageMutation = AttachedNormalizedImageV3 & Readonly<{
+export type WorkshopAttachedImageMutation = AttachedNormalizedImageV1 & Readonly<{
   gcOutboxId: string | null;
 }>;
 
@@ -326,12 +326,12 @@ export type WorkshopImageCleanupResult =
     }>;
 
 export type WorkshopImageUploadReservation = Readonly<{
-  response: BegunImageUploadV3;
+  response: ReservedImageUploadV1;
   uploadPolicy: WorkshopClientUploadPolicy;
 }>;
 
 export type PreparedWorkshopImageUpload = Readonly<{
-  sourceMediaType?: WorkshopSourceImageMediaType;
+  sourceMediaType: WorkshopSourceImageMediaType;
   record: Omit<BeginImageUploadRecord, 'actor'>;
   reservation: WorkshopImageUploadReservation;
 }>;
@@ -393,8 +393,8 @@ function maintenanceRetryAt(failedAt: Date, attemptCount: number): Date {
 }
 
 function sameNormalizedMetadata(
-  left: NormalizedPrivateImageMetadata,
-  right: NormalizedPrivateImageMetadata,
+  left: NormalizedPrivateImageMetadataV1,
+  right: NormalizedPrivateImageMetadataV1,
 ): boolean {
   return left.normalizerVersion === right.normalizerVersion
     && left.blobId === right.blobId
@@ -408,10 +408,10 @@ function sameNormalizedMetadata(
 
 function normalizedResponse(
   uploadIntentId: string,
-  metadata: NormalizedPrivateImageMetadata,
-): NormalizedImageUploadV3 {
-  return normalizedImageUploadSchemaV3.parse({
-    schemaVersion: 3,
+  metadata: NormalizedPrivateImageMetadataV1,
+): NormalizedImageUploadV1 {
+  return normalizedImageUploadSchemaV1.parse({
+    schemaVersion: 1,
     data: {
       uploadIntentId,
       status: 'ready',
@@ -789,8 +789,8 @@ export function createWorkshopImageAssetService<Transaction>(
     }>,
   ): WorkshopImageUploadReservation {
     return Object.freeze({
-      response: begunImageUploadSchemaV3.parse({
-        schemaVersion: 3,
+      response: reservedImageUploadSchemaV1.parse({
+        schemaVersion: 1,
         data: {
           uploadIntentId: intent.uploadIntentId,
           serverChosenUploadPathname: intent.quarantinePathname,
@@ -823,9 +823,7 @@ export function createWorkshopImageAssetService<Transaction>(
       expiryOutboxId: generateId(),
     });
     return Object.freeze({
-      ...(command.data.declaredMediaType === undefined
-        ? {}
-        : { sourceMediaType: command.data.declaredMediaType }),
+      sourceMediaType: command.data.declaredMediaType,
       record,
       reservation: imageUploadReservation(record),
     });
@@ -1085,8 +1083,8 @@ export function createWorkshopImageAssetService<Transaction>(
         gcOutboxId: generateId(),
       }));
       return Object.freeze({
-        ...attachedNormalizedImageSchemaV3.parse({
-          schemaVersion: 3,
+        ...attachedNormalizedImageSchemaV1.parse({
+          schemaVersion: 1,
           data: { ...persisted.attachment, status: 'attached' },
         }),
         gcOutboxId: persisted.gcOutboxId,

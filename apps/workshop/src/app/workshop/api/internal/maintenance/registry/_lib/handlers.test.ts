@@ -91,7 +91,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
     expect(getMaintenanceService).not.toHaveBeenCalled();
   });
 
-  it('writes an independent V2 result for one local environment', async () => {
+  it('writes an independent v1 result for one local environment', async () => {
     const relay = vi.fn<() => Promise<WorkshopRegistryMaintenanceExecution>>();
     const handlers = createWorkshopRegistryMaintenanceHttpHandlers({
       environment: {
@@ -109,7 +109,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         environment: 'development',
         local: execution,

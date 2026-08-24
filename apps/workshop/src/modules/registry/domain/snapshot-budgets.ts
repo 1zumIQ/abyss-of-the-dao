@@ -16,11 +16,11 @@ import {
 import { encodeRegistryCanonicalJson } from './snapshot-codec';
 import {
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
 } from './release-document';
 
 export const REGISTRY_PROTOCOL_BUDGETS_V1 = Object.freeze({
@@ -161,7 +161,7 @@ export function inspectRegistryIndexBudgetsV1(
   }
   const index = decodeRegistryIndexWire(indexInput);
   const indexCanonicalBytes = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV3,
+    registryIndexWireSchemaV1,
     index,
   ).byteLength;
   const packages = index.packages.length;
@@ -229,7 +229,7 @@ export function inspectRegistryPreviewClosureBudgetsV1(
   for (const input of releaseDocumentInputs) {
     const document = decodeReleaseDocumentWire(input);
     const byteLength = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
+      releaseDocumentWireSchemaV1,
       document,
     ).byteLength;
     assertBudget('releaseDocumentCanonicalBytes', byteLength);

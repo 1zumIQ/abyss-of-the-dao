@@ -7,7 +7,7 @@ import {
   privateStoreIdentityForEnvironment,
   publicationObjectLedgerSchema,
   publicationWorkflowRecoveredRegistryResultSchema,
-  publicationWorkflowFailureRecordSchemaV2,
+  publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowPublishRegistryResultSchema,
 } from '@/modules/publication/domain';
 
@@ -30,7 +30,7 @@ export const workshopRegistryPublicationBusinessPort = Object.freeze({
     return publicationWorkflowRecoveredRegistryResultSchema.parse(input);
   },
   parseFailureRecord(input: unknown) {
-    return publicationWorkflowFailureRecordSchemaV2.parse(input);
+    return publicationWorkflowFailureRecordSchemaV1.parse(input);
   },
   parsePublishRegistryResult(input: unknown) {
     return publicationWorkflowPublishRegistryResultSchema.parse(input);

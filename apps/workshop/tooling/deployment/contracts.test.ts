@@ -11,7 +11,7 @@ import {
 } from './contracts';
 
 describe('Workshop deployment selection', () => {
-  it('writes v2 configuration identity and fails closed for stale manifests', async () => {
+  it('writes the current v1 configuration identity and fails closed for stale manifests', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'workshop-manifest-'));
     const path = join(directory, 'workshop-deployment.json');
     const fingerprint = 'a'.repeat(64);
@@ -23,7 +23,7 @@ describe('Workshop deployment selection', () => {
         fingerprint,
       );
       expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           provider: 'cloudflare',
           target: 'preview',
@@ -53,10 +53,10 @@ describe('Workshop deployment selection', () => {
         'cloudflare',
         'preview',
         fingerprint,
-      )).rejects.toThrow('manifest is stale');
+      )).rejects.toThrow('does not match');
 
       await writeFile(path, JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           provider: 'cloudflare',
           target: 'preview',
@@ -71,7 +71,7 @@ describe('Workshop deployment selection', () => {
         fingerprint,
       )).rejects.toThrow('does not match');
 
-      await writeFile(path, JSON.stringify({ schemaVersion: 3, data: {} }));
+      await writeFile(path, JSON.stringify({ schemaVersion: 2, data: {} }));
       await expect(assertWorkshopDeploymentManifest(
         path,
         'cloudflare',

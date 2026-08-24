@@ -62,25 +62,16 @@ function availableRelease(version: string, availability: 'available' | 'yanked')
       byteLength: 1_024,
       mediaType: 'application/json',
     },
+    thumbnail: null,
   } as const;
-  return availability === 'available'
-    ? {
-        ...common,
-        artifact: {
-          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-          sha256: sha('c'),
-          byteLength: 2_048,
-          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-        },
-      } as const
-    : {
-        ...common,
-        artifact: {
-          sha256: sha('d'),
-          byteLength: 2_048,
-          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-        },
-      } as const;
+  return {
+    ...common,
+    artifact: {
+      sha256: sha(availability === 'available' ? 'c' : 'd'),
+      byteLength: 2_048,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+    },
+  } as const;
 }
 
 describe('RegistrySnapshot protocol budgets v1', () => {

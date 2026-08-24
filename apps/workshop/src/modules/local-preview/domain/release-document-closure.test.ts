@@ -9,16 +9,16 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageReleaseSchemaV2,
-  registryAvailablePackageSchemaV2,
-  registryIndexWireSchemaV2,
+  registryAvailablePackageReleaseSchemaV1,
+  registryAvailablePackageSchemaV1,
+  registryIndexWireSchemaV1,
   registryWithdrawnPackageSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
-  type RegistryAvailablePackageReleaseV2,
-  type RegistryAvailablePackageV2,
-  type RegistryPackageV2,
-  type ReleaseDocumentWireV2,
+  type RegistryAvailablePackageReleaseV1,
+  type RegistryAvailablePackageV1,
+  type RegistryPackageV1,
+  type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -38,8 +38,8 @@ const dependencies = { 'daoyuan.core': '>=5.2.0 <6.0.0' } as const;
 type EncodedReleaseFixture = Readonly<{
   packageId: string;
   version: string;
-  release: RegistryAvailablePackageReleaseV2;
-  document: ReleaseDocumentWireV2;
+  release: RegistryAvailablePackageReleaseV1;
+  document: ReleaseDocumentWireV1;
   bytes: Uint8Array;
 }>;
 
@@ -103,7 +103,7 @@ function createReleaseDocumentInput(options: Readonly<{
   );
   const displayName = `Closure fixture ${options.seed}`;
   return {
-    schemaVersion: 2,
+    schemaVersion: 1,
     package: {
       type: 'dlc',
       id: options.packageId,
@@ -164,7 +164,7 @@ async function createEncodedRelease(options: Readonly<{
   let documentInput = createReleaseDocumentInput(commonDocumentOptions);
   if (options.targetByteLength !== undefined) {
     const base = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
+      releaseDocumentWireSchemaV1,
       documentInput,
     );
     const paddingLength = options.targetByteLength - base.byteLength;
@@ -176,7 +176,7 @@ async function createEncodedRelease(options: Readonly<{
   }
 
   const encoded = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV2,
+    releaseDocumentWireSchemaV1,
     documentInput,
   );
   if (
@@ -185,7 +185,7 @@ async function createEncodedRelease(options: Readonly<{
   ) {
     throw new RangeError('Fixture target byte length was not exact');
   }
-  const document = releaseDocumentWireSchemaV2.parse(documentInput);
+  const document = releaseDocumentWireSchemaV1.parse(documentInput);
   const documentSha256 = await sha256(encoded.bytes);
   const releaseDocument = {
     pathname: `packages/${recordId(options.seed)}/releases/${version}/release-document.json`,
@@ -195,7 +195,7 @@ async function createEncodedRelease(options: Readonly<{
   } as const;
   const artifact = document.artifact;
   const availability = options.availability ?? 'available';
-  const release = registryAvailablePackageReleaseSchemaV2.parse({
+  const release = registryAvailablePackageReleaseSchemaV1.parse({
     version,
     availability,
     displayName: document.package.displayName,
@@ -212,6 +212,7 @@ async function createEncodedRelease(options: Readonly<{
     },
     dependencies,
     conflicts: {},
+    thumbnail: null,
     artifact,
     releaseDocument,
   });
@@ -227,8 +228,8 @@ async function createEncodedRelease(options: Readonly<{
 function createAvailablePackage(
   packageId: string,
   releases: readonly EncodedReleaseFixture[],
-): RegistryAvailablePackageV2 {
-  return registryAvailablePackageSchemaV2.parse({
+): RegistryAvailablePackageV1 {
+  return registryAvailablePackageSchemaV1.parse({
     packageId,
     type: 'dlc',
     availability: 'available',
@@ -241,7 +242,7 @@ function createWithdrawnPackage(options: Readonly<{
   packageId: string;
   version?: string;
   seed: number;
-}>): RegistryPackageV2 {
+}>): RegistryPackageV1 {
   return registryWithdrawnPackageSchemaV1.parse({
     packageId: options.packageId,
     availability: 'withdrawn',
@@ -255,14 +256,14 @@ function createWithdrawnPackage(options: Readonly<{
 }
 
 async function createIndex(
-  packages: readonly RegistryPackageV2[],
+  packages: readonly RegistryPackageV1[],
 ): Promise<VerifiedPinnedRegistryIndexV1> {
   const indexInput = {
-    schemaVersion: 2,
+    schemaVersion: 1,
     cardManifests: [],
     packages,
   } as const;
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, indexInput);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, indexInput);
   const indexSha256 = await sha256(encoded.bytes);
   return verifyRegistryIndexBytesAgainstDescriptorV1({
     schemaVersion: 1,

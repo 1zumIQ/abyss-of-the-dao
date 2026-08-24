@@ -424,8 +424,8 @@ const releaseAssetSchema = z.strictObject({
   }
 });
 
-export const workshopReleaseDocumentSchemaV2 = z.strictObject({
-  schemaVersion: z.literal(2),
+export const workshopReleaseDocumentSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(1),
   package: workshopDymodPackageIdentitySchemaV1,
   summary: packageSummarySchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
@@ -524,7 +524,7 @@ export const workshopReleaseDocumentSchemaV2 = z.strictObject({
 });
 
 export const workshopReleaseDocumentPersistedSchema =
-  workshopReleaseDocumentSchemaV2;
+  workshopReleaseDocumentSchemaV1;
 
 const rawPublicKeySchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
@@ -566,10 +566,10 @@ export type WorkshopDymodWorldbookEntityV1 = z.infer<
 export type WorkshopDymodRegexEntryV1 = z.infer<
   typeof workshopDymodRegexEntrySchemaV1
 >;
-export type WorkshopReleaseDocumentV2 = z.infer<
-  typeof workshopReleaseDocumentSchemaV2
+export type WorkshopReleaseDocumentV1 = z.infer<
+  typeof workshopReleaseDocumentSchemaV1
 >;
-export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
+export type WorkshopReleaseDocument = WorkshopReleaseDocumentV1;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;

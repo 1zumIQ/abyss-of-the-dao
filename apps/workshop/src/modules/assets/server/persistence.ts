@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type {
-  NormalizedPrivateImageMetadata,
+  NormalizedPrivateImageMetadataV1,
   WorkshopImageErrorCode,
   WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
@@ -110,7 +110,7 @@ export type PersistedPrivateImageObject = Readonly<{
   pathname: ServerOwnedBlobPathname;
   blobUrl: string | null;
   etag: string | null;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
   referenceCount: number;
   quotaReleasedAt: Date | null;
 }>;
@@ -144,7 +144,7 @@ export type ReservedImageClaim = Readonly<{
 export type ReadyImageClaim = Readonly<{
   kind: 'ready';
   uploadIntentId: string;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
 }>;
 
 export type ClaimImageNormalizationRecord = Readonly<{
@@ -159,7 +159,7 @@ export type ClaimImageNormalizationRecord = Readonly<{
 export type PlanNormalizedImageRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
   plannedAt: Date;
 }>;
 
@@ -177,7 +177,7 @@ export type ReleaseImageNormalizationRecord = Readonly<{
 export type FinalizeImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
   blobUrl: string;
   etag: string;
   completedAt: Date;
@@ -185,7 +185,7 @@ export type FinalizeImageNormalizationRecord = Readonly<{
 }>;
 
 export type FinalizedImageNormalization = Readonly<{
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
   /** The exact GC handoff created with the zero-reference active object. */
   gcOutboxId: string | null;
 }>;

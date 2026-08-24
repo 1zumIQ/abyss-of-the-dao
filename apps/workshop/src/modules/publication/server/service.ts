@@ -10,7 +10,7 @@ import {
   createEd25519DymodManifestVerifier,
   DymodArchiveVerificationContextSchemaVersion,
   readDymodArchive,
-  type DymodArchiveVerificationContextV2,
+  type DymodArchiveVerificationContextV1,
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
@@ -29,14 +29,14 @@ import {
   publicationWorkflowAssetWorkResultSchema,
   publicationWorkflowClaimResultSchema,
   publicationWorkflowDispatchPreparationSchema,
-  publicationWorkflowFailureRecordSchemaV1,
+  publicationWorkflowCoreFailureRecordSchema,
   publicationWorkflowInputDataSchemaV1,
   publicationWorkflowRunAddressSchemaV1,
   publicationAttemptIdSchema,
   publicationObjectIdSchema,
   publicationObjectUrl,
   publicationAssetImageMetadata,
-  type FrozenPublicationPlanV2,
+  type FrozenPublicationPlanV1,
   type PublicationBuildDataV1,
   type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailureAddress,
@@ -111,7 +111,7 @@ export type PublicationCryptoMaterial = Readonly<{
 }>;
 
 export type PublicationCryptoPort = Readonly<{
-  resolve(buildPlan: FrozenPublicationPlanV2): PublicationCryptoMaterial;
+  resolve(buildPlan: FrozenPublicationPlanV1): PublicationCryptoMaterial;
 }>;
 
 export type WorkshopPublicationAdministrationService = Readonly<{
@@ -464,7 +464,7 @@ export function createWorkshopPublicationService<Transaction>(
         packageRecordId: plan.sourceLineage.packageRecordId,
         publicBlobOrigin: plan.publicOrigin,
         trustedCatalog: read.trustedCatalog,
-      }) satisfies DymodArchiveVerificationContextV2;
+      }) satisfies DymodArchiveVerificationContextV1;
       const built = await buildPublicationArtifact({
         buildPlan: read.buildPlan,
         submissionContent: read.submissionContent,
@@ -624,7 +624,7 @@ export function createWorkshopPublicationService<Transaction>(
     },
 
     async recordExecutionFailure(record) {
-      const parsed = publicationWorkflowFailureRecordSchemaV1.parse(record);
+      const parsed = publicationWorkflowCoreFailureRecordSchema.parse(record);
       await runTransaction(async (transaction) => {
         if (parsed.address.generation !== null) {
           const fence = publicationExecutionFenceSchemaV1.parse(parsed.address);

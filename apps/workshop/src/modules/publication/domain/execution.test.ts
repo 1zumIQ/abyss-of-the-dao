@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   publicationWorkflowFailureAddressSchemaV1,
-  publicationWorkflowFailureRecordSchemaV1,
+  publicationWorkflowCoreFailureRecordSchema,
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowAssetStepOutputCodec,
   publicationWorkflowAssetWorkStepInputCodec,
@@ -156,7 +156,7 @@ describe('publication execution contracts', () => {
         registryRequestId,
       },
       failure: safeFailure,
-    }).schemaVersion).toBe(2);
+    }).schemaVersion).toBe(1);
     expect(() => publicationWorkflowFailureStepInputCodec.decode({
       schemaVersion: 3,
       data: { ...input, generation, failure: safeFailure },
@@ -206,7 +206,7 @@ describe('publication execution contracts', () => {
       generation: null,
       workflowRunId: 'run-before-claim',
     };
-    expect(publicationWorkflowFailureRecordSchemaV1.parse({
+    expect(publicationWorkflowCoreFailureRecordSchema.parse({
       address,
       failure: {
         code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
@@ -215,7 +215,7 @@ describe('publication execution contracts', () => {
         safeMessage: 'Publication infrastructure is temporarily unavailable',
       },
     }).address.generation).toBeNull();
-    expect(() => publicationWorkflowFailureRecordSchemaV1.parse({
+    expect(() => publicationWorkflowCoreFailureRecordSchema.parse({
       address,
       failure: {
         code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',
@@ -227,7 +227,7 @@ describe('publication execution contracts', () => {
   });
 
   it('keeps dispatcher start failures outside claimed execution records', () => {
-    expect(() => publicationWorkflowFailureRecordSchemaV1.parse({
+    expect(() => publicationWorkflowCoreFailureRecordSchema.parse({
       address: {
         ...input,
         generation: 1,
@@ -319,7 +319,7 @@ describe('publication execution contracts', () => {
     const encoded = publicationWorkflowFailureRecordStepResultCodec.encode({
       status: 'recorded',
     });
-    expect(encoded).toEqual({ schemaVersion: 2, data: { status: 'recorded' } });
+    expect(encoded).toEqual({ schemaVersion: 1, data: { status: 'recorded' } });
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode(undefined)).toThrow();
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 1,
@@ -343,7 +343,7 @@ describe('publication execution contracts', () => {
       },
     }).data.status).toBe('recovered_succeeded');
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         status: 'recovered_succeeded',
         value: {

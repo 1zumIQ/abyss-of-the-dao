@@ -103,10 +103,10 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  createLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,
@@ -131,10 +131,10 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   card: null,
   undoDepth: 0,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
-function packageItem(packageId: string): ConsumerDirectoryItemV2 {
+function packageItem(packageId: string): ConsumerDirectoryItemV1 {
   return {
     packageId,
     type: 'dlc',
@@ -151,7 +151,7 @@ function packageItem(packageId: string): ConsumerDirectoryItemV2 {
 }
 
 function PackageIntentCard({ item }: Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
 }>) {
   return (
     <>
@@ -190,7 +190,7 @@ function removedActualPackageProjection(packageId: string) {
     }],
     diagnostics: [],
   });
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),

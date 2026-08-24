@@ -15,7 +15,7 @@ import {
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type {
-  CardManifestDataV2,
+  CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
@@ -39,7 +39,7 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   encodeRegistryCanonicalJson,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   type RegistryIndex,
 } from '@/modules/registry/domain';
 import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
@@ -183,8 +183,8 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
     tags: ['portrait', 'winter'],
     comment: 'Winter portrait',
   }];
-  const document = releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
     package: {
       type: 'dlc',
       id: CHARACTER_PACKAGE_ID,
@@ -247,7 +247,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       },
     },
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
   const exactRelease = {
     packageId: CHARACTER_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -318,8 +318,8 @@ function bodyReleaseFixture() {
     markdownOnly: false,
     promptOnly: false,
   };
-  const document = releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
     package: {
       type: 'dlc',
       id: BODY_PACKAGE_ID,
@@ -360,7 +360,7 @@ function bodyReleaseFixture() {
     styles: {},
     assets: {},
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
   const exactRelease = {
     packageId: BODY_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -619,7 +619,7 @@ function fixture(
       conflicts: { [SOURCE_COMPONENT_ID]: '^5.2.0' },
     }],
     entries: [...sourceEntries, ...targetEntries],
-  } as CardManifestDataV2;
+  } as CardManifestDataV1;
   const installedEntityPackage = entityRelease === null
     ? undefined
     : installation?.packages.find(
@@ -859,7 +859,7 @@ function actionPorts(targetComponentId: string = TARGET_COMPONENT_ID) {
 function planInput(
   input: Readonly<{
     snapshot: LocalSnapshotV1;
-    manifest: CardManifestDataV2;
+    manifest: CardManifestDataV1;
     binding: LocalCardManifestBindingV1;
     recognition: InstalledPackageRecognitionV1;
     closure: HydratedReleaseDocumentClosureV1;
@@ -888,7 +888,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 3 as const,
+      schemaVersion: 1 as const,
       cardManifests: [input.manifest],
       packages: [],
     },
@@ -1212,7 +1212,7 @@ async function unmanagedRegexRemovalScenario() {
   if (regexDefinition?.type !== 'regex') {
     throw new TypeError('Expected Regex removal fixture');
   }
-  const document = releaseDocumentWireSchemaV2.parse({
+  const document = releaseDocumentWireSchemaV1.parse({
     ...sourceRelease.hydrated.document,
     entries: { [BODY_REGEX_ENTRY_ID]: regexDefinition },
     ordering: {
@@ -1222,7 +1222,7 @@ async function unmanagedRegexRemovalScenario() {
     },
   });
   const encoded = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV2,
+    releaseDocumentWireSchemaV1,
     document,
   );
   const release = {

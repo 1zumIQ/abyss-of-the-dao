@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type {
-  NormalizedPrivateImageMetadata,
+  NormalizedPrivateImageMetadataV1,
   WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 
@@ -18,5 +18,5 @@ export type NormalizeWorkshopImageOptions = Readonly<{
 
 export type NormalizedWorkshopImage = Readonly<{
   bytes: Buffer;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
 }>;

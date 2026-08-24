@@ -145,7 +145,7 @@ describe('local preview selected-detail protocol', () => {
 
   it('strips same-version additions without admitting private fields', () => {
     const decoded = decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       ignoredEnvelopeField: true,
       data: {
         channel: 'local-preview-detail',
@@ -182,9 +182,9 @@ describe('local preview selected-detail protocol', () => {
     expect(decoded.result.detail.entry).not.toHaveProperty('sourceIndex');
   });
 
-  it('fails closed on stale, future outer, and future nested versions', () => {
+  it('fails closed on old, future outer, and future nested versions', () => {
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {},
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailRequest({
@@ -192,7 +192,7 @@ describe('local preview selected-detail protocol', () => {
       data: {},
     })).toThrow();
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         channel: 'local-preview-detail',
         requestId: 'detail_request_3',

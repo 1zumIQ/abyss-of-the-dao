@@ -66,12 +66,13 @@ function release(
       byteLength: 2_048,
       mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
+    thumbnail: null,
   } as const;
 }
 
 function snapshot(): MaterializedRegistrySnapshot {
   const index = decodeRegistryIndexWire({
-    schemaVersion: 2,
+    schemaVersion: 1,
     cardManifests: [],
     packages: [
       {

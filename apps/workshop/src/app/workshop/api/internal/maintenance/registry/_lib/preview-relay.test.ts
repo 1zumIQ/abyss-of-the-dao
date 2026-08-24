@@ -45,9 +45,9 @@ describe('Workshop Preview Registry maintenance relay', () => {
     })).toThrow(WorkshopPreviewRegistryMaintenanceRelayError);
   });
 
-  it('uses the bounded no-store GET transport and decodes Preview V2', async () => {
+  it('uses the bounded no-store GET transport and decodes Preview v1', async () => {
     const fetchImplementation = vi.fn<typeof fetch>(async () => jsonResponse({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         environment: 'preview',
         local: execution,
@@ -74,15 +74,15 @@ describe('Workshop Preview Registry maintenance relay', () => {
 
   it.each([
     {
-      schemaVersion: 3,
+      schemaVersion: 2,
       data: { environment: 'preview', local: execution, relayedPreview: null },
     },
     {
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { environment: 'production', local: execution, relayedPreview: null },
     },
     {
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { environment: 'preview', local: execution, relayedPreview: execution },
     },
   ])('rejects future, cross-environment, and recursive relay payloads', async (body) => {

@@ -75,7 +75,7 @@ async function signedChain(
     keyPair.publicKey,
   ));
   const indexBytes = new TextEncoder().encode(
-    '{"cardManifests":[],"packages":[],"schemaVersion":3}',
+    '{"cardManifests":[],"packages":[],"schemaVersion":1}',
   );
   const indexSha256 = await sha256Hex(indexBytes);
   const unsigned = {

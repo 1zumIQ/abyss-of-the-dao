@@ -5,8 +5,8 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -19,8 +19,7 @@ import {
   sha256Schema,
 } from '@/modules/content/domain';
 
-export const WorkshopImageProtocolSchemaVersionV1 = 1 as const;
-export const WorkshopImageProtocolSchemaVersion = 3 as const;
+export const WorkshopImageProtocolSchemaVersion = 1 as const;
 
 export const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const WORKSHOP_SOURCE_IMAGE_MAX_PIXELS = 40_000_000;
@@ -159,7 +158,7 @@ export const workshopImageUploadStatusSchema = z.enum([
   'expired',
 ]);
 
-const beginImageUploadCommandDataSchemaV3 = z.object({
+const beginImageUploadCommandDataSchemaV1 = z.object({
   draftId: z.uuidv7(),
   clientRequestId: workshopImageUploadClientRequestIdSchema,
   declaredByteLength: z.number()
@@ -167,39 +166,35 @@ const beginImageUploadCommandDataSchemaV3 = z.object({
     .positive()
     .max(WORKSHOP_RAW_IMAGE_MAX_BYTES)
     .safe(),
-  declaredMediaType: workshopSourceImageMediaTypeSchema.optional(),
+  declaredMediaType: workshopSourceImageMediaTypeSchema,
 });
 
-export const beginImageUploadCommandSchemaV3 = createEnvelopeSchema(
+export const beginImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  beginImageUploadCommandDataSchemaV3,
+  beginImageUploadCommandDataSchemaV1,
 );
 
-export const beginImageUploadCommandCodec = createVersionedEnvelopeCodec({
+export const beginImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: beginImageUploadCommandDataSchemaV3,
-  persistedSchema: beginImageUploadCommandSchemaV3,
-  migrate: (persisted) => persisted.data,
+  dataSchema: beginImageUploadCommandDataSchemaV1,
 });
 
-const normalizeImageUploadCommandDataSchemaV3 = z.object({
+const normalizeImageUploadCommandDataSchemaV1 = z.object({
   uploadIntentId: workshopImageUploadIntentIdSchema,
 });
 
-export const normalizeImageUploadCommandSchemaV3 = createEnvelopeSchema(
+export const normalizeImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  normalizeImageUploadCommandDataSchemaV3,
+  normalizeImageUploadCommandDataSchemaV1,
 );
 
-export const normalizeImageUploadCommandCodec = createVersionedEnvelopeCodec({
+export const normalizeImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: normalizeImageUploadCommandDataSchemaV3,
-  persistedSchema: normalizeImageUploadCommandSchemaV3,
-  migrate: (persisted) => persisted.data,
+  dataSchema: normalizeImageUploadCommandDataSchemaV1,
 });
 
 export const cancelImageUploadCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
   }),
@@ -217,7 +212,7 @@ const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const attachNormalizedImageCommandSchemaV3 = createEnvelopeSchema(
+export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     draftId: z.uuidv7(),
@@ -227,15 +222,13 @@ export const attachNormalizedImageCommandSchemaV3 = createEnvelopeSchema(
   }),
 );
 
-export const attachNormalizedImageCommandCodec = createVersionedEnvelopeCodec({
+export const attachNormalizedImageCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: attachNormalizedImageCommandSchemaV3.shape.data,
-  persistedSchema: attachNormalizedImageCommandSchemaV3,
-  migrate: (persisted) => persisted.data,
+  dataSchema: attachNormalizedImageCommandSchemaV1.shape.data,
 });
 
 export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     privateObjectId: workshopPrivateImageObjectIdSchema,
   }),
@@ -247,7 +240,7 @@ export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
  * details after re-authorizing the Draft on every request.
  */
 export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     draftId: z.uuidv7(),
     assetId: assetIdSchema,
@@ -284,18 +277,23 @@ function validateBegunImageUploadPathname(
   }
 }
 
-const begunImageUploadDataSchemaV3 = z.object({
+const begunImageUploadDataSchemaV1 = z.object({
   ...begunImageUploadDataShape,
-  uploadGrant: z.string().min(1).max(16_384).optional(),
+  uploadGrant: z.string().min(1).max(16_384),
 }).superRefine(validateBegunImageUploadPathname);
 
-export const begunImageUploadSchemaV3 = createEnvelopeSchema(
+export const reservedImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  begunImageUploadDataSchemaV3,
+  z.object(begunImageUploadDataShape).superRefine(validateBegunImageUploadPathname),
+);
+
+export const begunImageUploadSchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  begunImageUploadDataSchemaV1,
 );
 
 export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
     status: z.literal('cancellation_requested'),
@@ -303,7 +301,7 @@ export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const normalizedImageUploadSchemaV3 = createEnvelopeSchema(
+export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
@@ -317,7 +315,7 @@ export const normalizedImageUploadSchemaV3 = createEnvelopeSchema(
   }),
 );
 
-export const attachedNormalizedImageSchemaV3 = createEnvelopeSchema(
+export const attachedNormalizedImageSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     draftId: z.uuidv7(),
@@ -328,7 +326,7 @@ export const attachedNormalizedImageSchemaV3 = createEnvelopeSchema(
 );
 
 export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     status: z.literal('ready'),
     mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
@@ -338,7 +336,7 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const normalizedPrivateImageMetadataSchemaV2 = z.strictObject({
+export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
@@ -356,9 +354,6 @@ export const normalizedPrivateImageMetadataSchemaV2 = z.strictObject({
     });
   }
 });
-
-export const normalizedPrivateImageMetadataSchema =
-  normalizedPrivateImageMetadataSchemaV2;
 
 export const workshopImageErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_NOT_FOUND',
@@ -387,7 +382,7 @@ export const workshopImageErrorCodeSchema = z.enum([
 ]);
 
 export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     code: workshopImageErrorCodeSchema,
     message: normalizedTextSchema.min(1).max(512),
@@ -401,14 +396,14 @@ export type WorkshopSourceImageMetadata = z.infer<
   typeof workshopSourceImageMetadataSchema
 >;
 export type WorkshopImageUploadStatus = z.infer<typeof workshopImageUploadStatusSchema>;
-export type BeginImageUploadCommandV3 = z.infer<typeof beginImageUploadCommandSchemaV3>;
+export type BeginImageUploadCommandV1 = z.infer<typeof beginImageUploadCommandSchemaV1>;
 export type BeginImageUploadCommand = z.infer<typeof beginImageUploadCommandCodec.currentSchema>;
-export type NormalizeImageUploadCommandV3 = z.infer<
-  typeof normalizeImageUploadCommandSchemaV3
+export type NormalizeImageUploadCommandV1 = z.infer<
+  typeof normalizeImageUploadCommandSchemaV1
 >;
 export type CancelImageUploadCommandV1 = z.infer<typeof cancelImageUploadCommandSchemaV1>;
-export type AttachNormalizedImageCommandV3 = z.infer<
-  typeof attachNormalizedImageCommandSchemaV3
+export type AttachNormalizedImageCommandV1 = z.infer<
+  typeof attachNormalizedImageCommandSchemaV1
 >;
 export type GetPrivateImagePreviewCommandV1 = z.infer<
   typeof getPrivateImagePreviewCommandSchemaV1
@@ -416,22 +411,22 @@ export type GetPrivateImagePreviewCommandV1 = z.infer<
 export type GetDraftAssetPreviewCommandV1 = z.infer<
   typeof getDraftAssetPreviewCommandSchemaV1
 >;
-export type BegunImageUploadV3 = z.infer<typeof begunImageUploadSchemaV3>;
+export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
+export type ReservedImageUploadV1 = z.infer<typeof reservedImageUploadSchemaV1>;
 export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
-export type NormalizedImageUploadV3 = z.infer<typeof normalizedImageUploadSchemaV3>;
-export type AttachedNormalizedImageV3 = z.infer<typeof attachedNormalizedImageSchemaV3>;
+export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;
+export type AttachedNormalizedImageV1 = z.infer<typeof attachedNormalizedImageSchemaV1>;
 export type PrivateImagePreviewMetadataV1 = z.infer<
   typeof privateImagePreviewMetadataSchemaV1
 >;
-export type NormalizedPrivateImageMetadataV2 = z.infer<
-  typeof normalizedPrivateImageMetadataSchemaV2
+export type NormalizedPrivateImageMetadataV1 = z.infer<
+  typeof normalizedPrivateImageMetadataSchemaV1
 >;
-export type NormalizedPrivateImageMetadata = NormalizedPrivateImageMetadataV2;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
 
 export function sameNormalizedPrivateImageMetadata(
-  expected: NormalizedPrivateImageMetadata,
-  actual: NormalizedPrivateImageMetadata,
+  expected: NormalizedPrivateImageMetadataV1,
+  actual: NormalizedPrivateImageMetadataV1,
 ): boolean {
   return expected.normalizerVersion === actual.normalizerVersion
     && expected.blobId === actual.blobId

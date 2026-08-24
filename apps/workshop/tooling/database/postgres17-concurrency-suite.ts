@@ -478,7 +478,7 @@ insert into workshop_registry_publication_requests (
   'pg17:concurrent-renewal',
   statement_timestamp(),
   jsonb_build_object(
-    'schemaVersion', 3,
+    'schemaVersion', 1,
     'data', jsonb_build_object(
       'kind', 'snapshot_renewal',
       'indexIdentity', jsonb_build_object(

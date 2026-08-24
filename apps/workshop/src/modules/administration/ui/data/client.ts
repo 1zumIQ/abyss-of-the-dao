@@ -36,7 +36,7 @@ import {
   workshopPackageReleaseGovernanceResponseCodec,
   type ListWorkshopPackageGovernanceQueryV1,
   type ListWorkshopPackageReleaseGovernanceQueryV1,
-  type WorkshopPackageGovernanceReadModelV2,
+  type WorkshopPackageGovernanceReadModelV1,
   type WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 
@@ -150,7 +150,7 @@ function packageGovernancePath(
 
 export async function getAdministrationPackages(
   query: ListWorkshopPackageGovernanceQueryV1,
-): Promise<WorkshopPackageGovernanceReadModelV2> {
+): Promise<WorkshopPackageGovernanceReadModelV1> {
   const response = await requestWorkshopData(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,

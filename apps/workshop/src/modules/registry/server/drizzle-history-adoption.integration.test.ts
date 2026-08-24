@@ -17,7 +17,7 @@ import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
@@ -137,13 +137,13 @@ function base64Url(bytes: Uint8Array): string {
 async function sourceFixture(
   packages: readonly unknown[] = [],
 ): Promise<ReturnType<typeof createWorkshopRegistryHistoryAdoptionSource>> {
-  const index = registryIndexWireSchemaV3.parse({
+  const index = registryIndexWireSchemaV1.parse({
     schemaVersion: RegistryIndexSchemaVersion,
     cardManifests: [],
     packages,
   } satisfies IndexInput);
   const indexCanonical = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV3,
+    registryIndexWireSchemaV1,
     index,
   );
   const verifiedIndex = await verifyRegistryIndexCanonicalBytes(
@@ -357,7 +357,7 @@ describe('Drizzle Registry current-history adoption', () => {
       request_status: 'succeeded',
       request_kind: 'snapshot_renewal',
       attempt_count: 1,
-      source_schema: 3,
+      source_schema: 1,
       allocated_generation: '7',
       object_id: ids.object,
       object_status: 'verified',

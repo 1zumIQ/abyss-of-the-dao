@@ -27,7 +27,7 @@ import {
   assertDymodArchiveClosure,
   assertUnsignedDymodPayloadClosureV1,
   type DymodArchiveContentFile,
-  type DymodArchiveVerificationContext,
+  type DymodArchiveVerificationContextV1,
 } from './archive-closure';
 import { DymodArchiveError } from './archive-errors';
 import { compareDymodUtf8Paths } from './archive-profile';
@@ -65,7 +65,7 @@ export type BuildDymodArchiveOptions = Readonly<{
   expectedSigningKeyId: string;
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
-  verificationContext: DymodArchiveVerificationContext;
+  verificationContext: DymodArchiveVerificationContextV1;
   signal?: AbortSignal;
 }>;
 

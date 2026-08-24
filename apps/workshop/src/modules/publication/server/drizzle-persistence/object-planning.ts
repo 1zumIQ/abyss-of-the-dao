@@ -9,9 +9,9 @@ import {
 } from 'drizzle-orm';
 
 import {
-  normalizedPrivateImageMetadataSchemaV2,
+  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import {
@@ -61,7 +61,7 @@ import {
 } from './shared';
 
 function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][string]) {
-  return normalizedPrivateImageMetadataSchemaV2.parse({
+  return normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
@@ -73,8 +73,8 @@ function metadataFromSource(source: ValidationSnapshotDataV1['assetSources'][str
   });
 }
 export function sameMetadata(
-  expected: NormalizedPrivateImageMetadata,
-  actual: NormalizedPrivateImageMetadata,
+  expected: NormalizedPrivateImageMetadataV1,
+  actual: NormalizedPrivateImageMetadataV1,
 ): boolean {
   return sameNormalizedPrivateImageMetadata(expected, actual);
 }
@@ -90,8 +90,8 @@ function currentMetadata(
     byteLength: number;
     blurDataUrl: string;
   }>,
-): NormalizedPrivateImageMetadata {
-  return normalizedPrivateImageMetadataSchemaV2.parse({
+): NormalizedPrivateImageMetadataV1 {
+  return normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: actual.normalizerVersion,
     blobId: actual.blobId,
     sha256: actual.sha256,

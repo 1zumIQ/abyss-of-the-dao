@@ -19,7 +19,6 @@ import {
 import {
   assetPathSchemaV1,
   dlcPackageSchemaV1,
-  dymodKeyIdSchema,
   modPackageSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
@@ -47,17 +46,11 @@ import {
 import { registryReleaseAvailabilitySchemaV1 } from './snapshot-common';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
-export const WorkshopRegistryPackageListResponseSchemaVersion = 2 as const;
-/**
- * These four compatibility responses evolve independently from both the V1
- * directory protocol and one another. They currently advance together because
- * the materialized Registry migration adds the same availability boundary, but
- * future changes to one response must not force unrelated response versions.
- */
-export const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryExactReleaseResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryPackageDetailResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 2 as const;
+export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
+export const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 1 as const;
+export const WorkshopRegistryExactReleaseResponseSchemaVersion = 1 as const;
+export const WorkshopRegistryPackageDetailResponseSchemaVersion = 1 as const;
+export const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 1 as const;
 export const MAX_PACKAGE_LIST_PAGE_SIZE = 100;
 export const DEFAULT_PACKAGE_LIST_PAGE_SIZE = 30;
 export const MAX_REGISTRY_TARGETS_PAGE_SIZE = 50;
@@ -288,24 +281,19 @@ export const publicReleaseSummarySchemaV1 = z.object({
   publishedAt: z.iso.datetime({ offset: true }),
 });
 
-const publicDlcPackageListItemSchemaV1 = z.object({
+const publicDlcPackageListItemBaseSchema = z.object({
   packageId: dlcPackageSchemaV1.shape.id,
   type: z.literal('dlc'),
   latestRelease: publicReleaseSummarySchemaV1,
   publisher: z.null(),
 });
 
-const publicModPackageListItemSchemaV1 = z.object({
+const publicModPackageListItemBaseSchema = z.object({
   packageId: modPackageSchemaV1.shape.id,
   type: z.literal('mod'),
   latestRelease: publicReleaseSummarySchemaV1,
   publisher: publicPublisherSummarySchemaV1,
 }).superRefine(validatePublisherProjection);
-
-export const publicPackageListItemSchemaV1 = z.discriminatedUnion('type', [
-  publicDlcPackageListItemSchemaV1,
-  publicModPackageListItemSchemaV1,
-]);
 
 export const publicThumbnailSchemaV1 = z.object({
   url: z.url().startsWith('https://').max(2_048),
@@ -314,19 +302,19 @@ export const publicThumbnailSchemaV1 = z.object({
   blurDataURL: workshopImageBlurDataUrlSchema,
 });
 
-const publicDlcPackageListItemSchemaV2 = z.object({
-  ...publicDlcPackageListItemSchemaV1.shape,
+const publicDlcPackageListItemSchemaV1 = z.object({
+  ...publicDlcPackageListItemBaseSchema.shape,
   thumbnail: publicThumbnailSchemaV1.nullable(),
 });
 
-const publicModPackageListItemSchemaV2 = z.object({
-  ...publicModPackageListItemSchemaV1.shape,
+const publicModPackageListItemSchemaV1 = z.object({
+  ...publicModPackageListItemBaseSchema.shape,
   thumbnail: publicThumbnailSchemaV1.nullable(),
 }).superRefine(validatePublisherProjection);
 
-export const publicPackageListItemSchemaV2 = z.discriminatedUnion('type', [
-  publicDlcPackageListItemSchemaV2,
-  publicModPackageListItemSchemaV2,
+export const publicPackageListItemSchemaV1 = z.discriminatedUnion('type', [
+  publicDlcPackageListItemSchemaV1,
+  publicModPackageListItemSchemaV1,
 ]);
 
 function addPackageListIssues(
@@ -368,19 +356,15 @@ export const packageListResponseDataSchemaV1 = z.object({
   nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
 });
 
-export const packageListResponseDataSchemaV2 = z.object({
-  items: z.array(publicPackageListItemSchemaV2)
-    .max(MAX_PACKAGE_LIST_PAGE_SIZE)
-    .superRefine(addPackageListIssues),
-  nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
-});
-
-export const packageListResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+export const packageListResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryPackageListResponseSchemaVersion,
-  packageListResponseDataSchemaV2,
+  packageListResponseDataSchemaV1,
 );
 
-export const publicReleaseHistoryItemSchemaV1 = publicReleaseSummarySchemaV1;
+export const publicReleaseHistoryItemSchemaV1 = z.object({
+  ...publicReleaseSummarySchemaV1.shape,
+  availability: registryReleaseAvailabilitySchemaV1,
+});
 
 export const publicReleaseHistorySchemaV1 = z.object({
   packageId: packageIdSchemaV1,
@@ -398,36 +382,15 @@ export const publicReleaseHistorySchemaV1 = z.object({
     }),
 }).superRefine(validatePackageType);
 
-export const publicReleaseHistoryItemSchemaV2 = z.object({
-  ...publicReleaseSummarySchemaV1.shape,
-  availability: registryReleaseAvailabilitySchemaV1,
-});
-
-export const publicReleaseHistorySchemaV2 = z.object({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  releases: z.array(publicReleaseHistoryItemSchemaV2)
-    .min(1)
-    .superRefine((releases, context) => {
-      addDuplicateIssues(
-        releases,
-        ({ version }) => version,
-        context,
-        'Release history versions must be unique',
-      );
-      addDescendingVersionIssues(releases, ({ version }) => version, context);
-    }),
-}).superRefine(validatePackageType);
-
-export const releaseHistoryResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+export const releaseHistoryResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryReleaseHistoryResponseSchemaVersion,
-  publicReleaseHistorySchemaV2,
+  publicReleaseHistorySchemaV1,
 );
 
 export const releaseHistoryResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseHistoryResponseSchemaVersion,
-  dataSchema: publicReleaseHistorySchemaV2,
-  persistedSchema: releaseHistoryResponseEnvelopeSchemaV2,
+  dataSchema: publicReleaseHistorySchemaV1,
+  persistedSchema: releaseHistoryResponseEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -508,7 +471,7 @@ export const artifactDownloadMetadataSchemaV1 = z.object({
   downloadUrl: registryArtifactDownloadPathSchemaV1,
 });
 
-export const publicReleaseArtifactSchemaV2 = z.object({
+export const publicReleaseArtifactSchemaV1 = z.object({
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
@@ -587,27 +550,13 @@ export const publicReleaseOverviewSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   version: packageVersionSchema,
-  displayName: packageTitleSchema,
-  summary: packageSummarySchema,
-  contentCounts: publicReleaseContentCountsSchemaV1,
-  relationCounts: publicReleaseRelationCountsSchemaV1,
-  hasReadme: z.boolean(),
-  artifact: artifactDownloadMetadataSchemaV1,
-  signingKeyId: dymodKeyIdSchema,
-  publishedAt: z.iso.datetime({ offset: true }),
-}).superRefine(validatePackageType);
-
-export const publicReleaseOverviewSchemaV2 = z.object({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  version: packageVersionSchema,
   availability: registryReleaseAvailabilitySchemaV1,
   displayName: packageTitleSchema,
   summary: packageSummarySchema,
   contentCounts: publicReleaseContentCountsSchemaV1,
   relationCounts: publicReleaseRelationCountsSchemaV1,
   hasReadme: z.boolean(),
-  artifact: publicReleaseArtifactSchemaV2,
+  artifact: publicReleaseArtifactSchemaV1,
   publishedAt: z.iso.datetime({ offset: true }),
 }).superRefine((release, context) => {
   validatePackageType(release, context);
@@ -624,17 +573,17 @@ export const publicReleaseOverviewSchemaV2 = z.object({
   }
 });
 
-export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
+export const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
 
-export const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+export const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryExactReleaseResponseSchemaVersion,
-  publicExactReleaseDetailSchemaV2,
+  publicExactReleaseDetailSchemaV1,
 );
 
 export const exactReleaseDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
-  dataSchema: publicExactReleaseDetailSchemaV2,
-  persistedSchema: exactReleaseDetailResponseEnvelopeSchemaV2,
+  dataSchema: publicExactReleaseDetailSchemaV1,
+  persistedSchema: exactReleaseDetailResponseEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -732,33 +681,6 @@ const publicReleaseRelationPreviewItemsSchemaV1 = z.array(
 
 export const publicReleaseRelationsProjectionSchemaV1 = z.object({
   ...publicReleasePartitionIdentityShapeV1,
-  dependencies: publicReleaseRelationPreviewItemsSchemaV1,
-  conflicts: publicReleaseRelationPreviewItemsSchemaV1,
-  truncated: z.boolean(),
-  completeArtifactUrl: registryArtifactDownloadPathSchemaV1,
-}).superRefine((projection, context) => {
-  if (
-    projection.dependencies.length + projection.conflicts.length
-      > MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Public release relation preview exceeds its item limit',
-    });
-  }
-  const dependencyIds = new Set(projection.dependencies.map(({ targetId }) => targetId));
-  projection.conflicts.forEach(({ targetId }, index) => {
-    if (!dependencyIds.has(targetId)) return;
-    context.addIssue({
-      code: 'custom',
-      path: ['conflicts', index, 'targetId'],
-      message: 'A release target cannot be both a dependency and a conflict',
-    });
-  });
-});
-
-export const publicReleaseRelationsProjectionSchemaV2 = z.object({
-  ...publicReleasePartitionIdentityShapeV1,
   availability: registryReleaseAvailabilitySchemaV1,
   dependencies: publicReleaseRelationPreviewItemsSchemaV1,
   conflicts: publicReleaseRelationPreviewItemsSchemaV1,
@@ -796,15 +718,15 @@ export const publicReleaseRelationsProjectionSchemaV2 = z.object({
   }
 });
 
-export const releaseRelationsResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+export const releaseRelationsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryReleaseRelationsResponseSchemaVersion,
-  publicReleaseRelationsProjectionSchemaV2,
+  publicReleaseRelationsProjectionSchemaV1,
 );
 
 export const releaseRelationsResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
-  dataSchema: publicReleaseRelationsProjectionSchemaV2,
-  persistedSchema: releaseRelationsResponseEnvelopeSchemaV2,
+  dataSchema: publicReleaseRelationsProjectionSchemaV1,
+  persistedSchema: releaseRelationsResponseEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -812,27 +734,7 @@ export const publicPackageDetailSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   publisher: publicPublisherSummarySchemaV1.nullable(),
-  latestRelease: publicReleaseOverviewSchemaV1,
-}).superRefine((detail, context) => {
-  validatePackageType(detail, context);
-  validatePublisherProjection(detail, context);
-  if (
-    detail.latestRelease.packageId !== detail.packageId
-    || detail.latestRelease.type !== detail.type
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['latestRelease'],
-      message: 'Latest release must match the package detail identity',
-    });
-  }
-});
-
-export const publicPackageDetailSchemaV2 = z.object({
-  packageId: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  publisher: publicPublisherSummarySchemaV1.nullable(),
-  latestRelease: publicReleaseOverviewSchemaV2.nullable(),
+  latestRelease: publicReleaseOverviewSchemaV1.nullable(),
 }).superRefine((detail, context) => {
   validatePackageType(detail, context);
   validatePublisherProjection(detail, context);
@@ -850,15 +752,15 @@ export const publicPackageDetailSchemaV2 = z.object({
   }
 });
 
-export const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+export const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryPackageDetailResponseSchemaVersion,
-  publicPackageDetailSchemaV2,
+  publicPackageDetailSchemaV1,
 );
 
 export const packageDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
-  dataSchema: publicPackageDetailSchemaV2,
-  persistedSchema: packageDetailResponseEnvelopeSchemaV2,
+  dataSchema: publicPackageDetailSchemaV1,
+  persistedSchema: packageDetailResponseEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -1045,10 +947,7 @@ export type PublicReleaseSummaryV1 = z.infer<typeof publicReleaseSummarySchemaV1
 export type PublicPackageListItemV1 = z.infer<typeof publicPackageListItemSchemaV1>;
 export type PackageListResponseDataV1 = z.infer<typeof packageListResponseDataSchemaV1>;
 export type PublicThumbnailV1 = z.infer<typeof publicThumbnailSchemaV1>;
-export type PublicPackageListItemV2 = z.infer<typeof publicPackageListItemSchemaV2>;
-export type PackageListResponseDataV2 = z.infer<typeof packageListResponseDataSchemaV2>;
 export type PublicReleaseHistoryV1 = z.infer<typeof publicReleaseHistorySchemaV1>;
-export type PublicReleaseHistoryV2 = z.infer<typeof publicReleaseHistorySchemaV2>;
 export type PublicReleaseEntryV1 = z.infer<typeof publicReleaseEntrySchemaV1>;
 export type PublicReleaseAssetV1 = z.infer<typeof publicReleaseAssetSchemaV1>;
 export type ArtifactDownloadMetadataV1 = z.infer<typeof artifactDownloadMetadataSchemaV1>;
@@ -1059,8 +958,7 @@ export type PublicReleaseRelationCountsV1 = z.infer<
   typeof publicReleaseRelationCountsSchemaV1
 >;
 export type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
-export type PublicReleaseOverviewV2 = z.infer<typeof publicReleaseOverviewSchemaV2>;
-export type PublicExactReleaseDetailV2 = z.infer<typeof publicExactReleaseDetailSchemaV2>;
+export type PublicExactReleaseDetailV1 = z.infer<typeof publicExactReleaseDetailSchemaV1>;
 export type PublicReleaseReadmeV1 = z.infer<typeof publicReleaseReadmeSchemaV1>;
 export type PublicReleaseReadmeSourceV1 = z.infer<
   typeof publicReleaseReadmeSourceSchemaV1
@@ -1074,10 +972,6 @@ export type PublicReleaseAssetsV1 = z.infer<
 export type PublicReleaseRelationsV1 = z.infer<
   typeof publicReleaseRelationsProjectionSchemaV1
 >;
-export type PublicReleaseRelationsV2 = z.infer<
-  typeof publicReleaseRelationsProjectionSchemaV2
->;
 export type PublicPackageDetailV1 = z.infer<typeof publicPackageDetailSchemaV1>;
-export type PublicPackageDetailV2 = z.infer<typeof publicPackageDetailSchemaV2>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
 export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;

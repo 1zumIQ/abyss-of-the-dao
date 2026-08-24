@@ -79,7 +79,7 @@ function privateStoreWith(
 }
 
 const begunResponse = Object.freeze({
-  schemaVersion: 3 as const,
+  schemaVersion: 1 as const,
   data: Object.freeze({
     uploadIntentId,
     serverChosenUploadPathname: pathname,
@@ -95,35 +95,6 @@ const begunResponse = Object.freeze({
 });
 
 describe('Workshop image asset request cleanup handoffs', () => {
-  it('defers a callbackless upload expiry only after commit and keeps its ID internal', async () => {
-    const events: string[] = [];
-    const deferCleanupOutbox = vi.fn((outboxId: string) => {
-      events.push(`deferred:${outboxId}`);
-    });
-    const beginUpload = vi.fn<
-      WorkshopImageAssetService<typeof transaction>['beginUpload']
-    >(async () => {
-      events.push('mutated');
-      return { ...begunResponse, expiryOutboxId };
-    });
-    const service = createWorkshopImageAssetRequestService(
-      requestIdentity(events),
-      { beginUpload } as never,
-      privateStoreWith(),
-      { uploadCallbackUrl, deferCleanupOutbox },
-    );
-
-    const response = await service.beginUpload(request, {
-      schemaVersion: 3,
-      data: { draftId, clientRequestId, declaredByteLength: 128 },
-    }, environment);
-
-    expect(response).toEqual(begunResponse);
-    expect(response).not.toHaveProperty('expiryOutboxId');
-    expect(events).toEqual(['mutated', 'committed', `deferred:${expiryOutboxId}`]);
-    expect(deferCleanupOutbox).toHaveBeenCalledWith(expiryOutboxId, environment);
-  });
-
   it('defers the exact reserved-upload handoff after commit without changing its grant', async () => {
     const events: string[] = [];
     const prepared = {
@@ -173,7 +144,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     );
 
     const response = await service.beginUpload(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         clientRequestId,
@@ -200,7 +171,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     >(async () => {
       events.push('mutated');
       return {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: { draftId, assetId, revision: 2, status: 'attached' },
         gcOutboxId,
       };
@@ -213,7 +184,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     );
 
     const response = await service.attachImage(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         uploadIntentId,
@@ -223,7 +194,7 @@ describe('Workshop image asset request cleanup handoffs', () => {
     }, environment);
 
     expect(response).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { draftId, assetId, revision: 2, status: 'attached' },
     });
     expect(response).not.toHaveProperty('gcOutboxId');

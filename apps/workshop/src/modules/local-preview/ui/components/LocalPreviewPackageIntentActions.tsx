@@ -4,7 +4,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
 
 import type {
-  LocalPreviewInteractionNodeV2,
+  LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
 export type LocalPreviewPackageIntent =
@@ -25,7 +25,7 @@ export function LocalPreviewPackageIntentActions({
   setPackageIntent,
 }: Readonly<{
   disabled: boolean;
-  node: LocalPreviewInteractionNodeV2;
+  node: LocalPreviewInteractionNodeV1;
   runMutation: RunPackageMutation;
   setPackageIntent(
     packageId: string,

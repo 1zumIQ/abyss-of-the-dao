@@ -8,8 +8,8 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV2 } from './graph';
-import { createLocalPreviewInteractionProjectionV2 } from './interaction';
+import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { createLocalPreviewInteractionProjectionV1 } from './interaction';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction-test';
 const VERSION = '1.2.3';
@@ -66,7 +66,7 @@ function actual(
 
 function graph(
   availability: 'available' | 'withdrawn' = 'available',
-): LocalPreviewGraphViewModelV2 {
+): LocalPreviewGraphViewModelV1 {
   return {
     nodes: [{
       nodeId: `package:${PACKAGE_ID}`,
@@ -237,7 +237,7 @@ function componentGraph(
     actual: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
     proposed: 'enabled' | 'mixed' | 'disabled' | 'unknown' | null;
   }>,
-): LocalPreviewGraphViewModelV2 {
+): LocalPreviewGraphViewModelV1 {
   return {
     ...graph(),
     nodes: [{
@@ -272,7 +272,7 @@ function componentGraph(
 
 describe('local preview interaction projection', () => {
   it('projects bounded switch and content capabilities without raw bodies', () => {
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -282,7 +282,7 @@ describe('local preview interaction projection', () => {
       readOnly: false,
     });
 
-    expect(projection.schemaVersion).toBe(2);
+    expect(projection.schemaVersion).toBe(1);
     expect(projection.nodes[0]).toMatchObject({
       editable: true,
       packageType: 'dlc',
@@ -316,7 +316,7 @@ describe('local preview interaction projection', () => {
         title: '',
       })),
     };
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -333,7 +333,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('resolves titles from the proposed version inventory for inactive previews', () => {
-    const proposedOnlyGraph: LocalPreviewGraphViewModelV2 = {
+    const proposedOnlyGraph: LocalPreviewGraphViewModelV1 = {
       ...graph(),
       nodes: [{
         ...graph().nodes[0]!,
@@ -342,7 +342,7 @@ describe('local preview interaction projection', () => {
         runtimeStatus: { actual: null, proposed: 'disabled' },
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: proposedOnlyGraph,
       packageContent: new Map([[
@@ -359,7 +359,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('keeps withdrawn content unverified and non-restorable', () => {
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual('withdrawn')),
       graph: graph('withdrawn'),
       packageContent: new Map(),
@@ -383,7 +383,7 @@ describe('local preview interaction projection', () => {
   });
 
   it('turns every mutation capability off after snapshot expiry', () => {
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),
       graph: graph(),
       packageContent: new Map([[
@@ -425,7 +425,7 @@ describe('local preview interaction projection', () => {
       }],
     }) as typeof baseline;
 
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state,
       graph: componentGraph(WORKSHOP_COMPONENT_ID, {
         actual: null,
@@ -478,7 +478,7 @@ describe('local preview interaction projection', () => {
         diagnostics: [],
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(ordinaryActual),
       graph: componentGraph(candidate.id, {
         actual: 'enabled',
@@ -520,7 +520,7 @@ describe('local preview interaction projection', () => {
         diagnostics: [],
       }],
     };
-    const projection = createLocalPreviewInteractionProjectionV2({
+    const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(unknownActual),
       graph: componentGraph(WORKSHOP_COMPONENT_ID, {
         actual: 'unknown',

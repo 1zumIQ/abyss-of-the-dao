@@ -1,17 +1,17 @@
 import 'server-only';
 
 import {
-  attachedNormalizedImageSchemaV3,
+  attachedNormalizedImageSchemaV1,
   beginImageUploadCommandCodec,
-  begunImageUploadSchemaV3,
+  begunImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
-  type AttachedNormalizedImageV3,
-  type BegunImageUploadV3,
+  type AttachedNormalizedImageV1,
+  type BegunImageUploadV1,
   type CancelledImageUploadV1,
-  type NormalizedImageUploadV3,
+  type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
 import {
   commitWorkshopProfileMutation,
@@ -84,7 +84,7 @@ export type WorkshopImageAssetRequestService = Readonly<{
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<BegunImageUploadV3>;
+  ) => Promise<BegunImageUploadV1>;
   cancelUpload: (
     request: Request,
     command: unknown,
@@ -103,12 +103,12 @@ export type WorkshopImageAssetRequestService = Readonly<{
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<NormalizedImageUploadV3>;
+  ) => Promise<NormalizedImageUploadV1>;
   attachImage: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<AttachedNormalizedImageV3>;
+  ) => Promise<AttachedNormalizedImageV1>;
   /** Ready uploads become previewable only after attach creates an authorized draft reference. */
   getPreview: (
     request: Request,
@@ -183,7 +183,7 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     request: Request,
     reservation: WorkshopImageUploadReservation,
     contentType: string,
-  ): Promise<BegunImageUploadV3> {
+  ): Promise<BegunImageUploadV1> {
     const uploadPolicy = validateClientUploadPolicy(reservation.uploadPolicy, {
       pathname: reservation.response.data.serverChosenUploadPathname,
       uploadIntentId: reservation.response.data.uploadIntentId,
@@ -196,7 +196,7 @@ export function createWorkshopImageAssetRequestService<Transaction>(
       contentType,
       signal: request.signal,
     });
-    return begunImageUploadSchemaV3.parse({
+    return begunImageUploadSchemaV1.parse({
       ...reservation.response,
       data: {
         ...reservation.response.data,
@@ -225,22 +225,8 @@ export function createWorkshopImageAssetRequestService<Transaction>(
 
   return Object.freeze({
     async beginUpload(request, command, environment) {
-      const decoded = beginImageUploadCommandCodec.decode(command);
-      if (decoded.data.declaredMediaType === undefined) {
-        const mutation = await withMutation(
-          request,
-          environment,
-          (actor, transaction) => assets.beginUpload(actor, transaction, command),
-        );
-        deferCommittedOutbox(mutation.expiryOutboxId, environment);
-        return begunImageUploadSchemaV3.parse(mutation);
-      }
-
-      const prepared = assets.prepareUpload(decoded);
+      const prepared = assets.prepareUpload(beginImageUploadCommandCodec.decode(command));
       const sourceMediaType = prepared.sourceMediaType;
-      if (sourceMediaType === undefined) {
-        throw new WorkshopImageRequestProtocolError('policy');
-      }
       const candidate = await issueUploadGrant(
         request,
         prepared.reservation,
@@ -346,7 +332,7 @@ export function createWorkshopImageAssetRequestService<Transaction>(
         (actor, transaction) => assets.attachImage(actor, transaction, command),
       );
       deferCommittedOutbox(mutation.gcOutboxId, environment);
-      return attachedNormalizedImageSchemaV3.parse(mutation);
+      return attachedNormalizedImageSchemaV1.parse(mutation);
     },
 
     async getPreview(request, command, environment) {
