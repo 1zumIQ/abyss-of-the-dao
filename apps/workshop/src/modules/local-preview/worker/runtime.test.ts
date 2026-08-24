@@ -2048,6 +2048,13 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(closed.projection.graph.nodes.map(({ ownerId }) => ownerId))
       .not.toContain(card.unrelatedComponentId);
+    expect(closed.projection.graph.componentChoices).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ownerId: card.unrelatedComponentId,
+        action: 'activate',
+        actionable: true,
+      }),
+    ]));
     expect(closed.projection.diff.groups).toEqual(expect.arrayContaining([
       expect.objectContaining({
         groupId: 'removed',
@@ -2061,6 +2068,8 @@ describe('Workshop preview Worker runtime', () => {
     const restored = finalState(await harness.send({ kind: 'undo' }));
     expect(restored.projection.graph.nodes.map(({ ownerId }) => ownerId))
       .toContain(card.unrelatedComponentId);
+    expect(restored.projection.graph.componentChoices.map(({ ownerId }) => ownerId))
+      .not.toContain(card.unrelatedComponentId);
 
     const switched = await harness.send({
       kind: 'apply-direct-switch',

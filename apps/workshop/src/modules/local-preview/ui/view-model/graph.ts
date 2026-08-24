@@ -1149,10 +1149,9 @@ export function createLocalPreviewGraphViewModelV2(
       accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}`,
     };
     });
-  const selectedComponentIds = new Set([
-    ...(input.state.actual?.components.map(({ id }) => id) ?? []),
-    ...input.state.components.map(({ id }) => id),
-  ]);
+  const selectedComponentIds = new Set(
+    input.state.components.map(({ id }) => id),
+  );
   const projectedComponentChoices = componentChoices(
     input.state.actual?.availableComponents ?? [],
     selectedComponentIds,

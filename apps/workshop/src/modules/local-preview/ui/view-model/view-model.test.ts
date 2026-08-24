@@ -542,6 +542,13 @@ describe('local preview UI view models', () => {
 
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(OPTIONAL_ID);
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
+    expect(graph.componentChoices).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ownerId: OPTIONAL_ID,
+        action: 'activate',
+        actionable: true,
+      }),
+    ]));
     expect(graph.summary.accessibleText).toContain('将停用组件 1 项');
     expect(graph.summary.accessibleText).toContain('将卸载扩展 1 项');
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID))
@@ -757,7 +764,14 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === WORKSHOP_INJECTION_ID))
       .toMatchObject({ statusLabels: expect.arrayContaining(['准备切换']) });
     expect(graph.summary.accessibleText).toContain('准备切换角色池方案 1 项');
-    expect(graph.componentChoices).toEqual([]);
+    expect(graph.componentChoices).toEqual([
+      expect.objectContaining({
+        ownerId: LEGACY_INJECTION_ID,
+        title: '原版角色池注入',
+        action: 'switch-role-pool',
+        actionable: true,
+      }),
+    ]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
       `dependency:package:${CHARACTER_PACKAGE_ID}->component:${WORKSHOP_INJECTION_ID}`,
       `dependency:component:${WORKSHOP_INJECTION_ID}->component:${CORE_ID}`,

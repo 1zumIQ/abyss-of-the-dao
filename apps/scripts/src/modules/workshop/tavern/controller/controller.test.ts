@@ -68,6 +68,7 @@ const managedRegexIds = [
   '123e4567-e89b-42d3-a456-426614174020',
   '123e4567-e89b-42d3-a456-426614174021',
 ] as const;
+const remappedRegexId = '123e4567-e89b-42d3-a456-426614174099';
 const managedRegexEntryIds = [
   'entry_01890d57-02d8-7cc1-98a1-123456789ac0',
   'entry_01890d57-02d8-7cc1-98a1-123456789ac1',
@@ -625,7 +626,10 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
 function createHarness(
   adapter = new FakeAdapter(),
-  options: Readonly<{ now?: () => number }> = {},
+  options: Readonly<{
+    now?: () => number;
+    createRegexId?: () => string;
+  }> = {},
 ) {
   let nextId = 0;
   const verify = vi.fn(async (input: Readonly<{
@@ -645,6 +649,7 @@ function createHarness(
     generation: 1,
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
     createInstallationId: () => installationId,
+    createRegexId: options.createRegexId,
     now: options.now,
     onApplySucceeded,
   });
@@ -2236,8 +2241,9 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).toEqual([]);
   });
 
-  it('rejects a local collision with a desired new managed Regex identity', async () => {
+  it('assigns one stable managed identity when a signed Regex ID is already local', async () => {
     const adapter = new FakeAdapter();
+    const createRegexId = vi.fn(() => remappedRegexId);
     adapter.state = {
       ...adapter.state,
       regexes: [{
@@ -2246,28 +2252,50 @@ describe('Workshop Tavern controller', () => {
         scriptName: 'User-owned collision',
       }],
     };
-    const harness = createHarness(adapter);
+    const harness = createHarness(adapter, { createRegexId });
     const snapshot = await capture(harness);
     const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0]);
-    await harness.send({
-      ...frameBase(),
-      type: 'prepare-apply',
-      actionId: 'action_prepare_managed_collision_01',
-      plan: selectedPlan,
-      registrySnapshot: registrySnapshotTransfer(),
-      artifacts: [artifactTransfer(selectedPlan)],
+    await apply(
+      harness,
+      selectedPlan,
+      'action_apply_managed_collision_01',
+    );
+
+    expect(createRegexId).toHaveBeenCalledOnce();
+    expect(adapter.state.regexes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: managedRegexIds[0],
+        scriptName: 'User-owned collision',
+        replaceString: 'private-local-content',
+      }),
+      expect.objectContaining({
+        id: remappedRegexId,
+        scriptName: managedRegexMarker(0),
+      }),
+    ]));
+    expect(managedLedger(adapter).packages[0]?.entries[0]).toMatchObject({
+      kind: 'regex',
+      regexId: remappedRegexId,
     });
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'verification-failed',
-      partial: false,
-    });
-    expect(adapter.calls).toEqual([]);
-    expect(adapter.state.regexes[0]).toMatchObject({
-      scriptName: 'User-owned collision',
-      replaceString: 'private-local-content',
-    });
+    const reread = await capture(harness);
+    await apply(
+      harness,
+      managedRegexPlan(reread.snapshotId, [0]),
+      'action_apply_managed_collision_again_01',
+    );
+    expect(createRegexId).toHaveBeenCalledOnce();
+    expect(adapter.state.regexes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: managedRegexIds[0],
+        scriptName: 'User-owned collision',
+        replaceString: 'private-local-content',
+      }),
+      expect.objectContaining({
+        id: remappedRegexId,
+        scriptName: managedRegexMarker(0),
+      }),
+    ]));
   });
 
   it('rejects a local ownership-marker collision before creating a managed Regex', async () => {
@@ -2297,6 +2325,10 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: false,
+      diagnostic: {
+        stage: 'apply-preflight',
+        field: 'regexes',
+      },
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([expect.objectContaining({
