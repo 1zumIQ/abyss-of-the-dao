@@ -1,12 +1,74 @@
 ---
 feature: workshop-version-authority-v1-rebaseline
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: 4399eab1a4a94f9bc34f120945954da249641627..6dfe6b7d701ae872261ae809cf3a545e8acf573d
 ---
 
 # Workshop Version Authority v1 Rebaseline
+
+## Report
+
+**What was built** — Workshop 首发前的 37 个根版本权威（原 36 项加 Installation Ledger）已原子
+重基线为唯一 current v1。producer、boundary decoder、数据库 lineage/约束、生成闭包、Tavern
+controller/ledger、Worker、Resolver、Registry/CardManifest/ReleaseDocument、authoring/moderation、
+publication/assets/cleanup 与 deployment artifact 全部切换到直接最终结构；旧 shape、reader、
+migration、adapter、alias、dual-version path、V2+ 当前类型名和 identity migration 外壳均已删除。
+Scripts release manifest、第三方格式、业务 SemVer、签名/normalizer revision 与其它保护边界保持不变。
+
+Materialized Registry 现在是唯一公共读取 owner；没有生产入口的 Neon public service/runtime/
+persistence 与 Publication adapter 已删除，Authoring 只拥有一个窄
+readAvailableTargetPackageIds port。Dashboard nullable 字段必须显式存在；Image upload 只有
+request/HTTP owner 构造含 provider grant 的公共 v1，service 内 reservation 保持无版本。Preview
+Neon/R2/Registry/Worker 已通过固定 operator 完成 cutover：operation
+10371b45-f8bf-49f0-9b43-1f0a4d67b8b8 清空原 public 13/private 6 个精确归属对象并重建数据库，
+在 compatible Worker checkpoint 停止后部署 Worker deployment
+cac7c4ea-0b6c-4019-abd3-a2992e215989 / version
+a7c3e722-715a-4d6b-81a1-e555a6d51136，再从 checkpoint 恢复，未重复 purge/reset。最终 Registry
+public/private 各 1 个合法对象，fence 已释放，独立 dry-run 为
+complete/idempotent-verify-only、blockers=[]、mutationPerformed=false。
+
+**Verification** —
+
+- pnpm --filter @daoyuan/workshop test — PASS；Rust resolver 7/7，unit 509 files / 3963 tests，
+  Workflow 8/8，Cloudflare Workers 6 files / 18 tests。
+- pnpm --filter @daoyuan/workshop db:verify:pg17 — PASS；固定 PostgreSQL 17.10 容器无网络/无
+  host port，candidate/current/replica/PGlite second apply 均为 0，45 tables / 577 columns /
+  484 constraints / 208 indexes / 88 functions / 103 triggers，差异与安全策略全通过。
+- pnpm check — PASS；47/47 tasks，Workshop 509 files / 3963 tests，verification 91/91，
+  module boundaries 3455 production sources。
+- pnpm build:cloudflare、pnpm build:vercel — PASS；两条 delivery line 均为 5/5 tasks。
+- pnpm workshop:deploy:check:cloudflare:preview — PASS；Preview build、artifact、binding 与
+  Wrangler dry-run 校验通过。
+- 针对 dead Registry stack、Authoring relation port、Dashboard、Assets 与 current codecs 的 focused
+  suites — PASS；其中最终 codec 收口为 2 files / 22 tests，Workshop typecheck PASS。两个实现提交的
+  pre-commit gates 均为 41/41 tasks、365 files / 3072 affected tests。
+- owner-aware residue/diff scans 与 git diff --check — PASS；37 个 owner 无对应
+  V2/V3/V4/V11/V12 当前标识或历史 reader，剩余 ImageV2/UUID/catalog formats 为保护边界；
+  Scripts release manifest/tooling 精确零 diff，生成时间戳噪声已还原。
+- 独立 reviewer 对
+  4399eab1a4a94f9bc34f120945954da249641627..6dfe6b7d701ae872261ae809cf3a545e8acf573d
+  的完整 330-file feature diff 与最终增量复审 — PASS；spec compliance、correctness/security/data
+  integrity、codebase consistency 全部通过，critical findings 为 0。
+- pnpm workshop:db:rebaseline:preview / --apply — PASS；Wrangler account
+  b6b67d619b10f984642b2391e7e15d3e，Worker 100% traffic compatibility tag
+  workshop-db-4383767d0dd58f26c429715d0afe6fa7，remote journal 2 entries，runtime catalog
+  6c1d2c02cd329977a49751d22c5da9643795095f8ccb7daf57afe0b45afb06d6；health 204、
+  readiness 404（契约预期）、pointer 200、packages 200，最终独立 dry-run exit 0 且无 mutation。
+
+**Journey log** —
+
+1. 最初的 availability 子查询扩散来自共享 summary 类型边界；收窄后进一步确认真实 HTTP owner 是
+   materialized Registry，因此删除了测试保活的整套 Neon public reader，而不是继续复制语义。
+2. “值可为 null”与“字段可缺失”必须分开；Dashboard 的 default(null) 以及 Assets 内部版本
+   Envelope 都是首发前兼容残留，分别改为 required-nullable 与无版本内部数据。
+3. 全量 build 会刷新 Catalog 的非语义 generatedAt；这些时间戳必须精确还原，否则 remote operator
+   会以 REPOSITORY_TARGET_EVIDENCE_FAILED 拒绝 dirty checkout，不能绕过该门禁。
+4. operator 在 DB/R2 完成后按设计停在 compatible Worker checkpoint；部署新 Worker 后用同一
+   operation 恢复，结果证明未重复 purge、reset 或 migration。
+5. reviewer 发现两个非阻塞的派生 consumer page identity wrapper；为满足彻底 current-only 收口，
+   一并改用 current helper，并经 focused verification、完整 pre-commit gate 与增量复审确认。
 
 ## [S1] Problem
 
@@ -140,11 +202,11 @@ Vercel builds。最终 owner-aware 扫描必须证明 37 个根权威全部为 v
 - [x] T5: 完成本地验证与 owner-aware residue scan — acceptance: focused/full tests、数据库 gates、
   module boundaries、`pnpm check`、Cloudflare/Vercel builds 与 diff checks 通过；37 个根权威全部为 v1，
   无对应历史 reader/V2+ 当前标识，受保护权威零 diff (covers: S2.4, S2.6; depends: T1, T2, T3, T4)
-- [ ] T6: 完成独立 code review 并修复所有 critical findings — acceptance: reviewer 分别确认 spec
+- [x] T6: 完成独立 code review 并修复所有 critical findings — acceptance: reviewer 分别确认 spec
   compliance、correctness 与 codebase consistency，无未解决 critical finding，修复后相关检查重跑通过
   (covers: S2.6; depends: T5)
-- [ ] T7: 执行授权的 Preview Worker + DB/R2/Registry 原子 cutover — acceptance: Preview compatible
+- [x] T7: 执行授权的 Preview Worker + DB/R2/Registry 原子 cutover — acceptance: Preview compatible
   Worker 已部署，operator 成功通过 fence/purge/rebuild/smoke，重复 dry-run/verify 为幂等且远端只含当前
   v1 lineage；没有 Scripts release、push 或 Production 副作用 (covers: S2.3, S2.5; depends: T6)
-- [ ] T8: 记录交付证据并完成 feature document — acceptance: 本文更新为 delivered，填写 commits、
+- [x] T8: 记录交付证据并完成 feature document — acceptance: 本文更新为 delivered，填写 commits、
   Report、verification、journey log 与任何明确未验证边界 (covers: S2.6; depends: T7)
