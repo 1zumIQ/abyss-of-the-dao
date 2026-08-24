@@ -1,14 +1,52 @@
 ---
 feature: public-discovery-document-cache
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: dev-cf
-commits:
+commits: 616c5b6db3d9dd42466056f4922c169938da59aa..7059d31f91a251b5179113d18c00c0cfeade96ae
 ---
 
 # Public Discovery Document Cache
 
 ## Report
+
+**What was built** — One app-local publishing configuration now owns the
+browser and CDN cache policy for public discovery documents. The always-present
+Metadata Routes `/robots.txt` and `/sitemap.xml` receive exact Next.js header
+rules; the feature-gated `/sitemap.md` Route Handler applies the same constants
+only while constructing a successful response. Browsers revalidate every use,
+while the active Cloudflare or Vercel CDN may reuse a successful document for
+one hour. Missing routes, the disabled Markdown sitemap, and unrelated agent
+documents do not inherit the policy.
+
+The shared module is exposed through one explicit `#publishing` entry and
+registered in the existing module graph. This keeps build-time configuration
+and runtime responses aligned without duplicating constants, introducing a
+cross-app package, or adding a general cache framework.
+
+**Verification** — The final related regression set passed 6 files / 23 tests;
+Wiki lint and typecheck passed; module-boundary validation passed across 3,461
+production sources. Fresh Cloudflare and Vercel builds passed. Isolated local
+HTTP probes of both build outputs confirmed all three successful documents
+carry browser revalidation plus the correct provider-only `s-maxage=3600`
+override; a missing route remained non-cacheable, and `/llms.txt` retained its
+existing policy. Both implementation commits passed their full affected
+pre-commit gates; the final gate passed 23/23 tasks with 1,585 Wiki tests
+passing and 34 skipped. Independent review of
+`616c5b6db3d9dd42466056f4922c169938da59aa..7059d31f91a251b5179113d18c00c0cfeade96ae`
+found no Critical finding. Its one Low test-precision finding was fixed and
+confirmed closed on re-review, with no remaining findings.
+
+**Journey log** — (1) Production probes distinguished immediately expired
+Metadata Route responses from the Markdown Route Handler's `no-store` bypass.
+(2) A first configuration-only approach exposed that an explicit Route Handler
+response can retain its own `Cache-Control`, so successful Markdown delivery
+must own its response headers. (3) Applying a path rule to `/sitemap.md` would
+also affect its feature-disabled 404, so only the two always-present Metadata
+Routes use status-independent configuration rules. (4) The repository's module
+boundary lint required a real public `#publishing` entry, reinforcing one clear
+owner instead of a raw-path exception or duplicated policy. (5) Actual remote
+CDN `HIT`/`Age` remains a post-deployment verification boundary.
 
 ## [S1] Problem
 
@@ -81,6 +119,6 @@ post-deployment boundary.
 
 ## Tasks
 
-- [ ] T1: Add provider-specific delivery regressions — acceptance: both Cloudflare and Vercel build configurations assign the browser policy and their own CDN override to exactly the two Metadata paths; the successful Markdown response has both layers without changing its feature-disabled not-found path (covers: S2.1, S2.2, S2.3)
-- [ ] T2: Implement one shared path-scoped public-discovery header policy — acceptance: T1 passes, the Markdown response preserves browser revalidation, and discovery content generators plus unrelated header rules remain unchanged (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: Verify both delivery outputs — acceptance: focused tests, Wiki lint and typecheck, fresh Cloudflare and Vercel builds, and a current-worktree Cloudflare HTTP probe pass (covers: S2.1, S2.2, S2.3; depends: T2)
+- [x] T1: Add provider-specific delivery regressions — acceptance: both Cloudflare and Vercel build configurations assign the browser policy and their own CDN override to exactly the two Metadata paths; the successful Markdown response has both layers without changing its feature-disabled not-found path (covers: S2.1, S2.2, S2.3)
+- [x] T2: Implement one shared path-scoped public-discovery header policy — acceptance: T1 passes, the Markdown response preserves browser revalidation, and discovery content generators plus unrelated header rules remain unchanged (covers: S2.1, S2.2; depends: T1)
+- [x] T3: Verify both delivery outputs — acceptance: focused tests, Wiki lint and typecheck, fresh Cloudflare and Vercel builds, and a current-worktree Cloudflare HTTP probe pass (covers: S2.1, S2.2, S2.3; depends: T2)
