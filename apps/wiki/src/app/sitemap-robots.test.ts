@@ -106,7 +106,7 @@ describe('Sitemap & Robots routing files', () => {
       expect(result).toEqual({
         rules: {
           userAgent: '*',
-          allow: '/',
+          allow: ['/', '/api/og'],
           disallow: '/api/',
         },
         sitemap: 'https://test-daoyuan.vercel.app/sitemap.xml',

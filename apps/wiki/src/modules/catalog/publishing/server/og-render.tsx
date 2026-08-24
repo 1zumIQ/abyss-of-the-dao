@@ -21,6 +21,7 @@ import {
   type ShareReader,
 } from '@/modules/catalog/sharing/server';
 import { ogFontUrl, OG_FONT_WEIGHTS } from '@/platform/fonts/config';
+import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 
 type ImageResponseFont = {
@@ -33,6 +34,7 @@ type ImageResponseOptions = {
   width: number;
   height: number;
   fonts?: ImageResponseFont[];
+  headers?: Record<string, string>;
 };
 type ImageResponseLike = new (element: React.ReactElement, options: ImageResponseOptions) => Response;
 type FragmentLine = {
@@ -111,6 +113,16 @@ const OG_HEIGHT = 630;
 const OG_FONT_NAME = 'Noto Sans SC';
 const OG_FONT_FAMILY = `"${OG_FONT_NAME}", Arial, sans-serif`;
 const OG_ACCENT_WIDTH = 10;
+const OG_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+const OG_CDN_CACHE_CONTROL = 'public, s-maxage=3600';
+const OG_SUCCESS_RESPONSE_HEADERS = Object.freeze({
+  'Cache-Control': OG_BROWSER_CACHE_CONTROL,
+  ...createWikiProviderCacheHeaders(OG_CDN_CACHE_CONTROL),
+});
+const OG_ERROR_RESPONSE_HEADERS = Object.freeze({
+  'Cache-Control': 'no-store',
+  ...createWikiProviderCacheHeaders('no-store'),
+});
 const REV2_CHARACTER_IMAGE_RATIO = 512 / 768;
 const SELECTED_FRAGMENT_PADDING_Y = 13;
 const SELECTED_FRAGMENT_BORDER_WIDTH = 1;
@@ -159,7 +171,15 @@ function getImageResponseOptions(fonts: ImageResponseFont[]): ImageResponseOptio
     width: OG_WIDTH,
     height: OG_HEIGHT,
     fonts,
+    headers: OG_SUCCESS_RESPONSE_HEADERS,
   };
+}
+
+function ogErrorResponse(body: string, status: 400 | 404 | 500): Response {
+  return new Response(body, {
+    status,
+    headers: OG_ERROR_RESPONSE_HEADERS,
+  });
 }
 
 function getRealmColor(tier: string): string {
@@ -676,26 +696,26 @@ export function createOgHandler(options: OgHandlerOptions) {
         const directVersionParam = getQueryParam(request, 'version');
         const directVersion = normalizeVersionKey(directVersionParam);
         if (!sharePayload && directVersionParam !== undefined && directVersion === undefined) {
-          return new Response('Invalid version', { status: 400 });
+          return ogErrorResponse('Invalid version', 400);
         }
         if (!sharePayload && !directVersion) {
-          return new Response('Version is required', { status: 400 });
+          return ogErrorResponse('Version is required', 400);
         }
         const version = sharePayload
           ? (sharePayload.version ?? LEGACY_SHARE_VERSION_KEY)
           : directVersion;
         if (!version) {
-          return new Response('Version is required', { status: 400 });
+          return ogErrorResponse('Version is required', 400);
         }
         const rev = fragment ? 2 : (sharePayload?.rev ?? normalizeShareRev(getQueryParam(request, 'rev')) ?? DEFAULT_SHARE_REV);
 
         if (!name) {
-          return new Response('Name is required', { status: 400 });
+          return ogErrorResponse('Name is required', 400);
         }
 
         const character = await findDatasetCharacterByName(version, name);
         if (!character) {
-          return new Response('Character not found', { status: 404 });
+          return ogErrorResponse('Character not found', 404);
         }
 
         const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
@@ -711,7 +731,7 @@ export function createOgHandler(options: OgHandlerOptions) {
         );
       } catch (e: unknown) {
         console.error(e);
-        return new Response('Failed to generate image', { status: 500 });
+        return ogErrorResponse('Failed to generate image', 500);
       }
     },
   };
