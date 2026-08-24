@@ -1,14 +1,39 @@
 ---
 feature: workshop-tavern-apply-commit-boundary
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
-commits:
+commits: 11463515ef2df57cd434bc4cf7a8648828564bea..e9cd360185aedbedf6009ac627046c5c59f548e1
 ---
 
 # Workshop Tavern Apply Commit Boundary
 
 ## Report
+
+Controller 现在把四类 Tavern mutation owner 的成功返回视为各自资源的 durable commit boundary，
+不再在 owner 已完成 CAS、持久化与精确确认后立即重复读取。全部写入结束后只捕获一次真实最终状态，
+并仅用 ownership、ledger、component selection、inventory 与 blocking diagnostics 验证跨资源安装完整性；
+成功结果直接携带该 final snapshot，提交完成后的安全本地变化不会再被反转成“写入中途失败”。
+
+同类冗余已在角色 Regex、主世界书定向开关、Workshop 管理世界书与首次绑定路径统一删除；prepared
+apply、首次安装、更新和 package removal 继续共用同一个编排与 finalization owner。真实持久化失败、CAS
+冲突、角色变化、ledger/inventory 断裂或无法构造安全最终基线时仍然失败关闭并要求重新读取。
+
+验证结果：
+
+- Controller 回归：59/59 通过；Controller、Adapter 与 owner bridge 联合回归：111/111 通过。
+- Scripts 类型检查与 lint 通过；Scripts 全量测试：48 个文件、502 项测试通过。
+- 模块边界校验：3462 个生产源文件通过；`@daoyuan/scripts` 生产构建通过；`git diff --check` 通过。
+- 独立审查覆盖规格符合性、正确性与代码库一致性，无阻断性发现；审查指出的 `apply-readback` 文档偏差
+  已在本交付记录中修正。
+
+交付历程：
+
+1. 以五个失败回归复现 owner 已提交但 Controller 全对象复验误报的 Regex、世界书与绑定场景。
+2. 将成功所有权收敛到既有 mutation owner，并删除 Controller 四类即时重复 readback 与 final equality helper。
+3. 增加 inventory identity 断裂、managed binding 缺失及角色切换的失败关闭回归。
+4. 审计 prepared apply、首次安装、更新、移除与 iframe 生命周期，确认前四者共享修复路径，iframe 属于独立边界。
+5. 完成全量验证和独立提交范围审查，冻结已审查实现范围。
 
 ## [S1] Problem
 
@@ -29,9 +54,9 @@ Tavern 的四类写入 owner——角色 Regex、主世界书定向开关、Work
 
 - Adapter 的四类 mutation `Promise<void>` 继续表示一个强合同：只有 owner 已完成 CAS、持久化写入
   与目标精确确认后才 resolve；未知结果、非 2xx、持久化 mismatch、角色变化或 CAS 冲突继续 reject。
-- Controller 不再在 mutation resolve 后调用第二套即时 readback。失败诊断仍由实际 mutation owner
-  提供并保留 `apply-write` / `apply-readback` 阶段；删除的只是 Controller 对同一事实的重复查询和
-  重复判定，不放宽 owner 的 durable confirmation。
+- Controller 不再在 mutation resolve 后调用第二套即时 readback。各 mutation owner 继续保留既有的
+  reject、CAS、持久化确认与安全字段诊断；删除由 Controller 重复回读产生的 `apply-readback` 阶段，
+  不放宽 owner 的 durable confirmation，也不为本次重构扩张错误 taxonomy。
 - 不新增 transaction manager、receipt 协议、重试层、兼容 adapter 或第二套状态模型。四个既有 owner
   继续各自拥有其宿主资源，Controller 只编排顺序与跨资源安装完整性。
 
@@ -85,14 +110,14 @@ Tavern 的四类写入 owner——角色 Regex、主世界书定向开关、Work
 
 ## Tasks
 
-- [ ] T1: 建立 final verification 假失败回归 — acceptance: owner 已完成提交且 final capture 的
+- [x] T1: 建立 final verification 假失败回归 — acceptance: owner 已完成提交且 final capture 的
   ownership/ledger/inventory 安全时，提交后安全本地变化不会返回 `partial-apply`，result bytes 反映真实
   final capture；真正的 ledger/inventory/binding 断裂仍失败关闭 (covers: S2.2, S2.3, S2.4)
-- [ ] T2: 收敛 Controller commit 与 final baseline — acceptance: 四类 mutation resolve 后没有
+- [x] T2: 收敛 Controller commit 与 final baseline — acceptance: 四类 mutation resolve 后没有
   Controller 即时重复 readback；一次 final capture 只核对跨资源安装完整性并成为成功 baseline，写前
   CAS 与 owner durable confirmation 不变 (covers: S2.1, S2.2, S2.3; depends: T1)
-- [ ] T3: 清理同边界冗余并完成类似路径审计 — acceptance: prepared apply、首次安装与 package removal
+- [x] T3: 清理同边界冗余并完成类似路径审计 — acceptance: prepared apply、首次安装与 package removal
   共用一个 mutation/finalization 路径，不残留资源特有的全对象 final equality、重复 helper 或第二套
   成功 owner (covers: S2.1, S2.3; depends: T2)
-- [ ] T4: 完成验证与独立审查 — acceptance: 聚焦回归、Scripts typecheck/lint、相关模块边界及必要 build
+- [x] T4: 完成验证与独立审查 — acceptance: 聚焦回归、Scripts typecheck/lint、相关模块边界及必要 build
   通过；reviewer 对规格符合性、正确性和代码库一致性均无 critical finding (covers: S2.4; depends: T1, T2, T3)
