@@ -1,7 +1,7 @@
 ---
 feature: workshop-consumer-showcase-polish
 status: in-progress
-updated: 2026-08-22
+updated: 2026-08-24
 branch: preview-cf
 commits: 1ffa92c34..<head>
 ---
@@ -27,6 +27,12 @@ commits: 1ffa92c34..<head>
 **Journey log**
 
 - 卡片状态要放到标题行而操作区留在底部，两个区域需要同一份命令状态：把 pending/failed 提升到模块级外部存储（`useSyncExternalStore` 按 packageId 键）比 prop 钻孔或双挂载去抖都简单，且天然 SSR 安全。
+- 2026-08-24 后续审计确认该模块级 Map 的实际生命周期长于
+  `WorkshopPreviewSessionBoundary`，并非真正 session-scoped；旧异步命令还可在卸载后回写。
+  Proposed ADR
+  [`2026-08-24-workshop-package-intent-session-owner.md`](../../decisions/2026-08-24-workshop-package-intent-session-owner.md)
+  计划把状态折回既有 `WorkshopPreviewReactStore`。在 ADR 实施前，本报告仍描述当前已交付实现，
+  不把“会话级”意图误写成已满足的生命周期事实。
 - 「重试」并入主按钮位后会吞掉自然主操作（pin 失败后无法直达自动选版安装）：用 `retryAlternates` 在意图不同时把自然主操作保留为 ghost 次操作，死路消失。
 - 版本选择的「成功才清空、失败保留」语义改用 `key={successToken}` 重挂载实现，避免 effect 内 setState 触发 react-hooks/set-state-in-effect；注意测试断言要在重挂载后重新查询元素。
 - eslint-plugin-react-hooks v7 对 TanStack Virtual 的 `useVirtualizer` 有内置 incompatible-library 标记（React Compiler 记忆化互操作提示，仓库未启用 Compiler）；仿照 `useWorkshopWindowVirtualizer` 把 API 形状隔离进 `useWorkshopElementVirtualizer` 并在该隔离层统一豁免。
