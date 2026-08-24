@@ -97,7 +97,13 @@ describe('/share/[id] page', () => {
     expect(metadata).toMatchObject({
       title: readyResult.title,
       description: readyResult.description,
+      alternates: {
+        canonical: '/share/frag123xyz',
+      },
       openGraph: {
+        type: 'website',
+        url: '/share/frag123xyz',
+        siteName: '《道渊》WIKI',
         title: readyResult.title,
         description: readyResult.description,
         images: [
@@ -106,6 +112,7 @@ describe('/share/[id] page', () => {
             width: 1200,
             height: 630,
             alt: readyResult.title,
+            type: 'image/png',
           },
         ],
       },

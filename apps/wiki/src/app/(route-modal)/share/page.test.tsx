@@ -95,7 +95,13 @@ describe('/share page', () => {
     expect(metadata).toMatchObject({
       title: readyResult.title,
       description: readyResult.description,
+      alternates: {
+        canonical: '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
+      },
       openGraph: {
+        type: 'website',
+        url: '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
+        siteName: '《道渊》WIKI',
         title: readyResult.title,
         description: readyResult.description,
         images: [
@@ -104,6 +110,7 @@ describe('/share page', () => {
             width: 1200,
             height: 630,
             alt: readyResult.title,
+            type: 'image/png',
           },
         ],
       },
