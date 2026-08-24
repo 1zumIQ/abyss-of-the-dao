@@ -1,16 +1,32 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
 base: 6a62b78a689d35924511d52b07e28837d849a9ac
 prior-commits: c91da2e6f58e9931781de9f52aa7f9f387420afb..38f0c72096a399ed1dd66dcda267e712f60359f2
-commits:
+commits: 6a62b78a689d35924511d52b07e28837d849a9ac..5b77201503b0e86035b780f322f2c6d0fcd216b9
 ---
 
 # Workshop source → target 应用收敛
 
 ## Report
+
+- 已将 `dev-cf` 的 ownership convergence 作为双父 merge 完整并入 `preview-cf`；所有 Tavern 交叉冲突均以
+  本规格的 source → target 数据流为权威，非 Tavern owner 收敛则保持 dev-cf 的已交付结果，没有恢复旧
+  wrapper、模块级 session 状态或重复实现。
+- 两支曾分别占用的 Tavern Envelope v10 已原子重基线为唯一 v11；Preview Worker 保持 v12，Tavern apply
+  Worker 保持 v3。所有 writer/reader 同步到当前版本，旧版本、未知未来版本、别名、迁移、默认字段和双写
+  均未保留。
+- 应用链路最终保持一条必要状态流：单一 evidence closure → 完整 source/target plan → prepare 一次物化 →
+  fresh normalized source CAS → 分阶段持久化 → partial-apply 边界 → 一次 normalized target equality → final
+  snapshot baseline。`unmanagedRegexRemovals`、双 closure、removal 专用 Controller 分支和库存特例式成功推断
+  均无生产残留。
+- 合并后聚焦回归、相关 workspace typecheck、根 `pnpm check`、Cloudflare/Vercel 构建、Preview script build、
+  pre-commit 全门禁与真实 Tavern no-op apply/readback 均通过。fresh reviewer 对完整 merge range 的规格符合性、
+  正确性、数据完整性、安全、回归、可维护性和过度设计给出 PASS，四个严重级别均无 finding。
+- 实现提交为双父 merge `5b77201503b0e86035b780f322f2c6d0fcd216b9`；本次未 push、部署、发布，也未修改
+  Registry、数据库、R2 或其他远端状态。
 
 ## [S1] Problem
 
@@ -143,7 +159,7 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
   apply-state，Preview Worker 为 v12，apply Worker 为 v3；Controller、host、bridge、Provider 与 Worker
   同时保留 source-target 全部不变量，生产源码无 V2 apply plan、双 closure、unmanaged removal 或
   apply-state dismissible mirror (covers: S2.1, S2.2, S2.3, S2.4, S2.5, S2.7; depends: T6)
-- [ ] T8: 完成合并后全量验证与独立审查 — acceptance: 聚焦交叉回归、相关 workspace 全测、根 check、
+- [x] T8: 完成合并后全量验证与独立审查 — acceptance: 聚焦交叉回归、相关 workspace 全测、根 check、
   Cloudflare/Vercel build、fresh Preview script build 与必要真实 Tavern 旅程通过；fresh reviewer 对完整
   merge range 的 spec compliance、correctness 与 codebase consistency 无未解决 critical finding
   (covers: S2.6, S2.7; depends: T7)
@@ -174,6 +190,27 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
 - 实现修正提交的 pre-commit gate 为 38/38 tasks 成功；受影响 Workshop suite 为 346 个测试文件、
   2971 个测试通过。`git diff --check` 通过。
 
+### Ownership convergence merge amendment
+
+- 合并交叉面的聚焦回归全部通过：Catalog Tavern protocol 1 个文件、20 个测试；Scripts Controller/Host
+  2 个文件、90 个测试；Workshop bridge/session/Provider/Picker/Worker/UI 9 个文件、189 个测试。
+- Catalog、Scripts、Workshop 三个相关 workspace 的 typecheck 均通过。根 `pnpm check` 为 47/47 tasks 成功；
+  module boundaries 检查 3460 个 production sources；Catalog 31 个文件、200 个测试；Catalog Data 32 个文件
+  通过、1 个跳过，302 个测试通过、1 个跳过；Scripts 48 个文件、510 个测试；Wiki 236 个文件通过、
+  5 个跳过，1581 个测试通过、34 个跳过；Workshop resolver 7 个测试、510 个文件、3985 个测试、workflow
+  8/8、Workers 6 个文件与 18 个测试全部通过。
+- `pnpm build:cloudflare` 与重试后的 `pnpm build:vercel` 均为 5/5 tasks 成功。首次 Vercel build 仅因四个
+  `fonts.gstatic.com` 请求失败而中止，Workshop/Scripts 当次已构建成功；相同源码重试后完整通过。
+  `pnpm build:script --channel preview --app-origin http://127.0.0.1:3001` 退出码为 0。
+- merge commit 的 pre-commit gate 为 50/50 tasks 成功，其中 47 个命中缓存；Workshop 完整 suite 为
+  510 个文件、3985 个测试，workflow、Workers 与其他受影响门禁均通过。实现提交后工作树干净，
+  `git diff --check` 通过。
+- 合并后的真实 SillyTavern 旅程读取《道渊》v5.3：11 个已激活组件、3 个未激活组件、1 个可再次切换的
+  角色池备选、0 个待处理调整。执行 no-op 确认应用后，Tavern 显示“本地更改已完成”；重新读取仍保持
+  相同状态，未激活组件与角色池备选均未消失，Chrome error/warning 日志为空。实际非 no-op 双向冲突写入
+  仍由上方本规格原始旅程证据覆盖；合并补充旅程聚焦验证 v11 handshake、phase owner 与 final readback，
+  没有为重复覆盖而再次改写用户角色数据。
+
 ## Review Evidence
 
 - 独立 reviewer 首轮审查 `2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb..0619064c2a7183ee3957a1f6f339cde5254fea19`
@@ -185,3 +222,10 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
   `2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb..38f0c72096a399ed1dd66dcda267e712f60359f2`，
   对规格符合性、正确性、安全性、数据完整性、回归风险、可维护性和过度设计逐项确认，最终结论为
   **PASS**；Critical、High、Medium、Low 均无 finding，必须修复项为 none。
+- 合并验证完成后，fresh reviewer `review_ownership_merge_final` 对精确实现区间
+  `6a62b78a689d35924511d52b07e28837d849a9ac..5b77201503b0e86035b780f322f2c6d0fcd216b9`
+  及双父冲突结果做只读终审。审查确认 v11 current-only 原子重基线、完整 source-target、单一 evidence、
+  prepare/fresh CAS/staged write/partial apply/final normalized equality、phase-only apply-state 与独立 modal
+  dismissibility 全部成立；dev-cf 的 session、consumer view、shared virtualizer、Registry canonical 与 module
+  family owner 也未退化。生产代码无旧 plan、双 closure、`unmanagedRegexRemovals`、removal Controller 分支或
+  库存特例式 final verification 残留；最终结论为 **PASS**，Critical、High、Medium、Low 均无 finding。
