@@ -21,6 +21,11 @@ base: 0ab2ef11b03227e59958279e19479b2d75a8d3d0
 已有 Regex 冲突时，控制器直接把本地身份冲突错误归到安装内容。结果既阻止了本可安全隔离身份的
 应用，也让用户误以为需要重试下载或校验安装包。
 
+真实链路还存在一条更具体的所有权断层：Workshop 能按发布标记和 Registry 内容把一个已有 Regex
+识别为已安装 MOD，但控制器只承认安装台账，因此首次应用时会把同一个、正文与签名包完全一致的
+Regex 当成未受控名称冲突。与此同时，私有安装内容客户端把授权失效、服务暂不可用和内容校验失败
+全部压成“读取或校验失败”，既不能指导用户，也不给 Console 留下安全的失败层级。
+
 ## [S2] Design
 
 ### [S2.1] Proposal-owned component choices
@@ -55,15 +60,19 @@ base: 0ab2ef11b03227e59958279e19479b2d75a8d3d0
   本地碰撞和 ledger 对齐失败报告字段 `regexes`；世界书正文、UID、库存和 ledger 对齐失败报告字段
   `worldbook`；跨类型或无法安全归属的 plan 闭包仍报告 `plan`。用户看到的是实际可行动的阶段，
   Console 可保留隐私安全的内部原因，但 UI 不展示 Regex/世界书正文。
+- 对没有台账、但发布标记唯一的现有 Regex，控制器只在它的可观察正文逐字段等于本次已验证签名材料
+  时采用现有本地 ID 并写入新台账；这是一条由签名内容证明的首次纳管路径，不是 marker-only 接管。
+  同名标记若正文有任何改动、重复或歧义仍在写入前失败。已纳管 Regex 继续完全由 ledger 身份驱动。
 - 共享 Tavern failure schema 已有 `apply-preflight`、`regexes`、`worldbook` 和 `plan`，因此不扩展跨 realm
-  协议。Workshop 的通用私有安装内容读取错误保留给真正的下载/解码失败，不用于包装控制器本地核对。
+  协议。Workshop 私有安装内容读取错误收敛为授权失效、暂时不可用和校验失败三类；UI 分别给出登录、
+  稍后重试和重新读取指引，暂不可用/校验失败只向 Console 投影安全阶段，不记录状态码、URL、令牌或正文。
 
 ### [S2.4] End-to-end acceptance
 
 - 先保存当前角色 PNG、settings 和 worlds 的恢复副本；测试允许按用户授权修改现有角色卡 Regex、
   世界书与绑定。
 - 在真实 Chrome + SillyTavern + 当前 3001/3002 bundle 中完成旅程：读取角色 → 恢复冲突 → 自动处理 →
-  原 `MVU 状态栏` 出现在“未激活组件”并可激活 → 再次自动处理 → 应用成功 → 重新读取当前角色 →
+  原 `MVU 状态栏` 出现在“未激活组件”并可激活 → 激活验证后撤销该显式选择 → 应用成功 → 重新读取当前角色 →
   冲突保持解除、已安装 MOD 与停用组件状态可恢复、没有部分写入或错误的安装内容提示。
 - 应用前后核对角色 PNG、settings 与 worlds 的持久化结果；失败用例证明真实 artifact 验签错误仍在任何
   Tavern 写入前终止。端到端结束后保留用户已授权的成功配置，并报告恢复副本位置。
@@ -87,6 +96,9 @@ base: 0ab2ef11b03227e59958279e19479b2d75a8d3d0
 - [x] T3: 收敛 Regex 身份分配与本地 preflight 诊断 — acceptance: 新目标只在首选 ID 被占用时获得稳定
   UUID，prepare/preflight 复用同一分配并持久化到 ledger；已拥有 ID、外部写入、重复身份和 artifact
   验签仍严格失败；本地 Regex/世界书物化错误报告正确阶段与字段 (covers: S2.2, S2.3; depends: T1)
+- [x] T3.1: 收敛首次纳管与私有安装内容错误 — acceptance: 唯一标记且正文等于已验证签名材料的现有
+  Regex 原位写入 ledger，不重复、不重分配 ID；正文漂移的同名标记仍失败；授权、可用性和校验错误得到
+  不泄露隐私的独立 UI/Console 投影 (covers: S2.3; depends: T3)
 - [ ] T4: 完成本地工程与真实端到端验证 — acceptance: 聚焦测试、Workshop/Scripts 相关模块测试、
   typecheck、lint、module boundaries、fresh local Scripts bundle 与必要构建通过；Chrome 旅程在恢复副本
   保护下完成实际 apply/readback，并核对持久化结果 (covers: S2.4; depends: T2, T3)

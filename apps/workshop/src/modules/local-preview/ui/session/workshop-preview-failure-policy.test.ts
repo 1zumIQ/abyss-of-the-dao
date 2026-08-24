@@ -43,18 +43,25 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     });
   });
 
-  it('does not misreport a private artifact failure as an engine failure', () => {
+  it.each([
+    ['authorization-required', 'artifact-authorization-required', 'action'],
+    ['temporarily-unavailable', 'artifact-unavailable', 'registry'],
+    ['verification-failed', 'artifact-invalid', 'registry'],
+  ] as const)(
+    'presents a safe %s private artifact failure',
+    (reason, code, category) => {
     const result = classifyWorkshopPreviewFailure(
-      new WorkshopPrivateArtifactReadError(),
+      new WorkshopPrivateArtifactReadError(reason),
     );
 
     expect(result.ui).toMatchObject({
       target: 'action',
-      error: { code: 'artifact-unavailable', category: 'registry' },
+      error: { code, category },
     });
     expect(result.ui?.error.message).not.toContain('自动检查引擎');
-    expect(result.report).toBeNull();
-  });
+    expect(result.report === null).toBe(reason === 'authorization-required');
+  },
+  );
 
   it('keeps an already-owned Tavern connection end local and silent', () => {
     const result = classifyWorkshopPreviewFailure(

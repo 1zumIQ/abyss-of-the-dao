@@ -95,11 +95,26 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
   }
 }
 
+export type WorkshopPrivateArtifactReadFailureReason =
+  | 'authorization-required'
+  | 'temporarily-unavailable'
+  | 'verification-failed';
+export type WorkshopPrivateArtifactReadStage =
+  | 'transport'
+  | 'capability'
+  | 'artifact'
+  | 'verification';
+
 export class WorkshopPrivateArtifactReadError extends Error {
   readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
 
-  constructor() {
-    super('Workshop artifact could not be read');
+  constructor(
+    readonly reason: WorkshopPrivateArtifactReadFailureReason =
+      'verification-failed',
+    readonly stage: WorkshopPrivateArtifactReadStage =
+      reason === 'verification-failed' ? 'verification' : 'transport',
+  ) {
+    super(`Workshop artifact could not be read: ${stage}`);
     this.name = 'WorkshopPrivateArtifactReadError';
   }
 }
