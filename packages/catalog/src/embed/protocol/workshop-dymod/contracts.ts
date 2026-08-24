@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
-import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -15,7 +14,10 @@ import {
 } from './text-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
-export { workshopDymodAssetIdSchemaV1 } from './identifiers';
+
+export const workshopDymodAssetIdSchemaV1 = z.string().regex(
+  /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+);
 
 export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;

@@ -4,8 +4,6 @@ import {
   findDatasetCharacterByName,
   getAllCharacterRouteParams,
   getAllKnownCharacterLinks,
-  getCharacterByCanonicalName,
-  getCharacterById,
   getCharacterNavigationEntries,
   getCharacterRouteContext,
   getCharacterVersionAvailability,
@@ -42,7 +40,7 @@ describe('character query', () => {
     await expect(resolveCharacterRouteName('bad', '林若悠')).rejects.toThrow('Invalid version');
   });
 
-  it('resolves names and aliases while preserving canonical-only lookup semantics', async () => {
+  it('resolves names and aliases to the canonical character', async () => {
     await expect(resolveCharacterRouteName('v51', '林若悠')).resolves.toMatchObject({
       canonicalName: '林若悠',
       matchedBy: 'name',
@@ -54,17 +52,7 @@ describe('character query', () => {
     await expect(findDatasetCharacterByName('v51', '玉灵宫圣女')).resolves.toMatchObject({
       name: '林若悠',
     });
-    await expect(getCharacterByCanonicalName('v51', '玉灵宫圣女')).resolves.toBeNull();
     await expect(resolveCharacterRouteName('v51', '不存在的人物')).resolves.toBeNull();
-  });
-
-  it('loads characters by strict numeric IDs', async () => {
-    await expect(getCharacterById('v51', 2)).resolves.toMatchObject({
-      id: 2,
-      name: expect.any(String),
-    });
-    await expect(getCharacterById('v51', '2x')).resolves.toBeNull();
-    await expect(getCharacterById('v51', 'missing')).resolves.toBeNull();
   });
 
   it('generates canonical static params from published versions only', async () => {

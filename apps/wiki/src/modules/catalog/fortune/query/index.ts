@@ -4,7 +4,6 @@ import {
   loadFortuneIndex,
 } from '@daoyuan/catalog-data/server';
 import {
-  normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
@@ -16,6 +15,7 @@ import {
   type WikiCatalogProjectionResource,
 } from '@/modules/catalog/client-data/server';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 const fortuneDescriptionResources = new Map<
   VersionKey,
@@ -25,7 +25,7 @@ const fortuneDescriptionResources = new Map<
 export async function getFortuneSummaryData(
   versionValue: unknown,
 ): Promise<FortuneSummaryData> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const [data, descriptionsResource] = await Promise.all([
     loadFortuneIndex(version),
     getFortuneDescriptionsResource(version),
@@ -46,16 +46,10 @@ export async function getFortuneSummaryData(
   };
 }
 
-export async function getFortuneDescriptionsData(
-  versionValue: unknown,
-): Promise<FortuneDescriptionsData> {
-  return (await getFortuneDescriptionsResource(versionValue)).data;
-}
-
 export async function getFortuneDescriptionsResource(
   versionValue: unknown,
 ): Promise<WikiCatalogProjectionResource<FortuneDescriptionsData>> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const cached = fortuneDescriptionResources.get(version);
   if (cached) return cached;
 
@@ -72,10 +66,4 @@ export async function getFortuneDescriptionsResource(
   fortuneDescriptionResources.set(version, resource);
 
   return resource;
-}
-
-function requireServerVersion(value: unknown): VersionKey {
-  const version = normalizeVersionKey(value);
-  if (!version) throw new Error('Invalid version');
-  return version;
 }

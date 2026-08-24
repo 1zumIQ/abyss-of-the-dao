@@ -2,6 +2,6 @@ import 'server-only';
 
 export {
   getCharacterDetailRouteData,
-  type CharacterDetailLoreLinkEntry,
   type CharacterDetailRouteData,
+  type CharacterLoreLinkEntry,
 } from './character-detail-projection';

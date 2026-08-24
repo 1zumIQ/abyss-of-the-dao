@@ -10,7 +10,6 @@ import {
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
 import {
-  normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
@@ -25,6 +24,7 @@ import type {
   GalleryData,
 } from '@/modules/catalog/gallery/contracts';
 import { toWikiPortraitSource } from '@/modules/catalog/character/contracts';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
 
@@ -57,7 +57,7 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
 export async function loadVersionGalleryData(
   versionValue: unknown,
 ): Promise<GalleryData> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const dataset = await getGalleryDataset(version);
 
   return {
@@ -97,10 +97,4 @@ function getGalleryDataset(version: VersionKey): Promise<CharacterData> {
   });
 
   return dataset;
-}
-
-function requireServerVersion(value: unknown): VersionKey {
-  const version = normalizeVersionKey(value);
-  if (!version) throw new Error('Invalid version');
-  return version;
 }

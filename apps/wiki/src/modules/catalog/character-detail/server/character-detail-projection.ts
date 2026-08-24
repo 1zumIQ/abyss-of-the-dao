@@ -1,27 +1,22 @@
 import 'server-only';
 
-import type {
-  CharacterNavigationEntry,
-  CharacterRecord,
-} from '@daoyuan/catalog/character/domain';
-import { getCharacterRouteContext } from '@/modules/catalog/character/query';
 import type { LoreIndexEntry } from '@daoyuan/catalog/lore/domain';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 
-export type CharacterDetailLoreLinkEntry = Pick<
+import {
+  getCharacterRouteContext,
+  type CharacterRouteContext,
+} from '@/modules/catalog/character/query';
+import { getLoreIndexData } from '@/modules/catalog/lore/query';
+
+export type CharacterLoreLinkEntry = Pick<
   LoreIndexEntry,
   'id' | 'category' | 'title' | 'keys'
 >;
 
-export type CharacterDetailRouteData = {
-  character: CharacterRecord;
-  canonicalName: string;
-  matchedBy: 'name' | 'alias';
+export type CharacterDetailRouteData = CharacterRouteContext & {
   version: VersionKey;
-  versionsWithCharacter: VersionKey[];
-  charactersForNavigation: CharacterNavigationEntry[];
-  loreEntriesForLinks: CharacterDetailLoreLinkEntry[];
+  loreEntriesForLinks: CharacterLoreLinkEntry[];
 };
 
 export async function getCharacterDetailRouteData(
@@ -37,15 +32,11 @@ export async function getCharacterDetailRouteData(
   return {
     ...context,
     version: loreData.version,
-    loreEntriesForLinks: loreData.entries.map(toLoreLinkEntry),
-  };
-}
-
-function toLoreLinkEntry(entry: LoreIndexEntry): CharacterDetailLoreLinkEntry {
-  return {
-    id: entry.id,
-    category: entry.category,
-    title: entry.title,
-    keys: [...entry.keys],
+    loreEntriesForLinks: loreData.entries.map((entry) => ({
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      keys: [...entry.keys],
+    })),
   };
 }

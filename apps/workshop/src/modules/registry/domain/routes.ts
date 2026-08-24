@@ -42,11 +42,11 @@ function publisherId(value: string): string {
   return publisherIdSchema.parse(value);
 }
 
-export function registryPackagesApiPath(): string {
+function registryPackagesApiPath(): string {
   return `${WORKSHOP_REGISTRY_API_ROOT}/packages`;
 }
 
-export function registryPackageApiPath(rawPackageId: string): string {
+function registryPackageApiPath(rawPackageId: string): string {
   return `${registryPackagesApiPath()}/${encodeSegment(packageId(rawPackageId))}`;
 }
 
@@ -54,7 +54,7 @@ export function registryReleaseHistoryApiPath(rawPackageId: string): string {
   return `${registryPackageApiPath(rawPackageId)}/releases`;
 }
 
-export function registryExactReleaseApiPath(
+function registryExactReleaseApiPath(
   rawPackageId: string,
   rawVersion: string,
 ): string {
@@ -68,7 +68,7 @@ export function registryArtifactDownloadApiPath(
   return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/artifact`;
 }
 
-export function registryReleaseReadmeApiPath(
+function registryReleaseReadmeApiPath(
   rawPackageId: string,
   rawVersion: string,
 ): string {
@@ -80,35 +80,6 @@ export function registryReleaseReadmeRawApiPath(
   rawVersion: string,
 ): string {
   return `${registryReleaseReadmeApiPath(rawPackageId, rawVersion)}/raw`;
-}
-
-export function registryReleaseEntriesApiPath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/entries`;
-}
-
-export function registryReleaseAssetsApiPath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/assets`;
-}
-
-export function registryReleaseRelationsApiPath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/relations`;
-}
-
-export function registryPublisherApiPath(rawPublisherId: string): string {
-  return `${WORKSHOP_REGISTRY_API_ROOT}/publishers/${encodeSegment(publisherId(rawPublisherId))}`;
-}
-
-export function registryPublisherPackagesApiPath(rawPublisherId: string): string {
-  return `${registryPublisherApiPath(rawPublisherId)}/packages`;
 }
 
 export function registryTargetsApiPath(): string {

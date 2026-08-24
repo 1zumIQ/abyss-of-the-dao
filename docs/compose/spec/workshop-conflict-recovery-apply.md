@@ -1,27 +1,16 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: delivered
-updated: 2026-08-24
+status: in-progress
+updated: 2026-08-25
 branch: preview-cf
-base: 2f346e9e2ec0770a0e41a2e173c4e94a1fafd7cb
-commits: c91da2e6f58e9931781de9f52aa7f9f387420afb..38f0c72096a399ed1dd66dcda267e712f60359f2
+base: 6a62b78a689d35924511d52b07e28837d849a9ac
+prior-commits: c91da2e6f58e9931781de9f52aa7f9f387420afb..38f0c72096a399ed1dd66dcda267e712f60359f2
+commits:
 ---
 
 # Workshop source → target 应用收敛
 
 ## Report
-
-已交付一条唯一的 Workshop Tavern 应用数据流：单一 evidence closure 生成完整 source/target plan，
-Controller 在 prepare 中一次性物化并固定宿主 source/target，确认后对 fresh normalized source 执行 CAS，
-随后按 Regex、主世界书、managed Worldbook/ledger 和首次角色绑定分阶段持久化，最后以一次权威回读的
-normalized full target equality 判定成功。旧 plan kind、双 closure、`unmanagedRegexRemovals` 以及
-Controller 的 package-removal 特殊 materialize/CAS/readback 状态机均已删除。
-
-真实 SillyTavern 旅程完成了角色池冲突双向切换、每次应用后的重新读取以及零调整第二次应用；被替换的
-CardComponent 始终保留为可再次激活的替代方案，测试结束后角色恢复到初始 Workshop 角色池状态。
-实现同时修复 iframe 初始双 load 与 terminal replay 的生命周期边界，避免重连销毁已完成 mutation 的
-Controller/terminal。Catalog、Scripts、Workshop、根检查、Cloudflare/Vercel 构建和 Preview script
-构建全部通过；同一独立 reviewer 在阻断项修正后对精确提交区间复审并给出 PASS。
 
 ## [S1] Problem
 
@@ -103,6 +92,23 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
   与 fresh Preview script build。真实 Chrome + SillyTavern 旅程使用现有角色完成冲突恢复、应用、回读、
   第二次应用，并核对 ledger、世界书、Regex 和组件激活状态。
 
+### [S2.7] Ownership convergence merge amendment
+
+- 合并 [simplification-ownership-convergence.md](./simplification-ownership-convergence.md) 的全部已交付 owner
+  收敛；非 Tavern 交叉面继续由该规格与七份 Implemented ADR 拥有，本规格只裁决两轮重构重叠的
+  Workshop Preview/Tavern 数据流，不复制第二份实现或兼容层。
+- package command transient state 归每个 `WorkshopPreviewReactStore` session；Preview Worker browser view
+  只投影生产消费者所需的 analysis/projection、package intent direction 与 card status/core version。
+  Worker 内部 single evidence closure、求解、checkpoint/undo、apply plan 与完整 diagnostics 不因 browser
+  projection 收缩而删除。
+- 两支都曾把不同 strict shape 命名为 Tavern Envelope v10；组合后的唯一 current shape 原子重基线为
+  Envelope v11。writer 只写 v11，reader 只接受 v11，v1-v10 与未知未来版本失败关闭，不增加 reader、
+  alias、默认字段、migration 或双写。Preview Worker 保持 v12，Tavern apply Worker 保持 v3。
+- v11 `apply-state` 只携带 phase，关闭权限由共享 phase predicate 唯一推导；
+  `modal-state.dismissible` 继续独立拥有 recovery、terminal settlement 与 host mutation 权限。
+  该 wire 简化不得改变完整 source-target、单一 evidence、prepare once、fresh source CAS、分阶段写入、
+  partial apply、final normalized target equality 或 terminal replay/ACK。
+
 ## [S3] Out of Scope
 
 - 不改变 resolver 冲突选择策略、CardManifest、package 内容语义、SillyTavern adapter 公共能力或用户界面
@@ -129,6 +135,18 @@ CAS 与 final-readback 库存推断。相同的 source、target 与所有权事�
 - [x] T5: 完成分层与真实宿主验收 — acceptance: 聚焦回归、相关工作区全测、类型/ lint /模块边界、fresh
   Preview build 通过；真实 Tavern 完成 conflict → apply → readback → no-op second apply，fresh reviewer
   对规格符合性、正确性和代码库一致性无未解决 critical finding (covers: S2.6; depends: T2, T4)
+- [x] T6: 合并 ownership convergence 的已交付 owner 变更 — acceptance: dev-cf 的 session owner、
+  consumer-shaped Worker view、module-boundaries family、shared virtualizer、Catalog image 与 Registry
+  canonical owner 等非重叠收敛完整进入当前分支，未引入旧 wrapper、重复 state 或未授权外部写入
+  (covers: S2.7)
+- [x] T7: 原子统一交叉协议与运行时 — acceptance: shared Tavern 只接受 v11 source-target + phase-only
+  apply-state，Preview Worker 为 v12，apply Worker 为 v3；Controller、host、bridge、Provider 与 Worker
+  同时保留 source-target 全部不变量，生产源码无 V2 apply plan、双 closure、unmanaged removal 或
+  apply-state dismissible mirror (covers: S2.1, S2.2, S2.3, S2.4, S2.5, S2.7; depends: T6)
+- [ ] T8: 完成合并后全量验证与独立审查 — acceptance: 聚焦交叉回归、相关 workspace 全测、根 check、
+  Cloudflare/Vercel build、fresh Preview script build 与必要真实 Tavern 旅程通过；fresh reviewer 对完整
+  merge range 的 spec compliance、correctness 与 codebase consistency 无未解决 critical finding
+  (covers: S2.6, S2.7; depends: T7)
 
 ## Journey Evidence
 

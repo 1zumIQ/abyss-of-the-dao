@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -195,42 +196,11 @@ export const workshopPackageModerationHttpMutationSchemaV2 = z.object({
   state: workshopPackageModerationHttpStateSchemaV2,
 });
 
-export const workshopPackageModerationHttpResponseSchemaV2 = createEnvelopeSchema(
-  WorkshopPackageModerationHttpSchemaVersion,
-  workshopPackageModerationHttpMutationSchemaV2,
-);
-
-const currentWorkshopPackageModerationHttpReadDataSchema = z.object({
-  sourceResponseSchemaVersion: z.literal(2),
-  ...workshopPackageModerationHttpMutationSchemaV2.shape,
-});
-
-export const workshopPackageModerationHttpReadDataSchema =
-  currentWorkshopPackageModerationHttpReadDataSchema;
-
-const workshopPackageModerationHttpResponseReader = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
-  dataSchema: workshopPackageModerationHttpReadDataSchema,
-  persistedSchema: workshopPackageModerationHttpResponseSchemaV2,
-  migrate: (persisted) => ({
-    sourceResponseSchemaVersion: 2 as const,
-    ...persisted.data,
-  }),
-});
-
-const workshopPackageModerationHttpResponseWriter = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
-  dataSchema: workshopPackageModerationHttpMutationSchemaV2,
-  persistedSchema: workshopPackageModerationHttpResponseSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
-export const workshopPackageModerationHttpResponseCodec = Object.freeze({
-  ...workshopPackageModerationHttpResponseReader,
-  currentSchema: workshopPackageModerationHttpResponseWriter.currentSchema,
-  encode: workshopPackageModerationHttpResponseWriter.encode,
-  encodeJson: workshopPackageModerationHttpResponseWriter.encodeJson,
-});
+export const workshopPackageModerationHttpResponseCodec =
+  createCurrentVersionedEnvelopeCodec({
+    schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
+    dataSchema: workshopPackageModerationHttpMutationSchemaV2,
+  });
 
 export function projectWorkshopPackageModerationHttpMutation(
   mutation: WorkshopPackageModerationMutationV2,
@@ -417,9 +387,6 @@ export type WorkshopPackageModerationMutationV2 = z.infer<
 >;
 export type WorkshopPackageModerationHttpMutationV2 = z.infer<
   typeof workshopPackageModerationHttpMutationSchemaV2
->;
-export type WorkshopPackageModerationHttpReadData = z.infer<
-  typeof workshopPackageModerationHttpReadDataSchema
 >;
 export type WorkshopModerationAuditDataV2 = z.infer<
   typeof workshopModerationAuditDataSchemaV2

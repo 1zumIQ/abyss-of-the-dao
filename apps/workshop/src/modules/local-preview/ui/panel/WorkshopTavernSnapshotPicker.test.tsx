@@ -194,29 +194,35 @@ describe('WorkshopTavernSnapshotPicker', () => {
       .toHaveTextContent('共 2 项调整');
   });
 
-  it('projects non-dismissible apply progress without local state mirroring', () => {
-    renderPicker(createPreview({
-      applicable: true,
-      snapshotAvailable: true,
-      operation: {
-        status: 'applying',
-        preview: {
-          snapshotId: 'snapshot_0123456789',
-          previewId: 'preview_0123456789',
-          planHash: 'a'.repeat(64),
+  it.each([
+    ['mutating', '正在写入'],
+    ['verifying', '正在核对'],
+  ] as const)(
+    'projects non-dismissible %s progress without local state mirroring',
+    (state, statusText) => {
+      renderPicker(createPreview({
+        applicable: true,
+        snapshotAvailable: true,
+        operation: {
+          status: 'applying',
+          preview: {
+            snapshotId: 'snapshot_0123456789',
+            previewId: 'preview_0123456789',
+            planHash: 'a'.repeat(64),
+          },
+          state: { state },
         },
-        state: { state: 'mutating', dismissible: false },
-      },
-    }));
+      }));
 
-    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: '正在应用到 SillyTavern',
-    })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '取消' }))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
-      .toHaveTextContent('正在写入');
-  });
+      expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
+        name: '正在应用到 SillyTavern',
+      })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: '取消' }))
+        .not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
+        .toHaveTextContent(statusText);
+    },
+  );
 
   it('allows cancelling an apply before the first persistent write', () => {
     const preview = createPreview({
@@ -229,7 +235,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
           previewId: 'preview_0123456789',
           planHash: 'a'.repeat(64),
         },
-        state: { state: 'preflight', dismissible: true },
+        state: { state: 'preflight' },
       },
     });
     renderPicker(preview);

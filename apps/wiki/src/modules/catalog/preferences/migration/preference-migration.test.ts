@@ -8,7 +8,6 @@ import {
   createMigrationPayload,
   decodeMigrationCode,
   encodeMigrationPayload,
-  hasMeaningfulStoredDefaultVersion,
   isConfiguredLegacyOrigin,
   mergeImportedFavoriteLists,
   parseOriginList,
@@ -177,16 +176,6 @@ describe('preference migration helpers', () => {
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
-  });
-
-  it('detects meaningful stored default versions', () => {
-    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('v49'))).toBe(true);
-    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify({
-      schemaVersion: 1,
-      data: 'v49',
-    }))).toBe(true);
-    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify(DEFAULT_VERSION_KEY))).toBe(false);
-    expect(hasMeaningfulStoredDefaultVersion(JSON.stringify('latest'))).toBe(false);
   });
 
   it('parses configured origins and builds import URLs', () => {

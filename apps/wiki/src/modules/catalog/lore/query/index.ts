@@ -2,8 +2,6 @@ import 'server-only';
 
 import {
   PUBLISHED_VERSION_KEYS,
-  normalizeVersionKey,
-  type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
   findLoreTermSummary,
@@ -28,12 +26,13 @@ import {
   type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
 } from '@daoyuan/catalog/lore/routes';
+import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 export type WikiLoreIndexData = LoreIndexData;
 
 export async function getLoreIndexData(
   versionValue: unknown,
 ): Promise<WikiLoreIndexData> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   const loreIndex = await loadLoreIndex(version);
   const entries = loreIndex.entries.map((entry) => ({
     id: entry.id,
@@ -111,7 +110,7 @@ export async function findLoreSummary(
   versionValue: unknown,
   entry: LoreRecord,
 ): Promise<string | null> {
-  const version = requireServerVersion(versionValue);
+  const version = requireWikiCatalogVersion(versionValue);
   return findLoreTermSummary(version, entry);
 }
 
@@ -163,10 +162,4 @@ function groupLoreEntries(entries: LoreIndexEntry[]): LoreCategoryGroup[] {
 function resolveLoreCategory(rawCategory: string): LoreCategory | null {
   const decoded = decodeLoreRouteSegment(rawCategory);
   return LORE_CATEGORIES.includes(decoded as LoreCategory) ? (decoded as LoreCategory) : null;
-}
-
-function requireServerVersion(value: unknown): VersionKey {
-  const version = normalizeVersionKey(value);
-  if (!version) throw new Error('Invalid version');
-  return version;
 }

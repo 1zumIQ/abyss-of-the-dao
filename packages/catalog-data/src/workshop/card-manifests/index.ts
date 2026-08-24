@@ -75,7 +75,6 @@ export {
 export {
   isPublishedCardCoreVersion,
   loadPublishedCardManifest,
-  loadPublishedCardManifestExactNameIndex,
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,

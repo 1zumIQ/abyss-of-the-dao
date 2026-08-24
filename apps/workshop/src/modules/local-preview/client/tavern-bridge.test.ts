@@ -524,7 +524,6 @@ describe('Workshop Tavern iframe bridge', () => {
           type: 'apply-state',
           actionId: decoded.data.actionId,
           state: 'mutating',
-          dismissible: false,
         }));
         harness.dispatch('message', {
           source: harness.parent,
@@ -1261,7 +1260,6 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId: decoded.data.actionId,
         state: 'preflight',
-        dismissible: true,
       }));
       finishApply = () => {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -1339,7 +1337,6 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId,
         state: 'mutating',
-        dismissible: false,
       }));
       finishApply = () => {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -1461,7 +1458,6 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId: decoded.data.actionId,
         state: 'verifying',
-        dismissible: false,
       }));
       channel.port2.postMessage(sessionInvalidated('character-changed'));
       channel.port2.postMessage(theme('dark'));
@@ -1596,7 +1592,6 @@ describe('Workshop Tavern iframe bridge', () => {
       type: 'apply-state',
       actionId: applyActionId!,
       state: 'verifying',
-      dismissible: false,
     }));
     channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

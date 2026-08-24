@@ -10,7 +10,7 @@ import {
   type Virtualizer,
 } from '@tanstack/react-virtual';
 
-type WindowVirtualizerOptions<TItemElement extends Element> = Omit<
+export type AppRouterWindowVirtualizerOptions<TItemElement extends Element> = Omit<
   PartialKeys<
     ReactVirtualizerOptions<Window, TItemElement>,
     | 'getScrollElement'
@@ -21,7 +21,7 @@ type WindowVirtualizerOptions<TItemElement extends Element> = Omit<
   'initialOffset' | 'observeElementOffset' | 'scrollToFn'
 >;
 
-type WorkshopWindowVirtualizer<TItemElement extends Element> = {
+export type AppRouterWindowVirtualizer<TItemElement extends Element> = {
   isActive: boolean;
   virtualizer: ReactVirtualizer<Window, TItemElement>;
 };
@@ -61,17 +61,18 @@ function scrollWindowWithoutInheritedBehavior<TItemElement extends Element>(
 }
 
 /**
- * Mirrors the Wiki window-virtualizer lifecycle (`useWikiWindowVirtualizer`)
- * for the Workshop App Router. TanStack reads window.scrollY while constructing
- * its virtualizer; during a client navigation that value can still belong to
- * the previous route. The observer attaches after App Router layout effects
- * have positioned the destination page, then reads the live browser offset
- * before TanStack synchronizes the window. Internal measurement corrections
- * also bypass the document's global smooth-scroll behavior.
+ * Keeps window virtualization subordinate to the App Router's scroll lifecycle.
+ *
+ * TanStack reads window.scrollY while constructing its virtualizer. During a
+ * client navigation that value can still belong to the previous route. The
+ * observer attaches after App Router layout effects have positioned the
+ * destination page, then reads the live browser offset before TanStack
+ * synchronizes the window. Internal measurement corrections also bypass the
+ * document's global smooth-scroll behavior.
  */
-export function useWorkshopWindowVirtualizer<TItemElement extends Element>(
-  options: WindowVirtualizerOptions<TItemElement>,
-): WorkshopWindowVirtualizer<TItemElement> {
+export function useAppRouterWindowVirtualizer<TItemElement extends Element>(
+  options: AppRouterWindowVirtualizerOptions<TItemElement>,
+): AppRouterWindowVirtualizer<TItemElement> {
   const [navigationScrollSettled, setNavigationScrollSettled] = useState(false);
   const requestedEnabled = options.enabled ?? true;
 

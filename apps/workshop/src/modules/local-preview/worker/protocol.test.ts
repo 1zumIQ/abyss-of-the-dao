@@ -32,8 +32,6 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   readOnly: false,
   card: null,
   undoDepth: 0,
-  closure: null,
-  transition: null,
   packageIntentDirection: null,
   projection: createEmptyLocalPreviewProjectionV3(),
 });
@@ -405,16 +403,7 @@ describe('Workshop preview Worker message protocol', () => {
           localHash: 'PRIVATE_HASH',
           card: {
             status: 'generic',
-            coverage: 'partial',
             coreVersion: null,
-            managedEntries: {
-              exact: 0,
-              modified: 0,
-              unverified: 0,
-              ambiguous: 0,
-              unmatched: 0,
-            },
-            diagnostics: [],
             sourceName: 'PRIVATE_SOURCE_NAME',
           },
           projection: {

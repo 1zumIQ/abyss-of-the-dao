@@ -7,8 +7,6 @@ import {
   AFFILIATIONS,
   normalizeRealmTier,
   type CharacterData,
-  type CharacterPortraitAsset,
-  type CharacterPortraitVariants,
   type CharacterRecord,
   type Gender,
   type RealmTier,
@@ -36,7 +34,6 @@ import {
   type SourcePortraitMap,
   type SourcePortraitOverrideMap,
   type SourcePortraitOverrides,
-  type SourcePortraits,
 } from '../images/portrait-sources';
 import { decodeSourceBookEntries, type SourceBookEntry } from '../source/source-json';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
@@ -46,10 +43,12 @@ type RawEntry = SourceBookEntry;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
-export type ExtractedCharacterRecord = Omit<CharacterRecord, 'images'>
-  & CharacterPortraitAsset
-  & { portraitVariants?: CharacterPortraitVariants };
-export type ExtractedCharacterData = Omit<CharacterData, 'characters'> & {
+export type ExtractedCharacterRecord = Omit<CharacterRecord, 'images'>;
+export type ExtractedCharacterData = Omit<CharacterData, 'characters' | 'stats'> & {
+  stats: Omit<
+    CharacterData['stats'],
+    'imageCount' | 'femalePortraitVariantCount' | 'missingImageCount'
+  >;
   characters: ExtractedCharacterRecord[];
 };
 
@@ -219,7 +218,6 @@ export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>, config: Compi
 
 export function buildCharacterData(
   source: unknown,
-  sourcePortraits: SourcePortraits,
   now = new Date(),
   overlays: CharacterOverlayMap = {},
   sourceVersion: ConcreteVersionKey = 'v50',
@@ -236,13 +234,11 @@ export function buildCharacterData(
   const characters = characterEntries
     .map((entry) => parseCharacterEntry(
       entry,
-      sourcePortraits.default,
       affiliationMap,
       knownFactions,
       genderMap,
     ))
     .map((character) => applyCharacterOverlay(character, overlays))
-    .map((character) => applyFemalePortraitSource(character, sourcePortraits.female))
     .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
@@ -254,13 +250,10 @@ export function buildCharacterData(
     stats: {
       sourceEntries: entries.length,
       characterCount: characters.length,
-      imageCount: Object.keys(sourcePortraits.default).length,
-      femalePortraitVariantCount: characters.filter((character) => character.portraitVariants?.female?.image).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
       missingGenderCount: characters.filter((character) => character.gender === '未知').length,
       missingRealmCount: characters.filter((character) => character.realmTier === '未知').length,
-      missingImageCount: characters.filter((character) => !character.image).length,
     },
     characters,
   };
@@ -721,34 +714,6 @@ export function applyCharacterOverlay(
   };
 }
 
-function applyFemalePortraitSource(
-  character: ExtractedCharacterRecord,
-  femalePortraits: SourcePortraits['female'],
-): ExtractedCharacterRecord {
-  const femaleImage = getOwnRecordValue(femalePortraits, character.name)?.[0]?.trim();
-  if (!femaleImage) return character;
-  return {
-    ...character,
-    portraitVariants: mergeFemalePortraitVariant(character.portraitVariants, femaleImage),
-  };
-}
-
-function mergeFemalePortraitVariant(
-  current: CharacterPortraitVariants | undefined,
-  image: string,
-): CharacterPortraitVariants | undefined {
-  if (!image) {
-    return undefined;
-  }
-  return {
-    ...current,
-    female: {
-      ...current?.female,
-      image,
-    },
-  };
-}
-
 export function applyCharacterTextReplacements(
   character: ExtractedCharacterRecord,
   replacements: TextReplacementMap,
@@ -788,7 +753,6 @@ function replaceText(value: string, replacements: TextReplacementMap): string {
 
 export function parseCharacterEntry(
   entry: RawEntry,
-  defaultPortraits: SourcePortraits['default'],
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
   genderMap: GenderMap = {},
@@ -812,8 +776,6 @@ export function parseCharacterEntry(
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
-  const image = getOwnRecordValue(defaultPortraits, name)?.[0] ?? '';
-
   return {
     id: entry.id ?? -1,
     name,
@@ -829,7 +791,6 @@ export function parseCharacterEntry(
     realm,
     realmTier: normalizeRealmTier(realm),
     rawText: content,
-    image,
   };
 }
 

@@ -380,13 +380,6 @@ export const packageListResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   packageListResponseDataSchemaV2,
 );
 
-export const packageListResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
-  dataSchema: packageListResponseDataSchemaV2,
-  persistedSchema: packageListResponseEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
 export const publicReleaseHistoryItemSchemaV1 = publicReleaseSummarySchemaV1;
 
 export const publicReleaseHistorySchemaV1 = z.object({
@@ -507,8 +500,6 @@ export const publicReleaseAssetSchemaV1 = z.object({
     });
   }
 });
-
-export { registryArtifactDownloadPathSchemaV1 as sameOriginWorkshopApiUrlSchemaV1 } from './routes';
 
 export const artifactDownloadMetadataSchemaV1 = z.object({
   sha256: sha256Schema,
@@ -695,13 +686,6 @@ export const releaseReadmeResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseReadmeSchemaV1,
 );
 
-export const releaseReadmeResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicReleaseReadmeSchemaV1,
-  persistedSchema: releaseReadmeResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 export const publicReleaseEntriesProjectionSchemaV1 = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   entries: publicReleaseEntriesSchemaV1,
@@ -712,13 +696,6 @@ export const releaseEntriesResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseEntriesProjectionSchemaV1,
 );
 
-export const releaseEntriesResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicReleaseEntriesProjectionSchemaV1,
-  persistedSchema: releaseEntriesResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 export const publicReleaseAssetsProjectionSchemaV1 = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   assets: publicReleaseAssetsSchemaV1,
@@ -728,13 +705,6 @@ export const releaseAssetsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryProtocolSchemaVersion,
   publicReleaseAssetsProjectionSchemaV1,
 );
-
-export const releaseAssetsResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicReleaseAssetsProjectionSchemaV1,
-  persistedSchema: releaseAssetsResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
 
 export const publicReleaseRelationItemSchemaV1 = z.object({
   targetId: resolutionNodeIdSchemaV1,
@@ -901,13 +871,6 @@ export const publisherDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicPublisherDetailSchemaV1,
 );
 
-export const publisherDetailResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicPublisherDetailSchemaV1,
-  persistedSchema: publisherDetailResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 const availableVersionsSchemaV1 = z.array(packageVersionSchema)
   .min(1)
   .max(MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS)
@@ -1067,32 +1030,6 @@ export const registryTargetsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   registryTargetsResponseDataSchemaV1,
 );
 
-export const registryTargetsResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: registryTargetsResponseDataSchemaV1,
-  persistedSchema: registryTargetsResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
-export const artifactDownloadResponseDataSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  artifact: artifactDownloadMetadataSchemaV1,
-  signingKeyId: dymodKeyIdSchema,
-});
-
-export const artifactDownloadResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  artifactDownloadResponseDataSchemaV1,
-);
-
-export const artifactDownloadResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: artifactDownloadResponseDataSchemaV1,
-  persistedSchema: artifactDownloadResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 export type PackageListQueryScopeV1 = z.infer<typeof packageListQueryScopeSchemaV1>;
 export type PackageListQueryScopeInputV1 = z.input<typeof packageListQueryScopeSchemaV1>;
 export type PackageListQueryV1 = z.infer<typeof packageListQueryEnvelopeSchemaV1>;
@@ -1144,6 +1081,3 @@ export type PublicPackageDetailV1 = z.infer<typeof publicPackageDetailSchemaV1>;
 export type PublicPackageDetailV2 = z.infer<typeof publicPackageDetailSchemaV2>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
 export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;
-export type ArtifactDownloadResponseDataV1 = z.infer<
-  typeof artifactDownloadResponseDataSchemaV1
->;

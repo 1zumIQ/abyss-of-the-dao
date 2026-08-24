@@ -483,6 +483,10 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
       .map((value) => `duplicate test support id ${value}`),
     ...duplicates(config.testSupportEntries.map((entry) => entry.importPath))
       .map((value) => `duplicate test support import path ${value}`),
+    ...duplicates(config.allowedEntryEdges.map(({ from, to }) => `${from}\0${to}`))
+      .map((value) => `duplicate allowed edge ${value.replace('\0', ' -> ')}`),
+    ...duplicates(config.allowedEntryFamilies.map((family) => family.id))
+      .map((value) => `duplicate allowed entry family id ${value}`),
   ];
   for (const value of values) {
     issues.push({ rule: 'invalid-boundary-config', message: value });
@@ -499,9 +503,57 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
     }
   }
   const knownAreas = new Set([...config.publicEntries, ...config.privateAreas].map((area) => area.id));
+  const relationOwners = new Map<string, string>();
   for (const edge of config.allowedEntryEdges) {
     if (!knownAreas.has(edge.from) || !knownAreas.has(edge.to)) {
       issues.push({ rule: 'invalid-boundary-config', message: `Unknown allowed edge ${edge.from} -> ${edge.to}.` });
+    }
+    relationOwners.set(`${edge.from}\0${edge.to}`, 'explicit edge');
+  }
+  for (const family of config.allowedEntryFamilies) {
+    for (const sourceId of duplicates(family.sourceIds)) {
+      issues.push({
+        rule: 'invalid-boundary-config',
+        message: `Allowed entry family ${family.id} has duplicate source ${sourceId}.`,
+      });
+    }
+    for (const targetId of duplicates(family.targetIds)) {
+      issues.push({
+        rule: 'invalid-boundary-config',
+        message: `Allowed entry family ${family.id} has duplicate target ${targetId}.`,
+      });
+    }
+    for (const sourceId of new Set(family.sourceIds)) {
+      if (!knownAreas.has(sourceId)) {
+        issues.push({
+          rule: 'invalid-boundary-config',
+          message: `Allowed entry family ${family.id} has unknown source ${sourceId}.`,
+        });
+      }
+    }
+    for (const targetId of new Set(family.targetIds)) {
+      if (!knownAreas.has(targetId)) {
+        issues.push({
+          rule: 'invalid-boundary-config',
+          message: `Allowed entry family ${family.id} has unknown target ${targetId}.`,
+        });
+      }
+    }
+    for (const sourceId of new Set(family.sourceIds)) {
+      for (const targetId of new Set(family.targetIds)) {
+        const relation = `${sourceId}\0${targetId}`;
+        const owner = relationOwners.get(relation);
+        if (owner) {
+          issues.push({
+            rule: 'invalid-boundary-config',
+            message: owner === 'explicit edge'
+              ? `Allowed entry family ${family.id} duplicates explicit edge ${sourceId} -> ${targetId}.`
+              : `Allowed entry families ${owner} and ${family.id} overlap at ${sourceId} -> ${targetId}.`,
+          });
+        } else {
+          relationOwners.set(relation, family.id);
+        }
+      }
     }
   }
   return issues;

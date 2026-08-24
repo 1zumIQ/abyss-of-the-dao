@@ -223,12 +223,13 @@ Domain、routes 与 protocol 不依赖 React、Next、Node 或 UI。UI 只能依
 
 ```text
 @daoyuan/catalog-data/server
+@daoyuan/catalog-data/image-normalizer
 @daoyuan/catalog-data/artifacts
-@daoyuan/catalog-data/build
-@daoyuan/catalog-data/applause-registry
+@daoyuan/catalog-data/search-metadata
 @daoyuan/catalog-data/paths
 @daoyuan/catalog-data/term-summaries
-@daoyuan/catalog-data/term-summary-prompt
+@daoyuan/catalog-data/workshop-card-manifests
+@daoyuan/catalog-data/workshop-character-pools
 ```
 
 ### 8. Catalog 数据与公开资源
