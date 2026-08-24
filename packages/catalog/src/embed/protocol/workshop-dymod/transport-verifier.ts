@@ -9,11 +9,12 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
-  type WorkshopTavernApplyPlanV2,
-  type WorkshopTavernResolvedTargetApplyPlanV2,
+  type WorkshopTavernApplyPlanV3,
+  type WorkshopTavernPlanSourcePackageV1,
+  type WorkshopTavernPlanTargetPackageV1,
   type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -65,10 +66,8 @@ const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
 type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
 type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
 type WorkshopTavernVerifiedPlanPackage =
-  WorkshopTavernResolvedTargetApplyPlanV2['packages'][number]
-  | WorkshopTavernResolvedTargetApplyPlanV2[
-    'unmanagedRegexRemovals'
-  ][number];
+  | WorkshopTavernPlanSourcePackageV1
+  | WorkshopTavernPlanTargetPackageV1;
 
 export type WorkshopDymodVerifiedReleaseEntry = {
   [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
@@ -109,7 +108,7 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV2;
+    plan: WorkshopTavernApplyPlanV3;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly z.infer<
       typeof workshopTavernArtifactTransferSchemaV1
@@ -344,7 +343,7 @@ async function verifySignature(
 }
 
 async function verifyRegistrySnapshotAuthority(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlanV3,
   transfer: WorkshopTavernRegistrySnapshotTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
   observedAtEpochMilliseconds: number,
@@ -430,22 +429,18 @@ async function verifyRegistrySnapshotAuthority(
 
   const selectedMemberships = new Map<string, RegistryReleaseMembership>();
   const selectedReleases: WorkshopDymodVerifiedRegistryRelease[] = [];
-  if (plan.kind === 'resolved-target') {
-    for (const pkg of [
-      ...plan.packages,
-      ...plan.unmanagedRegexRemovals,
-    ]) {
-      const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
-      const membership = memberships.get(key);
-      if (
-        !membership
-        || !sameJson(pkg.release, membership.release)
-      ) {
-        failRegistry();
-      }
-      selectedMemberships.set(key, membership);
-      selectedReleases.push(membership.release);
+  for (const release of plan.evidence) {
+    const key = `${release.packageId}\u0000${release.version}`;
+    const membership = memberships.get(key);
+    if (
+      !membership
+      || !sameJson(release, membership.release)
+      || selectedMemberships.has(key)
+    ) {
+      failRegistry();
     }
+    selectedMemberships.set(key, membership);
+    selectedReleases.push(membership.release);
   }
   return Object.freeze({
     authority: Object.freeze({
@@ -952,7 +947,7 @@ export function createWorkshopDymodTransportVerifier(
     async verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       try {
-        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
+        const plan = workshopTavernApplyPlanSchemaV3.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,
@@ -971,22 +966,21 @@ export function createWorkshopDymodTransportVerifier(
         const artifacts = z.array(workshopTavernArtifactTransferSchemaV1)
           .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts)
           .parse(rawInput.artifacts);
-        if (plan.kind === 'package-removal') {
-          if (artifacts.length !== 0) fail();
-          return Object.freeze({
-            registry: verifiedRegistry.authority,
-            materials: Object.freeze([]),
-          });
-        }
-        const selectedPackages = [
-          ...plan.packages,
-          ...plan.unmanagedRegexRemovals,
-        ];
-        const planPackages = new Map(selectedPackages.map((pkg) => [
+        const sourcePackages = new Map(plan.source.packages.map((pkg) => [
           `${pkg.release.packageId}\u0000${pkg.release.version}`,
           pkg,
         ]));
-        if (planPackages.size !== selectedPackages.length) fail();
+        const targetPackages = new Map(plan.target.packages.map((pkg) => [
+          `${pkg.release.packageId}\u0000${pkg.release.version}`,
+          pkg,
+        ]));
+        const planPackages = new Map<string, WorkshopTavernVerifiedPlanPackage>();
+        for (const release of plan.evidence) {
+          const key = `${release.packageId}\u0000${release.version}`;
+          const selected = targetPackages.get(key) ?? sourcePackages.get(key);
+          if (!selected || planPackages.has(key)) fail();
+          planPackages.set(key, selected);
+        }
 
         const transferKeys = new Set<string>();
         const artifactHashes = new Set<string>();
@@ -1009,17 +1003,7 @@ export function createWorkshopDymodTransportVerifier(
           transferKeys.add(key);
           artifactHashes.add(transfer.release.artifact.sha256);
         }
-        for (const pkg of plan.packages) {
-          const requiresSignedBody = pkg.entries.some(
-            ({ body }) => body.mode === 'restore-signed',
-          );
-          const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
-          if (requiresSignedBody && !transferKeys.has(key)) fail();
-        }
-        for (const pkg of plan.unmanagedRegexRemovals) {
-          const key = `${pkg.release.packageId}\u0000${pkg.release.version}`;
-          if (!transferKeys.has(key)) fail();
-        }
+        if (transferKeys.size !== plan.evidence.length) fail();
         const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
         for (const artifact of artifacts) {
           const key = `${artifact.release.packageId}\u0000`

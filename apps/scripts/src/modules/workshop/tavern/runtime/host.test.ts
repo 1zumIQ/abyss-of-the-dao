@@ -818,6 +818,55 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('restarts the unconfirmed offer when the frame document loads', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+      iframe.dispatchEvent(new Event('load'));
+
+      expect(FakeMessageChannel.instances).toHaveLength(2);
+      expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
+      expect(modal.querySelector('iframe')).toBe(iframe);
+
+      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+      const [offerEnvelope, , transferred] = calls.at(-1)!;
+      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+      if (offer.type !== 'ready') throw new TypeError('Expected offer');
+      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      const ready = new Promise<void>((resolve) => {
+        childPort.addEventListener('message', (event) => {
+          const decoded = workshopTavernHostMessageCodec.decode(
+            (event as MessageEvent<unknown>).data,
+          ).data;
+          if (decoded.type === 'ready') resolve();
+        });
+      });
+      childPort.start();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'handshake',
+        actionId: offer.actionId,
+        capabilities: { pageOwnedChrome: true },
+      }));
+
+      await ready;
+      expect(iframe.hidden).toBe(false);
+      expect(iframe.hasAttribute('inert')).toBe(false);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('fails at the connection deadline and releases the unconfirmed frame', async () => {
     vi.useFakeTimers();
     const originalMessageChannel = globalThis.MessageChannel;

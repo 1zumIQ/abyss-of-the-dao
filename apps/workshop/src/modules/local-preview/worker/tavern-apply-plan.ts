@@ -1,9 +1,12 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV2,
-  type WorkshopTavernBuiltinRegexChangeV1,
-  type WorkshopTavernResolvedTargetApplyPlanV2,
+  workshopTavernApplyPlanSchemaV3,
+  type WorkshopTavernCardRegexStateV1,
+  type WorkshopTavernPlanReleaseV1,
+  type WorkshopTavernPlanSourcePackageV1,
+  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -12,9 +15,11 @@ import {
 
 import type {
   HydratedReleaseDocumentClosureV1,
+  HydratedReleaseDocumentV1,
 } from '@/modules/local-preview/domain/release-document-closure';
 import type {
   InstalledPackageRecognitionV1,
+  InstalledPackageReleaseRecognitionV1,
 } from '@/modules/local-preview/domain/installed-package-recognition';
 import type {
   LocalCardManifestBindingV1,
@@ -36,35 +41,61 @@ import type {
 } from '@/modules/registry/domain';
 
 import {
-  workshopTavernPackageRemovalApplyPlanWorkerResponseSchemaV1,
-  workshopTavernResolvedTargetApplyPlanWorkerResponseSchemaV1,
+  workshopTavernApplyPlanWorkerResponseSchemaV1,
   type WorkshopTavernApplyPlanFailureReasonV1,
-  type WorkshopTavernPackageRemovalApplyPlanWorkerResponseV1,
-  type WorkshopTavernResolvedTargetApplyPlanWorkerResponseV1,
+  type WorkshopTavernApplyPlanWorkerResponseV1,
 } from './tavern-apply-protocol';
 
-type TavernPlanInput = Readonly<{
+type TavernPlanBaseInput = Readonly<{
   requestId: string;
   snapshotId: string;
   sessionRevision: number;
   descriptor: RegistrySnapshotDescriptorWireV1;
   index: RegistryIndex;
-  binding: LocalCardManifestBindingV1;
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageRecognitionV1;
+  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
+}>;
+
+type TavernProposalPlanInput = TavernPlanBaseInput & Readonly<{
+  mode: 'proposal';
+  binding: LocalCardManifestBindingV1;
   proposal: LocalPreviewProposalStateV1;
-  actualClosure: HydratedReleaseDocumentClosureV1;
-  closure: HydratedReleaseDocumentClosureV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
 }>;
 
-type TavernPackageRemovalPlanInput = Readonly<{
-  requestId: string;
-  snapshotId: string;
-  sessionRevision: number;
-  descriptor: RegistrySnapshotDescriptorWireV1;
-  snapshot: LocalSnapshotV1;
+type TavernRemovalPlanInput = TavernPlanBaseInput & Readonly<{
+  mode: 'remove-packages';
   removePackageIds: readonly string[];
+}>;
+
+type TavernPlanInput = TavernProposalPlanInput | TavernRemovalPlanInput;
+
+type CardRegexImplementation = Readonly<{
+  sourceComponentId: NonNullable<WorkshopTavernCardRegexStateV1['componentId']>;
+  targetComponentId: NonNullable<WorkshopTavernCardRegexStateV1['componentId']>;
+}>;
+
+type CardRegexChange = Readonly<{
+  sourceId: string;
+  sourceEntryId: string;
+  targetEntryId: string;
+  sourceIdentity: WorkshopTavernCardRegexStateV1['sourceIdentity'];
+  initial: Readonly<{
+    enabled: boolean;
+    content: WorkshopTavernCardRegexStateV1['content'];
+  }>;
+  target: Readonly<{
+    enabled: boolean;
+    content: WorkshopTavernCardRegexStateV1['content'];
+  }>;
+  implementation: CardRegexImplementation | null;
+}>;
+
+type PrimaryWorldbookChange = Readonly<{
+  sourceId: string;
+  initialEnabled: boolean;
+  targetEnabled: boolean;
 }>;
 
 export class WorkshopTavernApplyPlanFailure extends Error {
@@ -103,8 +134,8 @@ function sameJson(left: unknown, right: unknown): boolean {
 }
 
 function exactInstalledRelease(
-  input: TavernPlanInput,
-  release: WorkshopTavernResolvedTargetApplyPlanV2['packages'][number]['release'],
+  input: TavernPlanBaseInput,
+  release: WorkshopTavernPlanReleaseV1,
 ): NonNullable<
   NonNullable<LocalSnapshotV1['tavern']>['installation']
 >['packages'][number] | null {
@@ -117,7 +148,7 @@ function exactInstalledRelease(
   const installed = candidates[0];
   return installed !== undefined
     && installed.version === release.version
-    && installed.artifactSha256 === release.artifact.sha256
+    && installed.artifactSha256 === release.artifactSha256
     && installed.releaseDocumentSha256 === release.releaseDocumentSha256
     ? installed
     : null;
@@ -169,7 +200,9 @@ function installedReleaseMetadataIsReusable(
   });
 }
 
-function currentRegexIds(input: TavernPlanInput): ReadonlyMap<string, string> {
+function currentRegexIds(
+  input: TavernPlanBaseInput,
+): ReadonlyMap<string, string> {
   const ids = new Map<string, string>();
   for (const release of input.recognition.releases) {
     for (const entry of release.entries) {
@@ -205,7 +238,7 @@ function hasExactMembers(
 }
 
 function assertReviewedRegexImplementation(
-  input: TavernPlanInput,
+  input: TavernProposalPlanInput,
   group: LocalRegexImplementationGroupBindingV1,
 ): void {
   const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
@@ -281,9 +314,9 @@ function assertReviewedRegexImplementation(
 }
 
 function builtinRegexImplementationChanges(
-  input: TavernPlanInput,
+  input: TavernProposalPlanInput,
   installedRegexIds: ReadonlyMap<string, string>,
-): readonly WorkshopTavernBuiltinRegexChangeV1[] {
+): readonly CardRegexChange[] {
   if (input.binding.status !== 'exact') {
     throw new TypeError('Workshop Tavern CardManifest binding is unavailable');
   }
@@ -301,7 +334,7 @@ function builtinRegexImplementationChanges(
     [component.id, component] as const
   )));
   const packageRegexIds = new Set(installedRegexIds.values());
-  const changes: WorkshopTavernBuiltinRegexChangeV1[] = [];
+  const changes: CardRegexChange[] = [];
   const groups = input.binding.regexImplementationGroups ?? [];
 
   for (const group of groups) {
@@ -331,15 +364,15 @@ function builtinRegexImplementationChanges(
     const targetEntries = new Map(targetComponent.entries.map((entry) => (
       [entry.entryId, entry] as const
     )));
-    const implementation: WorkshopTavernBuiltinRegexChangeV1['implementation'] =
+    const implementation: CardRegexChange['implementation'] =
       replacingImplementation
         ? {
-            sourceComponentId: group.observation.componentId as NonNullable<
-              WorkshopTavernBuiltinRegexChangeV1['implementation']
-            >['sourceComponentId'],
-            targetComponentId: targetComponent.id as NonNullable<
-              WorkshopTavernBuiltinRegexChangeV1['implementation']
-            >['targetComponentId'],
+            sourceComponentId: group.observation.componentId as CardRegexImplementation[
+              'sourceComponentId'
+            ],
+            targetComponentId: targetComponent.id as CardRegexImplementation[
+              'targetComponentId'
+            ],
           }
         : null;
     const members = group.members.flatMap((member) => {
@@ -413,13 +446,11 @@ function builtinRegexImplementationChanges(
 }
 
 function createBuiltinCardChanges(
-  input: TavernPlanInput,
+  input: TavernProposalPlanInput,
   installedRegexIds: ReadonlyMap<string, string>,
 ): Readonly<{
-  builtinRegexChanges: readonly WorkshopTavernBuiltinRegexChangeV1[];
-  primarySwitches: readonly WorkshopTavernResolvedTargetApplyPlanV2[
-    'primarySwitches'
-  ][number][];
+  builtinRegexChanges: readonly CardRegexChange[];
+  primarySwitches: readonly PrimaryWorldbookChange[];
 }> {
   if (input.binding.status !== 'exact') {
     return planFailure('card-recognition-invalid');
@@ -435,10 +466,8 @@ function createBuiltinCardChanges(
     [component.id, component] as const
   )));
   const installedPhysicalRegexIds = new Set(installedRegexIds.values());
-  const builtinRegexChanges: WorkshopTavernBuiltinRegexChangeV1[] = [];
-  const primarySwitches: WorkshopTavernResolvedTargetApplyPlanV2[
-    'primarySwitches'
-  ][number][] = [];
+  const builtinRegexChanges: CardRegexChange[] = [];
+  const primarySwitches: PrimaryWorldbookChange[] = [];
   const sourceIds = new Set<string>();
   const availableComponents = new Map(
     (input.proposal.actual?.availableComponents ?? []).map((component) => (
@@ -553,7 +582,11 @@ function createBuiltinCardChanges(
         return planFailure('primary-switch-change-invalid');
       }
       sourceIds.add(source.sourceId);
-      primarySwitches.push({ sourceId: source.sourceId, enabled: targetEnabled });
+      primarySwitches.push({
+        sourceId: source.sourceId,
+        initialEnabled: binding.enabled,
+        targetEnabled,
+      });
     }
   }
 
@@ -570,235 +603,173 @@ function createBuiltinCardChanges(
   });
 }
 
-/**
- * Creates the declarative target from the exact proposal and its
- * Index-authenticated ReleaseDocuments. It performs no network I/O and never
- * receives Tavern capabilities or local character identity.
- */
-export function createWorkshopTavernApplyPlanDraft(
-  input: TavernPlanInput,
-): WorkshopTavernResolvedTargetApplyPlanWorkerResponseV1 {
-  if (input.binding.status !== 'exact') {
-    return planFailure('card-recognition-invalid');
-  }
-  if (
-    input.proposal.resolution.status !== 'resolved'
-    && input.proposal.resolution.status !== 'unchecked'
-  ) {
-    return planFailure('proposal-plan-invalid');
-  }
-  if (
-    input.actualClosure.status !== 'complete'
-    || input.closure.status !== 'complete'
-    || !sameJson(
-      input.actualClosure.registryIndexIdentity,
-      input.closure.registryIndexIdentity,
-    )
-  ) {
-    return planFailure('package-plan-invalid');
-  }
-  const installedRegexIds = withPlanFailureReason(
-    'card-recognition-invalid',
-    () => currentRegexIds(input),
-  );
-
-  const indexPackages = new Map(input.index.packages.map((pkg) => [
-    pkg.packageId,
-    pkg,
-  ]));
-  const documents = new Map(input.closure.releases.map((release) => [
-    releaseKey(release.packageId, release.version),
-    release,
-  ]));
-  const actualDocuments = new Map(input.actualClosure.releases.map((release) => [
-    releaseKey(release.packageId, release.version),
-    release,
-  ]));
-  const packages: WorkshopTavernResolvedTargetApplyPlanV2[
-    'packages'
-  ][number][] = [];
-  const unmanagedRegexRemovals: WorkshopTavernResolvedTargetApplyPlanV2[
-    'unmanagedRegexRemovals'
-  ][number][] = [];
-  const releaseDocuments:
-    WorkshopTavernResolvedTargetApplyPlanWorkerResponseV1[
-      'releaseDocuments'
-    ][number][] = [];
-
-  withPlanFailureReason('package-plan-invalid', () => {
-    for (const proposed of input.proposal.packages) {
-      if (
-        proposed.version === null
-        || proposed.artifactSha256 === null
-        || proposed.availability !== 'available'
-        || proposed.entries.some(({ enabled }) => enabled === null)
-      ) {
-        throw new TypeError('Workshop Tavern package target is unresolved');
-      }
-      const registryPackage = indexPackages.get(proposed.id);
-      if (!registryPackage || registryPackage.availability !== 'available') {
-        throw new TypeError('Workshop Tavern package is absent from the Index');
-      }
-      const indexRelease = registryPackage.releases.find(
-        ({ version }) => version === proposed.version,
-      );
-      const hydrated = documents.get(
-        releaseKey(proposed.id, proposed.version),
-      );
-      if (
-        !indexRelease
-        || indexRelease.availability !== 'available'
-        || indexRelease.artifact.sha256 !== proposed.artifactSha256
-        || !hydrated
-      ) {
-        throw new TypeError('Workshop Tavern release identity is incomplete');
-      }
-      const hydratedDocument = workshopReleaseDocumentPersistedSchema.parse(
-        hydrated.document,
-      );
-      const release = {
-        packageId: proposed.id,
-        version: proposed.version,
-        artifact: indexRelease.artifact,
-        releaseDocumentSha256: indexRelease.releaseDocument.sha256,
+function capturedComponentSelection(
+  snapshot: LocalSnapshotV1,
+) {
+  const selection = snapshot.tavern?.componentSelection;
+  return selection === null || selection === undefined
+    ? null
+    : {
+        coreVersion: selection.coreVersion,
+        cardManifestHash: selection.cardManifestHash,
+        selectedComponentIds: [...selection.selectedComponentIds],
       };
-      const enabledByEntryId = new Map(proposed.entries.map((entry) => [
-        entry.entryId,
-        entry.enabled,
-      ]));
-      const orderedEntryIds = [
-        ...hydratedDocument.ordering.worldbookOrder,
-        ...hydratedDocument.ordering.regexOrder,
-      ];
-      const installed = exactInstalledRelease(input, release);
-      const packageContent = input.packageContent.get(
-        releaseKey(proposed.id, proposed.version),
+}
+
+function requireAvailableEvidenceRelease(
+  input: TavernPlanBaseInput,
+  release: WorkshopTavernPlanReleaseV1,
+): WorkshopTavernReleaseIdentityV1 {
+  const registryPackage = input.index.packages.find(
+    ({ packageId }) => packageId === release.packageId,
+  );
+  const registryRelease = registryPackage?.availability === 'available'
+    ? registryPackage.releases.find(({ version }) => version === release.version)
+    : undefined;
+  if (
+    registryRelease?.availability !== 'available'
+    || registryRelease.artifact.sha256 !== release.artifactSha256
+    || registryRelease.releaseDocument.sha256
+      !== release.releaseDocumentSha256
+  ) {
+    throw new TypeError('Workshop Tavern evidence release is unavailable');
+  }
+  return {
+    packageId: release.packageId,
+    version: release.version,
+    artifact: registryRelease.artifact,
+    releaseDocumentSha256: registryRelease.releaseDocument.sha256,
+  };
+}
+
+function hydratedReleaseLookup(
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): ReadonlyMap<string, HydratedReleaseDocumentV1> {
+  return new Map((closure?.releases ?? []).map((release) => (
+    [releaseKey(release.packageId, release.version), release] as const
+  )));
+}
+
+function sourceEntryEnabled(
+  input: TavernPlanBaseInput,
+  recognition: InstalledPackageReleaseRecognitionV1,
+  entryId: string,
+  kind: WorkshopTavernPlanSourcePackageV1['entries'][number]['kind'],
+): boolean {
+  const claim = recognition.entries.find((entry) => entry.entryId === entryId);
+  const source = claim?.sources[0];
+  const expectedSourceKind = kind === 'regex' ? 'regex' : 'worldbook';
+  if (
+    claim?.sources.length !== 1
+    || source?.kind !== expectedSourceKind
+  ) {
+    throw new TypeError('Workshop Tavern source entry is ambiguous');
+  }
+  const projection = source.kind === 'regex'
+    ? input.snapshot.projection.regexes[source.sourceIndex]
+    : input.snapshot.projection.worldbooks[source.sourceIndex];
+  if (typeof projection?.enabled !== 'boolean') {
+    throw new TypeError('Workshop Tavern source entry switch is unavailable');
+  }
+  return projection.enabled;
+}
+
+function createSourcePackages(
+  input: TavernPlanBaseInput,
+  evidenceKeys: Set<string>,
+): readonly WorkshopTavernPlanSourcePackageV1[] {
+  const installation = input.snapshot.tavern?.installation;
+  const installedByPackageId = new Map(
+    installation?.packages.map((pkg) => [pkg.packageId, pkg] as const) ?? [],
+  );
+  if (installedByPackageId.size !== (installation?.packages.length ?? 0)) {
+    throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
+  }
+
+  const recognizedByPackageId = new Map<
+    string,
+    InstalledPackageReleaseRecognitionV1
+  >();
+  for (const recognized of input.recognition.releases) {
+    if (recognizedByPackageId.has(recognized.packageId)) {
+      throw new TypeError('Workshop Tavern source release is ambiguous');
+    }
+    recognizedByPackageId.set(recognized.packageId, recognized);
+  }
+  const packageIds = new Set([
+    ...installedByPackageId.keys(),
+    ...recognizedByPackageId.keys(),
+  ]);
+  const documents = hydratedReleaseLookup(input.evidenceClosure);
+  const packages: WorkshopTavernPlanSourcePackageV1[] = [];
+
+  for (const packageId of [...packageIds].sort()) {
+    const installed = installedByPackageId.get(packageId);
+    const recognized = recognizedByPackageId.get(packageId);
+    if (recognized === undefined) {
+      throw new TypeError('Workshop Tavern source marker inventory is incomplete');
+    }
+    const allowedLedgerDiagnostic = installed !== undefined
+      && recognized.diagnostics.every(
+        ({ code }) => code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
       );
-      let bodyIntent: ReturnType<
-        typeof projectLocalPreviewPackageBodyIntentV1
-      > | null = null;
-      if (installed !== null) {
-        if (packageContent === undefined) {
-          throw new TypeError(
-            'Workshop Tavern current package body state is unavailable',
-          );
-        }
-        bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
-      }
-      const bodyIntentByEntryId = new Map(bodyIntent?.entries.map((entry) => (
-        [entry.entryId, entry] as const
-      )) ?? []);
-      if (
-        bodyIntent !== null
-        && (
-          bodyIntent.packageId !== proposed.id
-          || bodyIntent.version !== proposed.version
-          || bodyIntent.entries.length !== orderedEntryIds.length
-          || new Set(bodyIntent.entries.map(({ entryId }) => entryId)).size
-            !== bodyIntent.entries.length
-        )
-      ) {
-        throw new TypeError('Workshop Tavern package body intent is not exact');
-      }
-      const packageEntries: WorkshopTavernResolvedTargetApplyPlanV2[
-        'packages'
-      ][number]['entries'][number][] = [];
-      for (const entryId of orderedEntryIds) {
-        const definition = hydratedDocument.entries[entryId];
-        const enabled = enabledByEntryId.get(entryId);
-        const currentBodyIntent = bodyIntentByEntryId.get(entryId);
-        if (
-          !definition
-          || typeof enabled !== 'boolean'
-          || (
-            bodyIntent !== null
-            && currentBodyIntent?.kind !== definition.type
-          )
-        ) {
-          throw new TypeError('Workshop Tavern entry target is incomplete');
-        }
-        packageEntries.push({
-          entryId,
-          kind: definition.type,
-          enabled,
-          body: currentBodyIntent?.body ?? { mode: 'restore-signed' },
-        });
-      }
-      if (
-        packageEntries.length !== proposed.entries.length
-        || new Set(packageEntries.map(({ entryId }) => entryId)).size
-          !== packageEntries.length
-      ) {
-        throw new TypeError('Workshop Tavern package inventory is not exact');
-      }
-      packages.push({
-        release,
-        entries: packageEntries,
-      });
-      const installedInventoryIsExact = installed !== null
-        && installedReleaseInventoryIsExact(
-          installed,
-          hydratedDocument,
-          installedRegexIds,
-        );
-      if (
-        packageEntries.some(({ body }) => body.mode === 'preserve-current')
-        && !installedInventoryIsExact
-      ) {
-        throw new TypeError(
-          'Workshop Tavern preserve intent does not match installed inventory',
-        );
-      }
-      if (
-        packageEntries.some(({ body }) => body.mode === 'restore-signed')
-        || installed === null
-        || !installedInventoryIsExact
-        || !installedReleaseMetadataIsReusable(
-          installed,
-          hydratedDocument,
-        )
-      ) {
-        releaseDocuments.push({
-          release,
-          bytes: hydrated.canonicalBytes.slice(),
-        });
-      }
+    if (recognized.diagnostics.length !== 0 && !allowedLedgerDiagnostic) {
+      throw new TypeError('Workshop Tavern source marker inventory is invalid');
     }
 
-    const proposedPackageIds = new Set(
-      input.proposal.packages.map(({ id }) => id),
-    );
-    const ledgerPackageIds = new Set(
-      input.snapshot.tavern?.installation?.packages.map(({ packageId }) => (
-        packageId
-      )) ?? [],
-    );
-    for (const recognized of input.recognition.releases) {
+    let release: WorkshopTavernPlanReleaseV1;
+    let inventory: readonly Readonly<{
+      entryId: string;
+      kind: WorkshopTavernPlanSourcePackageV1['entries'][number]['kind'];
+    }>[];
+    if (installed !== undefined) {
+      if (
+        recognized.version !== installed.version
+        || !installed.artifactSha256.startsWith(
+          recognized.artifactSha256Prefix,
+        )
+        || (
+          recognized.artifactSha256 !== null
+          && recognized.artifactSha256 !== installed.artifactSha256
+        )
+      ) {
+        throw new TypeError('Workshop Tavern ledger and marker release disagree');
+      }
+      release = {
+        packageId: installed.packageId,
+        version: installed.version,
+        artifactSha256: installed.artifactSha256,
+        releaseDocumentSha256: installed.releaseDocumentSha256,
+      };
+      inventory = installed.entries.map(({ entryId, kind }) => ({
+        entryId,
+        kind,
+      }));
+    } else {
       if (
         recognized.status !== 'available'
-        || recognized.diagnostics.length !== 0
-        || proposedPackageIds.has(recognized.packageId)
-        || ledgerPackageIds.has(recognized.packageId)
+        || recognized.artifactSha256 === null
       ) {
-        continue;
+        throw new TypeError('Workshop Tavern unmanaged source is unverifiable');
       }
-      const registryPackage = indexPackages.get(recognized.packageId);
-      const indexRelease = registryPackage?.availability === 'available'
+      const registryPackage = input.index.packages.find(
+        (pkg) => pkg.packageId === recognized.packageId,
+      );
+      const registryRelease = registryPackage?.availability === 'available'
         ? registryPackage.releases.find(
             ({ version }) => version === recognized.version,
           )
         : undefined;
-      const hydrated = actualDocuments.get(releaseKey(
+      const hydrated = documents.get(releaseKey(
         recognized.packageId,
         recognized.version,
       ));
       if (
-        !indexRelease
-        || indexRelease.availability !== 'available'
-        || indexRelease.artifact.sha256 !== recognized.artifactSha256
-        || !hydrated
+        registryRelease?.availability !== 'available'
+        || registryRelease.artifact.sha256 !== recognized.artifactSha256
+        || hydrated === undefined
       ) {
-        throw new TypeError('Unmanaged Regex removal release is unavailable');
+        throw new TypeError('Workshop Tavern unmanaged source evidence is missing');
       }
       const document = workshopReleaseDocumentPersistedSchema.parse(
         hydrated.document,
@@ -807,53 +778,288 @@ export function createWorkshopTavernApplyPlanDraft(
         ...document.ordering.worldbookOrder,
         ...document.ordering.regexOrder,
       ];
-      const recognizedEntries = new Map(recognized.entries.map((entry) => (
-        [entry.entryId, entry] as const
-      )));
-      if (
-        orderedEntryIds.length !== recognized.entries.length
-        || document.ordering.worldbookOrder.length !== 0
-        || orderedEntryIds.some((entryId) => {
-          const definition = document.entries[entryId];
-          const claim = recognizedEntries.get(entryId);
-          return definition?.type !== 'regex'
-            || claim?.sources.length !== 1
-            || claim.sources[0]?.kind !== 'regex';
-        })
-      ) {
-        throw new TypeError('Unmanaged Regex removal inventory is not exact');
-      }
-      const release = {
+      inventory = orderedEntryIds.map((entryId) => {
+        const definition = document.entries[entryId];
+        if (definition?.type !== 'regex') {
+          throw new TypeError(
+            'Workshop Tavern unmanaged non-Regex source is not writable',
+          );
+        }
+        return { entryId, kind: definition.type };
+      });
+      release = {
         packageId: recognized.packageId,
         version: recognized.version,
-        artifact: indexRelease.artifact,
-        releaseDocumentSha256: indexRelease.releaseDocument.sha256,
+        artifactSha256: registryRelease.artifact.sha256,
+        releaseDocumentSha256: registryRelease.releaseDocument.sha256,
       };
-      unmanagedRegexRemovals.push({
-        release,
-        entries: orderedEntryIds.map((entryId) => ({
-          entryId,
-          kind: 'regex' as const,
-        })),
-      });
-      releaseDocuments.push({
-        release,
-        bytes: hydrated.canonicalBytes.slice(),
+      evidenceKeys.add(releaseKey(release.packageId, release.version));
+    }
+
+    if (
+      inventory.length !== recognized.entries.length
+      || new Set(inventory.map(({ entryId }) => entryId)).size
+        !== inventory.length
+    ) {
+      throw new TypeError('Workshop Tavern source entry inventory is incomplete');
+    }
+    packages.push({
+      release,
+      entries: inventory.map(({ entryId, kind }) => ({
+        entryId,
+        kind,
+        enabled: sourceEntryEnabled(input, recognized, entryId, kind),
+      })),
+    });
+  }
+  return Object.freeze(packages);
+}
+
+function createProposalTargetPackages(
+  input: TavernProposalPlanInput,
+  installedRegexIds: ReadonlyMap<string, string>,
+  evidenceKeys: Set<string>,
+): readonly WorkshopTavernPlanTargetPackageV1[] {
+  if (input.evidenceClosure?.status !== 'complete') {
+    throw new TypeError('Workshop Tavern plan evidence is incomplete');
+  }
+  const indexPackages = new Map(input.index.packages.map((pkg) => [
+    pkg.packageId,
+    pkg,
+  ]));
+  const documents = hydratedReleaseLookup(input.evidenceClosure);
+  const packages: WorkshopTavernPlanTargetPackageV1[] = [];
+
+  for (const proposed of input.proposal.packages) {
+    if (
+      proposed.version === null
+      || proposed.artifactSha256 === null
+      || proposed.availability !== 'available'
+      || proposed.entries.some(({ enabled }) => enabled === null)
+    ) {
+      throw new TypeError('Workshop Tavern package target is unresolved');
+    }
+    const registryPackage = indexPackages.get(proposed.id);
+    const indexRelease = registryPackage?.availability === 'available'
+      ? registryPackage.releases.find(
+          ({ version }) => version === proposed.version,
+        )
+      : undefined;
+    const hydrated = documents.get(releaseKey(
+      proposed.id,
+      proposed.version,
+    ));
+    if (
+      indexRelease?.availability !== 'available'
+      || indexRelease.artifact.sha256 !== proposed.artifactSha256
+      || hydrated === undefined
+    ) {
+      throw new TypeError('Workshop Tavern target release evidence is incomplete');
+    }
+    const document = workshopReleaseDocumentPersistedSchema.parse(
+      hydrated.document,
+    );
+    const release: WorkshopTavernPlanReleaseV1 = {
+      packageId: proposed.id,
+      version: proposed.version,
+      artifactSha256: indexRelease.artifact.sha256,
+      releaseDocumentSha256: indexRelease.releaseDocument.sha256,
+    };
+    const installed = exactInstalledRelease(input, release);
+    const packageContent = input.packageContent.get(
+      releaseKey(proposed.id, proposed.version),
+    );
+    let bodyIntent: ReturnType<
+      typeof projectLocalPreviewPackageBodyIntentV1
+    > | null = null;
+    if (installed !== null) {
+      if (packageContent === undefined) {
+        throw new TypeError(
+          'Workshop Tavern current package body state is unavailable',
+        );
+      }
+      bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
+    }
+    const intentByEntryId = new Map(bodyIntent?.entries.map((entry) => (
+      [entry.entryId, entry] as const
+    )) ?? []);
+    const enabledByEntryId = new Map(proposed.entries.map((entry) => (
+      [entry.entryId, entry.enabled] as const
+    )));
+    const orderedEntryIds = [
+      ...document.ordering.worldbookOrder,
+      ...document.ordering.regexOrder,
+    ];
+    if (
+      bodyIntent !== null
+      && (
+        bodyIntent.packageId !== proposed.id
+        || bodyIntent.version !== proposed.version
+        || bodyIntent.entries.length !== orderedEntryIds.length
+        || new Set(bodyIntent.entries.map(({ entryId }) => entryId)).size
+          !== bodyIntent.entries.length
+      )
+    ) {
+      throw new TypeError('Workshop Tavern package body intent is not exact');
+    }
+
+    const entries: WorkshopTavernPlanTargetPackageV1['entries'][number][] = [];
+    for (const entryId of orderedEntryIds) {
+      const definition = document.entries[entryId];
+      const enabled = enabledByEntryId.get(entryId);
+      const intent = intentByEntryId.get(entryId);
+      if (
+        definition === undefined
+        || typeof enabled !== 'boolean'
+        || (bodyIntent !== null && intent?.kind !== definition.type)
+      ) {
+        throw new TypeError('Workshop Tavern target entry is incomplete');
+      }
+      entries.push({
+        entryId,
+        kind: definition.type,
+        enabled,
+        body: intent?.body ?? { mode: 'restore-signed' },
       });
     }
-  });
+    if (
+      entries.length !== proposed.entries.length
+      || new Set(entries.map(({ entryId }) => entryId)).size !== entries.length
+    ) {
+      throw new TypeError('Workshop Tavern target inventory is not exact');
+    }
 
-  const cardChanges = createBuiltinCardChanges(input, installedRegexIds);
-  const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV2.parse({
-      kind: 'resolved-target',
-      snapshotId: input.snapshotId,
-      registry: {
-        trustDomain: input.descriptor.trustDomain,
-        generation: input.descriptor.generation,
-        indexSha256: input.descriptor.indexSha256,
-      },
-      componentSelection: {
+    const installedInventoryIsExact = installed !== null
+      && installedReleaseInventoryIsExact(
+        installed,
+        document,
+        installedRegexIds,
+      );
+    if (
+      entries.some(({ body }) => body.mode === 'preserve-current')
+      && !installedInventoryIsExact
+    ) {
+      throw new TypeError(
+        'Workshop Tavern preserve intent does not match installed inventory',
+      );
+    }
+    if (
+      entries.some(({ body }) => body.mode === 'restore-signed')
+      || installed === null
+      || !installedInventoryIsExact
+      || !installedReleaseMetadataIsReusable(installed, document)
+    ) {
+      evidenceKeys.add(releaseKey(release.packageId, release.version));
+    }
+    packages.push({ release, entries });
+  }
+  return Object.freeze(packages);
+}
+
+function removalTargetPackages(
+  input: TavernRemovalPlanInput,
+  sourcePackages: readonly WorkshopTavernPlanSourcePackageV1[],
+): readonly WorkshopTavernPlanTargetPackageV1[] {
+  const installed = input.snapshot.tavern?.installation?.packages ?? [];
+  const installedIds = new Set(installed.map(({ packageId }) => packageId));
+  const removals = new Set(input.removePackageIds);
+  if (
+    removals.size === 0
+    || removals.size !== input.removePackageIds.length
+    || [...removals].some((packageId) => !installedIds.has(packageId))
+    || sourcePackages.length !== installed.length
+    || sourcePackages.some((pkg) => !installedIds.has(pkg.release.packageId))
+  ) {
+    throw new TypeError('Workshop Tavern removal target is not ledger-bound');
+  }
+  return Object.freeze(sourcePackages
+    .filter((pkg) => !removals.has(pkg.release.packageId))
+    .map((pkg) => ({
+      release: pkg.release,
+      entries: pkg.entries.map((entry) => ({
+        ...entry,
+        body: { mode: 'preserve-current' as const },
+      })),
+    })));
+}
+
+function sourceCardRegexState(
+  change: CardRegexChange,
+): WorkshopTavernCardRegexStateV1 {
+  return {
+    sourceId: change.sourceId,
+    entryId: change.sourceEntryId,
+    componentId: change.implementation?.sourceComponentId ?? null,
+    sourceIdentity: change.sourceIdentity,
+    ...change.initial,
+  };
+}
+
+function targetCardRegexState(
+  change: CardRegexChange,
+): WorkshopTavernCardRegexStateV1 {
+  return {
+    sourceId: change.sourceId,
+    entryId: change.targetEntryId,
+    componentId: change.implementation?.targetComponentId ?? null,
+    sourceIdentity: change.sourceIdentity,
+    ...change.target,
+  };
+}
+
+/**
+ * Creates one complete logical source/target plan. The Worker never receives
+ * Tavern write capabilities or allocates host identities; signed evidence is
+ * transferred only for releases that the Controller must independently prove.
+ */
+export function createWorkshopTavernApplyPlanDraft(
+  input: TavernPlanInput,
+): WorkshopTavernApplyPlanWorkerResponseV1 {
+  if (
+    input.snapshot.format !== 'workshop-tavern-snapshot'
+    || input.snapshot.tavern?.snapshotId !== input.snapshotId
+  ) {
+    return planFailure('card-recognition-invalid');
+  }
+  if (
+    input.mode === 'proposal'
+    && input.binding.status !== 'exact'
+  ) {
+    return planFailure('card-recognition-invalid');
+  }
+  if (
+    input.mode === 'proposal'
+    && input.proposal.resolution.status !== 'resolved'
+    && input.proposal.resolution.status !== 'unchecked'
+  ) {
+    return planFailure('proposal-plan-invalid');
+  }
+
+  const installedRegexIds = withPlanFailureReason(
+    'card-recognition-invalid',
+    () => currentRegexIds(input),
+  );
+  const evidenceKeys = new Set<string>();
+  const sourcePackages = withPlanFailureReason(
+    'package-plan-invalid',
+    () => createSourcePackages(input, evidenceKeys),
+  );
+  const targetPackages = withPlanFailureReason(
+    'package-plan-invalid',
+    () => input.mode === 'proposal'
+      ? createProposalTargetPackages(input, installedRegexIds, evidenceKeys)
+      : removalTargetPackages(input, sourcePackages),
+  );
+
+  const sourceSelection = capturedComponentSelection(input.snapshot);
+  const cardChanges = input.mode === 'proposal'
+    ? createBuiltinCardChanges(input, installedRegexIds)
+    : Object.freeze({
+        builtinRegexChanges: Object.freeze([]),
+        primarySwitches: Object.freeze([]),
+      });
+  const targetSelection = input.mode === 'proposal'
+    ? {
         coreVersion: input.binding.coreVersion,
         cardManifestHash: input.binding.cardManifestHash,
         selectedComponentIds: input.proposal.components
@@ -862,78 +1068,79 @@ export function createWorkshopTavernApplyPlanDraft(
           ))
           .map(({ id }) => id)
           .sort(),
-      },
-      packages,
-      unmanagedRegexRemovals,
-      builtinRegexChanges: cardChanges.builtinRegexChanges,
-      primarySwitches: cardChanges.primarySwitches,
-    })
-  ));
+      }
+    : sourceSelection;
 
-  return withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernResolvedTargetApplyPlanWorkerResponseSchemaV1.parse({
-      source: 'daoyuan-workshop-tavern-apply-worker',
-      type: 'apply-plan',
-      requestId: input.requestId,
-      sessionRevision: input.sessionRevision,
-      plan,
-      releaseDocuments,
-    })
-  ));
-}
-
-/**
- * Creates a strict ledger-bound uninstall target for a Tavern snapshot whose
- * card is no longer recognizable. No release material is needed because the
- * Controller can reconcile the captured installation to the retained ledger.
- */
-export function createWorkshopTavernPackageRemovalPlanDraft(
-  input: TavernPackageRemovalPlanInput,
-): WorkshopTavernPackageRemovalApplyPlanWorkerResponseV1 {
-  const installation = input.snapshot.format === 'workshop-tavern-snapshot'
-    && input.snapshot.tavern?.snapshotId === input.snapshotId
-    ? input.snapshot.tavern.installation
-    : null;
-  if (installation === null) {
-    return planFailure('package-plan-invalid');
-  }
-  const installedPackageIds = new Set<string>();
-  for (const { packageId } of installation.packages) {
-    if (installedPackageIds.has(packageId)) {
+  const releaseByKey = new Map<string, WorkshopTavernPlanReleaseV1>();
+  for (const pkg of [...sourcePackages, ...targetPackages]) {
+    const key = releaseKey(pkg.release.packageId, pkg.release.version);
+    const prior = releaseByKey.get(key);
+    if (prior !== undefined && !sameJson(prior, pkg.release)) {
       return planFailure('package-plan-invalid');
     }
-    installedPackageIds.add(packageId);
+    releaseByKey.set(key, pkg.release);
   }
-  if (
-    input.removePackageIds.length === 0
-    || input.removePackageIds.some((packageId) => (
-      !installedPackageIds.has(packageId)
-    ))
-  ) {
-    return planFailure('package-plan-invalid');
+  const documents = hydratedReleaseLookup(input.evidenceClosure);
+  const evidence: WorkshopTavernReleaseIdentityV1[] = [];
+  const releaseDocuments: WorkshopTavernApplyPlanWorkerResponseV1[
+    'releaseDocuments'
+  ] = [];
+  for (const key of [...evidenceKeys].sort()) {
+    const release = releaseByKey.get(key);
+    const hydrated = documents.get(key);
+    if (release === undefined || hydrated === undefined) {
+      return planFailure('package-plan-invalid');
+    }
+    evidence.push(requireAvailableEvidenceRelease(input, release));
+    releaseDocuments.push({
+      release: requireAvailableEvidenceRelease(input, release),
+      bytes: hydrated.canonicalBytes.slice(),
+    });
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV2.parse({
-      kind: 'package-removal',
+    workshopTavernApplyPlanSchemaV3.parse({
+      kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {
         trustDomain: input.descriptor.trustDomain,
         generation: input.descriptor.generation,
         indexSha256: input.descriptor.indexSha256,
       },
-      removePackageIds: [...input.removePackageIds],
+      evidence,
+      source: {
+        componentSelection: sourceSelection,
+        packages: sourcePackages,
+        cardRegexes: cardChanges.builtinRegexChanges.map(
+          sourceCardRegexState,
+        ),
+        primaryWorldbooks: cardChanges.primarySwitches.map((change) => ({
+          sourceId: change.sourceId,
+          enabled: change.initialEnabled,
+        })),
+      },
+      target: {
+        componentSelection: targetSelection,
+        packages: targetPackages,
+        cardRegexes: cardChanges.builtinRegexChanges.map(
+          targetCardRegexState,
+        ),
+        primaryWorldbooks: cardChanges.primarySwitches.map((change) => ({
+          sourceId: change.sourceId,
+          enabled: change.targetEnabled,
+        })),
+      },
     })
   ));
 
   return withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernPackageRemovalApplyPlanWorkerResponseSchemaV1.parse({
+    workshopTavernApplyPlanWorkerResponseSchemaV1.parse({
       source: 'daoyuan-workshop-tavern-apply-worker',
       type: 'apply-plan',
       requestId: input.requestId,
       sessionRevision: input.sessionRevision,
       plan,
-      releaseDocuments: [],
+      releaseDocuments,
     })
   ));
 }

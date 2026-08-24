@@ -11,14 +11,38 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
       requestId: 'request_removal_01',
       sessionRevision: 3,
       plan: {
-        kind: 'package-removal',
+        kind: 'source-target',
         snapshotId: 'snapshot_removal_01',
         registry: {
           trustDomain: 'preview',
           generation: '3',
           indexSha256: 'a'.repeat(64),
         },
-        removePackageIds: ['mod:publisher.example'],
+        evidence: [],
+        source: {
+          componentSelection: null,
+          packages: [{
+            release: {
+              packageId: 'mod:publisher.example',
+              version: '1.0.0',
+              artifactSha256: 'b'.repeat(64),
+              releaseDocumentSha256: 'c'.repeat(64),
+            },
+            entries: [{
+              entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+              kind: 'regex',
+              enabled: true,
+            }],
+          }],
+          cardRegexes: [],
+          primaryWorldbooks: [],
+        },
+        target: {
+          componentSelection: null,
+          packages: [],
+          cardRegexes: [],
+          primaryWorldbooks: [],
+        },
       },
       releaseDocuments: [],
     },
@@ -36,14 +60,19 @@ describe('Workshop Tavern apply preparation', () => {
 
     expect(preparation).toMatchObject({
       plan: {
-        kind: 'package-removal',
-        removePackageIds: ['mod:publisher.example'],
+        kind: 'source-target',
+        source: { packages: [expect.objectContaining({
+          release: expect.objectContaining({
+            packageId: 'mod:publisher.example',
+          }),
+        })] },
+        target: { packages: [] },
       },
       downloads: [],
     });
   });
 
-  it('rejects removal-only Worker data carrying a ReleaseDocument', () => {
+  it('rejects Worker evidence bytes absent from the plan closure', () => {
     const draft = removalDraft();
     const invalidDraft = {
       ...draft,
@@ -68,7 +97,7 @@ describe('Workshop Tavern apply preparation', () => {
     expect(() => createWorkshopTavernApplyPreparation(invalidDraft)).toThrow();
   });
 
-  it('downloads signed material for an unmanaged Regex removal', () => {
+  it('downloads signed evidence for a source-only marker Regex', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -86,28 +115,38 @@ describe('Workshop Tavern apply preparation', () => {
         requestId: 'request_unmanaged_regex_removal_01',
         sessionRevision: 4,
         plan: {
-          kind: 'resolved-target',
+          kind: 'source-target',
           snapshotId: 'snapshot_unmanaged_regex_removal_01',
           registry: {
             trustDomain: 'preview',
             generation: '4',
             indexSha256: 'a'.repeat(64),
           },
-          componentSelection: {
-            coreVersion: '5.3.0',
-            cardManifestHash: `sha256:${'d'.repeat(64)}`,
-            selectedComponentIds: [],
-          },
-          packages: [],
-          unmanagedRegexRemovals: [{
-            release,
-            entries: [{
-              entryId: 'entry_018f0000-0000-7000-8000-000000000001',
-              kind: 'regex',
+          evidence: [release],
+          source: {
+            componentSelection: null,
+            packages: [{
+              release: {
+                packageId: release.packageId,
+                version: release.version,
+                artifactSha256: release.artifact.sha256,
+                releaseDocumentSha256: release.releaseDocumentSha256,
+              },
+              entries: [{
+                entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+                kind: 'regex',
+                enabled: true,
+              }],
             }],
-          }],
-          builtinRegexChanges: [],
-          primarySwitches: [],
+            cardRegexes: [],
+            primaryWorldbooks: [],
+          },
+          target: {
+            componentSelection: null,
+            packages: [],
+            cardRegexes: [],
+            primaryWorldbooks: [],
+          },
         },
         releaseDocuments: [{ release, bytes: new Uint8Array([3]) }],
       },

@@ -1360,7 +1360,10 @@ function startSession(state: HostState): void {
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
-    if (session.phase !== 'frame-loading') {
+    if (
+      session.phase !== 'frame-loading'
+      && session.phase !== 'offer-sent'
+    ) {
       failConnection(
         state,
         session,

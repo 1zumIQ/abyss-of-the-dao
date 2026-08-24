@@ -1450,10 +1450,16 @@ describe('Workshop preview Worker runtime', () => {
     expect(responses).toContainEqual(expect.objectContaining({
       type: 'apply-plan',
       plan: {
-        kind: 'package-removal',
+        kind: 'source-target',
         snapshotId,
         registry: expect.any(Object),
-        removePackageIds: [packageId],
+        evidence: [],
+        source: expect.objectContaining({
+          packages: [expect.objectContaining({
+            release: expect.objectContaining({ packageId }),
+          })],
+        }),
+        target: expect.objectContaining({ packages: [] }),
       },
       releaseDocuments: [],
     }));
@@ -1549,10 +1555,24 @@ describe('Workshop preview Worker runtime', () => {
       expect.objectContaining({
         type: 'apply-plan',
         plan: {
-          kind: 'package-removal',
+          kind: 'source-target',
           snapshotId,
           registry: expect.any(Object),
-          removePackageIds: [removedPackageId],
+          evidence: [],
+          source: expect.objectContaining({
+            packages: expect.arrayContaining([
+              expect.objectContaining({
+                release: expect.objectContaining({
+                  packageId: removedPackageId,
+                }),
+              }),
+            ]),
+          }),
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId }),
+            })],
+          }),
         },
         releaseDocuments: [],
       }),
@@ -1650,13 +1670,10 @@ describe('Workshop preview Worker runtime', () => {
 
     const responses = await harness.createTavernApplyPlan(snapshotId);
     const planned = responses.find(({ type }) => type === 'apply-plan');
-    if (
-      planned?.type !== 'apply-plan'
-      || planned.plan.kind !== 'resolved-target'
-    ) {
-      throw new TypeError('Expected restored resolved-target plan');
+    if (planned?.type !== 'apply-plan') {
+      throw new TypeError('Expected restored source-target plan');
     }
-    expect(planned.plan.packages[0]?.entries).toEqual([
+    expect(planned.plan.target.packages[0]?.entries).toEqual([
       expect.objectContaining({ entryId, enabled: false }),
     ]);
   });
@@ -2424,13 +2441,10 @@ describe('Workshop preview Worker runtime', () => {
 
     const preservedResponses = await harness.createTavernApplyPlan(snapshotId);
     const preserved = preservedResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      preserved?.type !== 'apply-plan'
-      || preserved.plan.kind !== 'resolved-target'
-    ) {
+    if (preserved?.type !== 'apply-plan') {
       throw new TypeError('Expected a preserved package apply plan');
     }
-    expect(preserved.plan.packages).toContainEqual(expect.objectContaining({
+    expect(preserved.plan.target.packages).toContainEqual(expect.objectContaining({
       release: expect.objectContaining({ packageId, version }),
       entries: [{
         entryId,
@@ -2455,13 +2469,10 @@ describe('Workshop preview Worker runtime', () => {
     });
     const restoredResponses = await harness.createTavernApplyPlan(snapshotId);
     const restored = restoredResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      restored?.type !== 'apply-plan'
-      || restored.plan.kind !== 'resolved-target'
-    ) {
+    if (restored?.type !== 'apply-plan') {
       throw new TypeError('Expected a restored package apply plan');
     }
-    expect(restored.plan.packages[0]?.entries[0]?.body).toEqual({
+    expect(restored.plan.target.packages[0]?.entries[0]?.body).toEqual({
       mode: 'restore-signed',
     });
     expect(restored.releaseDocuments).toHaveLength(1);
@@ -2526,17 +2537,17 @@ describe('Workshop preview Worker runtime', () => {
 
     const responses = await harness.createTavernApplyPlan(snapshotId);
     const applyPlan = responses.find(({ type }) => type === 'apply-plan');
-    if (
-      applyPlan?.type !== 'apply-plan'
-      || applyPlan.plan.kind !== 'resolved-target'
-    ) {
+    if (applyPlan?.type !== 'apply-plan') {
       throw new TypeError('Expected an unmanaged removal apply plan');
     }
-    expect(applyPlan.plan.packages).toEqual([]);
-    expect(applyPlan.plan.unmanagedRegexRemovals).toEqual([{
+    expect(applyPlan.plan.target.packages).toEqual([]);
+    expect(applyPlan.plan.source.packages).toEqual([{
       release: expect.objectContaining({ packageId, version }),
-      entries: [{ entryId, kind: 'regex' }],
+      entries: [expect.objectContaining({ entryId, kind: 'regex' })],
     }]);
+    expect(applyPlan.plan.evidence).toEqual([
+      expect.objectContaining({ packageId, version }),
+    ]);
     expect(applyPlan.releaseDocuments).toHaveLength(1);
     expect(applyPlan.releaseDocuments[0]?.bytes).toEqual(
       fixture.releaseDocumentBytes,
@@ -2544,15 +2555,12 @@ describe('Workshop preview Worker runtime', () => {
 
     const retryResponses = await harness.createTavernApplyPlan(snapshotId);
     const retryPlan = retryResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      retryPlan?.type !== 'apply-plan'
-      || retryPlan.plan.kind !== 'resolved-target'
-    ) {
+    if (retryPlan?.type !== 'apply-plan') {
       throw new TypeError('Expected a retryable unmanaged removal apply plan');
     }
-    expect(retryPlan.plan.unmanagedRegexRemovals).toEqual(
-      applyPlan.plan.unmanagedRegexRemovals,
-    );
+    expect(retryPlan.plan.source).toEqual(applyPlan.plan.source);
+    expect(retryPlan.plan.target).toEqual(applyPlan.plan.target);
+    expect(retryPlan.plan.evidence).toEqual(applyPlan.plan.evidence);
     expect(retryPlan.releaseDocuments[0]?.bytes).toEqual(
       fixture.releaseDocumentBytes,
     );

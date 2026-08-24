@@ -860,7 +860,7 @@ const localPreviewRemovalPackageIdsSchemaV1 = boundedArray(
 });
 
 export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
-  z.strictObject({ mode: z.literal('resolved-target') }),
+  z.strictObject({ mode: z.literal('source-target') }),
   z.strictObject({
     mode: z.literal('package-removal'),
     removePackageIds: localPreviewRemovalPackageIdsSchemaV1,
@@ -925,7 +925,7 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
     [selection.packageId, selection] as const
   )));
   const tavernApply = projection.capabilities.tavernApply;
-  if (tavernApply?.mode === 'resolved-target' && (
+  if (tavernApply?.mode === 'source-target' && (
     projection.graph.verdict.status !== 'verdict'
     || projection.graph.verdict.verdict === 'invalid'
   )) {
