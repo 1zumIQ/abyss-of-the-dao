@@ -555,9 +555,15 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 - 新增、移除、保留或版本变化。
 - 自动引入的依赖及原因。
 - 冲突、用户修改、未匹配和覆盖范围诊断。
+- 对仍在拟议集合、且 Projection 明确允许退出的冲突节点，在节点卡右侧直接提供可撤销的退出动作：
+  已安装 Package 为移除、准备安装的 Package 为取消安装、普通可选 CardComponent 为停用。required、
+  implementation 角色池、不可寻址或只读节点不显示伪入口；动作只改变 membership，不能用条目运行
+  开关绕过安装集合冲突。
 - 按需在选中节点下方展开的本地真实正文或 PackageRelease 正文差异。
 
 依赖边直接连接一个节点到其依赖；同一依赖的多条入边表达共享关系。冲突边、缺失目标、循环和版本范围失败使用与普通依赖不同且不只依赖颜色的线型、图标与可访问名称。节点与边必须可通过键盘聚焦和选择；图只允许浏览，不允许拖动、连线或删除来修改领域状态。
+Flow 自身的通用 Delete 键和 React Flow 删除能力继续关闭；只有上述由 Projection capability 驱动的
+显式节点退出按钮可以提交既有 proposal mutation。
 
 调整、“修复依赖”和“还原原版”都只改变 `proposed`；原始 `LocalSnapshot` 与 `actual` 始终只读。求解或 ReleaseDocument 检查进行中显示 `checking`，不携带有效/无效结论。检查完成后的汇总 verdict 只有：
 

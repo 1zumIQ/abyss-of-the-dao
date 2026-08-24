@@ -79,6 +79,7 @@ export type LocalPreviewGraphNodeViewModelV2 = Readonly<{
   componentRole: 'ordinary' | 'role-pool' | null;
   title: string;
   required: boolean;
+  canChangeMembership: boolean;
   membership: Readonly<{
     actual: boolean;
     proposed: boolean;
@@ -194,6 +195,7 @@ export type LocalPreviewGraphViewModelInputV2 = Readonly<{
   state: LocalPreviewProposalStateV1;
   diff: LocalPreviewDiffV1;
   verdict: LocalPreviewVerdictResultV1;
+  readOnly: boolean;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
@@ -932,6 +934,22 @@ function assertDiffCoversState(
   }
 }
 
+function canChangeNodeMembership(
+  input: LocalPreviewGraphViewModelInputV2,
+  node: GraphSideNode,
+  proposed: GraphSideNode | undefined,
+): boolean {
+  if (input.readOnly || proposed === undefined) return false;
+  if (node.kind === 'package') return true;
+  const available = input.state.actual?.availableComponents.find(({ id }) => (
+    id === node.ownerId
+  ));
+  return available !== undefined
+    && !available.required
+    && available.addressable
+    && available.implementation == null;
+}
+
 /**
  * Projects one deterministic, layout-engine-independent graph from the
  * proposed installation set. Runtime entry switches are presentation facts;
@@ -1089,6 +1107,7 @@ export function createLocalPreviewGraphViewModelV2(
       componentRole: representative.componentRole,
       title: nodeTitle(representative, input.registryIndex),
       required: representative.required,
+      canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
       versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
       runtimeStatus: {

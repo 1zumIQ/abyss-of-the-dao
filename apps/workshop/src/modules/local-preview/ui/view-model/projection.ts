@@ -585,6 +585,7 @@ function assembleProjection(
     state,
     diff,
     verdict,
+    readOnly,
     registryIndex,
     packageContent,
   });

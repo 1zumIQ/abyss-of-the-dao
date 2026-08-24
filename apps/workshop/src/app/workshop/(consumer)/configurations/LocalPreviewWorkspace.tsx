@@ -146,6 +146,7 @@ function LocalPreviewWorkspaceLayout({
           <div className={styles.mainColumn}>
             <WorkshopPreviewGraphSurface
               active
+              conflictActions={preview.actions}
               headerStats={workshopPreviewHeaderStats(preview.state)}
               selectComponent={preview.actions.selectComponent}
               onSelectedNodeIdChange={setSelectedNodeId}

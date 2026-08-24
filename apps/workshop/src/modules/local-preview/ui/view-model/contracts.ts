@@ -156,6 +156,7 @@ const graphNodeSchema = z.object({
   componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   title: viewModelLabelSchema,
   required: z.boolean(),
+  canChangeMembership: z.boolean(),
   membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),
   versions: z.object({
     actual: versionSchema.nullable(),
@@ -207,6 +208,24 @@ const graphNodeSchema = z.object({
       code: 'custom',
       path: ['componentRole'],
       message: 'Only component nodes can carry a component role',
+    });
+  }
+  if (node.canChangeMembership && !node.membership.proposed) {
+    context.addIssue({
+      code: 'custom',
+      path: ['canChangeMembership'],
+      message: 'Only proposed graph nodes can change membership',
+    });
+  }
+  if (
+    node.canChangeMembership
+    && node.kind === 'component'
+    && (node.required || node.componentRole !== 'ordinary')
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['canChangeMembership'],
+      message: 'Only optional ordinary components can change membership',
     });
   }
   if (!node.membership.actual && !node.membership.proposed) {

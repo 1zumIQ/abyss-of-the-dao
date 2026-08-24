@@ -13,9 +13,14 @@ import type {
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
+import type {
+  LocalPreviewConflictNodeAction,
+} from './local-preview-conflict-action';
 import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import styles from './local-preview-visuals.module.css';
+
+export type LocalPreviewGraphConflictAction = LocalPreviewConflictNodeAction;
 
 export interface LocalPreviewGraphProps {
   graph: LocalPreviewGraphViewModelV2;
@@ -26,6 +31,7 @@ export interface LocalPreviewGraphProps {
   /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
   renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  onConflictAction?(action: LocalPreviewConflictNodeAction): Promise<boolean>;
   selectComponent?(componentId: string): Promise<boolean>;
 }
 
@@ -165,6 +171,7 @@ export function LocalPreviewGraph({
   compact = false,
   headerStats = [],
   selectComponent,
+  onConflictAction,
   onSelectedNodeIdChange,
   renderOverlay = true,
 }: LocalPreviewGraphProps) {
@@ -218,6 +225,7 @@ export function LocalPreviewGraph({
         <DependencyGraph
           compact={compact}
           graph={graph}
+          onConflictAction={onConflictAction}
           onSelectedNodeIdChange={onSelectedNodeIdChange}
           overlay={overlay}
         >
