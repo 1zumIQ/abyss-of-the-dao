@@ -811,6 +811,7 @@ function planInput(
     snapshot: input.snapshot,
     recognition: input.recognition,
     proposal,
+    actualClosure: input.closure,
     closure: input.closure,
     packageContent: new Map<string, LocalPreviewPackageContentStateV1>(),
   };
@@ -1093,6 +1094,162 @@ function bodyPlanScenario() {
     release,
     packageContent,
     input: draftInput,
+  };
+}
+
+async function unmanagedRegexRemovalScenario() {
+  const sourceRelease = bodyReleaseFixture();
+  const regexDefinition = sourceRelease.hydrated.document.entries[
+    BODY_REGEX_ENTRY_ID
+  ];
+  if (regexDefinition?.type !== 'regex') {
+    throw new TypeError('Expected Regex removal fixture');
+  }
+  const document = releaseDocumentWireSchemaV2.parse({
+    ...sourceRelease.hydrated.document,
+    entries: { [BODY_REGEX_ENTRY_ID]: regexDefinition },
+    ordering: {
+      ...sourceRelease.hydrated.document.ordering,
+      worldbookOrder: [],
+      regexOrder: [BODY_REGEX_ENTRY_ID],
+    },
+  });
+  const encoded = encodeRegistryCanonicalJson(
+    releaseDocumentWireSchemaV2,
+    document,
+  );
+  const release = {
+    hydrated: {
+      ...sourceRelease.hydrated,
+      document,
+      canonicalBytes: encoded.bytes,
+    },
+    indexPackage: {
+      ...sourceRelease.indexPackage,
+      releases: sourceRelease.indexPackage.releases.map((candidate) => ({
+        ...candidate,
+        counts: {
+          ...candidate.counts,
+          worldbookEntries: 0,
+          regexEntries: 1,
+        },
+        releaseDocument: {
+          ...candidate.releaseDocument,
+          byteLength: encoded.byteLength,
+        },
+      })),
+    },
+  };
+  const base = fixture(true, null, 'source');
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_unmanaged_regex_removal',
+    cardName: base.manifest.source.formalName,
+    installation: null,
+    componentSelection: null,
+    worldbookEntries: [],
+    regexes: [...base.currentRegexes.map((current, index) => ({
+      sourceId: `regex-source-${index + 1}`,
+      managed: null,
+      regex: current,
+    })), {
+      sourceId: 'unmanaged_regex_body_intent',
+      managed: null,
+      regex: projectWorkshopDymodRegexToTavernV1(
+        regexDefinition.content,
+        bodyEntryMarker(BODY_REGEX_ENTRY_ID),
+        BODY_REGEX_ID,
+        true,
+      ),
+    }],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  const recognition: InstalledPackageRecognitionV1 = {
+    markerCount: 1,
+    releases: [{
+      packageId: BODY_PACKAGE_ID,
+      version: BODY_VERSION,
+      artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16),
+      artifactSha256: BODY_ARTIFACT_HASH,
+      status: 'available',
+      analysisMode: 'full',
+      entryVerification: 'release-document-required',
+      entries: [{
+        entryId: BODY_REGEX_ENTRY_ID,
+        sources: [{
+          kind: 'regex',
+          sourceIndex: base.currentRegexes.length,
+        }],
+      }],
+      diagnostics: [],
+    }],
+  };
+  const closure: HydratedReleaseDocumentClosureV1 = {
+    ...completeClosure(),
+    releases: [release.hydrated],
+    usage: {
+      releases: 1,
+      releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+      entries: 1,
+    },
+  };
+  const binding: LocalCardManifestBindingV1 = {
+    ...base.binding,
+    coverage: snapshot.coverage,
+  };
+  const actual = createLocalPreviewActualStateV1({
+    snapshot,
+    binding,
+    recognition,
+    closure,
+  });
+  const proposal = await executeLocalPreviewProposalActionV1(
+    createLocalPreviewProposalStateV1(actual),
+    {
+      actionId: 'remove-unmanaged-regex-package',
+      action: { kind: 'remove-package', packageId: BODY_PACKAGE_ID },
+      ...actionPorts(SOURCE_COMPONENT_ID),
+    },
+  );
+  const input = planInput({
+    snapshot,
+    manifest: base.manifest,
+    binding,
+    recognition,
+    closure,
+  }, proposal);
+  return {
+    input: {
+      ...input,
+      index: {
+        ...input.index,
+        packages: [release.indexPackage],
+      } as RegistryIndex,
+      actualClosure: closure,
+      closure: completeClosure(),
+    },
   };
 }
 
@@ -1486,6 +1643,23 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(JSON.stringify(result.plan)).not.toContain('Signed Regex body');
   });
 
+  it('proves an exact unmanaged Regex removal without exposing its local ID', async () => {
+    const scenario = await unmanagedRegexRemovalScenario();
+    const result = createWorkshopTavernApplyPlanDraft(scenario.input);
+
+    expect(result.plan.packages).toEqual([]);
+    expect(result.plan.unmanagedRegexRemovals).toEqual([{
+      release: expect.objectContaining({
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+        artifact: expect.objectContaining({ sha256: BODY_ARTIFACT_HASH }),
+      }),
+      entries: [{ entryId: BODY_REGEX_ENTRY_ID, kind: 'regex' }],
+    }]);
+    expect(result.releaseDocuments).toHaveLength(1);
+    expect(JSON.stringify(result.plan)).not.toContain(BODY_REGEX_ID);
+  });
+
   it('restores one signed body while preserving its modified package peer', () => {
     const scenario = bodyPlanScenario();
     const restored = restoreLocalPreviewPackageEntryOriginalV1(
@@ -1874,6 +2048,7 @@ function structuralCorePlan(
     snapshot,
     recognition,
     proposal,
+    actualClosure: closure,
     closure,
   } as unknown as Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
   return createWorkshopTavernApplyPlanDraft(input).plan;

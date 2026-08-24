@@ -345,7 +345,9 @@ async function installedPackageTavernSnapshotBytes(
   cardName = card.manifest.source.formalName,
   packageEnabled = true,
   packageIndexes: readonly number[] = [0],
+  options: Readonly<{ ledgerBound?: boolean }> = {},
 ): Promise<Uint8Array> {
+  const ledgerBound = options.ledgerBound ?? true;
   const installedPackages = await Promise.all(packageIndexes.map(
     async (packageIndex) => {
       const releaseDocumentBytes = fixture.releaseDocumentBytesByPackage[
@@ -382,14 +384,16 @@ async function installedPackageTavernSnapshotBytes(
         },
         content: {
           sourceId: `worker-managed-package-regex-${packageIndex + 1}`,
-          managed: {
-            packageId: installedPackageId,
-            version,
-            artifactSha256: installedArtifactSha256,
-            entryId: installedEntryId,
-            kind: 'regex' as const,
-            regexId,
-          },
+          managed: ledgerBound
+            ? {
+                packageId: installedPackageId,
+                version,
+                artifactSha256: installedArtifactSha256,
+                entryId: installedEntryId,
+                kind: 'regex' as const,
+                regexId,
+              }
+            : null,
           regex: {
             id: regexId,
             scriptName: marker,
@@ -429,7 +433,9 @@ async function installedPackageTavernSnapshotBytes(
         indexSha256: fixture.descriptor.indexSha256,
       },
       planHash: '6'.repeat(64),
-      packages: installedPackages.map(({ ledger }) => ledger),
+      packages: ledgerBound
+        ? installedPackages.map(({ ledger }) => ledger)
+        : [],
     },
     componentSelection: null,
     worldbookEntries: [],
@@ -785,9 +791,10 @@ function createHarness(options: Readonly<{
   const detailResponses: WorkshopLocalPreviewDetailResponseV2[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
-    postMessage(message) {
+    postMessage(message, transfer = []) {
+      const delivered = structuredClone(message, { transfer: [...transfer] });
       try {
-        const response = decodeWorkshopPreviewWorkerResponse(message);
+        const response = decodeWorkshopPreviewWorkerResponse(delivered);
         responses.push(response);
         options.onResponse?.(response);
         return;
@@ -796,10 +803,10 @@ function createHarness(options: Readonly<{
       }
       try {
         tavernApplyResponses.push(
-          workshopTavernApplyWorkerResponseCodec.decode(message).data,
+          workshopTavernApplyWorkerResponseCodec.decode(delivered).data,
         );
       } catch {
-        detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(message));
+        detailResponses.push(decodeWorkshopLocalPreviewDetailResponse(delivered));
       }
     },
     acceptRegistrySnapshotBytes: options.acceptance
@@ -2298,6 +2305,24 @@ describe('Workshop preview Worker runtime', () => {
       expect.objectContaining({ kind: 'error' }),
     ]));
     expect(finalState(appliedBaseline).undoDepth).toBe(0);
+    const appliedActualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const appliedActualPlan = appliedActualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (
+      !appliedActualPlan
+      || appliedActualPlan.kind !== 'release-document-fetch-plan'
+    ) {
+      throw new TypeError('Expected the applied snapshot hydration plan');
+    }
+    expect(appliedActualPlan.resources).toEqual([]);
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: appliedActualPlan.requestId,
+      documents: [],
+    });
 
     const resetToDefault = await harness.send({
       kind: 'apply-direct-switch',
@@ -2440,6 +2465,97 @@ describe('Workshop preview Worker runtime', () => {
       mode: 'restore-signed',
     });
     expect(restored.releaseDocuments).toHaveLength(1);
+  });
+
+  it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_unmanaged_package_removal';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0],
+        { ledgerBound: false },
+      ),
+    });
+
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected unmanaged package hydration plan');
+    }
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+
+    const removing = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    });
+    const removalPlan = removing.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected removal proposal hydration plan');
+    }
+    expect(removalPlan.resources).toEqual([]);
+    await harness.send({
+      kind: 'complete-release-documents',
+      requestId: removalPlan.requestId,
+      documents: [],
+    });
+
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    const applyPlan = responses.find(({ type }) => type === 'apply-plan');
+    if (
+      applyPlan?.type !== 'apply-plan'
+      || applyPlan.plan.kind !== 'resolved-target'
+    ) {
+      throw new TypeError('Expected an unmanaged removal apply plan');
+    }
+    expect(applyPlan.plan.packages).toEqual([]);
+    expect(applyPlan.plan.unmanagedRegexRemovals).toEqual([{
+      release: expect.objectContaining({ packageId, version }),
+      entries: [{ entryId, kind: 'regex' }],
+    }]);
+    expect(applyPlan.releaseDocuments).toHaveLength(1);
+    expect(applyPlan.releaseDocuments[0]?.bytes).toEqual(
+      fixture.releaseDocumentBytes,
+    );
+
+    const retryResponses = await harness.createTavernApplyPlan(snapshotId);
+    const retryPlan = retryResponses.find(({ type }) => type === 'apply-plan');
+    if (
+      retryPlan?.type !== 'apply-plan'
+      || retryPlan.plan.kind !== 'resolved-target'
+    ) {
+      throw new TypeError('Expected a retryable unmanaged removal apply plan');
+    }
+    expect(retryPlan.plan.unmanagedRegexRemovals).toEqual(
+      applyPlan.plan.unmanagedRegexRemovals,
+    );
+    expect(retryPlan.releaseDocuments[0]?.bytes).toEqual(
+      fixture.releaseDocumentBytes,
+    );
   });
 
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {

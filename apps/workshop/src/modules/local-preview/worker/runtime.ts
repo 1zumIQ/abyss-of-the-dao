@@ -296,6 +296,7 @@ export class WorkshopPreviewWorkerRuntime {
   #hasImportedCard = false;
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
+  #actualClosure: HydratedReleaseDocumentClosureV1 | null = null;
   #closure: HydratedReleaseDocumentClosureV1 | null = null;
   #actualState: LocalPreviewActualStateV1 | null = null;
   #proposalState: LocalPreviewProposalStateV1 | null = null;
@@ -332,6 +333,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#snapshot = null;
     this.#binding = null;
     this.#recognition = null;
+    this.#actualClosure = null;
     this.#closure = null;
     this.#actualState = null;
     this.#proposalState = null;
@@ -506,11 +508,13 @@ export class WorkshopPreviewWorkerRuntime {
         const binding = this.#binding;
         const recognition = this.#recognition;
         const proposal = this.#proposalState;
+        const actualClosure = this.#actualClosure;
         const closure = this.#closure;
         if (
           binding === null
           || recognition === null
           || proposal === null
+          || actualClosure === null
           || closure === null
         ) {
           this.#emitTavernApply({
@@ -532,6 +536,7 @@ export class WorkshopPreviewWorkerRuntime {
           binding,
           recognition,
           proposal,
+          actualClosure,
           closure,
           packageContent: this.#packageContent,
         });
@@ -657,6 +662,7 @@ export class WorkshopPreviewWorkerRuntime {
       hasImportedCard: this.#hasImportedCard,
       binding: this.#binding,
       recognition: this.#recognition,
+      actualClosure: this.#actualClosure,
       closure: this.#closure,
       actualState: this.#actualState,
       proposalState: this.#proposalState,
@@ -676,6 +682,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#hasImportedCard = checkpoint.hasImportedCard;
     this.#binding = checkpoint.binding;
     this.#recognition = checkpoint.recognition;
+    this.#actualClosure = checkpoint.actualClosure;
     this.#closure = checkpoint.closure;
     this.#actualState = checkpoint.actualState;
     this.#proposalState = checkpoint.proposalState;
@@ -936,6 +943,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#snapshot = snapshot;
     this.#binding = binding;
     this.#recognition = recognition;
+    this.#actualClosure = null;
     this.#closure = null;
     this.#hasImportedCard = true;
     this.#rebuildActualAndProposed();
@@ -1479,6 +1487,7 @@ export class WorkshopPreviewWorkerRuntime {
     });
     this.#assertCommitFence(request, actionEpoch, pending.registry);
     if (pending.lane === 'actual') {
+      this.#actualClosure = closure;
       this.#closure = closure;
       this.#rebuildActualStateAndContent();
     } else if (pending.proposal) {
@@ -1490,6 +1499,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #clearTransientPlan(): void {
     this.#pendingHydration = null;
+    this.#actualClosure = null;
     this.#closure = null;
     this.#actualState = null;
     this.#proposalState = null;

@@ -5,6 +5,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   decodeWorkshopTavernSnapshotBytesV1,
@@ -236,6 +237,7 @@ describe('Workshop Tavern protocol codecs', () => {
           selectedComponentIds: [],
         },
         packages: [],
+        unmanagedRegexRemovals: [],
         builtinRegexChanges: [],
         primarySwitches: [],
       },
@@ -615,6 +617,7 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       componentSelection: emptyComponentSelection,
       packages: [],
+      unmanagedRegexRemovals: [],
       builtinRegexChanges: implementationChanges,
       primarySwitches: [],
     };
@@ -739,6 +742,7 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       componentSelection: emptyComponentSelection,
       packages: [currentPlanPackage],
+      unmanagedRegexRemovals: [],
       builtinRegexChanges: [],
       primarySwitches: [],
     };
@@ -756,6 +760,13 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernApplyPlanSchemaV2.safeParse({
       ...plan,
       packages: [currentPlanPackage, currentPlanPackage],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...plan,
+      unmanagedRegexRemovals: [{
+        release,
+        entries: [{ entryId: 'regex-entry', kind: 'regex' }],
+      }],
     }).success).toBe(false);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
@@ -860,6 +871,70 @@ describe('Workshop Tavern protocol codecs', () => {
       ...completeSnapshotEnvironment,
       diagnostics: [],
     }).success).toBe(true);
+  });
+
+  it('caps target and unmanaged removal releases as one transport budget', () => {
+    const release = (index: number) => ({
+      packageId: `mod:publisher.package_${String(index).padStart(3, '0')}`,
+      version: '1.0.0',
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 1,
+        mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      },
+      releaseDocumentSha256: 'b'.repeat(64),
+    });
+    const targetCount = Math.floor(
+      WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages / 2,
+    );
+    const packages = Array.from({ length: targetCount }, (_, index) => ({
+      release: release(index),
+      entries: [{
+        entryId: `target-entry-${index}`,
+        kind: 'regex' as const,
+        enabled: true,
+        body: { mode: 'restore-signed' as const },
+      }],
+    }));
+    const unmanagedRegexRemovals = Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages - targetCount },
+      (_, index) => ({
+        release: release(targetCount + index),
+        entries: [{
+          entryId: `removal-entry-${index}`,
+          kind: 'regex' as const,
+        }],
+      }),
+    );
+    const plan = {
+      kind: 'resolved-target' as const,
+      snapshotId: 'snapshot_0123456789',
+      registry: {
+        trustDomain: 'preview' as const,
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      componentSelection: emptyComponentSelection,
+      packages,
+      unmanagedRegexRemovals,
+      builtinRegexChanges: [],
+      primarySwitches: [],
+    };
+
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...plan,
+      unmanagedRegexRemovals: [
+        ...unmanagedRegexRemovals,
+        {
+          release: release(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+          entries: [{
+            entryId: 'removal-entry-over-limit',
+            kind: 'regex' as const,
+          }],
+        },
+      ],
+    }).success).toBe(false);
   });
 
   it('requires the complete current snapshot projection', () => {

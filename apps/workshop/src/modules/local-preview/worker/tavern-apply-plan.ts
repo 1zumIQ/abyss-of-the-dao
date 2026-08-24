@@ -53,6 +53,7 @@ type TavernPlanInput = Readonly<{
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageRecognitionV1;
   proposal: LocalPreviewProposalStateV1;
+  actualClosure: HydratedReleaseDocumentClosureV1;
   closure: HydratedReleaseDocumentClosureV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
 }>;
@@ -586,7 +587,14 @@ export function createWorkshopTavernApplyPlanDraft(
   ) {
     return planFailure('proposal-plan-invalid');
   }
-  if (input.closure.status !== 'complete') {
+  if (
+    input.actualClosure.status !== 'complete'
+    || input.closure.status !== 'complete'
+    || !sameJson(
+      input.actualClosure.registryIndexIdentity,
+      input.closure.registryIndexIdentity,
+    )
+  ) {
     return planFailure('package-plan-invalid');
   }
   const installedRegexIds = withPlanFailureReason(
@@ -602,8 +610,15 @@ export function createWorkshopTavernApplyPlanDraft(
     releaseKey(release.packageId, release.version),
     release,
   ]));
+  const actualDocuments = new Map(input.actualClosure.releases.map((release) => [
+    releaseKey(release.packageId, release.version),
+    release,
+  ]));
   const packages: WorkshopTavernResolvedTargetApplyPlanV2[
     'packages'
+  ][number][] = [];
+  const unmanagedRegexRemovals: WorkshopTavernResolvedTargetApplyPlanV2[
+    'unmanagedRegexRemovals'
   ][number][] = [];
   const releaseDocuments:
     WorkshopTavernResolvedTargetApplyPlanWorkerResponseV1[
@@ -745,9 +760,86 @@ export function createWorkshopTavernApplyPlanDraft(
       ) {
         releaseDocuments.push({
           release,
-          bytes: hydrated.canonicalBytes,
+          bytes: hydrated.canonicalBytes.slice(),
         });
       }
+    }
+
+    const proposedPackageIds = new Set(
+      input.proposal.packages.map(({ id }) => id),
+    );
+    const ledgerPackageIds = new Set(
+      input.snapshot.tavern?.installation?.packages.map(({ packageId }) => (
+        packageId
+      )) ?? [],
+    );
+    for (const recognized of input.recognition.releases) {
+      if (
+        recognized.status !== 'available'
+        || recognized.diagnostics.length !== 0
+        || proposedPackageIds.has(recognized.packageId)
+        || ledgerPackageIds.has(recognized.packageId)
+      ) {
+        continue;
+      }
+      const registryPackage = indexPackages.get(recognized.packageId);
+      const indexRelease = registryPackage?.availability === 'available'
+        ? registryPackage.releases.find(
+            ({ version }) => version === recognized.version,
+          )
+        : undefined;
+      const hydrated = actualDocuments.get(releaseKey(
+        recognized.packageId,
+        recognized.version,
+      ));
+      if (
+        !indexRelease
+        || indexRelease.availability !== 'available'
+        || indexRelease.artifact.sha256 !== recognized.artifactSha256
+        || !hydrated
+      ) {
+        throw new TypeError('Unmanaged Regex removal release is unavailable');
+      }
+      const document = workshopReleaseDocumentPersistedSchema.parse(
+        hydrated.document,
+      );
+      const orderedEntryIds = [
+        ...document.ordering.worldbookOrder,
+        ...document.ordering.regexOrder,
+      ];
+      const recognizedEntries = new Map(recognized.entries.map((entry) => (
+        [entry.entryId, entry] as const
+      )));
+      if (
+        orderedEntryIds.length !== recognized.entries.length
+        || document.ordering.worldbookOrder.length !== 0
+        || orderedEntryIds.some((entryId) => {
+          const definition = document.entries[entryId];
+          const claim = recognizedEntries.get(entryId);
+          return definition?.type !== 'regex'
+            || claim?.sources.length !== 1
+            || claim.sources[0]?.kind !== 'regex';
+        })
+      ) {
+        throw new TypeError('Unmanaged Regex removal inventory is not exact');
+      }
+      const release = {
+        packageId: recognized.packageId,
+        version: recognized.version,
+        artifact: indexRelease.artifact,
+        releaseDocumentSha256: indexRelease.releaseDocument.sha256,
+      };
+      unmanagedRegexRemovals.push({
+        release,
+        entries: orderedEntryIds.map((entryId) => ({
+          entryId,
+          kind: 'regex' as const,
+        })),
+      });
+      releaseDocuments.push({
+        release,
+        bytes: hydrated.canonicalBytes.slice(),
+      });
     }
   });
 
@@ -772,6 +864,7 @@ export function createWorkshopTavernApplyPlanDraft(
           .sort(),
       },
       packages,
+      unmanagedRegexRemovals,
       builtinRegexChanges: cardChanges.builtinRegexChanges,
       primarySwitches: cardChanges.primarySwitches,
     })

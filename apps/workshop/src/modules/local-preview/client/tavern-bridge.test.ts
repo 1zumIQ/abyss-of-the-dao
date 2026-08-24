@@ -230,6 +230,7 @@ function plan(): WorkshopTavernResolvedTargetApplyPlanV2 {
         body: { mode: 'restore-signed' },
       }],
     }],
+    unmanagedRegexRemovals: [],
     builtinRegexChanges: [],
     primarySwitches: [],
   };

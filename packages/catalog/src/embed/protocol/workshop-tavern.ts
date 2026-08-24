@@ -737,6 +737,14 @@ export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
+export const workshopTavernUnmanagedRegexRemovalPackageSchemaV1 = z.strictObject({
+  release: workshopTavernReleaseIdentitySchemaV1,
+  entries: z.array(z.strictObject({
+    entryId: boundedIdentifierSchema,
+    kind: z.literal('regex'),
+  })).min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
 const workshopTavernBuiltinRegexImplementationSchemaV1 = z.strictObject({
   sourceComponentId: z.enum([
     WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
@@ -868,6 +876,9 @@ export const workshopTavernResolvedTargetApplyPlanSchemaV2 = z.strictObject({
   componentSelection: workshopTavernComponentSelectionStateSchemaV1,
   packages: z.array(workshopTavernPlanPackageSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  unmanagedRegexRemovals: z.array(
+    workshopTavernUnmanagedRegexRemovalPackageSchemaV1,
+  ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   builtinRegexChanges: z.array(
     workshopTavernBuiltinRegexChangeSchemaV1,
   ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
@@ -899,6 +910,48 @@ export const workshopTavernResolvedTargetApplyPlanSchemaV2 = z.strictObject({
       }
       entryIds.add(entry.entryId);
     }
+  }
+  for (const [packageIndex, pkg] of plan.unmanagedRegexRemovals.entries()) {
+    if (packageIds.has(pkg.release.packageId)) {
+      context.addIssue({
+        code: 'custom',
+        path: [
+          'unmanagedRegexRemovals',
+          packageIndex,
+          'release',
+          'packageId',
+        ],
+        message: 'Target and removal package IDs must be disjoint and unique',
+      });
+    }
+    packageIds.add(pkg.release.packageId);
+    for (const [entryIndex, entry] of pkg.entries.entries()) {
+      entryCount += 1;
+      if (entryIds.has(entry.entryId)) {
+        context.addIssue({
+          code: 'custom',
+          path: [
+            'unmanagedRegexRemovals',
+            packageIndex,
+            'entries',
+            entryIndex,
+            'entryId',
+          ],
+          message: 'Target and removal entry IDs must be unique',
+        });
+      }
+      entryIds.add(entry.entryId);
+    }
+  }
+  if (
+    plan.packages.length + plan.unmanagedRegexRemovals.length
+      > WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['unmanagedRegexRemovals'],
+      message: 'Plan release count exceeds its aggregate limit',
+    });
   }
   if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
     context.addIssue({

@@ -568,6 +568,7 @@ function tavernApplyPlan() {
         selectedComponentIds: [],
       },
       packages: [],
+      unmanagedRegexRemovals: [],
       builtinRegexChanges: [],
       primarySwitches: [],
     },
