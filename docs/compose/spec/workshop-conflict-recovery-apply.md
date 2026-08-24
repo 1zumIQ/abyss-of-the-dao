@@ -1,12 +1,62 @@
 ---
 feature: workshop-conflict-recovery-apply
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
 base: 28299185b715e968c380c0b3cf606657d630acca
+commits: 5df6541e3..c6d36fa2b
 ---
 
 # Workshop 冲突处理后的组件恢复与应用
+
+## Report
+
+### What was built
+
+- CardComponent 的当前选择统一由 proposal 持有；actual 只提供完整候选库存。冲突自动处理后退出
+  proposal 的 `MVU 状态栏` 会进入既有“未激活组件”，继续使用同一激活 action，撤销后恢复安全方案，
+  没有新增页面状态、备用列表或组件 ID 特判。
+- Tavern 控制器统一拥有本地 Regex 身份。签名 ID 被无关 Regex 占用时只重映射新目标并把最终 UUID
+  写入 ledger；唯一 marker 且完整 observable 正文等于本次已验证签名材料时，首次应用原位纳管现有
+  Regex。prepare/apply 之间的新分配身份、已纳管身份、内置 Regex 和首次纳管 Regex 都有 stale/CAS
+  保护；首次纳管候选在确认前被删除、改开关、替换身份或改正文时会在任何写入前拒绝。
+- 制品验证与本地物化诊断已经分层。Registry、ReleaseDocument、artifact hash、媒体类型、schema 和签名
+  仍由 verifier 严格验证；verified transport 之后的本地 Regex/世界书/plan 问题报告
+  `apply-preflight`。私有制品失败分为登录失效、暂时不可用、校验失败，UI 给出不同下一步，Console
+  只记录安全阶段，不记录 URL、状态码、令牌、响应正文或角色内容。
+
+### Verification
+
+- 聚焦控制器回归：PASS，1 file / 62 tests；最终 Scripts Tavern 模块：PASS，9 files / 157 tests。
+- Workshop Local Preview 模块：PASS，54 files / 632 tests；Scripts 与 Workshop typecheck、lint 全部
+  PASS；module boundaries：PASS，3462 production sources。
+- 最终提交 hook：PASS，29/29 tasks；Scripts 全套 48 files / 505 tests，Workflow 8/8，相关
+  typecheck、lint 与 module-boundary gate 均通过。
+- 最终本地 Preview bundle 使用
+  `pnpm build:script --channel preview --app-origin http://127.0.0.1:3001 --asset-origin http://127.0.0.1:3002`
+  构建通过；未发布、未部署、未写 Registry/R2/数据库或 Git 远端。
+- Fresh independent review：PASS；reviewed range 为
+  `28299185b715e968c380c0b3cf606657d630acca..c6d36fa2b`。首轮审查发现无台账首次纳管 Regex 的
+  prepare/apply CAS 缺口；`c6d36fa2b` 增加完整 identity/observable preflight 比较和删除/开关漂移
+  回归后复核通过，无剩余 Critical、High 或 Medium finding。
+
+### Real Chrome / SillyTavern journey
+
+1. 在真实 Chrome、`http://127.0.0.1:8000` SillyTavern、当前 3001 Workshop 和 3002 Preview Scripts
+   中读取 `《道渊》v5.3`；冲突恢复与自动处理把内置 `MVU 状态栏` 从主图移入“未激活组件”。详情继续
+   提供“激活 MVU 状态栏”，实际点击会重新形成预期冲突；撤销后回到自定义状态栏方案。
+2. 首次应用在私有制品服务可用后完成 prepare → 用户确认 → apply → final capture；随后重新读取显示
+   Tavern 已连接、检查完成、11 个节点/11 条关系、已安装 1、零调整和零待处理。最终 Preview bundle
+   重建后再次完整重载并重新读取，结果相同；旧的“安装内容读取或校验失败”与“写入中途失败”均未出现。
+3. 持久化终检确认 `《道渊》v5.3.png` 中两个内置状态栏 Regex 均为 `disabled: true`，自定义状态栏
+   Regex 为 `disabled: false`，且同一发布 marker 只有 1 项。新 managed Worldbook
+   `DaoYuan Workshop · 4faa171e-4b96-4f20-ae6e-f7952add3473.json` 包含 binding v1、ledger v3、
+   revision 1 与 component selection；ledger 复用现有 Regex ID
+   `39e14711-8acd-49b9-aa8b-b5c2ab88111b`，没有复制条目。
+4. 三个原有 Worldbook 与恢复副本逐字节 hash 相同；settings 只保留成功绑定和测试期间 SillyTavern UI
+   所需的变更。恢复目录为 `/tmp/daoyuan-tavern-conflict-e2e.spRtwS`，包含测试前 settings、三个原有
+   Worldbook 和当时当前角色 `《道渊》v5.31.png`。真实写入随后明确切换并作用于用户已授权修改的
+   `《道渊》v5.3`；该成功配置按授权保留，没有伪称恢复目录包含它的写前副本。
 
 ## [S1] Problem
 
@@ -62,7 +112,8 @@ Regex 当成未受控名称冲突。与此同时，私有安装内容客户端�
   Console 可保留隐私安全的内部原因，但 UI 不展示 Regex/世界书正文。
 - 对没有台账、但发布标记唯一的现有 Regex，控制器只在它的可观察正文逐字段等于本次已验证签名材料
   时采用现有本地 ID 并写入新台账；这是一条由签名内容证明的首次纳管路径，不是 marker-only 接管。
-  同名标记若正文有任何改动、重复或歧义仍在写入前失败。已纳管 Regex 继续完全由 ledger 身份驱动。
+  同名标记若正文有任何改动、重复或歧义仍在写入前失败。prepare 后该候选的 identity 或完整可观察
+  状态发生任何变化，也必须以 stale 在首个 mutation 前失败；已纳管 Regex 继续完全由 ledger 身份驱动。
 - 共享 Tavern failure schema 已有 `apply-preflight`、`regexes`、`worldbook` 和 `plan`，因此不扩展跨 realm
   协议。Workshop 私有安装内容读取错误收敛为授权失效、暂时不可用和校验失败三类；UI 分别给出登录、
   稍后重试和重新读取指引，暂不可用/校验失败只向 Console 投影安全阶段，不记录状态码、URL、令牌或正文。
@@ -99,9 +150,9 @@ Regex 当成未受控名称冲突。与此同时，私有安装内容客户端�
 - [x] T3.1: 收敛首次纳管与私有安装内容错误 — acceptance: 唯一标记且正文等于已验证签名材料的现有
   Regex 原位写入 ledger，不重复、不重分配 ID；正文漂移的同名标记仍失败；授权、可用性和校验错误得到
   不泄露隐私的独立 UI/Console 投影 (covers: S2.3; depends: T3)
-- [ ] T4: 完成本地工程与真实端到端验证 — acceptance: 聚焦测试、Workshop/Scripts 相关模块测试、
+- [x] T4: 完成本地工程与真实端到端验证 — acceptance: 聚焦测试、Workshop/Scripts 相关模块测试、
   typecheck、lint、module boundaries、fresh local Scripts bundle 与必要构建通过；Chrome 旅程在恢复副本
   保护下完成实际 apply/readback，并核对持久化结果 (covers: S2.4; depends: T2, T3)
-- [ ] T5: 完成 fresh 独立审查与交付记录 — acceptance: reviewer 覆盖规格符合性、正确性、数据完整性、
+- [x] T5: 完成 fresh 独立审查与交付记录 — acceptance: reviewer 覆盖规格符合性、正确性、数据完整性、
   安全边界和代码库一致性，无未解决 critical finding；spec 记录 reviewed range、验证与 journey evidence
   (covers: S1, S2; depends: T4)
