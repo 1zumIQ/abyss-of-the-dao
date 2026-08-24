@@ -20,6 +20,9 @@ import {
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import {
+  projectWorkshopDymodRegexToTavernV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -2296,6 +2299,59 @@ describe('Workshop Tavern controller', () => {
         scriptName: managedRegexMarker(0),
       }),
     ]));
+  });
+
+  it('adopts one exact signed marker Regex without duplicating local content', async () => {
+    const adapter = new FakeAdapter();
+    const marker = managedRegexMarker(0);
+    const existing = {
+      ...projectWorkshopDymodRegexToTavernV1(
+        signedRegex(0, '1.0.0'),
+        marker,
+        uncontrolledRegexId,
+        true,
+      ),
+      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+    };
+    adapter.state = { ...adapter.state, regexes: [existing] };
+    const createRegexId = vi.fn(() => remappedRegexId);
+    const harness = createHarness(adapter, { createRegexId });
+    const snapshot = await capture(harness);
+    const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0], {
+      enabled: false,
+    });
+
+    await apply(
+      harness,
+      selectedPlan,
+      'action_apply_exact_marker_adoption_01',
+    );
+
+    expect(createRegexId).not.toHaveBeenCalled();
+    expect(adapter.state.regexes).toEqual([{
+      ...existing,
+      enabled: false,
+    }]);
+    expect(managedLedger(adapter).packages[0]?.entries[0]).toMatchObject({
+      kind: 'regex',
+      regexId: uncontrolledRegexId,
+    });
+
+    const reread = await capture(harness);
+    await apply(
+      harness,
+      managedRegexPlan(reread.snapshotId, [0], {
+        bodyMode: 'preserve-current',
+        enabled: false,
+      }),
+      'action_apply_adopted_marker_again_01',
+      [],
+    );
+    expect(createRegexId).not.toHaveBeenCalled();
+    expect(adapter.state.regexes).toEqual([{
+      ...existing,
+      enabled: false,
+    }]);
   });
 
   it('rejects a local ownership-marker collision before creating a managed Regex', async () => {

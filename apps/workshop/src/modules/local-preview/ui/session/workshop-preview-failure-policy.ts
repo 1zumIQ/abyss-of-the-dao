@@ -35,7 +35,9 @@ export type WorkshopPreviewUiErrorCode =
   | 'check-incomplete'
   | 'check-engine-unavailable'
   | 'check-engine-failed'
+  | 'artifact-authorization-required'
   | 'artifact-unavailable'
+  | 'artifact-invalid'
   | 'tavern-plan-invalid'
   | 'tavern-baseline-refresh-required';
 
@@ -131,10 +133,24 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     retryable: true,
     stage: null,
   }),
+  artifactAuthorizationRequired: Object.freeze({
+    code: 'artifact-authorization-required',
+    category: 'action',
+    message: '登录状态已失效，本次尚未应用；请重新登录后重试。',
+    retryable: true,
+    stage: null,
+  }),
   artifactUnavailable: Object.freeze({
     code: 'artifact-unavailable',
     category: 'registry',
-    message: '安装内容读取或校验失败，本次尚未应用；请重试。',
+    message: '安装内容暂时无法读取，本次尚未应用；请稍后重试。',
+    retryable: true,
+    stage: null,
+  }),
+  artifactInvalid: Object.freeze({
+    code: 'artifact-invalid',
+    category: 'registry',
+    message: '安装内容校验未通过，本次尚未应用；请重新读取后重试。',
     retryable: true,
     stage: null,
   }),
@@ -347,7 +363,25 @@ export function classifyWorkshopPreviewFailure(
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {
-    return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable);
+    if (error.reason === 'authorization-required') {
+      return uiOnlyDisposition(
+        WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
+      );
+    }
+    if (error.reason === 'temporarily-unavailable') {
+      return reportableDisposition(
+        error,
+        WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
+        `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_UNAVAILABLE`,
+        { target: 'action' },
+      );
+    }
+    return reportableDisposition(
+      error,
+      WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
+      'WORKSHOP_PRIVATE_ARTIFACT_VERIFICATION_FAILED',
+      { target: 'action' },
+    );
   }
   if (error instanceof WorkshopPreviewWorkerProtocolError) {
     const presentation = withFailure(

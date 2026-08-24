@@ -216,9 +216,38 @@ describe('Workshop private artifact client', () => {
     await expect(client.download({
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
-    })).rejects.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+    })).rejects.toMatchObject({
+      reason: 'verification-failed',
+    });
     expect(fetch).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [401, 'authorization-required'],
+    [404, 'verification-failed'],
+    [503, 'temporarily-unavailable'],
+  ] as const)(
+    'classifies a %s capability response without exposing its body',
+    async (status, reason) => {
+      const data = await fixture();
+      const fetchCapability = vi.fn(async () => new Response('private', {
+        status,
+      }));
+      const client = createWorkshopPrivateArtifactClient({
+        origin,
+        fetchCapability,
+        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      });
+
+      await expect(client.download({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+      })).rejects.toMatchObject({
+        reason,
+        stage: 'capability',
+      });
+    },
+  );
 
   it('never includes the signed URL in public errors', async () => {
     const data = await fixture();
@@ -237,6 +266,10 @@ describe('Workshop private artifact client', () => {
       releaseDocumentBytes: data.releaseDocumentBytes,
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(WorkshopPrivateArtifactReadError);
+    expect(error).toMatchObject({
+      reason: 'temporarily-unavailable',
+      stage: 'artifact',
+    });
     expect(JSON.stringify(error)).not.toContain(signingUrl);
     expect((error as Error).message).not.toContain(signingUrl);
   });
@@ -259,7 +292,7 @@ describe('Workshop private artifact client', () => {
     await expect(client.download({
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
-    })).rejects.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+    })).rejects.toMatchObject({ reason: 'verification-failed' });
   });
 
   it('rejects a hung body read on caller abort without awaiting reader cancellation', async () => {

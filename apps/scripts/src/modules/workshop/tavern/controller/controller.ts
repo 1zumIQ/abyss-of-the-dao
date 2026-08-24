@@ -1114,13 +1114,40 @@ function materializeResolvedTarget(
             'Reusable Regex identity is unavailable',
           );
         }
+        const markerMatches = marker === null || current !== null
+          ? []
+          : capture.state.regexes.filter(
+              ({ scriptName }) => scriptName === marker,
+            );
+        if (markerMatches.length > 1) {
+          targetMaterializationFailure(
+            'regexes',
+            'Managed Regex marker identity is ambiguous',
+          );
+        }
+        const markerCandidate = markerMatches[0] ?? null;
+        const adoptable = markerCandidate !== null && signed?.kind === 'regex'
+          && sameJson(
+            markerCandidate,
+            workshopTavernObservedRegexSchemaV1.parse({
+              ...projectWorkshopDymodRegexToTavernV1(
+                signed.content,
+                marker!,
+                markerCandidate.id,
+                markerCandidate.enabled,
+              ),
+              substituteRegex: signed.content.substituteRegex,
+            }),
+          )
+          ? markerCandidate
+          : null;
         const hintedRegexId = options.regexIdHints?.get(entryKey(
           verifiedRelease.packageId,
           entry.entryId,
         ));
         const preferredRegexId = hintedRegexId
           ?? (signed?.kind === 'regex' ? signed.content.id : null);
-        const regexId = current?.id
+        const regexId = current?.id ?? adoptable?.id
           ?? (preferredRegexId === null
             ? targetMaterializationFailure(
                 'regexes',
@@ -1163,7 +1190,7 @@ function materializeResolvedTarget(
                 : 'none';
         regexes.push({
           identity: { ...identity, kind: 'regex' },
-          expected: current,
+          expected: current ?? adoptable,
           regex: target,
           mutation,
         });
