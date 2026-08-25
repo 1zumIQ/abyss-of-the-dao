@@ -1,0 +1,256 @@
+.c-markdown {
+  --markdown-heading-text: var(--gold-bright);
+  --markdown-body-text: color-mix(in srgb, var(--text) 92%, transparent);
+  --markdown-muted-text: var(--text-muted);
+  --markdown-accent: var(--gold);
+  --markdown-line: color-mix(in srgb, var(--gold) 28%, var(--line));
+  --markdown-soft-background: color-mix(in srgb, var(--gold) 7%, var(--panel-soft));
+  display: grid;
+  min-width: 0;
+  gap: 0.875rem;
+  color: var(--markdown-body-text);
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.c-markdown > :first-child {
+  margin-block-start: 0;
+}
+
+.c-markdown > :last-child {
+  margin-block-end: 0;
+}
+
+.c-markdown h2,
+.c-markdown h3,
+.c-markdown h4,
+.c-markdown h5,
+.c-markdown h6 {
+  margin: 0.9rem 0 0;
+  color: var(--markdown-heading-text);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.025em;
+  scroll-margin-block-start: calc(
+    var(--mobile-shell-topbar-size, 4rem)
+    + env(safe-area-inset-top, 0rem)
+    + 1rem
+  );
+}
+
+.c-markdown h2 {
+  padding-bottom: 0.5rem;
+  border-bottom: 0.0625rem solid var(--markdown-line);
+  font-size: clamp(1.35rem, 1.15rem + 0.55vw, 1.65rem);
+}
+
+.c-markdown h3 {
+  font-size: clamp(1.2rem, 1.08rem + 0.35vw, 1.4rem);
+}
+
+.c-markdown h4 {
+  font-size: 1.125rem;
+}
+
+.c-markdown h5 {
+  font-size: 1.025rem;
+}
+
+.c-markdown h6 {
+  color: color-mix(in srgb, var(--markdown-heading-text) 80%, var(--markdown-body-text));
+  font-size: 0.95rem;
+}
+
+.c-markdown p,
+.c-markdown ul,
+.c-markdown ol,
+.c-markdown blockquote,
+.c-markdown pre,
+.c-markdown table,
+.c-markdown hr {
+  margin: 0;
+}
+
+.c-markdown p,
+.c-markdown li {
+  color: var(--markdown-body-text);
+}
+
+.c-markdown ul,
+.c-markdown ol {
+  display: grid;
+  gap: 0.45rem;
+  padding-inline-start: 1.5rem;
+}
+
+.c-markdown ul {
+  list-style-type: "✦  ";
+}
+
+.c-markdown li {
+  padding-inline-start: 0.15rem;
+}
+
+.c-markdown li::marker {
+  color: var(--markdown-accent);
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.c-markdown li > ul,
+.c-markdown li > ol {
+  margin-block-start: 0.45rem;
+}
+
+.c-markdown .contains-task-list {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.c-markdown .task-list-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding-inline-start: 0;
+}
+
+.c-markdown .task-list-item > input {
+  flex: 0 0 auto;
+  accent-color: var(--markdown-accent);
+}
+
+.c-markdown a {
+  border-radius: 0.125rem;
+  color: var(--markdown-heading-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.16em;
+  transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.c-markdown a:hover {
+  background: color-mix(in srgb, var(--markdown-accent) 8%, transparent);
+  text-decoration-color: currentColor;
+}
+
+.c-markdown a:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-markdown strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.c-markdown del {
+  color: var(--markdown-muted-text);
+  text-decoration-color: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+.c-markdown blockquote {
+  padding: 0.75rem 1rem;
+  border-left: 0.1875rem solid var(--markdown-line);
+  border-radius: 0 0.25rem 0.25rem 0;
+  color: var(--markdown-muted-text);
+  background: var(--markdown-soft-background);
+}
+
+.c-markdown blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.c-markdown blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.c-markdown pre {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.8rem 0.9rem;
+  border: 0.0625rem solid var(--markdown-line);
+  border-radius: var(--radius-md, 0.375rem);
+  color: var(--markdown-body-text);
+  background: var(--markdown-soft-background);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+.c-markdown pre code {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+}
+
+.c-markdown :not(pre) > code {
+  box-decoration-break: clone;
+  padding: 0.1em 0.32em;
+  border-radius: 0.2rem;
+  color: var(--markdown-heading-text);
+  background: var(--markdown-soft-background);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.c-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.c-markdown th,
+.c-markdown td {
+  padding: 0.55rem 0.75rem;
+  border: 0.0625rem solid var(--markdown-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.c-markdown th {
+  color: var(--text);
+  background: var(--markdown-soft-background);
+  font-weight: 700;
+}
+
+.c-markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: 0.0625rem solid var(--markdown-line);
+}
+
+.c-markdown img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-md, 0.375rem);
+}
+
+[data-theme='light'] .c-markdown {
+  --markdown-body-text: color-mix(in srgb, var(--text) 90%, transparent);
+  --markdown-soft-background: color-mix(in srgb, var(--gold) 5%, var(--panel-soft));
+}
+
+[data-theme='light'] .c-markdown strong {
+  background: linear-gradient(
+    180deg,
+    transparent 75%,
+    color-mix(in srgb, var(--gold-bright) 12%, transparent) 25%
+  );
+}

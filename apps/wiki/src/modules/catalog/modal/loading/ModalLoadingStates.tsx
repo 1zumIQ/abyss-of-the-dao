@@ -138,7 +138,7 @@ export function CharacterModalLoadingState({
 
             <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
               {modalLoadingSections.map((index) => (
-                <div className="c-markdown-body c-markdown-body--loading" key={index}>
+                <div className="c-markdown c-markdown--loading" key={index}>
                   <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
                   <LoadingSkeleton className="c-loading-skeleton--line" />
                   <LoadingSkeleton className={index === 1 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
@@ -233,7 +233,7 @@ export function LoreModalLoadingState({
 
             <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
               {modalLoadingSections.map((index) => (
-                <div className="c-markdown-body c-markdown-body--loading" key={index}>
+                <div className="c-markdown c-markdown--loading" key={index}>
                   <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
                   <LoadingSkeleton className="c-loading-skeleton--line" />
                   <LoadingSkeleton className={index === 1 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
