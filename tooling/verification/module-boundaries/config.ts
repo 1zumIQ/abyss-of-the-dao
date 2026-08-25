@@ -2075,6 +2075,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/publication/server/retry-availability.ts',
+        importPath:
+          '@/modules/publication/server/retry-availability',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/publication/server/runtime.ts',
         importPath: '@/modules/publication/server/runtime',
       },

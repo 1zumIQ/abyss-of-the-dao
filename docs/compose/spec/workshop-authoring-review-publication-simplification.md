@@ -1,6 +1,6 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: delivered
+status: in-progress
 updated: 2026-08-25
 branch: preview-cf
 commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500755cf140085
@@ -262,6 +262,19 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   codebase consistency。任何 critical finding 修复后重跑受影响验证并复审；远端 cutover 不与重测试或
   reviewer 并行。
 
+### [S10.1] Real Authoring route and Worker module-graph regression
+
+- Cloudflare production build 成功不能代替真实路由加载。Authoring Server Component 与 API 的运行时
+  依赖图不得因为只读取 Publication 的一个纯 SQL helper 而加载 Publication 总入口、图片规范化实现或
+  `sharp` 的 Node 原生模块加载器；依赖必须直接指向实际 owner 模块，不增加 externalization、runtime
+  fallback 或兼容 wrapper。
+- 本地验证必须命中真实 Vinext Cloudflare dev server，而不是 static React harness 或 stubbed fetch
+  handler，并证明 `/workshop/dashboard`、`/workshop/create` 与 Authoring dashboard API 返回各自可控的
+  页面/鉴权响应，不在 route hydration 阶段抛异常。
+- Preview 验证必须覆盖真实已登录 dashboard 请求；公开未登录 shell、unit suite、构建或数据库 gate
+  均不能替代该证据。若修复需要部署，仍只允许已授权的 Preview Worker/Workflow，不触碰 Production、
+  Queue、Registry/R2 内容或业务数据。
+
 ## [S11] Out of Scope
 
 - 不重新设计审核权限、submission snapshot、mutation token/CAS、rejection feedback、自动 publication
@@ -274,6 +287,8 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
 - 不把 test-only helpers 提升为共享 runtime package，不执行全仓 dead-export/fixture 扫描，不删除 test
   file 或 `describe` 容器来追求数量。
 - 不执行 Production 数据/对象/Registry/Worker/Workflow 操作，不 push、merge 或发布 Scripts/CDN。
+- 不通过修改 Vinext、Cloudflare Vite plugin、`sharp`、Sentry 或 Node compatibility flags 掩盖本次依赖图
+  错误；不为一个 owner import 建立新的 facade/barrel、bundle framework 或兼容路径。
 
 ## Tasks
 
@@ -316,6 +331,10 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   Preview Neon/R2/Registry rebaseline 与匹配 Worker/Workflow 切换，fence 已释放；独立 dry-run 为
   complete/idempotent-verify-only、blockers=[]、mutationPerformed=false，Production/Queue/push/业务发布零变更
   (covers: S9, S10, S11; depends: T9)
+- [ ] T11: 修复并证明 Authoring 真实路由依赖闭包 — acceptance: Authoring 只从 Publication retry owner
+  读取所需 helper，Cloudflare Authoring route chunk 不再包含 `sharp`/`node:module.createRequire`；真实本地
+  Vinext dashboard/create/API 与已登录 Preview dashboard 均不再在模块加载阶段失败，并由 fresh reviewer
+  确认没有 externalization、兼容层或新的过度设计 (covers: S10.1, S11; depends: T10)
 
 ## Delivery Evidence
 

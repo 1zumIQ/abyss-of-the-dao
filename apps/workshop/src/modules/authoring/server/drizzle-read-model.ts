@@ -46,7 +46,9 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { publicationRetryAvailableAt } from '@/modules/publication/server';
+import {
+  publicationRetryAvailableAt,
+} from '@/modules/publication/server/retry-availability';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
