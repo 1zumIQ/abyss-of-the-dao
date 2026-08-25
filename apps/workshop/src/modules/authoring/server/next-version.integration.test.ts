@@ -550,7 +550,7 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { draftId: ids.draft } },
     ));
-    await expect(inTransaction((transaction) => authoring.saveDraft(
+    await expect(inTransaction((transaction) => authoring.updateBasic(
       owner,
       transaction,
       {
@@ -558,7 +558,9 @@ describe('Workshop next-version Draft persistence', () => {
         data: {
           draftId: ids.draft,
           expectedRevision: 0,
-          draft: { ...loaded.draft, version: '10.0.1' },
+          version: '10.0.1',
+          displayName: loaded.draft.displayName,
+          summary: loaded.draft.summary,
         },
       },
     ))).resolves.toMatchObject({ revision: 1, changed: true });
@@ -687,6 +689,11 @@ describe('Workshop next-version Draft persistence', () => {
               },
             },
           },
+          changedSlices: [
+            { kind: 'basic', itemKey: '' },
+            { kind: 'readme', itemKey: '' },
+            { kind: 'assets', itemKey: '' },
+          ],
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],
@@ -777,12 +784,14 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { draftId: ids.draft } },
     ));
-    await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+    await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
       schemaVersion: 1,
       data: {
         draftId: ids.draft,
         expectedRevision: 0,
-        draft: { ...loaded.draft, version: '10.0.1' },
+        version: '10.0.1',
+        displayName: loaded.draft.displayName,
+        summary: loaded.draft.summary,
       },
     }));
 
@@ -843,12 +852,14 @@ describe('Workshop next-version Draft persistence', () => {
         transaction,
         { schemaVersion: 1, data: { draftId: ids.draft } },
       ));
-      await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+      await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
         schemaVersion: 1,
         data: {
           draftId: ids.draft,
           expectedRevision: 0,
-          draft: { ...loaded.draft, version: '10.0.1' },
+          version: '10.0.1',
+          displayName: loaded.draft.displayName,
+          summary: loaded.draft.summary,
         },
       }));
 

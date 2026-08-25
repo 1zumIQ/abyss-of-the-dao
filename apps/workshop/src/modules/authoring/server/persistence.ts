@@ -11,7 +11,10 @@ import type {
   SavedAuthoringDraft,
   WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type {
+  AuthoringDraftSliceAddressV1,
+  ReadonlyAuthoringDraftDataV1,
+} from '@/modules/content/domain';
 import type { EncodedAuthoringDraft } from '@/modules/content/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
@@ -53,13 +56,6 @@ export type ListAuthoringPackagesRecord = Readonly<{
   actor: WorkshopActor;
 }>;
 
-export type SaveAuthoringDraftRecord = Readonly<{
-  actor: WorkshopActor;
-  draftId: string;
-  expectedRevision: number;
-  draft: AuthoringDraftDataV1;
-}>;
-
 export type AuthoringDraftIdentityDelta = Readonly<{
   createdEntryIds: readonly string[];
   deletedEntryIds: readonly string[];
@@ -68,7 +64,8 @@ export type AuthoringDraftIdentityDelta = Readonly<{
 }>;
 
 export type AuthoringDraftMutation<Result> = Readonly<{
-  draft: AuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV1;
+  changedSlices: readonly AuthoringDraftSliceAddressV1[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
 }>;
@@ -77,8 +74,10 @@ export type MutateAuthoringDraftRecord<Result> = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
-  /** Runs synchronously against a detached Draft after ownership, locks and revision checks. */
-  reduce: (currentDraft: AuthoringDraftDataV1) => AuthoringDraftMutation<Result>;
+  /** Runs synchronously against a readonly Draft after ownership, locks and revision checks. */
+  reduce: (
+    currentDraft: ReadonlyAuthoringDraftDataV1,
+  ) => AuthoringDraftMutation<Result>;
 }>;
 
 export type MutatedAuthoringDraft<Result> = Readonly<{
@@ -160,10 +159,6 @@ export interface WorkshopAuthoringPersistence<Transaction> {
     transaction: Transaction,
     record: ListAuthoringPackagesRecord,
   ): Promise<PersistenceResult<readonly AuthoringPackageListItem[]>>;
-  saveDraft(
-    transaction: Transaction,
-    record: SaveAuthoringDraftRecord,
-  ): Promise<PersistenceResult<SavedAuthoringDraft>>;
   mutateDraft<Result>(
     transaction: Transaction,
     record: MutateAuthoringDraftRecord<Result>,

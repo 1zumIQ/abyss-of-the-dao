@@ -1,6 +1,9 @@
 import 'server-only';
 
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type {
+  AuthoringDraftSliceAddressV1,
+  ReadonlyAuthoringDraftDataV1,
+} from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 
@@ -16,11 +19,12 @@ export type WorkshopImageDraftUpdateRecord = Readonly<{
 export type WorkshopImageLockedDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
-  draft: AuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV1;
 }>;
 
 export type WorkshopImageDraftUpdateProposal<Result> = Readonly<{
-  draft: AuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV1;
+  changedSlices: readonly AuthoringDraftSliceAddressV1[];
   identityDelta: Readonly<{
     createdEntryIds: readonly string[];
     deletedEntryIds: readonly string[];

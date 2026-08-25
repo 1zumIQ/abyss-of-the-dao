@@ -61,7 +61,6 @@ export type {
   PersistenceResult,
   PersistenceSuccess,
   PreparedDraftAssetReferenceRewrite,
-  SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from './persistence';
 export {

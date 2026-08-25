@@ -1,17 +1,23 @@
 import 'server-only';
 
 import {
-  requireWorkshopAuthoringDraftSectionSizes,
+  requireWorkshopAuthoringChangedSliceSizes,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
   assetIdSchema,
-  authoringDraftDataSchemaV1,
+  authoringDraftSliceAddressSchemaV1,
   entryIdSchema,
+  readAuthoringDraftSlice,
+  type AuthoringDraftSliceAddressV1,
   type AuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
-  encodeAuthoringDraftForStorage,
+  encodeAuthoringDraftSliceForStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
+  type AuthoringDraftSliceWrite,
 } from '@/modules/content/server';
 import {
   persistAuthoringDraftSlices,
@@ -74,8 +80,7 @@ export type LockedEditableDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
   revision: number;
-  draft: AuthoringDraftDataV1;
-  baseDraft: AuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV1;
   contentHash: string;
   payloadBytes: number;
   allocationContentBytes: number;
@@ -93,14 +98,15 @@ export type DraftProposalContext = Readonly<{
 export type DraftAfterWriteContext = Readonly<{
   transaction: WorkshopDatabaseTransaction;
   lockedDraft: LockedEditableDraft;
-  proposedDraft: AuthoringDraftDataV1;
+  proposedDraft: ReadonlyAuthoringDraftDataV1;
   savedDraft: SavedAuthoringDraft;
 }>;
 
 type Awaitable<Value> = Value | Promise<Value>;
 
 export type DraftUpdateProposal<Result> = Readonly<{
-  draft: AuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV1;
+  changedSlices: readonly AuthoringDraftSliceAddressV1[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
   /**
@@ -155,8 +161,8 @@ function changedRecordIds(
 }
 
 function requireExactIdentityDelta(
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
+  proposed: ReadonlyAuthoringDraftDataV1,
   declared: AuthoringDraftIdentityDelta,
 ): ExactIdentityDelta {
   const entries = changedRecordIds(current.entries, proposed.entries);
@@ -187,6 +193,36 @@ function requireExactIdentityDelta(
     createdAssetIds: assets.created,
     deletedAssetIds: assets.deleted,
   });
+}
+
+function requireChangedSlices(
+  rawAddresses: readonly AuthoringDraftSliceAddressV1[],
+): readonly AuthoringDraftSliceAddressV1[] {
+  const addresses: AuthoringDraftSliceAddressV1[] = [];
+  const identities = new Set<string>();
+  for (const rawAddress of rawAddresses) {
+    const address = authoringDraftSliceAddressSchemaV1.parse(rawAddress);
+    const identity = `${address.kind}\0${address.itemKey}`;
+    if (identities.has(identity)) {
+      throw new Error('Trusted Draft mutation declared a duplicate slice address');
+    }
+    identities.add(identity);
+    addresses.push(address);
+  }
+  return Object.freeze(addresses);
+}
+
+function encodeChangedSlices(
+  proposedDraft: AuthoringDraftDataV1,
+  changedSlices: readonly AuthoringDraftSliceAddressV1[],
+): readonly AuthoringDraftSliceWrite[] {
+  return Object.freeze(changedSlices.map((address) => Object.freeze({
+    address,
+    encoded: encodeAuthoringDraftSliceForStorage(
+      address,
+      readAuthoringDraftSlice(proposedDraft, address),
+    ),
+  })));
 }
 
 export async function lockEditableDraft(
@@ -358,7 +394,6 @@ export async function lockEditableDraft(
       packageType: lockedPackage.packageType,
       revision: draft.revision,
       draft: decodedDraft.data,
-      baseDraft: decodedDraft.baseData,
       contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
       allocationContentBytes: allocation.contentBytes,
@@ -378,21 +413,16 @@ export async function applyDraftUpdate<Result>(
   if (!locked.ok) return locked;
 
   const proposalStartedAt = profile ? performance.now() : 0;
-  // Preserve an untouched baseline for exact-delta verification. The proposal receives a detached
-  // Draft so server orchestration cannot accidentally mutate the locked snapshot in place.
-  const currentDraft = structuredClone(locked.value.draft);
+  const currentDraft = locked.value.draft;
   const proposal = await createProposal({
     transaction,
-    lockedDraft: {
-      ...locked.value,
-      draft: structuredClone(currentDraft),
-      baseDraft: structuredClone(locked.value.baseDraft),
-    },
+    lockedDraft: locked.value,
   });
   if (isPersistenceFailure(proposal)) return proposal;
 
-  const proposedDraft = authoringDraftDataSchemaV1.parse(proposal.draft);
-  requireWorkshopAuthoringDraftSectionSizes(proposedDraft);
+  const proposedDraft = parseAuthoringDraftForStorage(proposal.draft);
+  const changedSlices = requireChangedSlices(proposal.changedSlices);
+  requireWorkshopAuthoringChangedSliceSizes(proposedDraft, changedSlices);
   const identityDelta = requireExactIdentityDelta(
     currentDraft,
     proposedDraft,
@@ -400,7 +430,7 @@ export async function applyDraftUpdate<Result>(
   );
   profile?.('proposal-schema', performance.now() - proposalStartedAt);
   const canonicalStartedAt = profile ? performance.now() : 0;
-  const encodedDraft = encodeAuthoringDraftForStorage(proposedDraft);
+  const encodedDraft = encodeValidatedAuthoringDraftForStorage(proposedDraft);
   profile?.('canonical-hash', performance.now() - canonicalStartedAt);
   if (
     locked.value.contentHash === encodedDraft.contentHash
@@ -451,16 +481,14 @@ export async function applyDraftUpdate<Result>(
   )).returning({ revision: workshopAuthoringDrafts.revision });
   if (!updated) return failure('DRAFT_REVISION_CONFLICT');
 
+  const slicePlanningStartedAt = profile ? performance.now() : 0;
+  const sliceWrites = encodeChangedSlices(proposedDraft, changedSlices);
+  profile?.('slice-planning', performance.now() - slicePlanningStartedAt);
   await persistAuthoringDraftSlices(transaction, {
     draftId: record.draftId,
     draftRevision: nextRevision,
-    base: locked.value.baseDraft,
-    current: currentDraft,
-    proposed: proposedDraft,
+    writes: sliceWrites,
     updatedAt,
-    onPlanned: profile
-      ? (durationMs) => profile('slice-planning', durationMs)
-      : undefined,
   });
 
   if (identityDelta.createdEntryIds.length > 0) {
@@ -480,7 +508,11 @@ export async function applyDraftUpdate<Result>(
     );
   }
 
-  if (locked.value.packageType === 'mod' && nextUnpublishedContentBytes !== null) {
+  if (
+    locked.value.packageType === 'mod'
+    && nextUnpublishedContentBytes !== null
+    && encodedDraft.payloadBytes !== locked.value.allocationContentBytes
+  ) {
     const [updatedAllocation] = await transaction.update(
       workshopUnpublishedQuotaAllocations,
     ).set({
@@ -511,7 +543,7 @@ export async function applyDraftUpdate<Result>(
   await proposal.afterWrite?.({
     transaction,
     lockedDraft: locked.value,
-    proposedDraft: structuredClone(proposedDraft),
+    proposedDraft,
     savedDraft,
   });
 

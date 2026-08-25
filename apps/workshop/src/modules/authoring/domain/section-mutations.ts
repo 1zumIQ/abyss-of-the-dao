@@ -2,13 +2,12 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  authoringDraftDataSchemaV1,
   draftStylePathSchemaV1,
   labelSchema,
   normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
-  type AuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 
 import {
@@ -82,110 +81,115 @@ export type UpdateDraftStyleCommandV1 = z.infer<typeof updateDraftStyleCommandSc
 export type DeleteDraftStyleCommandV1 = z.infer<typeof deleteDraftStyleCommandSchemaV1>;
 export type ReorderDraftStylesCommandV1 = z.infer<typeof reorderDraftStylesCommandSchemaV1>;
 
-function parseDraft(candidate: AuthoringDraftDataV1): AuthoringDraftDataV1 {
-  return authoringDraftDataSchemaV1.parse(candidate);
-}
-
 export function updateDraftBasic(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   basic: Readonly<{ version: string; displayName: string; summary: string }>,
-): AuthoringDraftDataV1 {
-  return parseDraft({
+): ReadonlyAuthoringDraftDataV1 {
+  return {
     ...current,
     version: basic.version,
     displayName: basic.displayName,
     summary: basic.summary,
-  });
+  };
 }
 
 export function updateDraftRelations(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   relations: Readonly<{
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
   }>,
-): AuthoringDraftDataV1 {
-  return parseDraft({
+): ReadonlyAuthoringDraftDataV1 {
+  return {
     ...current,
     dependencies: { ...relations.dependencies },
     conflicts: { ...relations.conflicts },
-  });
+  };
 }
 
 export function updateDraftReadme(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   readme: string | null,
-): AuthoringDraftDataV1 {
-  return parseDraft({ ...current, readme });
+): ReadonlyAuthoringDraftDataV1 {
+  return { ...current, readme };
 }
 
 export function createDraftStyle(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   path: string,
   content: string,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   if (path in current.styles) {
     throw new WorkshopAuthoringError(
       'STYLE_PATH_CONFLICT',
       'The Draft style path is already in use',
     );
   }
-  return parseDraft({
+  return {
     ...current,
     styles: { ...current.styles, [path]: content },
     ordering: {
       ...current.ordering,
       styleOrder: [...current.ordering.styleOrder, path],
     },
-  });
+  };
 }
 
 export function updateDraftStyle(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   path: string,
   content: string,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
-  return parseDraft({
+  return {
     ...current,
     styles: { ...current.styles, [path]: content },
-  });
+  };
 }
 
 export function deleteDraftStyle(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   path: string,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
   const styles = { ...current.styles };
   delete styles[path];
-  return parseDraft({
+  return {
     ...current,
     styles,
     ordering: {
       ...current.ordering,
       styleOrder: current.ordering.styleOrder.filter((candidate) => candidate !== path),
     },
-  });
+  };
+}
+
+function isExactOrdering(
+  proposed: readonly string[],
+  expected: readonly string[],
+): boolean {
+  if (proposed.length !== expected.length) return false;
+  const proposedSet = new Set(proposed);
+  return proposedSet.size === proposed.length
+    && expected.every((value) => proposedSet.has(value));
 }
 
 export function reorderDraftStyles(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   styleOrder: readonly string[],
-): AuthoringDraftDataV1 {
-  const parsed = authoringDraftDataSchemaV1.safeParse({
-    ...current,
-    ordering: { ...current.ordering, styleOrder },
-  });
-  if (!parsed.success) {
+): ReadonlyAuthoringDraftDataV1 {
+  if (!isExactOrdering(styleOrder, Object.keys(current.styles))) {
     throw new WorkshopAuthoringError(
       'STYLE_ORDER_INVALID',
       'Draft style ordering must exactly cover the current styles',
     );
   }
-  return parsed.data;
+  return {
+    ...current,
+    ordering: { ...current.ordering, styleOrder: [...styleOrder] },
+  };
 }

@@ -5,8 +5,7 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 
 import {
@@ -59,9 +58,9 @@ export type RewrittenDraftAssetReferences = Readonly<{
 }>;
 
 function withRewrittenReferences(
-  draft: AuthoringDraftDataV1,
+  draft: ReadonlyAuthoringDraftDataV1,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   return {
     ...draft,
     readme: references.readme,
@@ -70,11 +69,11 @@ function withRewrittenReferences(
 }
 
 export function renameDraftAsset(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   path: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -99,37 +98,37 @@ export function renameDraftAsset(
       'The Draft asset path is already in use',
     );
   }
-  return authoringDraftDataSchemaV1.parse({
+  return {
     ...withRewrittenReferences(current, references),
     assets: {
       ...current.assets,
       [assetId]: { ...asset, path },
     },
-  });
+  };
 }
 
 export function deleteDraftAsset(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   return deleteDraftAssetWithScope(current, assetId, references, false);
 }
 
 export function deleteDraftCover(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   return deleteDraftAssetWithScope(current, assetId, references, true);
 }
 
 function deleteDraftAssetWithScope(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
   coverMutation: boolean,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -164,9 +163,9 @@ function deleteDraftAssetWithScope(
       },
     };
   }
-  return authoringDraftDataSchemaV1.parse({
+  return {
     ...withRewrittenReferences(current, references),
     entries,
     assets,
-  });
+  };
 }

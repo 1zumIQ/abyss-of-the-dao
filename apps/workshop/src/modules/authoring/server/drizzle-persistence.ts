@@ -13,10 +13,9 @@ import {
   type LoadedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
-  authoringDraftDataSchemaV1,
   packageVersionSchema,
-  projectDraftEntryPlatformIdentity,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftSliceAddressV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
   encodeAuthoringDraftForStorage,
@@ -44,7 +43,6 @@ import type {
   MutateDraftAssetRecord,
   PersistenceFailure,
   SchedulePrivateImageGcHandoffRecord,
-  SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
 import {
@@ -60,7 +58,6 @@ import {
   workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
@@ -165,57 +162,36 @@ function projectLoadedDraft(
   });
 }
 
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return rightSet.size === right.length && left.every((value) => rightSet.has(value));
-}
-
-function changedServerOwnedDraftFields(
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
-): boolean {
-  if (requireCanonicalJson(current.assets) !== requireCanonicalJson(proposed.assets)) return true;
-  if (!sameStringSet(Object.keys(current.dependencies), Object.keys(proposed.dependencies))) {
-    return true;
+function assetMutationChangedSlices(
+  current: ReadonlyAuthoringDraftDataV1,
+  proposed: ReadonlyAuthoringDraftDataV1,
+  deletedAssetId: string | null,
+): readonly AuthoringDraftSliceAddressV1[] {
+  const addresses: AuthoringDraftSliceAddressV1[] = [
+    { kind: 'assets', itemKey: '' },
+  ];
+  if (current.readme !== proposed.readme) {
+    addresses.push({ kind: 'readme', itemKey: '' });
   }
-  if (!sameStringSet(Object.keys(current.conflicts), Object.keys(proposed.conflicts))) {
-    return true;
-  }
-
-  const currentEntryIds = Object.keys(current.entries);
-  const proposedEntryIds = Object.keys(proposed.entries);
-  if (!sameStringSet(currentEntryIds, proposedEntryIds)) return true;
-
-  const proposedEntryIdSet = new Set(proposedEntryIds);
-  for (const orderedEntryId of [
-    ...proposed.ordering.worldbookOrder,
-    ...proposed.ordering.regexOrder,
-  ]) {
-    if (!proposedEntryIdSet.has(orderedEntryId)) return true;
-  }
-
-  for (const [entryId, proposedEntry] of Object.entries(proposed.entries)) {
-    const currentEntry = current.entries[entryId];
-    if (!currentEntry) return true;
-    const currentIdentity = projectDraftEntryPlatformIdentity(currentEntry);
-    const proposedIdentity = projectDraftEntryPlatformIdentity(proposedEntry);
-    if (
-      proposedIdentity.type !== currentIdentity.type
-      || proposedIdentity.localId !== currentIdentity.localId
-    ) {
-      return true;
+  for (const path of new Set([
+    ...Object.keys(current.styles),
+    ...Object.keys(proposed.styles),
+  ])) {
+    if (current.styles[path] !== proposed.styles[path]) {
+      addresses.push({ kind: 'style', itemKey: path });
     }
   }
-
-  for (const entry of Object.values(proposed.entries)) {
-    if (entry.type === 'regex') continue;
-    const referencedAssetIds = entry.content.images
-      .map(({ assetId }) => assetId)
-      .filter((assetId): assetId is string => assetId !== null);
-    if (referencedAssetIds.some((assetId) => !(assetId in proposed.assets))) return true;
+  if (deletedAssetId !== null) {
+    for (const [entryId, entry] of Object.entries(current.entries)) {
+      if (
+        entry.type !== 'regex'
+        && entry.content.images.some(({ assetId }) => assetId === deletedAssetId)
+      ) {
+        addresses.push({ kind: 'entry', itemKey: entryId });
+      }
+    }
   }
-  return false;
+  return Object.freeze(addresses);
 }
 
 function authoringDraftSelection() {
@@ -609,38 +585,15 @@ export function createDrizzleAuthoringPersistence(
       }
     },
 
-    async saveDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: SaveAuthoringDraftRecord,
-    ) {
-      const result = await applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-        const proposedDraft = authoringDraftDataSchemaV1.parse(record.draft);
-        if (changedServerOwnedDraftFields(lockedDraft.draft, proposedDraft)) {
-          return failure('SERVER_OWNED_DRAFT_FIELD_CHANGED');
-        }
-        return {
-          draft: proposedDraft,
-          identityDelta: {
-            createdEntryIds: [],
-            deletedEntryIds: [],
-            createdAssetIds: [],
-            deletedAssetIds: [],
-          },
-          result: undefined,
-        };
-      }, profileDraftUpdate);
-      if (!result.ok) return result;
-      return { ok: true as const, value: result.value.savedDraft };
-    },
-
     async mutateDraft<Result>(
       transaction: WorkshopDatabaseTransaction,
       record: MutateAuthoringDraftRecord<Result>,
     ) {
       return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-        const mutation = record.reduce(structuredClone(lockedDraft.draft));
+        const mutation = record.reduce(lockedDraft.draft);
         return {
           draft: mutation.draft,
+          changedSlices: mutation.changedSlices,
           identityDelta: mutation.identityDelta,
           result: mutation.result,
         };
@@ -766,6 +719,11 @@ export function createDrizzleAuthoringPersistence(
             : deleteDraftAsset(lockedDraft.draft, record.assetId, record.references);
         return {
           draft: proposedDraft,
+          changedSlices: assetMutationChangedSlices(
+            lockedDraft.draft,
+            proposedDraft,
+            deleting ? record.assetId : null,
+          ),
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],
