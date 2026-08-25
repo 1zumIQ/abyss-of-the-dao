@@ -75,7 +75,7 @@ export function createWorkshopReviewRuntime(
   });
   return createWorkshopReviewRequestService(requestIdentity, review, {
     async dispatchRegisteredAttempt(releasePublicationId) {
-      await workflowDispatch.dispatch({ kind: 'publication', releasePublicationId });
+      return workflowDispatch.dispatch({ kind: 'publication', releasePublicationId });
     },
   });
 }

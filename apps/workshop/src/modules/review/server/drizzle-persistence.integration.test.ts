@@ -46,11 +46,7 @@ const ids = {
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac37207',
   run: '019b1022-8a8e-7a86-96e8-3d458ac37208',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac37209',
-  claim1: '019b1022-8a8e-7a86-96e8-3d458ac3720a',
-  claim2: '019b1022-8a8e-7a86-96e8-3d458ac3720b',
-  claimAudit1: '019b1022-8a8e-7a86-96e8-3d458ac3720c',
-  claimAudit2: '019b1022-8a8e-7a86-96e8-3d458ac3720d',
-  releaseAudit: '019b1022-8a8e-7a86-96e8-3d458ac3720e',
+  validationClaimToken: '019b1022-8a8e-7a86-96e8-3d458ac3720a',
   decision: '019b1022-8a8e-7a86-96e8-3d458ac3720f',
   decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac37210',
   publication: '019b1022-8a8e-7a86-96e8-3d458ac37211',
@@ -241,7 +237,7 @@ async function seedAwaitingSubmission(): Promise<void> {
       ids.run,
       ids.snapshot,
       rulesetVersion,
-      ids.claim1,
+      ids.validationClaimToken,
       JSON.stringify(encodedReport.envelope),
       encodedReport.reportHash,
       JSON.stringify(encodedContent.envelope),
@@ -908,93 +904,6 @@ describe('Drizzle Workshop review persistence', () => {
         allowedPackageTypes: ['mod'],
       },
     ))).resolves.toEqual({ ok: false, code: 'REVIEW_FORBIDDEN' });
-  });
-
-  it('audits claim renewal/release and rejects an old claim fence', async () => {
-    const persistence = createDrizzleWorkshopReviewPersistence();
-    const first = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      expectedSnapshotHash: snapshotHash,
-      claimId: ids.claim1,
-      auditEventId: ids.claimAudit1,
-    }));
-    expect(first).toMatchObject({
-      ok: true,
-      value: { advisoryClaim: { claimGeneration: 1 } },
-    });
-    const second = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      expectedSnapshotHash: snapshotHash,
-      claimId: ids.claim2,
-      auditEventId: ids.claimAudit2,
-    }));
-    expect(second).toMatchObject({
-      ok: true,
-      value: { advisoryClaim: { claimGeneration: 2 } },
-    });
-    await expect(inTransaction((transaction) => persistence.releaseClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      claimId: ids.claim1,
-      claimGeneration: 1,
-      auditEventId: ids.releaseAudit,
-    }))).resolves.toEqual({ ok: false, code: 'REVIEW_CLAIM_CONFLICT' });
-    const released = await inTransaction((transaction) => persistence.releaseClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      claimId: ids.claim2,
-      claimGeneration: 2,
-      auditEventId: ids.releaseAudit,
-    }));
-    expect(released).toMatchObject({ ok: true, value: { changed: true } });
-    const audits = await database.query<{ event_type: string }>(`
-      select event_type from workshop_package_audit_events
-      where event_id in ('${ids.claimAudit1}', '${ids.claimAudit2}', '${ids.releaseAudit}')
-      order by event_type
-    `);
-    expect(audits.rows.map(({ event_type }) => event_type)).toEqual([
-      'submission_review_claim_acquire',
-      'submission_review_claim_release',
-      'submission_review_claim_renew',
-    ]);
-  });
-
-  it('fails closed when a persisted claim violates its public contract', async () => {
-    const persistence = createDrizzleWorkshopReviewPersistence();
-    const acquired = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      expectedSnapshotHash: snapshotHash,
-      claimId: ids.claim1,
-      auditEventId: ids.claimAudit1,
-    }));
-    expect(acquired).toMatchObject({ ok: true });
-
-    await database.exec('set session_replication_role = replica');
-    try {
-      await database.query(`
-        update workshop_submission_review_claims
-        set claimed_by_profile_id = '00000000-0000-4000-8000-000000000000'
-        where submission_id = $1
-      `, [ids.submission]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
-
-    const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {
-      packageType: 'all',
-      cursor: null,
-      limit: 30,
-      allowedPackageTypes: ['mod'],
-    }));
-    const detail = await inTransaction((transaction) => persistence.readSubmission(
-      transaction,
-      ids.submission,
-    ));
-    expect(queue).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
-    expect(detail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
   it('atomically persists approval, pending publication, audit, and workflow state', async () => {

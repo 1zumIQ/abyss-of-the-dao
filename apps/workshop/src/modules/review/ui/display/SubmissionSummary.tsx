@@ -58,16 +58,6 @@ export function SubmissionSummary({ submission, children }: SubmissionSummaryPro
           </div>
         </dl>
 
-        {submission.advisoryClaim.expiresAt !== null ? (
-          <p className="c-review-note c-review-note--info">
-            已有审核者领取，至{' '}
-            <time dateTime={submission.advisoryClaim.expiresAt}>
-              {formatWorkshopDate(submission.advisoryClaim.expiresAt)}
-            </time>
-            {' '}自动过期。领取只是分工提示，不影响审核权限。
-          </p>
-        ) : null}
-
         {children}
       </div>
     </section>

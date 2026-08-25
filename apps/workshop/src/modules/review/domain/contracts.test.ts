@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  acquireReviewClaimCommandSchemaV1,
   approveSubmissionCommandSchemaV1,
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
   rejectSubmissionCommandSchemaV1,
   releasePublicationStatusSchema,
-  reviewClaimAuditCodec,
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
   reviewQueueItemSchemaV1,
@@ -23,7 +21,6 @@ const ids = {
   decisionId: '01890d57-02d8-7cc1-98a1-123456789a06',
   publicationId: '01890d57-02d8-7cc1-98a1-123456789a07',
   feedbackId: '01890d57-02d8-7cc1-98a1-123456789a08',
-  claimId: '01890d57-02d8-7cc1-98a1-123456789a09',
   profileId: '01890d57-02d8-7cc1-98a1-123456789a0a',
 };
 
@@ -86,13 +83,6 @@ describe('Workshop review V1 contracts', () => {
       extension: true,
       data: { extension: true },
     }).data).toEqual({ packageType: 'all', cursor: null, limit: 30 });
-    expect(acquireReviewClaimCommandSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: {
-        submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
-      },
-    }).success).toBe(false);
     expect(getReviewSubmissionCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: { submissionId: ids.submissionId },
@@ -178,7 +168,7 @@ describe('Workshop review V1 contracts', () => {
     expect(releasePublicationStatusSchema.safeParse('cancelled').success).toBe(false);
   });
 
-  it('allows ownerless DLC queue items and keeps claim state advisory', () => {
+  it('allows ownerless DLC queue items and binds ownership to package type', () => {
     const queueItem = reviewQueueItemSchemaV1.parse({
       ...lineage,
       packageId: 'dlc:daoyuan.snow',
@@ -186,17 +176,9 @@ describe('Workshop review V1 contracts', () => {
       displayName: 'Snow',
       ownerProfileId: null,
       submittedAt: '2026-07-19T00:00:00.000Z',
-      advisoryClaim: {
-        claimId: ids.claimId,
-        claimedByProfileId: ids.profileId,
-        claimGeneration: 1,
-        claimedAt: '2026-07-19T00:00:00.000Z',
-        expiresAt: '2026-07-19T00:10:00.000Z',
-      },
     });
 
     expect(queueItem.ownerProfileId).toBeNull();
-    expect(queueItem.advisoryClaim?.claimGeneration).toBe(1);
     expect(reviewQueueItemSchemaV1.safeParse({
       ...queueItem,
       packageType: 'mod',
@@ -206,58 +188,5 @@ describe('Workshop review V1 contracts', () => {
       ...queueItem,
       ownerProfileId: ids.profileId,
     }).success).toBe(false);
-    expect(reviewQueueItemSchemaV1.safeParse({
-      ...queueItem,
-      advisoryClaim: {
-        ...queueItem.advisoryClaim,
-        expiresAt: '2026-07-18T23:59:00.000Z',
-      },
-    }).success).toBe(false);
-  });
-
-  it('persists every advisory claim audit action through one migratable codec', () => {
-    for (const [index, action] of (
-      ['acquire', 'renew', 'takeover', 'release'] as const
-    ).entries()) {
-      const encoded = reviewClaimAuditCodec.encode({
-        action,
-        submissionId: ids.submissionId,
-        claimId: ids.claimId,
-        generation: index + 1,
-        reviewerProfileId: ids.profileId,
-      });
-      expect(reviewClaimAuditCodec.decode(encoded)).toEqual(encoded);
-    }
-    expect(reviewClaimAuditCodec.safeDecode({
-      schemaVersion: 2,
-      data: {
-        action: 'acquire',
-        submissionId: ids.submissionId,
-        claimId: ids.claimId,
-        generation: 1,
-        reviewerProfileId: ids.profileId,
-      },
-    }).success).toBe(false);
-    expect(reviewClaimAuditCodec.decode({
-      schemaVersion: 1,
-      extension: true,
-      data: {
-        action: 'acquire',
-        submissionId: ids.submissionId,
-        claimId: ids.claimId,
-        generation: 1,
-        reviewerProfileId: ids.profileId,
-        future: true,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        action: 'acquire',
-        submissionId: ids.submissionId,
-        claimId: ids.claimId,
-        generation: 1,
-        reviewerProfileId: ids.profileId,
-      },
-    });
   });
 });

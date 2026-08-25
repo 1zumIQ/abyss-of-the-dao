@@ -9,7 +9,6 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
-  reviewClaimTransportSchemaV1,
   reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV1,
   projectReviewDiffDataTransport,
@@ -32,8 +31,6 @@ import {
   authorRejectedRevisionTransportSchemaV1,
   authorSubmissionRejectionTransportSchemaV1,
   authorRejectionRevisionCasTokenSchemaV1,
-  type ReviewClaimReadModelV1,
-  type ReviewClaimTransportV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionTransportV1,
   type ReviewDiffDataV1,
@@ -129,27 +126,8 @@ function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1
   return Object.freeze({ kind: 'community', publisherId });
 }
 
-export function projectReviewClaimTransport(
-  rawClaim: ReviewClaimReadModelV1 | null,
-  viewerProfileId: string,
-): ReviewClaimTransportV1 {
-  const ownedByViewer = rawClaim?.claimedByProfileId === viewerProfileId;
-  return reviewClaimTransportSchemaV1.parse({
-    claimed: rawClaim !== null,
-    expiresAt: rawClaim?.expiresAt ?? null,
-    ownedByViewer,
-    releaseToken: ownedByViewer && rawClaim !== null
-      ? {
-          claimId: rawClaim.claimId,
-          claimGeneration: rawClaim.claimGeneration,
-        }
-      : null,
-  });
-}
-
 export function projectReviewQueueItemTransport(
   rawItem: ReviewQueueItemV1,
-  viewerProfileId: string,
 ): ReviewQueueItemTransportV1 {
   const item = reviewQueueItemSchemaV1.parse(rawItem);
   return reviewQueueItemTransportSchemaV1.parse({
@@ -160,7 +138,6 @@ export function projectReviewQueueItemTransport(
     displayName: item.displayName,
     owner: projectOwner(item),
     submittedAt: item.submittedAt,
-    advisoryClaim: projectReviewClaimTransport(item.advisoryClaim, viewerProfileId),
   });
 }
 
@@ -175,7 +152,7 @@ export function projectReviewQueueTransport(
       ...(hasWorkshopReviewCapability(viewer, 'dlc') ? ['dlc' as const] : []),
     ],
     items: queue.items.map((item) => (
-      projectReviewQueueItemTransport(item, viewer.profileId)
+      projectReviewQueueItemTransport(item)
     )),
     nextCursor: queue.nextCursor,
   });
@@ -296,15 +273,11 @@ function locatorOptions(detail: ReviewSubmissionDetailReadModelV1) {
 
 export function projectReviewSubmissionDetailTransport(
   rawDetail: ReviewSubmissionDetailReadModelV1,
-  viewerProfileId: string,
 ): ReviewSubmissionDetailTransportV1 {
   const detail = reviewSubmissionDetailReadModelSchemaV1.parse(rawDetail);
   const content = detail.content.data;
   const projected = reviewSubmissionDetailTransportSchemaV1.parse({
-    submission: projectReviewQueueItemTransport(
-      detail.submission,
-      viewerProfileId,
-    ),
+    submission: projectReviewQueueItemTransport(detail.submission),
     mutationToken: projectReviewMutationToken(detail.submission),
     contentSummary: {
       dependencyCount: Object.keys(content.dependencies).length,

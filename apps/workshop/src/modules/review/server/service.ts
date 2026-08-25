@@ -4,25 +4,21 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { assetIdSchema, reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
-  acquireReviewClaimCommandSchemaV1,
   approveSubmissionCommandSchemaV1,
   createRejectedRevisionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
   rejectedRevisionReadModelSchemaV1,
   rejectSubmissionCommandSchemaV1,
   requirePublicationRetryCapability,
-  releaseReviewClaimCommandSchemaV1,
   reviewSubmissionDetailReadModelSchemaV1,
   reviewSubmissionIdSchema,
   submissionRejectionReadModelSchemaV1,
   WorkshopReviewError,
-  type AcquireReviewClaimCommandV1,
   type ApproveSubmissionCommandV1,
   type CreateRejectedRevisionCommandV1,
   type ListReviewQueueQueryV1,
   type RejectSubmissionCommandV1,
   type RejectedRevisionReadModelV1,
-  type ReleaseReviewClaimCommandV1,
   type ReviewDecisionReadModelV1,
   type ReviewDiffDataV1,
   type ReviewQueueReadModelV1,
@@ -56,7 +52,6 @@ import type {
   ReviewAssetPreviewPort,
   ReviewAssetPreviewStream,
   ReviewBaselinePort,
-  ReviewClaimMutation,
   ReviewPersistenceResult,
   ReviewSubmissionAssetRead,
   ReviewSubmissionRead,
@@ -69,7 +64,6 @@ const failureMessages: Readonly<Record<WorkshopReviewErrorCode, string>> = {
   SUBMISSION_ALREADY_DECIDED: 'The Workshop submission already has a different decision',
   SUBMISSION_SNAPSHOT_CONFLICT: 'The Workshop submission snapshot is stale',
   REVIEW_FORBIDDEN: 'The Workshop reviewer does not have the required permission',
-  REVIEW_CLAIM_CONFLICT: 'The Workshop review claim is owned by another lease',
   REVIEW_DEPENDENCY_INVALID: 'The Workshop submission is no longer publishable',
   REVIEW_FEEDBACK_LOCATOR_INVALID: 'The Workshop review feedback locator is invalid',
   REVIEW_REVISION_CONFLICT: 'The rejected Workshop revision conflicts with current state',
@@ -234,16 +228,6 @@ export type WorkshopReviewService<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<SubmissionRejectionReadModelV1>;
-  acquireClaim: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<ReviewClaimMutation>;
-  releaseClaim: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<ReviewClaimMutation>;
   decide: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -564,30 +548,6 @@ export function createWorkshopReviewService<Transaction>(
         feedback: decision.feedback,
         decidedAt: decision.decidedAt,
       });
-    },
-
-    async acquireClaim(actor, transaction, rawCommand) {
-      const command: AcquireReviewClaimCommandV1 =
-        acquireReviewClaimCommandSchemaV1.parse(rawCommand);
-      return unwrap(await options.persistence.acquireClaim(transaction, {
-        actor,
-        submissionId: command.data.submissionId,
-        expectedSnapshotHash: command.data.expectedSnapshotHash,
-        claimId: generateId(),
-        auditEventId: generateId(),
-      }));
-    },
-
-    async releaseClaim(actor, transaction, rawCommand) {
-      const command: ReleaseReviewClaimCommandV1 =
-        releaseReviewClaimCommandSchemaV1.parse(rawCommand);
-      return unwrap(await options.persistence.releaseClaim(transaction, {
-        actor,
-        submissionId: command.data.submissionId,
-        claimId: command.data.claimId,
-        claimGeneration: command.data.claimGeneration,
-        auditEventId: generateId(),
-      }));
     },
 
     async decide(actor, transaction, rawCommand) {

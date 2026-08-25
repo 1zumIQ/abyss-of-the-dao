@@ -130,7 +130,6 @@ function submissionRead(options: Readonly<{
         ? null
         : (options.ownerProfileId ?? ids.publisher),
       submittedAt: '2026-07-19T00:00:00.000Z',
-      advisoryClaim: null,
     },
     baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
@@ -218,8 +217,6 @@ function persistenceMock(
     listQueue: unused,
     readSubmission: unused,
     readSubmissionAsset: unused,
-    acquireClaim: unused,
-    releaseClaim: unused,
     lockDecisionTarget: unused,
     persistDecision: unused,
     ...overrides,
@@ -685,40 +682,7 @@ describe('Workshop review decision idempotency and current facts', () => {
   });
 });
 
-describe('Workshop review claims, integrity, and previews', () => {
-  it('passes distinct UUIDv7 claim and audit identities to the fenced persistence port', async () => {
-    const acquireClaim = vi.fn<
-      WorkshopReviewPersistence<null>['acquireClaim']
-    >(async (_transaction, record) => ({
-      ok: true as const,
-      value: {
-        submissionId: record.submissionId,
-        advisoryClaim: {
-          claimId: record.claimId,
-          claimedByProfileId: record.actor.profileId,
-          claimGeneration: 1,
-          claimedAt: '2026-07-19T00:00:00.000Z',
-          expiresAt: '2026-07-19T00:10:00.000Z',
-        },
-        changed: true,
-      },
-    }));
-    const review = service(persistenceMock({ acquireClaim }), {
-      generatedIds: [ids.claim, ids.audit],
-    });
-    await review.acquireClaim(actor(['moderator']), null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-      },
-    });
-    expect(acquireClaim).toHaveBeenCalledWith(null, expect.objectContaining({
-      claimId: ids.claim,
-      auditEventId: ids.audit,
-    }));
-  });
-
+describe('Workshop review integrity and previews', () => {
   it('fails closed when queue or detail persistence detects poisoned data', async () => {
     const review = service(persistenceMock({
       listQueue: async () => ({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' }),

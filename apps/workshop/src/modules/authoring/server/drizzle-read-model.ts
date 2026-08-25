@@ -46,9 +46,7 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import {
-  publicationFailureCodec,
-} from '@/modules/publication/domain';
+import { publicationRetryAvailableAt } from '@/modules/publication/server';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
@@ -107,6 +105,7 @@ import {
   WorkshopAuthoringReadModelError,
   type WorkshopAuthoringReadModel,
 } from './read-model';
+import { projectAuthorPublication } from './publication-projection';
 
 type PackageType = 'dlc' | 'mod';
 type WorkItemStatus =
@@ -195,9 +194,17 @@ type EditorEvidenceRow = Readonly<{
   releasePublicationId: string | null;
   publicationVersion: string | null;
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  publicationLeaseGeneration: number | null;
+  publicationActiveAttemptId: string | null;
+  publicationActiveWorkflowRunId: string | null;
+  publicationLeaseExpired: boolean | null;
+  publicationRetryAvailableAt: string | null;
   publicationCreatedAt: Date | null;
-  publicationUpdatedAt: Date | null;
+  publicationActivityUpdatedAt: Date | null;
+  attemptId: string | null;
   attemptStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  attemptGeneration: number | null;
+  attemptWorkflowRunId: string | null;
   attemptFailureEnvelope: unknown;
   attemptFailureHash: string | null;
 }>;
@@ -427,7 +434,11 @@ function workItemReleaseSubquery(transaction: WorkshopDatabaseTransaction) {
 function latestAttemptSubquery(transaction: WorkshopDatabaseTransaction) {
   return transaction.select({
     releasePublicationId: workshopPublicationAttempts.releasePublicationId,
+    attemptId: workshopPublicationAttempts.attemptId,
     status: workshopPublicationAttempts.status,
+    generation: workshopPublicationAttempts.generation,
+    workflowRunId: workshopPublicationAttempts.workflowRunId,
+    updatedAt: workshopPublicationAttempts.updatedAt,
     failureEnvelope: workshopPublicationAttempts.failureEnvelope,
     failureHash: workshopPublicationAttempts.failureHash,
     selectionRank: sql<number>`row_number() over (
@@ -742,43 +753,41 @@ function projectPublication(row: EditorContextRow) {
   if (
     !row.publicationVersion
     || !row.publicationStatus
+    || row.publicationLeaseGeneration === null
     || !row.publicationCreatedAt
-    || !row.publicationUpdatedAt
+    || !row.publicationActivityUpdatedAt
+    || !row.attemptId
+    || !row.attemptStatus
   ) {
     return integrityFailure('Workshop publication lineage is incomplete');
   }
-  let failure = null;
-  if (row.publicationStatus === 'failed') {
-    if (
-      row.attemptStatus !== 'failed'
-      || row.attemptFailureEnvelope === null
-      || !row.attemptFailureHash
-    ) {
-      return integrityFailure('Failed Workshop publication has no safe failure record');
-    }
-    try {
-      if (
-        sha256CanonicalJson(row.attemptFailureEnvelope).sha256
-        !== row.attemptFailureHash
-      ) {
-        return integrityFailure('Workshop publication failure hash does not match');
-      }
-      failure = publicationFailureCodec.decode(row.attemptFailureEnvelope).data;
-    } catch (error) {
-      if (error instanceof WorkshopAuthoringReadModelError) throw error;
-      return integrityFailure('Workshop publication failure is not current-readable');
-    }
-  } else if (row.attemptFailureEnvelope !== null || row.attemptFailureHash !== null) {
-    return integrityFailure('Active Workshop publication exposes a stale failure');
+  try {
+    return projectAuthorPublication({
+      releasePublicationId: row.releasePublicationId,
+      version: row.publicationVersion,
+      createdAt: row.publicationCreatedAt.toISOString(),
+      failureEnvelope: row.attemptFailureEnvelope,
+      failureHash: row.attemptFailureHash,
+      visibleState: {
+        aggregateStatus: row.publicationStatus,
+        leaseGeneration: row.publicationLeaseGeneration,
+        activeAttemptId: row.publicationActiveAttemptId,
+        activeWorkflowRunId: row.publicationActiveWorkflowRunId,
+        leaseExpired: row.publicationLeaseExpired,
+        retryAvailableAt: row.publicationRetryAvailableAt,
+        activityUpdatedAt: row.publicationActivityUpdatedAt.toISOString(),
+        latestAttempt: {
+          attemptId: row.attemptId,
+          status: row.attemptStatus,
+          generation: row.attemptGeneration,
+          workflowRunId: row.attemptWorkflowRunId,
+        },
+      },
+    });
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Workshop publication state is not current-readable');
   }
-  return {
-    releasePublicationId: row.releasePublicationId,
-    version: row.publicationVersion,
-    status: row.publicationStatus,
-    failure,
-    createdAt: row.publicationCreatedAt.toISOString(),
-    updatedAt: row.publicationUpdatedAt.toISOString(),
-  };
 }
 
 function assertApprovedDecision(row: EditorContextRow): void {
@@ -1029,9 +1038,23 @@ async function loadEditorEvidence(
     releasePublicationId: workshopReleasePublications.releasePublicationId,
     publicationVersion: workshopReleasePublications.version,
     publicationStatus: workshopReleasePublications.status,
+    publicationLeaseGeneration: workshopReleasePublications.leaseGeneration,
+    publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
+    publicationActiveWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
+    publicationLeaseExpired: sql<boolean | null>`case
+      when ${workshopReleasePublications.leaseExpiresAt} is null then null
+      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
+    end`,
+    publicationRetryAvailableAt: publicationRetryAvailableAt(),
     publicationCreatedAt: workshopReleasePublications.createdAt,
-    publicationUpdatedAt: workshopReleasePublications.updatedAt,
+    publicationActivityUpdatedAt: sql<Date | null>`greatest(
+      ${workshopReleasePublications.updatedAt},
+      ${latestAttempt.updatedAt}
+    )`,
+    attemptId: latestAttempt.attemptId,
     attemptStatus: latestAttempt.status,
+    attemptGeneration: latestAttempt.generation,
+    attemptWorkflowRunId: latestAttempt.workflowRunId,
     attemptFailureEnvelope: latestAttempt.failureEnvelope,
     attemptFailureHash: latestAttempt.failureHash,
   }).from(workshopAuthoringDrafts).innerJoin(

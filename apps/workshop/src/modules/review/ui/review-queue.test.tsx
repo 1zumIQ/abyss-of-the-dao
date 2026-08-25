@@ -34,12 +34,6 @@ function queue(
       displayName: 'Snow',
       owner: { kind: 'community', publisherId },
       submittedAt: '2026-07-19T00:00:00.000Z',
-      advisoryClaim: {
-        claimed: false,
-        expiresAt: null,
-        ownedByViewer: false,
-        releaseToken: null,
-      },
     }],
     nextCursor: null,
   };

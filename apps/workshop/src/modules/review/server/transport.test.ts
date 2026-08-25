@@ -61,7 +61,6 @@ function reviewDetail(draft = createReviewTestDraft()) {
       displayName: content.package.displayName,
       ownerProfileId: viewerProfileId,
       submittedAt: '2026-07-19T00:00:00.000Z',
-      advisoryClaim: null,
     },
     content: submissionContentCodec.encode(content),
     validationReport: {
@@ -132,7 +131,7 @@ describe('Workshop review server transport', () => {
       ...createReviewTestDraft(),
       readme: 'Private body marker',
     }));
-    const overview = projectReviewSubmissionDetailTransport(detail, viewerProfileId);
+    const overview = projectReviewSubmissionDetailTransport(detail);
     const serialized = JSON.stringify(overview);
 
     expect(overview.contentSummary).toMatchObject({ entryCount: 1, hasReadme: true });

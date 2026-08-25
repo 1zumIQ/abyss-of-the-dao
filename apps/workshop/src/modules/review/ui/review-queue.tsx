@@ -37,7 +37,6 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
           ))}
         </nav>
         <span className="c-toolbar__spacer" />
-        <p className="c-panel__meta">领取只是分工提示，不会改变任何人的审核权限。</p>
       </div>
 
       {queue.items.length === 0 ? (
@@ -61,17 +60,6 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
                   <span title={formatAbsoluteTime(item.submittedAt)}>
                     提交于 {formatRelativeTime(item.submittedAt)}
                   </span>
-                  {item.advisoryClaim.expiresAt === null ? (
-                    <span className="c-status c-status--muted">
-                      <span className="c-status__dot" aria-hidden="true" />
-                      尚未领取
-                    </span>
-                  ) : (
-                    <span className="c-status c-status--gold">
-                      <span className="c-status__dot" aria-hidden="true" />
-                      已领取至 {formatAbsoluteTime(item.advisoryClaim.expiresAt)}
-                    </span>
-                  )}
                 </div>
               </div>
               <div className="c-review-row__actions">

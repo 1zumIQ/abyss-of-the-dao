@@ -183,6 +183,37 @@ describe('Workshop explicit Workflow dispatch', () => {
     expect(persistence.acknowledge).not.toHaveBeenCalled();
   });
 
+  it('ends a publication attempt when its provider cannot start', async () => {
+    const persistence = createPersistence({
+      claimPublication: async () => publicationClaim,
+    });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => {
+        throw new Error('secret provider response');
+      }),
+    };
+    const service = createService(persistence, provider, 'preview');
+
+    await expect(service.dispatch({
+      kind: 'publication',
+      releasePublicationId: publicationClaim.work.kind === 'publication'
+        ? publicationClaim.work.releasePublicationId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(persistence.failPublication).toHaveBeenCalledWith(
+      transaction,
+      publicationClaim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    );
+    expect(persistence.recordFailure).not.toHaveBeenCalled();
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+  });
+
   it('fails an invalid provider identity without acknowledging it', async () => {
     const persistence = createPersistence();
     const service = createService(persistence, {

@@ -119,10 +119,6 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
       message: 'A revision already exists for this Workshop submission',
       status: 409,
     },
-    REVIEW_CLAIM_CONFLICT: {
-      message: 'The Workshop review claim has changed',
-      status: 409,
-    },
     REVIEW_DATA_INTEGRITY_FAILED: {
       message: 'The Workshop review data is temporarily unavailable',
       status: 503,

@@ -17,9 +17,6 @@ import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';
 import {
-  REVIEW_CLAIM_LEASE_MILLISECONDS,
-  reviewClaimAuditCodec,
-  reviewClaimReadModelSchemaV1,
   reviewDecisionDetailsCodec,
   reviewDecisionReadModelSchemaV1,
   reviewFeedbackCodec,
@@ -58,7 +55,6 @@ import {
   workshopReviewDecisions,
   workshopRoleGrants,
   workshopSubmissionPrivateImageReferences,
-  workshopSubmissionReviewClaims,
   workshopSubmissions,
   workshopValidationRuns,
   workshopValidationRulesets,
@@ -70,7 +66,6 @@ import {
   asc,
   desc,
   eq,
-  gt,
   inArray,
   isNull,
   lt,
@@ -290,33 +285,6 @@ function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null
     version: row.version,
   });
   return parsed.success ? parsed.data : null;
-}
-
-function activeClaimFromRow(
-  row: typeof workshopSubmissionReviewClaims.$inferSelect | null,
-) {
-  if (row === null) return null;
-  const parsed = reviewClaimReadModelSchemaV1.safeParse({
-    claimId: row.claimId,
-    claimedByProfileId: row.claimedByProfileId,
-    claimGeneration: row.claimGeneration,
-    claimedAt: row.claimedAt.toISOString(),
-    expiresAt: row.expiresAt.toISOString(),
-  });
-  return parsed.success ? parsed.data : undefined;
-}
-
-async function readActiveClaim(
-  transaction: WorkshopDatabaseTransaction,
-  lineage: ReviewSubmissionLineageV1,
-): Promise<ReturnType<typeof activeClaimFromRow>> {
-  const [row] = await transaction.select().from(
-    workshopSubmissionReviewClaims,
-  ).where(and(
-    eq(workshopSubmissionReviewClaims.submissionId, lineage.submissionId),
-    gt(workshopSubmissionReviewClaims.expiresAt, sql`statement_timestamp()`),
-  ));
-  return activeClaimFromRow(row ?? null);
 }
 
 async function readDecision(
@@ -542,15 +510,12 @@ async function projectSubmissionRead(
     const validationReportEnvelope = validationExecutionReportCodec.encode(report) as
       ReviewSubmissionRead['validationReportEnvelope'];
 
-    const advisoryClaim = await readActiveClaim(transaction, lineage);
-    if (advisoryClaim === undefined) return null;
     const queueItem = reviewQueueItemSchemaV1.parse({
       ...lineage,
       packageType: context.packageType,
       displayName: content.package.displayName,
       ownerProfileId: context.ownerProfileId,
       submittedAt: context.submittedAt,
-      advisoryClaim,
     });
     const decision = await readDecision(transaction, lineage, context.baseReleaseId);
     if (decision === undefined) return null;
@@ -624,12 +589,6 @@ async function listQueue(
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
-    claimId: workshopSubmissionReviewClaims.claimId,
-    claimSubmissionId: workshopSubmissionReviewClaims.submissionId,
-    claimedByProfileId: workshopSubmissionReviewClaims.claimedByProfileId,
-    claimGeneration: workshopSubmissionReviewClaims.claimGeneration,
-    claimedAt: workshopSubmissionReviewClaims.claimedAt,
-    expiresAt: workshopSubmissionReviewClaims.expiresAt,
   }).from(workshopSubmissions).innerJoin(
     workshopValidationRuns,
     eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
@@ -650,15 +609,6 @@ async function listQueue(
         workshopPackageVersionWorkflows.packageRecordId,
         workshopSubmissions.packageRecordId,
       ),
-    ),
-  ).leftJoin(
-    workshopSubmissionReviewClaims,
-    and(
-      eq(
-        workshopSubmissionReviewClaims.submissionId,
-        workshopSubmissions.submissionId,
-      ),
-      gt(workshopSubmissionReviewClaims.expiresAt, sql`statement_timestamp()`),
     ),
   ).where(and(
     isNull(workshopPackages.deletedAt),
@@ -696,22 +646,12 @@ async function listQueue(
         packageId: row.packageId,
         version: row.version,
       });
-      if (row.claimId !== null && row.claimSubmissionId !== row.submissionId) {
-        throw new TypeError('Queue review claim lineage is inconsistent');
-      }
       return reviewQueueItemSchemaV1.parse({
         ...lineage,
         packageType: row.packageType,
         displayName: summary.displayName,
         ownerProfileId: row.ownerProfileId,
         submittedAt: row.submittedAt,
-        advisoryClaim: row.claimId === null ? null : {
-          claimId: row.claimId,
-          claimedByProfileId: row.claimedByProfileId,
-          claimGeneration: row.claimGeneration,
-          claimedAt: row.claimedAt?.toISOString(),
-          expiresAt: row.expiresAt?.toISOString(),
-        },
       });
     });
     const last = items.at(-1);
@@ -724,170 +664,6 @@ async function listQueue(
   } catch {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-}
-
-async function acquireClaim(
-  transaction: WorkshopDatabaseTransaction,
-  record: Parameters<
-    WorkshopReviewPersistence<WorkshopDatabaseTransaction>['acquireClaim']
-  >[1],
-) {
-  const locked = await lockSubmissionContext(
-    transaction,
-    record.actor,
-    record.submissionId,
-  );
-  if (!locked.ok) return locked;
-  const context = locked.value;
-  if (
-    context.submission.snapshotHash !== record.expectedSnapshotHash
-    || context.workflowStatus !== 'awaiting_review'
-  ) {
-    return failure(context.submission.snapshotHash !== record.expectedSnapshotHash
-      ? 'SUBMISSION_SNAPSHOT_CONFLICT'
-      : 'SUBMISSION_NOT_REVIEWABLE');
-  }
-  const lineage = submissionLineage(context.submission);
-  if (!lineage) return failure('REVIEW_DATA_INTEGRITY_FAILED');
-  const existingDecision = await readDecision(
-    transaction,
-    lineage,
-    context.baseReleaseId,
-  );
-  if (existingDecision === undefined) return failure('REVIEW_DATA_INTEGRITY_FAILED');
-  if (existingDecision !== null) return failure('SUBMISSION_ALREADY_DECIDED');
-
-  const [existing] = await transaction.select().from(
-    workshopSubmissionReviewClaims,
-  ).where(eq(
-    workshopSubmissionReviewClaims.submissionId,
-    record.submissionId,
-  )).for('update');
-
-  const expiry = sql`statement_timestamp()
-    + ${REVIEW_CLAIM_LEASE_MILLISECONDS} * interval '1 millisecond'`;
-  if (!existing) {
-    const [inserted] = await transaction.insert(
-      workshopSubmissionReviewClaims,
-    ).values({
-      submissionId: context.submission.submissionId,
-      claimId: record.claimId,
-      claimedByProfileId: record.actor.profileId,
-      claimGeneration: 1,
-      claimedAt: sql`statement_timestamp()`,
-      expiresAt: expiry,
-      updatedAt: sql`statement_timestamp()`,
-    }).returning();
-    const claim = activeClaimFromRow(inserted ?? null);
-    if (claim) {
-      await transaction.insert(workshopPackageAuditEvents).values({
-        eventId: record.auditEventId,
-        packageRecordId: context.submission.packageRecordId,
-        eventType: 'submission_review_claim_acquire',
-        actorProfileId: record.actor.profileId,
-        detailsEnvelope: reviewClaimAuditCodec.encode({
-          action: 'acquire',
-          submissionId: record.submissionId,
-          claimId: claim.claimId,
-          generation: claim.claimGeneration,
-          reviewerProfileId: record.actor.profileId,
-        }),
-        occurredAt: sql`statement_timestamp()`,
-      });
-    }
-    return claim
-      ? success({ submissionId: record.submissionId, advisoryClaim: claim, changed: true })
-      : failure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-
-  const [updated] = await transaction.update(workshopSubmissionReviewClaims).set({
-    claimId: record.claimId,
-    claimedByProfileId: record.actor.profileId,
-    claimGeneration: existing.claimGeneration + 1,
-    claimedAt: sql`statement_timestamp()`,
-    expiresAt: expiry,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopSubmissionReviewClaims.submissionId, record.submissionId),
-    eq(workshopSubmissionReviewClaims.claimId, existing.claimId),
-    eq(workshopSubmissionReviewClaims.claimGeneration, existing.claimGeneration),
-    or(
-      eq(workshopSubmissionReviewClaims.claimedByProfileId, record.actor.profileId),
-      sql`${workshopSubmissionReviewClaims.expiresAt} <= statement_timestamp()`,
-    ),
-  )).returning();
-  const claim = activeClaimFromRow(updated ?? null);
-  if (claim) {
-    const action = existing.claimedByProfileId === record.actor.profileId
-      ? 'renew' as const
-      : 'takeover' as const;
-    await transaction.insert(workshopPackageAuditEvents).values({
-      eventId: record.auditEventId,
-      packageRecordId: context.submission.packageRecordId,
-      eventType: `submission_review_claim_${action}`,
-      actorProfileId: record.actor.profileId,
-      detailsEnvelope: reviewClaimAuditCodec.encode({
-        action,
-        submissionId: record.submissionId,
-        claimId: claim.claimId,
-        generation: claim.claimGeneration,
-        reviewerProfileId: record.actor.profileId,
-      }),
-      occurredAt: sql`statement_timestamp()`,
-    });
-  }
-  return claim
-    ? success({ submissionId: record.submissionId, advisoryClaim: claim, changed: true })
-    : failure('REVIEW_CLAIM_CONFLICT');
-}
-
-async function releaseClaim(
-  transaction: WorkshopDatabaseTransaction,
-  record: Parameters<
-    WorkshopReviewPersistence<WorkshopDatabaseTransaction>['releaseClaim']
-  >[1],
-) {
-  const locked = await lockSubmissionContext(
-    transaction,
-    record.actor,
-    record.submissionId,
-  );
-  if (!locked.ok) return locked;
-  if (!submissionLineage(locked.value.submission)) {
-    return failure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-  if (locked.value.workflowStatus !== 'awaiting_review') {
-    return failure('SUBMISSION_NOT_REVIEWABLE');
-  }
-  const [released] = await transaction.delete(workshopSubmissionReviewClaims).where(and(
-    eq(workshopSubmissionReviewClaims.submissionId, record.submissionId),
-    eq(workshopSubmissionReviewClaims.claimId, record.claimId),
-    eq(workshopSubmissionReviewClaims.claimGeneration, record.claimGeneration),
-    eq(workshopSubmissionReviewClaims.claimedByProfileId, record.actor.profileId),
-  )).returning({ submissionId: workshopSubmissionReviewClaims.submissionId });
-  if (released) {
-    await transaction.insert(workshopPackageAuditEvents).values({
-      eventId: record.auditEventId,
-      packageRecordId: locked.value.submission.packageRecordId,
-      eventType: 'submission_review_claim_release',
-      actorProfileId: record.actor.profileId,
-      detailsEnvelope: reviewClaimAuditCodec.encode({
-        action: 'release',
-        submissionId: record.submissionId,
-        claimId: record.claimId,
-        generation: record.claimGeneration,
-        reviewerProfileId: record.actor.profileId,
-      }),
-      occurredAt: sql`statement_timestamp()`,
-    });
-  }
-  return released
-    ? success({
-        submissionId: record.submissionId,
-        advisoryClaim: null,
-        changed: true,
-      })
-    : failure('REVIEW_CLAIM_CONFLICT');
 }
 
 async function persistDecision(
@@ -1031,11 +807,6 @@ async function persistDecision(
       updatedAt: sql`statement_timestamp()`,
     });
   }
-
-  await transaction.delete(workshopSubmissionReviewClaims).where(eq(
-    workshopSubmissionReviewClaims.submissionId,
-    lineage.submissionId,
-  ));
 
   const [transitioned] = await transaction.update(
     workshopPackageVersionWorkflows,
@@ -1306,8 +1077,6 @@ WorkshopReviewPersistence<WorkshopDatabaseTransaction> {
     },
 
     readSubmissionAsset,
-    acquireClaim,
-    releaseClaim,
 
     async lockDecisionTarget(transaction, record) {
       const locked = await lockSubmissionContext(

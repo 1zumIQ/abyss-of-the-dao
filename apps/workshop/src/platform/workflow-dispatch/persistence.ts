@@ -295,8 +295,10 @@ async function failPublication(
         : {
             code: 'PUBLICATION_WORKFLOW_START_FAILED',
             classification: 'workflow_start',
-            retryable: false,
-            safeMessage: 'Publication Workflow configuration is invalid',
+            retryable: failure.retryable,
+            safeMessage: failure.retryable
+              ? 'Publication Workflow could not start'
+              : 'Publication Workflow configuration is invalid',
           },
     ),
   );

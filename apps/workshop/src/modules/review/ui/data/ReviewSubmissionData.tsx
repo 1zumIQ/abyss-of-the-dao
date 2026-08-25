@@ -13,7 +13,6 @@ import {
   SubmissionContent,
   SubmissionSummary,
   ValidationReport,
-  isReviewClaimControlVisible,
   ReviewNotice,
   ReviewPage,
   reviewSubmissionPagePath,
@@ -22,7 +21,6 @@ import {
 import {
   PublicationRetry,
   ReviewDataFailure,
-  ReviewClaimControl,
   ReviewDecisionForm,
   ReviewErrorView,
   ReviewInlineDataState,
@@ -207,24 +205,10 @@ function ReviewSubmissionSections({
   sectionRetry: () => void;
 }>) {
   const { submission, decision } = detail;
-  const advisoryClaim = submission.advisoryClaim;
-  const claimKey = !advisoryClaim.claimed
-    ? 'review-claim:none'
-    : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
-  const showClaimControl = isReviewClaimControlVisible(decision);
   return (
     <div className="c-review-detail__layout">
       <div className="c-review-detail__aside">
-        <SubmissionSummary submission={submission}>
-          {showClaimControl ? (
-            <ReviewClaimControl
-              key={claimKey}
-              initialClaim={advisoryClaim}
-              mutationToken={detail.mutationToken}
-              submissionId={submission.submissionId}
-            />
-          ) : null}
-        </SubmissionSummary>
+        <SubmissionSummary submission={submission} />
         <ResolutionEvidence evidence={detail.resolution} />
         {publication ? (
           <>

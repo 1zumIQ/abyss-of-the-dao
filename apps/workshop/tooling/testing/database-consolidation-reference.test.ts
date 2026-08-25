@@ -12,8 +12,8 @@ describe('Workshop consolidation catalog reference', () => {
   it('is internally complete at the target column and trigger boundaries', async () => {
     const reference = await readWorkshopConsolidationReference();
 
-    expect(reference.target.catalogSummary.tables.count).toBe(45);
-    expect(reference.target.catalogSummary.functions.count).toBe(88);
+    expect(reference.target.catalogSummary.tables.count).toBe(44);
+    expect(reference.target.catalogSummary.functions.count).toBe(87);
     expect(reference.target.columns).toHaveLength(
       reference.target.catalogSummary.columns.count,
     );

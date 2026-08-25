@@ -2879,53 +2879,6 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_submission_review_claim()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	current_status workshop_work_item_status;
-BEGIN
-	SELECT workflow.status INTO current_status
-	FROM workshop_submissions AS submission
-	JOIN workshop_package_version_workflows AS workflow
-		ON workflow.work_item_id = submission.work_item_id
-		AND workflow.package_record_id = submission.package_record_id
-	WHERE submission.submission_id = NEW.submission_id
-	FOR SHARE OF submission, workflow;
-	IF NOT FOUND OR current_status IS DISTINCT FROM 'awaiting_review' THEN
-		RAISE EXCEPTION 'Workshop review claim does not bind an awaiting submission'
-			USING ERRCODE = '23514';
-	END IF;
-	IF NEW.claimed_at < statement_timestamp() - interval '1 second'
-		OR NEW.claimed_at > statement_timestamp() + interval '1 second'
-		OR NEW.updated_at IS DISTINCT FROM NEW.claimed_at THEN
-		RAISE EXCEPTION 'Workshop review claim must use the database clock'
-			USING ERRCODE = '23514';
-	END IF;
-	IF TG_OP = 'INSERT' THEN
-		IF NEW.claim_generation <> 1 THEN
-			RAISE EXCEPTION 'Workshop review claim generation must start at one'
-				USING ERRCODE = '23514';
-		END IF;
-		RETURN NEW;
-	END IF;
-	IF NEW.submission_id IS DISTINCT FROM OLD.submission_id
-		OR NEW.claim_id IS NOT DISTINCT FROM OLD.claim_id
-		OR NEW.claim_generation <> OLD.claim_generation + 1 THEN
-		RAISE EXCEPTION 'Workshop review claim identity, token, or generation is invalid'
-			USING ERRCODE = '23514';
-	END IF;
-	IF OLD.claimed_by_profile_id IS DISTINCT FROM NEW.claimed_by_profile_id
-		AND OLD.expires_at > statement_timestamp() THEN
-		RAISE EXCEPTION 'Active Workshop review claims can only be renewed by their reviewer'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_validation_admission_window()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -5871,8 +5824,6 @@ CREATE TRIGGER workshop_submission_private_images_immutable BEFORE DELETE OR UPD
 CREATE TRIGGER workshop_submission_private_images_sync_count AFTER INSERT OR DELETE ON workshop_submission_private_image_references FOR EACH ROW EXECUTE FUNCTION workshop_sync_submission_private_image_reference();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_submission_private_images_validate_quota_commit AFTER INSERT OR DELETE ON workshop_submission_private_image_references DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
---> statement-breakpoint
-CREATE TRIGGER workshop_submission_review_claims_guard BEFORE INSERT OR UPDATE ON workshop_submission_review_claims FOR EACH ROW EXECUTE FUNCTION workshop_guard_submission_review_claim();
 --> statement-breakpoint
 CREATE TRIGGER workshop_submissions_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_submissions FOR EACH ROW EXECUTE FUNCTION workshop_guard_submission();
 --> statement-breakpoint

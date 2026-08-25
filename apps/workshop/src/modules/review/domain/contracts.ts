@@ -35,17 +35,14 @@ import {
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
 export const ReviewDecisionSchemaVersion = 1 as const;
 export const ReviewFeedbackSchemaVersion = 1 as const;
-export const ReviewClaimAuditSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
 export const MAX_REVIEW_NOTE_CHARS = 2_000;
 export const MAX_REVIEW_FEEDBACK_ITEMS = 256;
 export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
-export const REVIEW_CLAIM_LEASE_MILLISECONDS = 10 * 60 * 1_000;
 
 export const reviewSubmissionIdSchema = z.uuidv7();
 export const reviewDecisionIdSchema = z.uuidv7();
-export const reviewClaimIdSchema = z.uuidv7();
 
 export {
   releasePublicationIdSchema,
@@ -229,22 +226,6 @@ export const reviewQueueItemSchemaV1 = z.strictObject({
   displayName: labelSchema,
   ownerProfileId: z.uuidv7().nullable(),
   submittedAt: z.iso.datetime({ offset: true }),
-  advisoryClaim: z.strictObject({
-    claimId: reviewClaimIdSchema,
-    claimedByProfileId: z.uuidv7(),
-    claimGeneration: z.number().int().positive().safe(),
-    claimedAt: z.iso.datetime({ offset: true }),
-    expiresAt: z.iso.datetime({ offset: true }),
-  }).refine(
-    ({ claimedAt, expiresAt }) => {
-      const lease = Date.parse(expiresAt) - Date.parse(claimedAt);
-      return lease > 0 && lease <= REVIEW_CLAIM_LEASE_MILLISECONDS;
-    },
-    {
-      path: ['expiresAt'],
-      message: 'Review claim expiry must be within the fixed advisory lease window',
-    },
-  ).nullable(),
 }).superRefine(({ packageId, packageType }, context) => {
   if (!packageId.startsWith(`${packageType}:`)) {
     context.addIssue({
@@ -275,59 +256,6 @@ export const reviewQueueResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewQueueReadModelSchemaV1,
 );
-
-const acquireReviewClaimDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  expectedSnapshotHash: sha256Schema,
-});
-
-/** Advisory only: a claim never grants or withholds review authorization. */
-export const acquireReviewClaimCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  acquireReviewClaimDataSchemaV1,
-);
-
-const releaseReviewClaimDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  claimId: reviewClaimIdSchema,
-  claimGeneration: z.number().int().positive().safe(),
-});
-
-export const releaseReviewClaimCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  releaseReviewClaimDataSchemaV1,
-);
-
-export const reviewClaimReadModelSchemaV1 = reviewQueueItemSchemaV1.shape.advisoryClaim
-  .unwrap();
-
-export const reviewClaimResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  z.object({
-    submissionId: reviewSubmissionIdSchema,
-    advisoryClaim: reviewClaimReadModelSchemaV1.nullable(),
-  }),
-);
-
-export const reviewClaimAuditDataSchemaV1 = z.object({
-  action: z.enum(['acquire', 'renew', 'takeover', 'release']),
-  submissionId: reviewSubmissionIdSchema,
-  claimId: reviewClaimIdSchema,
-  generation: z.number().int().positive().safe(),
-  reviewerProfileId: z.uuidv7(),
-});
-
-export const reviewClaimAuditEnvelopeSchemaV1 = createEnvelopeSchema(
-  ReviewClaimAuditSchemaVersion,
-  reviewClaimAuditDataSchemaV1,
-);
-
-export const reviewClaimAuditCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ReviewClaimAuditSchemaVersion,
-  dataSchema: reviewClaimAuditDataSchemaV1,
-  persistedSchema: reviewClaimAuditEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
 
 export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'ruleset_changed',
@@ -472,7 +400,6 @@ export const workshopReviewErrorCodeSchema = z.enum([
   'REVIEW_DEPENDENCY_INVALID',
   'REVIEW_FEEDBACK_LOCATOR_INVALID',
   'REVIEW_REVISION_CONFLICT',
-  'REVIEW_CLAIM_CONFLICT',
   'REVIEW_DATA_INTEGRITY_FAILED',
   'REVIEW_INFRASTRUCTURE_FAILED',
 ]);
@@ -510,14 +437,6 @@ export type {
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;
-export type AcquireReviewClaimCommandV1 = z.infer<
-  typeof acquireReviewClaimCommandSchemaV1
->;
-export type ReleaseReviewClaimCommandV1 = z.infer<
-  typeof releaseReviewClaimCommandSchemaV1
->;
-export type ReviewClaimReadModelV1 = z.infer<typeof reviewClaimReadModelSchemaV1>;
-export type ReviewClaimAuditDataV1 = z.infer<typeof reviewClaimAuditDataSchemaV1>;
 export type ReviewSubmissionDetailReadModelV1 = z.infer<
   typeof reviewSubmissionDetailReadModelSchemaV1
 >;

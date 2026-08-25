@@ -37,7 +37,6 @@ import {
   MAX_REVIEW_NOTE_CHARS,
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
-  reviewClaimIdSchema,
   reviewQueueCursorSchemaV1,
   reviewSubmissionIdSchema,
   reviewValidationStaleReasonSchemaV1,
@@ -118,31 +117,6 @@ export const reviewSubmissionOwnerTransportSchemaV1 = z.discriminatedUnion('kind
   }),
 ]);
 
-export const reviewClaimReleaseTokenSchemaV1 = z.object({
-  claimId: reviewClaimIdSchema,
-  claimGeneration: z.number().int().positive().safe(),
-});
-
-export const reviewClaimTransportSchemaV1 = z.object({
-  claimed: z.boolean(),
-  expiresAt: z.iso.datetime({ offset: true }).nullable(),
-  ownedByViewer: z.boolean(),
-  releaseToken: reviewClaimReleaseTokenSchemaV1.nullable(),
-}).superRefine((claim, context) => {
-  const valid = claim.claimed
-    ? claim.expiresAt !== null
-      && (claim.ownedByViewer === (claim.releaseToken !== null))
-    : claim.expiresAt === null
-      && !claim.ownedByViewer
-      && claim.releaseToken === null;
-  if (!valid) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Review claim visibility must match its active viewer-owned state',
-    });
-  }
-});
-
 export const reviewQueueItemTransportSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
   packageId: reviewPackageIdSchemaV1,
@@ -151,7 +125,6 @@ export const reviewQueueItemTransportSchemaV1 = z.object({
   displayName: labelSchema,
   owner: reviewSubmissionOwnerTransportSchemaV1,
   submittedAt: z.iso.datetime({ offset: true }),
-  advisoryClaim: reviewClaimTransportSchemaV1,
 }).superRefine(({ packageId, packageType, owner }, context) => {
   if (!packageId.startsWith(`${packageType}:`)) {
     context.addIssue({
@@ -354,22 +327,6 @@ export const reviewSubmissionDetailTransportResponseSchemaV1 = createEnvelopeSch
   reviewSubmissionDetailTransportSchemaV1,
 );
 
-export const reviewClaimTransportResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  z.object({
-    submissionId: reviewSubmissionIdSchema,
-    advisoryClaim: reviewClaimTransportSchemaV1,
-  }),
-);
-
-export const acquireReviewClaimTransportCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  z.object({
-    submissionId: reviewSubmissionIdSchema,
-    mutationToken: reviewSubmissionMutationTokenSchemaV1,
-  }),
-);
-
 export const approveSubmissionTransportCommandSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   z.object({
@@ -568,12 +525,6 @@ export const authorRejectedRevisionTransportResponseSchemaV1 =
 export type ReviewSubmissionOwnerTransportV1 = z.infer<
   typeof reviewSubmissionOwnerTransportSchemaV1
 >;
-export type ReviewClaimReleaseTokenV1 = z.infer<
-  typeof reviewClaimReleaseTokenSchemaV1
->;
-export type ReviewClaimTransportV1 = z.infer<
-  typeof reviewClaimTransportSchemaV1
->;
 export type ReviewQueueItemTransportV1 = z.infer<
   typeof reviewQueueItemTransportSchemaV1
 >;
@@ -609,9 +560,6 @@ export type ReviewSubmissionSectionQueryV1 = z.infer<
 >;
 export type ReviewSubmissionSectionTransportV1 = z.infer<
   typeof reviewSubmissionSectionTransportSchemaV1
->;
-export type AcquireReviewClaimTransportCommandV1 = z.infer<
-  typeof acquireReviewClaimTransportCommandSchemaV1
 >;
 export type ReviewDecisionTransportCommandV1 = z.infer<
   typeof reviewDecisionTransportCommandSchemaV1

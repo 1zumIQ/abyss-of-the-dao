@@ -95,7 +95,7 @@ function createService(
     CreateWorkshopPublicationRequestServiceOptions<TestTransaction>[
       'dispatcher'
     ]['dispatchRegisteredAttempt']
-  >(async () => undefined),
+  >(async () => ({ claimed: true, acknowledged: true })),
 ) {
   const identity: WorkshopRequestIdentity<TestTransaction> = {
     readActor: vi.fn(async () => actorResult),
@@ -372,5 +372,24 @@ describe('Workshop publication request service', () => {
       clientRequestId: ids.clientRequest,
     }, {})).resolves.toMatchObject({ changed: false });
     expect(dispatcher).not.toHaveBeenCalled();
+  });
+
+  it('does not report retry success when dispatch persistence is unconfirmed', async () => {
+    const dispatcher = vi.fn(async () => {
+      throw new Error('dispatch persistence unavailable');
+    });
+    const readPublicationStatus = vi.fn(async () => status());
+    const { service } = createService(
+      actor(['moderator']),
+      createAdministration({ readPublicationStatus }),
+      createAdministrationMutation(),
+      dispatcher,
+    );
+
+    await expect(service.retryPublication(request, {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.clientRequest,
+    }, {})).rejects.toThrow('dispatch persistence unavailable');
+    expect(readPublicationStatus).not.toHaveBeenCalled();
   });
 });
