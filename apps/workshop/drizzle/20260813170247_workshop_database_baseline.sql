@@ -1894,22 +1894,6 @@ CREATE TABLE "workshop_review_decisions" (
     ) is true)
 );
 --> statement-breakpoint
-CREATE TABLE "workshop_submission_review_claims" (
-	"submission_id" uuid PRIMARY KEY NOT NULL,
-	"claim_id" uuid NOT NULL,
-	"claimed_by_profile_id" uuid NOT NULL,
-	"claim_generation" integer DEFAULT 1 NOT NULL,
-	"claimed_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "workshop_submission_review_claims_claim_id_unique" UNIQUE("claim_id"),
-	CONSTRAINT "workshop_submission_review_claims_shape" CHECK ("workshop_submission_review_claims"."claim_generation" > 0
-      and "workshop_submission_review_claims"."expires_at" > "workshop_submission_review_claims"."claimed_at"
-      and "workshop_submission_review_claims"."expires_at" <= "workshop_submission_review_claims"."claimed_at" + interval '10 minutes'
-      and "workshop_submission_review_claims"."updated_at" >= "workshop_submission_review_claims"."claimed_at"),
-	CONSTRAINT "workshop_submission_review_claims_claim_id_v7" CHECK ("workshop_submission_review_claims"."claim_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-);
---> statement-breakpoint
 CREATE TABLE "workshop_submission_private_image_references" (
 	"submission_id" uuid NOT NULL,
 	"asset_id" uuid NOT NULL,
@@ -2274,8 +2258,6 @@ ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snap
 ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_submission_fk" FOREIGN KEY ("submission_id","package_record_id") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_reviewer_fk" FOREIGN KEY ("reviewer_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_audit_fk" FOREIGN KEY ("audit_event_id","package_record_id","reviewer_profile_id") REFERENCES "public"."workshop_package_audit_events"("event_id","package_record_id","actor_profile_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submission_review_claims" ADD CONSTRAINT "workshop_submission_review_claims_submission_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."workshop_submissions"("submission_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submission_review_claims" ADD CONSTRAINT "workshop_submission_review_claims_reviewer_fk" FOREIGN KEY ("claimed_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_submission_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."workshop_submissions"("submission_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_asset_fk" FOREIGN KEY ("asset_id") REFERENCES "public"."workshop_package_asset_identities"("asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_object_fk" FOREIGN KEY ("private_object_id","blob_id") REFERENCES "public"."workshop_private_image_objects"("private_object_id","blob_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -2360,8 +2342,6 @@ CREATE INDEX "workshop_registry_requests_claim_idx" ON "workshop_registry_public
 CREATE INDEX "workshop_registry_requests_package_idx" ON "workshop_registry_publication_requests" USING btree ("package_record_id","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_registry_snapshots_status_idx" ON "workshop_registry_snapshots" USING btree ("environment","status","generation");--> statement-breakpoint
 CREATE INDEX "workshop_review_decisions_package_decided_idx" ON "workshop_review_decisions" USING btree ("package_record_id","decided_at");--> statement-breakpoint
-CREATE INDEX "workshop_submission_review_claims_expiry_idx" ON "workshop_submission_review_claims" USING btree ("expires_at");--> statement-breakpoint
-CREATE INDEX "workshop_submission_review_claims_reviewer_idx" ON "workshop_submission_review_claims" USING btree ("claimed_by_profile_id","expires_at");--> statement-breakpoint
 CREATE INDEX "workshop_submission_private_images_object_idx" ON "workshop_submission_private_image_references" USING btree ("private_object_id");--> statement-breakpoint
 CREATE INDEX "workshop_submissions_package_submitted_idx" ON "workshop_submissions" USING btree ("package_record_id","submitted_at");--> statement-breakpoint
 CREATE INDEX "workshop_submissions_review_queue_keyset_idx" ON "workshop_submissions" USING btree ("submitted_at" DESC NULLS LAST,"submission_id" DESC NULLS LAST);--> statement-breakpoint

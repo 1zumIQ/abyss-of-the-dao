@@ -9,13 +9,11 @@ import {
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
-  acquireReviewClaimCommandSchemaV1,
   approveSubmissionCommandSchemaV1,
   createRejectedRevisionCommandSchemaV1,
   rejectSubmissionCommandSchemaV1,
   reviewSubmissionEntryRawTransportSchemaV1,
   WorkshopReviewError,
-  type AcquireReviewClaimTransportCommandV1,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
   type CreateAuthorRejectedRevisionCommandV1,
@@ -23,8 +21,6 @@ import {
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
   type ReviewDecisionTransportCommandV1,
-  type ReleaseReviewClaimCommandV1,
-  type ReviewClaimTransportV1,
   type ReviewDecisionTransportV1,
   type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
@@ -38,7 +34,6 @@ import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,
   projectAuthorSubmissionRejectionTransport,
-  projectReviewClaimTransport,
   projectReviewDecisionTransport,
   projectReviewDiffTransport,
   projectReviewQueueTransport,
@@ -54,6 +49,7 @@ import type {
   ReviewAssetPreviewRead,
   WorkshopReviewService,
 } from './service';
+import type { WorkshopWorkflowDispatchResult } from '@/platform/workflow-dispatch';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -63,7 +59,9 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
  * database transaction.
  */
 export type WorkshopApprovalPublicationDispatcher = Readonly<{
-  dispatchRegisteredAttempt: (releasePublicationId: string) => Promise<void>;
+  dispatchRegisteredAttempt: (
+    releasePublicationId: string,
+  ) => Promise<WorkshopWorkflowDispatchResult>;
 }>;
 
 export type WorkshopReviewRequestService = Readonly<{
@@ -100,28 +98,6 @@ export type WorkshopReviewRequestService = Readonly<{
     path: string,
     environment?: WorkshopEnvironment,
   ) => Promise<string>;
-  acquireClaim: (
-    request: Request,
-    command: AcquireReviewClaimTransportCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<Readonly<{
-    value: Readonly<{
-      submissionId: string;
-      advisoryClaim: ReviewClaimTransportV1;
-    }>;
-    changed: boolean;
-  }>>;
-  releaseClaim: (
-    request: Request,
-    command: ReleaseReviewClaimCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<Readonly<{
-    value: Readonly<{
-      submissionId: string;
-      advisoryClaim: ReviewClaimTransportV1;
-    }>;
-    changed: boolean;
-  }>>;
   decide: (
     request: Request,
     command: ReviewDecisionTransportCommandV1,
@@ -231,7 +207,6 @@ export function createWorkshopReviewRequestService<Transaction>(
             transaction,
             command.data.submissionId,
           ),
-          actor.profileId,
         ),
         environment,
       );
@@ -308,75 +283,6 @@ export function createWorkshopReviewRequestService<Transaction>(
       );
     },
 
-    async acquireClaim(request, command, environment) {
-      const result = await mutate(
-        request,
-        async (actor, transaction) => {
-          const detail = await review.getSubmission(
-            actor,
-            transaction,
-            command.data.submissionId,
-          );
-          if (!reviewMutationTokenMatches(detail.submission, command.data.mutationToken)) {
-            throw new WorkshopReviewError(
-              'SUBMISSION_SNAPSHOT_CONFLICT',
-              'The reviewer mutation token is stale',
-            );
-          }
-          const mutation = await review.acquireClaim(
-            actor,
-            transaction,
-            acquireReviewClaimCommandSchemaV1.parse({
-              schemaVersion: command.schemaVersion,
-              data: {
-                submissionId: command.data.submissionId,
-                expectedSnapshotHash: detail.submission.snapshotHash,
-              },
-            }),
-          );
-          return Object.freeze({
-            mutation,
-            advisoryClaim: projectReviewClaimTransport(
-              mutation.advisoryClaim,
-              actor.profileId,
-            ),
-          });
-        },
-        environment,
-      );
-      return Object.freeze({
-        value: Object.freeze({
-          submissionId: result.mutation.submissionId,
-          advisoryClaim: result.advisoryClaim,
-        }),
-        changed: result.mutation.changed,
-      });
-    },
-
-    async releaseClaim(request, command, environment) {
-      const result = await mutate(
-        request,
-        async (actor, transaction) => {
-          const mutation = await review.releaseClaim(actor, transaction, command);
-          return Object.freeze({
-            mutation,
-            advisoryClaim: projectReviewClaimTransport(
-              mutation.advisoryClaim,
-              actor.profileId,
-            ),
-          });
-        },
-        environment,
-      );
-      return Object.freeze({
-        value: Object.freeze({
-          submissionId: result.mutation.submissionId,
-          advisoryClaim: result.advisoryClaim,
-        }),
-        changed: result.mutation.changed,
-      });
-    },
-
     async decide(request, command, environment) {
       const result = await mutate(
         request,
@@ -418,14 +324,9 @@ export function createWorkshopReviewRequestService<Transaction>(
         result.changed
         && result.decision.outcome === 'approved'
       ) {
-        try {
-          await approvalDispatcher.dispatchRegisteredAttempt(
-            result.decision.releasePublication.releasePublicationId,
-          );
-        } catch {
-          // Approval is already committed. The dispatcher persists a safe start
-          // failure and the explicit reviewer retry endpoint owns recovery.
-        }
+        await approvalDispatcher.dispatchRegisteredAttempt(
+          result.decision.releasePublication.releasePublicationId,
+        );
       }
       return Object.freeze({
         value: projectReviewDecisionTransport(result.decision),

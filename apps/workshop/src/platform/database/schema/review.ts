@@ -3,7 +3,6 @@ import {
   check,
   foreignKey,
   index,
-  integer,
   jsonb,
   pgTable,
   text,
@@ -96,41 +95,4 @@ export const workshopReviewDecisions = pgTable('workshop_review_decisions', {
   ),
   index('workshop_review_decisions_package_decided_idx')
     .on(table.packageRecordId, table.decidedAt),
-]);
-
-export const workshopSubmissionReviewClaims = pgTable('workshop_submission_review_claims', {
-  submissionId: uuid('submission_id').primaryKey(),
-  claimId: uuid('claim_id').notNull(),
-  claimedByProfileId: uuid('claimed_by_profile_id').notNull(),
-  claimGeneration: integer('claim_generation').notNull().default(1),
-  claimedAt: timestamp('claimed_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-  expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-}, (table) => [
-  check(
-    'workshop_submission_review_claims_shape',
-    sql`${table.claimGeneration} > 0
-      and ${table.expiresAt} > ${table.claimedAt}
-      and ${table.expiresAt} <= ${table.claimedAt} + interval '10 minutes'
-      and ${table.updatedAt} >= ${table.claimedAt}`,
-  ),
-  check('workshop_submission_review_claims_claim_id_v7', uuidV7Check(table.claimId)),
-  foreignKey({
-    name: 'workshop_submission_review_claims_submission_fk',
-    columns: [table.submissionId],
-    foreignColumns: [workshopSubmissions.submissionId],
-  }).onDelete('cascade'),
-  foreignKey({
-    name: 'workshop_submission_review_claims_reviewer_fk',
-    columns: [table.claimedByProfileId],
-    foreignColumns: [workshopPublisherProfiles.profileId],
-  }).onDelete('restrict'),
-  unique('workshop_submission_review_claims_claim_id_unique').on(table.claimId),
-  index('workshop_submission_review_claims_expiry_idx').on(table.expiresAt),
-  index('workshop_submission_review_claims_reviewer_idx')
-    .on(table.claimedByProfileId, table.expiresAt),
 ]);

@@ -38,7 +38,7 @@ export function getWorkshopPublicationRequestService(
       getWorkshopPublicationAdministrationMutationService(),
     dispatcher: Object.freeze({
       async dispatchRegisteredAttempt(releasePublicationId: string) {
-        await getWorkshopWorkflowDispatchService().dispatch({
+        return getWorkshopWorkflowDispatchService().dispatch({
           kind: 'publication',
           releasePublicationId,
         });

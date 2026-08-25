@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import * as rejectionRoute from '../../authoring/submissions/[submissionId]/rejection/route';
 import * as revisionRoute from '../../authoring/submissions/[submissionId]/revision/route';
 import * as previewRoute from '../submissions/[submissionId]/assets/[assetId]/preview/route';
-import * as claimRoute from '../submissions/[submissionId]/claim/route';
 import * as decisionRoute from '../submissions/[submissionId]/decisions/route';
 import * as entryRoute from '../submissions/[submissionId]/entries/[entryId]/route';
 import * as readmeRoute from '../submissions/[submissionId]/readme/route';
@@ -27,12 +26,7 @@ describe('Workshop review Route Handler wiring', () => {
     expect(handler).toEqual(expect.any(Function));
   });
 
-  it('exposes both advisory claim methods without broadening other routes', () => {
-    expect(claimRoute.runtime).toBe('nodejs');
-    expect(claimRoute.dynamic).toBe('force-dynamic');
-    expect(claimRoute.POST).toEqual(expect.any(Function));
-    expect(claimRoute.DELETE).toEqual(expect.any(Function));
-
+  it('does not broaden queue, decision, or preview routes', () => {
     expect('POST' in queueRoute).toBe(false);
     expect('DELETE' in decisionRoute).toBe(false);
     expect('POST' in previewRoute).toBe(false);

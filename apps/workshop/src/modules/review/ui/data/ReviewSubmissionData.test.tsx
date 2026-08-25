@@ -47,7 +47,6 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/review/ui', () => ({
-  isReviewClaimControlVisible: () => false,
   PublicationStatus: ({ children }: { children?: ReactNode }) => <>{children}</>,
   ResolutionEvidence: () => <div>resolution</div>,
   ReviewDecision: () => <div>decision</div>,
@@ -77,7 +76,6 @@ function detail(id = submissionId) {
       packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
       displayName: 'Snow',
       version: '1.0.0',
-      advisoryClaim: { claimed: false },
     },
     decision: null,
     mutationToken,

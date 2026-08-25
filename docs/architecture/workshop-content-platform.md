@@ -1175,7 +1175,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 
 每个 MOD 与 DLC 的每个版本都必须走完对应审批。管理员界面至少提供：
 
-- 待审版本队列、过滤和领取状态。
+- 待审版本队列、过滤和 submission 状态。
 - 与上一已发布版本的结构化 diff。
 - Worldbook、Regex、Character、README 和设置的静态查看。
 - Blob 图片元数据和安全预览。

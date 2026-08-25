@@ -105,9 +105,6 @@ describe('Workshop SWR resource keys', () => {
     expect(workshopDataInvalidations.authoringPackageChanged()).toEqual([
       workshopDataKeys.authoringDashboard(),
     ]);
-    expect(workshopDataInvalidations.reviewClaimChanged('submission')).toEqual([
-      workshopDataKeys.reviewSubmission('submission'),
-    ]);
     expect(workshopDataInvalidations.reviewDecisionChanged('submission')).toEqual([
       workshopDataKeys.reviewSubmission('submission'),
     ]);

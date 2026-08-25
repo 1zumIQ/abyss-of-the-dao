@@ -331,7 +331,6 @@ describe('Workshop deterministic review diff', () => {
         displayName: 'Snow',
         ownerProfileId: null,
         submittedAt: '2026-07-19T00:00:00.000Z',
-        advisoryClaim: null,
       },
       content: submissionContentCodec.encode(content),
       validationReport,

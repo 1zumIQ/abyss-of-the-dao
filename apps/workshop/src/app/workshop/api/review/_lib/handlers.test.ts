@@ -30,7 +30,6 @@ const ids = {
   workItemId: '01890d57-02d8-7cc1-98a1-123456789a04',
   snapshotId: '01890d57-02d8-7cc1-98a1-123456789a05',
   validationRunId: '01890d57-02d8-7cc1-98a1-123456789a06',
-  claimId: '01890d57-02d8-7cc1-98a1-123456789a07',
   profileId: '01890d57-02d8-7cc1-98a1-123456789a08',
   decisionId: '01890d57-02d8-7cc1-98a1-123456789a09',
   publicationId: '01890d57-02d8-7cc1-98a1-123456789a0a',
@@ -51,7 +50,6 @@ const environment = Object.freeze({
 });
 const queuePath = '/workshop/api/review/submissions';
 const submissionPath = `${queuePath}/${ids.submissionId}`;
-const claimPath = `${submissionPath}/claim`;
 const decisionPath = `${submissionPath}/decisions`;
 const diffPath = `${submissionPath}/diff`;
 const rejectionPath = `/workshop/api/authoring/submissions/${ids.submissionId}/rejection`;
@@ -73,23 +71,6 @@ const lineage = {
   version: '1.0.0',
 };
 
-const claim = {
-  claimed: true,
-  expiresAt: '2026-07-19T00:05:00.000Z',
-  ownedByViewer: true,
-  releaseToken: {
-    claimId: ids.claimId,
-    claimGeneration: 1,
-  },
-};
-
-const unclaimed = {
-  claimed: false,
-  expiresAt: null,
-  ownedByViewer: false,
-  releaseToken: null,
-} as const;
-
 const queue: ReviewQueueTransportV1 = {
   allowedPackageTypes: ['mod', 'dlc'],
   items: [{
@@ -100,7 +81,6 @@ const queue: ReviewQueueTransportV1 = {
     displayName: 'Snow',
     owner: { kind: 'community', publisherId },
     submittedAt: '2026-07-19T00:00:00.000Z',
-    advisoryClaim: claim,
   }],
   nextCursor: {
     submittedAt: '2026-07-19T00:00:00.000Z',
@@ -213,8 +193,6 @@ function serviceWith(
     getSubmissionReadme: unexpected,
     getSubmissionEntry: unexpected,
     getSubmissionStyle: unexpected,
-    acquireClaim: unexpected,
-    releaseClaim: unexpected,
     decide: unexpected,
     getDiff: unexpected,
     getRejection: unexpected,
@@ -239,12 +217,12 @@ describe('Workshop review HTTP handlers', () => {
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = jsonRequest(claimPath, {
+    const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken },
+      data: { submissionId: ids.submissionId, mutationToken, note: null },
     });
 
-    const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
+    const response = await handlers.decide(bodyRequest, rejectedParams);
 
     expect(response.status).toBe(404);
     expect(bodyRequest.bodyUsed).toBe(false);
@@ -263,12 +241,12 @@ describe('Workshop review HTTP handlers', () => {
       },
     });
     const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = jsonRequest(claimPath, {
+    const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken },
+      data: { submissionId: ids.submissionId, mutationToken, note: null },
     });
 
-    const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
+    const response = await handlers.decide(bodyRequest, rejectedParams);
 
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({
@@ -286,12 +264,12 @@ describe('Workshop review HTTP handlers', () => {
     const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = jsonRequest(claimPath, {
+    const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken },
+      data: { submissionId: ids.submissionId, mutationToken, note: null },
     }, 'POST', headers);
 
-    const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
+    const response = await handlers.decide(bodyRequest, rejectedParams);
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
@@ -669,123 +647,23 @@ describe('Workshop review HTTP handlers', () => {
     },
   );
 
-  it.each([true, false])('returns claim acquisition %s with create/replay status', async (changed) => {
-    const acquireClaim = vi.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
-      value: { submissionId: ids.submissionId, advisoryClaim: claim },
-      changed,
-    }));
-    const handlers = createWorkshopReviewHttpHandlers({
-      getRequestService: () => serviceWith({ acquireClaim }),
-      environment,
-    });
-    const command = {
-      schemaVersion: 1 as const,
-      data: { submissionId: ids.submissionId, mutationToken },
-    };
-
-    const response = await handlers.acquireClaim(
-      jsonRequest(claimPath, command),
-      submissionParameters(),
-    );
-
-    expect(response.status).toBe(changed ? 201 : 200);
-    expect(acquireClaim).toHaveBeenCalledWith(
-      expect.any(Request),
-      command,
-      environment,
-    );
-    const body = await response.json();
-    expect(body).toEqual({
-      schemaVersion: 1,
-      data: { submissionId: ids.submissionId, advisoryClaim: claim },
-    });
-    expect(JSON.stringify(body)).not.toContain('profileId');
-  });
-
-  it('releases the exact advisory claim with a bounded versioned DELETE body', async () => {
-    const releaseClaim = vi.fn<WorkshopReviewRouteService['releaseClaim']>(async () => ({
-      value: { submissionId: ids.submissionId, advisoryClaim: unclaimed },
-      changed: true,
-    }));
-    const handlers = createWorkshopReviewHttpHandlers({
-      getRequestService: () => serviceWith({ releaseClaim }),
-      environment,
-    });
-    const command = {
-      schemaVersion: 1 as const,
-      data: {
-        submissionId: ids.submissionId,
-        claimId: ids.claimId,
-        claimGeneration: 1,
-      },
-    };
-
-    const response = await handlers.releaseClaim(
-      jsonRequest(claimPath, command, 'DELETE'),
-      submissionParameters(),
-    );
-
-    expect(response.status).toBe(200);
-    expect(releaseClaim).toHaveBeenCalledWith(expect.any(Request), command, environment);
-  });
-
-  it('rejects a forged release token and preserves a stale-token CAS conflict', async () => {
-    const releaseClaim = vi.fn<WorkshopReviewRouteService['releaseClaim']>(async () => {
-      throw new WorkshopReviewError(
-        'REVIEW_CLAIM_CONFLICT',
-        'private current claim generation',
-      );
-    });
-    const handlers = createWorkshopReviewHttpHandlers({
-      getRequestService: () => serviceWith({ releaseClaim }),
-      environment,
-    });
-    const forged = await handlers.releaseClaim(
-      jsonRequest(claimPath, {
-        schemaVersion: 1,
-        data: {
-          submissionId: ids.submissionId,
-          claimId: 'forged-claim',
-          claimGeneration: 1,
-        },
-      }, 'DELETE'),
-      submissionParameters(),
-    );
-    const stale = await handlers.releaseClaim(
-      jsonRequest(claimPath, {
-        schemaVersion: 1,
-        data: {
-          submissionId: ids.submissionId,
-          claimId: ids.claimId,
-          claimGeneration: 1,
-        },
-      }, 'DELETE'),
-      submissionParameters(),
-    );
-
-    expect(forged.status).toBe(400);
-    expect(stale.status).toBe(409);
-    await expect(stale.text()).resolves.not.toContain('current claim generation');
-    expect(releaseClaim).toHaveBeenCalledTimes(1);
-  });
-
   it('rejects mutation queries, path/body mismatches, media types, encodings, and size', async () => {
     const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const command = {
       schemaVersion: 1 as const,
-      data: { submissionId: ids.otherSubmissionId, mutationToken },
+      data: { submissionId: ids.otherSubmissionId, mutationToken, note: null },
     };
-    const query = await handlers.acquireClaim(
-      jsonRequest(`${claimPath}?force=true`, command),
+    const query = await handlers.decide(
+      jsonRequest(`${decisionPath}?force=true`, command),
       submissionParameters(),
     );
-    const mismatch = await handlers.acquireClaim(
-      jsonRequest(claimPath, command),
+    const mismatch = await handlers.decide(
+      jsonRequest(decisionPath, command),
       submissionParameters(),
     );
-    const media = await handlers.acquireClaim(
-      request(claimPath, {
+    const media = await handlers.decide(
+      request(decisionPath, {
         method: 'POST',
         headers: {
           Origin: publicSiteOrigin,
@@ -795,12 +673,12 @@ describe('Workshop review HTTP handlers', () => {
       }),
       submissionParameters(),
     );
-    const encoding = await handlers.acquireClaim(
-      jsonRequest(claimPath, command, 'POST', { 'Content-Encoding': 'gzip' }),
+    const encoding = await handlers.decide(
+      jsonRequest(decisionPath, command, 'POST', { 'Content-Encoding': 'gzip' }),
       submissionParameters(),
     );
-    const oversized = await handlers.acquireClaim(
-      jsonRequest(claimPath, {
+    const oversized = await handlers.decide(
+      jsonRequest(decisionPath, {
         ...command,
         data: { ...command.data, padding: 'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES) },
       }),
@@ -1086,7 +964,6 @@ describe('Workshop review HTTP handlers', () => {
     ['REVIEW_DEPENDENCY_INVALID', 422],
     ['REVIEW_FEEDBACK_LOCATOR_INVALID', 422],
     ['REVIEW_REVISION_CONFLICT', 409],
-    ['REVIEW_CLAIM_CONFLICT', 409],
     ['REVIEW_DATA_INTEGRITY_FAILED', 503],
     ['REVIEW_INFRASTRUCTURE_FAILED', 503],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
@@ -1138,19 +1015,19 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('validates transport-only idempotency metadata before choosing a status', async () => {
-    const acquireClaim = vi.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
-      value: { submissionId: ids.submissionId, advisoryClaim: claim },
+    const decide = vi.fn<WorkshopReviewRouteService['decide']>(async () => ({
+      value: decision,
       changed: 'yes',
     } as never));
     const handlers = createWorkshopReviewHttpHandlers({
-      getRequestService: () => serviceWith({ acquireClaim }),
+      getRequestService: () => serviceWith({ decide }),
       environment,
     });
 
-    const response = await handlers.acquireClaim(
-      jsonRequest(claimPath, {
+    const response = await handlers.decide(
+      jsonRequest(decisionPath, {
         schemaVersion: 1,
-        data: { submissionId: ids.submissionId, mutationToken },
+        data: { submissionId: ids.submissionId, mutationToken, note: null },
       }),
       submissionParameters(),
     );

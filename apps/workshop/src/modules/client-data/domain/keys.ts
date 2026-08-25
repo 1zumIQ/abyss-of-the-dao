@@ -292,9 +292,6 @@ export const workshopDataInvalidations = Object.freeze({
   authoringPackageChanged: () => (
     [workshopDataKeys.authoringDashboard()] as const
   ),
-  reviewClaimChanged: (submissionId: string) => (
-    [workshopDataKeys.reviewSubmission(submissionId)] as const
-  ),
   reviewDecisionChanged: (submissionId: string) => (
     [workshopDataKeys.reviewSubmission(submissionId)] as const
   ),

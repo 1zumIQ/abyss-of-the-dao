@@ -114,9 +114,36 @@ function canSubmitValidation(
     && validation.canSubmit;
 }
 
+function submissionReadinessDescription(
+  validation: AuthoringValidationView | null,
+  currentRevision: number,
+): string {
+  if (!validation) return '先运行完整校验；通过后才能提交审核。';
+  if (validation.status === 'queued' || validation.status === 'running') {
+    return '校验正在进行；完成且通过后才能提交审核。';
+  }
+  if (validation.status === 'failed') {
+    return '校验服务未完成本次检查；请重新校验。';
+  }
+  if (validation.purpose === 'submission_evidence') {
+    return '当前版本已经提交审核。';
+  }
+  if (isAuthoringValidationStale(validation, currentRevision)) {
+    return '内容已发生变化；请针对当前内容重新校验。';
+  }
+  if (validation.summary.gate !== 'passed') {
+    return '请修复校验问题，然后重新校验。';
+  }
+  return validation.canSubmit
+    ? '当前内容已通过完整校验，可以提交审核。'
+    : '当前报告不能用于提交；请重新校验。';
+}
+
 function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string {
   if (editor.publication?.status === 'succeeded') return '正式版本已经发布。';
-  if (editor.publication?.status === 'failed') return '发布时遇到问题；审核结果仍然有效，稍后可以重试。';
+  if (editor.publication?.status === 'failed') {
+    return '发布时遇到问题；审核结果仍然有效，有权限的审核者可在“发布任务”中重试。';
+  }
   if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return '审核已通过，正式发布正在后台执行。';
   if (editor.rejection) return '审核员已驳回此版本；请根据反馈创建修订草稿。';
   if (editor.submission) return '已提交审核；审核期间当前草稿只读。';
@@ -595,7 +622,7 @@ export function VersionSubmissionWorkspace({
                     {pending === 'validation' ? '正在校验…' : '开始校验'}
                   </Button>
                   <Button
-                    disabled={!editor.permissions.canSubmit || releaseLocked}
+                    disabled={!editor.permissions.canSubmit || releaseLocked || !submitReady}
                     onClick={() => void submit()}
                     size="sm"
                     type="button"
@@ -604,7 +631,10 @@ export function VersionSubmissionWorkspace({
                   </Button>
                 </>
               )}
-              description="保存草稿时不会自动运行；提交审核前需要通过一次完整检查。"
+              description={submissionReadinessDescription(
+                validationState.validation,
+                currentRevision,
+              )}
               notice={notice}
             />
             {showValidationDetails ? (

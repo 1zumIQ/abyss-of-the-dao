@@ -32,6 +32,7 @@ import {
   type WorkshopPublicationOperationsQuery,
 } from '@/modules/publication/domain';
 import { publicationError } from '@/modules/publication/server/publication-error';
+import type { WorkshopWorkflowDispatchResult } from '@/platform/workflow-dispatch';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -102,7 +103,9 @@ export type WorkshopPublicationAdministrationMutationPort<Transaction> = Readonl
 }>;
 
 export type WorkshopPublicationAttemptDispatcher = Readonly<{
-  dispatchRegisteredAttempt: (releasePublicationId: string) => Promise<void>;
+  dispatchRegisteredAttempt: (
+    releasePublicationId: string,
+  ) => Promise<WorkshopWorkflowDispatchResult>;
 }>;
 
 export type CreateWorkshopPublicationRequestServiceOptions<Transaction> = Readonly<{
@@ -229,12 +232,7 @@ export function createWorkshopPublicationRequestService<Transaction>(
       const registration: ManualRetryRegistration = mutation.result;
       /* The identity/profile transaction has committed before any Workflow start. */
       if (registration.changed && registration.preparation.status === 'ready') {
-        try {
-          await options.dispatcher.dispatchRegisteredAttempt(input.releasePublicationId);
-        } catch {
-          // Registration is committed. The dispatcher owns safe start failure
-          // persistence; another authorized manual retry is required.
-        }
+        await options.dispatcher.dispatchRegisteredAttempt(input.releasePublicationId);
       }
       const status = projectPublicationStatus(
         await options.administration.readPublicationStatus(

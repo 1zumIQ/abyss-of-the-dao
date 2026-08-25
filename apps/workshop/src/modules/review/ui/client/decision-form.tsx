@@ -297,9 +297,9 @@ export function ReviewDecisionForm({
             <Separator />
 
             <div className="c-review-form">
-              <div className="c-review-claim__head">
+              <div className="c-review-feedback-group__head">
                 <div>
-                  <h4 className="c-review-claim__title">精确反馈（可选）</h4>
+                  <h4 className="c-review-feedback-group__title">精确反馈（可选）</h4>
                   <p className="c-review-message">
                     定位反馈会随驳回决定一并交给作者。
                   </p>

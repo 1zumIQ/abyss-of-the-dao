@@ -1614,6 +1614,74 @@ describe('Drizzle Workshop publication runtime', () => {
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
+  it('blocks manual retry until an active dispatch lease expires', async () => {
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    const claim = await inTransaction(
+      (transaction) => dispatch.claimPublication(transaction, ids.publication),
+    );
+    expect(claim).not.toBeNull();
+
+    const operations = await inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ));
+    expect(operations).toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'pending',
+          canRetry: false,
+          retryAvailableAt: expect.any(String),
+        }],
+      },
+    });
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: 'pending',
+        executable: false,
+        retryAvailableAt: expect.any(String),
+      },
+    });
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toEqual({ ok: false, code: 'state_conflict' });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set created_at = created_at - interval '10 seconds',
+          dispatch_updated_at = statement_timestamp() - interval '2 seconds',
+          dispatch_lease_expires_at = statement_timestamp() - interval '1 second'
+        where attempt_id = $1
+      `, [ids.initialAttempt]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+  });
+
   it('takes over an expired dispatch lease and fences duplicate provider runs', async () => {
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const competingClaims = await Promise.all([
@@ -1728,6 +1796,63 @@ describe('Drizzle Workshop publication runtime', () => {
               code: 'PUBLICATION_DEVELOPMENT_WORKFLOW_UNSUPPORTED',
               classification: 'workflow_start',
               retryable: true,
+            },
+          },
+        }],
+      },
+    });
+  });
+
+  it.each([
+    {
+      name: 'transient provider failure',
+      expectedExecutable: true,
+      expectedRetryable: true,
+      start: async () => {
+        throw new Error('private provider failure');
+      },
+    },
+    {
+      name: 'invalid provider response',
+      expectedExecutable: false,
+      expectedRetryable: false,
+      start: async () => ({ workflowRunId: ' ' }),
+    },
+  ])('projects $name as a safe publication start failure', async ({
+    expectedExecutable,
+    expectedRetryable,
+    start,
+  }) => {
+    const service = createWorkshopWorkflowDispatchService({
+      environment: 'preview',
+      persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
+      provider: { start },
+      runTransaction: inTransaction,
+    });
+
+    await expect(service.dispatch({
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence().readStatus(
+        transaction,
+        ids.publication,
+      )
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: 'failed',
+        executable: expectedExecutable,
+        attempts: [{
+          status: 'failed',
+          failure: {
+            schemaVersion: 1,
+            data: {
+              code: 'PUBLICATION_WORKFLOW_START_FAILED',
+              classification: 'workflow_start',
+              retryable: expectedRetryable,
             },
           },
         }],

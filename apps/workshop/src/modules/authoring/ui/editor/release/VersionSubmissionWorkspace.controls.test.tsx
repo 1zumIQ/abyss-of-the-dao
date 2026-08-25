@@ -251,12 +251,14 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
   });
 
-  it('keeps the release actions enabled for an editable draft', () => {
+  it('requires a current passing validation before submission', () => {
     renderWorkspace();
 
     expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByText(/先运行完整校验/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
+    expect(api.submitDraft).not.toHaveBeenCalled();
   });
 
   it('keeps package deletion behind confirmation and disables it while pending', async () => {
@@ -335,7 +337,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       nextOffset: null,
     });
 
-    renderWorkspace();
+    renderWorkspace(editorModel({ validation: readModelRun() }));
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
@@ -382,13 +384,14 @@ describe('VersionSubmissionWorkspace release controls', () => {
       publication: null,
     });
 
-    renderWorkspace();
+    renderWorkspace(editorModel({ validation: readModelRun() }));
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
     const notice = await screen.findByText('校验服务无法完成本次检查。');
     expect(notice).toHaveAttribute('data-tone', 'error');
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByText(/重新校验/u)).toBeInTheDocument();
   });
 
   it('renders the reserved notice slot without a message by default', () => {

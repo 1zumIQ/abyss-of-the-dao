@@ -1,13 +1,13 @@
 import type { ReleasePublicationStatus } from './release-publication';
 
-export type ReviewerVisiblePublicationState = Readonly<{
+export type VisiblePublicationState = Readonly<{
   status: ReleasePublicationStatus;
   canRetry: boolean;
   retryAvailableAt: string | null;
   updatedAt: string;
 }>;
 
-export type ReviewerVisiblePublicationStateFacts = Readonly<{
+export type VisiblePublicationStateFacts = Readonly<{
   aggregateStatus: ReleasePublicationStatus;
   leaseGeneration: number;
   activeAttemptId: string | null;
@@ -15,6 +15,7 @@ export type ReviewerVisiblePublicationStateFacts = Readonly<{
   leaseExpired: boolean | null;
   retryAvailableAt: string | null;
   activityUpdatedAt: string;
+  latestAttemptFailureRetryable: boolean | null;
   latestAttempt: Readonly<{
     attemptId: string;
     status: ReleasePublicationStatus;
@@ -24,14 +25,21 @@ export type ReviewerVisiblePublicationStateFacts = Readonly<{
 }>;
 
 /**
- * Projects the reviewer-facing lifecycle without changing the aggregate's
+ * Projects the user-visible lifecycle without changing the aggregate's
  * execution semantics. Start failure and retry registration intentionally
  * leave short legal windows in which aggregate and latest-attempt status differ.
  */
-export function projectReviewerVisiblePublicationState(
-  facts: ReviewerVisiblePublicationStateFacts,
-): ReviewerVisiblePublicationState {
+export function projectVisiblePublicationState(
+  facts: VisiblePublicationStateFacts,
+): VisiblePublicationState {
   const updatedAt = facts.activityUpdatedAt;
+  if (
+    facts.latestAttempt.status === 'failed'
+      ? facts.latestAttemptFailureRetryable === null
+      : facts.latestAttemptFailureRetryable !== null
+  ) {
+    throw new TypeError('Publication attempt failure does not match its status');
+  }
   const hasActiveFence = facts.activeAttemptId !== null
     || facts.activeWorkflowRunId !== null
     || facts.leaseExpired !== null;
@@ -86,7 +94,11 @@ export function projectReviewerVisiblePublicationState(
 
   return Object.freeze({
     status: facts.latestAttempt.status,
-    canRetry: facts.retryAvailableAt === null,
+    canRetry: facts.retryAvailableAt === null
+      && (
+        facts.latestAttempt.status === 'pending'
+        || facts.latestAttemptFailureRetryable === true
+      ),
     retryAvailableAt: facts.retryAvailableAt,
     updatedAt,
   });

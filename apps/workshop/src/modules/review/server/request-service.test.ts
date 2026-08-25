@@ -6,7 +6,6 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import {
   createRejectedRevisionCommandSchemaV1,
-  WorkshopReviewError,
 } from '@/modules/review/domain';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
@@ -32,7 +31,7 @@ const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37103';
 const request = new Request('https://example.test/workshop/api/review');
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
 const noOpDispatcher: WorkshopApprovalPublicationDispatcher = Object.freeze({
-  dispatchRegisteredAttempt: async () => undefined,
+  dispatchRegisteredAttempt: async () => ({ claimed: true, acknowledged: true }),
 });
 const sessionEnvironment = Object.freeze({
   VERCEL_ENV: 'development',
@@ -65,13 +64,6 @@ const approvedDecision = {
   },
 };
 
-const approvedDecisionTransport = {
-  reviewer: { role: 'moderator', label: '审核员' },
-  decidedAt: approvedDecision.decidedAt,
-  outcome: 'approved',
-  note: null,
-  releasePublication: approvedDecision.releasePublication,
-} as const;
 const mutationToken = projectReviewMutationToken(approvedDecision);
 const mutationDetail = {
   submission: {
@@ -91,8 +83,6 @@ function reviewServiceMock(
     getSubmission: unused,
     getDiff: unused,
     getRejection: unused,
-    acquireClaim: unused,
-    releaseClaim: unused,
     decide: unused,
     approveSubmission: unused,
     rejectSubmission: unused,
@@ -304,7 +294,7 @@ describe('Workshop review request transaction boundaries', () => {
     expect(createRejectedRevision).toHaveBeenCalledTimes(1);
   });
 
-  it('dispatches only a newly committed approval and keeps start failure pending', async () => {
+  it('commits approval before dispatch and propagates an unconfirmed dispatch failure', async () => {
     const events: string[] = [];
     const transaction = { active: false };
     const identity = {
@@ -345,16 +335,14 @@ describe('Workshop review request transaction boundaries', () => {
       dispatcher,
     );
 
-    const result = await service.decide(request, {
+    await expect(service.decide(request, {
       schemaVersion: 1,
       data: {
         submissionId,
         mutationToken,
         note: null,
       },
-    });
-    expect(result).toEqual({ value: approvedDecisionTransport, changed: true });
-    expect(JSON.stringify(result)).not.toContain('profileId');
+    })).rejects.toThrow('provider detail must not escape');
     expect(events).toEqual([
       'transaction:start',
       'approval:persist',
@@ -364,7 +352,10 @@ describe('Workshop review request transaction boundaries', () => {
   });
 
   it('does not turn a decision replay or rejection into an implicit publication retry', async () => {
-    const dispatchRegisteredAttempt = vi.fn(async () => undefined);
+    const dispatchRegisteredAttempt = vi.fn(async () => ({
+      claimed: true,
+      acknowledged: true,
+    }));
     const identity = {
       readActor: async () => actor,
       withExistingActor: async () => null,
@@ -483,48 +474,4 @@ describe('Workshop review request transaction boundaries', () => {
     });
   });
 
-  it('throws a persistence failure inside the mutation callback so identity rolls back', async () => {
-    let committed = false;
-    let rolledBack = false;
-    const transaction = { active: false };
-    const identity = {
-      readActor: async () => actor,
-      withExistingActor: async () => null,
-      async withMutationActor(_request, mutation) {
-        transaction.active = true;
-        try {
-          const decision = await mutation(actor, transaction);
-          committed = decision.status === 'commit';
-          return {
-            actor,
-            created: false,
-            lookupKeyRotated: false,
-            result: decision.status === 'commit' ? decision.value : undefined,
-          } as never;
-        } catch (error) {
-          rolledBack = true;
-          throw error;
-        } finally {
-          transaction.active = false;
-        }
-      },
-    } satisfies WorkshopRequestIdentity<typeof transaction>;
-    const service = createWorkshopReviewRequestService(identity, reviewServiceMock({
-      getSubmission: async () => mutationDetail,
-      acquireClaim: async () => {
-        expect(transaction.active).toBe(true);
-        throw new WorkshopReviewError(
-          'REVIEW_CLAIM_CONFLICT',
-          'The review claim conflicts',
-        );
-      },
-    }), noOpDispatcher);
-
-    await expect(service.acquireClaim(request, {
-      schemaVersion: 1,
-      data: { submissionId, mutationToken },
-    })).rejects.toMatchObject({ code: 'REVIEW_CLAIM_CONFLICT' });
-    expect(rolledBack).toBe(true);
-    expect(committed).toBe(false);
-  });
 });

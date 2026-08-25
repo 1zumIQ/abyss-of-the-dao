@@ -7,7 +7,6 @@ import {
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import {
   WorkshopReviewProtocolSchemaVersion,
-  acquireReviewClaimTransportCommandSchemaV1,
   approveSubmissionTransportCommandSchemaV1,
   authorRejectedRevisionTransportResponseSchemaV1,
   authorSubmissionRejectionTransportResponseSchemaV1,
@@ -15,8 +14,6 @@ import {
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
   rejectSubmissionTransportCommandSchemaV1,
-  releaseReviewClaimCommandSchemaV1,
-  reviewClaimTransportResponseSchemaV1,
   reviewDecisionTransportResponseSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
@@ -24,13 +21,11 @@ import {
   reviewSubmissionEntryRawTransportResponseSchemaV1,
   reviewSubmissionSectionQuerySchemaV1,
   reviewSubmissionSectionTransportResponseSchemaV1,
-  type AcquireReviewClaimTransportCommandV1,
   type AuthorSubmissionRejectionTransportV1,
   type CreateAuthorRejectedRevisionCommandV1,
   type GetReviewAssetPreviewCommandV1,
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
-  type ReleaseReviewClaimCommandV1,
   type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransportV1,
@@ -75,10 +70,6 @@ const reviewDecisionCommandSchemaV1 = z.union([
   rejectSubmissionTransportCommandSchemaV1,
   approveSubmissionTransportCommandSchemaV1,
 ]);
-const reviewClaimMutationResultSchema = z.strictObject({
-  value: reviewClaimTransportResponseSchemaV1.shape.data,
-  changed: z.boolean(),
-});
 const reviewDecisionMutationResultSchema = z.strictObject({
   value: reviewDecisionTransportResponseSchemaV1.shape.data,
   changed: z.boolean(),
@@ -159,16 +150,6 @@ export type WorkshopReviewRouteService = Readonly<{
     path: string,
     environment?: WorkshopEnvironment,
   ) => Promise<string>;
-  acquireClaim: (
-    request: Request,
-    command: AcquireReviewClaimTransportCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<z.input<typeof reviewClaimMutationResultSchema>>;
-  releaseClaim: (
-    request: Request,
-    command: ReleaseReviewClaimCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<z.input<typeof reviewClaimMutationResultSchema>>;
   decide: (
     request: Request,
     command: ReviewDecisionCommandV1,
@@ -482,88 +463,6 @@ export function createWorkshopReviewHttpHandlers(
     }
   }
 
-  async function acquireClaim(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params, submissionParametersSchema);
-    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(
-      request,
-      acquireReviewClaimTransportCommandSchemaV1,
-    );
-    if (!body.ok) return workshopReviewHttpError(body.code, body.status);
-    if (body.value.data.submissionId !== parameters.submissionId) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = reviewClaimMutationResultSchema.parse(
-        await dependencies.getRequestService().acquireClaim(
-          request,
-          body.value,
-          dependencies.environment,
-        ),
-      );
-      const response = reviewClaimTransportResponseSchemaV1.parse({
-        schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
-        data: result.value,
-      });
-      return workshopBrowserJsonResponse(reviewClaimTransportResponseSchemaV1, response, {
-        status: result.changed ? 201 : 200,
-        headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'acquire_claim', projectWorkshopReviewHttpError, request);
-    }
-  }
-
-  async function releaseClaim(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params, submissionParametersSchema);
-    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(request, releaseReviewClaimCommandSchemaV1);
-    if (!body.ok) return workshopReviewHttpError(body.code, body.status);
-    if (body.value.data.submissionId !== parameters.submissionId) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = reviewClaimMutationResultSchema.parse(
-        await dependencies.getRequestService().releaseClaim(
-          request,
-          body.value,
-          dependencies.environment,
-        ),
-      );
-      return workshopBrowserJsonResponse(reviewClaimTransportResponseSchemaV1, {
-        schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
-        data: result.value,
-      }, {
-        status: 200,
-        headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'release_claim', projectWorkshopReviewHttpError, request);
-    }
-  }
-
   async function decide(
     request: Request,
     params: Promise<DynamicParameters>,
@@ -749,8 +648,6 @@ export function createWorkshopReviewHttpHandlers(
     getSubmissionReadme,
     getSubmissionEntry,
     getSubmissionStyle,
-    acquireClaim,
-    releaseClaim,
     decide,
     getDiff,
     getRejection,
