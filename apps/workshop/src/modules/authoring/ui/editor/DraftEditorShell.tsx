@@ -18,9 +18,8 @@ import { EditorBackLink } from './EditorBackLink';
 import { EditorSectionNav } from './EditorSectionNav';
 import { EditorSectionSelect } from './EditorSectionSelect';
 
-const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['workflowStatus'], string>> = {
+const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
   draft: '草稿',
-  submitted: '已提交',
   awaiting_review: '等待审核',
   rejected: '已驳回',
   approved: '已批准',
@@ -97,7 +96,7 @@ export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
                     <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
                       {editor.package.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
                     </Badge>
-                    <Badge variant="outline">{STATUS_COPY[editor.workflowStatus]}</Badge>
+                    <Badge variant="outline">{STATUS_COPY[editor.stage]}</Badge>
                     {editor.draft.frozen ? <Badge variant="destructive">只读版本</Badge> : null}
                   </div>
                 </div>

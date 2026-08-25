@@ -64,15 +64,13 @@ export function createWorkshopReviewOperationalRuntime(
     approvalPublicationPlan: Object.freeze({
       createPlan: decisionRuntimeRequired,
     }),
-    currentRuleset: activeWorkshopValidationRuleset.descriptor,
+    currentRulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
   });
   const operationalService: WorkshopReviewService<WorkshopDatabaseTransaction> =
     Object.freeze({
       ...service,
       decide: decisionRuntimeRequired,
-      approveSubmission: decisionRuntimeRequired,
-      rejectSubmission: decisionRuntimeRequired,
-  });
+    });
   return createWorkshopReviewRequestService(
     requestIdentity,
     operationalService,

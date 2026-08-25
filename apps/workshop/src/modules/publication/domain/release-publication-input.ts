@@ -29,7 +29,6 @@ export const releasePublicationInputDataSchemaV1 = z.object({
   snapshotHash: sha256Schema,
   validationRunId: z.uuidv7(),
   rulesetVersion: validationRulesetVersionSchema,
-  rulesetManifestHash: sha256Schema,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
   packageId: publicationPackageIdSchema,

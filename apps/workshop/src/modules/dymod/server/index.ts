@@ -4,7 +4,6 @@ export * from './archive-builder';
 export * from './archive-errors';
 export * from './archive-profile';
 export * from './archive-reader';
-export * from './archive-test-fixtures';
 export {
   decodeDymodArchiveVerificationContext,
   DymodArchiveVerificationContextSchemaVersion,

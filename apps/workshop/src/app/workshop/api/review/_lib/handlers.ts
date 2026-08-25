@@ -7,13 +7,14 @@ import {
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import {
   WorkshopReviewProtocolSchemaVersion,
-  approveSubmissionTransportCommandSchemaV1,
   authorRejectedRevisionTransportResponseSchemaV1,
   authorSubmissionRejectionTransportResponseSchemaV1,
   createAuthorRejectedRevisionCommandSchemaV1,
+  createAuthorRejectedRevisionRequestCommandSchemaV1,
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-  rejectSubmissionTransportCommandSchemaV1,
+  reviewDecisionTransportCommandSchemaV1,
+  reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportResponseSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
@@ -22,7 +23,7 @@ import {
   reviewSubmissionSectionQuerySchemaV1,
   reviewSubmissionSectionTransportResponseSchemaV1,
   type AuthorSubmissionRejectionTransportV1,
-  type CreateAuthorRejectedRevisionCommandV1,
+  type CreateAuthorRejectedRevisionRequestCommandV1,
   type GetReviewAssetPreviewCommandV1,
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
@@ -32,6 +33,7 @@ import {
   type ReviewSubmissionEntryRawTransportV1,
   type ReviewSubmissionSectionQueryV1,
   type ReviewSubmissionSectionTransportV1,
+  type ReviewDecisionRequestCommandV1,
 } from '@/modules/review/domain';
 import {
   hasNoQueryParameters,
@@ -66,10 +68,6 @@ const submissionStyleParametersSchema = z.object({
   submissionId,
   path: draftStylePathSchemaV1.parse(stylePath.join('/')),
 }));
-const reviewDecisionCommandSchemaV1 = z.union([
-  rejectSubmissionTransportCommandSchemaV1,
-  approveSubmissionTransportCommandSchemaV1,
-]);
 const reviewDecisionMutationResultSchema = z.strictObject({
   value: reviewDecisionTransportResponseSchemaV1.shape.data,
   changed: z.boolean(),
@@ -114,7 +112,6 @@ const REVIEW_SOURCE_HEADERS = Object.freeze({
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-type ReviewDecisionCommandV1 = z.infer<typeof reviewDecisionCommandSchemaV1>;
 
 export type WorkshopReviewRouteService = Readonly<{
   listQueue: (
@@ -152,7 +149,7 @@ export type WorkshopReviewRouteService = Readonly<{
   ) => Promise<string>;
   decide: (
     request: Request,
-    command: ReviewDecisionCommandV1,
+    command: ReviewDecisionRequestCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof reviewDecisionMutationResultSchema>>;
   getDiff: (
@@ -167,7 +164,7 @@ export type WorkshopReviewRouteService = Readonly<{
   ) => Promise<AuthorSubmissionRejectionTransportV1>;
   createRejectedRevision: (
     request: Request,
-    command: CreateAuthorRejectedRevisionCommandV1,
+    command: CreateAuthorRejectedRevisionRequestCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof rejectedRevisionMutationResultSchema>>;
   getAssetPreview: (
@@ -476,17 +473,21 @@ export function createWorkshopReviewHttpHandlers(
     if (!hasNoQueryParameters(request)) {
       return workshopReviewHttpError('INVALID_REQUEST');
     }
-    const body = await parseWorkshopJson(request, reviewDecisionCommandSchemaV1);
+    const body = await parseWorkshopJson(
+      request,
+      reviewDecisionTransportCommandSchemaV1,
+    );
     if (!body.ok) return workshopReviewHttpError(body.code, body.status);
-    if (body.value.data.submissionId !== parameters.submissionId) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
+    const command = reviewDecisionRequestCommandSchemaV1.parse({
+      submissionId: parameters.submissionId,
+      ...body.value.data,
+    });
 
     try {
       const result = reviewDecisionMutationResultSchema.parse(
         await dependencies.getRequestService().decide(
           request,
-          body.value,
+          command,
           dependencies.environment,
         ),
       );
@@ -574,15 +575,16 @@ export function createWorkshopReviewHttpHandlers(
       createAuthorRejectedRevisionCommandSchemaV1,
     );
     if (!body.ok) return workshopReviewHttpError(body.code, body.status);
-    if (body.value.data.submissionId !== parameters.submissionId) {
-      return workshopReviewHttpError('INVALID_REQUEST');
-    }
+    const command = createAuthorRejectedRevisionRequestCommandSchemaV1.parse({
+      submissionId: parameters.submissionId,
+      ...body.value.data,
+    });
 
     try {
       const result = rejectedRevisionMutationResultSchema.parse(
         await dependencies.getRequestService().createRejectedRevision(
           request,
-          body.value,
+          command,
           dependencies.environment,
         ),
       );

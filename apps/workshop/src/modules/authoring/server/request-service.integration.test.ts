@@ -14,6 +14,7 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { createWorkshopAuthoringRequestService } from './request-service';
 import { createWorkshopAuthoringService } from './service';
 
@@ -91,6 +92,7 @@ function createRequestService() {
   return createWorkshopAuthoringRequestService(
     createWorkshopRequestIdentity(identity),
     authoring,
+    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
   );
 }
 

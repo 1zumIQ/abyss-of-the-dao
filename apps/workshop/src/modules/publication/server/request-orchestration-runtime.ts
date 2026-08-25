@@ -2,24 +2,14 @@ import 'server-only';
 
 import {
   publicationAttemptIdSchema,
-  publicationFailureDataSchemaV1,
   publicationWorkflowInputDataSchemaV1,
   publicationWorkflowDispatchPreparationSchema,
-  publicationWorkflowRunAddressSchemaV1,
   type PublicationWorkflowDispatchPreparation,
-  type PublicationWorkflowRunAddressV1,
-  type WorkshopPublicationWorkflowDispatchService,
 } from '@/modules/publication/domain';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 
 import {
-  prepareWorkflowDispatch,
   readStatus,
-  recordStartFailure,
-  recordWorkflowStarted,
   registerManualRetry,
 } from './drizzle-persistence/attempt-lifecycle';
 import type {
@@ -95,60 +85,6 @@ function workflowPreparation(
   );
 }
 
-export function createWorkshopPublicationRequestDispatchService(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-  now: () => string = () => new Date().toISOString(),
-): WorkshopPublicationWorkflowDispatchService {
-  const runTransaction = <Result>(
-    operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-  ) => withWorkshopDb(
-    (database) => database.transaction(operation),
-    environment,
-  );
-  return Object.freeze({
-    async prepareWorkflowDispatch(releasePublicationId: string) {
-      return workflowPreparation(unwrap(await runTransaction(
-        (transaction) => prepareWorkflowDispatch(
-          transaction,
-          releasePublicationId,
-        ),
-      )));
-    },
-    async recordWorkflowStarted(record: PublicationWorkflowRunAddressV1) {
-      const parsed = publicationWorkflowRunAddressSchemaV1.parse(record);
-      unwrap<Readonly<{ changed: boolean }>>(await runTransaction(
-        (transaction) => recordWorkflowStarted(
-          transaction,
-          { ...parsed, recordedAt: now() },
-        ),
-      ));
-    },
-    async recordWorkflowStartFailure(record: Readonly<{
-      releasePublicationId: string;
-      attemptId: string;
-      error: unknown;
-    }>) {
-      const failure = publicationFailureDataSchemaV1.parse({
-        code: 'PUBLICATION_WORKFLOW_START_FAILED',
-        classification: 'workflow_start',
-        retryable: true,
-        safeMessage: 'Publication Workflow could not start',
-      });
-      unwrap<Readonly<{ changed: boolean }>>(await runTransaction(
-        (transaction) => recordStartFailure(
-          transaction,
-          {
-            releasePublicationId: record.releasePublicationId,
-            attemptId: record.attemptId,
-            failure,
-            failedAt: now(),
-          },
-        ),
-      ));
-    },
-  });
-}
-
 export function createWorkshopPublicationAdministrationMutationService():
 WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction> {
   return Object.freeze({
@@ -174,15 +110,8 @@ WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction> {
   });
 }
 
-let dispatchService: WorkshopPublicationWorkflowDispatchService | undefined;
 let administrationMutationService:
 WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction> | undefined;
-
-export function getWorkshopPublicationRequestDispatchService():
-WorkshopPublicationWorkflowDispatchService {
-  dispatchService ??= createWorkshopPublicationRequestDispatchService();
-  return dispatchService;
-}
 
 export function getWorkshopPublicationAdministrationMutationService():
 WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction> {

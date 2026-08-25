@@ -22,7 +22,6 @@ import {
 } from './handlers';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
@@ -45,7 +44,6 @@ const queuedRun: ValidationRunReadModelV1 = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: 'b'.repeat(64),
   rulesetVersion: '2026-07-18.v1',
-  rulesetManifestHash: 'c'.repeat(64),
   staleReasons: [],
   isStale: false,
   status: 'queued',
@@ -67,7 +65,6 @@ const failedRun: ValidationRunReadModelV1 = {
     snapshotHash: queuedRun.snapshotHash,
     catalogHash: queuedRun.catalogHash,
     rulesetVersion: queuedRun.rulesetVersion,
-    rulesetManifestHash: queuedRun.rulesetManifestHash,
     status: 'failed',
     failure: {
       code: 'rule_execution_timed_out',
@@ -93,7 +90,6 @@ const blockedRun: ValidationRunReadModelV1 = {
     snapshotHash: queuedRun.snapshotHash,
     catalogHash: queuedRun.catalogHash,
     rulesetVersion: queuedRun.rulesetVersion,
-    rulesetManifestHash: queuedRun.rulesetManifestHash,
     status: 'completed',
     findings: [{
       source: 'validation',
@@ -132,7 +128,6 @@ const passingRun: ValidationRunReadModelV1 = {
     snapshotHash: queuedRun.snapshotHash,
     catalogHash: queuedRun.catalogHash,
     rulesetVersion: queuedRun.rulesetVersion,
-    rulesetManifestHash: queuedRun.rulesetManifestHash,
     status: 'completed',
     findings: [],
     summary: {
@@ -156,7 +151,6 @@ const createdSubmission: SubmittedVersionV1 = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: 'b'.repeat(64),
   rulesetVersion: '2026-07-18.v1',
-  rulesetManifestHash: 'c'.repeat(64),
   reportHash: 'e'.repeat(64),
   contentHash: 'f'.repeat(64),
   version: '1.0.0',
@@ -312,7 +306,7 @@ describe('Workshop validation HTTP handlers', () => {
     },
   );
 
-  it('validates a versioned Draft command and binds it to the URL', async () => {
+  it('assembles a versioned Draft command from the body and URL', async () => {
     const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
@@ -322,7 +316,7 @@ describe('Workshop validation HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1 as const,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
     const request = jsonRequest(draftValidationPath, command);
 
@@ -336,17 +330,14 @@ describe('Workshop validation HTTP handlers', () => {
       schemaVersion: 1,
       data: projectWorkshopAuthorValidationRunTransport(queuedRun),
     });
-    expect(validateDraft).toHaveBeenCalledWith(request, command, environment);
-
-    const mismatched = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, {
-        ...command,
-        data: { ...command.data, draftId: otherDraftId },
-      }),
-      draftParameters(),
+    expect(validateDraft).toHaveBeenCalledWith(
+      request,
+      {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: 7 },
+      },
+      environment,
     );
-    expect(mismatched.status).toBe(400);
-    expect(validateDraft).toHaveBeenCalledTimes(1);
   });
 
   it('does not require browser mutation metadata for a validation run read', async () => {
@@ -395,7 +386,7 @@ describe('Workshop validation HTTP handlers', () => {
     const response = await handlers.validateDraft(
       jsonRequest(draftValidationPath, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 7 },
+        data: { expectedRevision: 7 },
       }),
       draftParameters(),
     );
@@ -422,7 +413,7 @@ describe('Workshop validation HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1 as const,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
 
     const created = await handlers.submitDraft(
@@ -451,14 +442,6 @@ describe('Workshop validation HTTP handlers', () => {
       },
     });
 
-    const mismatched = await handlers.submitDraft(
-      jsonRequest(submissionPath, {
-        ...command,
-        data: { ...command.data, draftId: otherDraftId },
-      }),
-      draftParameters(),
-    );
-    expect(mismatched.status).toBe(400);
     expect(submitDraft).toHaveBeenCalledTimes(2);
   });
 
@@ -485,7 +468,7 @@ describe('Workshop validation HTTP handlers', () => {
     const response = await handlers.submitDraft(
       jsonRequest(submissionPath, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 7 },
+        data: { expectedRevision: 7 },
       }),
       draftParameters(),
     );
@@ -513,7 +496,7 @@ describe('Workshop validation HTTP handlers', () => {
     const response = await handlers.submitDraft(
       jsonRequest(submissionPath, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 7 },
+        data: { expectedRevision: 7 },
       }),
       draftParameters(),
     );
@@ -537,7 +520,7 @@ describe('Workshop validation HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1 as const,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
 
     const runResponse = await handlers.validateDraft(
@@ -558,7 +541,6 @@ describe('Workshop validation HTTP handlers', () => {
       'sourceDraftHash',
       'catalogHash',
       'trustedCatalog',
-      'rulesetManifestHash',
       'reportHash',
       'contentHash',
       'findings',
@@ -631,7 +613,7 @@ describe('Workshop validation HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
 
     const additiveField = await handlers.validateDraft(
@@ -689,7 +671,10 @@ describe('Workshop validation HTTP handlers', () => {
     expect(validateDraft).toHaveBeenCalledTimes(1);
     expect(validateDraft).toHaveBeenCalledWith(
       expect.any(Request),
-      command,
+      {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: 7 },
+      },
       environment,
     );
   });
@@ -723,7 +708,7 @@ describe('Workshop validation HTTP handlers', () => {
     const response = await handlers.validateDraft(
       jsonRequest(draftValidationPath, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 7 },
+        data: { expectedRevision: 7 },
       }),
       draftParameters(),
     );
@@ -748,7 +733,7 @@ describe('Workshop validation HTTP handlers', () => {
     const response = await handlers.validateDraft(
       jsonRequest(draftValidationPath, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 7 },
+        data: { expectedRevision: 7 },
       }),
       draftParameters(),
     );
@@ -764,7 +749,7 @@ describe('Workshop validation HTTP handlers', () => {
   it('maps identity, unknown, and malformed service results to safe envelopes', async () => {
     const command = {
       schemaVersion: 1 as const,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
     const handlerFor = (
       validateDraft: WorkshopValidationHttpRequestService['validateDraft'],
@@ -815,7 +800,7 @@ describe('Workshop validation HTTP handlers', () => {
   it('maps malformed and unknown submit outcomes to a safe 503 envelope', async () => {
     const command = {
       schemaVersion: 1 as const,
-      data: { draftId, expectedRevision: 7 },
+      data: { expectedRevision: 7 },
     };
     const handlerFor = (
       submitDraft: WorkshopValidationHttpRequestService['submitDraft'],

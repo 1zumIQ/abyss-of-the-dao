@@ -4,15 +4,18 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-  attachNormalizedImageCommandCodec,
+  attachNormalizedImageBodySchemaV1,
+  attachNormalizedImageCommandSchemaV1,
   attachedNormalizedImageSchemaV1,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV1,
+  cancelImageUploadBodySchemaV1,
   cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandCodec,
+  normalizeImageUploadBodySchemaV1,
+  normalizeImageUploadCommandSchemaV1,
   normalizedImageUploadSchemaV1,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
@@ -184,6 +187,17 @@ async function readParameters<Parameters>(
   return parsed.success ? parsed.data : null;
 }
 
+function assembleCommand<Command>(
+  schema: z.ZodType<Command>,
+  body: Readonly<{ schemaVersion: 1; data: object }>,
+  locator: object,
+): Command {
+  return schema.parse({
+    schemaVersion: body.schemaVersion,
+    data: { ...body.data, ...locator },
+  });
+}
+
 export function createWorkshopAssetHttpHandlers(
   dependencies: WorkshopAssetHandlerDependencies,
 ) {
@@ -288,16 +302,18 @@ export function createWorkshopAssetHttpHandlers(
     const { uploadIntentId } = parameters;
     const parsed = await readCommand(
       request,
-      normalizeImageUploadCommandCodec.decodedSchema,
+      normalizeImageUploadBodySchemaV1,
     );
     if (!parsed.ok) return parsed.response;
-    if (parsed.command.data.uploadIntentId !== uploadIntentId) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(
+      normalizeImageUploadCommandSchemaV1,
+      parsed.command,
+      { uploadIntentId },
+    );
     try {
       const result = await dependencies.getRequestService().normalizeUpload(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
@@ -324,16 +340,18 @@ export function createWorkshopAssetHttpHandlers(
     const { uploadIntentId } = parameters;
     const parsed = await readCommand(
       request,
-      attachNormalizedImageCommandCodec.decodedSchema,
+      attachNormalizedImageBodySchemaV1,
     );
     if (!parsed.ok) return parsed.response;
-    if (parsed.command.data.uploadIntentId !== uploadIntentId) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(
+      attachNormalizedImageCommandSchemaV1,
+      parsed.command,
+      { uploadIntentId },
+    );
     try {
       const result = await dependencies.getRequestService().attachImage(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
@@ -354,15 +372,17 @@ export function createWorkshopAssetHttpHandlers(
     if (denied) return denied;
     const parameters = await readParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const parsed = await readCommand(request, cancelImageUploadCommandSchemaV1);
+    const parsed = await readCommand(request, cancelImageUploadBodySchemaV1);
     if (!parsed.ok) return parsed.response;
-    if (parsed.command.data.uploadIntentId !== parameters.uploadIntentId) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(
+      cancelImageUploadCommandSchemaV1,
+      parsed.command,
+      parameters,
+    );
     try {
       const result = await dependencies.getRequestService().cancelUpload(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {

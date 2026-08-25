@@ -33,7 +33,7 @@ const actor: WorkshopActor = {
 const admin: WorkshopActor = { ...actor, roles: ['admin'] };
 const transaction = Object.freeze({ kind: 'transaction' });
 const createCommand = {
-  schemaVersion: 1,
+  schemaVersion: 1 as const,
   data: { displayName: 'Snow', slug: 'snow' },
 };
 
@@ -100,12 +100,6 @@ function persistenceWith(
         baseVersion: '1.2.3',
       },
     })),
-    getDraft: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['getDraft']>(
-      async () => ({ ok: false as const, code: 'DRAFT_NOT_FOUND' as const }),
-    ),
-    listPackages: vi.fn<
-      WorkshopAuthoringPersistence<typeof transaction>['listPackages']
-    >(async () => ({ ok: true as const, value: [] })),
     async mutateDraft(_transaction, record) {
       const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
       return {
@@ -328,30 +322,6 @@ describe('Workshop authoring service', () => {
     });
   });
 
-  it('strips unknown actor-owned fields before persistence', async () => {
-    const persistence = persistenceWith();
-    const service = createWorkshopAuthoringService(persistence);
-
-    await expect(service.createMod(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        displayName: 'Snow',
-        slug: 'snow',
-        publisherId: `pub_v1_${'b'.repeat(32)}`,
-      },
-    })).resolves.toMatchObject({
-      packageId: `mod:${publisherId}.snow`,
-    });
-    expect(persistence.createPackageDraft).toHaveBeenCalledWith(
-      transaction,
-      expect.objectContaining({ actor }),
-    );
-    expect(persistence.createPackageDraft).not.toHaveBeenCalledWith(
-      transaction,
-      expect.objectContaining({ publisherId: expect.anything() }),
-    );
-  });
-
   it('creates platform entry identity inside the trusted Draft mutation', async () => {
     const persistence = persistenceWith();
     const service = createWorkshopAuthoringService(persistence, () => ids[0]);
@@ -418,7 +388,7 @@ describe('Workshop authoring service', () => {
         draftId: ids[2],
         expectedRevision: 3,
         mode: 'append',
-        entries: preview.entries,
+        entries: [...preview.entries],
       },
     })).resolves.toMatchObject({ draftId: ids[2], revision: 4 });
     expect(mutateDraftCalls).toBe(1);
@@ -608,7 +578,7 @@ describe('Workshop authoring service', () => {
       },
     );
     const command = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       data: {
         draftId: ids[2],
         expectedRevision: 0,
@@ -660,7 +630,7 @@ describe('Workshop authoring service', () => {
     );
     const service = createWorkshopAuthoringService(persistenceWith({ mutateAsset }));
     const command = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       data: {
         draftId: ids[2],
         assetId,

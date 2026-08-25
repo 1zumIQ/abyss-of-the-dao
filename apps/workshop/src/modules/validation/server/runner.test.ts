@@ -5,8 +5,9 @@ import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot } from './canonical';
 import { createValidationRulesetRegistry } from './registry';
 import { runValidationRuleset } from './runner';
+import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import { createValidValidationSnapshot, validationTestIds } from './test-fixtures';
-import { defineHashedValidationRule } from './types';
+import { defineValidationRule } from './types';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
@@ -33,7 +34,7 @@ describe('validation ruleset runner', () => {
 
     expect(report.status).toBe('completed');
     expect(progress).toEqual(activeWorkshopValidationRuleset.rules.map(
-      ({ descriptor }) => `${descriptor.ordinal}:${descriptor.ruleId}`,
+      ({ definition }, ordinal) => `${ordinal}:${definition.ruleId}`,
     ));
   });
 
@@ -64,51 +65,69 @@ describe('validation ruleset runner', () => {
     expect(report).toMatchObject({
       status: 'completed',
       catalogHash: createValidValidationSnapshot().catalogHash,
-      rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-      rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       summary: { errorCount: 0, gate: 'passed' },
     });
   });
 
-  it('deep-clones and recursively freezes input so mutation fails the entire run', async () => {
+  it('keeps later rules and the submission candidate isolated from attempted mutation', async () => {
     const snapshot = createValidValidationSnapshot();
-    let observedDeepFreeze = false;
-    const malicious = defineHashedValidationRule({
+    const originalDisplayName = snapshot.draft.data.displayName;
+    const malicious = defineValidationRule({
       ruleId: 'test.mutates-input',
       ruleVersion: '1',
-      semanticFingerprint: 'attempts-deep-record-mutation-v1',
       target: 'snapshot',
       evaluate: (input) => {
-        observedDeepFreeze = Object.isFrozen(input)
-          && Object.isFrozen(input.draft)
-          && Object.isFrozen(input.draft.data.dependencies);
-        (input.draft.data.dependencies as Record<string, string>).evil = '*';
+        try {
+          (input.draft.data as { displayName: string }).displayName = 'Polluted';
+        } catch {
+          // A rejected mutation is an expected rule observation.
+        }
         return [];
       },
     });
+    const observer = defineValidationRule({
+      ruleId: 'test.observes-input',
+      ruleVersion: '1',
+      target: 'snapshot',
+      evaluate: (input) => input.draft.data.displayName === originalDisplayName
+        ? []
+        : [{
+            code: 'input_polluted',
+            message: 'A prior rule changed the shared snapshot',
+            locator: packageLocator('/displayName'),
+            relatedLocators: [],
+          }],
+    });
     const registry = createValidationRulesetRegistry({
       rulesetVersion: 'test-v1',
-      rules: [{ definition: malicious, severity: 'error' }],
+      rules: [
+        { definition: malicious, severity: 'error' },
+        { definition: observer, severity: 'error' },
+      ],
     });
 
-    const report = await runValidationRuleset(runInput(registry, snapshot));
+    const input = runInput(registry, snapshot);
+    const report = await runValidationRuleset(input);
 
-    expect(observedDeepFreeze).toBe(true);
-    expect(report).toMatchObject({
-      status: 'failed',
-      failure: {
-        code: 'rule_execution_failed',
-        failedRuleId: 'test.mutates-input',
-      },
+    expect(report).toMatchObject({ status: 'completed', findings: [] });
+    const candidate = encodeValidatedSnapshotSubmissionCandidate({
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      snapshotHash: input.snapshotHash,
+      snapshot,
+      report,
     });
-    expect(snapshot.draft.data.dependencies).not.toHaveProperty('evil');
+    expect(candidate).toMatchObject({
+      success: true,
+      data: { package: { displayName: originalDisplayName } },
+    });
   });
 
   it('turns thrown exceptions into infrastructure failure without findings', async () => {
-    const broken = defineHashedValidationRule({
+    const broken = defineValidationRule({
       ruleId: 'test.throws',
       ruleVersion: '1',
-      semanticFingerprint: 'throws-v1',
       target: 'snapshot',
       evaluate: () => { throw new Error('secret internal details'); },
     });
@@ -131,44 +150,10 @@ describe('validation ruleset runner', () => {
     expect(report).not.toHaveProperty('findings');
   });
 
-  it('rejects executable rules that drift from the frozen ruleset descriptor', async () => {
-    const original = defineHashedValidationRule({
-      ruleId: 'test.integrity',
-      ruleVersion: '1',
-      semanticFingerprint: 'original-integrity-contract-v1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const replacement = defineHashedValidationRule({
-      ruleId: 'test.integrity',
-      ruleVersion: '1',
-      semanticFingerprint: 'replacement-integrity-contract-v1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const registry = createValidationRulesetRegistry({
-      rulesetVersion: 'test-v1',
-      rules: [{ definition: original, severity: 'error' }],
-    });
-    const forged = {
-      ...registry,
-      rules: [{ ...registry.rules[0], definition: replacement }],
-    };
-
-    await expect(runValidationRuleset(runInput(forged))).resolves.toMatchObject({
-      status: 'failed',
-      failure: {
-        code: 'ruleset_integrity_failed',
-        retryable: false,
-      },
-    });
-  });
-
   it('bounds a never-resolving async rule with a retryable infrastructure timeout', async () => {
-    const stalled = defineHashedValidationRule({
+    const stalled = defineValidationRule({
       ruleId: 'test.stalls',
       ruleVersion: '1',
-      semanticFingerprint: 'never-resolves-v1',
       target: 'snapshot',
       evaluate: () => new Promise(() => {}),
     });
@@ -190,10 +175,9 @@ describe('validation ruleset runner', () => {
 
   it('fails closed before rule work when the aggregate execution deadline expired', async () => {
     const evaluate = vi.fn(() => []);
-    const rule = defineHashedValidationRule({
+    const rule = defineValidationRule({
       ruleId: 'test.aggregate-deadline',
       ruleVersion: '1',
-      semanticFingerprint: 'aggregate-deadline-v1',
       target: 'snapshot',
       evaluate,
     });
@@ -216,10 +200,9 @@ describe('validation ruleset runner', () => {
   });
 
   it('rejects synchronous CPU work that returns after the wall-clock budget', async () => {
-    const blocking = defineHashedValidationRule({
+    const blocking = defineValidationRule({
       ruleId: 'test.blocks-event-loop',
       ruleVersion: '1',
-      semanticFingerprint: 'synchronous-cpu-budget-v1',
       target: 'snapshot',
       evaluate: () => {
         const deadline = performance.now() + 20;
@@ -246,10 +229,9 @@ describe('validation ruleset runner', () => {
   });
 
   it('sorts findings by ruleset ordinal then canonical locator and code', async () => {
-    const first = defineHashedValidationRule({
+    const first = defineValidationRule({
       ruleId: 'test.first',
       ruleVersion: '1',
-      semanticFingerprint: 'returns-permuted-findings-v1',
       target: 'snapshot',
       evaluate: () => [{
         code: 'z_issue',
@@ -263,10 +245,9 @@ describe('validation ruleset runner', () => {
         relatedLocators: [],
       }],
     });
-    const second = defineHashedValidationRule({
+    const second = defineValidationRule({
       ruleId: 'test.second',
       ruleVersion: '1',
-      semanticFingerprint: 'returns-one-finding-v1',
       target: 'snapshot',
       evaluate: () => [{
         code: 'first_lexically',

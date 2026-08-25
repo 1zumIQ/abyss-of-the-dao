@@ -34,7 +34,7 @@ import { readDymodArchive, type ReadDymodArchiveOptions } from './archive-reader
 import {
   createDymodTestBuild,
   dymodTestEntryId,
-} from './archive-test-fixtures';
+} from '#test/dymod-archive-fixtures';
 
 const encoder = new TextEncoder();
 

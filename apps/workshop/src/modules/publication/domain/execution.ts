@@ -196,10 +196,6 @@ export const publicationWorkflowRunAddressSchemaV1 = z.strictObject({
   workflowRunId: publicationWorkflowRunIdSchema,
 });
 
-export const publicationWorkflowStartResultSchemaV1 = z.strictObject({
-  runId: publicationWorkflowRunIdSchema,
-});
-
 export const publicationWorkflowFailureAddressSchemaV1 = z.strictObject({
   ...publicationWorkflowRunAddressSchemaV1.shape,
   generation: publicationWorkflowGenerationSchema.nullable(),
@@ -532,9 +528,6 @@ export type PublicationWorkflowFailureStepInputEnvelopeV1 = z.infer<
 export type PublicationWorkflowRunAddressV1 = z.infer<
   typeof publicationWorkflowRunAddressSchemaV1
 >;
-export type PublicationWorkflowStartResultV1 = z.infer<
-  typeof publicationWorkflowStartResultSchemaV1
->;
 export type PublicationWorkflowFailureAddress = z.infer<
   typeof publicationWorkflowFailureAddressSchemaV1
 >;
@@ -692,25 +685,4 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
   recordExecutionFailure(
     record: PublicationWorkflowFailureRecordV1,
   ): Promise<PublicationWorkflowFailureRecordStepResultDataV1>;
-}
-
-export interface WorkshopPublicationWorkflowDispatchService {
-  prepareWorkflowDispatch(
-    releasePublicationId: string,
-  ): Promise<PublicationWorkflowDispatchPreparation>;
-  /**
-   * Register the real run returned by start(). This is idempotent when the
-   * same run already claimed in its first step and rejects every different
-   * run identity.
-   */
-  recordWorkflowStarted(record: PublicationWorkflowRunAddressV1): Promise<void>;
-  /**
-   * Finish only an unregistered, unclaimed attempt after start() throws. A
-   * queued or claimed run must win this race and remain executable.
-   */
-  recordWorkflowStartFailure(record: Readonly<{
-    releasePublicationId: string;
-    attemptId: string;
-    error: unknown;
-  }>): Promise<void>;
 }

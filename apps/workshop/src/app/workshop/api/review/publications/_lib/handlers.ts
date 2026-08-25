@@ -11,6 +11,9 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import type {
   WorkshopPublicationRequestService,
 } from '@/modules/review/server/publication-request-service';
+import {
+  workshopPublicationRetryRequestSchema,
+} from '@/modules/review/server/publication-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {
@@ -163,15 +166,16 @@ export function createWorkshopPublicationHttpHandlers(
       retryWorkshopPublicationCommandSchemaV1,
     );
     if (!body.ok) return workshopPublicationHttpError(body.code, body.status);
-    if (body.value.data.releasePublicationId !== parameters.releasePublicationId) {
-      return workshopPublicationHttpError('INVALID_REQUEST');
-    }
+    const command = workshopPublicationRetryRequestSchema.parse({
+      releasePublicationId: parameters.releasePublicationId,
+      ...body.value.data,
+    });
 
     try {
       const result = workshopPublicationRetryMutationSchemaV1.parse(
         await dependencies.getRequestService().retryPublication(
           request,
-          body.value.data,
+          command,
           dependencies.environment,
         ),
       );

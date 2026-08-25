@@ -1,14 +1,11 @@
-import { z } from 'zod';
-
 import {
-  approveSubmissionTransportCommandSchemaV1,
-  rejectSubmissionTransportCommandSchemaV1,
+  reviewDecisionTransportCommandSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewDecisionTransportCommandV1,
 } from '@/modules/review/domain';
 import {
-  releasePublicationIdSchema,
-} from '@/modules/publication/domain/release-publication';
+  retryWorkshopPublicationCommandSchemaV1,
+} from '@/modules/publication/domain';
 import {
   validationLocatorSchemaV1,
   type ValidationLocatorV1,
@@ -145,32 +142,30 @@ export function buildFeedbackLocator(feedback: FeedbackDraft): ValidationLocator
 }
 
 export function buildApproveCommand(input: Readonly<{
-  submissionId: string;
   mutationToken: string;
   note: string;
 }>): ReviewDecisionTransportCommandV1 {
   const note = input.note.trim();
-  return approveSubmissionTransportCommandSchemaV1.parse({
+  return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
-      submissionId: input.submissionId,
       mutationToken: input.mutationToken,
+      action: 'approve',
       note: note === '' ? null : note,
     },
   });
 }
 
 export function buildRejectCommand(input: Readonly<{
-  submissionId: string;
   mutationToken: string;
   reason: string;
   feedback: readonly FeedbackDraft[];
 }>): ReviewDecisionTransportCommandV1 {
-  return rejectSubmissionTransportCommandSchemaV1.parse({
+  return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
-      submissionId: input.submissionId,
       mutationToken: input.mutationToken,
+      action: 'reject',
       reason: input.reason.trim(),
       feedback: input.feedback.map((item) => ({
         message: item.message.trim(),
@@ -181,10 +176,5 @@ export function buildRejectCommand(input: Readonly<{
   });
 }
 
-export const retryPublicationUiCommandSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({
-    releasePublicationId: releasePublicationIdSchema,
-    clientRequestId: z.uuidv7(),
-  }),
-});
+export const retryPublicationUiCommandSchema =
+  retryWorkshopPublicationCommandSchemaV1;

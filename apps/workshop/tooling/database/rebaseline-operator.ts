@@ -1242,7 +1242,6 @@ async function certifyRegistry(
     || database.registry.snapshotCount !== 1
     || database.registry.descriptorCount !== 1
     || database.registry.indexObjectCount !== 1
-    || database.registry.releaseStateCount !== 0
     || database.registry.publicationRequestCount !== 1
     || publicKeys.length !== 1
     || !publicKeys[0]?.startsWith(input.contract.registryIndexPrefix)

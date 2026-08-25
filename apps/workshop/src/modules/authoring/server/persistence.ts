@@ -1,12 +1,10 @@
 import 'server-only';
 
 import type {
-  AuthoringPackageListItem,
   CreatedNextVersionDraft,
   CreatedPackageDraft,
   DeletedDraftAsset,
   DeletedUnpublishedPackage,
-  LoadedAuthoringDraft,
   RenamedDraftAsset,
   SavedAuthoringDraft,
   WorkshopAuthoringErrorCode,
@@ -45,15 +43,6 @@ export type CreateNextVersionDraftRecord = Readonly<{
   packageRecordId: string;
   workItemId: string;
   draftId: string;
-}>;
-
-export type GetAuthoringDraftRecord = Readonly<{
-  actor: WorkshopActor;
-  draftId: string;
-}>;
-
-export type ListAuthoringPackagesRecord = Readonly<{
-  actor: WorkshopActor;
 }>;
 
 export type AuthoringDraftIdentityDelta = Readonly<{
@@ -151,14 +140,6 @@ export interface WorkshopAuthoringPersistence<Transaction> {
     transaction: Transaction,
     record: CreateNextVersionDraftRecord,
   ): Promise<PersistenceResult<CreatedNextVersionDraft>>;
-  getDraft(
-    transaction: Transaction,
-    record: GetAuthoringDraftRecord,
-  ): Promise<PersistenceResult<LoadedAuthoringDraft>>;
-  listPackages(
-    transaction: Transaction,
-    record: ListAuthoringPackagesRecord,
-  ): Promise<PersistenceResult<readonly AuthoringPackageListItem[]>>;
   mutateDraft<Result>(
     transaction: Transaction,
     record: MutateAuthoringDraftRecord<Result>,

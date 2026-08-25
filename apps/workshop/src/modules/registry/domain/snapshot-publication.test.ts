@@ -3,6 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { describe, expect, it } from 'vitest';
 
 import {
+  REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
   registryReleasePublishedMutationSchemaV1,
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV1,
@@ -315,6 +316,37 @@ describe('RegistrySnapshot publication source envelope', () => {
       schemaVersion: 1,
       data: [releasePublished, renewal.data],
     })).toThrow();
+  });
+
+  it('rejects over-budget canonical source bytes on encode and decode', () => {
+    const releaseCount = 256;
+    const dependencySegment = '道'.repeat(Math.ceil(
+      REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES
+      / releaseCount
+      / 3,
+    ));
+    const oversizedSource = {
+      kind: 'package_withdrawn',
+      packageRecordId,
+      availabilityRevision: 1,
+      availabilityUpdatedAt: '2026-07-20T04:00:00.000Z',
+      package: {
+        ...withdrawnPackage,
+        releases: Array.from({ length: releaseCount }, (_, index) => ({
+          ...withdrawnPackage.releases[0]!,
+          version: `1.0.${releaseCount - index}`,
+          dependencies: { [`daoyuan.${dependencySegment}${index}`]: '*' },
+        })),
+      },
+    } satisfies RegistrySnapshotPublicationSourceDataV1;
+
+    expect(() => registrySnapshotPublicationSourceCodec.encode(
+      oversizedSource,
+    )).toThrow(/32 MiB/u);
+    expect(() => registrySnapshotPublicationSourceCodec.decode({
+      schemaVersion: 1,
+      data: oversizedSource,
+    })).toThrow(/32 MiB/u);
   });
 
 });

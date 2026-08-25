@@ -1,8 +1,11 @@
 import 'server-only';
 
 import {
+  deleteDraftAssetBodySchemaV1,
   deleteDraftAssetCommandSchemaV1,
+  deleteDraftCoverBodySchemaV1,
   deleteDraftCoverCommandSchemaV1,
+  renameDraftAssetBodySchemaV1,
   renameDraftAssetCommandSchemaV1,
   workshopDraftIdSchema,
 } from '@/modules/authoring/domain';
@@ -49,15 +52,27 @@ function isWorkshopEnabled(
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-async function readParameters(
+async function readParameters<Parameters>(
   params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof draftAssetParametersSchema> | null> {
+  schema: z.ZodType<Parameters>,
+): Promise<Parameters | null> {
   try {
-    const parsed = draftAssetParametersSchema.safeParse(await params);
+    const parsed = schema.safeParse(await params);
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
+}
+
+function assembleCommand<Command>(
+  schema: z.ZodType<Command>,
+  body: Readonly<{ schemaVersion: 1; data: object }>,
+  locator: object,
+): Command {
+  return schema.parse({
+    schemaVersion: body.schemaVersion,
+    data: { ...body.data, ...locator },
+  });
 }
 
 export function createWorkshopDraftAssetHttpHandlers(
@@ -88,23 +103,18 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
-    const parameters = await readParameters(params);
+    const parameters = await readParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, renameDraftAssetCommandSchemaV1);
+    const body = await parseWorkshopJson(request, renameDraftAssetBodySchemaV1);
     if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    if (
-      body.value.data.draftId !== parameters.draftId
-      || body.value.data.assetId !== parameters.assetId
-    ) {
-      return workshopDraftAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(renameDraftAssetCommandSchemaV1, body.value, parameters);
     try {
       const result = await dependencies.getRequestService().renameAsset(
         request,
-        body.value,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopRenamedDraftAssetHttpResponseSchemaV1, {
@@ -132,23 +142,18 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
-    const parameters = await readParameters(params);
+    const parameters = await readParameters(params, draftAssetParametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, deleteDraftAssetCommandSchemaV1);
+    const body = await parseWorkshopJson(request, deleteDraftAssetBodySchemaV1);
     if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    if (
-      body.value.data.draftId !== parameters.draftId
-      || body.value.data.assetId !== parameters.assetId
-    ) {
-      return workshopDraftAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(deleteDraftAssetCommandSchemaV1, body.value, parameters);
     try {
       const result = await dependencies.getRequestService().deleteAsset(
         request,
-        body.value,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
@@ -176,20 +181,18 @@ export function createWorkshopDraftAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
-    const parameters = draftCoverParametersSchema.safeParse(await params);
-    if (!parameters.success) return workshopDraftAssetError('NOT_FOUND', 404);
+    const parameters = await readParameters(params, draftCoverParametersSchema);
+    if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopJson(request, deleteDraftCoverCommandSchemaV1);
+    const body = await parseWorkshopJson(request, deleteDraftCoverBodySchemaV1);
     if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-    if (body.value.data.draftId !== parameters.data.draftId) {
-      return workshopDraftAssetError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(deleteDraftCoverCommandSchemaV1, body.value, parameters);
     try {
       const result = await dependencies.getRequestService().deleteCover(
         request,
-        body.value,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {

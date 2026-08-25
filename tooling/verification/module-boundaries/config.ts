@@ -2116,16 +2116,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/publication/workflow/dispatcher.ts',
-        importPath: '@/modules/publication/workflow/dispatcher',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/workflow/dispatcher-core.ts',
-        importPath: '@/modules/publication/workflow/dispatcher-core',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/publication/workflow/operations.ts',
         importPath: '@/modules/publication/workflow/operations',
       },
@@ -3004,11 +2994,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/publication-workflow.ts',
-        importPath: '#workshop/provider/publication-workflow',
-      },
-      {
-        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
         importPath: '#workshop/provider/publication-workflow-status',
       },
@@ -3224,10 +3209,25 @@ const privateAreas: PrivateAreaDefinition[] = [
 
 const testSupportEntries: TestSupportEntryDefinition[] = [
   {
+    id: 'workshop.test.dymod-archive-fixtures',
+    entryFile: 'apps/workshop/tooling/testing/dymod-archive-fixtures.ts',
+    importPath: '#test/dymod-archive-fixtures',
+  },
+  {
     id: 'workshop.test.pglite-database',
     entryFile: 'apps/workshop/tooling/testing/pglite-database.ts',
     importPath: '#test/pglite-database',
-  }
+  },
+  {
+    id: 'workshop.test.publication-artifact-fixtures',
+    entryFile: 'apps/workshop/tooling/testing/publication-artifact-fixtures.ts',
+    importPath: '#test/publication-artifact-fixtures',
+  },
+  {
+    id: 'workshop.test.validation-catalog',
+    entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts',
+    importPath: '#test/validation-catalog',
+  },
 ];
 
 const retiredSourceRoots: readonly string[] = [
@@ -3948,7 +3948,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.server', to: 'workshop.identity.server' },
   { from: 'workshop.review.server', to: 'workshop.publication.domain' },
   { from: 'workshop.review.server', to: 'workshop.publication.server' },
-  { from: 'workshop.review.server', to: 'workshop.publication.workflow' },
   { from: 'workshop.review.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.review.server', to: 'workshop.review.domain' },
   { from: 'workshop.review.server', to: 'workshop.validation.domain' },
@@ -4237,7 +4236,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.server', to: 'workshop.validation.server' },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
-  { from: 'workshop.publication.workflow', to: 'workshop.registry.server' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },
   {
     from: 'workshop.registry.domain',

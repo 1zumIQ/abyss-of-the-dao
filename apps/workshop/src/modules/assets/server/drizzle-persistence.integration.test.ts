@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import {
   applyDraftUpdate,
   createDrizzleAuthoringPersistence,
+  createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
   createWorkshopAuthoringService,
 } from '@/modules/authoring/server';
 import {
@@ -957,7 +958,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(blob.headCallCount()).toBe(headsBeforeReplay + 1);
 
     const attachCommand = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       data: {
         draftId,
         uploadIntentId,
@@ -1951,11 +1952,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         },
         cleanupOutboxIds: [],
       });
-      const loaded = await inTransaction((transaction) => authoring.getDraft(
-        actor,
-        transaction,
-        { schemaVersion: 1, data: { draftId } },
+      const loaded = await inTransaction((transaction) => (
+        createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence()
+          .readCurrentDraftSource(transaction, draftId)
       ));
+      if (!loaded) throw new Error('Expected the current asset Draft source');
       expect(loaded.draft.assets).not.toHaveProperty(created.data.assetId);
       await expect(database.query<{
         source_upload_intent_id: string;

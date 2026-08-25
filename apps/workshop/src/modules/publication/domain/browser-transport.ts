@@ -332,7 +332,6 @@ export const getWorkshopPublicationStatusCommandSchemaV1 = createEnvelopeSchema(
 export const retryWorkshopPublicationCommandSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
-    releasePublicationId: releasePublicationIdSchema,
     clientRequestId: z.uuidv7(),
   }),
 );

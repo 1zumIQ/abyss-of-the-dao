@@ -54,7 +54,6 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const reviewerPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const snapshotHash = 'b'.repeat(64);
-const rulesetManifestHash = 'c'.repeat(64);
 const reportHash = 'd'.repeat(64);
 const detailsHash = 'e'.repeat(64);
 const privateSha256 = 'f'.repeat(64);
@@ -405,21 +404,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       privateAssetId.slice('asset_'.length),
       inheritedAssetId.slice('asset_'.length),
       packageRecordId,
-    ]);
-    await testDatabase.database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values ('workshop-v1', $1, $2::jsonb)
-    `, [
-      rulesetManifestHash,
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'workshop-v1',
-          manifestHash: rulesetManifestHash,
-          rules: [],
-        },
-      }),
     ]);
     await testDatabase.database.query(`
       insert into workshop_validation_snapshots (

@@ -24,7 +24,7 @@ import {
   createValidValidationSnapshot,
   validationTestIds,
 } from './test-fixtures';
-import { defineHashedValidationRule } from './types';
+import { defineValidationRule } from './types';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 
 const actor: WorkshopActor = {
@@ -73,7 +73,6 @@ function persistedRun(
     snapshotHash: encodedSnapshot.snapshotHash,
     catalogHash: snapshot.catalogHash,
     rulesetVersion: report.rulesetVersion,
-    rulesetManifestHash: report.rulesetManifestHash,
     status: report.status,
     createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: new Date('2026-07-18T00:00:01.000Z'),
@@ -87,7 +86,6 @@ function persistedRun(
 
 function queuedPersistedRun(
   rulesetVersion: string,
-  rulesetManifestHash: string,
 ): PersistedValidationRunRead {
   return {
     validationRunId: validationTestIds.validationRunId,
@@ -97,7 +95,6 @@ function queuedPersistedRun(
     snapshotHash: encodedSnapshot.snapshotHash,
     catalogHash: snapshot.catalogHash,
     rulesetVersion,
-    rulesetManifestHash,
     status: 'queued',
     createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: null,
@@ -116,15 +113,12 @@ function claimedFixture(input: Readonly<{
   deadlineAt?: Date;
   kind?: 'claimed' | 'exhausted';
   rulesetVersion?: string;
-  rulesetManifestHash?: string;
 }>) {
   const rulesetVersion = input.rulesetVersion
-    ?? activeWorkshopValidationRuleset.descriptor.rulesetVersion;
-  const rulesetManifestHash = input.rulesetManifestHash
-    ?? activeWorkshopValidationRuleset.descriptor.manifestHash;
+    ?? activeWorkshopValidationRuleset.rulesetVersion;
   const attemptCount = input.attemptCount ?? 1;
   const run: PersistedValidationRunRead = {
-    ...queuedPersistedRun(rulesetVersion, rulesetManifestHash),
+    ...queuedPersistedRun(rulesetVersion),
     status: 'running',
     startedAt: new Date('2026-07-18T00:00:01.000Z'),
   };
@@ -143,7 +137,6 @@ function claimedFixture(input: Readonly<{
         snapshotId: validationTestIds.snapshotId,
         snapshotHash: encodedSnapshot.snapshotHash,
         rulesetVersion,
-        rulesetManifestHash,
         snapshot,
         attemptCount,
         canRetry: input.canRetry ?? attemptCount < 3,
@@ -163,8 +156,7 @@ function passingReport() {
     sourceDraftHash: snapshot.sourceDraftHash,
     snapshotHash: encodedSnapshot.snapshotHash,
     catalogHash: snapshot.catalogHash,
-    rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-    rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+    rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
     status: 'completed' as const,
     findings: [],
     summary: {
@@ -189,8 +181,7 @@ function submittedVersion(
     validationRunId: validationTestIds.validationRunId,
     snapshotHash: encodedSnapshot.snapshotHash,
     catalogHash: snapshot.catalogHash,
-    rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-    rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+    rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
     reportHash,
     contentHash: 'e'.repeat(64),
     version: snapshot.draft.data.version,
@@ -204,8 +195,7 @@ describe('Workshop validation service execution fences', () => {
   it('admits the exact identity before snapshot preparation work', async () => {
     const order: string[] = [];
     const queued = queuedPersistedRun(
-      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-      activeWorkshopValidationRuleset.descriptor.manifestHash,
+      activeWorkshopValidationRuleset.rulesetVersion,
     );
     const service = createWorkshopValidationService({
       persistence: persistenceMock({
@@ -255,8 +245,7 @@ describe('Workshop validation service execution fences', () => {
 
   it('returns an exact reusable run without entering snapshot preparation', async () => {
     const queued = queuedPersistedRun(
-      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-      activeWorkshopValidationRuleset.descriptor.manifestHash,
+      activeWorkshopValidationRuleset.rulesetVersion,
     );
     const prepareRun = vi.fn();
     const generateId = vi.fn(() => claimToken);
@@ -306,8 +295,7 @@ describe('Workshop validation service execution fences', () => {
   it('converges concurrent exact requests on one creation and admission', async () => {
     type AdmissionTransaction = { releaseAdmission?: () => void };
     const queued = queuedPersistedRun(
-      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-      activeWorkshopValidationRuleset.descriptor.manifestHash,
+      activeWorkshopValidationRuleset.rulesetVersion,
     );
     let persisted: PersistedValidationRunRead | null = null;
     let acceptedCount = 0;
@@ -427,10 +415,9 @@ describe('Workshop validation service execution fences', () => {
       rulesetVersion: 'claim-fence-v1',
       rules: [{
         severity: 'error',
-        definition: defineHashedValidationRule({
+        definition: defineValidationRule({
           ruleId: 'test.claim_fence',
           ruleVersion: '1',
-          semanticFingerprint: 'claim-fence-v1',
           target: 'snapshot',
           evaluate,
         }),
@@ -569,14 +556,11 @@ describe('Workshop validation service execution fences', () => {
               claimGeneration: 1,
             },
             run: queuedPersistedRun(
-              activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-              activeWorkshopValidationRuleset.descriptor.manifestHash,
+              activeWorkshopValidationRuleset.rulesetVersion,
             ),
             snapshotId: validationTestIds.snapshotId,
             snapshotHash: encodedSnapshot.snapshotHash,
-            rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-            rulesetManifestHash:
-              activeWorkshopValidationRuleset.descriptor.manifestHash,
+            rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
             snapshot,
             attemptCount: 1,
             canRetry: true,
@@ -617,10 +601,9 @@ describe('Workshop validation service execution fences', () => {
       rulesetVersion: 'current-v2',
       rules: [{
         severity: 'error',
-        definition: defineHashedValidationRule({
+        definition: defineValidationRule({
           ruleId: 'test.current',
           ruleVersion: '2',
-          semanticFingerprint: 'current-v2',
           target: 'snapshot',
           evaluate,
         }),
@@ -647,11 +630,10 @@ describe('Workshop validation service execution fences', () => {
               claimToken,
               claimGeneration: 1,
             },
-            run: queuedPersistedRun('legacy-v1', 'e'.repeat(64)),
+            run: queuedPersistedRun('legacy-v1'),
             snapshotId: validationTestIds.snapshotId,
             snapshotHash: encodedSnapshot.snapshotHash,
             rulesetVersion: 'legacy-v1',
-            rulesetManifestHash: 'e'.repeat(64),
             snapshot,
             attemptCount: 1,
             canRetry: true,
@@ -675,7 +657,6 @@ describe('Workshop validation service execution fences', () => {
         status: 'failed',
         report: {
           rulesetVersion: 'legacy-v1',
-          rulesetManifestHash: 'e'.repeat(64),
           failure: { code: 'ruleset_integrity_failed' },
         },
       });
@@ -727,7 +708,6 @@ describe('Workshop validation service submission evidence', () => {
           snapshotHash: encodedSnapshot.snapshotHash,
           snapshot,
           rulesetVersion: report.rulesetVersion,
-          rulesetManifestHash: report.rulesetManifestHash,
           reportHash: submission.reportHash,
           report,
           content: {

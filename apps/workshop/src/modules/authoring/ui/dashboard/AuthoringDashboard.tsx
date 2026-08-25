@@ -40,7 +40,6 @@ import { createModPath } from '../routes';
 // 与数据面契约一致，只轮询校验、提交落库、批准交接与发布中的瞬态阶段。
 const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set([
   'validating',
-  'submitted',
   'approved',
   'publishing',
 ]);

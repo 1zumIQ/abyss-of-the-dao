@@ -487,7 +487,6 @@ function isCertifiedEmptyRegistry(
     && input.database.registry.snapshotCount === 1
     && input.database.registry.descriptorCount === 1
     && input.database.registry.indexObjectCount === 1
-    && input.database.registry.releaseStateCount === 0
     && input.database.registry.publicationRequestCount === 1
     && publicKeys.length === 1
     && publicKeys[0]?.startsWith(input.contract.registryIndexPrefix) === true
@@ -991,7 +990,6 @@ export async function runWorkshopRebaseline(
           history: Object.freeze({
             durableSnapshotRowCount: database.registry.snapshotCount,
             durableHeadRowCount: database.registry.headCount,
-            releaseStateRowCount: database.registry.releaseStateCount,
           }),
           objectLedgers: externalObjectLedgers.filter(
             ({ table }) => table.startsWith('workshop_registry_'),

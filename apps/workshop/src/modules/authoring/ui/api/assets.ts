@@ -56,10 +56,11 @@ export function createStyle(input: Readonly<{
   path: string;
   content: string;
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/styles'),
+    draftPath(draftId, '/styles'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data: input }),
+    jsonRequest('POST', { schemaVersion: 1, data }),
   );
 }
 
@@ -69,10 +70,11 @@ export function updateStyle(input: Readonly<{
   path: string;
   content: string;
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, path, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/styles/${encoded(styleName(input.path))}`),
+    draftPath(draftId, `/styles/${encoded(styleName(path))}`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data: input }),
+    jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }
 
@@ -81,10 +83,11 @@ export function deleteStyle(input: Readonly<{
   expectedRevision: number;
   path: string;
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, path, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/styles/${encoded(styleName(input.path))}`),
+    draftPath(draftId, `/styles/${encoded(styleName(path))}`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+    jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }
 
@@ -93,10 +96,11 @@ export function reorderStyles(input: Readonly<{
   expectedRevision: number;
   styleOrder: readonly string[];
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/style-order'),
+    draftPath(draftId, '/style-order'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data: input }),
+    jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }
 
@@ -115,10 +119,11 @@ export function renameAsset(input: Readonly<{
   expectedRevision: number;
   path: string;
 }>) {
+  const { draftId, assetId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/assets/${encoded(input.assetId)}`),
+    draftPath(draftId, `/assets/${encoded(assetId)}`),
     renamedDraftAssetSchemaV1,
-    jsonRequest('PATCH', { schemaVersion: 1, data: input }),
+    jsonRequest('PATCH', { schemaVersion: 1, data }),
   );
 }
 
@@ -127,10 +132,11 @@ export function deleteAsset(input: Readonly<{
   assetId: string;
   expectedRevision: number;
 }>) {
+  const { draftId, assetId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/assets/${encoded(input.assetId)}`),
+    draftPath(draftId, `/assets/${encoded(assetId)}`),
     deletedDraftAssetSchemaV1,
-    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+    jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }
 
@@ -139,9 +145,10 @@ export function deleteCover(input: Readonly<{
   assetId: string;
   expectedRevision: number;
 }>) {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/cover'),
+    draftPath(draftId, '/cover'),
     deletedDraftAssetSchemaV1,
-    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+    jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }

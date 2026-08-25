@@ -76,7 +76,6 @@ const report = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: snapshot.catalogHash,
   rulesetVersion: 'review-tests-v1',
-  rulesetManifestHash: 'b'.repeat(64),
   status: 'completed' as const,
   findings: [],
   summary: {
@@ -119,7 +118,6 @@ function submissionRead(options: Readonly<{
       snapshotHash: report.snapshotHash,
       validationRunId: validationTestIds.validationRunId,
       rulesetVersion: report.rulesetVersion,
-      rulesetManifestHash: report.rulesetManifestHash,
       reportHash: encodedReport.reportHash,
       contentHash: encodeSubmissionContent(packageContent).contentHash,
       packageId,
@@ -157,7 +155,6 @@ function approvedDecision(
     snapshotHash: submission.queueItem.snapshotHash,
     validationRunId: submission.queueItem.validationRunId,
     rulesetVersion: submission.queueItem.rulesetVersion,
-    rulesetManifestHash: submission.queueItem.rulesetManifestHash,
     reportHash: submission.queueItem.reportHash,
     contentHash: submission.queueItem.contentHash,
     packageId: submission.queueItem.packageId,
@@ -185,7 +182,6 @@ function rejectedDecision(submission = submissionRead()): ReviewDecisionReadMode
     snapshotHash: submission.queueItem.snapshotHash,
     validationRunId: submission.queueItem.validationRunId,
     rulesetVersion: submission.queueItem.rulesetVersion,
-    rulesetManifestHash: submission.queueItem.rulesetManifestHash,
     reportHash: submission.queueItem.reportHash,
     contentHash: submission.queueItem.contentHash,
     packageId: submission.queueItem.packageId,
@@ -233,10 +229,7 @@ function service(
   options: Readonly<{
     catalog?: ReturnType<typeof frozenCatalog>;
     generatedIds?: readonly string[];
-    currentRuleset?: Readonly<{
-      rulesetVersion: string;
-      manifestHash: string;
-    }>;
+    currentRulesetVersion?: string;
   }> = {},
 ) {
   const generated = [...(options.generatedIds ?? [
@@ -268,10 +261,7 @@ function service(
       publicOrigin: 'https://workshop-preview.public.blob.example.test',
       buildProfile: PUBLICATION_BUILD_PROFILE_V1,
     }),
-    currentRuleset: options.currentRuleset ?? {
-      rulesetVersion: report.rulesetVersion,
-      manifestHash: report.rulesetManifestHash,
-    },
+    currentRulesetVersion: options.currentRulesetVersion ?? report.rulesetVersion,
     generateId: () => generated.shift() ?? ids.audit,
     now: () => '2026-07-19T00:00:30.000Z',
   });
@@ -321,13 +311,11 @@ describe('Workshop review service authorization', () => {
       }),
       persistDecision,
     }));
-    await expect(review.approveSubmission(moderator, null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        note: 'Looks good.',
-      },
+    await expect(review.decide(moderator, null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: 'Looks good.',
     })).resolves.toMatchObject({ changed: true });
     expect(persistDecision).toHaveBeenCalledTimes(1);
 
@@ -386,7 +374,6 @@ describe('Workshop review service authorization', () => {
       snapshotHash: decision.snapshotHash,
       validationRunId: decision.validationRunId,
       rulesetVersion: decision.rulesetVersion,
-      rulesetManifestHash: decision.rulesetManifestHash,
       reportHash: decision.reportHash,
       contentHash: decision.contentHash,
       packageId: decision.packageId,
@@ -416,10 +403,7 @@ describe('Workshop review decision idempotency and current facts', () => {
       readSubmission: async () => ({ ok: true, value: submissionRead() }),
     }), {
       catalog: currentCatalog,
-      currentRuleset: {
-        rulesetVersion: 'review-tests-v2',
-        manifestHash: 'e'.repeat(64),
-      },
+      currentRulesetVersion: 'review-tests-v2',
     });
 
     const detail = await review.getSubmission(
@@ -490,13 +474,11 @@ describe('Workshop review decision idempotency and current facts', () => {
       ],
     });
 
-    await review.approveSubmission(actor(['moderator']), null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        note: null,
-      },
+    await review.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: null,
     });
 
     expect(persistDecision).toHaveBeenCalledWith(null, expect.objectContaining({
@@ -546,31 +528,27 @@ describe('Workshop review decision idempotency and current facts', () => {
       persistDecision,
     }));
     const command = {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        reason: 'Please clarify the entry.',
-        feedback: [{
-          message: 'Clarify this field.',
-          locator: { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
-          relatedLocators: [],
-        }],
-      },
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'reject' as const,
+      reason: 'Please clarify the entry.',
+      feedback: [{
+        message: 'Clarify this field.',
+        locator: { area: 'package' as const, target: { kind: 'package' as const }, pointer: '/summary' },
+        relatedLocators: [],
+      }],
     };
-    await expect(review.rejectSubmission(actor(['moderator']), null, command))
+    await expect(review.decide(actor(['moderator']), null, command))
       .resolves.toEqual({ decision: existing, changed: false });
-    await expect(review.rejectSubmission(actor(['moderator']), null, {
+    await expect(review.decide(actor(['moderator']), null, {
       ...command,
-      data: { ...command.data, reason: 'A different reason.' },
+      reason: 'A different reason.',
     })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
-    await expect(review.approveSubmission(actor(['moderator']), null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        note: null,
-      },
+    await expect(review.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: null,
     })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
     expect(persistDecision).not.toHaveBeenCalled();
   });
@@ -616,18 +594,16 @@ describe('Workshop review decision idempotency and current facts', () => {
       persistDecision,
     }));
 
-    await expect(review.rejectSubmission(actor(['moderator']), null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        reason: 'Please revise this submission.',
-        feedback: [{
-          message: 'This location should resolve against the frozen submission.',
-          locator,
-          relatedLocators,
-        }],
-      },
+    await expect(review.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'reject',
+      reason: 'Please revise this submission.',
+      feedback: [{
+        message: 'This location should resolve against the frozen submission.',
+        locator,
+        relatedLocators,
+      }],
     })).rejects.toMatchObject({ code: 'REVIEW_FEEDBACK_LOCATOR_INVALID' });
     expect(persistDecision).not.toHaveBeenCalled();
   });
@@ -670,13 +646,11 @@ describe('Workshop review decision idempotency and current facts', () => {
       persistDecision,
     }), { catalog: frozenCatalog(current) });
 
-    await expect(review.approveSubmission(actor(['moderator']), null, {
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submission,
-        expectedSnapshotHash: report.snapshotHash,
-        note: null,
-      },
+    await expect(review.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: null,
     })).rejects.toMatchObject({ code: 'REVIEW_DEPENDENCY_INVALID' });
     expect(persistDecision).not.toHaveBeenCalled();
   });
@@ -753,10 +727,7 @@ describe('Workshop review integrity and previews', () => {
         publicOrigin: 'https://workshop-preview.public.blob.example.test',
         buildProfile: PUBLICATION_BUILD_PROFILE_V1,
       }),
-      currentRuleset: {
-        rulesetVersion: report.rulesetVersion,
-        manifestHash: report.rulesetManifestHash,
-      },
+      currentRulesetVersion: report.rulesetVersion,
     });
     let pullCount = 0;
     const chunk = new Uint8Array(64 * 1024);

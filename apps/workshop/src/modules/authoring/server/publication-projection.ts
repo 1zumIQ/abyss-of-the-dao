@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   projectVisiblePublicationState,
+  type ReleasePublicationStatus,
   type VisiblePublicationStateFacts,
 } from '@/modules/publication/domain';
 import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
@@ -14,6 +15,27 @@ export type AuthorPublicationProjectionInput = Readonly<{
   failureEnvelope: unknown;
   failureHash: string | null;
 }>;
+
+export function projectAuthorPublicationStage(
+  workItemStatus: 'approved' | 'published',
+  visibleStatus: ReleasePublicationStatus,
+): 'approved' | 'publishing' | 'publish_failed' | 'published' {
+  switch (visibleStatus) {
+    case 'pending':
+      if (workItemStatus === 'approved') return 'approved';
+      break;
+    case 'running':
+      if (workItemStatus === 'approved') return 'publishing';
+      break;
+    case 'failed':
+      if (workItemStatus === 'approved') return 'publish_failed';
+      break;
+    case 'succeeded':
+      if (workItemStatus === 'published') return 'published';
+      break;
+  }
+  throw new TypeError('Workshop WorkItem terminal state does not match publication facts');
+}
 
 export function projectAuthorPublication(
   input: AuthorPublicationProjectionInput,

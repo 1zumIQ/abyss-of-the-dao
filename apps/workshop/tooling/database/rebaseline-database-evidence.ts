@@ -59,7 +59,6 @@ const registrySummaryRowSchema = z.object({
   snapshotCount: decimalSchema,
   descriptorCount: decimalSchema,
   indexObjectCount: decimalSchema,
-  releaseStateCount: decimalSchema,
   publicationRequestCount: decimalSchema,
 }).strict();
 
@@ -103,10 +102,6 @@ SELECT
     FROM public.workshop_registry_objects
     WHERE kind::text = 'index'
   ) AS "indexObjectCount",
-  (
-    SELECT count(*)::text
-    FROM public.workshop_package_release_registry_states
-  ) AS "releaseStateCount",
   (
     SELECT count(*)::text
     FROM public.workshop_registry_publication_requests
@@ -176,11 +171,6 @@ const nonTerminalRules = Object.freeze([
     table: 'workshop_blob_cleanup_runs',
     statuses: Object.freeze(['active']),
   }),
-  Object.freeze({
-    subsystem: 'publication',
-    table: 'workshop_package_version_workflows',
-    statuses: Object.freeze(['publishing']),
-  }),
 ] as const);
 
 export type WorkshopRebaselineNonTerminalEvidence = Readonly<{
@@ -219,7 +209,6 @@ export type WorkshopRebaselineDatabaseEvidence = Readonly<{
     snapshotCount: number;
     descriptorCount: number;
     indexObjectCount: number;
-    releaseStateCount: number;
     publicationRequestCount: number;
   }>;
   authorizedObjects: Readonly<{
@@ -390,7 +379,6 @@ export async function readWorkshopRebaselineDatabaseEvidence(
         snapshotCount: 0,
         descriptorCount: 0,
         indexObjectCount: 0,
-        releaseStateCount: 0,
         publicationRequestCount: 0,
       }),
       authorizedObjects: Object.freeze({
@@ -583,7 +571,6 @@ ORDER BY ${quoteIdentifier(columnName)}
       snapshotCount: safeCount(registrySummary.snapshotCount),
       descriptorCount: safeCount(registrySummary.descriptorCount),
       indexObjectCount: safeCount(registrySummary.indexObjectCount),
-      releaseStateCount: safeCount(registrySummary.releaseStateCount),
       publicationRequestCount: safeCount(registrySummary.publicationRequestCount),
     }),
     authorizedObjects: Object.freeze({

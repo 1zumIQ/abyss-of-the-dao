@@ -71,10 +71,6 @@
       "cloudflare": "./src/platform/providers/cloudflare/runtime-environment.ts",
       "default": "./src/platform/providers/vercel/runtime-environment.ts"
     },
-    "#workshop/provider/publication-workflow": {
-      "cloudflare": "./src/platform/providers/cloudflare/publication-workflow.ts",
-      "default": "./src/platform/providers/vercel/publication-workflow.ts"
-    },
     "#workshop/provider/publication-workflow-status": {
       "cloudflare": "./src/platform/providers/cloudflare/publication-workflow-status.ts",
       "default": "./src/platform/providers/vercel/publication-workflow-status.ts"
@@ -105,7 +101,10 @@
     },
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#resolver-wasm-url": "./generated/resolver/workshop_resolver_url.ts",
-    "#test/pglite-database": "./tooling/testing/pglite-database.ts"
+    "#test/dymod-archive-fixtures": "./tooling/testing/dymod-archive-fixtures.ts",
+    "#test/pglite-database": "./tooling/testing/pglite-database.ts",
+    "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
+    "#test/validation-catalog": "./tooling/testing/validation-catalog.ts"
   },
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",

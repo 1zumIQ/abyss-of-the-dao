@@ -187,7 +187,6 @@ export function ReviewDecisionForm({
       setPrepared({
         action: 'approve',
         command: buildApproveCommand({
-          submissionId,
           mutationToken,
           note,
         }),
@@ -206,7 +205,6 @@ export function ReviewDecisionForm({
       setPrepared({
         action: 'reject',
         command: buildRejectCommand({
-          submissionId,
           mutationToken,
           reason,
           feedback,

@@ -3,14 +3,11 @@ import 'server-only';
 import {
   deleteDraftAsset,
   deleteDraftCover,
-  loadedAuthoringDraftSchemaV1,
   renameDraftAsset,
   requireWorkshopAuthoringDraftSectionSizes,
-  type AuthoringPackageListItem,
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
   type DeletedUnpublishedPackage,
-  type LoadedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
   packageVersionSchema,
@@ -26,10 +23,8 @@ import {
 } from '@/modules/cleanup/server';
 import {
   readMaterializedAuthoringDraft,
-  readMaterializedAuthoringDrafts,
 } from '@/modules/content/server/drizzle-draft-slices';
 import {
-  hasWorkshopCapability,
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
@@ -37,8 +32,6 @@ import type {
   CreateNextVersionDraftRecord,
   CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
-  GetAuthoringDraftRecord,
-  ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
   PersistenceFailure,
@@ -61,12 +54,10 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   and,
   asc,
-  desc,
   eq,
   gt,
   inArray,
   isNull,
-  or,
   sql,
 } from 'drizzle-orm';
 import semver from 'semver';
@@ -88,26 +79,6 @@ import {
 } from './drizzle-registry-cleanup';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 
-type AuthoringDraftRow = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: 'dlc' | 'mod';
-  slug: string;
-  ownerProfileId: string | null;
-  workItemId: string;
-  workItemStatus: 'draft' | 'submitted' | 'awaiting_review' | 'rejected' | 'approved'
-    | 'publishing' | 'publish_failed' | 'published';
-  draftId: string;
-  revision: number;
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-  baseContentHash: string;
-  basePayloadBytes: number;
-  frozenAt: Date | null;
-  updatedAt: Date;
-}>;
-
 function requireDatabaseDate(value: Date | string | null): Date {
   if (value === null) throw new Error('Workshop private image GC time is missing');
   const parsed = value instanceof Date ? value : new Date(value);
@@ -128,38 +99,6 @@ class PackageDraftCreationRollback extends Error {
 
 function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
   throw new PackageDraftCreationRollback(code);
-}
-
-async function decodeDraftRow(
-  transaction: WorkshopDatabaseTransaction,
-  row: AuthoringDraftRow,
-): Promise<LoadedAuthoringDraft | null> {
-  try {
-    const decoded = await readMaterializedAuthoringDraft(transaction, row);
-    return projectLoadedDraft(row, decoded);
-  } catch {
-    return null;
-  }
-}
-
-function projectLoadedDraft(
-  row: AuthoringDraftRow,
-  decoded: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>,
-): LoadedAuthoringDraft | null {
-  if (!row.packageId) return null;
-  return loadedAuthoringDraftSchemaV1.parse({
-    packageRecordId: row.packageRecordId,
-    packageId: row.packageId,
-    packageType: row.packageType,
-    slug: row.slug,
-    workItemId: row.workItemId,
-    workItemStatus: row.workItemStatus,
-    draftId: row.draftId,
-    revision: row.revision,
-    schemaVersion: decoded.schemaVersion,
-    draft: decoded.data,
-    updatedAt: row.updatedAt.toISOString(),
-  });
 }
 
 function assetMutationChangedSlices(
@@ -192,27 +131,6 @@ function assetMutationChangedSlices(
     }
   }
   return Object.freeze(addresses);
-}
-
-function authoringDraftSelection() {
-  return {
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    slug: workshopPackages.slug,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-    workItemStatus: workshopPackageVersionWorkflows.status,
-    draftId: workshopAuthoringDrafts.draftId,
-    revision: workshopAuthoringDrafts.revision,
-    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    baseContentHash: workshopAuthoringDrafts.baseContentHash,
-    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-    updatedAt: workshopAuthoringDrafts.updatedAt,
-  } as const;
 }
 
 export function createDrizzleAuthoringPersistence(
@@ -489,100 +407,6 @@ export function createDrizzleAuthoringPersistence(
         };
         return { ok: true as const, value };
       });
-    },
-
-    async getDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: GetAuthoringDraftRecord,
-    ) {
-      const [row] = await transaction
-        .select(authoringDraftSelection())
-        .from(workshopAuthoringDrafts)
-        .innerJoin(
-          workshopPackageVersionWorkflows,
-          eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-        )
-        .innerJoin(
-          workshopPackages,
-          eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-        )
-        .where(and(
-          eq(workshopAuthoringDrafts.draftId, record.draftId),
-          isNull(workshopPackages.deletedAt),
-        ))
-        .limit(1);
-      if (
-        !row
-        || !hasWorkshopPackageMutationCapability(
-          record.actor,
-          row.packageType,
-          row.ownerProfileId,
-          'edit_owned_mod',
-        )
-      ) {
-        return failure('DRAFT_NOT_FOUND');
-      }
-      const value = await decodeDraftRow(transaction, row);
-      if (!value) return failure('DRAFT_DATA_INVALID');
-      return { ok: true as const, value };
-    },
-
-    async listPackages(
-      transaction: WorkshopDatabaseTransaction,
-      record: ListAuthoringPackagesRecord,
-    ) {
-      const canManageDlc = hasWorkshopCapability(record.actor, 'manage_dlc');
-      const visibility = canManageDlc
-        ? or(
-          and(
-            eq(workshopPackages.type, 'mod'),
-            eq(workshopPackages.ownerProfileId, record.actor.profileId),
-          ),
-          eq(workshopPackages.type, 'dlc'),
-        )
-        : and(
-          eq(workshopPackages.type, 'mod'),
-          eq(workshopPackages.ownerProfileId, record.actor.profileId),
-        );
-      const rows = await transaction
-        .select(authoringDraftSelection())
-        .from(workshopAuthoringDrafts)
-        .innerJoin(
-          workshopPackageVersionWorkflows,
-          eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-        )
-        .innerJoin(
-          workshopPackages,
-          eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-        )
-        .where(and(visibility, isNull(workshopPackages.deletedAt)))
-        .orderBy(desc(workshopAuthoringDrafts.updatedAt), asc(workshopPackages.packageId));
-
-      try {
-        const materialized = await readMaterializedAuthoringDrafts(transaction, rows);
-        const items: AuthoringPackageListItem[] = [];
-        for (const row of rows) {
-          const decoded = materialized.get(row.draftId);
-          const loaded = decoded ? projectLoadedDraft(row, decoded) : null;
-          if (!loaded) return failure('DRAFT_DATA_INVALID');
-          items.push({
-            packageRecordId: loaded.packageRecordId,
-            packageId: loaded.packageId,
-            packageType: loaded.packageType,
-            slug: loaded.slug,
-            workItemId: loaded.workItemId,
-            workItemStatus: loaded.workItemStatus,
-            draftId: loaded.draftId,
-            revision: loaded.revision,
-            version: loaded.draft.version,
-            displayName: loaded.draft.displayName,
-            updatedAt: loaded.updatedAt,
-          });
-        }
-        return { ok: true as const, value: Object.freeze(items) };
-      } catch {
-        return failure('DRAFT_DATA_INVALID');
-      }
     },
 
     async mutateDraft<Result>(
@@ -892,7 +716,15 @@ export function createDrizzleAuthoringPersistence(
       ) {
         return failure('DRAFT_DATA_INVALID');
       }
-      const [draftRow] = await transaction.select(authoringDraftSelection())
+      const [draftRow] = await transaction.select({
+        draftId: workshopAuthoringDrafts.draftId,
+        revision: workshopAuthoringDrafts.revision,
+        contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+        contentHash: workshopAuthoringDrafts.contentHash,
+        payloadBytes: workshopAuthoringDrafts.payloadBytes,
+        baseContentHash: workshopAuthoringDrafts.baseContentHash,
+        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+      })
         .from(workshopAuthoringDrafts)
         .innerJoin(
           workshopPackageVersionWorkflows,
@@ -913,7 +745,10 @@ export function createDrizzleAuthoringPersistence(
           eq(workshopPackageVersionWorkflows.workItemId, allocation.workItemId),
         ))
         .for('update', { of: workshopAuthoringDrafts });
-      if (!draftRow || !await decodeDraftRow(transaction, draftRow)) {
+      if (!draftRow) return failure('DRAFT_DATA_INVALID');
+      try {
+        await readMaterializedAuthoringDraft(transaction, draftRow);
+      } catch {
         return failure('DRAFT_DATA_INVALID');
       }
       const reclaimedDraftBytes = allocation.contentBytes;

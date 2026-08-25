@@ -332,7 +332,7 @@ describe('Workshop asset HTTP handlers', () => {
     }, request);
   });
 
-  it('cancels only when the authenticated command matches the intent path', async () => {
+  it('assembles cancellation identity from the upload-intent path', async () => {
     const cancelUpload = vi.fn<WorkshopImageAssetRequestService['cancelUpload']>(
       async () => cancelled,
     );
@@ -340,9 +340,9 @@ describe('Workshop asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ cancelUpload }),
       environment,
     });
-    const command = { schemaVersion: 1, data: { uploadIntentId } };
+    const body = { schemaVersion: 1, data: {} };
     const response = await handlers.cancelUpload(
-      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
+      requestWith(body, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
       Promise.resolve({ uploadIntentId }),
     );
 
@@ -350,18 +350,9 @@ describe('Workshop asset HTTP handlers', () => {
     await expectExactJsonResponse(response, cancelled);
     expect(cancelUpload).toHaveBeenCalledWith(
       expect.any(Request),
-      command,
+      { schemaVersion: 1, data: { uploadIntentId } },
       environment,
     );
-
-    const mismatch = await handlers.cancelUpload(
-      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
-      Promise.resolve({
-        uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789ac0',
-      }),
-    );
-    expect(mismatch.status).toBe(400);
-    expect(cancelUpload).toHaveBeenCalledOnce();
   });
 
   it('reports cancellation failures through the shared HTTP boundary', async () => {
@@ -377,7 +368,7 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
     const request = requestWith(
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { schemaVersion: 1, data: {} },
       `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`,
     );
 
@@ -482,7 +473,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(completeUpload).not.toHaveBeenCalled();
   });
 
-  it('binds normalize and attach commands to the exact URL upload intent', async () => {
+  it('assembles normalize and attach commands from the URL upload intent', async () => {
     const normalizeUpload = vi.fn<WorkshopImageAssetRequestService['normalizeUpload']>(
       async () => normalized,
     );
@@ -497,7 +488,7 @@ describe('Workshop asset HTTP handlers', () => {
 
     const normalizeResponse = await handlers.normalizeUpload(requestWith({
       schemaVersion: 1,
-      data: { uploadIntentId },
+      data: {},
     }), params);
     expect(normalizeResponse.status).toBe(200);
     const normalizedBody = normalizedImageUploadSchemaV1.parse(
@@ -508,21 +499,32 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizedBody).not.toHaveProperty('data.privateObjectId');
     expect(normalizedBody).not.toHaveProperty('data.previewUrl');
 
-    const mismatched = await handlers.attachImage(requestWith({
+    const attachResponse = await handlers.attachImage(requestWith({
       schemaVersion: 1,
       data: {
         draftId,
-        uploadIntentId: clientRequestId,
         expectedRevision: 0,
         operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
       },
     }), params);
-    expect(mismatched.status).toBe(400);
-    expect(attachImage).not.toHaveBeenCalled();
+    expect(attachResponse.status).toBe(200);
+    expect(attachImage).toHaveBeenCalledWith(
+      expect.any(Request),
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          uploadIntentId,
+          expectedRevision: 0,
+          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
+        },
+      },
+      environment,
+    );
 
     const extraParameter = await handlers.normalizeUpload(requestWith({
       schemaVersion: 1,
-      data: { uploadIntentId },
+      data: {},
     }), Promise.resolve({ uploadIntentId, unexpected: 'value' }));
     expect(extraParameter.status).toBe(404);
     expect(normalizeUpload).toHaveBeenCalledTimes(1);

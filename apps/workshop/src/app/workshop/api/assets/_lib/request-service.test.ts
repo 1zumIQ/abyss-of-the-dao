@@ -115,7 +115,15 @@ describe('Workshop image asset request service', () => {
       }),
       { uploadCallbackUrl },
     );
-    const attachCommand = { schemaVersion: 1, data: { expectedRevision: 2 } };
+    const attachCommand = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId,
+        uploadIntentId,
+        expectedRevision: 2,
+        operation: { kind: 'replace' as const, assetId },
+      },
+    };
 
     await service.attachImage(request, attachCommand, environment);
 
@@ -603,7 +611,10 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
 
-    await service.normalizeUpload(request, { schemaVersion: 1 }, environment);
+    await service.normalizeUpload(request, {
+      schemaVersion: 1,
+      data: { uploadIntentId },
+    }, environment);
     await service.getPreview(request, { schemaVersion: 1 }, environment);
 
     expect(order).toEqual([

@@ -5,7 +5,6 @@ import { eq, getTableColumns } from 'drizzle-orm';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopSubmissions,
-  workshopValidationRulesets,
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
@@ -19,7 +18,6 @@ const submissionLineageSelection = {
   draftId: workshopValidationSnapshots.draftId,
   revision: workshopValidationSnapshots.revision,
   rulesetVersion: workshopValidationRuns.rulesetVersion,
-  rulesetManifestHash: workshopValidationRulesets.manifestHash,
   validationStatus: workshopValidationRuns.status,
   reportEnvelope: workshopValidationRuns.reportEnvelope,
   reportHash: workshopValidationRuns.reportHash,
@@ -46,13 +44,6 @@ export async function loadWorkshopSubmissionLineage(
       eq(
         workshopValidationSnapshots.snapshotId,
         workshopValidationRuns.snapshotId,
-      ),
-    )
-    .innerJoin(
-      workshopValidationRulesets,
-      eq(
-        workshopValidationRulesets.rulesetVersion,
-        workshopValidationRuns.rulesetVersion,
       ),
     )
     .where(eq(workshopSubmissions.submissionId, submissionId));

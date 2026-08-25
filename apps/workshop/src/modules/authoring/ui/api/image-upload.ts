@@ -35,7 +35,7 @@ async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void
     {
       ...jsonRequest('POST', {
         schemaVersion: 1,
-        data: { uploadIntentId },
+        data: {},
       }),
       keepalive: true,
       signal: AbortSignal.timeout(UPLOAD_CANCELLATION_DEADLINE_MS),
@@ -132,7 +132,7 @@ export async function uploadAndAttachImage(input: Readonly<{
       normalizedImageUploadSchemaV1,
       jsonRequest('POST', {
         schemaVersion: 1,
-        data: { uploadIntentId: begun.data.uploadIntentId },
+        data: {},
       }),
     );
   } catch (error) {
@@ -146,7 +146,6 @@ export async function uploadAndAttachImage(input: Readonly<{
       schemaVersion: 1,
       data: {
         draftId: input.draftId,
-        uploadIntentId: begun.data.uploadIntentId,
         expectedRevision: input.expectedRevision,
         operation: input.operation,
       },

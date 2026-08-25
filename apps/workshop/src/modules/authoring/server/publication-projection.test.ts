@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { publicationFailureCodec } from '@/modules/publication/domain';
 
-import { projectAuthorPublication } from './publication-projection';
+import {
+  projectAuthorPublication,
+  projectAuthorPublicationStage,
+} from './publication-projection';
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
@@ -14,6 +17,15 @@ function canonicalHash(value: unknown): string {
 }
 
 describe('author publication projection', () => {
+  it('derives transient authoring stages from visible publication facts', () => {
+    expect(projectAuthorPublicationStage('approved', 'pending')).toBe('approved');
+    expect(projectAuthorPublicationStage('approved', 'running')).toBe('publishing');
+    expect(projectAuthorPublicationStage('approved', 'failed')).toBe('publish_failed');
+    expect(projectAuthorPublicationStage('published', 'succeeded')).toBe('published');
+    expect(() => projectAuthorPublicationStage('approved', 'succeeded')).toThrow();
+    expect(() => projectAuthorPublicationStage('published', 'failed')).toThrow();
+  });
+
   it('shows the latest failed attempt while the aggregate is still pending', () => {
     const failureEnvelope = publicationFailureCodec.encode({
       code: 'PUBLICATION_WORKFLOW_START_FAILED',

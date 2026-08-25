@@ -3,7 +3,7 @@ import 'server-only';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
 
-import { defineHashedValidationRule } from '../types';
+import { defineValidationRule } from '../types';
 import {
   assetLocator,
   packageLocator,
@@ -18,10 +18,9 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-export const archiveClosureRule = defineHashedValidationRule({
+export const archiveClosureRule = defineValidationRule({
   ruleId: 'archive.submission-closure',
   ruleVersion: '1',
-  semanticFingerprint: 'package-cover-root-submission-entry-style-readme-order-path-and-blob-closure-v2',
   target: 'archive',
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];

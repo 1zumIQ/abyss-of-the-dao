@@ -12,9 +12,7 @@ import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import { createWorkshopDraftAssetHttpHandlers } from './asset-handlers';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abe';
-const otherAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abf';
 const pathname = `/workshop/api/drafts/${draftId}/assets/${assetId}`;
 const coverPathname = `/workshop/api/drafts/${draftId}/cover`;
 const origin = 'https://daoyuan.example';
@@ -71,8 +69,6 @@ function serviceWith(
     createMod: unused,
     createDlc: unused,
     createNextVersionDraft: unused,
-    getDraft: unused,
-    listPackages: unused,
     updateBasic: unused,
     updateRelations: unused,
     updateReadme: unused,
@@ -201,7 +197,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     });
   });
 
-  it('binds a versioned PATCH command to both URL identifiers', async () => {
+  it('assembles a versioned PATCH command from both URL identifiers', async () => {
     const renameAsset = vi.fn<WorkshopAuthoringRequestService['renameAsset']>(
       async () => renamed,
     );
@@ -209,16 +205,14 @@ describe('Workshop draft asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ renameAsset }),
       environment,
     });
-    const command = {
+    const body = {
       schemaVersion: 1 as const,
       data: {
-        draftId,
-        assetId,
         expectedRevision: 3,
         path: 'assets/renamed.webp',
       },
     };
-    const request = requestWith('PATCH', command);
+    const request = requestWith('PATCH', body);
 
     const response = await handlers.renameAsset(request, parameters());
 
@@ -229,19 +223,15 @@ describe('Workshop draft asset HTTP handlers', () => {
       schemaVersion: 1,
       data: renamed,
     });
-    expect(renameAsset).toHaveBeenCalledWith(request, command, environment);
-
-    const mismatchedDraft = await handlers.renameAsset(
-      requestWith('PATCH', { ...command, data: { ...command.data, draftId: otherDraftId } }),
-      parameters(),
-    );
-    const mismatchedAsset = await handlers.renameAsset(
-      requestWith('PATCH', { ...command, data: { ...command.data, assetId: otherAssetId } }),
-      parameters(),
-    );
-    expect(mismatchedDraft.status).toBe(400);
-    expect(mismatchedAsset.status).toBe(400);
-    expect(renameAsset).toHaveBeenCalledTimes(1);
+    expect(renameAsset).toHaveBeenCalledWith(request, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        assetId,
+        expectedRevision: 3,
+        path: 'assets/renamed.webp',
+      },
+    }, environment);
   });
 
   it('binds a versioned DELETE command and returns a versioned result', async () => {
@@ -252,11 +242,11 @@ describe('Workshop draft asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ deleteAsset }),
       environment,
     });
-    const command = {
+    const body = {
       schemaVersion: 1 as const,
-      data: { draftId, assetId, expectedRevision: 3 },
+      data: { expectedRevision: 3 },
     };
-    const request = requestWith('DELETE', command);
+    const request = requestWith('DELETE', body);
 
     const response = await handlers.deleteAsset(request, parameters());
 
@@ -265,7 +255,10 @@ describe('Workshop draft asset HTTP handlers', () => {
       schemaVersion: 1,
       data: deleted,
     });
-    expect(deleteAsset).toHaveBeenCalledWith(request, command, environment);
+    expect(deleteAsset).toHaveBeenCalledWith(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    }, environment);
   });
 
   it('binds the dedicated cover DELETE to the draft while retaining asset identity', async () => {
@@ -276,11 +269,11 @@ describe('Workshop draft asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ deleteCover }),
       environment,
     });
-    const command = {
+    const body = {
       schemaVersion: 1 as const,
-      data: { draftId, assetId, expectedRevision: 3 },
+      data: { assetId, expectedRevision: 3 },
     };
-    const request = requestWith('DELETE', command, coverPathname);
+    const request = requestWith('DELETE', body, coverPathname);
 
     const response = await handlers.deleteCover(
       request,
@@ -292,16 +285,10 @@ describe('Workshop draft asset HTTP handlers', () => {
       schemaVersion: 1,
       data: deleted,
     });
-    expect(deleteCover).toHaveBeenCalledWith(request, command, environment);
-    const mismatch = await handlers.deleteCover(
-      requestWith('DELETE', {
-        ...command,
-        data: { ...command.data, draftId: otherDraftId },
-      }, coverPathname),
-      Promise.resolve({ draftId }),
-    );
-    expect(mismatch.status).toBe(400);
-    expect(deleteCover).toHaveBeenCalledTimes(1);
+    expect(deleteCover).toHaveBeenCalledWith(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    }, environment);
   });
 
   it('rejects invalid transport input and strips additive body fields', async () => {
@@ -312,36 +299,34 @@ describe('Workshop draft asset HTTP handlers', () => {
       getRequestService: () => serviceWith({ renameAsset }),
       environment,
     });
-    const command = {
+    const body = {
       schemaVersion: 1,
       data: {
-        draftId,
-        assetId,
         expectedRevision: 3,
         path: 'assets/renamed.webp',
       },
     };
 
     const withQuery = await handlers.renameAsset(
-      requestWith('PATCH', command, `${pathname}?unexpected=1`),
+      requestWith('PATCH', body, `${pathname}?unexpected=1`),
       parameters(),
     );
     const invalidParams = await handlers.renameAsset(
-      requestWith('PATCH', command),
+      requestWith('PATCH', body),
       Promise.resolve({ draftId, assetId, unexpected: 'value' }),
     );
     const rejectedParams = await handlers.renameAsset(
-      requestWith('PATCH', command),
+      requestWith('PATCH', body),
       Promise.reject(new Error('private routing detail')),
     );
     const unknownBodyField = await handlers.renameAsset(
-      requestWith('PATCH', { ...command, unexpected: 'value' }),
+      requestWith('PATCH', { ...body, unexpected: 'value' }),
       parameters(),
     );
     const oversized = await handlers.renameAsset(
       requestWith('PATCH', {
-        ...command,
-        data: { ...command.data, path: `assets/${'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES)}` },
+        ...body,
+        data: { ...body.data, path: `assets/${'x'.repeat(WORKSHOP_API_JSON_MAX_BYTES)}` },
       }),
       parameters(),
     );
@@ -356,7 +341,10 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(renameAsset).toHaveBeenCalledTimes(1);
     expect(renameAsset).toHaveBeenCalledWith(
       expect.any(Request),
-      command,
+      {
+        schemaVersion: 1,
+        data: { draftId, assetId, expectedRevision: 3, path: 'assets/renamed.webp' },
+      },
       environment,
     );
   });
@@ -381,8 +369,6 @@ describe('Workshop draft asset HTTP handlers', () => {
     const response = await handlers.renameAsset(requestWith('PATCH', {
       schemaVersion: 1,
       data: {
-        draftId,
-        assetId,
         expectedRevision: 3,
         path: 'assets/renamed.webp',
       },
@@ -411,7 +397,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1,
-      data: { draftId, assetId, expectedRevision: 3 },
+      data: { expectedRevision: 3 },
     };
 
     const unauthorizedResponse = await unauthorized.deleteAsset(

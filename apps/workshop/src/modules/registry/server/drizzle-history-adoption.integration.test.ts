@@ -327,7 +327,6 @@ describe('Drizzle Registry current-history adoption', () => {
       snapshot_status: string;
       descriptor_schema: number;
       head_revision: string;
-      release_states: number;
     }>(`
       select
         request.request_id,
@@ -342,9 +341,7 @@ describe('Drizzle Registry current-history adoption', () => {
         snapshot.snapshot_id,
         snapshot.status::text as snapshot_status,
         (snapshot.descriptor_envelope ->> 'schemaVersion')::int as descriptor_schema,
-        head.revision::text as head_revision,
-        (select count(*)::int from workshop_package_release_registry_states)
-          as release_states
+        head.revision::text as head_revision
       from workshop_registry_publication_requests as request
       join workshop_registry_snapshots as snapshot using (request_id)
       join workshop_registry_objects as object
@@ -366,7 +363,6 @@ describe('Drizzle Registry current-history adoption', () => {
       snapshot_status: 'published',
       descriptor_schema: 1,
       head_revision: '0',
-      release_states: 0,
     }]);
   });
 

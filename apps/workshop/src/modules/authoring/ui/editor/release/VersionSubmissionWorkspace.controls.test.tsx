@@ -129,7 +129,7 @@ function editorModel(
       slug: 'test-mod',
       removedAt: null,
     },
-    workflowStatus: 'draft',
+    stage: 'draft',
     draft: {
       draftId,
       revision: 7,
@@ -283,7 +283,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
   it('disables the release actions while the draft is frozen', () => {
     renderWorkspace(editorModel({
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       draft: {
         draftId,
         revision: 8,
@@ -320,7 +320,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
         frozen: true,
         updatedAt: '2026-07-19T10:01:00.000Z',
       },
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       validation: null,
       submission: {
         submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
@@ -377,7 +377,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
         frozen: false,
         updatedAt: '2026-07-19T09:00:00.000Z',
       },
-      workflowStatus: 'draft',
+      stage: 'draft',
       validation: null,
       submission: null,
       rejection: null,

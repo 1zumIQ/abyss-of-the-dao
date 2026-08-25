@@ -28,11 +28,8 @@ import {
   publicationWorkflowAssetResultSchema,
   publicationWorkflowAssetWorkResultSchema,
   publicationWorkflowClaimResultSchema,
-  publicationWorkflowDispatchPreparationSchema,
   publicationWorkflowCoreFailureRecordSchema,
-  publicationWorkflowInputDataSchemaV1,
   publicationWorkflowRunAddressSchemaV1,
-  publicationAttemptIdSchema,
   publicationObjectIdSchema,
   publicationObjectUrl,
   publicationAssetImageMetadata,
@@ -42,7 +39,6 @@ import {
   type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFailurePhase,
   type PublicationWorkflowFence,
-  type WorkshopPublicationWorkflowDispatchService,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import {
@@ -71,14 +67,12 @@ import {
   type PublicationIdGenerator,
 } from './planner';
 import type {
-  PublicationDispatchPreparation,
   PublicationFence,
   PublicationOperationsRead,
   PublicationOperationsReadQuery,
   PublicationPersistenceFailureCode,
   PublicationPersistenceResult,
   PublicationStatusRead,
-  RegisterManualPublicationRetryRecord,
   VerifiedPublicationEnvelope,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
@@ -87,13 +81,9 @@ import {
   decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
 } from './canonical';
-import {
-  requirePublicationReviewAccess,
-} from './publication-review-authorization';
 
 const PUBLICATION_CACHE_CONTROL_MAX_AGE = 365 * 24 * 60 * 60;
 
-const publicationStepAddressSchema = publicationWorkflowInputDataSchemaV1;
 const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
@@ -103,7 +93,6 @@ export type PublicationStepFence = PublicationWorkflowFence;
 export type PublicationStepFailureAddress = PublicationWorkflowFailureAddress;
 export type WorkshopPublicationStepService = WorkshopPublicationWorkflowStepService;
 export type PublicationDispatchServicePreparation = PublicationWorkflowDispatchPreparation;
-export type WorkshopPublicationDispatchService = WorkshopPublicationWorkflowDispatchService;
 
 export type PublicationCryptoMaterial = Readonly<{
   manifestSigner: DymodManifestSigner;
@@ -133,14 +122,7 @@ export type WorkshopPublicationAdministrationMutationService<Transaction> = Read
   }>>;
 }>;
 
-export type WorkshopPublicationServices<Transaction> = Readonly<{
-  stepService: WorkshopPublicationStepService;
-  dispatchService: WorkshopPublicationDispatchService;
-  administrationService: WorkshopPublicationAdministrationService;
-  administrationMutationService: WorkshopPublicationAdministrationMutationService<Transaction>;
-}>;
-
-export type CreateWorkshopPublicationServiceOptions<Transaction> = Readonly<{
+export type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationPersistence<Transaction>;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
   blobPlatform: WorkshopBlobPlatformPort;
@@ -247,25 +229,9 @@ function phaseForWorkflow(
   }
 }
 
-function workflowPreparation(
-  result: PublicationDispatchPreparation,
-): PublicationDispatchServicePreparation {
-  return publicationWorkflowDispatchPreparationSchema.parse(
-    result.status === 'terminal'
-    ? Object.freeze({ status: 'terminal' })
-    : Object.freeze({
-        status: 'ready',
-        input: publicationStepAddressSchema.parse({
-          releasePublicationId: result.releasePublicationId,
-          attemptId: result.attemptId,
-        }),
-      }),
-  );
-}
-
-export function createWorkshopPublicationService<Transaction>(
-  options: CreateWorkshopPublicationServiceOptions<Transaction>,
-): WorkshopPublicationServices<Transaction> {
+export function createWorkshopPublicationStepService<Transaction>(
+  options: CreateWorkshopPublicationStepServiceOptions<Transaction>,
+): WorkshopPublicationStepService {
   const {
     persistence,
     runTransaction,
@@ -642,81 +608,7 @@ export function createWorkshopPublicationService<Transaction>(
     },
   });
 
-  const dispatchService = Object.freeze<WorkshopPublicationDispatchService>({
-    async prepareWorkflowDispatch(releasePublicationId) {
-      return workflowPreparation(unwrap(await runTransaction((transaction) => (
-        persistence.prepareWorkflowDispatch(transaction, releasePublicationId)
-      ))));
-    },
-    async recordWorkflowStarted(record) {
-      const parsed = publicationWorkflowRunAddressSchemaV1.parse(record);
-      unwrap(await runTransaction((transaction) => persistence.recordWorkflowStarted(
-        transaction,
-        {
-          ...parsed,
-          recordedAt: now(),
-        },
-      )));
-    },
-    async recordWorkflowStartFailure(record) {
-      const classified = classifyPublicationFailure('workflow_start', record.error);
-      unwrap(await runTransaction((transaction) => persistence.recordStartFailure(
-        transaction,
-        {
-          releasePublicationId: record.releasePublicationId,
-          attemptId: record.attemptId,
-          failure: classified.failure,
-          failedAt: now(),
-        },
-      )));
-    },
-  });
-
-  const administrationService: WorkshopPublicationAdministrationService = Object.freeze({
-    async readPublicationStatus(releasePublicationId) {
-      return unwrap(await runTransaction((transaction) => persistence.readStatus(
-        transaction,
-        releasePublicationId,
-      )));
-    },
-    async listPublicationOperations(query) {
-      return unwrap(await runTransaction((transaction) => persistence.listOperations(
-        transaction,
-        query,
-      )));
-    },
-  });
-
-  const administrationMutationService:
-  WorkshopPublicationAdministrationMutationService<Transaction> = Object.freeze({
-    async registerManualRetry(record) {
-      const status = unwrap(await persistence.readStatus(
-        record.transaction,
-        record.releasePublicationId,
-      ));
-      requirePublicationReviewAccess(record.actor, status.packageId);
-      const retry: RegisterManualPublicationRetryRecord = {
-        releasePublicationId: record.releasePublicationId,
-        initiatedByProfileId: record.actor.profileId,
-        attemptId: publicationAttemptIdSchema.parse(record.clientRequestId),
-      };
-      const registration = unwrap(await persistence.registerManualRetry(
-        record.transaction,
-        retry,
-      ));
-      return Object.freeze({
-        changed: registration.changed,
-        preparation: workflowPreparation(registration.preparation),
-      });
-    },
-  });
-
-  return Object.freeze({
-    stepService,
-    dispatchService,
-    administrationService,
-    administrationMutationService,
-  });
+  return stepService;
 }
 
 export function createPublicationCryptoPort(input: Readonly<{

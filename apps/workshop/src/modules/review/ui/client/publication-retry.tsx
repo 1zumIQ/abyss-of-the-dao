@@ -8,7 +8,10 @@ import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import { releasePublicationStatusSchema } from '@/modules/publication/domain';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@/modules/publication/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { retryPublicationUiCommandSchema } from './commands';
@@ -28,8 +31,7 @@ import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 const retryResponseSchema = z.object({
   schemaVersion: z.literal(1),
   data: z.object({
-    releasePublicationId: retryPublicationUiCommandSchema.shape.data
-      .shape.releasePublicationId,
+    releasePublicationId: releasePublicationIdSchema,
     status: releasePublicationStatusSchema,
   }),
 });
@@ -81,7 +83,7 @@ export function PublicationRetry({
     const outcome = await executeReviewCommand(async () => {
       const command = retryPublicationUiCommandSchema.parse({
         schemaVersion: 1,
-        data: { releasePublicationId, clientRequestId },
+        data: { clientRequestId },
       });
       return sendWorkshopMutation({
         pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,

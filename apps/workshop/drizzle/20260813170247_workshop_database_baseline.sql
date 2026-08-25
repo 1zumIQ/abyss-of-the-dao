@@ -27,7 +27,7 @@ CREATE TYPE "public"."workshop_role" AS ENUM('moderator', 'admin');--> statement
 CREATE TYPE "public"."workshop_role_grant_source" AS ENUM('bootstrap', 'admin', 'operator');--> statement-breakpoint
 CREATE TYPE "public"."workshop_validation_run_status" AS ENUM('queued', 'running', 'completed', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."workshop_validation_severity" AS ENUM('error', 'warning', 'info');--> statement-breakpoint
-CREATE TYPE "public"."workshop_work_item_status" AS ENUM('draft', 'submitted', 'awaiting_review', 'rejected', 'approved', 'publishing', 'publish_failed', 'published');--> statement-breakpoint
+CREATE TYPE "public"."workshop_work_item_status" AS ENUM('draft', 'awaiting_review', 'rejected', 'approved', 'published');--> statement-breakpoint
 CREATE SEQUENCE "public"."workshop_registry_generation_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_try_public_display_name(value text)
@@ -1436,28 +1436,6 @@ CREATE TABLE "workshop_unpublished_quota_allocations" (
 	CONSTRAINT "workshop_unpublished_quota_allocations_timestamp_order" CHECK ("workshop_unpublished_quota_allocations"."updated_at" >= "workshop_unpublished_quota_allocations"."created_at")
 );
 --> statement-breakpoint
-CREATE TABLE "workshop_package_release_registry_states" (
-	"release_id" uuid PRIMARY KEY NOT NULL,
-	"package_record_id" uuid NOT NULL,
-	"release_document_object_id" uuid NOT NULL,
-	"first_visible_snapshot_id" uuid,
-	"first_visible_generation" bigint,
-	"first_visible_at" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "workshop_package_release_registry_states_document_unique" UNIQUE("release_document_object_id"),
-	CONSTRAINT "workshop_package_release_registry_states_visible_shape" CHECK ((
-        "workshop_package_release_registry_states"."first_visible_snapshot_id" is null
-        and "workshop_package_release_registry_states"."first_visible_generation" is null
-        and "workshop_package_release_registry_states"."first_visible_at" is null
-      ) or (
-        "workshop_package_release_registry_states"."first_visible_snapshot_id" is not null
-        and "workshop_package_release_registry_states"."first_visible_generation" > 0
-        and "workshop_package_release_registry_states"."first_visible_at" is not null
-      )),
-	CONSTRAINT "workshop_package_release_registry_states_updated" CHECK ("workshop_package_release_registry_states"."updated_at" >= "workshop_package_release_registry_states"."created_at")
-);
---> statement-breakpoint
 CREATE TABLE "workshop_registry_heads" (
 	"trust_domain" text PRIMARY KEY NOT NULL,
 	"snapshot_id" uuid NOT NULL,
@@ -1580,131 +1558,57 @@ CREATE TABLE "workshop_registry_publication_requests" (
         and "workshop_registry_publication_requests"."source_envelope" ->> 'schemaVersion' = '1'
         and "workshop_registry_publication_requests"."source_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_registry_requests_source_revision" CHECK ("workshop_registry_publication_requests"."source_availability_revision" between 0 and 9007199254740991),
-	CONSTRAINT "workshop_registry_requests_source_shape" CHECK ((case "workshop_registry_publication_requests"."kind"
+	CONSTRAINT "workshop_registry_requests_source_shape" CHECK ("workshop_registry_publication_requests"."source_changed_at" is not null
+        and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = "workshop_registry_publication_requests"."kind"::text
+        and (case "workshop_registry_publication_requests"."kind"
         when 'release_published' then
           "workshop_registry_publication_requests"."package_record_id" is not null
           and "workshop_registry_publication_requests"."release_id" is null
           and "workshop_registry_publication_requests"."release_publication_id" is not null
           and "workshop_registry_publication_requests"."planned_release_id" is not null
           and "workshop_registry_publication_requests"."source_availability_revision" = 0
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = 'release_published'
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,releasePublicationId}'
             = "workshop_registry_publication_requests"."release_publication_id"::text
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,plannedReleaseId}'
             = "workshop_registry_publication_requests"."planned_release_id"::text
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,package,packageRecordId}'
             = "workshop_registry_publication_requests"."package_record_id"::text
-          and jsonb_typeof("workshop_registry_publication_requests"."source_envelope" #> '{data,package,packageId}')
-            = 'string'
-          and jsonb_typeof("workshop_registry_publication_requests"."source_envelope" #> '{data,release,version}')
-            = 'string'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,release,availability}' = 'available'
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,release,artifact,sha256}'
-          ) = 'string'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,targetPackage,availability}' = 'available'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,targetPackage,packageId}'
-            = "workshop_registry_publication_requests"."source_envelope" #>> '{data,package,packageId}'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,publisherAuthority,type}'
-            = "workshop_registry_publication_requests"."source_envelope" #>> '{data,package,type}'
         when 'package_withdrawn' then
           "workshop_registry_publication_requests"."package_record_id" is not null
           and "workshop_registry_publication_requests"."release_id" is null
           and "workshop_registry_publication_requests"."release_publication_id" is null
           and "workshop_registry_publication_requests"."planned_release_id" is null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = 'package_withdrawn'
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,packageRecordId}'
             = "workshop_registry_publication_requests"."package_record_id"::text
           and "workshop_registry_publication_requests"."source_availability_revision" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityRevision}'
-            = "workshop_registry_publication_requests"."source_availability_revision"::text
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,package,availability}' = 'withdrawn'
         when 'package_restored' then
           "workshop_registry_publication_requests"."package_record_id" is not null
           and "workshop_registry_publication_requests"."release_id" is null
           and "workshop_registry_publication_requests"."release_publication_id" is null
           and "workshop_registry_publication_requests"."planned_release_id" is null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = 'package_restored'
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,packageRecordId}'
             = "workshop_registry_publication_requests"."package_record_id"::text
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,package,availability}' = 'available'
           and "workshop_registry_publication_requests"."source_availability_revision" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityRevision}'
-            = "workshop_registry_publication_requests"."source_availability_revision"::text
         when 'release_yanked' then
           "workshop_registry_publication_requests"."package_record_id" is not null
           and "workshop_registry_publication_requests"."release_id" is not null
           and "workshop_registry_publication_requests"."release_publication_id" is null
           and "workshop_registry_publication_requests"."planned_release_id" is null
           and "workshop_registry_publication_requests"."source_availability_revision" is not null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = 'release_yanked'
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,releaseId}' = "workshop_registry_publication_requests"."release_id"::text
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityRevision}'
-            = "workshop_registry_publication_requests"."source_availability_revision"::text
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,availabilityUpdatedAt}'
-          ) = 'string'
-          and (
-            "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityUpdatedAt}'
-          )::timestamp with time zone = "workshop_registry_publication_requests"."source_changed_at"
-          and "workshop_registry_publication_requests"."source_availability_revision" % 2 = 1
         when 'release_restored' then
           "workshop_registry_publication_requests"."package_record_id" is not null
           and "workshop_registry_publication_requests"."release_id" is not null
           and "workshop_registry_publication_requests"."release_publication_id" is null
           and "workshop_registry_publication_requests"."planned_release_id" is null
           and "workshop_registry_publication_requests"."source_availability_revision" is not null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}' = 'release_restored'
           and "workshop_registry_publication_requests"."source_envelope" #>> '{data,releaseId}' = "workshop_registry_publication_requests"."release_id"::text
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityRevision}'
-            = "workshop_registry_publication_requests"."source_availability_revision"::text
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,availabilityUpdatedAt}'
-          ) = 'string'
-          and (
-            "workshop_registry_publication_requests"."source_envelope" #>> '{data,availabilityUpdatedAt}'
-          )::timestamp with time zone = "workshop_registry_publication_requests"."source_changed_at"
-          and "workshop_registry_publication_requests"."source_availability_revision" % 2 = 0
-        when 'publisher_profile_changed' then
-          "workshop_registry_publication_requests"."package_record_id" is null
-          and "workshop_registry_publication_requests"."release_id" is null
-          and "workshop_registry_publication_requests"."release_publication_id" is null
-          and "workshop_registry_publication_requests"."planned_release_id" is null
-          and "workshop_registry_publication_requests"."source_availability_revision" is null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,kind}'
-            = 'publisher_profile_changed'
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,publisherId}'
-          ) = 'string'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,publisher,publisherId}'
-            = "workshop_registry_publication_requests"."source_envelope" #>> '{data,publisherId}'
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,publicProjectionRevision}'
-          ) = 'number'
-          and "workshop_registry_publication_requests"."source_envelope" #>> '{data,publicProjectionRevision}'
-            ~ '^(0|[1-9][0-9]*)$'
-          and (
-            "workshop_registry_publication_requests"."source_envelope" #>> '{data,publicProjectionRevision}'
-          )::numeric between 0 and 9007199254740991
-          and jsonb_typeof(
-            "workshop_registry_publication_requests"."source_envelope" #> '{data,publicProjectionChangedAt}'
-          ) = 'string'
-          and (
-            "workshop_registry_publication_requests"."source_envelope" #>> '{data,publicProjectionChangedAt}'
-          )::timestamp with time zone = "workshop_registry_publication_requests"."source_changed_at"
         else
           "workshop_registry_publication_requests"."package_record_id" is null
           and "workshop_registry_publication_requests"."release_id" is null
           and "workshop_registry_publication_requests"."release_publication_id" is null
           and "workshop_registry_publication_requests"."planned_release_id" is null
           and "workshop_registry_publication_requests"."source_availability_revision" is null
-          and "workshop_registry_publication_requests"."source_changed_at" is not null
       end) is true),
 	CONSTRAINT "workshop_registry_requests_generation" CHECK ("workshop_registry_publication_requests"."allocated_generation" is null or "workshop_registry_publication_requests"."allocated_generation" > 0),
 	CONSTRAINT "workshop_registry_requests_queue_ordinal" CHECK ("workshop_registry_publication_requests"."queue_ordinal" > 0),
@@ -1759,10 +1663,6 @@ CREATE TABLE "workshop_registry_snapshots" (
 	"status" "workshop_registry_snapshot_status" DEFAULT 'building' NOT NULL,
 	"descriptor_envelope" jsonb,
 	"descriptor_hash" text,
-	"signature_algorithm" text,
-	"signing_key_id" text,
-	"descriptor_created_at" timestamp with time zone,
-	"descriptor_expires_at" timestamp with time zone,
 	"expected_current_etag" text,
 	"expected_head_revision" bigint,
 	"published_pointer_etag" text,
@@ -1792,23 +1692,18 @@ CREATE TABLE "workshop_registry_snapshots" (
 	CONSTRAINT "workshop_registry_snapshots_descriptor_shape" CHECK ((
         "workshop_registry_snapshots"."descriptor_envelope" is null
         and "workshop_registry_snapshots"."descriptor_hash" is null
-        and "workshop_registry_snapshots"."signature_algorithm" is null
-        and "workshop_registry_snapshots"."signing_key_id" is null
-        and "workshop_registry_snapshots"."descriptor_created_at" is null
-        and "workshop_registry_snapshots"."descriptor_expires_at" is null
       ) or (
         jsonb_typeof("workshop_registry_snapshots"."descriptor_envelope") = 'object'
         and "workshop_registry_snapshots"."descriptor_envelope" ->> 'schemaVersion' = '1'
+        and "workshop_registry_snapshots"."descriptor_envelope" ->> 'trustDomain' = "workshop_registry_snapshots"."trust_domain"
+        and "workshop_registry_snapshots"."descriptor_envelope" ->> 'generation' = "workshop_registry_snapshots"."generation"::text
+        and "workshop_registry_snapshots"."descriptor_envelope" ->> 'indexPath' = "workshop_registry_snapshots"."index_pathname"
+        and "workshop_registry_snapshots"."descriptor_envelope" ->> 'indexSha256' = "workshop_registry_snapshots"."index_sha256"
+        and "workshop_registry_snapshots"."descriptor_envelope" -> 'indexByteLength'
+          = to_jsonb("workshop_registry_snapshots"."index_byte_length")
         and "workshop_registry_snapshots"."descriptor_hash" is not null
         and "workshop_registry_snapshots"."descriptor_hash" ~ '^[0-9a-f]{64}$'
-        and "workshop_registry_snapshots"."signature_algorithm" = 'Ed25519'
-        and "workshop_registry_snapshots"."signing_key_id" ~ '^[a-z0-9][a-z0-9._-]{0,63}$'
-        and "workshop_registry_snapshots"."descriptor_envelope" #>> '{signature,value}'
-          ~ '^[A-Za-z0-9_-]{85}[AQgw]$'
-        and "workshop_registry_snapshots"."descriptor_created_at" is not null
-        and "workshop_registry_snapshots"."descriptor_expires_at"
-          = "workshop_registry_snapshots"."descriptor_created_at" + interval '7 days'
-      )),
+      ) is true),
 	CONSTRAINT "workshop_registry_snapshots_status_shape" CHECK (case "workshop_registry_snapshots"."status"
         when 'building' then
           "workshop_registry_snapshots"."descriptor_envelope" is null
@@ -1968,32 +1863,6 @@ CREATE TABLE "workshop_validation_admission_windows" (
 	CONSTRAINT "workshop_validation_admission_windows_timestamps" CHECK ("workshop_validation_admission_windows"."updated_at" >= "workshop_validation_admission_windows"."window_started_at")
 );
 --> statement-breakpoint
-CREATE TABLE "workshop_validation_rulesets" (
-	"ruleset_version" text PRIMARY KEY NOT NULL,
-	"manifest_hash" text NOT NULL,
-	"descriptor_envelope" jsonb NOT NULL,
-	"sealed_at" timestamp with time zone,
-	"registered_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "workshop_validation_rulesets_version_manifest_unique" UNIQUE("ruleset_version","manifest_hash"),
-	CONSTRAINT "workshop_validation_rulesets_version_format" CHECK (char_length("workshop_validation_rulesets"."ruleset_version") between 1 and 64
-      and "workshop_validation_rulesets"."ruleset_version" ~ '^[a-z0-9][a-z0-9._-]*$'),
-	CONSTRAINT "workshop_validation_rulesets_manifest_hash_format" CHECK ("workshop_validation_rulesets"."manifest_hash" ~ '^[0-9a-f]{64}$'),
-	CONSTRAINT "workshop_validation_rulesets_descriptor_envelope" CHECK ((
-      (
-    jsonb_typeof("workshop_validation_rulesets"."descriptor_envelope") = 'object'
-    and jsonb_typeof("workshop_validation_rulesets"."descriptor_envelope" -> 'schemaVersion') = 'number'
-    and jsonb_typeof("workshop_validation_rulesets"."descriptor_envelope" -> 'data') = 'object'
-  ) is true
-      and "workshop_validation_rulesets"."descriptor_envelope" ->> 'schemaVersion' = '1'
-      and "workshop_validation_rulesets"."descriptor_envelope" #>> '{data,rulesetVersion}'
-        = "workshop_validation_rulesets"."ruleset_version"
-      and "workshop_validation_rulesets"."descriptor_envelope" #>> '{data,manifestHash}'
-        = "workshop_validation_rulesets"."manifest_hash"
-      and jsonb_typeof("workshop_validation_rulesets"."descriptor_envelope" #> '{data,rules}') = 'array'
-    ) is true),
-	CONSTRAINT "workshop_validation_rulesets_sealed_after_registration" CHECK ("workshop_validation_rulesets"."sealed_at" is null or "workshop_validation_rulesets"."sealed_at" >= "workshop_validation_rulesets"."registered_at")
-);
---> statement-breakpoint
 CREATE TABLE "workshop_validation_runs" (
 	"validation_run_id" uuid PRIMARY KEY NOT NULL,
 	"snapshot_id" uuid NOT NULL,
@@ -2029,6 +1898,8 @@ CREATE TABLE "workshop_validation_runs" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workshop_validation_runs_submission_candidate_unique" UNIQUE("validation_run_id","submission_content_hash"),
 	CONSTRAINT "workshop_validation_runs_id_v7" CHECK ("workshop_validation_runs"."validation_run_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+	CONSTRAINT "workshop_validation_runs_ruleset_version_format" CHECK (char_length("workshop_validation_runs"."ruleset_version") between 1 and 64
+      and "workshop_validation_runs"."ruleset_version" ~ '^[a-z0-9][a-z0-9._-]*$'),
 	CONSTRAINT "workshop_validation_runs_claim_token_v7" CHECK ("workshop_validation_runs"."claim_token" is null or "workshop_validation_runs"."claim_token"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_validation_runs_dispatch_lease_token_v7" CHECK ("workshop_validation_runs"."dispatch_lease_token" is null or "workshop_validation_runs"."dispatch_lease_token"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_validation_runs_dispatch_shape" CHECK ("workshop_validation_runs"."dispatch_attempt_count" >= 0
@@ -2244,9 +2115,6 @@ ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "wor
 ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_fk" FOREIGN KEY ("content_owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_document_fk" FOREIGN KEY ("release_document_object_id","release_id") REFERENCES "public"."workshop_registry_objects"("object_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_snapshot_fk" FOREIGN KEY ("first_visible_snapshot_id","first_visible_generation") REFERENCES "public"."workshop_registry_snapshots"("snapshot_id","generation") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_registry_heads" ADD CONSTRAINT "workshop_registry_heads_snapshot_fk" FOREIGN KEY ("trust_domain","snapshot_id") REFERENCES "public"."workshop_registry_snapshots"("trust_domain","snapshot_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_registry_objects" ADD CONSTRAINT "workshop_registry_objects_planned_release_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_publication_requests_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -2267,7 +2135,6 @@ ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_run_fk" 
 ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_actor_fk" FOREIGN KEY ("submitted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_validation_admission_windows" ADD CONSTRAINT "workshop_validation_admission_windows_profile_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_snapshot_fk" FOREIGN KEY ("snapshot_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_ruleset_fk" FOREIGN KEY ("ruleset_version") REFERENCES "public"."workshop_validation_rulesets"("ruleset_version") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_actor_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_snapshot_fk" FOREIGN KEY ("snapshot_id","package_record_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -2357,24 +2224,20 @@ CREATE INDEX "workshop_validation_snapshots_package_created_idx" ON "workshop_va
 CREATE INDEX "workshop_validation_snapshots_profile_created_idx" ON "workshop_validation_snapshots" USING btree ("created_by_profile_id","created_at");--> statement-breakpoint
 CREATE VIEW "public"."workshop_package_release_asset_lineage" AS (select "workshop_package_release_assets"."release_id", "workshop_package_release_assets"."package_record_id", "workshop_package_release_assets"."asset_id", "workshop_package_release_assets"."object_id", "workshop_package_release_assets"."label", "workshop_package_release_assets"."virtual_path", "workshop_release_publication_objects"."blob_id" as "blob_id", "workshop_release_publication_objects"."sha256" as "sha256", "workshop_release_publication_objects"."normalizer_version" as "normalizer_version", "workshop_release_publication_objects"."mime_type", "workshop_release_publication_objects"."width" as "width", "workshop_release_publication_objects"."height" as "height", "workshop_release_publication_objects"."byte_length" as "byte_length", "workshop_release_publication_objects"."blur_data_url" as "blur_data_url", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."url" as "url", "workshop_release_publication_objects"."download_url" as "download_url", "workshop_release_publication_objects"."etag" as "etag" from "workshop_package_release_assets" inner join "workshop_release_publication_objects" on "workshop_release_publication_objects"."object_id"
     = "workshop_package_release_assets"."object_id");--> statement-breakpoint
-CREATE VIEW "public"."workshop_package_release_lineage" AS (select "workshop_package_releases"."release_id", "workshop_package_releases"."release_publication_id", "workshop_package_releases"."build_id", "workshop_package_releases"."package_record_id", "workshop_package_releases"."content_hash", "workshop_package_releases"."version", "workshop_package_releases"."display_name", "workshop_package_releases"."summary", "workshop_package_releases"."base_release_id", "workshop_package_releases"."environment", "workshop_package_releases"."manifest_envelope", "workshop_package_releases"."manifest_hash", "workshop_package_releases"."manifest_byte_length", "workshop_package_releases"."signature_algorithm", "workshop_package_releases"."signing_key_id", "workshop_package_releases"."trust_domain", "workshop_package_releases"."artifact_object_id", "workshop_package_releases"."published_at", "workshop_package_releases"."yanked_at", "workshop_package_releases"."yanked_by_profile_id", "workshop_package_releases"."availability_revision", "workshop_package_releases"."availability_updated_at", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."submission_id", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_rulesets"."manifest_hash" as "ruleset_manifest_hash", "workshop_validation_runs"."report_hash", "workshop_packages"."package_id", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_publication_builds"."build_envelope", "workshop_publication_builds"."build_hash", "workshop_publication_builds"."build_profile_hash", 
+CREATE VIEW "public"."workshop_package_release_lineage" AS (select "workshop_package_releases"."release_id", "workshop_package_releases"."release_publication_id", "workshop_package_releases"."build_id", "workshop_package_releases"."package_record_id", "workshop_package_releases"."content_hash", "workshop_package_releases"."version", "workshop_package_releases"."display_name", "workshop_package_releases"."summary", "workshop_package_releases"."base_release_id", "workshop_package_releases"."environment", "workshop_package_releases"."manifest_envelope", "workshop_package_releases"."manifest_hash", "workshop_package_releases"."manifest_byte_length", "workshop_package_releases"."signature_algorithm", "workshop_package_releases"."signing_key_id", "workshop_package_releases"."trust_domain", "workshop_package_releases"."artifact_object_id", "workshop_package_releases"."published_at", "workshop_package_releases"."yanked_at", "workshop_package_releases"."yanked_by_profile_id", "workshop_package_releases"."availability_revision", "workshop_package_releases"."availability_updated_at", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."submission_id", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_packages"."package_id", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_publication_builds"."build_envelope", "workshop_publication_builds"."build_hash", "workshop_publication_builds"."build_profile_hash",
     "workshop_package_release_authoring_snapshots"."snapshot_hash"
    as "authoring_snapshot_hash", "workshop_release_publication_objects"."store", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."url" as "artifact_url", "workshop_release_publication_objects"."download_url" as "artifact_download_url", "workshop_release_publication_objects"."etag" as "artifact_etag", "workshop_release_publication_objects"."sha256" as "artifact_sha256", "workshop_release_publication_objects"."byte_length" as "artifact_byte_length", "workshop_release_publication_objects"."content_type" as "artifact_content_type" from "workshop_package_releases" inner join "workshop_release_publications" on "workshop_release_publications"."release_publication_id"
     = "workshop_package_releases"."release_publication_id" inner join "workshop_submissions" on "workshop_submissions"."submission_id"
     = "workshop_release_publications"."submission_id" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
-    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_validation_rulesets" on "workshop_validation_rulesets"."ruleset_version"
-    = "workshop_validation_runs"."ruleset_version" inner join "workshop_publication_builds" on "workshop_publication_builds"."build_id" = "workshop_package_releases"."build_id" inner join "workshop_release_publication_objects" on "workshop_release_publication_objects"."object_id"
+    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_publication_builds" on "workshop_publication_builds"."build_id" = "workshop_package_releases"."build_id" inner join "workshop_release_publication_objects" on "workshop_release_publication_objects"."object_id"
     = "workshop_package_releases"."artifact_object_id" inner join "workshop_package_release_authoring_snapshots" on "workshop_package_release_authoring_snapshots"."release_id"
     = "workshop_package_releases"."release_id" inner join "workshop_packages" on "workshop_packages"."package_record_id" = "workshop_package_releases"."package_record_id");--> statement-breakpoint
 CREATE VIEW "public"."workshop_registry_head_projection" AS (select "workshop_registry_heads"."trust_domain", "workshop_registry_heads"."snapshot_id", "workshop_registry_heads"."revision", "workshop_registry_heads"."updated_at", "workshop_registry_snapshots"."environment", "workshop_registry_snapshots"."generation", "workshop_registry_snapshots"."index_pathname", "workshop_registry_snapshots"."index_sha256", "workshop_registry_snapshots"."descriptor_hash", "workshop_registry_snapshots"."published_pointer_etag" from "workshop_registry_heads" inner join "workshop_registry_snapshots" on "workshop_registry_snapshots"."snapshot_id" = "workshop_registry_heads"."snapshot_id");--> statement-breakpoint
-CREATE VIEW "public"."workshop_release_publication_lineage" AS (select "workshop_release_publications"."release_publication_id", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."decision_outcome", "workshop_release_publications"."submission_id", "workshop_release_publications"."package_record_id", "workshop_release_publications"."version", "workshop_release_publications"."planned_release_id", "workshop_release_publications"."status", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_release_publications"."lease_generation", "workshop_release_publications"."active_attempt_id", "workshop_release_publications"."active_workflow_run_id", "workshop_release_publications"."lease_acquired_at", "workshop_release_publications"."lease_renewed_at", "workshop_release_publications"."lease_expires_at", "workshop_release_publications"."object_plan_count", "workshop_release_publications"."object_plan_hash", "workshop_release_publications"."object_plan_sealed_at", "workshop_release_publications"."created_at", "workshop_release_publications"."updated_at", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_rulesets"."manifest_hash", "workshop_validation_runs"."report_hash", "workshop_submissions"."content_hash", "workshop_submissions"."package_id" from "workshop_release_publications" inner join "workshop_submissions" on "workshop_submissions"."submission_id"
+CREATE VIEW "public"."workshop_release_publication_lineage" AS (select "workshop_release_publications"."release_publication_id", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."decision_outcome", "workshop_release_publications"."submission_id", "workshop_release_publications"."package_record_id", "workshop_release_publications"."version", "workshop_release_publications"."planned_release_id", "workshop_release_publications"."status", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_release_publications"."lease_generation", "workshop_release_publications"."active_attempt_id", "workshop_release_publications"."active_workflow_run_id", "workshop_release_publications"."lease_acquired_at", "workshop_release_publications"."lease_renewed_at", "workshop_release_publications"."lease_expires_at", "workshop_release_publications"."object_plan_count", "workshop_release_publications"."object_plan_hash", "workshop_release_publications"."object_plan_sealed_at", "workshop_release_publications"."created_at", "workshop_release_publications"."updated_at", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_submissions"."content_hash", "workshop_submissions"."package_id" from "workshop_release_publications" inner join "workshop_submissions" on "workshop_submissions"."submission_id"
     = "workshop_release_publications"."submission_id" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
-    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_validation_rulesets" on "workshop_validation_rulesets"."ruleset_version"
-    = "workshop_validation_runs"."ruleset_version");--> statement-breakpoint
+    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");--> statement-breakpoint
 CREATE VIEW "public"."workshop_release_publication_object_lineage" AS (select "workshop_release_publication_objects"."object_id", "workshop_release_publication_objects"."release_publication_id", "workshop_release_publication_objects"."ordinal", "workshop_release_publication_objects"."build_plan_hash", "workshop_release_publication_objects"."object_inventory_hash", "workshop_release_publication_objects"."package_record_id", "workshop_release_publication_objects"."version", "workshop_release_publication_objects"."kind", "workshop_release_publication_objects"."asset_id", "workshop_release_publication_objects"."environment", "workshop_release_publication_objects"."store", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."public_origin", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."blob_id", "workshop_release_publication_objects"."sha256", "workshop_release_publication_objects"."byte_length", "workshop_release_publication_objects"."normalizer_version", "workshop_release_publication_objects"."mime_type", "workshop_release_publication_objects"."width", "workshop_release_publication_objects"."height", "workshop_release_publication_objects"."blur_data_url", "workshop_release_publication_objects"."status", "workshop_release_publication_objects"."url", "workshop_release_publication_objects"."download_url", "workshop_release_publication_objects"."etag", "workshop_release_publication_objects"."content_type", "workshop_release_publication_objects"."updated_by_attempt_id", "workshop_release_publication_objects"."updated_by_generation", "workshop_release_publication_objects"."updated_by_workflow_run_id", "workshop_release_publication_objects"."created_at", "workshop_release_publication_objects"."written_at", "workshop_release_publication_objects"."verified_at", "workshop_release_publication_objects"."updated_at", "workshop_packages"."package_id" from "workshop_release_publication_objects" inner join "workshop_packages" on "workshop_packages"."package_record_id"
     = "workshop_release_publication_objects"."package_record_id");--> statement-breakpoint
-CREATE VIEW "public"."workshop_submission_lineage" AS (select "workshop_submissions"."submission_id", "workshop_submissions"."package_record_id", "workshop_submissions"."package_id", "workshop_submissions"."work_item_id", "workshop_submissions"."validation_run_id", "workshop_submissions"."content_hash", "workshop_submissions"."review_queue_summary_envelope", "workshop_submissions"."version", "workshop_submissions"."submitted_by_profile_id", "workshop_submissions"."submitted_at", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_validation_runs"."ruleset_version", "workshop_validation_rulesets"."manifest_hash", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."status", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_payload_bytes" from "workshop_submissions" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
-    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_validation_rulesets" on "workshop_validation_rulesets"."ruleset_version"
-    = "workshop_validation_runs"."ruleset_version");--> statement-breakpoint
-CREATE VIEW "public"."workshop_validation_run_lineage" AS (select "workshop_validation_runs"."validation_run_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."status", "workshop_validation_runs"."workflow_run_id", "workshop_validation_runs"."dispatch_attempt_count", "workshop_validation_runs"."next_dispatch_at", "workshop_validation_runs"."dispatch_lease_token", "workshop_validation_runs"."dispatch_lease_expires_at", "workshop_validation_runs"."dispatch_failure_envelope", "workshop_validation_runs"."dispatch_failure_hash", "workshop_validation_runs"."dispatch_acknowledged_at", "workshop_validation_runs"."dispatch_updated_at", "workshop_validation_runs"."claim_token", "workshop_validation_runs"."claim_generation", "workshop_validation_runs"."attempt_count", "workshop_validation_runs"."claim_acquired_at", "workshop_validation_runs"."claim_expires_at", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."error_count", "workshop_validation_runs"."warning_count", "workshop_validation_runs"."info_count", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_content_hash", "workshop_validation_runs"."submission_payload_bytes", "workshop_validation_runs"."created_by_profile_id", "workshop_validation_runs"."created_at", "workshop_validation_runs"."deadline_at", "workshop_validation_runs"."started_at", "workshop_validation_runs"."completed_at", "workshop_validation_runs"."updated_at", "workshop_validation_snapshots"."package_record_id", "workshop_validation_snapshots"."work_item_id", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash", "workshop_validation_rulesets"."manifest_hash" as "ruleset_manifest_hash" from "workshop_validation_runs" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_validation_rulesets" on "workshop_validation_rulesets"."ruleset_version"
-    = "workshop_validation_runs"."ruleset_version");
+CREATE VIEW "public"."workshop_submission_lineage" AS (select "workshop_submissions"."submission_id", "workshop_submissions"."package_record_id", "workshop_submissions"."package_id", "workshop_submissions"."work_item_id", "workshop_submissions"."validation_run_id", "workshop_submissions"."content_hash", "workshop_submissions"."review_queue_summary_envelope", "workshop_submissions"."version", "workshop_submissions"."submitted_by_profile_id", "workshop_submissions"."submitted_at", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."status", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_payload_bytes" from "workshop_submissions" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
+    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");--> statement-breakpoint
+CREATE VIEW "public"."workshop_validation_run_lineage" AS (select "workshop_validation_runs"."validation_run_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."status", "workshop_validation_runs"."workflow_run_id", "workshop_validation_runs"."dispatch_attempt_count", "workshop_validation_runs"."next_dispatch_at", "workshop_validation_runs"."dispatch_lease_token", "workshop_validation_runs"."dispatch_lease_expires_at", "workshop_validation_runs"."dispatch_failure_envelope", "workshop_validation_runs"."dispatch_failure_hash", "workshop_validation_runs"."dispatch_acknowledged_at", "workshop_validation_runs"."dispatch_updated_at", "workshop_validation_runs"."claim_token", "workshop_validation_runs"."claim_generation", "workshop_validation_runs"."attempt_count", "workshop_validation_runs"."claim_acquired_at", "workshop_validation_runs"."claim_expires_at", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."error_count", "workshop_validation_runs"."warning_count", "workshop_validation_runs"."info_count", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_content_hash", "workshop_validation_runs"."submission_payload_bytes", "workshop_validation_runs"."created_by_profile_id", "workshop_validation_runs"."created_at", "workshop_validation_runs"."deadline_at", "workshop_validation_runs"."started_at", "workshop_validation_runs"."completed_at", "workshop_validation_runs"."updated_at", "workshop_validation_snapshots"."package_record_id", "workshop_validation_snapshots"."work_item_id", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash" from "workshop_validation_runs" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");

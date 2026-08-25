@@ -49,10 +49,11 @@ export function createEntry(input: Readonly<{
   type: 'worldbook' | 'character' | 'regex';
   label: string;
 }>) {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/entries'),
+    draftPath(draftId, '/entries'),
     createdDraftEntrySchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data: input }),
+    jsonRequest('POST', { schemaVersion: 1, data }),
   );
 }
 
@@ -62,10 +63,11 @@ export function importEntries(input: Readonly<{
   mode: TavernJsonImportModeV1;
   entries: readonly TavernJsonImportEntryCandidateV1[];
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/entries/import'),
+    draftPath(draftId, '/entries/import'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data: input }),
+    jsonRequest('POST', { schemaVersion: 1, data }),
   );
 }
 
@@ -75,10 +77,11 @@ export function updateEntry(input: Readonly<{
   expectedRevision: number;
   entry: DraftEntryV1;
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, entryId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/entries/${encoded(input.entryId)}`),
+    draftPath(draftId, `/entries/${encoded(entryId)}`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data: input }),
+    jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }
 
@@ -87,10 +90,11 @@ export function deleteEntry(input: Readonly<{
   entryId: string;
   expectedRevision: number;
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, entryId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/entries/${encoded(input.entryId)}`),
+    draftPath(draftId, `/entries/${encoded(entryId)}`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+    jsonRequest('DELETE', { schemaVersion: 1, data }),
   );
 }
 
@@ -100,10 +104,11 @@ export function convertEntry(input: Readonly<{
   expectedRevision: number;
   targetType: 'worldbook' | 'character';
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, entryId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, `/entries/${encoded(input.entryId)}/conversion`),
+    draftPath(draftId, `/entries/${encoded(entryId)}/conversion`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data: input }),
+    jsonRequest('POST', { schemaVersion: 1, data }),
   );
 }
 
@@ -113,9 +118,10 @@ export function reorderEntries(input: Readonly<{
   worldbookOrder: readonly string[];
   regexOrder: readonly string[];
 }>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
   return requestData(
-    draftPath(input.draftId, '/entry-order'),
+    draftPath(draftId, '/entry-order'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data: input }),
+    jsonRequest('PUT', { schemaVersion: 1, data }),
   );
 }

@@ -25,7 +25,6 @@ import { encodeWorkshopReviewQueueCursor } from './query';
 
 const ids = {
   submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',
-  otherSubmissionId: '01890d57-02d8-7cc1-98a1-123456789a02',
   packageRecordId: '01890d57-02d8-7cc1-98a1-123456789a03',
   workItemId: '01890d57-02d8-7cc1-98a1-123456789a04',
   snapshotId: '01890d57-02d8-7cc1-98a1-123456789a05',
@@ -64,7 +63,6 @@ const lineage = {
   snapshotHash: hash,
   validationRunId: ids.validationRunId,
   rulesetVersion: 'workshop-v1',
-  rulesetManifestHash: hash,
   reportHash: hash,
   contentHash: hash,
   packageId,
@@ -219,7 +217,11 @@ describe('Workshop review HTTP handlers', () => {
     const rejectedParams = Promise.reject(new Error('must not be observed'));
     const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken, note: null },
+      data: {
+        mutationToken,
+        action: 'approve',
+        note: null,
+      },
     });
 
     const response = await handlers.decide(bodyRequest, rejectedParams);
@@ -243,7 +245,11 @@ describe('Workshop review HTTP handlers', () => {
     const rejectedParams = Promise.reject(new Error('must not be observed'));
     const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken, note: null },
+      data: {
+        mutationToken,
+        action: 'approve',
+        note: null,
+      },
     });
 
     const response = await handlers.decide(bodyRequest, rejectedParams);
@@ -266,7 +272,11 @@ describe('Workshop review HTTP handlers', () => {
     const rejectedParams = Promise.reject(new Error('must not be observed'));
     const bodyRequest = jsonRequest(decisionPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, mutationToken, note: null },
+      data: {
+        mutationToken,
+        action: 'approve',
+        note: null,
+      },
     }, 'POST', headers);
 
     const response = await handlers.decide(bodyRequest, rejectedParams);
@@ -647,19 +657,19 @@ describe('Workshop review HTTP handlers', () => {
     },
   );
 
-  it('rejects mutation queries, path/body mismatches, media types, encodings, and size', async () => {
+  it('rejects mutation queries, media types, encodings, and size', async () => {
     const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const command = {
       schemaVersion: 1 as const,
-      data: { submissionId: ids.otherSubmissionId, mutationToken, note: null },
+      data: {
+        mutationToken,
+        action: 'approve',
+        note: null,
+      },
     };
     const query = await handlers.decide(
       jsonRequest(`${decisionPath}?force=true`, command),
-      submissionParameters(),
-    );
-    const mismatch = await handlers.decide(
-      jsonRequest(decisionPath, command),
       submissionParameters(),
     );
     const media = await handlers.decide(
@@ -686,7 +696,6 @@ describe('Workshop review HTTP handlers', () => {
     );
 
     expect(query.status).toBe(400);
-    expect(mismatch.status).toBe(400);
     expect(media.status).toBe(415);
     expect(encoding.status).toBe(415);
     expect(oversized.status).toBe(413);
@@ -705,8 +714,8 @@ describe('Workshop review HTTP handlers', () => {
     const command = {
       schemaVersion: 1 as const,
       data: {
-        submissionId: ids.submissionId,
         mutationToken,
+        action: 'approve',
         note: null,
       },
     };
@@ -717,7 +726,10 @@ describe('Workshop review HTTP handlers', () => {
     );
 
     expect(response.status).toBe(changed ? 201 : 200);
-    expect(decide).toHaveBeenCalledWith(expect.any(Request), command, environment);
+    expect(decide).toHaveBeenCalledWith(expect.any(Request), {
+      submissionId: ids.submissionId,
+      ...command.data,
+    }, environment);
     const body = await response.json();
     expect(body).toEqual({ schemaVersion: 1, data: decision });
     expect(JSON.stringify(body)).not.toContain('profileId');
@@ -741,8 +753,8 @@ describe('Workshop review HTTP handlers', () => {
     const rejection = {
       schemaVersion: 1 as const,
       data: {
-        submissionId: ids.submissionId,
         mutationToken,
+        action: 'reject',
         reason: 'Needs revision.',
         feedback: [],
       },
@@ -762,7 +774,10 @@ describe('Workshop review HTTP handlers', () => {
     expect(accepted.status).toBe(201);
     expect(additive.status).toBe(201);
     expect(decide).toHaveBeenCalledTimes(2);
-    expect(decide.mock.calls[1]?.[1]).toEqual(rejection);
+    expect(decide.mock.calls[1]?.[1]).toEqual({
+      submissionId: ids.submissionId,
+      ...rejection.data,
+    });
   });
 
   it('serves the same strict diff projection to an authorized author or reviewer', async () => {
@@ -843,7 +858,6 @@ describe('Workshop review HTTP handlers', () => {
     const command = {
       schemaVersion: 1 as const,
       data: {
-        submissionId: ids.submissionId,
         revisionCasToken: projectAuthorSubmissionRejectionTransport(rejection)
           .revisionCasToken,
       },
@@ -855,6 +869,10 @@ describe('Workshop review HTTP handlers', () => {
     );
 
     expect(response.status).toBe(changed ? 201 : 200);
+    expect(createRejectedRevision).toHaveBeenCalledWith(expect.any(Request), {
+      submissionId: ids.submissionId,
+      revisionCasToken: command.data.revisionCasToken,
+    }, environment);
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: { draftId: revision.draftId },
@@ -1027,7 +1045,11 @@ describe('Workshop review HTTP handlers', () => {
     const response = await handlers.decide(
       jsonRequest(decisionPath, {
         schemaVersion: 1,
-        data: { submissionId: ids.submissionId, mutationToken, note: null },
+        data: {
+          mutationToken,
+          action: 'approve',
+          note: null,
+        },
       }),
       submissionParameters(),
     );

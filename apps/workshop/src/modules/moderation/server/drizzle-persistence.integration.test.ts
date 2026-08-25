@@ -173,7 +173,6 @@ const registryCoreInputEnvelope = {
       snapshotHash: hash,
       validationRunId: ids.validationRun,
       rulesetVersion: 'rules-v1',
-      rulesetManifestHash: hash,
       reportHash: hash,
       contentHash: hash,
       packageId,
@@ -545,13 +544,12 @@ async function seedRegistryReleaseReservation(
         snapshot_id, request_id, environment, trust_domain, generation,
         source_hash, index_object_id, index_pathname, index_sha256,
         index_byte_length, status, descriptor_envelope, descriptor_hash,
-        signature_algorithm, signing_key_id, descriptor_created_at,
-        descriptor_expires_at, objects_verified_at, failed_at,
+        objects_verified_at, failed_at,
         failure_envelope, failure_hash, recorded_at, updated_at
       ) values (
         $1, $2, 'preview', 'preview', $3, $4, $5, $6, $7, 512, $8,
-        $9::jsonb, $10, $11, $12, $13, $14, $15, $16,
-        $17::jsonb, $18, '2026-07-19T00:00:00Z', $19
+        $9::jsonb, $10, $11, $12,
+        $13::jsonb, $14, '2026-07-19T00:00:00Z', $15
       )
     `, [
       snapshotId,
@@ -564,10 +562,6 @@ async function seedRegistryReleaseReservation(
       state === 'running_ready' ? 'ready' : 'failed',
       state === 'running_ready' ? JSON.stringify(descriptorEnvelope) : null,
       state === 'running_ready' ? canonicalHash(descriptorEnvelope) : null,
-      state === 'running_ready' ? 'Ed25519' : null,
-      state === 'running_ready' ? 'preview-registry-v1' : null,
-      state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
-      state === 'running_ready' ? '2026-07-26T00:31:00Z' : null,
       state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
       state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,
       state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,

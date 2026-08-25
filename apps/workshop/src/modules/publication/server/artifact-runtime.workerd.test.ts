@@ -5,7 +5,9 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { buildPublicationArtifact } from './artifact-builder';
-import { createCoverOnlyPublicationArtifactTestFixture } from './artifact-test-fixtures';
+import {
+  createCoverOnlyPublicationArtifactTestFixture,
+} from '#test/publication-artifact-fixtures';
 
 const compatibilityDate = '2026-07-29';
 let miniflare: Miniflare;
@@ -36,7 +38,7 @@ beforeAll(async () => {
     stdin: {
       contents: [
         "import { buildPublicationArtifact } from './artifact-builder';",
-        "import { createCoverOnlyPublicationArtifactTestFixture } from './artifact-test-fixtures';",
+        "import { createCoverOnlyPublicationArtifactTestFixture } from '#test/publication-artifact-fixtures';",
         'const worker = {',
         '  async fetch() {',
         '    const fixture = createCoverOnlyPublicationArtifactTestFixture();',

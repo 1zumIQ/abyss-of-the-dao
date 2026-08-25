@@ -50,7 +50,7 @@ export function createNextVersionDraft(packageRecordId: string) {
     packageRequest(
       jsonRequest('POST', {
         schemaVersion: 1,
-        data: { packageRecordId },
+        data: {},
       }),
     ),
   );
@@ -76,7 +76,7 @@ export async function createRejectedRevision(
     authorRejectedRevisionTransportResponseSchemaV1,
     packageRequest(jsonRequest('POST', {
       schemaVersion: 1,
-      data: { submissionId, revisionCasToken },
+      data: { revisionCasToken },
     })),
   );
   return response.data;
@@ -88,7 +88,7 @@ export function deleteUnpublishedPackage(packageRecordId: string) {
     deletedUnpublishedPackageSchemaV1,
     packageRequest(jsonRequest('DELETE', {
       schemaVersion: 1,
-      data: { packageRecordId },
+      data: {},
     })),
   );
 }

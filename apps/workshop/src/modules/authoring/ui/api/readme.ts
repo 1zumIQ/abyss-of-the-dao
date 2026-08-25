@@ -34,7 +34,7 @@ export function saveReadmeSection(
     savedAuthoringDraftSchemaV1,
     jsonRequest('PUT', {
       schemaVersion: 1,
-      data: { draftId, expectedRevision, readme },
+      data: { expectedRevision, readme },
     }),
   );
 }

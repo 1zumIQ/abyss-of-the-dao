@@ -9,6 +9,9 @@ import {
   validationRunIdSchema,
   workshopAuthorValidationRunTransportResponseSchemaV1,
   type SubmitDraftOutcomeV1,
+  type GetValidationRunCommandV1,
+  type SubmitDraftCommandV1,
+  type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import {
@@ -16,6 +19,7 @@ import {
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
@@ -36,23 +40,30 @@ const validationRunParametersSchema = z.strictObject({
   runId: validationRunIdSchema,
 });
 
+const draftMutationBodySchemaV1 = createEnvelopeSchema(
+  WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
+  z.object({
+    expectedRevision: z.number().int().nonnegative().safe(),
+  }),
+);
+
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type WorkshopValidationHttpRequestService = Readonly<{
   validateDraft: (
     request: Request,
-    command: unknown,
+    command: ValidateDraftCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<ValidationRunReadModelV1>;
   getValidationRun: (
     request: Request,
-    command: unknown,
+    command: GetValidationRunCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<ValidationRunReadModelV1>;
   submitDraft: (
     request: Request,
-    command: unknown,
+    command: SubmitDraftCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
@@ -117,17 +128,18 @@ export function createWorkshopValidationHttpHandlers(
 
     const body = await parseWorkshopValidationJson(
       request,
-      validateDraftCommandSchemaV1,
+      draftMutationBodySchemaV1,
     );
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
-    if (body.value.data.draftId !== parameters.draftId) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
 
     try {
+      const command = validateDraftCommandSchemaV1.parse({
+        schemaVersion: body.value.schemaVersion,
+        data: { draftId: parameters.draftId, ...body.value.data },
+      });
       const run = await dependencies.getRequestService().validateDraft(
         request,
-        body.value,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
@@ -213,17 +225,18 @@ export function createWorkshopValidationHttpHandlers(
 
     const body = await parseWorkshopValidationJson(
       request,
-      submitDraftCommandSchemaV1,
+      draftMutationBodySchemaV1,
     );
     if (!body.ok) return workshopValidationHttpError(body.code, body.status);
-    if (body.value.data.draftId !== parameters.draftId) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
 
     try {
+      const command = submitDraftCommandSchemaV1.parse({
+        schemaVersion: body.value.schemaVersion,
+        data: { draftId: parameters.draftId, ...body.value.data },
+      });
       const outcome = await dependencies.getRequestService().submitDraft(
         request,
-        body.value,
+        command,
         dependencies.environment,
       );
       return workshopSubmitDraftHttpResponse(outcome);

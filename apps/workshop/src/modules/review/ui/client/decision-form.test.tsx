@@ -84,6 +84,10 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
+      schemaVersion: 1,
+      data: { action: 'approve', note: 'Looks good' },
+    });
 
     fireEvent.click(screen.getByRole('button', {
       name: '重新读取已保存决定',
@@ -197,8 +201,8 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
       schemaVersion: 1,
       data: {
+        action: 'reject',
         reason: 'The dependency evidence must be corrected.',
-        submissionId,
       },
     });
   });

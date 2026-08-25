@@ -14,15 +14,13 @@ import type {
   PackageIdentityV1,
   WorldbookEntryV1,
 } from '@/modules/content/domain';
-import type {
-  BuildDymodArchiveInput,
-  BuildDymodArchiveOptions,
-} from './archive-builder';
-import type { DymodArchiveVerificationContextV1 } from './archive-closure';
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
-} from './signing';
+  type BuildDymodArchiveInput,
+  type BuildDymodArchiveOptions,
+  type DymodArchiveVerificationContextV1,
+} from '@/modules/dymod/server';
 
 export const dymodTestEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 export const dymodTestPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';

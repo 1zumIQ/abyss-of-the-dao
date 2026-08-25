@@ -45,7 +45,6 @@ const lineage = Object.freeze({
   snapshotHash: hash,
   validationRunId: ids.validationRun,
   rulesetVersion: 'workshop-v1',
-  rulesetManifestHash: hash,
   reportHash: hash,
   contentHash: hash,
   packageId: `mod:${publisherId}.snow`,

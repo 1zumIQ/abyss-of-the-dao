@@ -5,9 +5,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
 } from '@/modules/authoring/domain';
-import {
-  dymodTestSigningKeyId,
-} from '@/modules/dymod/server';
+import { dymodTestSigningKeyId } from '#test/dymod-archive-fixtures';
 import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -30,13 +28,13 @@ import {
   publicationArtifactTestCoverSha256 as coverSha256,
   publicationArtifactTestPayloadBytes as payloadBytes,
   verifiedPublicationArtifactTestBuildPlan as verifiedBuildPlan,
-} from './artifact-test-fixtures';
+} from '#test/publication-artifact-fixtures';
 import type {
   PublicationFence,
   PublicationPlanningRead,
   WorkshopPublicationPersistence,
 } from './persistence';
-import { createWorkshopPublicationService } from './service';
+import { createWorkshopPublicationStepService } from './service';
 
 const fixture = createPublicationArtifactTestFixture;
 const coverOnlyFixture = createCoverOnlyPublicationArtifactTestFixture;
@@ -218,7 +216,7 @@ describe('publication artifact builder', () => {
       readSealedBuild: async () => ({ ok: true as const, value: null }),
       readPlanning: async () => ({ ok: true as const, value: read }),
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
-    const service = createWorkshopPublicationService({
+    const service = createWorkshopPublicationStepService({
       persistence,
       runTransaction: async (operation) => operation(transaction),
       blobPlatform: { environment: 'preview', publicStore, privateStore },
@@ -228,7 +226,7 @@ describe('publication artifact builder', () => {
           signatureVerifier: input.signatureVerifier,
         }),
       },
-    }).stepService;
+    });
 
     await expect(service.buildAndPublishArtifact(fence)).rejects.toEqual(
       expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
@@ -267,7 +265,7 @@ describe('publication artifact builder', () => {
       readStatementTimestamp: async () => timestamp,
       sealBuild: async () => ({ ok: false as const, code: 'object_conflict' as const }),
     } as unknown as WorkshopPublicationPersistence<Readonly<{ test: string }>>;
-    const service = createWorkshopPublicationService({
+    const service = createWorkshopPublicationStepService({
       persistence,
       runTransaction: async (operation) => operation({ test: 'artifact-seal' }),
       blobPlatform: {
@@ -288,7 +286,7 @@ describe('publication artifact builder', () => {
           signatureVerifier: input.signatureVerifier,
         }),
       },
-    }).stepService;
+    });
 
     await expect(service.buildAndPublishArtifact(fence)).rejects.toMatchObject({
       code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',

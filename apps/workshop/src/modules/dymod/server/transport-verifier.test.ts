@@ -26,7 +26,7 @@ import {
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
-} from './archive-test-fixtures';
+} from '#test/dymod-archive-fixtures';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,

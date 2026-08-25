@@ -4,20 +4,16 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { assetIdSchema, reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
-  approveSubmissionCommandSchemaV1,
-  createRejectedRevisionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
   rejectedRevisionReadModelSchemaV1,
-  rejectSubmissionCommandSchemaV1,
   requirePublicationRetryCapability,
   reviewSubmissionDetailReadModelSchemaV1,
   reviewSubmissionIdSchema,
   submissionRejectionReadModelSchemaV1,
   WorkshopReviewError,
-  type ApproveSubmissionCommandV1,
   type CreateRejectedRevisionCommandV1,
   type ListReviewQueueQueryV1,
-  type RejectSubmissionCommandV1,
+  type ReviewDecisionCommandV1,
   type RejectedRevisionReadModelV1,
   type ReviewDecisionReadModelV1,
   type ReviewDiffDataV1,
@@ -156,21 +152,23 @@ async function readDiff<Transaction>(
 
 function replayMatches(
   existing: ReviewDecisionReadModelV1,
-  command: ApproveSubmissionCommandV1 | RejectSubmissionCommandV1,
+  command: ReviewDecisionCommandV1,
 ): boolean {
-  if ('note' in command.data) {
-    return existing.outcome === 'approved' && existing.note === command.data.note;
+  switch (command.action) {
+    case 'approve':
+      return existing.outcome === 'approved' && existing.note === command.note;
+    case 'reject':
+      return existing.outcome === 'rejected'
+        && existing.reason === command.reason
+        && canonicalEqual(
+          existing.feedback.map(({ message, locator, relatedLocators }) => ({
+            message,
+            locator,
+            relatedLocators,
+          })),
+          command.feedback,
+        );
   }
-  return existing.outcome === 'rejected'
-    && existing.reason === command.data.reason
-    && canonicalEqual(
-      existing.feedback.map(({ message, locator, relatedLocators }) => ({
-        message,
-        locator,
-        relatedLocators,
-      })),
-      command.data.feedback,
-    );
 }
 
 export type ReviewDecisionMutation = Readonly<{
@@ -231,22 +229,12 @@ export type WorkshopReviewService<Transaction> = Readonly<{
   decide: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
-  ) => Promise<ReviewDecisionMutation>;
-  approveSubmission: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<ReviewDecisionMutation>;
-  rejectSubmission: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
+    command: ReviewDecisionCommandV1,
   ) => Promise<ReviewDecisionMutation>;
   createRejectedRevision: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreateRejectedRevisionCommandV1,
   ) => Promise<Readonly<{ value: RejectedRevisionReadModelV1; changed: boolean }>>;
   prepareAssetPreview: (
     actor: WorkshopActor,
@@ -266,10 +254,7 @@ export type CreateWorkshopReviewServiceOptions<Transaction> = Readonly<{
   assetPreview: ReviewAssetPreviewPort;
   createRejectedRevisionDraft: CreateRejectedRevisionDraftPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
-  currentRuleset: Readonly<{
-    rulesetVersion: string;
-    manifestHash: string;
-  }>;
+  currentRulesetVersion: string;
   generateId?: WorkshopReviewIdGenerator;
   now?: () => string;
 }>;
@@ -291,12 +276,12 @@ export function createWorkshopReviewService<Transaction>(
   async function decide(
     actor: WorkshopActor,
     transaction: Transaction,
-    command: ApproveSubmissionCommandV1 | RejectSubmissionCommandV1,
+    command: ReviewDecisionCommandV1,
   ): Promise<ReviewDecisionMutation> {
     const target = unwrap(await options.persistence.lockDecisionTarget(transaction, {
       actor,
-      submissionId: command.data.submissionId,
-      expectedSnapshotHash: command.data.expectedSnapshotHash,
+      submissionId: command.submissionId,
+      expectedSnapshotHash: command.expectedSnapshotHash,
     }));
     if (target.decision !== null) {
       if (!replayMatches(target.decision, command)) {
@@ -308,53 +293,61 @@ export function createWorkshopReviewService<Transaction>(
       return Object.freeze({ decision: target.decision, changed: false });
     }
 
-    const approved = 'note' in command.data;
     let approvalCatalog: FrozenWorkshopValidationCatalog | null = null;
-    if (approved) {
-      const catalog = await options.catalog.readCurrent(transaction);
-      if (
-        hashPersistedReviewEnvelope(catalog.envelope) !== catalog.catalogHash
-        || !isSubmissionCurrentlyPublishable(target.content, catalog)
-      ) {
-        throw new WorkshopReviewError(
-          'REVIEW_DEPENDENCY_INVALID',
-          failureMessages.REVIEW_DEPENDENCY_INVALID,
-        );
+    switch (command.action) {
+      case 'approve': {
+        const catalog = await options.catalog.readCurrent(transaction);
+        if (
+          hashPersistedReviewEnvelope(catalog.envelope) !== catalog.catalogHash
+          || !isSubmissionCurrentlyPublishable(target.content, catalog)
+        ) {
+          throw new WorkshopReviewError(
+            'REVIEW_DEPENDENCY_INVALID',
+            failureMessages.REVIEW_DEPENDENCY_INVALID,
+          );
+        }
+        approvalCatalog = catalog;
+        break;
       }
-      approvalCatalog = catalog;
+      case 'reject':
+        break;
     }
 
     let feedback: ReturnType<typeof reviewFeedbackSchemaV1.parse>[];
     let details: Parameters<typeof encodeReviewDecisionDetails>[0];
-    if ('note' in command.data) {
-      feedback = [];
-      details = { outcome: 'approved', note: command.data.note };
-    } else {
-      const locators = command.data.feedback.flatMap((item) => [
-        item.locator,
-        ...item.relatedLocators,
-      ]);
-      if (locators.some((locator) => (
-        !resolveReviewFeedbackLocator(target.content, locator).ok
-      ))) {
-        throw new WorkshopReviewError(
-          'REVIEW_FEEDBACK_LOCATOR_INVALID',
-          failureMessages.REVIEW_FEEDBACK_LOCATOR_INVALID,
-        );
+    switch (command.action) {
+      case 'approve':
+        feedback = [];
+        details = { outcome: 'approved', note: command.note };
+        break;
+      case 'reject': {
+        const locators = command.feedback.flatMap((item) => [
+          item.locator,
+          ...item.relatedLocators,
+        ]);
+        if (locators.some((locator) => (
+          !resolveReviewFeedbackLocator(target.content, locator).ok
+        ))) {
+          throw new WorkshopReviewError(
+            'REVIEW_FEEDBACK_LOCATOR_INVALID',
+            failureMessages.REVIEW_FEEDBACK_LOCATOR_INVALID,
+          );
+        }
+        feedback = command.feedback.map((input) => reviewFeedbackSchemaV1.parse({
+          source: 'review',
+          feedbackId: generateId(),
+          code: 'review_feedback',
+          message: input.message,
+          locator: input.locator,
+          relatedLocators: input.relatedLocators,
+        }));
+        details = {
+          outcome: 'rejected',
+          reason: command.reason,
+          feedback,
+        };
+        break;
       }
-      feedback = command.data.feedback.map((input) => reviewFeedbackSchemaV1.parse({
-        source: 'review',
-        feedbackId: generateId(),
-        code: 'review_feedback',
-        message: input.message,
-        locator: input.locator,
-        relatedLocators: input.relatedLocators,
-      }));
-      details = {
-        outcome: 'rejected',
-        reason: command.data.reason,
-        feedback,
-      };
     }
     const encodedDetails = encodeReviewDecisionDetails(details);
     const encodedFeedback = feedback.map((value) => {
@@ -367,7 +360,7 @@ export function createWorkshopReviewService<Transaction>(
     });
     const decisionId = generateId();
     const auditEventId = generateId();
-    const publication = approved && approvalCatalog !== null
+    const publication = approvalCatalog !== null
       ? (() => {
           const releasePublicationId = generateId();
           const plannedReleaseId = generateId();
@@ -385,7 +378,6 @@ export function createWorkshopReviewService<Transaction>(
               snapshotHash: lineage.snapshotHash,
               validationRunId: lineage.validationRunId,
               rulesetVersion: lineage.rulesetVersion,
-              rulesetManifestHash: lineage.rulesetManifestHash,
               reportHash: lineage.reportHash,
               contentHash: lineage.contentHash,
               packageId: lineage.packageId,
@@ -482,8 +474,7 @@ export function createWorkshopReviewService<Transaction>(
       const report = submission.validationReportEnvelope.data;
       const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
       if (
-        report.rulesetVersion !== options.currentRuleset.rulesetVersion
-        || report.rulesetManifestHash !== options.currentRuleset.manifestHash
+        report.rulesetVersion !== options.currentRulesetVersion
       ) {
         staleReasons.push('ruleset_changed');
       }
@@ -539,7 +530,6 @@ export function createWorkshopReviewService<Transaction>(
         snapshotHash: decision.snapshotHash,
         validationRunId: decision.validationRunId,
         rulesetVersion: decision.rulesetVersion,
-        rulesetManifestHash: decision.rulesetManifestHash,
         reportHash: decision.reportHash,
         contentHash: decision.contentHash,
         packageId: decision.packageId,
@@ -550,35 +540,13 @@ export function createWorkshopReviewService<Transaction>(
       });
     },
 
-    async decide(actor, transaction, rawCommand) {
-      const rejected = rejectSubmissionCommandSchemaV1.safeParse(rawCommand);
-      if (rejected.success) return decide(actor, transaction, rejected.data);
-      return decide(actor, transaction, approveSubmissionCommandSchemaV1.parse(rawCommand));
-    },
+    decide,
 
-    async approveSubmission(actor, transaction, rawCommand) {
-      return decide(
-        actor,
-        transaction,
-        approveSubmissionCommandSchemaV1.parse(rawCommand),
-      );
-    },
-
-    async rejectSubmission(actor, transaction, rawCommand) {
-      return decide(
-        actor,
-        transaction,
-        rejectSubmissionCommandSchemaV1.parse(rawCommand),
-      );
-    },
-
-    async createRejectedRevision(actor, transaction, rawCommand) {
-      const command: CreateRejectedRevisionCommandV1 =
-        createRejectedRevisionCommandSchemaV1.parse(rawCommand);
+    async createRejectedRevision(actor, transaction, command) {
       const created = await options.createRejectedRevisionDraft(transaction, {
         actor,
-        submissionId: command.data.submissionId,
-        expectedSnapshotHash: command.data.expectedSnapshotHash,
+        submissionId: command.submissionId,
+        expectedSnapshotHash: command.expectedSnapshotHash,
         workItemId: generateId(),
         draftId: generateId(),
       });
@@ -619,7 +587,7 @@ export function createWorkshopReviewService<Transaction>(
             : failureMessages.REVIEW_INFRASTRUCTURE_FAILED,
         );
       }
-      const source = await readSubmission(transaction, command.data.submissionId);
+      const source = await readSubmission(transaction, command.submissionId);
       if (source.decision?.outcome !== 'rejected') {
         throw new WorkshopReviewError(
           'REVIEW_DATA_INTEGRITY_FAILED',

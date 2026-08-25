@@ -9,7 +9,6 @@ import {
 const emptyBusinessEvidence = Object.freeze({
   tableCounts: Object.freeze([
     { table: 'workshop_packages', count: '0' },
-    { table: 'workshop_package_release_registry_states', count: '0' },
     { table: 'workshop_registry_heads', count: '1' },
     { table: 'workshop_registry_objects', count: '2' },
     { table: 'workshop_registry_publication_requests', count: '2' },

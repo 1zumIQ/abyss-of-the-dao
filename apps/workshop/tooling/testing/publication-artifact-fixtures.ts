@@ -15,7 +15,7 @@ import {
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
-} from '@/modules/dymod/server';
+} from './dymod-archive-fixtures';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
@@ -104,7 +104,6 @@ export function createPublicationArtifactTestFixture() {
       snapshotHash: '1'.repeat(64),
       validationRunId: '01890d57-02d8-7cc1-98a1-123456789ab6',
       rulesetVersion: 'workshop-validation-v1',
-      rulesetManifestHash: '2'.repeat(64),
       reportHash: '3'.repeat(64),
       contentHash: hashPublicationArtifactTestValue(
         submissionContentCodec.encode(content),

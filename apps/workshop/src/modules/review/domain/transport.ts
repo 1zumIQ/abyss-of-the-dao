@@ -38,6 +38,7 @@ import {
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
   reviewQueueCursorSchemaV1,
+  reviewDecisionActionSchemaV1,
   reviewSubmissionIdSchema,
   reviewValidationStaleReasonSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
@@ -327,33 +328,23 @@ export const reviewSubmissionDetailTransportResponseSchemaV1 = createEnvelopeSch
   reviewSubmissionDetailTransportSchemaV1,
 );
 
-export const approveSubmissionTransportCommandSchemaV1 = createEnvelopeSchema(
+export const reviewDecisionTransportCommandSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
+  z.intersection(
+    z.object({
+      mutationToken: reviewSubmissionMutationTokenSchemaV1,
+    }),
+    reviewDecisionActionSchemaV1,
+  ),
+);
+
+export const reviewDecisionRequestCommandSchemaV1 = z.intersection(
   z.object({
     submissionId: reviewSubmissionIdSchema,
     mutationToken: reviewSubmissionMutationTokenSchemaV1,
-    note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
   }),
+  reviewDecisionActionSchemaV1,
 );
-
-export const rejectSubmissionTransportCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  z.object({
-    submissionId: reviewSubmissionIdSchema,
-    mutationToken: reviewSubmissionMutationTokenSchemaV1,
-    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
-    feedback: z.array(reviewFeedbackSchemaV1.omit({
-      source: true,
-      feedbackId: true,
-      code: true,
-    })).max(MAX_REVIEW_FEEDBACK_ITEMS),
-  }),
-);
-
-export const reviewDecisionTransportCommandSchemaV1 = z.union([
-  approveSubmissionTransportCommandSchemaV1,
-  rejectSubmissionTransportCommandSchemaV1,
-]);
 
 const reviewPaginationShapeV1 = {
   total: z.number().int().nonnegative().safe(),
@@ -507,10 +498,14 @@ export const authorSubmissionRejectionTransportResponseSchemaV1 =
 export const createAuthorRejectedRevisionCommandSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   z.object({
-    submissionId: reviewSubmissionIdSchema,
     revisionCasToken: authorRejectionRevisionCasTokenSchemaV1,
   }),
 );
+
+export const createAuthorRejectedRevisionRequestCommandSchemaV1 = z.object({
+  submissionId: reviewSubmissionIdSchema,
+  revisionCasToken: authorRejectionRevisionCasTokenSchemaV1,
+});
 
 export const authorRejectedRevisionTransportSchemaV1 = z.object({
   draftId: z.uuidv7(),
@@ -564,11 +559,17 @@ export type ReviewSubmissionSectionTransportV1 = z.infer<
 export type ReviewDecisionTransportCommandV1 = z.infer<
   typeof reviewDecisionTransportCommandSchemaV1
 >;
+export type ReviewDecisionRequestCommandV1 = z.infer<
+  typeof reviewDecisionRequestCommandSchemaV1
+>;
 export type AuthorSubmissionRejectionTransportV1 = z.infer<
   typeof authorSubmissionRejectionTransportSchemaV1
 >;
 export type CreateAuthorRejectedRevisionCommandV1 = z.infer<
   typeof createAuthorRejectedRevisionCommandSchemaV1
+>;
+export type CreateAuthorRejectedRevisionRequestCommandV1 = z.infer<
+  typeof createAuthorRejectedRevisionRequestCommandSchemaV1
 >;
 export type AuthorRejectedRevisionTransportV1 = z.infer<
   typeof authorRejectedRevisionTransportSchemaV1
