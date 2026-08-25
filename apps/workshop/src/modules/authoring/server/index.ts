@@ -41,6 +41,8 @@ export {
   type DraftProposalFactory,
   type DraftProposalReadTransaction,
   type DraftUpdateProposal,
+  type DraftUpdateProfilePhase,
+  type DraftUpdateProfileRecorder,
   type EditableDraftLockRequest,
   type LockedEditableDraft,
 } from './drizzle-draft-write';
