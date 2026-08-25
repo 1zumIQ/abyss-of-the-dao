@@ -1,14 +1,22 @@
 ---
 feature: workshop-authoring-layout-density
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: eecb13df1c7852d1f1b15f8c65e6ffb146458aa2..<head-sha>
+commits: eecb13df1c7852d1f1b15f8c65e6ffb146458aa2..fd2f6cac04516c821be490be7ae90fdd7f557718
 ---
 
 # Workshop Authoring Layout Density
 
 ## Report
+
+**What was built** — 创作中心现在由作品工作区的真实宽度决定何时从五列桌面行降级为移动卡片；作品身份与精确阶段各归其列，作品名可使用完整身份列空间，920px 桌面窄窗不再过早卡片化。桌面搜索/筛选 InputGroup 填满唯一工具栏，移除了无内容右栏。
+
+草稿编辑器的字段标签与 `h3`/`h4` 小字号标题统一使用 compact HelpHint。紧凑帮助以 `1.125rem` 盒参与布局、以绝对伪元素把同一按钮的命中范围扩到 `1.5rem`，因此不再撑高标题行且不牺牲交互范围；移动“插入位置”同时改为标签/帮助与全宽下拉框自然分行。
+
+**Verification** — 针对性 Vitest 首轮 4 文件 / 38 用例 PASS，反馈 amendment 代表面 6 文件 / 38 用例 PASS；`pnpm --filter @daoyuan/workshop typecheck`、`pnpm --filter @daoyuan/workshop lint`、`pnpm validate:module-boundaries`（3459 个 production sources）与 `git diff --check` PASS；最终提交钩子 24/24 tasks、22 个受影响测试文件 / 133 个用例 PASS。真实本地 Workshop 浏览器验收覆盖 1280×720、920×720 与 390×844：桌面五列、全宽工具栏、移动卡片、18px 紧凑行盒、扩展按钮命中区、全宽插入位置下拉框与无横向溢出均 PASS，控制台无 warning/error。独立审查 Spec compliance / Correctness / Codebase consistency 全部 PASS，无 finding。
+
+**Journey log** — 1) 列表提前截断的根因是阶段/草稿版本被锁在作品列，而状态列仍独占宽度；将精确阶段迁回状态列后，列宽才真正按职责使用。2) `58rem` 视口媒体查询无法代表组件可用空间；命名容器查询让工作区自己拥有降级决策。3) 初次把 HelpHint 改为 compact 只缩小了可见圆，保留的 24px 外层仍会撑高小标题；用户反馈后改为 18px 布局盒 + 不占布局的 3px 外扩命中层。4) CSS 几何没有写进脆弱单测，布局盒、伪元素命中、断点和溢出由真实浏览器证明，可访问语义继续由现有 Vitest 覆盖。
 
 ## [S1] Problem
 
@@ -50,7 +58,7 @@ Workshop 创作中心与草稿编辑器存在三处同源的空间分配问题�
 
 ## Tasks
 
-- [ ] T1: 收敛字段与小字号标题的 HelpHint 并修正窄屏“插入位置”字段布局 — acceptance: 字段及 `h3`/`h4` 帮助以 `1.125rem` 盒参与布局、不再撑高标题行，同时保留 `1.5rem` 命中范围与可访问语义；`40rem` 以下标签/帮助与全宽下拉框自然分行且无横向溢出 (covers: S2 字段级 HelpHint 与窄屏表单)
-- [ ] T2: 按职责重组作品身份与状态列并重新分配桌面轨道 — acceptance: 精确阶段与三步进度同列，作品列只保留身份信息；宽桌面和常见桌面窄窗均为对齐的五列行式列表，长名称仅在作品列真实耗尽时省略 (covers: S2 创作中心响应式列表)
-- [ ] T3: 让桌面检索控件填满工具栏并保留移动 Shell 行为 — acceptance: 有作品时搜索/筛选 InputGroup 使用全部工具栏内容宽度，`40rem` 以下仍只显示 Shell 搜索与菜单 (covers: S2 单一工具栏控制)
-- [ ] T4: 更新必要的行为回归测试并完成静态与浏览器验证 — acceptance: 相关 Vitest、Workshop typecheck/lint、模块边界与 diff 检查通过；1280px、920px 与 390px 浏览器验收满足 S2 且无控制台错误 (covers: S2 验证边界; depends: T1, T2, T3)
+- [x] T1: 收敛字段与小字号标题的 HelpHint 并修正窄屏“插入位置”字段布局 — acceptance: 字段及 `h3`/`h4` 帮助以 `1.125rem` 盒参与布局、不再撑高标题行，同时保留 `1.5rem` 命中范围与可访问语义；`40rem` 以下标签/帮助与全宽下拉框自然分行且无横向溢出 (covers: S2 字段级 HelpHint 与窄屏表单)
+- [x] T2: 按职责重组作品身份与状态列并重新分配桌面轨道 — acceptance: 精确阶段与三步进度同列，作品列只保留身份信息；宽桌面和常见桌面窄窗均为对齐的五列行式列表，长名称仅在作品列真实耗尽时省略 (covers: S2 创作中心响应式列表)
+- [x] T3: 让桌面检索控件填满工具栏并保留移动 Shell 行为 — acceptance: 有作品时搜索/筛选 InputGroup 使用全部工具栏内容宽度，`40rem` 以下仍只显示 Shell 搜索与菜单 (covers: S2 单一工具栏控制)
+- [x] T4: 更新必要的行为回归测试并完成静态与浏览器验证 — acceptance: 相关 Vitest、Workshop typecheck/lint、模块边界与 diff 检查通过；1280px、920px 与 390px 浏览器验收满足 S2 且无控制台错误 (covers: S2 验证边界; depends: T1, T2, T3)
