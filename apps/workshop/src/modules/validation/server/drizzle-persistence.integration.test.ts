@@ -35,7 +35,11 @@ import {
 import { asc, eq } from 'drizzle-orm';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
-import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
+import {
+  encodeValidationExecutionReport,
+  encodeValidationSnapshot,
+  sha256CanonicalJson,
+} from './canonical';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 import {
@@ -730,6 +734,86 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(claimed.value.value.snapshot.draft).toEqual(
       authoringDraftCodec.encode(createValidValidationDraft()),
     );
+  });
+
+  it('preserves a verified report wire hash while normalizing additive fields', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') {
+      throw new Error('Expected claimed validation run');
+    }
+    const activeClaim = claimed.value.value;
+    const report = await runValidationRuleset({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      registry: activeWorkshopValidationRuleset,
+    });
+    const candidate = encodeValidatedSnapshotSubmissionCandidate({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      report,
+    });
+    if (!candidate.success) throw new Error('Expected submission candidate');
+    await expect(inTransaction((transaction) => persistence.finalizeRun(
+      transaction,
+      {
+        claim: activeClaim.claim,
+        report,
+        submissionCandidate: {
+          envelope: candidate.envelope,
+          contentHash: candidate.contentHash,
+          payloadBytes: candidate.payloadBytes,
+          assetIds: candidate.assetIds,
+        },
+      },
+    ))).resolves.toMatchObject({ ok: true });
+
+    const normalizedEnvelope = encodeValidationExecutionReport(report).envelope;
+    const extendedEnvelope = {
+      ...normalizedEnvelope,
+      envelopeExtension: true,
+      data: {
+        ...normalizedEnvelope.data,
+        reportExtension: true,
+      },
+    };
+    const extendedIdentity = sha256CanonicalJson(extendedEnvelope);
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+    `);
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs
+        set report_envelope = $1::jsonb, report_hash = $2
+        where validation_run_id = $3
+      `, [
+        JSON.stringify(extendedEnvelope),
+        extendedIdentity.sha256,
+        validationTestIds.validationRunId,
+      ]);
+    } finally {
+      await testDatabase.database.exec(`
+        alter table workshop_validation_runs enable trigger user;
+      `);
+    }
+
+    await expect(inTransaction((transaction) => persistence.readRun(
+      transaction,
+      {
+        actor,
+        validationRunId: validationTestIds.validationRunId,
+      },
+    ))).resolves.toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        reportHash: extendedIdentity.sha256,
+        report,
+      }),
+    });
   });
 
   it('fences claims and promotes the frozen terminal candidate exactly once', async () => {

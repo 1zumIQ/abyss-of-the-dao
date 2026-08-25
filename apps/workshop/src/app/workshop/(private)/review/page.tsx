@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 
-import { ReviewQueueData } from '@/modules/review/ui/data';
+import {
+  ReviewQueueData,
+} from '@/modules/review/ui/data/ReviewQueueData';
 import {
   parseWorkshopReviewQueueQuery,
 } from '@/app/workshop/api/review/_lib/query';

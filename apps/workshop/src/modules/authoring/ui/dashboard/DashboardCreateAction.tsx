@@ -7,7 +7,9 @@ import { useRouter } from 'next/navigation';
 
 import { Button } from '@daoyuan/ui/button';
 
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import { createDlcPath, createModPath } from '../routes';
 import { PlusIcon } from './DashboardIcons';

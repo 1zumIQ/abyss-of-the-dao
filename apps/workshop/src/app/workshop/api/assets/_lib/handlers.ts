@@ -28,6 +28,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
   hasNoRequestBody,
+  parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import type { WorkshopHttpFailureReporter } from '@/platform/observability';
@@ -37,7 +38,6 @@ import {
   WORKSHOP_ASSET_NO_STORE_HEADERS,
   WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
   hasNoQueryParameters,
-  parseWorkshopAssetJson,
   projectWorkshopAssetError,
   workshopAssetError,
 } from './http';
@@ -172,7 +172,7 @@ async function readCommand<Command>(
   if (!hasNoQueryParameters(request)) {
     return { ok: false, response: workshopAssetError('INVALID_REQUEST', 400) };
   }
-  const body = await parseWorkshopAssetJson(request, schema);
+  const body = await parseWorkshopJson(request, schema);
   if (!body.ok) {
     return { ok: false, response: workshopAssetError(body.code, body.status) };
   }
@@ -246,7 +246,7 @@ export function createWorkshopAssetHttpHandlers(
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopAssetJson(
+    const body = await parseWorkshopJson(
       request,
       generateClientTokenBodySchema,
     );
@@ -271,7 +271,7 @@ export function createWorkshopAssetHttpHandlers(
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopAssetJson(request, uploadCompletedBodySchema);
+    const body = await parseWorkshopJson(request, uploadCompletedBodySchema);
     if (!body.ok) return workshopAssetError(body.code, body.status);
     try {
       const result = await dependencies.getRequestService().completeUpload(

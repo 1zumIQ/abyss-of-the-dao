@@ -3,7 +3,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopMutationError } from '@/modules/shell/ui';
+import {
+  WorkshopMutationError,
+} from '@/modules/shell/ui/client-http';
 
 import { PublicationRetry } from './publication-retry';
 
@@ -24,8 +26,8 @@ vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('@/modules/shell/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui')>(),
+vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
 }));
 

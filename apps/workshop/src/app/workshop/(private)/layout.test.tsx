@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { useSWRConfig } from 'swr';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui';
 
@@ -22,7 +22,10 @@ function PrivateRouteProbe({ route }: Readonly<{ route: string }>) {
 describe('WorkshopPrivateLayout', () => {
   beforeEach(() => {
     cacheIdentities.length = 0;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('keeps one SWR cache across private child navigation', () => {
     const view = render(

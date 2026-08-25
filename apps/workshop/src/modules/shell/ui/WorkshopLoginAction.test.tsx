@@ -51,6 +51,16 @@ function authenticatedSessionResponse(): Response {
   });
 }
 
+function unauthenticatedSessionResponse(): Response {
+  return new Response(JSON.stringify({
+    schemaVersion: 2,
+    data: { authenticated: false, reason: 'cookie-missing' },
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 describe('WorkshopLoginAction', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -67,18 +77,22 @@ describe('WorkshopLoginAction', () => {
       focus: vi.fn(),
     };
     const openMock = vi.fn().mockReturnValue(popup);
-    const fetchMock = vi.fn().mockResolvedValue(authenticatedSessionResponse());
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(unauthenticatedSessionResponse())
+      .mockResolvedValueOnce(authenticatedSessionResponse());
     vi.stubGlobal('open', openMock);
     vi.stubGlobal('fetch', fetchMock);
 
-    render(
-      <WorkshopBrowserAuthProvider>
-        <WorkshopLoginAction
-          className="c-button"
-          returnTo="/workshop/admin/packages?status=active#current"
-        />
-      </WorkshopBrowserAuthProvider>,
-    );
+    await act(async () => {
+      render(
+        <WorkshopBrowserAuthProvider>
+          <WorkshopLoginAction
+            className="c-button"
+            returnTo="/workshop/admin/packages?status=active#current"
+          />
+        </WorkshopBrowserAuthProvider>,
+      );
+    });
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
 
     expect(openMock).toHaveBeenCalledTimes(1);
@@ -86,7 +100,7 @@ describe('WorkshopLoginAction', () => {
     expect(startUrl.searchParams.get('mode')).toBe('popup');
     expect(startUrl.searchParams.get('returnTo'))
       .toBe('/workshop/admin/packages?status=active#current');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
@@ -101,6 +115,7 @@ describe('WorkshopLoginAction', () => {
     });
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',

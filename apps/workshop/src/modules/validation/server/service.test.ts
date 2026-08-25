@@ -77,6 +77,7 @@ function persistedRun(
     createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: new Date('2026-07-18T00:00:01.000Z'),
     completedAt: new Date('2026-07-18T00:00:02.000Z'),
+    reportHash: encodeValidationExecutionReport(report).reportHash,
     report,
     currentRevision: snapshot.revision,
     currentWorkflowStatus: 'draft',
@@ -99,6 +100,7 @@ function queuedPersistedRun(
     createdAt: new Date('2026-07-18T00:00:00.000Z'),
     startedAt: null,
     completedAt: null,
+    reportHash: null,
     report: null,
     currentRevision: snapshot.revision,
     currentWorkflowStatus: 'draft',
@@ -166,6 +168,20 @@ function passingReport() {
       gate: 'passed' as const,
     },
   };
+}
+
+function additiveCurrentVersionReportHash(
+  report: ReturnType<typeof passingReport>,
+): string {
+  const encoded = encodeValidationExecutionReport(report);
+  return sha256CanonicalJson({
+    ...encoded.envelope,
+    envelopeExtension: true,
+    data: {
+      ...encoded.envelope.data,
+      reportExtension: true,
+    },
+  }).sha256;
 }
 
 function submittedVersion(
@@ -688,9 +704,9 @@ describe('Workshop validation service submission evidence', () => {
     prelockedUsageProfileIds: [actor.profileId],
   } as const;
 
-  it('returns a newly persisted submission with its canonical passing report', async () => {
+  it('returns a new submission bound to its verified current-version wire hash', async () => {
     const report = passingReport();
-    const submission = submittedVersion();
+    const submission = submittedVersion(additiveCurrentVersionReportHash(report));
     const promoteSubmission = vi.fn<
       WorkshopValidationPersistence<null>['promoteSubmission']
     >(async () => ({ ok: true, value: submission }));
@@ -759,6 +775,35 @@ describe('Workshop validation service submission evidence', () => {
       actor,
       validationRunId: submission.validationRunId,
     });
+  });
+
+  it('replays a normalized report bound to its verified current-version wire hash', async () => {
+    const report = passingReport();
+    const reportHash = additiveCurrentVersionReportHash(report);
+    const submission = {
+      ...submittedVersion(reportHash),
+      changed: false,
+    };
+    const persisted = {
+      ...persistedRun(report),
+      reportHash,
+    };
+    const persistence = persistenceMock({
+      beginSubmission: async () => ({
+        ok: true,
+        value: { kind: 'replay', submission },
+      }),
+      readRun: async () => ({ ok: true, value: persisted }),
+    });
+    const service = createWorkshopValidationService({
+      persistence,
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+    });
+
+    await expect(service.promoteValidatedSubmission(actor, null, command))
+      .resolves.toEqual({ outcome: 'submitted', submission, report });
   });
 
   it.each([

@@ -30,7 +30,6 @@ import type {
   ValidationPersistenceResult,
   WorkshopValidationPersistence,
 } from './persistence';
-import { encodeValidationExecutionReport } from './canonical';
 import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from './submission-projection';
@@ -82,6 +81,7 @@ function requireDate(value: Date | null, field: string): Date {
 function createSubmittedOutcome(
   submission: SubmittedVersionV1,
   report: ValidationExecutionReportDataV1,
+  verifiedReportHash: string,
 ): SubmitDraftOutcomeV1 {
   if (report.status !== 'completed' || report.summary.gate !== 'passed') {
     throw new WorkshopValidationError(
@@ -89,7 +89,7 @@ function createSubmittedOutcome(
       'A Workshop submission is not backed by a passing validation report',
     );
   }
-  if (encodeValidationExecutionReport(report).reportHash !== submission.reportHash) {
+  if (verifiedReportHash !== submission.reportHash) {
     throw new WorkshopValidationError(
       'VALIDATION_INFRASTRUCTURE_FAILED',
       'A Workshop submission report hash does not match its immutable report',
@@ -556,13 +556,17 @@ export function createWorkshopValidationService<Transaction>(
             validationRunId: begun.submission.validationRunId,
           }),
         );
-        if (boundRun.report === null) {
+        if (boundRun.report === null || boundRun.reportHash === null) {
           throw new WorkshopValidationError(
             'VALIDATION_INFRASTRUCTURE_FAILED',
             'A replayed Workshop submission is missing its immutable report',
           );
         }
-        return createSubmittedOutcome(begun.submission, boundRun.report);
+        return createSubmittedOutcome(
+          begun.submission,
+          boundRun.report,
+          boundRun.reportHash,
+        );
       }
 
       const catalog = await options.catalog.readCurrent(transaction);
@@ -582,7 +586,11 @@ export function createWorkshopValidationService<Transaction>(
           content: candidate.content,
         }),
       );
-      return createSubmittedOutcome(submission, candidate.report);
+      return createSubmittedOutcome(
+        submission,
+        candidate.report,
+        candidate.reportHash,
+      );
     },
   });
 }

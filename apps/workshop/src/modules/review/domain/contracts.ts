@@ -189,11 +189,6 @@ export const reviewDecisionReadModelSchemaV1 = z.discriminatedUnion('outcome', [
   }),
 ]);
 
-export const reviewDecisionResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewDecisionReadModelSchemaV1,
-);
-
 export const reviewQueueCursorSchemaV1 = z.strictObject({
   submittedAt: z.iso.datetime({ offset: true }),
   submissionId: reviewSubmissionIdSchema,
@@ -241,11 +236,6 @@ export const reviewQueueReadModelSchemaV1 = z.object({
   items: z.array(reviewQueueItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
 });
-
-export const reviewQueueResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewQueueReadModelSchemaV1,
-);
 
 export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'ruleset_changed',
@@ -337,22 +327,12 @@ export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
   }
 });
 
-export const reviewSubmissionDetailResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewSubmissionDetailReadModelSchemaV1,
-);
-
 export const submissionRejectionReadModelSchemaV1 = z.object({
   decisionId: reviewDecisionIdSchema,
   ...reviewSubmissionLineageSchemaV1.shape,
   ...reviewRejectionReadShapeV1,
   decidedAt: z.iso.datetime({ offset: true }),
 });
-
-export const submissionRejectionResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  submissionRejectionReadModelSchemaV1,
-);
 
 const createRejectedRevisionDataSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
@@ -371,11 +351,6 @@ export const rejectedRevisionReadModelSchemaV1 = z.object({
   ...reviewRejectionReadShapeV1,
   createdAt: z.iso.datetime({ offset: true }),
 });
-
-export const rejectedRevisionResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  rejectedRevisionReadModelSchemaV1,
-);
 
 export const workshopReviewErrorCodeSchema = z.enum([
   'SUBMISSION_NOT_FOUND',

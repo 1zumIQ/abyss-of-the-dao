@@ -5,7 +5,6 @@ import { Button } from '@daoyuan/ui/button';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { Moon, Sun } from 'lucide-react';
 import type { Route } from 'next';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -102,9 +101,12 @@ export function WorkshopHeader({
       <header className="c-workshop-header">
         <div className="c-workshop-header__inner">
           <div className="c-workshop-header__brand">
-            <Link className="c-workshop-brand" href="/workshop">
+            <WorkshopNavigationLink
+              className="c-workshop-brand"
+              href="/workshop"
+            >
               <strong>道渊工坊</strong>
-            </Link>
+            </WorkshopNavigationLink>
             {brandAccessory}
           </div>
 

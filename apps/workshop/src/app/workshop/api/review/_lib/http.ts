@@ -244,7 +244,3 @@ export function projectWorkshopReviewHttpError(
   const response = workshopReviewHttpError(code);
   return Object.freeze({ response, code, status: response.status });
 }
-
-export function mapWorkshopReviewHttpError(error: unknown): Response {
-  return projectWorkshopReviewHttpError(error).response;
-}

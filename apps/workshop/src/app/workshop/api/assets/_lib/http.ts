@@ -30,11 +30,8 @@ import {
 } from '@/modules/identity/server/config';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
-  WORKSHOP_API_JSON_MAX_BYTES,
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  parseWorkshopJson,
-  type ParsedWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
@@ -46,7 +43,6 @@ import {
 } from '@/platform/observability';
 
 export const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_ASSET_JSON_MAX_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
 
 const transportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
@@ -358,11 +354,4 @@ export function projectWorkshopAssetError(
   });
 }
 
-export function mapWorkshopAssetError(error: unknown): Response {
-  return projectWorkshopAssetError(error).response;
-}
-
-export type ParsedWorkshopAssetJson<Value> = ParsedWorkshopJson<Value>;
-
-export const parseWorkshopAssetJson = parseWorkshopJson;
 export { hasNoQueryParameters };

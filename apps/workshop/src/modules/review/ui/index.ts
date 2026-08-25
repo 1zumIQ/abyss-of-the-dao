@@ -1,7 +1,5 @@
 'use client';
 
-import './review.css';
-
 export * from './display';
 export * from './review-queue';
 export * from './review-notice';

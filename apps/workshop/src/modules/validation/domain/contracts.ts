@@ -222,13 +222,6 @@ export const getValidationRunCommandSchemaV1 = createEnvelopeSchema(
   validationRunAddressSchemaV1,
 );
 
-export const validationRunStatusSchemaV1 = z.enum([
-  'queued',
-  'running',
-  'completed',
-  'failed',
-]);
-
 export const validationRunStaleReasonSchemaV1 = z.enum([
   'revision_changed',
   'ruleset_changed',
@@ -495,11 +488,6 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
     run: pendingValidationRunReadModelSchemaV1,
   }),
 ]);
-
-export const submitDraftResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopValidationProtocolSchemaVersion,
-  submitDraftOutcomeSchemaV1,
-);
 
 export const workshopValidationErrorCodeSchema = z.enum([
   'DRAFT_NOT_FOUND',

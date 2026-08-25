@@ -4,7 +4,7 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 
 import {
-  mapWorkshopReviewHttpError,
+  projectWorkshopReviewHttpError,
   workshopReviewHttpErrorSchemaV1,
 } from './http';
 
@@ -54,7 +54,7 @@ describe('Workshop review HTTP errors', () => {
       'SUBMISSION_NOT_FOUND',
     ],
   ] as const)('maps %s to the public HTTP status', async (_label, error, status, code) => {
-    const response = mapWorkshopReviewHttpError(error);
+    const response = projectWorkshopReviewHttpError(error).response;
 
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({ data: { code } });

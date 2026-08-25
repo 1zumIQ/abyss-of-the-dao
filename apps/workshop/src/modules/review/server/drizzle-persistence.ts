@@ -40,7 +40,7 @@ import {
 import {
   loadWorkshopSubmissionLineage,
   type WorkshopSubmissionLineage,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/drizzle-submission-lineage';
 import {
   workshopPackageAuditEvents,
   workshopPackageReleaseAssets,
