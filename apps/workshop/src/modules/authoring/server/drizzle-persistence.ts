@@ -75,7 +75,10 @@ import {
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 
-import { applyDraftUpdate } from './drizzle-draft-write';
+import {
+  applyDraftUpdate,
+  type DraftUpdateProfileRecorder,
+} from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 import {
   lockPublicationCleanupHandoff,
@@ -238,6 +241,7 @@ function authoringDraftSelection() {
 
 export function createDrizzleAuthoringPersistence(
   generateCleanupRecordId: () => string = uuidV7,
+  profileDraftUpdate?: DraftUpdateProfileRecorder,
 ): WorkshopAuthoringPersistence<
   WorkshopDatabaseTransaction
 > {
@@ -624,7 +628,7 @@ export function createDrizzleAuthoringPersistence(
           },
           result: undefined,
         };
-      });
+      }, profileDraftUpdate);
       if (!result.ok) return result;
       return { ok: true as const, value: result.value.savedDraft };
     },
@@ -640,7 +644,7 @@ export function createDrizzleAuthoringPersistence(
           identityDelta: mutation.identityDelta,
           result: mutation.result,
         };
-      });
+      }, profileDraftUpdate);
     },
 
     async mutateAsset(
@@ -814,7 +818,7 @@ export function createDrizzleAuthoringPersistence(
             },
           } : {}),
         };
-      });
+      }, profileDraftUpdate);
       if (!mutation.ok) return mutation;
       return {
         ok: true as const,

@@ -55,6 +55,18 @@ export type EditableDraftLockRequest = Readonly<{
   requiredPrivateUsageProfileIds?: readonly string[];
 }>;
 
+export type DraftUpdateProfilePhase =
+  | 'materialize'
+  | 'proposal-schema'
+  | 'canonical-hash'
+  | 'slice-planning'
+  | 'lock-held';
+
+export type DraftUpdateProfileRecorder = (
+  phase: DraftUpdateProfilePhase,
+  durationMs: number,
+) => void;
+
 export type LockedEditableDraft = Readonly<{
   actor: WorkshopActor;
   draftId: string;
@@ -180,6 +192,7 @@ function requireExactIdentityDelta(
 export async function lockEditableDraft(
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
+  profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<LockedEditableDraft>> {
   const [lookup] = await transaction
     .select({
@@ -327,11 +340,13 @@ export async function lockEditableDraft(
   }
 
   let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
+  const materializeStartedAt = profile ? performance.now() : 0;
   try {
     decodedDraft = await readMaterializedAuthoringDraft(transaction, draft);
   } catch {
     return failure('DRAFT_DATA_INVALID');
   }
+  profile?.('materialize', performance.now() - materializeStartedAt);
 
   return {
     ok: true,
@@ -356,10 +371,13 @@ export async function applyDraftUpdate<Result>(
   transaction: WorkshopDatabaseTransaction,
   record: EditableDraftLockRequest,
   createProposal: DraftProposalFactory<Result>,
+  profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  const locked = await lockEditableDraft(transaction, record);
+  const lockStartedAt = profile ? performance.now() : 0;
+  const locked = await lockEditableDraft(transaction, record, profile);
   if (!locked.ok) return locked;
 
+  const proposalStartedAt = profile ? performance.now() : 0;
   // Preserve an untouched baseline for exact-delta verification. The proposal receives a detached
   // Draft so server orchestration cannot accidentally mutate the locked snapshot in place.
   const currentDraft = structuredClone(locked.value.draft);
@@ -380,12 +398,15 @@ export async function applyDraftUpdate<Result>(
     proposedDraft,
     proposal.identityDelta,
   );
+  profile?.('proposal-schema', performance.now() - proposalStartedAt);
+  const canonicalStartedAt = profile ? performance.now() : 0;
   const encodedDraft = encodeAuthoringDraftForStorage(proposedDraft);
+  profile?.('canonical-hash', performance.now() - canonicalStartedAt);
   if (
     locked.value.contentHash === encodedDraft.contentHash
     && locked.value.payloadBytes === encodedDraft.payloadBytes
   ) {
-    return {
+    const result = {
       ok: true,
       value: {
         savedDraft: {
@@ -396,7 +417,9 @@ export async function applyDraftUpdate<Result>(
         },
         result: proposal.result,
       },
-    };
+    } as const;
+    profile?.('lock-held', performance.now() - lockStartedAt);
+    return result;
   }
 
   let nextUnpublishedContentBytes: number | null = null;
@@ -435,6 +458,9 @@ export async function applyDraftUpdate<Result>(
     current: currentDraft,
     proposed: proposedDraft,
     updatedAt,
+    onPlanned: profile
+      ? (durationMs) => profile('slice-planning', durationMs)
+      : undefined,
   });
 
   if (identityDelta.createdEntryIds.length > 0) {
@@ -488,6 +514,8 @@ export async function applyDraftUpdate<Result>(
     proposedDraft: structuredClone(proposedDraft),
     savedDraft,
   });
+
+  profile?.('lock-held', performance.now() - lockStartedAt);
 
   return {
     ok: true,

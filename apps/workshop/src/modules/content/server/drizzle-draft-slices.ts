@@ -74,13 +74,16 @@ export async function persistAuthoringDraftSlices(
     current: AuthoringDraftDataV1;
     proposed: AuthoringDraftDataV1;
     updatedAt: Date;
+    onPlanned?: (durationMs: number) => void;
   }>,
 ): Promise<void> {
+  const planningStartedAt = input.onPlanned ? performance.now() : 0;
   const writes = planAuthoringDraftSliceWrites(
     input.base,
     input.current,
     input.proposed,
   );
+  input.onPlanned?.(performance.now() - planningStartedAt);
   const upserts = writes.map(({ address, encoded }) => ({
     draftId: input.draftId,
     draftRevision: input.draftRevision,

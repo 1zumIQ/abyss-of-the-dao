@@ -137,6 +137,7 @@
     "prepare:cloudflare": "tsx tooling/environment/prepare-cloudflare-source.ts",
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "verify:next-build-budgets": "tsx tooling/performance/verify-next-build-budgets.ts",
+    "profile:authoring-autosave": "node --conditions=react-server --import tsx tooling/performance/profile-authoring-autosave.ts",
     "verify:http-semantics": "tsx tooling/http/verify-public-route-semantics.ts",
     "build:resolver-wasm": "cd solver && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen",
     "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3001",
