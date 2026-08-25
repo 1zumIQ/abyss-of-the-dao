@@ -71,6 +71,22 @@
           },
           "theme": "special",
           "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%8F%AF%E7%86%99.image.7a4797452f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoHAAoAAkA4JZQCdAYsZyITdWAA/oQe+Gbx3zwf6c05bcVheKBUVfVt/oM78yakaT+zZV2oL1gFdm0TgM/LwkgtEKh2X1h4iED+Q5AA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%8F%AF%E7%86%99.og.3c89272c7d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
         }
       ]
     }
