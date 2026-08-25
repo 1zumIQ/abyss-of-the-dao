@@ -64,6 +64,7 @@
     "postcss": "catalog:",
     "postcss-value-parser": "catalog:",
     "react": "catalog:",
+    "react-dom": "catalog:",
     "remark-breaks": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
@@ -85,7 +86,6 @@
     "eslint": "catalog:",
     "jsdom": "catalog:",
     "next": "catalog:",
-    "react-dom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

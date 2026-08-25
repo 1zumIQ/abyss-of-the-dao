@@ -59,6 +59,7 @@ import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface'
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import { isModalMediaTouchGestureClaimed } from '@daoyuan/catalog/modal/media';
 
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
@@ -710,6 +711,13 @@ function CharacterModalShellContent({
 
   const handleMobileTouchMove = useCallback((event: TouchEvent) => {
     if (!isMobileModalViewport()) return;
+    if (isModalMediaTouchGestureClaimed(event)) {
+      if (event.cancelable) event.preventDefault();
+      gestureType.current = 'none';
+      setIsDraggingCard(false);
+      setDragX(0);
+      return;
+    }
     if (isCollapsing || isExpanding) {
       if (event.cancelable) event.preventDefault();
       return;
@@ -760,7 +768,14 @@ function CharacterModalShellContent({
     }
   }, [canNavigateCharacters, expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
 
-  const handleMobileTouchEnd = useCallback((_event: TouchEvent) => {
+  const handleMobileTouchEnd = useCallback((event: TouchEvent) => {
+    if (isModalMediaTouchGestureClaimed(event)) {
+      if (event.cancelable) event.preventDefault();
+      setIsDraggingCard(false);
+      gestureType.current = 'none';
+      setDragX(0);
+      return;
+    }
     const wasHorizontal = gestureType.current === 'horizontal';
     setIsDraggingCard(false);
     gestureType.current = 'none';
