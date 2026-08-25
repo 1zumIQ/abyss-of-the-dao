@@ -77,29 +77,20 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
             <h3 className="c-dashboard-row__name" title={item.displayName || item.slug}>
               {item.displayName || item.slug}
             </h3>
-            <span className="c-dashboard-row__stage-meta">
-              <Badge
-                className="c-dashboard-tag"
-                data-stage={item.stage}
-                variant={stageBadgeVariant(item.stage)}
-              >
-                {DASHBOARD_STAGE_COPY[item.stage]}
-              </Badge>
-              <Badge
-                className="c-dashboard-tag c-dashboard-row__version"
-                data-kind="version"
-                variant="outline"
-              >
-                {item.version ? `v${item.version}` : '版本未定'}
-              </Badge>
-            </span>
+          </div>
+          <p className="c-dashboard-row__id">
+            <Badge
+              className="c-dashboard-tag c-dashboard-row__version"
+              data-kind="version"
+              variant="outline"
+            >
+              {item.version ? `v${item.version}` : '版本未定'}
+            </Badge>
             {item.isReadOnly ? (
               <Badge className="c-dashboard-tag" data-kind="read-only" variant="outline">
                 只读版本
               </Badge>
             ) : null}
-          </div>
-          <p className="c-dashboard-row__id">
             <code className="c-mono c-truncate" title={item.packageId}>
               {item.packageId}
             </code>
@@ -113,6 +104,13 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
         </div>
       </div>
       <div className="c-dashboard-row__pipeline">
+        <Badge
+          className="c-dashboard-tag c-dashboard-row__stage"
+          data-stage={item.stage}
+          variant={stageBadgeVariant(item.stage)}
+        >
+          {DASHBOARD_STAGE_COPY[item.stage]}
+        </Badge>
         <DashboardStatusProgress stage={item.stage} />
       </div>
       <div className="c-dashboard-row__meta">
