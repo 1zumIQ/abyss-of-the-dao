@@ -7,6 +7,7 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -602,15 +603,21 @@ export function WorldbookFields({
             <SelectTrigger id={`${idPrefix}-position`}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">角色定义之前</SelectItem>
-              <SelectItem value="1">角色定义之后</SelectItem>
-              <SelectItem value="2">作者注释之前</SelectItem>
-              <SelectItem value="3">作者注释之后</SelectItem>
-              <SelectItem value="4">指定深度</SelectItem>
-              <SelectItem value="5">示例消息之前</SelectItem>
-              <SelectItem value="6">示例消息之后</SelectItem>
-              <SelectItem value="7">指定出口</SelectItem>
+            <SelectContent
+              position="popper"
+              align="start"
+              className="min-w-0 w-(--radix-select-trigger-width)"
+            >
+              <SelectGroup>
+                <SelectItem value="0">角色定义之前</SelectItem>
+                <SelectItem value="1">角色定义之后</SelectItem>
+                <SelectItem value="2">作者注释之前</SelectItem>
+                <SelectItem value="3">作者注释之后</SelectItem>
+                <SelectItem value="4">指定深度</SelectItem>
+                <SelectItem value="5">示例消息之前</SelectItem>
+                <SelectItem value="6">示例消息之后</SelectItem>
+                <SelectItem value="7">指定出口</SelectItem>
+              </SelectGroup>
             </SelectContent>
           </Select>
         </Field>
