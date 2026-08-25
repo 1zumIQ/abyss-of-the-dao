@@ -1,18 +1,18 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: df067e9c5a4ea4ee23dedbe0304cd455c582f411..df067e9c5a4ea4ee23dedbe0304cd455c582f411
+commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac
 ---
 
 # Workshop Authoring, Review, and Publication Simplification
 
 ## Report
 
-当前实现已完成 T1–T8，并保持 Workshop current-only v1：191 个文件净删除 2,583 行，只重写既有
-两份 consolidated migration，没有新增 migration、schema version、历史 reader、alias、dual write 或
-replacement mirror。主要结果如下：
+本轮 T1–T10 已全部交付，并保持 Workshop current-only v1：实现范围共修改 192 个文件，新增 3,347 行、
+删除 5,796 行，净删 2,449 行；只重写既有两份 consolidated migration，没有新增 migration、schema
+version、历史 reader、alias、dual write 或 replacement mirror。主要结果如下：
 
 - WorkItem 只持久化五个最终业务状态；review 只保留一个显式 action command 与一个 `decide` owner。
 - 删除无消费者的 Whole-Draft facade，同时保留完整 Draft storage/materialization/CAS，并让 slice 和
@@ -23,11 +23,17 @@ replacement mirror。主要结果如下：
   WDK 只保留编译器要求的具名 direct-step durable graph。
 - mutation URL 成为 locator owner；两个 production test-support export 已迁到 test tooling。
 
-本地证据已通过 focused suites、Workshop 512 files / 3,957 tests、WDK Local World 8/8、Cloudflare
+本地证据已通过 focused suites、Workshop 512 files / 3,959 tests、WDK Local World 8/8、Cloudflare
 Workers 18/18、typecheck、lint、3453-source module boundaries、root `pnpm check` 47/47、两条 production
 build，以及 database current catalog、rebaseline/current-lineage、second apply 和 PostgreSQL 17 gate。
-T9 等待 fresh independent review；T10 等待该 review 关闭后执行已授权的 Preview cutover 与独立
-idempotent dry-run。
+fresh independent review 的 Critical/High/Medium finding 均为 0；唯一 Low 是本报告的旧统计，已在交付时
+按最终实现范围修正。
+
+已授权的 Preview current-only cutover 也已完成：固定 operator 在 operation
+`e20cdb6b-4db0-4efb-bd43-d303ce395150` 中重建 Preview Neon、R2 与空 Registry，在兼容 Worker checkpoint
+处保留 fence，部署匹配 Worker/Workflow 后从同一 operation 恢复，没有重复 reset 或 purge。最终独立
+dry-run 为 `complete` / `idempotent-verify-only`、`blockers=[]`、`mutationPerformed=false`，且 fence 已释放；
+Production、Queue、push/merge 和业务审核/发布均未变更。
 
 ## [S1] Problem
 
@@ -302,11 +308,56 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   migrations、catalog/compatibility evidence、fixtures、`schema-evolution`、content/authoring/Cloudflare 架构与
   全部生产 residue 一致；没有第三 migration、schema bump、legacy reader/alias/view/dual write
   (covers: S2, S3, S5, S6, S7, S9; depends: T2, T4, T5, T6)
-- [ ] T9: 完成本地顺序验证与独立评审 — acceptance: focused suites、DB current/rebaseline/PG17、Workshop
+- [x] T9: 完成本地顺序验证与独立评审 — acceptance: focused suites、DB current/rebaseline/PG17、Workshop
   unit/Workflow/Workers/typecheck/lint、module boundaries、root check、Cloudflare/Vercel builds 全部取得最终
   exit status；fresh reviewer 对 spec/correctness/security/data integrity/consistency 无未解决 critical
   finding (covers: S10; depends: T1, T2, T3, T4, T5, T6, T7, T8)
-- [ ] T10: 执行授权的 Preview current-only cutover — acceptance: fixed operator 在同一 operation 完成
+- [x] T10: 执行授权的 Preview current-only cutover — acceptance: fixed operator 在同一 operation 完成
   Preview Neon/R2/Registry rebaseline 与匹配 Worker/Workflow 切换，fence 已释放；独立 dry-run 为
   complete/idempotent-verify-only、blockers=[]、mutationPerformed=false，Production/Queue/push/业务发布零变更
   (covers: S9, S10, S11; depends: T9)
+
+## Delivery Evidence
+
+### Implementation and review
+
+- Reviewed implementation range:
+  `c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac`.
+- Final diff: 192 files changed, 3,347 insertions, 5,796 deletions; net deletion 2,449 lines.
+- Fresh reviewer independently checked spec compliance, correctness, security, data integrity and repository
+  consistency: Critical 0, High 0, Medium 0. The only Low finding was stale report statistics, corrected above.
+- Reviewer independently probed the Registry source limit: both encode and decode rejected a raw v1 envelope above
+  the 32 MiB canonical-byte cap, including over-budget additive fields that projection would otherwise strip.
+
+### Local verification
+
+- `pnpm check`: 47/47 tasks, exit 0.
+- Workshop suite: Rust 7/7; Vitest 512 files / 3,959 tests; WDK Local World 8/8; Cloudflare Workers 18/18.
+- Target typecheck, lint, module-boundary verification over 3,453 source files, and all focused regression suites:
+  exit 0.
+- Cloudflare production build and Vercel production build: exit 0.
+- Database current catalog, rebaseline verification, current-lineage verification and PostgreSQL 17 gate: exit 0;
+  PostgreSQL 17.10 second apply produced zero additional mutations. Final catalog is 42 tables / 553 columns /
+  465 constraints / 200 indexes / 83 functions / 100 triggers, with runtime manifest
+  `759e58514dfd4ffa2bc176cbc3875809a8a8d7f404f121e40596fa6bea210fec`.
+
+### Preview cutover
+
+- Exact target: Neon project `polished-frog-76125629`, endpoint `ep-long-resonance-azzgl69w`, database `neondb`;
+  Worker `daoyuan-workshop-preview`; R2 buckets `daoyuan-workshop-preview-public` and
+  `daoyuan-workshop-preview-private`.
+- Initial dry-run: `blockers=[]`, active Workflow instances 0, nonterminal work 0, no open transaction or non-idle
+  database connection, `mutationPerformed=false`.
+- Fixed apply operation `e20cdb6b-4db0-4efb-bd43-d303ce395150` performed the destructive current-only reset and
+  stopped at `COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED` with the persistent write fence active, as designed.
+- Compatible Worker/Workflow deployment succeeded: deployment `a8409233-0a3f-483c-aaf3-65bfbfdac9fb`, version
+  `49043dc7-d76b-418d-8f15-950227435108`, 100% traffic, compatibility tag
+  `workshop-db-f8e6404d31694820081f91f4c93397a9`.
+- Resuming the same operation reported `resumed=true`, did not repeat database reset, R2 purge or migration, rebuilt
+  the empty Registry, passed health/readiness/current/package probes and released the fence.
+- Final independent dry-run: `plan.state=complete`, `disposition=idempotent-verify-only`, `blockers=[]`,
+  `mutationPerformed=false`; active Workflow instances 0; Worker version/tag exact; Registry request/object/snapshot/
+  head closure complete; public R2 contains one Registry object and private R2 contains one current pointer, with no
+  unledgered or missing objects; database default read-only is off and operator control is absent.
+- Production, Queue purge/replay, authenticated business mutations, Scripts/CDN release, push and merge were not
+  performed.
