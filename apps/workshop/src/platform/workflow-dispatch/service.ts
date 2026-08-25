@@ -8,6 +8,7 @@ import {
 
 import {
   workshopWorkflowDispatchFailureDataSchemaV1,
+  workshopWorkflowDispatchProviderResultSchema,
   type WorkshopWorkflowDispatchFailure,
   type WorkshopWorkflowDispatchProvider,
 } from './contract';
@@ -68,13 +69,6 @@ function providerContractFailure(): WorkshopWorkflowDispatchFailure {
     classification: 'terminal_contract',
     retryable: false,
   });
-}
-
-function hasCanonicalWorkflowRunId(value: unknown): value is string {
-  return typeof value === 'string'
-    && value.length >= 1
-    && value.length <= 512
-    && value === value.trim();
 }
 
 async function withTimeout<Result>(operation: Promise<Result>): Promise<Result> {
@@ -151,15 +145,18 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
-      let started: Readonly<{ workflowRunId: string }>;
+      let providerResult: unknown;
       try {
-        started = await withTimeout(options.provider.start(claim.work));
+        providerResult = await withTimeout(options.provider.start(claim.work));
       } catch {
         await settleFailure(claim, transientProviderFailure());
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
-      if (!hasCanonicalWorkflowRunId(started.workflowRunId)) {
+      let started;
+      try {
+        started = workshopWorkflowDispatchProviderResultSchema.parse(providerResult);
+      } catch {
         await settleFailure(claim, providerContractFailure());
         return Object.freeze({ claimed: true, acknowledged: false });
       }

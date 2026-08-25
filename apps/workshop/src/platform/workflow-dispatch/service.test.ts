@@ -214,11 +214,21 @@ describe('Workshop explicit Workflow dispatch', () => {
     expect(persistence.acknowledge).not.toHaveBeenCalled();
   });
 
-  it('fails an invalid provider identity without acknowledging it', async () => {
+  it.each([
+    ['a null result', () => null],
+    ['a missing identity', () => ({})],
+    ['a non-canonical identity', () => ({ workflowRunId: 'e\u0301' })],
+    ['an unreadable identity', () => Object.defineProperty({}, 'workflowRunId', {
+      get() {
+        throw new Error('private provider response');
+      },
+    })],
+  ])('fails %s without acknowledging it', async (_name, result) => {
     const persistence = createPersistence();
-    const service = createService(persistence, {
-      start: async () => ({ workflowRunId: ' invalid ' }),
-    });
+    const provider = {
+      start: async () => result(),
+    } satisfies WorkshopWorkflowDispatchProvider;
+    const service = createService(persistence, provider);
 
     await expect(service.dispatch({
       kind: 'validation',
