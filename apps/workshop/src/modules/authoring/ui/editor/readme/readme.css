@@ -149,21 +149,6 @@
   overflow-wrap: anywhere;
 }
 
-.c-readme__preview img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-block: var(--space-4);
-  border-radius: var(--radius-md);
-}
-
-.c-readme__preview pre {
-  overflow-x: auto;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-}
-
 .c-readme__blocked {
   display: inline-block;
   padding: var(--space-2) var(--space-3);

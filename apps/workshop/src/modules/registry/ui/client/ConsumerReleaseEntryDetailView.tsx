@@ -143,7 +143,7 @@ function WorldbookEntryDetail({
       ) : null}
       {worldbook.content.length > 0 ? (
         <SafeMarkdown
-          className="c-pub-readme c-pub-entry-detail__content"
+          className="c-pub-entry-detail__content"
           source={worldbook.content}
           allowedImageUrls={entity.images.map((image) => image.url)}
         />

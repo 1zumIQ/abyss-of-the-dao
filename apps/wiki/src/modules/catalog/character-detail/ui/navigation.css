@@ -136,11 +136,6 @@
     --icon-button-icon-size: 1rem;
   }
 
-  .c-character-detail__reader-panel .c-markdown-body {
-    font-size: 0.94rem;
-    line-height: 1.85;
-  }
-
   .c-character-detail__bottom-nav {
     margin-top: 2rem;
     padding-top: 1rem;

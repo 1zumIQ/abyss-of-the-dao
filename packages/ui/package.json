@@ -20,6 +20,7 @@
     "./image/handoff": "./src/image/handoff.ts",
     "./image/next": "./src/image/next.ts",
     "./label": "./src/components/label.tsx",
+    "./markdown": "./src/components/markdown.tsx",
     "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./native-select": "./src/components/native-select.tsx",
     "./navigation-menu": "./src/components/navigation-menu.tsx",
@@ -37,6 +38,7 @@
     "./tokens.css": "./src/styles/tokens.css",
     "./theme.css": "./src/styles/theme.css",
     "./mobile-shell.css": "./src/styles/mobile-shell.css",
+    "./markdown.css": "./src/styles/markdown.css",
     "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./dialog.css": "./src/styles/dialog.css"
   },
@@ -54,7 +56,9 @@
     "next-themes": "catalog:",
     "radix-ui": "catalog:",
     "react": "catalog:",
+    "react-markdown": "catalog:",
     "react-dom": "catalog:",
+    "remark-gfm": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {

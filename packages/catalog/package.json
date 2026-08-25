@@ -53,12 +53,12 @@
   "dependencies": {
     "@daoyuan/search": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
     "@zip.js/zip.js": "catalog:",
     "mdast-util-definitions": "catalog:",
     "postcss": "catalog:",
     "postcss-value-parser": "catalog:",
     "react": "catalog:",
-    "react-markdown": "catalog:",
     "remark-breaks": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
