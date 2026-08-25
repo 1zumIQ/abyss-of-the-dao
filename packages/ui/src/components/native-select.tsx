@@ -5,7 +5,7 @@ import * as React from "react"
 import { cn } from "@daoyuan/ui/cn"
 import { ChevronDownIcon } from "lucide-react"
 
-import { selectControlClassName } from "@daoyuan/ui/select-control-styles"
+import { selectControlClassName } from "../lib/select-control-styles"
 
 type NativeSelectProps = Omit<React.ComponentProps<"select">, "size"> & {
   size?: "sm" | "default"
