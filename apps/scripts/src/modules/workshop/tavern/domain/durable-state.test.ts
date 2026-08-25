@@ -15,7 +15,6 @@ import {
 const installationId = '123e4567-e89b-42d3-a456-426614174000';
 const characterId = 'character-avatar.png';
 const sha256 = 'a'.repeat(64);
-const assetId = 'asset_018f0f24-7b6c-7a11-8bc4-121212121212';
 const imageUrl = 'https://images.example/portrait.webp';
 
 function exactLedger() {
@@ -76,7 +75,7 @@ describe('Workshop Tavern durable state', () => {
     );
 
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: ledger,
     });
     expect(entry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY])
@@ -180,153 +179,27 @@ describe('Workshop Tavern durable state', () => {
     })).toBeNull();
   });
 
-  it('writes only exact-image ledger v3', () => {
+  it('round-trips only the current exact-image ledger v1', () => {
     const ledger = exactLedger();
     const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 1,
+      data: ledger,
     });
     expect(decodeWorkshopTavernLedgerEntry(current)).toEqual(ledger);
-  });
-
-  it('migrates strict ledger v1 to a complete nullable inventory', () => {
-    const historicalData = {
-      kind: 'installation-ledger',
-      installationId,
-      revision: 1,
-      registry: exactLedger().registry,
-      planHash: sha256,
-      packages: [{
-        packageId: 'mod:publisher.example',
-        version: '1.0.0',
-        artifactSha256: sha256,
-        releaseDocumentSha256: sha256,
-        entries: [{
-          entryId: 'worldbook-entry',
-          kind: 'worldbook',
-        }, {
-          entryId: 'character-entry',
-          kind: 'character',
-          displayName: '林雪\n别名',
-        }, {
-          entryId: 'regex-entry',
-          kind: 'regex',
-          regexId: installationId,
-        }],
-      }],
-    };
-    const historical = ledgerEntryWithEnvelope({
-      schemaVersion: 1,
-      data: historicalData,
+    expect(toWorkshopTavernInstallationSummary(ledger)).toEqual({
+      installationId: ledger.installationId,
+      revision: ledger.revision,
+      registry: ledger.registry,
+      planHash: ledger.planHash,
+      packages: ledger.packages,
     });
-    const decoded = decodeWorkshopTavernLedgerEntry(historical);
-    expect(decoded?.packages).toEqual([{
-      packageId: 'mod:publisher.example',
-      version: '1.0.0',
-      artifactSha256: sha256,
-      releaseDocumentSha256: sha256,
-      entries: [{
-        entryId: 'worldbook-entry',
-        kind: 'worldbook',
-        displayName: null,
-        images: null,
-      }, {
-        entryId: 'character-entry',
-        kind: 'character',
-        displayName: '林雪\n别名',
-        images: null,
-      }, {
-        entryId: 'regex-entry',
-        kind: 'regex',
-        regexId: installationId,
-      }],
-    }]);
-    expect(toWorkshopTavernInstallationSummary(decoded!).packages)
-      .toEqual(decoded!.packages);
-    expect(() => createWorkshopTavernControlEntry(
-      'ledger',
-      12,
-      decoded!,
-    )).toThrow();
-    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 1,
-      data: { ...historicalData, unsupported: true },
-    }))).toBeNull();
-  });
-
-  it('migrates strict asset-reference ledger v2 without claiming image reuse', () => {
-    const legacyData = {
-      kind: 'installation-ledger',
-      installationId,
-      revision: 1,
-      registry: exactLedger().registry,
-      planHash: sha256,
-      packages: [{
-        packageId: 'mod:publisher.example',
-        version: '1.0.0',
-        artifactSha256: sha256,
-        releaseDocumentSha256: sha256,
-        imageAssets: { [assetId]: imageUrl },
-        entries: [{
-          entryId: 'worldbook-entry',
-          kind: 'worldbook',
-        }, {
-          entryId: 'character-entry',
-          kind: 'character',
-          displayName: '林雪\n别名',
-          images: [{ assetId, theme: 'default' }],
-        }, {
-          entryId: 'regex-entry',
-          kind: 'regex',
-          regexId: installationId,
-        }],
-      }],
-    };
-    const decoded = decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 2,
-      data: legacyData,
-    }));
-    expect(decoded?.packages).toEqual([{
-      packageId: 'mod:publisher.example',
-      version: '1.0.0',
-      artifactSha256: sha256,
-      releaseDocumentSha256: sha256,
-      entries: [{
-        entryId: 'worldbook-entry',
-        kind: 'worldbook',
-        displayName: null,
-        images: null,
-      }, {
-        entryId: 'character-entry',
-        kind: 'character',
-        displayName: '林雪\n别名',
-        images: null,
-      }, {
-        entryId: 'regex-entry',
-        kind: 'regex',
-        regexId: installationId,
-      }],
-    }]);
-    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 2,
-      data: {
-        ...legacyData,
-        packages: legacyData.packages.map((pkg) => ({
-          ...pkg,
-          imageAssets: {},
-        })),
-      },
-    }))).toBeNull();
-  });
-
-  it('reads exact-image ledger v2 without loss and rejects future versions', () => {
-    const ledger = exactLedger();
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
       schemaVersion: 2,
       data: ledger,
-    }))).toEqual(ledger);
+    }))).toBeNull();
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 4,
+      schemaVersion: 99,
       data: ledger,
     }))).toBeNull();
   });

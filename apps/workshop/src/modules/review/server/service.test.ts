@@ -11,7 +11,7 @@ import {
 } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
@@ -405,7 +405,7 @@ describe('Workshop review service authorization', () => {
 
 describe('Workshop review decision idempotency and current facts', () => {
   it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
-    const currentCatalogData = trustedCatalogSnapshotDataSchemaV2.parse({
+    const currentCatalogData = trustedCatalogSnapshotDataSchemaV1.parse({
       ...createValidTrustedCatalog(),
       cardManifests: createValidTrustedCatalog().cardManifests.map((manifest) => ({
         ...manifest,
@@ -463,7 +463,7 @@ describe('Workshop review decision idempotency and current facts', () => {
       value: approvedDecision(target),
     }));
     const validationCatalog = createValidTrustedCatalog();
-    const currentCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
+    const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
       ...validationCatalog,
       cardManifests: validationCatalog.cardManifests.map((manifest) => ({
         ...manifest,
@@ -636,7 +636,7 @@ describe('Workshop review decision idempotency and current facts', () => {
   });
 
   it('blocks approval when the exact version has entered the current catalog', async () => {
-    const current = trustedCatalogSnapshotDataSchemaV2.parse({
+    const current = trustedCatalogSnapshotDataSchemaV1.parse({
       ...createValidTrustedCatalog(),
       packages: [{
         availability: 'available',

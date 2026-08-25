@@ -1,13 +1,13 @@
 import 'server-only';
 
 import {
-  trustedPackageSchemaV2,
-  type TrustedPackageReleaseV2,
-  type TrustedPackageV2,
+  trustedPackageSchemaV1,
+  type TrustedPackageReleaseV1,
+  type TrustedPackageV1,
 } from '@/modules/resolution/domain';
 
 export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
-  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;
+  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV1[]>;
 }
 
 export type WorkshopCatalogPackageRecord = Readonly<{
@@ -52,7 +52,7 @@ function compareBinaryText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageReleaseV2 {
+function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageReleaseV1 {
   const dependencies: Record<string, string> = {};
   const conflicts: Record<string, string> = {};
   for (const relation of release.relations) {
@@ -82,7 +82,7 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
 export function projectTrustedPackage(input: Readonly<{
   packageRecord: WorkshopCatalogPackageRecord;
   releases: readonly WorkshopCatalogReleaseRecord[];
-}>): TrustedPackageV2 {
+}>): TrustedPackageV1 {
   const { packageRecord, releases } = input;
   const sortedReleases = [...releases].sort((left, right) => (
     left.publishedAt.getTime() - right.publishedAt.getTime()
@@ -106,7 +106,7 @@ export function projectTrustedPackage(input: Readonly<{
 
   const projectedReleases = sortedReleases.map(projectRelease);
   if (packageRecord.deletedAt !== null) {
-    return trustedPackageSchemaV2.parse({
+    return trustedPackageSchemaV1.parse({
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
@@ -115,7 +115,7 @@ export function projectTrustedPackage(input: Readonly<{
     });
   }
   if (!hasPublishedMarker) {
-    return trustedPackageSchemaV2.parse({
+    return trustedPackageSchemaV1.parse({
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
@@ -123,7 +123,7 @@ export function projectTrustedPackage(input: Readonly<{
       releases: [],
     });
   }
-  return trustedPackageSchemaV2.parse({
+  return trustedPackageSchemaV1.parse({
     availability: 'available',
     id: packageRecord.packageId,
     type: packageRecord.type,

@@ -7,7 +7,6 @@ import {
 } from './loader';
 import {
   loadPublishedCardManifest,
-  loadPublishedCardManifestExactNameIndex,
   publishedCardCoreVersions,
 } from './published';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
@@ -125,17 +124,5 @@ describe('published CardManifest loader', () => {
     expect(publishedV52.entries).not.toEqual(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.entries,
     );
-  });
-
-  it('lazily builds one exact-name index over every published manifest', async () => {
-    const first = loadPublishedCardManifestExactNameIndex();
-    expect(loadPublishedCardManifestExactNameIndex()).toBe(first);
-
-    const index = await first;
-    expect(index.find('《道渊》v5.2')).toMatchObject({
-      coreVersion: '5.2.0',
-      kind: 'formal',
-    });
-    expect(index.find('道渊 版本：V 5.2.0')).toBeUndefined();
   });
 });

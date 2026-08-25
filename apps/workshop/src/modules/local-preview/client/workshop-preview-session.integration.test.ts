@@ -57,7 +57,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 
 async function createSignedRegistryFixture() {
   const indexIdentity = await identifyRegistryIndex({
-    schemaVersion: 3,
+    schemaVersion: 1,
     cardManifests: [],
     packages: [],
   });

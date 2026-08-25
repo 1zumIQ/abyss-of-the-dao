@@ -33,7 +33,7 @@ import {
 } from './shared';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 
-export const localPreviewGraphNodeStatusTokensV2 = [
+export const localPreviewGraphNodeStatusTokensV1 = [
   'actual',
   'proposed',
   'added',
@@ -43,35 +43,35 @@ export const localPreviewGraphNodeStatusTokensV2 = [
   'blocked',
 ] as const;
 
-export type LocalPreviewGraphNodeStatusTokenV2 =
-  typeof localPreviewGraphNodeStatusTokensV2[number];
+export type LocalPreviewGraphNodeStatusTokenV1 =
+  typeof localPreviewGraphNodeStatusTokensV1[number];
 
-export type LocalPreviewGraphNodeChangeV2 =
+export type LocalPreviewGraphNodeChangeV1 =
   | 'preserved'
   | 'added'
   | 'removed'
   | 'version-changed'
   | 'settings-changed';
 
-export type LocalPreviewGraphAttentionV2 =
+export type LocalPreviewGraphAttentionV1 =
   | 'none'
   | 'warning'
   | 'blocked'
   | 'conflict';
 
-export type LocalPreviewGraphSidePresenceV2 =
+export type LocalPreviewGraphSidePresenceV1 =
   | 'absent'
   | 'installed'
   | 'unverified';
 
-export type LocalPreviewGraphRelationSatisfactionV2 =
+export type LocalPreviewGraphRelationSatisfactionV1 =
   | 'absent'
   | 'satisfied'
   | 'unsatisfied'
   | 'conflicting'
   | 'unverified';
 
-export type LocalPreviewGraphNodeViewModelV2 = Readonly<{
+export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   nodeId: string;
   kind: LocalPreviewViewModelNodeKindV1;
   ownerId: string;
@@ -96,56 +96,56 @@ export type LocalPreviewGraphNodeViewModelV2 = Readonly<{
     actual: string | null;
     proposed: LocalPreviewProposedPackageV1['availability'] | null;
   }>;
-  change: LocalPreviewGraphNodeChangeV2;
+  change: LocalPreviewGraphNodeChangeV1;
   changedEntryCount: number;
   hardPinned: boolean;
   hardExcluded: boolean;
   provenance: LocalPreviewProposedPackageV1['provenance'] | null;
-  attention: LocalPreviewGraphAttentionV2;
+  attention: LocalPreviewGraphAttentionV1;
   blocked: boolean;
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  statusTokens: readonly LocalPreviewGraphNodeStatusTokenV2[];
+  statusTokens: readonly LocalPreviewGraphNodeStatusTokenV1[];
   statusLabels: readonly string[];
   accessibleText: string;
 }>;
 
-export type LocalPreviewGraphRelationDeclarationV2 = Readonly<{
+export type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
   declaredByNodeId: string;
   targetNodeId: string;
   range: string;
 }>;
 
-export type LocalPreviewGraphEdgeChangeV2 =
+export type LocalPreviewGraphEdgeChangeV1 =
   | 'preserved'
   | 'added'
   | 'removed'
   | 'changed';
 
-export type LocalPreviewGraphEdgeViewModelV2 = Readonly<{
+export type LocalPreviewGraphEdgeViewModelV1 = Readonly<{
   edgeId: string;
   kind: 'dependency' | 'conflict';
   sourceNodeId: string;
   targetNodeId: string;
   declarations: Readonly<{
-    actual: readonly LocalPreviewGraphRelationDeclarationV2[];
-    proposed: readonly LocalPreviewGraphRelationDeclarationV2[];
+    actual: readonly LocalPreviewGraphRelationDeclarationV1[];
+    proposed: readonly LocalPreviewGraphRelationDeclarationV1[];
   }>;
-  change: LocalPreviewGraphEdgeChangeV2;
+  change: LocalPreviewGraphEdgeChangeV1;
   presence: Readonly<{
-    actual: LocalPreviewGraphSidePresenceV2;
-    proposed: LocalPreviewGraphSidePresenceV2;
+    actual: LocalPreviewGraphSidePresenceV1;
+    proposed: LocalPreviewGraphSidePresenceV1;
   }>;
   satisfaction: Readonly<{
-    actual: LocalPreviewGraphRelationSatisfactionV2;
-    proposed: LocalPreviewGraphRelationSatisfactionV2;
+    actual: LocalPreviewGraphRelationSatisfactionV1;
+    proposed: LocalPreviewGraphRelationSatisfactionV1;
   }>;
   verification: 'verified' | 'core-unverified';
-  attention: LocalPreviewGraphAttentionV2;
+  attention: LocalPreviewGraphAttentionV1;
   statusLabels: readonly string[];
   accessibleText: string;
 }>;
 
-export type LocalPreviewGraphUnresolvedRelationV2 = Readonly<{
+export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
   relationId: string;
   kind: 'dependency' | 'conflict';
   declaredByNodeId: string;
@@ -156,13 +156,13 @@ export type LocalPreviewGraphUnresolvedRelationV2 = Readonly<{
     actual: string | null;
     proposed: string | null;
   }>;
-  change: LocalPreviewGraphEdgeChangeV2;
+  change: LocalPreviewGraphEdgeChangeV1;
   verification: 'verified' | 'core-unverified';
-  attention: LocalPreviewGraphAttentionV2;
+  attention: LocalPreviewGraphAttentionV1;
   accessibleText: string;
 }>;
 
-export type LocalPreviewGraphComponentChoiceV2 = Readonly<{
+export type LocalPreviewGraphComponentChoiceV1 = Readonly<{
   nodeId: string;
   ownerId: string;
   title: string;
@@ -172,11 +172,11 @@ export type LocalPreviewGraphComponentChoiceV2 = Readonly<{
   accessibleText: string;
 }>;
 
-export type LocalPreviewGraphViewModelV2 = Readonly<{
-  nodes: readonly LocalPreviewGraphNodeViewModelV2[];
-  edges: readonly LocalPreviewGraphEdgeViewModelV2[];
-  unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV2[];
-  componentChoices: readonly LocalPreviewGraphComponentChoiceV2[];
+export type LocalPreviewGraphViewModelV1 = Readonly<{
+  nodes: readonly LocalPreviewGraphNodeViewModelV1[];
+  edges: readonly LocalPreviewGraphEdgeViewModelV1[];
+  unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[];
+  componentChoices: readonly LocalPreviewGraphComponentChoiceV1[];
   verdict: LocalPreviewVerdictResultV1;
   summary: Readonly<{
     nodeCount: number;
@@ -191,7 +191,7 @@ export type LocalPreviewGraphViewModelV2 = Readonly<{
   }>;
 }>;
 
-export type LocalPreviewGraphViewModelInputV2 = Readonly<{
+export type LocalPreviewGraphViewModelInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
   diff: LocalPreviewDiffV1;
   verdict: LocalPreviewVerdictResultV1;
@@ -220,9 +220,9 @@ type RelationFact = Readonly<{
   targetNodeId: string | null;
   targetKind: LocalPreviewViewModelNodeKindV1;
   range: string;
-  presence: Exclude<LocalPreviewGraphSidePresenceV2, 'absent'>;
+  presence: Exclude<LocalPreviewGraphSidePresenceV1, 'absent'>;
   satisfaction: LocalPreviewHistoricalRelationSatisfactionV1;
-  verification: LocalPreviewGraphEdgeViewModelV2['verification'];
+  verification: LocalPreviewGraphEdgeViewModelV1['verification'];
   diagnosticCode: Exclude<
     LocalPreviewHistoricalRelationDiagnosticCodeV1,
     'DEPENDENCY_CYCLE'
@@ -309,7 +309,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
 function nodeChange(
   diff: LocalPreviewNodeDiffV1,
   hasContentChanges: boolean,
-): LocalPreviewGraphNodeChangeV2 {
+): LocalPreviewGraphNodeChangeV1 {
   if (diff.change === 'added') return 'added';
   if (diff.change === 'removed') return 'removed';
   if (diff.change === 'version-changed') return 'version-changed';
@@ -371,7 +371,7 @@ function componentChoices(
   candidates: readonly LocalPreviewAvailableComponentV1[],
   selectedComponentIds: ReadonlySet<string>,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): readonly LocalPreviewGraphComponentChoiceV2[] {
+): readonly LocalPreviewGraphComponentChoiceV1[] {
   return [...candidates]
     .filter(({ id }) => !selectedComponentIds.has(id))
     .sort((left, right) => compareViewModelText(left.id, right.id))
@@ -393,7 +393,7 @@ function componentChoices(
         ? 'activate' as const
         : 'switch-role-pool' as const;
       const actionable = candidate.addressable;
-      const stateLabel = action === 'activate' ? '未激活' : '其他角色池方案';
+      const stateLabel = action === 'activate' ? '未激活' : '其他方案';
       let capabilityLabel: string;
       if (action === 'activate') {
         capabilityLabel = actionable ? '可以激活' : '当前无法激活';
@@ -428,7 +428,7 @@ function visibleRelationFacts(
 
 function relationDeclaration(
   fact: RelationFact,
-): LocalPreviewGraphRelationDeclarationV2 {
+): LocalPreviewGraphRelationDeclarationV1 {
   if (fact.targetNodeId === null) {
     throw new TypeError('A graph edge declaration must target a visible node');
   }
@@ -496,13 +496,13 @@ function sortFacts(facts: readonly RelationFact[]): readonly RelationFact[] {
 
 function declarationsForFacts(
   facts: readonly RelationFact[],
-): readonly LocalPreviewGraphRelationDeclarationV2[] {
+): readonly LocalPreviewGraphRelationDeclarationV1[] {
   return Object.freeze(facts.map(relationDeclaration));
 }
 
 function declarationsEqual(
-  left: readonly LocalPreviewGraphRelationDeclarationV2[],
-  right: readonly LocalPreviewGraphRelationDeclarationV2[],
+  left: readonly LocalPreviewGraphRelationDeclarationV1[],
+  right: readonly LocalPreviewGraphRelationDeclarationV1[],
 ): boolean {
   return left.length === right.length && left.every((declaration, index) => {
     const other = right[index];
@@ -513,9 +513,9 @@ function declarationsEqual(
 }
 
 function edgeChange(
-  actual: readonly LocalPreviewGraphRelationDeclarationV2[],
-  proposed: readonly LocalPreviewGraphRelationDeclarationV2[],
-): LocalPreviewGraphEdgeChangeV2 {
+  actual: readonly LocalPreviewGraphRelationDeclarationV1[],
+  proposed: readonly LocalPreviewGraphRelationDeclarationV1[],
+): LocalPreviewGraphEdgeChangeV1 {
   if (actual.length === 0) return 'added';
   if (proposed.length === 0) return 'removed';
   return declarationsEqual(actual, proposed) ? 'preserved' : 'changed';
@@ -523,7 +523,7 @@ function edgeChange(
 
 function factsPresence(
   facts: readonly RelationFact[],
-): LocalPreviewGraphSidePresenceV2 {
+): LocalPreviewGraphSidePresenceV1 {
   if (facts.length === 0) return 'absent';
   if (facts.some(({ presence }) => presence === 'installed')) return 'installed';
   return 'unverified';
@@ -531,7 +531,7 @@ function factsPresence(
 
 function graphSatisfaction(
   facts: readonly RelationFact[],
-): LocalPreviewGraphRelationSatisfactionV2 {
+): LocalPreviewGraphRelationSatisfactionV1 {
   if (facts.length === 0) return 'absent';
   if (facts.some(({ satisfaction }) => satisfaction === 'conflicting')) {
     return 'conflicting';
@@ -552,16 +552,16 @@ function graphSatisfaction(
 
 function factsVerification(
   facts: readonly RelationFact[],
-): LocalPreviewGraphEdgeViewModelV2['verification'] {
+): LocalPreviewGraphEdgeViewModelV1['verification'] {
   return facts.some(({ verification }) => verification === 'core-unverified')
     ? 'core-unverified'
     : 'verified';
 }
 
 function edgeAttention(
-  satisfaction: LocalPreviewGraphRelationSatisfactionV2,
-  verification: LocalPreviewGraphEdgeViewModelV2['verification'],
-): LocalPreviewGraphAttentionV2 {
+  satisfaction: LocalPreviewGraphRelationSatisfactionV1,
+  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
+): LocalPreviewGraphAttentionV1 {
   if (verification === 'core-unverified') return 'warning';
   if (satisfaction === 'conflicting') return 'conflict';
   if (satisfaction === 'unsatisfied') return 'blocked';
@@ -571,10 +571,10 @@ function edgeAttention(
 }
 
 function edgeStatusLabels(
-  kind: LocalPreviewGraphEdgeViewModelV2['kind'],
-  change: LocalPreviewGraphEdgeChangeV2,
-  attention: LocalPreviewGraphAttentionV2,
-  verification: LocalPreviewGraphEdgeViewModelV2['verification'],
+  kind: LocalPreviewGraphEdgeViewModelV1['kind'],
+  change: LocalPreviewGraphEdgeChangeV1,
+  attention: LocalPreviewGraphAttentionV1,
+  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
   dependencyCycle: boolean,
 ): readonly string[] {
   const labels: string[] = [];
@@ -601,13 +601,13 @@ function buildEdges(
   proposedFacts: readonly RelationFact[],
   proposedCycleRelationKeys: ReadonlySet<string>,
   accessibleTitleByNodeId: ReadonlyMap<string, string>,
-): readonly LocalPreviewGraphEdgeViewModelV2[] {
+): readonly LocalPreviewGraphEdgeViewModelV1[] {
   const accumulators = new Map<string, EdgeAccumulator>();
   addEdgeFacts(accumulators, actualFacts, 'actual');
   addEdgeFacts(accumulators, proposedFacts, 'proposed');
   return [...accumulators.entries()]
     .sort(([left], [right]) => compareViewModelText(left, right))
-    .map(([edgeId, edge]): LocalPreviewGraphEdgeViewModelV2 => {
+    .map(([edgeId, edge]): LocalPreviewGraphEdgeViewModelV1 => {
       const actualFactsForEdge = sortFacts(edge.actual);
       const proposedFactsForEdge = sortFacts(edge.proposed);
       const actual = declarationsForFacts(actualFactsForEdge);
@@ -683,7 +683,7 @@ function addUnresolvedFacts(
 function unresolvedChange(
   actual: string | null,
   proposed: string | null,
-): LocalPreviewGraphEdgeChangeV2 {
+): LocalPreviewGraphEdgeChangeV1 {
   if (actual === null) return 'added';
   if (proposed === null) return 'removed';
   return actual === proposed ? 'preserved' : 'changed';
@@ -693,13 +693,13 @@ function buildUnresolvedRelations(
   actualFacts: readonly RelationFact[],
   proposedFacts: readonly RelationFact[],
   accessibleTitleByNodeId: ReadonlyMap<string, string>,
-): readonly LocalPreviewGraphUnresolvedRelationV2[] {
+): readonly LocalPreviewGraphUnresolvedRelationV1[] {
   const accumulators = new Map<string, UnresolvedAccumulator>();
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
   addUnresolvedFacts(accumulators, proposedFacts, 'proposed');
   return [...accumulators.entries()]
     .sort(([left], [right]) => compareViewModelText(left, right))
-    .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV2 => {
+    .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV1 => {
       const proposedPresence = relation.proposed === null
         ? 'absent' as const
         : relation.proposed.presence;
@@ -768,7 +768,7 @@ function proposedNodeDiagnosticCodes(
 
 function diagnosticAttention(
   diagnostics: readonly LocalPreviewActualDiagnosticV1[],
-): LocalPreviewGraphAttentionV2 {
+): LocalPreviewGraphAttentionV1 {
   if (diagnostics.some(({ effect }) => effect === 'blocking' || effect === 'no-verdict')) {
     return 'blocked';
   }
@@ -777,18 +777,18 @@ function diagnosticAttention(
 
 function packageAvailabilityAttention(
   availability: LocalPreviewProposedPackageV1['availability'] | null,
-): LocalPreviewGraphAttentionV2 {
+): LocalPreviewGraphAttentionV1 {
   if (availability === null || availability === 'available') return 'none';
   return availability === 'unresolved' ? 'warning' : 'blocked';
 }
 
-function attentionRank(attention: LocalPreviewGraphAttentionV2): number {
+function attentionRank(attention: LocalPreviewGraphAttentionV1): number {
   return attention === 'conflict' ? 3 : attention === 'blocked' ? 2 : attention === 'warning' ? 1 : 0;
 }
 
 function strongestAttention(
-  attentions: Iterable<LocalPreviewGraphAttentionV2>,
-): LocalPreviewGraphAttentionV2 {
+  attentions: Iterable<LocalPreviewGraphAttentionV1>,
+): LocalPreviewGraphAttentionV1 {
   return [...attentions].sort((left, right) => attentionRank(right) - attentionRank(left))[0]
     ?? 'none';
 }
@@ -817,15 +817,15 @@ function runtimeStatusLabel(status: LocalPreviewRuntimeStatusV1): string {
 }
 
 function nodeStatusLabels(
-  kind: LocalPreviewGraphNodeViewModelV2['kind'],
+  kind: LocalPreviewGraphNodeViewModelV1['kind'],
   componentRole: GraphSideNode['componentRole'],
   componentReplacement: boolean,
-  change: LocalPreviewGraphNodeChangeV2,
+  change: LocalPreviewGraphNodeChangeV1,
   actualPresent: boolean,
   proposedPresent: boolean,
   proposedRuntimeStatus: LocalPreviewRuntimeStatusV1 | null,
   hardPinned: boolean,
-  attention: LocalPreviewGraphAttentionV2,
+  attention: LocalPreviewGraphAttentionV1,
   warningLabel: string,
 ): readonly string[] {
   const labels: string[] = [];
@@ -857,10 +857,10 @@ function nodeStatusLabels(
 function nodeStatusTokens(
   actual: boolean,
   proposed: boolean,
-  change: LocalPreviewGraphNodeChangeV2,
-  attention: LocalPreviewGraphAttentionV2,
-): readonly LocalPreviewGraphNodeStatusTokenV2[] {
-  const tokens: LocalPreviewGraphNodeStatusTokenV2[] = [];
+  change: LocalPreviewGraphNodeChangeV1,
+  attention: LocalPreviewGraphAttentionV1,
+): readonly LocalPreviewGraphNodeStatusTokenV1[] {
+  const tokens: LocalPreviewGraphNodeStatusTokenV1[] = [];
   if (actual) tokens.push('actual');
   if (proposed) tokens.push('proposed');
   if (change === 'added') tokens.push('added');
@@ -935,7 +935,7 @@ function assertDiffCoversState(
 }
 
 function canChangeNodeMembership(
-  input: LocalPreviewGraphViewModelInputV2,
+  input: LocalPreviewGraphViewModelInputV1,
   node: GraphSideNode,
   proposed: GraphSideNode | undefined,
 ): boolean {
@@ -964,9 +964,9 @@ function canChangeNodeMembership(
  * they never select nodes or relation declarations. Actual state supplies
  * before-values for proposed-visible nodes only.
  */
-export function createLocalPreviewGraphViewModelV2(
-  input: LocalPreviewGraphViewModelInputV2,
-): LocalPreviewGraphViewModelV2 {
+export function createLocalPreviewGraphViewModelV1(
+  input: LocalPreviewGraphViewModelInputV1,
+): LocalPreviewGraphViewModelV1 {
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
   assertLocalPreviewViewModelProfileV1(
     'diagnostics',
@@ -1042,7 +1042,7 @@ export function createLocalPreviewGraphViewModelV2(
     proposedFacts,
     cycleRelationKeys,
   );
-  const incidentAttention = new Map<string, LocalPreviewGraphAttentionV2[]>();
+  const incidentAttention = new Map<string, LocalPreviewGraphAttentionV1[]>();
   for (const edge of edges) {
     for (const nodeId of [edge.sourceNodeId, edge.targetNodeId]) {
       const values = incidentAttention.get(nodeId) ?? [];
@@ -1058,7 +1058,7 @@ export function createLocalPreviewGraphViewModelV2(
 
   const nodes = input.diff.nodes
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
-    .map((diff): LocalPreviewGraphNodeViewModelV2 => {
+    .map((diff): LocalPreviewGraphNodeViewModelV1 => {
     const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
     const actual = actualNodes.get(nodeId);
     const proposed = proposedNodes.get(nodeId);
@@ -1198,5 +1198,5 @@ export function createLocalPreviewGraphViewModelV2(
     componentChoices: projectedComponentChoices,
     verdict: input.verdict,
     summary,
-  }) as LocalPreviewGraphViewModelV2;
+  }) as LocalPreviewGraphViewModelV1;
 }

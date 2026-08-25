@@ -5,7 +5,7 @@ import sharp from 'sharp';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import { publicationAssetImageMetadata } from '@/modules/publication/domain';
 
@@ -16,7 +16,7 @@ import {
 
 async function fixture(): Promise<Readonly<{
   bytes: Buffer;
-  metadata: NormalizedPrivateImageMetadata;
+  metadata: NormalizedPrivateImageMetadataV1;
 }>> {
   const bytes = await sharp({
     create: {
@@ -101,13 +101,13 @@ describe('publication image verifier', () => {
     Reflect.deleteProperty(historicalMetadata, 'blurDataURL');
     await expect(verifyNormalizedPublicationImage(
       image.bytes,
-      historicalMetadata as NormalizedPrivateImageMetadata,
+      historicalMetadata as NormalizedPrivateImageMetadataV1,
     )).rejects.toBeInstanceOf(PublicationImageVerificationError);
 
     await expect(verifyNormalizedPublicationImage(image.bytes, {
       ...image.metadata,
       legacyField: true,
-    } as NormalizedPrivateImageMetadata)).rejects.toBeInstanceOf(
+    } as NormalizedPrivateImageMetadataV1)).rejects.toBeInstanceOf(
       PublicationImageVerificationError,
     );
   });

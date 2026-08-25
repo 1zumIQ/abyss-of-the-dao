@@ -1,5 +1,5 @@
 import type {
-  LocalPreviewInteractionEntryV2,
+  LocalPreviewInteractionEntryV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import type { LocalPreviewStatusPointTone } from './LocalPreviewStatusPoint';
@@ -17,7 +17,7 @@ export function enabledTone(value: boolean | null): LocalPreviewStatusPointTone 
 }
 
 export function contentStatusLabel(
-  status: LocalPreviewInteractionEntryV2['content']['nextStatus'],
+  status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
 ): string {
   if (status === 'exact') return '与原版一致';
   if (status === 'modified') return '本地内容已修改';
@@ -32,7 +32,7 @@ export function contentStatusLabel(
  * regex scriptName,由 view-model 投影提供);缺失时退回从 entryId 派生
  * (`.<kind>.` 之后的段),再退回完整 id。
  */
-export function entryTitle(entry: LocalPreviewInteractionEntryV2): string {
+export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
   if (entry.title !== null) return entry.title;
   const kindSeparator = `.${entry.kind}.`;
   const kindIndex = entry.entryId.indexOf(kindSeparator);
@@ -48,7 +48,7 @@ export type EntryFact = Readonly<{
 }>;
 
 /** 条目卡的简报事实:只展示与默认/原版有差异的轴;全部一致时折叠为单条摘要。 */
-export function entryFacts(entry: LocalPreviewInteractionEntryV2): readonly EntryFact[] {
+export function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly EntryFact[] {
   const facts: EntryFact[] = [];
   const installed = entry.enabled.installed;
   const next = entry.enabled.next;

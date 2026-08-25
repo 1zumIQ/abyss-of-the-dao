@@ -7,8 +7,8 @@ import { useId, useState } from 'react';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphComponentChoiceV2,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphComponentChoiceV1,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
@@ -23,7 +23,7 @@ import styles from './local-preview-visuals.module.css';
 export type LocalPreviewGraphConflictAction = LocalPreviewConflictNodeAction;
 
 export interface LocalPreviewGraphProps {
-  graph: LocalPreviewGraphViewModelV2;
+  graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   className?: string;
   compact?: boolean;
@@ -51,8 +51,8 @@ const componentChoiceGroups = [
   },
   {
     action: 'switch-role-pool',
-    title: '其他角色池方案',
-    listLabel: '其他角色池方案列表',
+    title: '其他方案',
+    listLabel: '其他方案列表',
     actionLabel: '切换到',
     pendingLabel: '正在切换到',
     unavailableLabel: '当前无法切换',
@@ -63,7 +63,7 @@ function LocalPreviewComponentChoices({
   components,
   selectComponent,
 }: Readonly<{
-  components: readonly LocalPreviewGraphComponentChoiceV2[];
+  components: readonly LocalPreviewGraphComponentChoiceV1[];
   selectComponent?: LocalPreviewGraphProps['selectComponent'];
 }>) {
   const [pendingComponentId, setPendingComponentId] = useState<string | null>(null);

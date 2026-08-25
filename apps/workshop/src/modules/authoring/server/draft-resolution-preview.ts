@@ -15,8 +15,8 @@ import {
   resolvePrePublicationCandidate,
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
-  type ResolverIssueV2,
-  type TrustedCatalogSnapshotDataV2,
+  type ResolverIssueV1,
+  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 
 import {
@@ -40,7 +40,7 @@ export class WorkshopDraftResolutionPreviewError extends Error {
 
 export type WorkshopTrustedCatalogLoader<Transaction> = (
   transaction: Transaction,
-) => Promise<TrustedCatalogSnapshotDataV2>;
+) => Promise<TrustedCatalogSnapshotDataV1>;
 
 export type WorkshopDraftResolutionPreviewService<Transaction> = Readonly<{
   readResolutionPreview(
@@ -106,9 +106,9 @@ function parseResolutionCandidate(
 }
 
 function projectInvalidVersionIssue(
-  issue: ResolverIssueV2,
+  issue: ResolverIssueV1,
   candidateId: string,
-): ResolverIssueV2 {
+): ResolverIssueV1 {
   const decisionTrail = issue.decisionTrail.filter(({ packageId }) => (
     packageId !== candidateId
   ));

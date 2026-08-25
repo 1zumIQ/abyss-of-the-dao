@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  normalizedPrivateImageMetadataSchemaV2,
+  normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
   WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
@@ -233,7 +233,7 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
 }
 
 function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
-  const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
+  const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,

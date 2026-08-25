@@ -46,7 +46,6 @@ import {
   appendSourceImageHistory,
   discoverSourceImages,
   flattenSourceImages,
-  projectSourceImagesToPortraits,
   resolveSourceImageCharacterNames,
   type SourceImageEntry,
 } from './portrait-sources';
@@ -1276,7 +1275,6 @@ export function readSourceImageEntries(
     );
     const characters = buildCharacterData(
       source,
-      projectSourceImagesToPortraits(images),
       new Date(0),
       resolveCharacterOverlaysForVersion({}, manualOverlays, version),
       version,

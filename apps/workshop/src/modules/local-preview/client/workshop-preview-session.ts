@@ -28,8 +28,8 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV2,
-  type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopLocalPreviewDetailRequestV1,
+  type WorkshopLocalPreviewDetailResponseV1,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
@@ -195,18 +195,18 @@ type PendingAction =
   | PendingFetchPlanAction
   | PendingResolutionAction;
 
-type WorkshopLocalPreviewDetailSuccessV2 = Extract<
-  WorkshopLocalPreviewDetailResponseV2,
+type WorkshopLocalPreviewDetailSuccessV1 = Extract<
+  WorkshopLocalPreviewDetailResponseV1,
   { status: 'success' }
 >['result'];
 
 export type WorkshopLocalPreviewNodeDetailV1 = Extract<
-  WorkshopLocalPreviewDetailSuccessV2,
+  WorkshopLocalPreviewDetailSuccessV1,
   { kind: 'node' }
 >['node'];
 
 export type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
-  WorkshopLocalPreviewDetailSuccessV2,
+  WorkshopLocalPreviewDetailSuccessV1,
   { kind: 'package-entry-content' }
 >['detail'];
 
@@ -227,7 +227,7 @@ type PendingLocalPreviewDetail = Readonly<{
   expected: LocalPreviewDetailExpectation;
   sessionRevision: number;
   detachExternalAbort(): void;
-  resolve(result: WorkshopLocalPreviewDetailSuccessV2): void;
+  resolve(result: WorkshopLocalPreviewDetailSuccessV1): void;
   reject(error: Error): void;
 }>;
 
@@ -239,7 +239,7 @@ type PendingTavernApplyPlan = Readonly<{
 
 function localPreviewDetailMatchesExpectation(
   expected: LocalPreviewDetailExpectation,
-  result: WorkshopLocalPreviewDetailSuccessV2,
+  result: WorkshopLocalPreviewDetailSuccessV1,
 ): boolean {
   if (expected.kind === 'node' && result.kind === 'node') {
     return result.node.kind === expected.nodeKind
@@ -289,8 +289,6 @@ function createEmptyState(): WorkshopPreviewWorkerViewState {
     readOnly: false,
     card: null,
     undoDepth: 0,
-    closure: null,
-    transition: null,
     packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection(),
   }));
@@ -306,8 +304,6 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
     readOnly: true,
     card: null,
     undoDepth: 0,
-    closure: null,
-    transition: null,
     packageIntentDirection: null,
     projection: createEmptyWorkshopPreviewWorkerProjection('snapshot-expired'),
   }));
@@ -324,7 +320,7 @@ function checkingState(
       verdict: null,
       reason: 'checking',
     },
-    transition: null,
+    packageIntentDirection: null,
   }));
 }
 
@@ -354,7 +350,7 @@ function incompleteState(
       reason: expired ? 'snapshot-expired' : 'check-incomplete',
     },
     readOnly: expired || current.readOnly,
-    transition: expired ? 'snapshot-expired' : null,
+    packageIntentDirection: null,
   }));
 }
 
@@ -901,7 +897,7 @@ export class WorkshopPreviewSession {
   #dispatchLocalPreviewDetail(
     expected: LocalPreviewDetailExpectation,
     options: WorkshopLocalPreviewDetailRequestOptions,
-  ): Promise<WorkshopLocalPreviewDetailSuccessV2> {
+  ): Promise<WorkshopLocalPreviewDetailSuccessV1> {
     if (this.#terminated || this.#worker === null) {
       return Promise.reject(new WorkshopPreviewSessionTerminatedError());
     }
@@ -920,14 +916,14 @@ export class WorkshopPreviewSession {
       requestId,
       sessionRevision,
       ...expected,
-    } as WorkshopLocalPreviewDetailRequestV2);
+    } as WorkshopLocalPreviewDetailRequestV1);
     const onExternalAbort = (): void => {
       this.#cancelLocalPreviewDetail(requestId);
     };
     const detachExternalAbort = (): void => {
       options.signal?.removeEventListener('abort', onExternalAbort);
     };
-    const completion = new Promise<WorkshopLocalPreviewDetailSuccessV2>(
+    const completion = new Promise<WorkshopLocalPreviewDetailSuccessV1>(
       (resolve, reject) => {
         this.#pendingLocalPreviewDetails.set(requestId, {
           expected,

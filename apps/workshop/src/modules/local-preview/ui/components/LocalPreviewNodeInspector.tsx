@@ -14,9 +14,9 @@ import {
 } from 'react';
 
 import type {
-  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphNodeViewModelV1,
   LocalPreviewInteractionEntryContentDetailV1,
-  LocalPreviewInteractionNodeV2,
+  LocalPreviewInteractionNodeV1,
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/ui/view-model';
@@ -38,8 +38,8 @@ import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagi
 import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewNodeInspectorProps {
-  node: LocalPreviewInteractionNodeV2 | null;
-  componentRole?: LocalPreviewGraphNodeViewModelV2['componentRole'];
+  node: LocalPreviewInteractionNodeV1 | null;
+  componentRole?: LocalPreviewGraphNodeViewModelV1['componentRole'];
   checking?: boolean;
   applySwitchAction(
     action: LocalPreviewInteractionSwitchActionV1,
@@ -62,7 +62,7 @@ export interface LocalPreviewNodeInspectorProps {
 const ENTRY_PAGE_SIZE = 6;
 
 function runtimeStatusLabel(
-  status: LocalPreviewInteractionNodeV2['runtimeStatus']['next'],
+  status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'],
 ): string {
   if (status === 'enabled') return '全部启用';
   if (status === 'mixed') return '部分启用';
@@ -71,8 +71,8 @@ function runtimeStatusLabel(
 }
 
 function missingCurrentVersionLabel(
-  node: LocalPreviewInteractionNodeV2,
-  componentRole: LocalPreviewGraphNodeViewModelV2['componentRole'],
+  node: LocalPreviewInteractionNodeV1,
+  componentRole: LocalPreviewGraphNodeViewModelV1['componentRole'],
 ): string {
   if (node.kind === 'package') return '尚未安装';
   return componentRole === 'role-pool' ? '尚未切换' : '尚未激活';
@@ -89,7 +89,7 @@ type DetailSelection = Readonly<{
   entryId: string;
 }>;
 
-function nodeKindLabel(node: LocalPreviewInteractionNodeV2): string {
+function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
   if (node.kind === 'component') return '组件';
   return node.packageType === 'dlc' ? 'DLC' : 'MOD';
 }

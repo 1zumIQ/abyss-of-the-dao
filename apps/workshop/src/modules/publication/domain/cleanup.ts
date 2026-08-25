@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -37,8 +38,8 @@ import {
 } from './shared';
 
 export const BlobCleanupWorkflowRunSchemaVersion = 1 as const;
-export const BlobCleanupBatchSchemaVersion = 2 as const;
-export const BlobCleanupItemSchemaVersion = 3 as const;
+export const BlobCleanupBatchSchemaVersion = 1 as const;
+export const BlobCleanupItemSchemaVersion = 1 as const;
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
 export const BLOB_CLEANUP_MAX_ITEMS = PUBLICATION_MAX_OBJECTS + 1;
 
@@ -232,20 +233,18 @@ function createBlobCleanupBatchDataSchema(maxItems: number) {
   });
 }
 
-export const blobCleanupBatchDataSchemaV2 = createBlobCleanupBatchDataSchema(
+export const blobCleanupBatchDataSchemaV1 = createBlobCleanupBatchDataSchema(
   BLOB_CLEANUP_MAX_ITEMS,
 );
 
-export const blobCleanupBatchEnvelopeSchemaV2 = createEnvelopeSchema(
+export const blobCleanupBatchEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupBatchSchemaVersion,
-  blobCleanupBatchDataSchemaV2,
+  blobCleanupBatchDataSchemaV1,
 );
 
-export const blobCleanupBatchCodec = createVersionedEnvelopeCodec({
+export const blobCleanupBatchCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupBatchSchemaVersion,
-  dataSchema: blobCleanupBatchDataSchemaV2,
-  persistedSchema: blobCleanupBatchEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: blobCleanupBatchDataSchemaV1,
 });
 
 export const blobCleanupItemStatusSchema = z.enum([
@@ -260,49 +259,30 @@ const registryReleaseDocumentPathnameSchema = z.string().regex(
   'Registry ReleaseDocument cleanup pathname must be canonical',
 );
 
-export const blobCleanupObjectPathnameSchemaV2 = z.union([
+export const blobCleanupObjectPathnameSchemaV1 = z.union([
   publicationObjectPathnameSchema,
   registryReleaseDocumentPathnameSchema,
 ]);
 
-export function blobCleanupObjectUrlV2(origin: string, pathname: string): string {
+export function blobCleanupObjectUrlV1(origin: string, pathname: string): string {
   const parsedOrigin = publicationPublicOriginSchema.parse(origin);
-  const parsedPathname = blobCleanupObjectPathnameSchemaV2.parse(pathname);
+  const parsedPathname = blobCleanupObjectPathnameSchemaV1.parse(pathname);
   return publicationObjectUrlSchema.parse(`${parsedOrigin}/${parsedPathname}`);
 }
 
-export const registryReleaseDocumentCleanupObjectSchemaV2 = z.strictObject({
+export const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
   kind: z.literal('registry_release_document'),
   sha256: sha256Schema,
   byteLength: z.number().int().positive().safe(),
   mediaType: z.literal(REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE),
 });
 
-export const blobCleanupObjectDescriptorSchemaV2 = z.discriminatedUnion('kind', [
+export const blobCleanupObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
   ...publicationObjectDescriptorSchema.options,
-  registryReleaseDocumentCleanupObjectSchemaV2,
+  registryReleaseDocumentCleanupObjectSchemaV1,
 ]);
 
-export const blobCleanupObjectDestinationSchemaV2 = z.strictObject({
-  url: publicationObjectUrlSchema,
-  downloadUrl: publicationObjectDownloadUrlSchema,
-  etag: publicationEtagSchema,
-  contentType: z.enum([
-    PUBLICATION_ASSET_CONTENT_TYPE,
-    DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-    REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  ]),
-}).superRefine((destination, context) => {
-  if (!publicationDownloadUrlMatchesObjectUrl(destination.url, destination.downloadUrl)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['downloadUrl'],
-      message: 'Cleanup download URL must identify the same immutable public object',
-    });
-  }
-});
-
-export const blobCleanupPublicObjectDestinationSchemaV3 = z.strictObject({
+export const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
   store: z.literal('public'),
   url: publicationObjectUrlSchema,
   downloadUrl: publicationObjectDownloadUrlSchema,
@@ -322,19 +302,19 @@ export const blobCleanupPublicObjectDestinationSchemaV3 = z.strictObject({
   }
 });
 
-export const blobCleanupPrivateObjectDestinationSchemaV3 = z.strictObject({
+export const blobCleanupPrivateObjectDestinationSchemaV1 = z.strictObject({
   store: z.literal('private'),
   url: publicationObjectUrlSchema,
   etag: publicationEtagSchema,
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
 });
 
-export const blobCleanupObjectDestinationSchemaV3 = z.discriminatedUnion('store', [
-  blobCleanupPublicObjectDestinationSchemaV3,
-  blobCleanupPrivateObjectDestinationSchemaV3,
+export const blobCleanupObjectDestinationSchemaV1 = z.discriminatedUnion('store', [
+  blobCleanupPublicObjectDestinationSchemaV1,
+  blobCleanupPrivateObjectDestinationSchemaV1,
 ]);
 
-const blobCleanupItemIdentityShapeV3 = {
+const blobCleanupItemIdentityShapeV1 = {
   cleanupItemId: blobCleanupItemIdSchema,
   cleanupBatchId: blobCleanupBatchIdSchema,
   sourceReleasePublicationId: releasePublicationIdSchema,
@@ -347,38 +327,38 @@ const blobCleanupItemIdentityShapeV3 = {
   storeIdentity: publicationStoreIdentitySchema,
   publicOrigin: publicationPublicOriginSchema,
   owner: publicationObjectOwnerSchemaV1,
-  pathname: blobCleanupObjectPathnameSchemaV2,
-  object: blobCleanupObjectDescriptorSchemaV2,
-  destination: blobCleanupObjectDestinationSchemaV3.nullable(),
+  pathname: blobCleanupObjectPathnameSchemaV1,
+  object: blobCleanupObjectDescriptorSchemaV1,
+  destination: blobCleanupObjectDestinationSchemaV1.nullable(),
   attemptCount: z.number().int().nonnegative().safe(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 } as const;
 
-export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
+export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
-    ...blobCleanupItemIdentityShapeV3,
+    ...blobCleanupItemIdentityShapeV1,
     status: z.literal('pending'),
     nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     deletedAt: z.null(),
     failure: z.null(),
   }),
   z.object({
-    ...blobCleanupItemIdentityShapeV3,
+    ...blobCleanupItemIdentityShapeV1,
     status: z.literal('deleting'),
     nextAttemptAt: z.null(),
     deletedAt: z.null(),
     failure: z.null(),
   }),
   z.object({
-    ...blobCleanupItemIdentityShapeV3,
+    ...blobCleanupItemIdentityShapeV1,
     status: z.literal('failed'),
     nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     deletedAt: z.null(),
     failure: publicationFailureEnvelopeSchemaV1,
   }),
   z.object({
-    ...blobCleanupItemIdentityShapeV3,
+    ...blobCleanupItemIdentityShapeV1,
     status: z.literal('deleted'),
     nextAttemptAt: z.null(),
     deletedAt: z.iso.datetime({ offset: true }),
@@ -488,23 +468,21 @@ export const blobCleanupItemDataSchemaV3 = z.discriminatedUnion('status', [
   }
 });
 
-export const blobCleanupItemEnvelopeSchemaV3 = createEnvelopeSchema(
+export const blobCleanupItemEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupItemSchemaVersion,
-  blobCleanupItemDataSchemaV3,
+  blobCleanupItemDataSchemaV1,
 );
 
-export const blobCleanupItemCodec = createVersionedEnvelopeCodec({
+export const blobCleanupItemCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupItemSchemaVersion,
-  dataSchema: blobCleanupItemDataSchemaV3,
-  persistedSchema: blobCleanupItemEnvelopeSchemaV3,
-  migrate: (persisted) => persisted.data,
+  dataSchema: blobCleanupItemDataSchemaV1,
 });
 
 export type BlobCleanupWorkflowRunDataV1 = z.infer<
   typeof blobCleanupWorkflowRunDataSchemaV1
 >;
-export type BlobCleanupBatchDataV2 = z.infer<typeof blobCleanupBatchDataSchemaV2>;
-export type BlobCleanupItemDataV3 = z.infer<typeof blobCleanupItemDataSchemaV3>;
-export type BlobCleanupObjectDestinationV3 = z.infer<
-  typeof blobCleanupObjectDestinationSchemaV3
+export type BlobCleanupBatchDataV1 = z.infer<typeof blobCleanupBatchDataSchemaV1>;
+export type BlobCleanupItemDataV1 = z.infer<typeof blobCleanupItemDataSchemaV1>;
+export type BlobCleanupObjectDestinationV1 = z.infer<
+  typeof blobCleanupObjectDestinationSchemaV1
 >;

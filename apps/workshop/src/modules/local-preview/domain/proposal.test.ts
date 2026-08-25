@@ -13,14 +13,14 @@ import {
   discardLastLocalPreviewProposalUndoFrameV1,
   executeLocalPreviewProposalActionV1,
   localPreviewProposalVisibleStateEqualV1,
-  migrateLocalPreviewExactReleaseV1,
+  rebaseLocalPreviewExactReleaseV1,
   selectLocalPreviewActualStateV1,
   undoLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalResolutionStateV1,
   type LocalPreviewProposalSnapshotV1,
-  type LocalPreviewResolverPortV4,
+  type LocalPreviewResolverPortV1,
 } from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.actual';
@@ -426,7 +426,7 @@ function resolvedPorts(
     { componentId: 'daoyuan.core', version: '5.2.0' },
   ],
 ): Readonly<{
-  resolver: LocalPreviewResolverPortV4;
+  resolver: LocalPreviewResolverPortV1;
   releaseDefaults: Parameters<typeof executeLocalPreviewProposalActionV1>[1]['releaseDefaults'];
 }> {
   return {
@@ -476,7 +476,7 @@ describe('local preview proposal state', () => {
     });
 
     expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
-      schemaVersion: 4,
+      schemaVersion: 1,
       rootComponents: ['daoyuan.core', PEACH_COMPONENT_ID],
       excludedComponents: [],
     }));
@@ -554,7 +554,7 @@ describe('local preview proposal state', () => {
     });
 
     expect(ports.resolver.resolve).toHaveBeenCalledWith(expect.objectContaining({
-      schemaVersion: 4,
+      schemaVersion: 1,
       rootComponents: ['daoyuan.core'],
       implementationPreferences: [{
         preferredComponentId: workshopId,
@@ -750,7 +750,7 @@ describe('local preview proposal state', () => {
 
   it('migrates exact versions by entryId and applies defaults only to new entries', () => {
     const current = createLocalPreviewProposalStateV1(actual()).packages[0]!;
-    const migrated = migrateLocalPreviewExactReleaseV1(
+    const migrated = rebaseLocalPreviewExactReleaseV1(
       current,
       release(),
       null,
@@ -785,7 +785,7 @@ describe('local preview proposal state', () => {
           : entry
       )),
     });
-    const migrated = migrateLocalPreviewExactReleaseV1(
+    const migrated = rebaseLocalPreviewExactReleaseV1(
       unhydrated,
       release({
         version: '1.0.0',
@@ -960,7 +960,7 @@ describe('local preview proposal state', () => {
 
   it('keeps an unsatisfiable direct removal as a hard exclusion with no partial result', async () => {
     const before = createLocalPreviewProposalStateV1(actual());
-    const resolver: LocalPreviewResolverPortV4 = {
+    const resolver: LocalPreviewResolverPortV1 = {
       resolve: vi.fn(async () => ({
         status: 'unsatisfiable' as const,
         packages: [],
@@ -1307,7 +1307,7 @@ describe('local preview proposal state', () => {
   it('sends only stable public facts through the resolver port', async () => {
     const exactRelease = release({ version: '1.0.0', artifactSha256: HASH_A });
     const resolve = vi.fn(async (
-      _request: Parameters<LocalPreviewResolverPortV4['resolve']>[0],
+      _request: Parameters<LocalPreviewResolverPortV1['resolve']>[0],
     ) => ({
       status: 'resolved' as const,
       components: [{ componentId: 'daoyuan.core', version: '5.2.0' }],
@@ -1326,7 +1326,7 @@ describe('local preview proposal state', () => {
 
     const request = resolve.mock.calls[0]?.[0];
     expect(request).toEqual({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'repair-1',
       sessionRevision: 1,
       operation: 'repair',

@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchema,
+  normalizedPrivateImageMetadataSchemaV1,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -20,7 +20,7 @@ import {
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
 import {
-  trustedCatalogSnapshotEnvelopeSchemaV2,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@/modules/resolution/domain';
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
@@ -53,7 +53,7 @@ export const validationRuleTargetSchema = z.enum([
 ]);
 
 const blobEnvironmentSchema = z.enum(['preview', 'production']);
-const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchema.shape;
+const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
 
 const privateAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),
@@ -103,7 +103,7 @@ export const validationSnapshotDataSchemaV1 = z.object({
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
   catalogHash: sha256Schema,
-  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV2,
+  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
 }).superRefine((snapshot, context) => {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({

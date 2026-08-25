@@ -48,7 +48,7 @@ describe('Workshop administration UI commands', () => {
     });
   });
 
-  it('writes only V2 package availability commands from the exact CAS token', () => {
+  it('writes only v1 package availability commands from the exact CAS token', () => {
     const withdrawal = buildPackageModerationMutation({
       action: 'soft-delete',
       availability: 'available',
@@ -61,7 +61,7 @@ describe('Workshop administration UI commands', () => {
     expect(withdrawal).toMatchObject({
       method: 'DELETE',
       body: {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId,
           expectedAvailability: 'available',
@@ -85,7 +85,7 @@ describe('Workshop administration UI commands', () => {
     expect(restore).toMatchObject({
       method: 'POST',
       body: {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId,
           expectedAvailability: 'withdrawn',
@@ -101,7 +101,7 @@ describe('Workshop administration UI commands', () => {
       .toBe('Café\nreview');
   });
 
-  it('builds V1 exact Release availability commands from the visible CAS token', () => {
+  it('builds v1 exact Release availability commands from the visible CAS token', () => {
     expect(buildPackageReleaseModerationMutation({
       action: 'yank',
       availability: 'available',

@@ -5,8 +5,8 @@ import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
+import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useHydrated } from '@/shared/ui/useHydrated';
-import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
@@ -366,7 +366,7 @@ export function VirtualizedCharacterGrid({
   const {
     isActive: isVirtualizing,
     virtualizer: rowVirtualizer,
-  } = useWikiWindowVirtualizer<HTMLDivElement>({
+  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: (index) => {
       const row = rows[index];

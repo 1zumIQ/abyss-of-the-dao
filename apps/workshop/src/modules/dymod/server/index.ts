@@ -8,12 +8,11 @@ export * from './archive-test-fixtures';
 export {
   decodeDymodArchiveVerificationContext,
   DymodArchiveVerificationContextSchemaVersion,
-  dymodArchiveVerificationContextSchemaV2,
+  dymodArchiveVerificationContextSchemaV1,
 } from './archive-closure';
 export type {
   DymodArchiveContentFile,
-  DymodArchiveVerificationContext,
-  DymodArchiveVerificationContextV2,
+  DymodArchiveVerificationContextV1,
 } from './archive-closure';
 export * from './content-compiler';
 export * from './key-invariants';

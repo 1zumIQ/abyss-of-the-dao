@@ -6,11 +6,11 @@ import {
   WorkshopRegistryError,
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
-  type PackageListResponseDataV2,
-  type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
+  type PackageListResponseDataV1,
+  type PublicExactReleaseDetailV1,
+  type PublicPackageDetailV1,
   type PublicPublisherDetailV1,
-  type PublicReleaseHistoryV2,
+  type PublicReleaseHistoryV1,
   type RegistryTargetsQueryV1,
 } from '@/modules/registry/domain';
 
@@ -52,7 +52,7 @@ const modReleaseSummary = Object.freeze({
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
 
-function exactRelease(): PublicExactReleaseDetailV2 {
+function exactRelease(): PublicExactReleaseDetailV1 {
   return {
     packageId,
     type: 'dlc',
@@ -81,7 +81,7 @@ function exactRelease(): PublicExactReleaseDetailV2 {
   };
 }
 
-function listData(): PackageListResponseDataV2 {
+function listData(): PackageListResponseDataV1 {
   return {
     items: [{
       packageId,
@@ -94,7 +94,7 @@ function listData(): PackageListResponseDataV2 {
   };
 }
 
-function latestPackage(): PublicPackageDetailV2 {
+function latestPackage(): PublicPackageDetailV1 {
   return {
     packageId,
     type: 'dlc',
@@ -103,7 +103,7 @@ function latestPackage(): PublicPackageDetailV2 {
   };
 }
 
-function releaseHistory(): PublicReleaseHistoryV2 {
+function releaseHistory(): PublicReleaseHistoryV1 {
   return {
     packageId,
     type: 'dlc',
@@ -155,7 +155,7 @@ function publisherDetail(): PublicPublisherDetailV1 {
   return publisher;
 }
 
-function publisherPackages(): PackageListResponseDataV2 {
+function publisherPackages(): PackageListResponseDataV1 {
   return {
     items: [{
       packageId: modPackageId,
@@ -225,13 +225,13 @@ describe('Workshop Registry HTTP handlers', () => {
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
-  it('returns normalized V2 package lists with thumbnails and stripped fields', async () => {
+  it('returns normalized V1 package lists with thumbnails and stripped fields', async () => {
     const listPackages = vi.fn<WorkshopRegistryRouteService['listPackages']>(
       async () => ({
         ...listData(),
         internalCount: 1,
         items: [{ ...listData().items[0], packageRecordId: 'private' }],
-      } as unknown as PackageListResponseDataV2),
+      } as unknown as PackageListResponseDataV1),
     );
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
@@ -254,7 +254,7 @@ describe('Workshop Registry HTTP handlers', () => {
       environment,
     );
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: listData(),
     });
   });
@@ -299,15 +299,15 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 200]);
     await expect(responses[0].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: latestPackage(),
     });
     await expect(responses[1].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: releaseHistory(),
     });
     await expect(responses[2].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: exactRelease(),
     });
     await expect(responses[3].json()).resolves.toEqual({
@@ -315,7 +315,7 @@ describe('Workshop Registry HTTP handlers', () => {
       data: publisherDetail(),
     });
     await expect(responses[4].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: publisherPackages(),
     });
     expect(listTargets).toHaveBeenCalledWith(
@@ -365,15 +365,15 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect([latest.status, exact.status, relations.status]).toEqual([200, 200, 200]);
     await expect(latest.json()).resolves.toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { latestRelease: null },
     });
     await expect(exact.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: yankedRelease,
     });
     await expect(relations.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: yankedRelations,
     });
   });
@@ -390,7 +390,7 @@ describe('Workshop Registry HTTP handlers', () => {
       [handlers.getReleaseReadme, `${base}/readme`, 1, releaseReadme()],
       [handlers.getReleaseEntries, `${base}/entries`, 1, releaseEntries()],
       [handlers.getReleaseAssets, `${base}/assets`, 1, releaseAssets()],
-      [handlers.getReleaseRelations, `${base}/relations`, 2, releaseRelations()],
+      [handlers.getReleaseRelations, `${base}/relations`, 1, releaseRelations()],
     ] as const;
 
     for (const [handler, path, schemaVersion, data] of sections) {
@@ -496,7 +496,7 @@ describe('Workshop Registry HTTP handlers', () => {
         getExactRelease: async () => ({
           schemaVersion: 2,
           data: exactRelease(),
-        } as unknown as PublicExactReleaseDetailV2),
+        } as unknown as PublicExactReleaseDetailV1),
       }),
     });
     const crossIdentityHandlers = createWorkshopRegistryHttpHandlers({

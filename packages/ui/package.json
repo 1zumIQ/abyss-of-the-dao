@@ -32,6 +32,7 @@
     "./theme": "./src/components/theme.tsx",
     "./toggle": "./src/components/toggle.tsx",
     "./toggle-group": "./src/components/toggle-group.tsx",
+    "./window-virtualizer": "./src/components/window-virtualizer.ts",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
     "./theme.css": "./src/styles/theme.css",
@@ -44,6 +45,7 @@
     "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "catalog:",
     "@unpic/react": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",

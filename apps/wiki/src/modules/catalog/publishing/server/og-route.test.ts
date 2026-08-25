@@ -13,6 +13,8 @@ describe('OG route', () => {
 
     expect(response.status).toBe(400);
     expect(await response.text()).toBe('Invalid version');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
   });
 
   it('rejects direct OG requests without a version', async () => {
@@ -34,6 +36,50 @@ describe('OG route', () => {
     expect(response.status).toBe(200);
     expect(collectText(rendered[0])).toContain('林若悠');
     expect(collectImageSources(rendered[0])).toContain('data:image/png;base64,test');
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, s-maxage=3600');
+  });
+
+  it('keeps missing characters out of browser and CDN caches', async () => {
+    const handler = createTestHandler();
+
+    const response = await handler.GET(
+      new Request('https://example.test/api/og?name=不存在的角色&version=v51'),
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+  });
+
+  it('keeps rendering failures out of browser and CDN caches', async () => {
+    const error = new Error('font origin unavailable');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    class FakeImageResponse extends Response {
+      constructor(_element: unknown, options: ImageResponseOptions) {
+        super('image', { status: 200, headers: options.headers });
+      }
+    }
+    const handler = createOgHandler({
+      ImageResponse: FakeImageResponse,
+      wikiAvatarUrl: 'data:image/png;base64,test',
+      async loadFonts() {
+        throw error;
+      },
+    });
+
+    try {
+      const response = await handler.GET(
+        new Request('https://example.test/api/og?name=林若悠&version=v51'),
+      );
+
+      expect(response.status).toBe(500);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+      expect(log).toHaveBeenCalledWith(error);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('uses the generated JPEG OG portrait instead of the WebP gallery portrait', async () => {
@@ -236,7 +282,7 @@ function createTestHandler(
     constructor(element: unknown, options: ImageResponseOptions) {
       rendered.push(element);
       imageOptions.push(options);
-      super('image', { status: 200 });
+      super('image', { status: 200, headers: options.headers });
     }
   }
 
@@ -265,7 +311,7 @@ function createTestHandlerWithDefaultFonts(
     constructor(element: unknown, options: ImageResponseOptions) {
       rendered.push(element);
       imageOptions.push(options);
-      super('image', { status: 200 });
+      super('image', { status: 200, headers: options.headers });
     }
   }
 
@@ -278,6 +324,7 @@ function createTestHandlerWithDefaultFonts(
 type ImageResponseOptions = {
   width: number;
   height: number;
+  headers?: Record<string, string>;
   fonts?: Array<{
     name: string;
     data: ArrayBuffer;

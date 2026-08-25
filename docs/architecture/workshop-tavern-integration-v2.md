@@ -1,10 +1,10 @@
 # Workshop V2 Tavern 集成与本地安装规格
 
-> 状态：已确认（实现基线；尚未实现）
+> 状态：已实施（Workshop 尚未正式发布）
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-08-23
+> 最近更新：2026-08-24
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -20,8 +20,8 @@
 Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置预览扩展为
 对当前 Tavern 角色的真实 DLC/MOD 管理能力。
 
-本文与配套 ADR 已完成 P0/P1 决策确认，可作为后续实现输入。实现状态、测试
-结果与发布状态必须另行核验，不得因规格已确认而表述为已经交付。
+本文与配套 ADR 已完成 P0/P1 决策确认，并记录当前实现边界。Workshop 尚未正式
+发布；测试、Scripts release 与部署状态仍必须按每次交付证据另行核验。
 
 ## 1. 核心目标
 
@@ -654,11 +654,12 @@ controller session
    与 `installationId` 无关；`apply-prepared` 到达时立即预占 admission，已有
    action/writer 时返回结构化 busy，不排队执行可能已经过期的方案。
 2. 在首次写入前从宿主持久后端重新读取与 capture 相同的完整 read set，
-   不以当前 realm 的 Worldbook cache 或角色内存代替持久事实，并以同一 codec 和
-   canonical hash 算法重建 snapshot identity；再用 fresh capture 与 prepare 时相同的
-   verified material 重建 resolved target，要求其 `planHash` 完全一致。
+   不以当前 realm 的 Worldbook cache 或角色内存代替持久事实；使用 prepare 固定的同一 scope
+   规范化 fresh capture，并要求它与 prepared source 完全相等。apply 不重新物化 target、
+   不重新分配物理身份，也不通过第二个 hash 反推一致性。
 3. 精确比较 controller session、当前 character、installation、ownership、
-   ledger revision、Registry identity、`snapshotHash` 与 `planHash`。
+   ledger revision、Registry authority 与完整 normalized source；`planHash` 继续绑定 prepare
+   已固定的 plan 和物化 target。
 4. 任一不匹配都以结构化 stale/drift 原因拒绝整次 apply，并使 `previewId`
    失效；用户必须重新 capture、preview 和确认。
 5. 一个 `actionId` 最多启动一次执行。重复投递绝不再次写入；controller
@@ -667,9 +668,9 @@ controller session
 
 controller 只能串行化自身写入，不能把 Tavern 用户操作或其它脚本变成原子
 CAS。当前宿主没有 conditional write，因此每笔持久 GET-before-write 只构成
-optimistic CAS；controller 在每笔新写入前重新验证 session/action fence，写后
-执行持久回读，并在 final capture 中核对完整 Regex 顺序与内容、主世界书目标、
-受控世界书业务条目、绑定和 ledger closure。compare 与 write 之间仍可能存在的
+optimistic CAS；controller 在每笔新写入前重新验证 session/action fence，各 resource owner
+在 mutation resolve 前完成自己的持久化确认，controller 最后只执行一次 authoritative capture，
+并要求同一 scope 的规范化结果与 prepared target 完全相等。compare 与 write 之间仍可能存在的
 跨标签 TOCTOU，以及跨资源失败，按 D-007 首错停止并暴露漂移；D-005 不虚构
 宿主不存在的原生事务。
 
@@ -957,6 +958,10 @@ controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
 
 - modal 关闭按钮、Escape 和 backdrop dismissal 暂时禁用，并用可访问状态
   文案说明“正在应用更改”；
+- Controller `apply-state` 只发布 `preflight | mutating | verifying` phase；共享
+  phase 谓词是 dismissibility 的唯一业务判定，`preflight` 可关闭，
+  `mutating` 与 `verifying` 不可关闭。host 仍拥有 mutation latch 与对外
+  `modal-state.dismissible`，Workshop 取消控件消费同一 phase 谓词；
 - 不提供“取消”按钮，也不让关闭 UI 在后台继续 apply；
 - 连接、读取和尚未进入 mutation 的准备步骤保持有界期限；第一个持久写入
   发出后，页面与 Adapter 不再用 `Promise.race` 或绝对 deadline 伪造终态，
@@ -1103,20 +1108,23 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
 
 - `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v9；writer 只写 v9，reader 只接受 v9，不保留 Envelope v1-v8、历史
-  flat/v1-v8 message shape、migration、adapter、双写或历史状态机。apply plan 是 strict
-  `resolved-target | package-removal` union；removal 只携带 snapshot、Registry identity 与
-  已安装 package ID，且必须使用 signed RegistrySnapshot、zero ReleaseDocument/artifact 与
-  Controller fresh ledger subtraction；Projection 只在没有 package/component/entry switch 或
-  package-content workspace delta 时签发该 capability，并同时检查 inventory 的
-  `contentChangedFromActual` 与 `switchChangedFromActual`，不能让只删除 inventory 的 plan 吞掉其它可见调整。角色池 implementation
-  replacement 必须携带相反 reviewed peer 的非空 source/target carrier；旧 nullable source
-  intent 在 codec 层失败关闭。该例外不扩张到上述 durable 数据、
-  Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
+  Envelope v11；writer 只写 v11，reader 只接受 v11，不保留 Envelope v1-v10、历史
+  flat/v1-v10 message shape、migration、adapter、双写或历史状态机。apply wire 只接受一个 strict
+  `source-target` plan：source/target 完整描述本次 Workshop 可控的 package/entry 库存、component
+  selection、Card Regex 与主世界书开关，target entry 使用 `preserve-current | restore-signed` 正文意图，
+  根级 `evidence` 是本次 plan 唯一的签名 release 证据集合。Projection 仍可区分普通 proposal 与
+  unsupported-card removal 的 eligibility，但 planner 必须把两者降为同一 source-target 合同；source-only
+  package/entry 自然删除，不存在独立 removal variant、materializer、CAS 或 readback。Controller prepare
+  只物化一次，确认后以 fresh normalized source 做 CAS，分阶段持久化，并只以 final normalized readback
+  与完整 target canonical equality 判定成功。角色池 implementation replacement 必须携带相反 reviewed
+  peer 的非空 source/target carrier；旧 nullable source intent 在 codec 层失败关闭。`apply-state` 只携带
+  phase，关闭权限由共享 phase 谓词唯一推导；`modal-state.dismissible` 继续拥有 recovery、terminal
+  settlement 与 host mutation 权限。该例外不扩张到上述 durable 数据、Registry、Scripts release metadata、
+  Wiki 或其它 delivery-unit 契约；
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。历史 v1-v8、flat、future Envelope 或缺 capability 都失败
+  在 codec 层直接失配。历史 v1-v10、flat、future Envelope 或缺 capability 都失败
   关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable
@@ -1378,10 +1386,10 @@ Scripts Controller 是正文物化的唯一 owner：
   artifact；若当前 ledger 缺少可复用的 signed 展示元数据，也允许传 exact artifact 仅补足可信
   metadata，不能借此覆盖 preserve entry 正文。重复或 foreign transfer 一律失败关闭。
 
-prepare 保存 verified Registry validity、resolved target 和覆盖该目标的域分离 `planHash`。apply 在第一笔
-写入前重新检查 `[createdAt, expiresAt)`，再用 fresh persistent capture 重新物化并要求 hash 不变；
-最终 readback 比较 resolved Worldbook、Regex 正文与顺序、开关、
-bindings、ledger 和 component selection。这样 zero-artifact 只证明“保持 Controller 当前捕获正文”，
+prepare 保存 verified Registry validity、materialized source/target、统一 readback scope 和覆盖目标的域分离
+`planHash`。apply 在第一笔写入前重新检查 `[createdAt, expiresAt)`，再要求 fresh persistent capture 的
+规范化结果与 prepared source 完全相等；它不重新物化 target 或重新分配身份。最终 readback 使用同一
+规范化函数与完整 prepared target 做 canonical equality。这样 zero-artifact 只证明“保持 Controller 当前捕获正文”，
 artifact 路径只证明“恢复已签名正文”，iframe 的 raw object 在两条路径上都不具备写入权限。
 
 ### 8.27 D-015a：跨 iframe 的本地 LocalSnapshot 内容边界

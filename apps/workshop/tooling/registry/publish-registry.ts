@@ -12,7 +12,7 @@ import {
 
 import {
   workshopRegistryMaintenanceSummaryCodec,
-  workshopRegistryMaintenanceSummarySchemaV2,
+  workshopRegistryMaintenanceSummarySchemaV1,
   type WorkshopRegistryMaintenanceExecution,
 } from '@/modules/registry/domain';
 import {
@@ -114,7 +114,7 @@ export function resolveWorkshopRegistryPublishConfiguration(
 export async function publishWorkshopRegistry(
   configuration: WorkshopRegistryPublishConfiguration,
   fetchImplementation: typeof fetch = fetch,
-): Promise<z.infer<typeof workshopRegistryMaintenanceSummarySchemaV2>> {
+): Promise<z.infer<typeof workshopRegistryMaintenanceSummarySchemaV1>> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     Authorization: `Bearer ${configuration.maintenanceSecret}`,

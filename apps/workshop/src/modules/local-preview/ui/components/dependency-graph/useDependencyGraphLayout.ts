@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type { LocalPreviewGraphViewModelV2 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphViewModelV1 } from '@/modules/local-preview/ui/view-model';
 
 import {
   layoutDependencyGraph,
@@ -8,7 +8,7 @@ import {
 } from './dependency-graph-layout';
 
 type LayoutEntry = Readonly<{
-  graph: LocalPreviewGraphViewModelV2;
+  graph: LocalPreviewGraphViewModelV1;
   layout: DependencyGraphLayout;
 }>;
 
@@ -18,7 +18,7 @@ type LayoutEntry = Readonly<{
  * 选择与视口得以保留;首次布局完成前返回 null 由调用方显示加载态。
  */
 export function useDependencyGraphLayout(
-  graph: LocalPreviewGraphViewModelV2,
+  graph: LocalPreviewGraphViewModelV1,
 ): DependencyGraphLayout | null {
   const [entry, setEntry] = useState<LayoutEntry | null>(null);
   useEffect(() => {

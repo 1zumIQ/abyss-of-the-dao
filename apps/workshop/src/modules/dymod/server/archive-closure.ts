@@ -39,7 +39,7 @@ import {
 } from '@/modules/dymod/domain';
 import {
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 
 import { DymodArchiveError } from './archive-errors';
@@ -53,7 +53,7 @@ export type DymodArchiveContentFile = Readonly<{
   bytes: Uint8Array;
 }>;
 
-export const DymodArchiveVerificationContextSchemaVersion = 2 as const;
+export const DymodArchiveVerificationContextSchemaVersion = 1 as const;
 
 const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value) => {
   try {
@@ -69,23 +69,22 @@ const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value
   }
 }, 'Expected an exact HTTPS origin without a path');
 
-export const dymodArchiveVerificationContextSchemaV2 = z.strictObject({
+export const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
   schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
   expectedPackage: packageIdentitySchemaV1,
   packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),
   publicBlobOrigin: exactPublicBlobOriginSchema,
-  trustedCatalog: trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalog: trustedCatalogSnapshotDataSchemaV1,
 });
 
-export type DymodArchiveVerificationContextV2 = z.infer<
-  typeof dymodArchiveVerificationContextSchemaV2
+export type DymodArchiveVerificationContextV1 = z.infer<
+  typeof dymodArchiveVerificationContextSchemaV1
 >;
-export type DymodArchiveVerificationContext = DymodArchiveVerificationContextV2;
 
 export function decodeDymodArchiveVerificationContext(
   value: unknown,
-): DymodArchiveVerificationContextV2 {
-  return dymodArchiveVerificationContextSchemaV2.parse(value);
+): DymodArchiveVerificationContextV1 {
+  return dymodArchiveVerificationContextSchemaV1.parse(value);
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -165,7 +164,7 @@ function assertResourceClosure(
   manifest: DymodManifestV1,
   entryDocuments: DymodEntryDocumentsV1,
   textFiles: ReadonlyMap<string, string>,
-  context: DymodArchiveVerificationContext,
+  context: DymodArchiveVerificationContextV1,
 ): void {
   const publicBlobOrigin = context.publicBlobOrigin;
   if (
@@ -330,7 +329,7 @@ function assertResourceClosure(
 
 function assertDependencyClosure(
   manifest: DymodManifestV1,
-  context: DymodArchiveVerificationContext,
+  context: DymodArchiveVerificationContextV1,
 ): void {
   const knownTargets = new Set<string>([
     ...context.trustedCatalog.cardManifests.flatMap(({ components }) => (
@@ -386,9 +385,9 @@ function assertDependencyClosure(
 }
 
 function parseVerificationContext(
-  value: DymodArchiveVerificationContext,
-): DymodArchiveVerificationContextV2 {
-  let result: DymodArchiveVerificationContextV2;
+  value: DymodArchiveVerificationContextV1,
+): DymodArchiveVerificationContextV1 {
+  let result: DymodArchiveVerificationContextV1;
   try {
     result = decodeDymodArchiveVerificationContext(value);
   } catch (error) {
@@ -411,7 +410,7 @@ function parseVerificationContext(
 export function assertDymodArchiveClosure(
   manifestInput: DymodManifestV1,
   filesInput: readonly DymodArchiveContentFile[],
-  verificationContextInput: DymodArchiveVerificationContext,
+  verificationContextInput: DymodArchiveVerificationContextV1,
 ): DymodManifestV1 {
   const verificationContext = parseVerificationContext(verificationContextInput);
   let manifest: DymodManifestV1;
@@ -540,7 +539,7 @@ export function assertDymodArchiveClosure(
 export function assertUnsignedDymodPayloadClosureV1(
   payload: ManifestPayloadV1,
   files: readonly DymodArchiveContentFile[],
-  verificationContext: DymodArchiveVerificationContext,
+  verificationContext: DymodArchiveVerificationContextV1,
 ): ManifestPayloadV1 {
   const manifest = dymodManifestCodec.encode({
     schemaVersion: DymodManifestSchemaVersion,

@@ -100,17 +100,23 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
+  type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  createLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import {
+  DirectoryPackageIntentAction,
+  DirectoryPackageIntentStatus,
+} from './WorkshopPreviewPackageIntentActions';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
   useWorkshopPreviewClient,
-  useWorkshopPreviewPackageSelection,
+  useWorkshopPreviewPackage,
   type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewProvider';
@@ -124,11 +130,36 @@ const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   readOnly: false,
   card: null,
   undoDepth: 0,
-  closure: null,
-  transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
+
+function packageItem(packageId: string): ConsumerDirectoryItemV1 {
+  return {
+    packageId,
+    type: 'dlc',
+    publisher: null,
+    thumbnail: null,
+    latestRelease: {
+      version: '1.0.0',
+      displayName: 'Session-owned package',
+      summary: 'Session-owned package fixture',
+      publishedAt: '2026-08-24T00:00:00.000Z',
+    },
+    recentAvailableVersions: ['1.0.0'],
+  };
+}
+
+function PackageIntentCard({ item }: Readonly<{
+  item: ConsumerDirectoryItemV1;
+}>) {
+  return (
+    <>
+      <DirectoryPackageIntentStatus item={item} />
+      <DirectoryPackageIntentAction interactive item={item} />
+    </>
+  );
+}
 
 function removedActualPackageProjection(packageId: string) {
   const actual = deepFreezeLocalPreviewValue<LocalPreviewActualStateV1>({
@@ -159,7 +190,7 @@ function removedActualPackageProjection(packageId: string) {
     }],
     diagnostics: [],
   });
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
@@ -496,7 +527,7 @@ function PackageSelectionProbe({
   onRender(): void;
 }>) {
   onRender();
-  const selection = useWorkshopPreviewPackageSelection(packageId);
+  const { selection } = useWorkshopPreviewPackage(packageId);
   return (
     <output data-testid={`selection-${packageId}`}>
       {[
@@ -555,22 +586,30 @@ function tavernApplyPlan() {
     requestId: 'request-test',
     sessionRevision: 1,
     plan: {
-      kind: 'resolved-target' as const,
+      kind: 'source-target' as const,
       snapshotId: 'snapshot-test',
       registry: {
         trustDomain: 'preview' as const,
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [],
+      evidence: [],
+      source: {
+        componentSelection: null,
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
       },
-      packages: [],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        componentSelection: {
+          coreVersion: '5.2.0',
+          cardManifestHash: `sha256:${'f'.repeat(64)}`,
+          selectedComponentIds: [],
+        },
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
+      },
     },
     releaseDocuments: [],
   };
@@ -668,6 +707,209 @@ describe('Workshop preview React session boundary', () => {
       await Promise.resolve();
     });
     expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the same package idle after a failed Boundary is replaced', async () => {
+    const item = packageItem('dlc:daoyuan.session_failed');
+    const failedView = render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          setPackageIntent: async () => {
+            throw new WorkshopPreviewWorkerActionError({
+              category: 'action',
+              code: 'PACKAGE_SELECTION_INVALID',
+              stage: null,
+            });
+          },
+        })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    await screen.findByRole('button', { name: '重试' });
+    failedView.unmount();
+
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort()}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '重试' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('does not let an old pending package command poison a new Boundary', async () => {
+    const item = packageItem('dlc:daoyuan.session_pending');
+    let rejectIntent!: (error: Error) => void;
+    const pendingIntent = new Promise<WorkshopPreviewWorkerViewState>(
+      (_resolve, reject) => {
+        rejectIntent = reject;
+      },
+    );
+    const pendingView = render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          setPackageIntent: () => pendingIntent,
+        })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '正在更新安装方案',
+    );
+    pendingView.unmount();
+
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort()}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+
+    await act(async () => {
+      rejectIntent(new Error('old package intent rejected'));
+    });
+    expect(screen.queryByRole('button', { name: '重试' }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+  });
+
+  it('keeps separated package consumers synchronized while a command is pending', async () => {
+    const item = packageItem('dlc:daoyuan.session_pending_sync');
+    let resolveIntent!: (state: WorkshopPreviewWorkerViewState) => void;
+    const pendingIntent = new Promise<WorkshopPreviewWorkerViewState>(
+      (resolve) => {
+        resolveIntent = resolve;
+      },
+    );
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          setPackageIntent: () => pendingIntent,
+        })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    const install = screen.getByRole('button', { name: '安装' });
+    fireEvent.click(install);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '正在更新安装方案',
+    );
+    expect(screen.getByRole('group', {
+      name: 'Session-owned package 安装方案',
+    })).toHaveAttribute('aria-busy', 'true');
+    expect(install).toBeDisabled();
+
+    await act(async () => resolveIntent(READY_STATE));
+    expect(screen.queryByText('正在更新安装方案…')).not.toBeInTheDocument();
+    expect(install).toBeEnabled();
+  });
+
+  it('retries a failed package command with the same intent', async () => {
+    const item = packageItem('dlc:daoyuan.session_retry');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
+        category: 'action',
+        code: 'PACKAGE_SELECTION_INVALID',
+        stage: null,
+      }))
+      .mockResolvedValueOnce(READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+    fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledTimes(2));
+    expect(setPackageIntent).toHaveBeenNthCalledWith(1, item.packageId, {
+      operation: 'add-unlocked',
+    });
+    expect(setPackageIntent).toHaveBeenNthCalledWith(2, item.packageId, {
+      operation: 'add-unlocked',
+    });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '重试' }))
+      .not.toBeInTheDocument());
+  });
+
+  it('retains a failed pin choice and resets it after retry succeeds', async () => {
+    const item = packageItem('dlc:daoyuan.session_pin_retry');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
+        category: 'action',
+        code: 'PACKAGE_SELECTION_INVALID',
+        stage: null,
+      }))
+      .mockResolvedValueOnce(READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    const select = screen.getByLabelText(
+      '固定 Session-owned package 的版本',
+    );
+    fireEvent.change(select, { target: { value: '1.0.0' } });
+    await screen.findByRole('button', { name: '重试' });
+    expect(select).toHaveValue('1.0.0');
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByLabelText(
+      '固定 Session-owned package 的版本',
+    )).toHaveValue(''));
+  });
+
+  it('resets a failed pin choice after a different intent succeeds', async () => {
+    const item = packageItem('dlc:daoyuan.session_pin_alternate');
+    const setPackageIntent = vi.fn()
+      .mockRejectedValueOnce(new WorkshopPreviewWorkerActionError({
+        category: 'action',
+        code: 'PACKAGE_SELECTION_INVALID',
+        stage: null,
+      }))
+      .mockResolvedValueOnce(READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
+      >
+        <PackageIntentCard item={item} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    const select = screen.getByLabelText(
+      '固定 Session-owned package 的版本',
+    );
+    fireEvent.change(select, { target: { value: '1.0.0' } });
+    await screen.findByRole('button', { name: '重试' });
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
+
+    await waitFor(() => expect(screen.getByLabelText(
+      '固定 Session-owned package 的版本',
+    )).toHaveValue(''));
+    expect(setPackageIntent).toHaveBeenLastCalledWith(item.packageId, {
+      operation: 'add-unlocked',
+    });
   });
 
   it.each([
@@ -1378,7 +1620,7 @@ describe('Workshop preview React session boundary', () => {
     let resolveApply!: (result: TavernApplyResult) => void;
     tavernBridge.client.applyPrepared.mockImplementationOnce(
       (_previewId, onState) => {
-        onState?.({ state: 'mutating', dismissible: false });
+        onState?.({ state: 'mutating' });
         return new Promise((resolve) => {
           resolveApply = resolve;
         });

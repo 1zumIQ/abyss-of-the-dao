@@ -18,7 +18,7 @@ import {
   consumerPublisherPageCodec,
   packageListQueryCodec,
   publisherPackageListQueryCodec,
-  type ConsumerDirectoryPageV2,
+  type ConsumerDirectoryPageV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -39,7 +39,7 @@ vi.mock(
   }),
 );
 
-function directoryPage(name: string, version: string): ConsumerDirectoryPageV2 {
+function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
   return {
     items: [{
       packageId: `dlc:daoyuan.${name.toLowerCase().replaceAll(' ', '_')}`,

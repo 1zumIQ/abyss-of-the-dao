@@ -8,12 +8,12 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   canonicalizeJson,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 
@@ -154,7 +154,7 @@ async function bind(
     cardManifests: manifests,
     packages: [],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, wire);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
   return bindLocalSnapshotToCardManifest(
     decodeLocalSnapshotBytes(encode(card)),
@@ -285,7 +285,7 @@ async function bindTavernSnapshotFixture(
     packages: [],
   });
   const encodedIndex = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV3,
+    registryIndexWireSchemaV1,
     wire,
   );
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
@@ -354,7 +354,7 @@ async function bindImplementationGroup(
     derivedFromEntryId: source.entryId,
     tavernRegex: poolRegex(index, `workshop-${index}`),
   }));
-  let manifest: CardManifestDataV2 = {
+  let manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
     source: {
       catalogVersion: 'v52',
@@ -534,7 +534,7 @@ async function bindImplementationGroup(
     cardManifests: [manifest],
     packages: [],
   });
-  const encodedIndex = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, wire);
+  const encodedIndex = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
   return bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
 }
@@ -731,7 +731,7 @@ describe('V1 exact local CardManifest binding', () => {
       packages: [],
     });
     const encodedIndex = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV3,
+      registryIndexWireSchemaV1,
       wire,
     );
     const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);

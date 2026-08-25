@@ -9,12 +9,12 @@ import {
   submissionContentCodec,
   type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
-import type { NormalizedPrivateImageMetadata } from '@/modules/assets/domain';
+import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
 
 import {
   packageReleaseAuthoringSnapshotDataSchemaV1,
   type PackageReleaseAuthoringSnapshotDataV1,
-  type PublicationSourceLineageV2,
+  type PublicationSourceLineageV1,
 } from '@/modules/publication/domain';
 
 export class PublicationAuthoringSnapshotError extends Error {
@@ -33,10 +33,10 @@ export class PublicationAuthoringSnapshotError extends Error {
  */
 export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
-  sourceLineage: PublicationSourceLineageV2;
+  sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
   submissionContent: SubmissionContentDataV1;
-  releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadata>>;
+  releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
 }>): PackageReleaseAuthoringSnapshotDataV1 {
   const {
     releaseId,

@@ -35,7 +35,7 @@ const request = new Request('https://daoyuan.example/workshop/api/assets/uploads
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
 const begunResponse = Object.freeze({
-  schemaVersion: 3 as const,
+  schemaVersion: 1 as const,
   data: Object.freeze({
     uploadIntentId,
     serverChosenUploadPathname: pathname,
@@ -99,39 +99,26 @@ function privateStoreWith(
 }
 
 describe('Workshop image asset request service', () => {
-  it('runs begin and attach mutations with only the session-derived actor', async () => {
-    const beginUpload = vi.fn<
-      WorkshopImageAssetService<typeof transaction>['beginUpload']
-    >(async () => ({ ...begunResponse, expiryOutboxId: null }));
+  it('runs attach mutations with only the session-derived actor', async () => {
     const attachImage = vi.fn<
       WorkshopImageAssetService<typeof transaction>['attachImage']
     >(async () => ({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { draftId, assetId, revision: 2, status: 'attached' },
       gcOutboxId: null,
     }));
     const service = createWorkshopImageAssetRequestService(
       requestIdentity(),
-      { beginUpload, attachImage } as never,
+      { attachImage } as never,
       privateStoreWith(async () => {
         throw new Error('Unexpected upload protocol');
       }),
       { uploadCallbackUrl },
     );
-    const beginCommand = {
-      schemaVersion: 3,
-      data: {
-        draftId,
-        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
-        declaredByteLength: 10,
-      },
-    };
-    const attachCommand = { schemaVersion: 3, data: { expectedRevision: 2 } };
+    const attachCommand = { schemaVersion: 1, data: { expectedRevision: 2 } };
 
-    await service.beginUpload(request, beginCommand, environment);
     await service.attachImage(request, attachCommand, environment);
 
-    expect(beginUpload).toHaveBeenCalledWith(actor, transaction, beginCommand);
     expect(attachImage).toHaveBeenCalledWith(actor, transaction, attachCommand);
   });
 
@@ -148,7 +135,7 @@ describe('Workshop image asset request service', () => {
     const prepared = {
       sourceMediaType: 'image/jpeg',
       record: { uploadIntentId },
-      reservation: { response, uploadPolicy: policy },
+      reservation: { data: response.data, uploadPolicy: policy },
     };
     const prepareUpload = vi.fn(() => prepared as never);
     const reserveUpload = vi.fn(async () => ({
@@ -175,7 +162,7 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
@@ -197,16 +184,13 @@ describe('Workshop image asset request service', () => {
     const prepareUpload = vi.fn(() => ({
       sourceMediaType: 'image/png',
       reservation: {
-        response: {
-          schemaVersion: 3,
-          data: {
-            uploadIntentId,
-            serverChosenUploadPathname: pathname,
-            status: 'reserved',
-            expiresAt: '2026-08-13T12:00:00.000Z',
-            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-          },
+        data: {
+          uploadIntentId,
+          serverChosenUploadPathname: pathname,
+          status: 'reserved',
+          expiresAt: '2026-08-13T12:00:00.000Z',
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
         },
         uploadPolicy: {
           pathname,
@@ -233,7 +217,7 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
@@ -250,16 +234,13 @@ describe('Workshop image asset request service', () => {
       sourceMediaType: 'image/png',
       record: { uploadIntentId },
       reservation: {
-        response: {
-          schemaVersion: 3,
-          data: {
-            uploadIntentId,
-            serverChosenUploadPathname: pathname,
-            status: 'reserved',
-            expiresAt: 'invalid-date',
-            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-          },
+        data: {
+          uploadIntentId,
+          serverChosenUploadPathname: pathname,
+          status: 'reserved',
+          expiresAt: 'invalid-date',
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
         },
         uploadPolicy: {
           pathname,
@@ -288,7 +269,7 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
@@ -309,16 +290,13 @@ describe('Workshop image asset request service', () => {
       uploadPathname: ServerOwnedBlobPathname,
       validUntil: number,
     ) => ({
-      response: {
-        schemaVersion: 3 as const,
-        data: {
-          uploadIntentId: intentId,
-          serverChosenUploadPathname: uploadPathname,
-          status: 'reserved' as const,
-          expiresAt: '2026-08-13T12:00:00.000Z',
-          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
-        },
+      data: {
+        uploadIntentId: intentId,
+        serverChosenUploadPathname: uploadPathname,
+        status: 'reserved' as const,
+        expiresAt: '2026-08-13T12:00:00.000Z',
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
       },
       uploadPolicy: {
         pathname: uploadPathname,
@@ -361,7 +339,7 @@ describe('Workshop image asset request service', () => {
     );
 
     await expect(service.beginUpload(request, {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
@@ -625,7 +603,7 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
 
-    await service.normalizeUpload(request, { schemaVersion: 3 }, environment);
+    await service.normalizeUpload(request, { schemaVersion: 1 }, environment);
     await service.getPreview(request, { schemaVersion: 1 }, environment);
 
     expect(order).toEqual([

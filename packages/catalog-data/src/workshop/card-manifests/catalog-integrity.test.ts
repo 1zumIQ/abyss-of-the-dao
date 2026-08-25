@@ -13,7 +13,7 @@ import {
 } from './catalog-integrity';
 import {
   cardManifestCodec,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
 } from './contracts';
 import publishedV52Manifest from './published-manifests/v52';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
@@ -62,14 +62,14 @@ function manifestForCatalog(
   };
 }
 
-function reviewedV52Manifest(): CardManifestDataV2 {
+function reviewedV52Manifest(): CardManifestDataV1 {
   return structuredClone(cardManifestCodec.decode(publishedV52Manifest).data);
 }
 
 function requireComponent(
-  manifest: CardManifestDataV2,
+  manifest: CardManifestDataV1,
   componentId: string,
-): CardManifestDataV2['components'][number] {
+): CardManifestDataV1['components'][number] {
   const component = manifest.components.find(({ id }) => id === componentId);
   if (!component) throw new Error(`Missing test component ${componentId}`);
   return component;
@@ -85,7 +85,7 @@ describe('CardManifest frozen-catalog integrity', () => {
   });
 
   it.each([
-    ['alternate source entry ID', (manifest: CardManifestDataV2) => {
+    ['alternate source entry ID', (manifest: CardManifestDataV1) => {
       const relation = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
       const alternateSourceId = `${relation.sourceEntryId}.alternate`;
       const source = manifest.entries.find(
@@ -107,7 +107,7 @@ describe('CardManifest frozen-catalog integrity', () => {
         entryId === relation.sourceEntryId ? alternateSourceId : entryId
       ));
     }],
-    ['ninth generated entry', (manifest: CardManifestDataV2) => {
+    ['ninth generated entry', (manifest: CardManifestDataV1) => {
       const relation = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
       const generated = manifest.entries.find(
         ({ entryId }) => entryId === relation.generatedEntryId,
@@ -125,13 +125,13 @@ describe('CardManifest frozen-catalog integrity', () => {
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
       ).memberEntryIds.push(ninth.entryId);
     }],
-    ['missing component member', (manifest: CardManifestDataV2) => {
+    ['missing component member', (manifest: CardManifestDataV1) => {
       requireComponent(
         manifest,
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
       ).memberEntryIds.pop();
     }],
-    ['wrong component owner', (manifest: CardManifestDataV2) => {
+    ['wrong component owner', (manifest: CardManifestDataV1) => {
       const sourceEntryId =
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId;
       const legacy = requireComponent(
@@ -144,7 +144,7 @@ describe('CardManifest frozen-catalog integrity', () => {
       requireComponent(manifest, 'daoyuan.regex.core')
         .memberEntryIds.push(sourceEntryId);
     }],
-    ['crossed source/generated relation', (manifest: CardManifestDataV2) => {
+    ['crossed source/generated relation', (manifest: CardManifestDataV1) => {
       const [firstRelation, secondRelation] =
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
       const firstGenerated = manifest.entries.find(
@@ -159,19 +159,19 @@ describe('CardManifest frozen-catalog integrity', () => {
       firstGenerated.entryId = secondRelation.generatedEntryId;
       secondGenerated.entryId = firstRelation.generatedEntryId;
     }],
-    ['wrong dependency range', (manifest: CardManifestDataV2) => {
+    ['wrong dependency range', (manifest: CardManifestDataV1) => {
       requireComponent(
         manifest,
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
       ).dependencies = { 'daoyuan.core': '>=5.0.0 <6.0.0' };
     }],
-    ['non-mutual conflict', (manifest: CardManifestDataV2) => {
+    ['non-mutual conflict', (manifest: CardManifestDataV1) => {
       requireComponent(
         manifest,
         WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
       ).conflicts = {};
     }],
-    ['unsupported core version', (manifest: CardManifestDataV2) => {
+    ['unsupported core version', (manifest: CardManifestDataV1) => {
       manifest.coreVersion = '5.4.0';
     }],
   ] as const)(

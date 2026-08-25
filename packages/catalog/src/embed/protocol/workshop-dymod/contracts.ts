@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
-import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -15,7 +14,10 @@ import {
 } from './text-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
-export { workshopDymodAssetIdSchemaV1 } from './identifiers';
+
+export const workshopDymodAssetIdSchemaV1 = z.string().regex(
+  /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+);
 
 export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
@@ -422,8 +424,8 @@ const releaseAssetSchema = z.strictObject({
   }
 });
 
-export const workshopReleaseDocumentSchemaV2 = z.strictObject({
-  schemaVersion: z.literal(2),
+export const workshopReleaseDocumentSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(1),
   package: workshopDymodPackageIdentitySchemaV1,
   summary: packageSummarySchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
@@ -522,7 +524,7 @@ export const workshopReleaseDocumentSchemaV2 = z.strictObject({
 });
 
 export const workshopReleaseDocumentPersistedSchema =
-  workshopReleaseDocumentSchemaV2;
+  workshopReleaseDocumentSchemaV1;
 
 const rawPublicKeySchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
@@ -564,10 +566,10 @@ export type WorkshopDymodWorldbookEntityV1 = z.infer<
 export type WorkshopDymodRegexEntryV1 = z.infer<
   typeof workshopDymodRegexEntrySchemaV1
 >;
-export type WorkshopReleaseDocumentV2 = z.infer<
-  typeof workshopReleaseDocumentSchemaV2
+export type WorkshopReleaseDocumentV1 = z.infer<
+  typeof workshopReleaseDocumentSchemaV1
 >;
-export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
+export type WorkshopReleaseDocument = WorkshopReleaseDocumentV1;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;

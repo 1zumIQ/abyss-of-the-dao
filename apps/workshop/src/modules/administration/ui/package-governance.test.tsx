@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopPackageGovernanceReadModelV2 } from '@/modules/moderation/domain';
+import type { WorkshopPackageGovernanceReadModelV1 } from '@/modules/moderation/domain';
 
 import { PackageGovernance } from './package-governance';
 
@@ -19,7 +19,7 @@ vi.mock('./actions/package-moderation-action', () => ({
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
 const packageId = 'dlc:daoyuan.snow';
 
-const packages: WorkshopPackageGovernanceReadModelV2 = {
+const packages: WorkshopPackageGovernanceReadModelV1 = {
   items: [{
     packageRecordId,
     packageId,

@@ -38,7 +38,7 @@ const observedAt = Date.parse('2026-07-20T12:00:00.000Z');
 const utf8Encoder = new TextEncoder();
 
 const emptyIndex = {
-  schemaVersion: 3,
+  schemaVersion: 1,
   cardManifests: [],
   packages: [],
 } as const;
@@ -785,8 +785,8 @@ describe('Workshop browser Registry snapshot acceptance', () => {
         reason: 'INDEX_INTEGRITY_INVALID',
         indexBytes: utf8Encoder.encode(
           new TextDecoder().decode(valid.indexBytes).replace(
-            '"schemaVersion":3',
-            '"schemaVersion":4',
+            '"schemaVersion":1',
+            '"schemaVersion":2',
           ),
         ),
       },

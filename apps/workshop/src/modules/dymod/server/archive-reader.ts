@@ -22,7 +22,7 @@ import {
 import {
   assertDymodArchiveClosure,
   type DymodArchiveContentFile,
-  type DymodArchiveVerificationContext,
+  type DymodArchiveVerificationContextV1,
 } from './archive-closure';
 import {
   DymodArchiveError,
@@ -40,7 +40,7 @@ export type DymodManifestSignatureVerifier = DymodManifestVerifier;
 
 export type ReadDymodArchiveOptions = Readonly<{
   signatureVerifier: DymodManifestSignatureVerifier;
-  verificationContext: DymodArchiveVerificationContext;
+  verificationContext: DymodArchiveVerificationContextV1;
   expectedSigningKeyId?: string;
   expectedArtifactSha256?: string;
   signal?: AbortSignal;

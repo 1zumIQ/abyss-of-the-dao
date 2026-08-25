@@ -22,14 +22,6 @@ export type SourcePortraitOverrideMap = Record<string, string[] | null>;
 export type SourcePortraitOverrides = Partial<Record<PortraitType, SourcePortraitOverrideMap>>;
 export type SourcePortraitHistory = Partial<Record<PortraitType, SourcePortraitMap>>;
 
-export interface SourcePortraitEntry {
-  version: ConcreteVersionKey;
-  name: string;
-  portraitType: PortraitType;
-  index: number;
-  sourceUrl: string;
-}
-
 export type SourceImage = ImageV2;
 export type SourceImageMap = Record<string, SourceImage[]>;
 
@@ -103,14 +95,6 @@ export function parseDelimitedPortraitUrls(value: unknown, label: string): strin
   return urls;
 }
 
-export function emptySourcePortraits(): SourcePortraits {
-  return {
-    default: {},
-    female: {},
-    special: {},
-  };
-}
-
 export function decodeImagesJson(
   value: unknown,
   label = 'images.json',
@@ -136,23 +120,6 @@ export function sourcePortraitsToImages(portraits: SourcePortraits): SourceImage
     }
   }
   return images;
-}
-
-export function projectSourceImagesToPortraits(images: SourceImageMap): SourcePortraits {
-  const portraits = emptySourcePortraits();
-  for (const [name, entries] of Object.entries(images)) {
-    for (const image of entries) {
-      const portraitType: PortraitType = image.theme === 'female'
-        ? 'female'
-        : image.theme === 'special'
-          ? 'special'
-          : 'default';
-      const target = getOwnRecordValue(portraits[portraitType], name) ?? [];
-      target.push(image.url);
-      setOwnRecordValue(portraits[portraitType], name, target);
-    }
-  }
-  return portraits;
 }
 
 export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
@@ -353,138 +320,11 @@ export function appendSourceImageHistory(
   return result;
 }
 
-export function applySourcePortraitOverrides(
-  portraits: SourcePortraits,
-  overrides: SourcePortraitOverrides = {},
-): SourcePortraits {
-  const result: SourcePortraits = {
-    default: { ...portraits.default },
-    female: { ...portraits.female },
-    special: { ...portraits.special },
-  };
-
-  for (const portraitType of PORTRAIT_TYPES) {
-    for (const [name, urls] of Object.entries(overrides[portraitType] ?? {})) {
-      if (urls === null) {
-        delete result[portraitType][name];
-      } else {
-        setOwnRecordValue(result[portraitType], name, [...urls]);
-      }
-    }
-  }
-  return result;
-}
-
-export function appendSourcePortraitHistory(
-  portraits: SourcePortraits,
-  history: SourcePortraitHistory = {},
-): SourcePortraits {
-  const result: SourcePortraits = {
-    default: { ...portraits.default },
-    female: { ...portraits.female },
-    special: { ...portraits.special },
-  };
-
-  for (const portraitType of PORTRAIT_TYPES) {
-    for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
-      const target = [...(getOwnRecordValue(result[portraitType], name) ?? [])];
-      appendUniqueUrls(target, urls);
-      setOwnRecordValue(result[portraitType], name, target);
-    }
-  }
-  return result;
-}
-
-type CharacterPortraitIdentity = Pick<CharacterRecord, 'name' | 'aliases'>;
-
-function appendUniqueUrls(target: string[], urls: readonly string[]): void {
-  const seen = new Set(target);
-  for (const url of urls) {
-    if (seen.has(url)) continue;
-    seen.add(url);
-    target.push(url);
-  }
-}
-
-export function resolveSourcePortraitCharacterNames(
-  portraits: SourcePortraits,
-  characters: readonly CharacterPortraitIdentity[],
-  label = 'source portraits',
-): SourcePortraits {
-  const exactNames = new Set<string>();
-  const aliasNames = new Map<string, Set<string>>();
-
-  for (const character of characters) {
-    if (exactNames.has(character.name)) {
-      throw new Error(`${label} cannot resolve duplicate character name: ${character.name}`);
-    }
-    exactNames.add(character.name);
-    for (const alias of character.aliases) {
-      const candidates = aliasNames.get(alias) ?? new Set<string>();
-      candidates.add(character.name);
-      aliasNames.set(alias, candidates);
-    }
-  }
-
-  const result = emptySourcePortraits();
-  for (const portraitType of PORTRAIT_TYPES) {
-    const source = portraits[portraitType];
-
-    // Canonical entries define the leading order. Alias-only entries may then
-    // contribute additional images without duplicating the same source URL.
-    for (const [name, urls] of Object.entries(source)) {
-      if (!exactNames.has(name)) continue;
-      const target = getOwnRecordValue(result[portraitType], name) ?? [];
-      appendUniqueUrls(target, urls);
-      setOwnRecordValue(result[portraitType], name, target);
-    }
-
-    for (const [name, urls] of Object.entries(source)) {
-      if (exactNames.has(name)) continue;
-      const candidates = aliasNames.get(name);
-      if (!candidates || candidates.size === 0) {
-        throw new Error(`${label}.${portraitType} references unknown character: ${name}`);
-      }
-      if (candidates.size > 1) {
-        throw new Error(
-          `${label}.${portraitType} alias ${name} is ambiguous: ${
-            [...candidates].join(', ')
-          }`,
-        );
-      }
-      const canonicalName = [...candidates][0];
-      if (!canonicalName) {
-        throw new Error(`${label}.${portraitType} cannot resolve alias: ${name}`);
-      }
-      const target = getOwnRecordValue(result[portraitType], canonicalName) ?? [];
-      appendUniqueUrls(target, urls);
-      setOwnRecordValue(result[portraitType], canonicalName, target);
-    }
-  }
-
-  return result;
-}
-
-export function flattenSourcePortraits(
-  version: ConcreteVersionKey,
-  portraits: SourcePortraits,
-): SourcePortraitEntry[] {
-  return PORTRAIT_TYPES.flatMap((portraitType) => (
-    Object.entries(portraits[portraitType]).flatMap(([name, urls]) => (
-      urls.map((sourceUrl, index) => ({
-        version,
-        name,
-        portraitType,
-        index,
-        sourceUrl,
-      }))
-    ))
-  ));
-}
+type CharacterImageIdentity = Pick<CharacterRecord, 'name' | 'aliases'>;
 
 export function resolveSourceImageCharacterNames(
   images: SourceImageMap,
-  characters: readonly CharacterPortraitIdentity[],
+  characters: readonly CharacterImageIdentity[],
   label = 'source images',
 ): SourceImageMap {
   const exactNames = new Set<string>();

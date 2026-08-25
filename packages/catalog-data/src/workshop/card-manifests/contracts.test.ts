@@ -7,7 +7,7 @@ import {
   CARD_SOURCE_NAME_MAX_LENGTH,
   cardManifestCodec,
   cardComponentIdSchema,
-  cardSourceDescriptorSchemaV2,
+  cardSourceDescriptorSchemaV1,
   builtinEntryIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
@@ -15,7 +15,7 @@ import {
 } from './contracts';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
-describe('CardManifest V2 contracts', () => {
+describe('CardManifest v1 contracts', () => {
   it('keeps SourceBinding locator fields exact and rejects future additions', () => {
     const worldbookBinding = {
       sourceType: 'worldbook',
@@ -105,43 +105,43 @@ describe('CardManifest V2 contracts', () => {
     }).success).toBe(false);
   });
 
-  it('keeps the V2 source descriptor exact with canonical unique aliases', () => {
+  it('keeps the source descriptor exact with canonical unique aliases', () => {
     const source = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.source;
 
-    expect(cardSourceDescriptorSchemaV2.parse(source)).toEqual(source);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.parse(source)).toEqual(source);
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       importedAt: '2026-07-18T00:00:00.000Z',
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['Alias A', 'Alias B'],
     }).success).toBe(true);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['Alias B', 'Alias A'],
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['Alias A', 'Alias A'],
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['\u{10000}', '\uE000'],
     }).success).toBe(true);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['\uE000', '\u{10000}'],
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: [source.formalName],
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH + 1)],
     }).success).toBe(false);
-    expect(cardSourceDescriptorSchemaV2.safeParse({
+    expect(cardSourceDescriptorSchemaV1.safeParse({
       ...source,
       aliases: ['bad\uD800'],
     }).success).toBe(false);

@@ -10,10 +10,10 @@ import semver from 'semver';
 import {
   compareBinaryText,
   trustedCardManifestSchemaV1,
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV2,
-  type TrustedPackageV2,
+  type TrustedCatalogSnapshotDataV1,
+  type TrustedPackageV1,
 } from '@/modules/resolution/domain';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
@@ -59,8 +59,8 @@ const publishedCardManifests = Promise.all(
 );
 
 function normalizeTrustedPackages(
-  packages: readonly TrustedPackageV2[],
-): readonly TrustedPackageV2[] {
+  packages: readonly TrustedPackageV1[],
+): readonly TrustedPackageV1[] {
   return [...packages]
     .map((workshopPackage) => ({
       ...workshopPackage,
@@ -77,8 +77,8 @@ function normalizeTrustedPackages(
  */
 export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
-): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV2> {
-  return async (transaction) => trustedCatalogSnapshotDataSchemaV2.parse({
+): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV1> {
+  return async (transaction) => trustedCatalogSnapshotDataSchemaV1.parse({
     cardManifests: await publishedCardManifests,
     packages: normalizeTrustedPackages(await packages.loadTrustedPackages(transaction)),
   });

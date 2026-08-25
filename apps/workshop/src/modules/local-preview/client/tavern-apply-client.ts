@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -22,7 +22,7 @@ export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
 }>;
 
 export type WorkshopTavernApplyPreparationV1 = Readonly<{
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlanV1;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;
@@ -44,7 +44,7 @@ export function createWorkshopTavernApplyPreparation(
   if (response.type !== 'apply-plan') {
     throw new TypeError('Workshop Tavern apply plan is unavailable');
   }
-  const plan = workshopTavernApplyPlanSchemaV2.parse(response.plan);
+  const plan = workshopTavernApplyPlanSchemaV1.parse(response.plan);
 
   const documents = new Map(response.releaseDocuments.map((document) => [
     releaseKey(document.release.packageId, document.release.version),
@@ -54,30 +54,27 @@ export function createWorkshopTavernApplyPreparation(
     throw new TypeError('Workshop Tavern ReleaseDocument is duplicated');
   }
   const downloads: WorkshopTavernArtifactDownloadInputV1[] = [];
-  if (plan.kind === 'resolved-target') {
-    for (const pkg of [
-      ...plan.packages,
-      ...plan.unmanagedRegexRemovals,
-    ]) {
-      const release = workshopTavernReleaseIdentitySchemaV1.parse(pkg.release);
-      const key = releaseKey(release.packageId, release.version);
-      const document = documents.get(key);
-      if (!document) continue;
-      if (
-        document.release.artifact.sha256 !== release.artifact.sha256
-        || document.release.artifact.byteLength !== release.artifact.byteLength
-        || document.release.artifact.mediaType !== release.artifact.mediaType
-        || document.release.releaseDocumentSha256
-          !== release.releaseDocumentSha256
-      ) {
-        throw new TypeError('Workshop Tavern ReleaseDocument identity mismatch');
-      }
-      documents.delete(key);
-      downloads.push({
-        release,
-        releaseDocumentBytes: document.bytes,
-      });
+  for (const selected of plan.evidence) {
+    const release = workshopTavernReleaseIdentitySchemaV1.parse(selected);
+    const key = releaseKey(release.packageId, release.version);
+    const document = documents.get(key);
+    if (!document) {
+      throw new TypeError('Workshop Tavern ReleaseDocument is unavailable');
     }
+    if (
+      document.release.artifact.sha256 !== release.artifact.sha256
+      || document.release.artifact.byteLength !== release.artifact.byteLength
+      || document.release.artifact.mediaType !== release.artifact.mediaType
+      || document.release.releaseDocumentSha256
+        !== release.releaseDocumentSha256
+    ) {
+      throw new TypeError('Workshop Tavern ReleaseDocument identity mismatch');
+    }
+    documents.delete(key);
+    downloads.push({
+      release,
+      releaseDocumentBytes: document.bytes,
+    });
   }
   if (documents.size !== 0) {
     throw new TypeError('Workshop Tavern ReleaseDocument is not selected');

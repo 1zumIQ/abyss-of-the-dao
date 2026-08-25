@@ -3,7 +3,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 
@@ -38,7 +38,7 @@ vi.mock('@/modules/local-preview/ui/components', () => {
 
 describe('WorkshopPreviewGraphSurface', () => {
   it('loads the exact graph leaf only while active', async () => {
-    const projection = createEmptyLocalPreviewProjectionV3();
+    const projection = createEmptyLocalPreviewProjectionV1();
     const { rerender } = render(
       <WorkshopPreviewGraphSurface active={false} projection={projection} />,
     );
@@ -64,7 +64,7 @@ describe('WorkshopPreviewGraphSurface', () => {
       <WorkshopPreviewGraphSurface
         active
         conflictActions={actions}
-        projection={createEmptyLocalPreviewProjectionV3()}
+        projection={createEmptyLocalPreviewProjectionV1()}
       />,
     );
     await screen.findByRole('region', { name: '延迟依赖图' });

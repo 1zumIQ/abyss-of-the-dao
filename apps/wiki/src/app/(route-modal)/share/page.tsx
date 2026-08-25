@@ -16,17 +16,21 @@ export const revalidate = 0;
 
 async function resolveSharePage(searchParams: Promise<SharePageSearchParams> | undefined) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  return resolveCachedDirectShareLanding(searchParamsRecordToURLSearchParams(resolvedSearchParams).toString());
+  const query = searchParamsRecordToURLSearchParams(resolvedSearchParams).toString();
+  return {
+    canonicalPath: query ? `/share?${query}` : '/share',
+    result: await resolveCachedDirectShareLanding(query),
+  };
 }
 
 export async function generateMetadata({ searchParams }: SharePageProps) {
-  const result = await resolveSharePage(searchParams);
+  const { canonicalPath, result } = await resolveSharePage(searchParams);
   if (result.kind === 'invalid') notFound();
-  return metadataFromShareLanding(result);
+  return metadataFromShareLanding(result, canonicalPath);
 }
 
 export default async function SharePage({ searchParams }: SharePageProps) {
-  const result = await resolveSharePage(searchParams);
+  const { result } = await resolveSharePage(searchParams);
   if (result.kind === 'invalid') notFound();
   return ShareLandingBackground({ result });
 }

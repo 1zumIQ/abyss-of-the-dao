@@ -95,7 +95,7 @@ Promise<SignedPublicRouteRegistryFixture> {
     createdAtEpochMilliseconds,
   ).toISOString();
   const index = {
-    schemaVersion: 3,
+    schemaVersion: 1,
     cardManifests: [],
     packages: [{
       packageId: PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,

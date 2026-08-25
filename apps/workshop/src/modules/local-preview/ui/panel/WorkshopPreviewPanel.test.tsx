@@ -15,8 +15,8 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  type LocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
@@ -86,8 +86,8 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 /** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
-function invalidVerdictProjection(): LocalPreviewProjectionV3 {
-  const base = createEmptyLocalPreviewProjectionV3('resolution-incomplete');
+function invalidVerdictProjection(): LocalPreviewProjectionV1 {
+  const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
   const verdict = {
     status: 'verdict' as const,
     verdict: 'invalid' as const,
@@ -99,16 +99,15 @@ function invalidVerdictProjection(): LocalPreviewProjectionV3 {
     kind: 'resolved',
     capabilities: { repair: false, tavernApply: null },
     graph: { ...base.graph, verdict },
-  } as LocalPreviewProjectionV3;
+  } as LocalPreviewProjectionV1;
 }
 
 function createPreview(
-  transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
   reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
   packageIntentDirection: WorkshopPreviewContextValue['state']['packageIntentDirection'] = null,
 ): WorkshopPreviewContextValue {
   const projection = {
-    ...createEmptyLocalPreviewProjectionV3(reason),
+    ...createEmptyLocalPreviewProjectionV1(reason),
     kind: reason === 'resolution-incomplete' ? 'actual-only' as const : 'empty' as const,
     capabilities: {
       repair: reason === 'resolution-incomplete',
@@ -162,20 +161,9 @@ function createPreview(
       readOnly: false,
       card: {
         status: 'exact',
-        coverage: 'partial',
         coreVersion: '5.2.0',
-        managedEntries: {
-          exact: 1,
-          modified: 0,
-          unverified: 0,
-          ambiguous: 0,
-          unmatched: 0,
-        },
-        diagnostics: [],
       },
       undoDepth: 0,
-      closure: null,
-      transition,
       packageIntentDirection,
       projection,
     }),
@@ -270,7 +258,7 @@ describe('WorkshopPreviewPanel', () => {
     );
 
     // Idempotent intent broadcasts carry no direction and change nothing.
-    testState.preview = createPreview('intent-updated');
+    testState.preview = createPreview();
     rendered.rerender(<WorkshopPreviewPanel />);
     expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
       'aria-expanded',
@@ -279,7 +267,6 @@ describe('WorkshopPreviewPanel', () => {
 
     // Uninstall-direction broadcasts (卸载/取消安装) never force the panel open.
     testState.preview = createPreview(
-      'intent-updated',
       'pending-card-context',
       'uninstall',
     );
@@ -290,7 +277,6 @@ describe('WorkshopPreviewPanel', () => {
     );
 
     testState.preview = createPreview(
-      'intent-updated',
       'pending-card-context',
       'install',
     );
@@ -305,7 +291,6 @@ describe('WorkshopPreviewPanel', () => {
 
     // An uninstall broadcast never collapses an already-expanded panel either.
     testState.preview = createPreview(
-      'intent-updated',
       'pending-card-context',
       'uninstall',
     );
@@ -317,7 +302,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('runs dependency repair from the dock header without duplicating the action', async () => {
-    testState.preview = createPreview('intent-updated', 'resolution-incomplete');
+    testState.preview = createPreview('resolution-incomplete');
     render(<WorkshopPreviewPanel />);
 
     fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
@@ -346,7 +331,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('reports when repair could not change anything', async () => {
-    const preview = createPreview('intent-updated', 'resolution-incomplete');
+    const preview = createPreview('resolution-incomplete');
     testState.preview = {
       ...preview,
       actions: {
@@ -393,7 +378,7 @@ describe('WorkshopPreviewPanel', () => {
   it('opens the shared dependency preview from the leading mobile topbar action', async () => {
     const user = userEvent.setup();
     window.scrollY = 80;
-    testState.preview = createPreview('intent-updated', 'resolution-incomplete');
+    testState.preview = createPreview('resolution-incomplete');
     render(
       <MobileShell
         tabs={[]}

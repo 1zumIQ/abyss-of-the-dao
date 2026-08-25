@@ -18,8 +18,8 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import { localPreviewProjectionSchemaV3 } from './contracts';
-import { createLocalPreviewProjectionV3 } from './projection';
+import { localPreviewProjectionSchemaV1 } from './contracts';
+import { createLocalPreviewProjectionV1 } from './projection';
 
 const CORE_ID = 'daoyuan.core';
 const SOURCE_ID = 'dlc:daoyuan.history_source';
@@ -197,7 +197,7 @@ describe('local preview projection historical diagnostics', () => {
       ...characterActual(),
       packages: [actualPackage(SOURCE_ID), actualPackage(TARGET_ID)],
     }) as LocalPreviewActualStateV1;
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: index(),
       actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
@@ -223,7 +223,7 @@ describe('local preview projection historical diagnostics', () => {
       ...characterActual(),
       packages: [actualPackage(SOURCE_ID)],
     }) as LocalPreviewActualStateV1;
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: index(),
       actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
@@ -260,7 +260,7 @@ describe('local preview projection historical diagnostics', () => {
       intent: { operation: 'remove', version: null },
     })]);
 
-    expect(localPreviewProjectionSchemaV3.safeParse({
+    expect(localPreviewProjectionSchemaV1.safeParse({
       ...projection,
       packages: projection.packages.map((selection) => (
         selection.packageId === SOURCE_ID
@@ -273,7 +273,7 @@ describe('local preview projection historical diagnostics', () => {
       )),
     }).success).toBe(false);
 
-    expect(localPreviewProjectionSchemaV3.safeParse({
+    expect(localPreviewProjectionSchemaV1.safeParse({
       ...projection,
       packages: projection.packages.map((selection) => ({
         ...selection,
@@ -294,7 +294,7 @@ describe('local preview projection historical diagnostics', () => {
   });
 
   it('keeps an alternative role-pool solution outside the unified diff', () => {
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex(),
       actual: characterActual(),
       closure: null,
@@ -359,7 +359,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     });
 
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex(),
       actual,
       proposalState,
@@ -440,7 +440,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     });
 
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex({ [LEGACY_INJECTION_ID]: '^5.3.0' }),
       actual,
       proposalState,
@@ -481,7 +481,7 @@ describe('local preview projection historical diagnostics', () => {
       }],
     }) as LocalPreviewActualStateV1;
 
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex(),
       actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
@@ -539,7 +539,7 @@ describe('local preview projection historical diagnostics', () => {
       },
     );
 
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: index(),
       actual,
       proposalState,
@@ -558,7 +558,7 @@ describe('local preview projection historical diagnostics', () => {
   });
 
   it('keeps unsupported cards no-verdict while exposing proven package facts', () => {
-    const projection = createLocalPreviewProjectionV3({
+    const projection = createLocalPreviewProjectionV1({
       registryIndex: index(),
       actual: unsupportedActual(),
       closure: null,
@@ -636,7 +636,7 @@ describe('local preview projection historical diagnostics', () => {
         string,
         LocalPreviewPackageContentInventoryV1
       > = new Map(),
-    ) => createLocalPreviewProjectionV3({
+    ) => createLocalPreviewProjectionV1({
       registryIndex: index(),
       actual: actualState,
       proposalState,

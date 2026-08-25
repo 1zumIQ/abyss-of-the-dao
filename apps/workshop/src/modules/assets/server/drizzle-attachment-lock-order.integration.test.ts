@@ -272,7 +272,7 @@ describe('DLC private image reference lock order', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: {
           draftId,
           uploadIntentId: oldUploadIntentId,
@@ -287,7 +287,7 @@ describe('DLC private image reference lock order', () => {
       admin,
       transaction,
       {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: {
           draftId,
           uploadIntentId: newUploadIntentId,
@@ -404,7 +404,7 @@ describe('DLC private image reference lock order', () => {
       otherAdmin,
       transaction,
       {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: {
           draftId,
           uploadIntentId: oldUploadIntentId,
@@ -437,7 +437,7 @@ describe('DLC private image reference lock order', () => {
       admin,
       withPreliminaryOwnerDrift(transaction, profileId),
       {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: {
           draftId,
           uploadIntentId: newUploadIntentId,

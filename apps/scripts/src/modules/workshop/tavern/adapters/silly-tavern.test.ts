@@ -253,7 +253,7 @@ describe('SillyTavern Workshop adapter', () => {
 
   it('round-trips every controlled ledger field without exposing unrelated metadata', async () => {
     const ledger = {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { private: 'ledger' },
     };
     const componentSelection = {

@@ -10,7 +10,7 @@ import {
   WorkshopRegistryPackageListResponseSchemaVersion,
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
-  packageListResponseEnvelopeSchemaV2,
+  packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
@@ -21,17 +21,17 @@ import {
   releaseReadmeResponseEnvelopeSchemaV1,
   releaseRelationsResponseCodec,
   type PackageListQueryV1,
-  type PackageListResponseDataV2,
+  type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
+  type PublicExactReleaseDetailV1,
+  type PublicPackageDetailV1,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
   type PublicReleaseEntriesV1,
-  type PublicReleaseHistoryV2,
+  type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV2,
+  type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
 } from '@/modules/registry/domain';
@@ -76,22 +76,22 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     query: PackageListQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<PackageListResponseDataV2>;
+  ) => Promise<PackageListResponseDataV1>;
   getLatestPackage: (
     request: Request,
     input: WorkshopRegistryPackageInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicPackageDetailV2>;
+  ) => Promise<PublicPackageDetailV1>;
   getReleaseHistory: (
     request: Request,
     input: WorkshopRegistryPackageInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseHistoryV2>;
+  ) => Promise<PublicReleaseHistoryV1>;
   getExactRelease: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicExactReleaseDetailV2>;
+  ) => Promise<PublicExactReleaseDetailV1>;
   getReleaseReadme: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
@@ -116,7 +116,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseRelationsV2>;
+  ) => Promise<PublicReleaseRelationsV1>;
   getPublisher: (
     request: Request,
     input: WorkshopRegistryPublisherInput,
@@ -127,7 +127,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     publisherId: string,
     query: PublisherPackageListQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<PackageListResponseDataV2>;
+  ) => Promise<PackageListResponseDataV1>;
   listTargets: (
     request: Request,
     query: RegistryTargetsQueryV1,
@@ -153,7 +153,7 @@ async function readParameters<Parameters>(
 }
 
 function exactReleaseMatchesRequest(
-  release: PublicExactReleaseDetailV2,
+  release: PublicExactReleaseDetailV1,
   input: WorkshopRegistryReleaseInput,
 ): boolean {
   return release.packageId === input.packageId
@@ -177,7 +177,7 @@ function releasePartitionMatchesRequest(
 }
 
 function latestPackageMatchesRequest(
-  detail: PublicPackageDetailV2,
+  detail: PublicPackageDetailV1,
   input: WorkshopRegistryPackageInput,
 ): boolean {
   return detail.packageId === input.packageId
@@ -226,7 +226,7 @@ export function createWorkshopRegistryHttpHandlers(
         query,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV2, {
+      return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data,
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
@@ -561,7 +561,7 @@ export function createWorkshopRegistryHttpHandlers(
     if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
 
     try {
-      const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV2, {
+      const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data: await dependencies.getRequestService().listPublisherPackages(
           request,

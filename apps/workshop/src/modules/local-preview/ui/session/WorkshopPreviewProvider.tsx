@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  isWorkshopTavernApplyPhaseDismissible,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -23,14 +24,13 @@ import type {
   WorkshopArtifactCapabilityFetch,
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
-import {
-  WorkshopTavernBridgeTransportError,
-  type WorkshopTavernBridgeState,
+import type {
   WorkshopTavernApplyStateV1,
   WorkshopTavernApplyResultV1,
   WorkshopTavernBridgeClient,
-  WorkshopTavernPreparedApplyV1,
+  WorkshopTavernBridgeState,
   WorkshopTavernCapturedSnapshotV1,
+  WorkshopTavernPreparedApplyV1,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
   presentWorkshopTavernActionError,
@@ -52,13 +52,14 @@ import {
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 import {
-  createEmptyLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
@@ -86,6 +87,7 @@ export type {
   WorkshopPreviewUiError,
   WorkshopPreviewUiErrorCode,
 } from './workshop-preview-failure-policy';
+export { isWorkshopTavernApplyPhaseDismissible };
 
 /** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
 export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
@@ -93,6 +95,13 @@ export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
 export type WorkshopPreviewPackageIntent = Parameters<
   WorkshopPreviewSession['setPackageIntent']
 >[1];
+
+type WorkshopPreviewPackageIntentCommandState = Readonly<{
+  lastIntent: WorkshopPreviewPackageIntent | null;
+  status: 'idle' | 'pending' | 'failed';
+  /** Successful commands reset package-local controls such as the pin picker. */
+  successToken: number;
+}>;
 
 export type WorkshopPreviewReleaseSelections = Parameters<
   WorkshopPreviewSession['hydrateReleaseDocuments']
@@ -304,10 +313,8 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   readOnly: false,
   card: null,
   undoDepth: 0,
-  closure: null,
-  transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 };
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);
 Object.freeze(INITIAL_PREVIEW_STATE.projection);
@@ -319,6 +326,15 @@ type WorkshopPreviewReactSnapshot = Readonly<{
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
   tavern: WorkshopPreviewTavernState;
+}>;
+
+type WorkshopPreviewPackageStoreSnapshot = Readonly<{
+  selection: WorkshopPreviewPackageSelection;
+  command: WorkshopPreviewPackageIntentCommandState;
+}>;
+
+type ActivePackageIntentCommand = Readonly<{
+  packageId: string;
 }>;
 
 type WorkshopTavernStoredPreparation = Readonly<{
@@ -354,6 +370,17 @@ const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   actionError: null,
   tavern: INITIAL_TAVERN_STATE,
 });
+const INITIAL_PACKAGE_COMMAND_STATE: WorkshopPreviewPackageIntentCommandState =
+  Object.freeze({
+    lastIntent: null,
+    status: 'idle',
+    successToken: 0,
+  });
+const INITIAL_SERVER_PACKAGE_SNAPSHOT: WorkshopPreviewPackageStoreSnapshot =
+  Object.freeze({
+    selection: emptyWorkshopPreviewPackageSelection(false),
+    command: INITIAL_PACKAGE_COMMAND_STATE,
+  });
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
@@ -362,7 +389,16 @@ class WorkshopPreviewReactStore {
   readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
   readonly #listeners = new Set<() => void>();
   readonly #packageListeners = new Map<string, Set<() => void>>();
+  readonly #packageCommandStates = new Map<
+    string,
+    WorkshopPreviewPackageIntentCommandState
+  >();
+  readonly #packageSnapshots = new Map<
+    string,
+    WorkshopPreviewPackageStoreSnapshot
+  >();
   #actionGeneration = 0;
+  #activePackageCommand: ActivePackageIntentCommand | null = null;
   #tavernActionGeneration = 0;
   #documentActive = true;
   #mounted = false;
@@ -465,18 +501,36 @@ class WorkshopPreviewReactStore {
     return () => this.#listeners.delete(listener);
   };
 
-  getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
+  #getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
     return this.#packageSelections.get(packageId)
       ?? emptyWorkshopPreviewPackageSelection(this.#unsupportedCard);
   }
 
-  getServerPackageSelection(
-    _packageId: string,
-  ): WorkshopPreviewPackageSelection {
-    return emptyWorkshopPreviewPackageSelection(false);
+  #getPackageCommandState(
+    packageId: string,
+  ): WorkshopPreviewPackageIntentCommandState {
+    return this.#packageCommandStates.get(packageId)
+      ?? INITIAL_PACKAGE_COMMAND_STATE;
   }
 
-  subscribePackageSelection(
+  getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot {
+    const cached = this.#packageSnapshots.get(packageId);
+    if (cached) return cached;
+    const snapshot = Object.freeze({
+      selection: this.#getPackageSelection(packageId),
+      command: this.#getPackageCommandState(packageId),
+    });
+    this.#packageSnapshots.set(packageId, snapshot);
+    return snapshot;
+  }
+
+  getServerPackageSnapshot(
+    _packageId: string,
+  ): WorkshopPreviewPackageStoreSnapshot {
+    return INITIAL_SERVER_PACKAGE_SNAPSHOT;
+  }
+
+  subscribePackage(
     packageId: string,
     listener: () => void,
   ): () => void {
@@ -488,8 +542,30 @@ class WorkshopPreviewReactStore {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
-      if (listeners.size === 0) this.#packageListeners.delete(packageId);
+      if (listeners.size !== 0) return;
+      this.#packageListeners.delete(packageId);
+      if (
+        !this.#packageSelections.has(packageId)
+        && !this.#packageCommandStates.has(packageId)
+      ) {
+        this.#packageSnapshots.delete(packageId);
+      }
     };
+  }
+
+  retryPackageIntent(packageId: string): Promise<boolean> {
+    const current = this.#getPackageCommandState(packageId);
+    if (current.status !== 'failed' || current.lastIntent === null) {
+      return Promise.resolve(false);
+    }
+    return this.executePackageIntentCommand(packageId, current.lastIntent);
+  }
+
+  executePackageIntentCommand(
+    packageId: string,
+    intent: WorkshopPreviewPackageIntent,
+  ): Promise<boolean> {
+    return this.#runPackageIntentCommand(packageId, intent);
   }
 
   readonly #onPageHide = (_event: PageTransitionEvent): void => {
@@ -643,7 +719,7 @@ class WorkshopPreviewReactStore {
             if (!this.#isSessionWritable(session)) {
               this.#invalidateTerminalSession();
             }
-            this.#notifyPackageSelections(changedPackageIds);
+            this.#notifyPackages(changedPackageIds);
             if (changed) this.#notify();
           });
           this.#disconnectSession = session.connect();
@@ -652,7 +728,7 @@ class WorkshopPreviewReactStore {
           if (!this.#isSessionWritable(session)) {
             this.#invalidateTerminalSession();
           }
-          this.#notifyPackageSelections(changedPackageIds);
+          this.#notifyPackages(changedPackageIds);
           if (changed) this.#notify();
           return session;
         } catch (error) {
@@ -736,7 +812,7 @@ class WorkshopPreviewReactStore {
     const changedPackageIds: string[] = [];
     for (const packageId of packageIds) {
       const projected = projectedByPackageId.get(packageId);
-      const previous = this.getPackageSelection(packageId);
+      const previous = this.#getPackageSelection(packageId);
       const next = projected
         ? createWorkshopPreviewPackageSelection(projected, unsupportedCard)
         : emptyWorkshopPreviewPackageSelection(unsupportedCard);
@@ -750,6 +826,9 @@ class WorkshopPreviewReactStore {
     }
     this.#packageSelections = nextSelections;
     this.#unsupportedCard = unsupportedCard;
+    for (const packageId of changedPackageIds) {
+      this.#packageSnapshots.delete(packageId);
+    }
     return changedPackageIds;
   }
 
@@ -877,7 +956,7 @@ class WorkshopPreviewReactStore {
     this.#notify();
   }
 
-  #notifyPackageSelections(packageIds: readonly string[]): void {
+  #notifyPackages(packageIds: readonly string[]): void {
     for (const packageId of packageIds) {
       for (const listener of this.#packageListeners.get(packageId) ?? []) {
         listener();
@@ -959,15 +1038,21 @@ class WorkshopPreviewReactStore {
     }
   }
 
-  async #runAction(
+  #beginAction(): number {
+    this.#cancelActivePackageCommand();
+    this.#invalidateCancellableTavernOperationForPreviewAction();
+    const generation = ++this.#actionGeneration;
+    if (this.#mounted && this.#pageActive) this.#setActionError(null);
+    return generation;
+  }
+
+  async #runStartedAction(
     operationName: string,
     operation: (
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewState>,
+    generation: number,
   ): Promise<boolean> {
-    this.#invalidateCancellableTavernOperationForPreviewAction();
-    const generation = ++this.#actionGeneration;
-    if (this.#mounted && this.#pageActive) this.#setActionError(null);
     try {
       const session = await this.#getSession();
       this.#assertActionCurrent(generation, session);
@@ -980,6 +1065,82 @@ class WorkshopPreviewReactStore {
     }
   }
 
+  #runAction(
+    operationName: string,
+    operation: (
+      session: WorkshopPreviewSessionPort,
+    ) => Promise<WorkshopPreviewWorkerViewState>,
+  ): Promise<boolean> {
+    return this.#runStartedAction(
+      operationName,
+      operation,
+      this.#beginAction(),
+    );
+  }
+
+  async #runPackageIntentCommand(
+    packageId: string,
+    intent: WorkshopPreviewPackageIntent,
+  ): Promise<boolean> {
+    const current = this.#getPackageCommandState(packageId);
+    if (current.status === 'pending') return false;
+
+    const actionGeneration = this.#beginAction();
+    const active = Object.freeze({ packageId });
+    this.#activePackageCommand = active;
+    this.#setPackageCommandState(packageId, {
+      lastIntent: intent,
+      status: 'pending',
+      successToken: current.successToken,
+    });
+
+    const succeeded = await this.#runStartedAction(
+      'set_package_intent',
+      (session) => session.setPackageIntent(packageId, intent),
+      actionGeneration,
+    );
+    if (
+      this.#activePackageCommand !== active
+      || !this.#mounted
+      || !this.#pageActive
+      || this.#actionGeneration !== actionGeneration
+    ) {
+      return false;
+    }
+
+    this.#activePackageCommand = null;
+    const latest = this.#getPackageCommandState(packageId);
+    this.#setPackageCommandState(packageId, {
+      lastIntent: intent,
+      status: succeeded ? 'idle' : 'failed',
+      successToken: succeeded
+        ? latest.successToken + 1
+        : latest.successToken,
+    });
+    return succeeded;
+  }
+
+  #cancelActivePackageCommand(): void {
+    const active = this.#activePackageCommand;
+    if (!active) return;
+    this.#activePackageCommand = null;
+    const current = this.#getPackageCommandState(active.packageId);
+    if (current.status !== 'pending') return;
+    this.#setPackageCommandState(active.packageId, {
+      ...current,
+      status: 'idle',
+    });
+  }
+
+  #setPackageCommandState(
+    packageId: string,
+    state: WorkshopPreviewPackageIntentCommandState,
+  ): void {
+    this.#packageCommandStates.set(packageId, Object.freeze(state));
+    this.#packageSnapshots.delete(packageId);
+    this.#notifyPackages([packageId]);
+  }
+
   /**
    * The undo-depth delta between before and after an auto-resolve is the
    * visible-change signal: the Worker skips the undo frame for no-op commits
@@ -987,9 +1148,7 @@ class WorkshopPreviewReactStore {
    * adjustable this run.
    */
   async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
-    this.#invalidateCancellableTavernOperationForPreviewAction();
-    const generation = ++this.#actionGeneration;
-    if (this.#mounted && this.#pageActive) this.#setActionError(null);
+    const generation = this.#beginAction();
     try {
       const session = await this.#getSession();
       this.#assertActionCurrent(generation, session);
@@ -1437,7 +1596,10 @@ class WorkshopPreviewReactStore {
     const cancellable = operation.status === 'prepared'
       || (
         operation.status === 'applying'
-        && operation.state?.dismissible !== false
+        && (
+          operation.state === null
+          || isWorkshopTavernApplyPhaseDismissible(operation.state.state)
+        )
       );
     if (!cancellable) return;
     const tavernGeneration = ++this.#tavernActionGeneration;
@@ -1670,29 +1832,62 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
   return value;
 }
 
-export function useWorkshopPreviewPackageSelection(
+type WorkshopPreviewPackageCommand = Readonly<{
+  state: WorkshopPreviewPackageIntentCommandState;
+  execute(intent: WorkshopPreviewPackageIntent): Promise<boolean>;
+  retry(): Promise<boolean>;
+}>;
+
+type WorkshopPreviewPackage = Readonly<{
+  selection: WorkshopPreviewPackageSelection;
+  command: WorkshopPreviewPackageCommand;
+}>;
+
+export function useWorkshopPreviewPackage(
   packageId: string,
-): WorkshopPreviewPackageSelection {
+): WorkshopPreviewPackage {
   const store = useContext(WorkshopPreviewPackageStoreContext);
   if (!store) {
     throw new Error(
-      'useWorkshopPreviewPackageSelection must be used within WorkshopPreviewProvider',
+      'useWorkshopPreviewPackage must be used within WorkshopPreviewProvider',
     );
   }
   const subscribe = useCallback(
-    (listener: () => void) => store.subscribePackageSelection(
+    (listener: () => void) => store.subscribePackage(
       packageId,
       listener,
     ),
     [packageId, store],
   );
   const getSnapshot = useCallback(
-    () => store.getPackageSelection(packageId),
+    () => store.getPackageSnapshot(packageId),
     [packageId, store],
   );
   const getServerSnapshot = useCallback(
-    () => store.getServerPackageSelection(packageId),
+    () => store.getServerPackageSnapshot(packageId),
     [packageId, store],
   );
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const snapshot = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
+  const execute = useCallback(
+    (intent: WorkshopPreviewPackageIntent) => (
+      store.executePackageIntentCommand(packageId, intent)
+    ),
+    [packageId, store],
+  );
+  const retry = useCallback(
+    () => store.retryPackageIntent(packageId),
+    [packageId, store],
+  );
+  return useMemo(() => Object.freeze({
+    selection: snapshot.selection,
+    command: Object.freeze({
+      state: snapshot.command,
+      execute,
+      retry,
+    }),
+  }), [execute, retry, snapshot]);
 }

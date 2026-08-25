@@ -18,7 +18,7 @@ import type {
   BuildDymodArchiveInput,
   BuildDymodArchiveOptions,
 } from './archive-builder';
-import type { DymodArchiveVerificationContextV2 } from './archive-closure';
+import type { DymodArchiveVerificationContextV1 } from './archive-closure';
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
@@ -136,7 +136,7 @@ function createRfc8032SignerAndVerifier(keyId: string) {
 
 export function createDymodTestArchiveOptions(input: Readonly<{
   keyId: string;
-  verificationContext: DymodArchiveVerificationContextV2;
+  verificationContext: DymodArchiveVerificationContextV1;
 }>): BuildDymodArchiveOptions {
   const signing = createRfc8032SignerAndVerifier(input.keyId);
   return Object.freeze({
@@ -153,7 +153,7 @@ export function createDymodTestBuild(
   input: BuildDymodArchiveInput;
   options: Readonly<
     Omit<BuildDymodArchiveOptions, 'verificationContext'>
-    & { verificationContext: DymodArchiveVerificationContextV2 }
+    & { verificationContext: DymodArchiveVerificationContextV1 }
   >;
   packageIdentity: PackageIdentityV1;
 }> {
@@ -223,7 +223,7 @@ export function createDymodTestBuild(
       signatureVerifier: signing.verifier,
       expectedSigningKeyId: dymodTestSigningKeyId,
       verificationContext: {
-        schemaVersion: 2,
+        schemaVersion: 1,
         expectedPackage: packageIdentity,
         packageRecordId: dymodTestPackageRecordId,
         publicBlobOrigin: dymodTestAssetOrigin,

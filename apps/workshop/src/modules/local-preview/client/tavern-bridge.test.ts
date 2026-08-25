@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernResolvedTargetApplyPlanV2,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -198,47 +198,61 @@ function snapshot(actionId: string) {
 const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 
-function plan(): WorkshopTavernResolvedTargetApplyPlanV2 {
+function plan(): WorkshopTavernApplyPlanV1 {
+  const release = {
+    packageId: 'mod:publisher.example',
+    version: '1.0.0',
+    artifact: {
+      sha256: artifactSha256,
+      byteLength: 4,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+    },
+    releaseDocumentSha256,
+  } as const;
   return {
-    kind: 'resolved-target',
+    kind: 'source-target',
     snapshotId: 'snapshot_0123456789',
     registry: {
       trustDomain: 'preview',
       generation: '1',
       indexSha256: 'c'.repeat(64),
     },
-    componentSelection: {
-      coreVersion: '5.2.0',
-      cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: [],
+    evidence: [release],
+    source: {
+      componentSelection: null,
+      packages: [],
+      cardRegexes: [],
+      primaryWorldbooks: [],
     },
-    packages: [{
-      release: {
-        packageId: 'mod:publisher.example',
-        version: '1.0.0',
-        artifact: {
-          sha256: artifactSha256,
-          byteLength: 4,
-          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-        },
-        releaseDocumentSha256,
+    target: {
+      componentSelection: {
+        coreVersion: '5.2.0',
+        cardManifestHash: `sha256:${'f'.repeat(64)}`,
+        selectedComponentIds: [],
       },
-      entries: [{
-        entryId: 'entry_worldbook_test',
-        kind: 'worldbook',
-        enabled: true,
-        body: { mode: 'restore-signed' },
+      packages: [{
+        release: {
+          packageId: release.packageId,
+          version: release.version,
+          artifactSha256: release.artifact.sha256,
+          releaseDocumentSha256: release.releaseDocumentSha256,
+        },
+        entries: [{
+          entryId: 'entry_worldbook_test',
+          kind: 'worldbook',
+          enabled: true,
+          body: { mode: 'restore-signed' },
+        }],
       }],
-    }],
-    unmanagedRegexRemovals: [],
-    builtinRegexChanges: [],
-    primarySwitches: [],
+      cardRegexes: [],
+      primaryWorldbooks: [],
+    },
   };
 }
 
 function artifact(): WorkshopTavernArtifactTransferV1 {
   return {
-    release: plan().packages[0].release,
+    release: plan().evidence[0]!,
     releaseDocumentBytes: new Uint8Array([1, 2, 3]),
     artifactBytes: new Uint8Array([4, 5, 6, 7]),
   };
@@ -510,7 +524,6 @@ describe('Workshop Tavern iframe bridge', () => {
           type: 'apply-state',
           actionId: decoded.data.actionId,
           state: 'mutating',
-          dismissible: false,
         }));
         harness.dispatch('message', {
           source: harness.parent,
@@ -1247,7 +1260,6 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId: decoded.data.actionId,
         state: 'preflight',
-        dismissible: true,
       }));
       finishApply = () => {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -1325,7 +1337,6 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId,
         state: 'mutating',
-        dismissible: false,
       }));
       finishApply = () => {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -1447,9 +1458,9 @@ describe('Workshop Tavern iframe bridge', () => {
         type: 'apply-state',
         actionId: decoded.data.actionId,
         state: 'verifying',
-        dismissible: false,
       }));
       channel.port2.postMessage(sessionInvalidated('character-changed'));
+      channel.port2.postMessage(theme('dark'));
       invalidationSent();
       finishApply = () => {
         channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
@@ -1485,7 +1496,12 @@ describe('Workshop Tavern iframe bridge', () => {
       return result;
     });
     await hostInvalidated;
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await vi.waitFor(() => {
+      expect(bridge.getSnapshot()).toMatchObject({
+        status: 'ready',
+        theme: 'dark',
+      });
+    });
 
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
     await expect(bridge.captureSnapshot()).rejects.toMatchObject({
@@ -1576,7 +1592,6 @@ describe('Workshop Tavern iframe bridge', () => {
       type: 'apply-state',
       actionId: applyActionId!,
       state: 'verifying',
-      dismissible: false,
     }));
     channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

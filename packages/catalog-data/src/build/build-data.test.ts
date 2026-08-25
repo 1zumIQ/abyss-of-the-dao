@@ -52,7 +52,6 @@ function image(url: string, theme = 'default', tags: string[] = [], comment?: st
 }
 
 function character(name = '林若悠'): ExtractedCharacterRecord {
-  const primaryImage = image('https://cdn.example/default.webp');
   return {
     id: 2,
     name,
@@ -66,7 +65,6 @@ function character(name = '林若悠'): ExtractedCharacterRecord {
     realm: '玄仙初期',
     realmTier: '玄仙境',
     rawText: `姓名：${name}`,
-    image: primaryImage.url,
   };
 }
 
@@ -81,13 +79,10 @@ function data(
     stats: {
       sourceEntries: 1,
       characterCount: 1,
-      imageCount: 1,
-      femalePortraitVariantCount: 0,
       excludedEntries: 0,
       namelessCount: 0,
       missingGenderCount: 0,
       missingRealmCount: 0,
-      missingImageCount: 0,
     },
     characters: [record],
   };
@@ -97,8 +92,15 @@ function canonicalData(
   version: ConcreteVersionKey,
   primaryImage: ReturnType<typeof image>,
 ): CharacterData {
+  const extracted = data(version);
   return {
-    ...data(version),
+    ...extracted,
+    stats: {
+      ...extracted.stats,
+      imageCount: 1,
+      femalePortraitVariantCount: 0,
+      missingImageCount: 0,
+    },
     characters: [{
       id: 2,
       name: '林若悠',
@@ -243,6 +245,9 @@ describe('image manifest projection', () => {
       tags: ['portrait', 'night'],
       comment: '月下立绘',
     });
+    expect(result.stats.imageCount).toBe(4);
+    expect(result.stats.femalePortraitVariantCount).toBe(1);
+    expect(result.stats.missingImageCount).toBe(0);
     expect(projected).not.toHaveProperty('image');
     expect(projected).not.toHaveProperty('imageSize');
     expect(projected).not.toHaveProperty('imageOg');
@@ -261,6 +266,9 @@ describe('image manifest projection', () => {
 
       expect(result.characters[0]?.name).toBe(name);
       expect(result.characters[0]?.images).toEqual([]);
+      expect(result.stats.imageCount).toBe(0);
+      expect(result.stats.femalePortraitVariantCount).toBe(0);
+      expect(result.stats.missingImageCount).toBe(1);
     }
   });
 

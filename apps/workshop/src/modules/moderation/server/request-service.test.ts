@@ -52,7 +52,7 @@ describe('Workshop moderation request service', () => {
       softDeletePackage: vi.fn(async () => ({
         ok: true as const,
         value: {
-          sourceCommandSchemaVersion: 2 as const,
+          sourceCommandSchemaVersion: 1 as const,
           mutationId: ids.audit,
           state: {
             packageRecordId: ids.packageRecord,
@@ -78,7 +78,7 @@ describe('Workshop moderation request service', () => {
     );
     const requests = createWorkshopModerationRequestService(identity, moderation);
     const command = {
-      schemaVersion: 2 as const,
+      schemaVersion: 1 as const,
       data: {
         mutationId: ids.audit,
         packageRecordId: ids.packageRecord,

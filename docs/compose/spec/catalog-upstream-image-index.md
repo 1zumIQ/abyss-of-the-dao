@@ -1,7 +1,7 @@
 ---
 feature: catalog-upstream-image-index
 status: delivered
-updated: 2026-08-20
+updated: 2026-08-24
 branch: preview-cf
 commits: d5a8ac38c43e3f99c4a51ef0fdaf24041a8353bc..714c2c155
 ---
@@ -25,6 +25,11 @@ commits: d5a8ac38c43e3f99c4a51ef0fdaf24041a8353bc..714c2c155
 - Final gates passed: focused Catalog Data 70 tests, `check:affected` 42/42, 3398 production-source
   module boundaries, `build:cloudflare` 5/5 and deterministic `build:data`. Independent review of
   `d5a8ac38c..714c2c155` passed with no unresolved findings.
+- The 2026-08-24 simplification implemented
+  [`2026-08-24-catalog-source-image-single-intermediate.md`](../../decisions/2026-08-24-catalog-source-image-single-intermediate.md):
+  after legacy ingress, `SourceImageMap` is the only image intermediate. The character cleaner is
+  image-agnostic, while final Catalog stats and the R2 usage projection read the same ordered image
+  fact. The v49-v52 portrait adapter and the offline/R2 external boundaries remain intact.
 
 ## [S1] Problem
 

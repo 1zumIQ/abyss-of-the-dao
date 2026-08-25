@@ -2,8 +2,8 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  workshopPackageGovernanceItemSchemaV2,
-  workshopPackageGovernanceReadModelSchemaV2,
+  workshopPackageGovernanceItemSchemaV1,
+  workshopPackageGovernanceReadModelSchemaV1,
 } from '@/modules/moderation/domain';
 import {
   workshopPackageReleases,
@@ -112,7 +112,7 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         ) {
           throw new TypeError('Published Workshop package governance row is incomplete');
         }
-        return workshopPackageGovernanceItemSchemaV2.parse({
+        return workshopPackageGovernanceItemSchemaV1.parse({
           packageRecordId: row.packageRecordId,
           packageId: row.packageId,
           packageType: row.packageType,
@@ -131,7 +131,7 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         });
       });
       const last = rows.length > query.limit ? items.at(-1) : undefined;
-      return workshopPackageGovernanceReadModelSchemaV2.parse({
+      return workshopPackageGovernanceReadModelSchemaV1.parse({
         items,
         nextCursor: last ? {
           firstPublishedAt: last.firstPublishedAt,

@@ -1,4 +1,5 @@
 import {
+  isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
@@ -689,7 +690,8 @@ function updateApplyState(
 ): ApplyStateUpdate {
   const modal = state.modal;
   if (message.type === 'apply-state') {
-    if (!message.dismissible) {
+    const dismissible = isWorkshopTavernApplyPhaseDismissible(message.state);
+    if (!dismissible) {
       const mutation = state.mutation;
       if (mutation === null) {
         state.mutation = Object.freeze({
@@ -713,7 +715,7 @@ function updateApplyState(
           ? '正在核对本地结果'
           : '正在检查本地状态';
     }
-    setDismissible(state, message.dismissible);
+    setDismissible(state, dismissible);
   } else if (message.type === 'result' || message.type === 'failure') {
     const mutation = state.mutation;
     if (mutation !== null && (
@@ -1360,7 +1362,9 @@ function startSession(state: HostState): void {
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
-    if (session.phase !== 'frame-loading') {
+    const isInitialDocumentLoad = session.phase === 'frame-loading'
+      || (session.phase === 'offer-sent' && state.mutation === null);
+    if (!isInitialDocumentLoad) {
       failConnection(
         state,
         session,

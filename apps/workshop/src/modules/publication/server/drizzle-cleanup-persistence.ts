@@ -13,10 +13,10 @@ import {
 } from 'drizzle-orm';
 
 import {
-  blobCleanupItemDataSchemaV3,
+  blobCleanupItemDataSchemaV1,
   publicationFailureCodec,
   publicationFailureDataSchemaV1,
-  type BlobCleanupItemDataV3,
+  type BlobCleanupItemDataV1,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
@@ -110,7 +110,7 @@ function destination(row: CleanupItemRow) {
     : null;
 }
 
-function mapItem(row: CleanupItemRow): BlobCleanupItemDataV3 {
+function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
   const object = row.kind === 'asset'
     ? {
         kind: 'asset' as const,
@@ -160,7 +160,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV3 {
     updatedAt: iso(row.updatedAt),
   };
   const failure = decodeFailureEnvelope(row.failureEnvelope, row.failureHash);
-  return blobCleanupItemDataSchemaV3.parse({
+  return blobCleanupItemDataSchemaV1.parse({
     ...common,
     status: row.status,
     nextAttemptAt: row.nextAttemptAt === null ? null : iso(row.nextAttemptAt),
@@ -396,7 +396,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       if (!claimedBatch) throw new Error('Publication cleanup claim disappeared');
 
       const hasMoreItems = dueRows.length > input.maxItemsPerBatch;
-      const claimedItems: BlobCleanupItemDataV3[] = [];
+      const claimedItems: BlobCleanupItemDataV1[] = [];
       for (const row of dueRows.slice(0, input.maxItemsPerBatch)) {
         const claimedItem = destination(row) === null
           ? row

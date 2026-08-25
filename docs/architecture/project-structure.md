@@ -487,14 +487,16 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 - `cn()`。
 - semantic tokens。
 - Wiki 与 Workshop 共用的 provider-neutral 账户设置弹窗纯 UI。
+- Wiki 与 Workshop 共用的 App Router/TanStack window virtualizer 生命周期；
+  业务 grid、测量参数、fallback markup 与 presentation 仍由消费 app 拥有。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`）、显式 client-only 的 `@daoyuan/ui/window-virtualizer`，以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 
 - Catalog、Auth、Applause 等业务概念。
 - `html`、`body`、页面背景、站点 Header 或应用布局。
-- Next router、App Router、环境变量或数据加载。
+- app route 选择、导航状态机、环境变量或数据加载。
 
 共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`，以及 provider-neutral 的账户设置呈现）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 Wiki 的 `c-auth-dialog__content--prompt` 与赞数补充信息）。账户设置组件只接收已解码的展示 DTO、文案和动作/链接，不读取 Auth API、Cookie 或环境变量。
 
@@ -609,13 +611,13 @@ Catalog Data 生成物。普通 build 不访问网络，不读取部署 secret�
 
 ```text
 @daoyuan/catalog-data/server
+@daoyuan/catalog-data/image-normalizer
 @daoyuan/catalog-data/artifacts
-@daoyuan/catalog-data/build
-@daoyuan/catalog-data/applause-registry
+@daoyuan/catalog-data/search-metadata
 @daoyuan/catalog-data/paths
 @daoyuan/catalog-data/term-summaries
-@daoyuan/catalog-data/term-summary-prompt
 @daoyuan/catalog-data/workshop-card-manifests
+@daoyuan/catalog-data/workshop-character-pools
 ```
 
 `workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。它不再生成或导出无人消费的 CardManifest Presentation 投影。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
@@ -817,6 +819,12 @@ adoption 等受信任手动运维命令复用同一个 isolated runner；build�
 `e2e` 与 `tooling/dev` 是非部署 verification workspace，分别拥有浏览器验收与根开发脚本的依赖、TypeScript 和 ESLint 契约；`tooling/verification` 拥有共享 ESLint composition 与架构验证。根 `eslint.config.mjs` 只是对该 composition 的稳定入口，根 `package.json` 只调度公开命令，不声明任何内部 workspace dependency。该边界避免 E2E 或 verification 源码被 Turbo 计入 root internal dependency global hash，从而让无关产品任务整体失效。`check:root` 保留为这三个 verification workspace 的显式检查入口；完整 `typecheck`、`lint`、`check` 与 `check:affected` 则由同一 Turbo graph 按任务 inputs 覆盖它们，不重复执行一套根外任务。
 
 Husky `pre-commit` 先清除 Git 注入的 worktree `GIT_DIR`，再调用 `check:affected`，同时保留 `GIT_INDEX_FILE` 以支持 partial commit 的真实暂存快照。这样 Turbo 从当前目录解析同一仓库根，不会仅因运行于 Git hook 就产生一套与普通 `pnpm check:affected` 不同的本地缓存键。`check:affected` 先把 `dev-cf` 解析为与当前 HEAD 的不可变 merge-base，再让 Turbo 与 Vitest 共享该 SCM base；对 workspace 的 typecheck/lint/test 使用 Turbo task-input-aware affected 集合，并以 `new-only` 输出区分 cache miss 与 hit。缺少该 ref 或共同祖先时直接失败，不回退到其它基线。普通 workspace 的 `test:affected` 继续依赖其完整 `test`，Workshop 则由 Vitest changed dependency graph 选择普通单测。Workshop 集中维护该单测集合关心的 Git 路径，Vitest force-rerun triggers 与缓存状态指纹共享同一契约；指纹覆盖 committed、staged、unstaged、untracked 内容和实际 merge-base，并与 Turbo 当前文件 inputs 一起进入任务哈希。因此同一比较点和源码状态可安全复用，基线、拓扑或相关工作树状态变化则生成新键，无关文档不会污染 Workshop 单测缓存。Resolver、Local World Workflow 与 Cloudflare Workers 测试作为具有独立输入和缓存的 Turbo task。模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉；E2E 与开发工具的 typecheck/lint 则作为普通 Turbo task 由自己的 workspace inputs 选择和缓存。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
+
+`allowedEntryEdges` 仅表示单条精确例外；反复的 UI/schema 关系由两条
+显式 `sourceIds × targetIds` entry family 表示。family 成员不从所有已登记入口自动扩张，
+新 area 默认拒绝，直到明确纳入；validator 拒绝未知 source/target、重复成员、
+family 重叠以及 family 与单条 edge 的重复表示。这一表示层不改变 exact public-entry、
+runtime kind 或完整生产 import graph 的其他判定。
 
 正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 

@@ -1,12 +1,12 @@
 import 'server-only';
 
 import {
-  frozenPublicationPlanDataSchemaV2,
-  type FrozenPublicationPlanV2,
+  frozenPublicationPlanDataSchemaV1,
+  type FrozenPublicationPlanV1,
   type PublicationBuildProfileV1,
   type PublicationEnvironment,
   type PublicationPublicStoreIdentity,
-  type PublicationSourceLineageV2,
+  type PublicationSourceLineageV1,
 } from '@/modules/publication/domain';
 import type {
   FrozenWorkshopValidationCatalog,
@@ -23,7 +23,7 @@ export type WorkshopApprovalPublicationPlanSelection = Readonly<{
 
 export type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
   plannedReleaseId: string;
-  sourceLineage: PublicationSourceLineageV2;
+  sourceLineage: PublicationSourceLineageV1;
   approvalCatalog: FrozenWorkshopValidationCatalog['envelope'];
   approvalCatalogHash: string;
   frozenAt: string;
@@ -32,12 +32,12 @@ export type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
 export type WorkshopApprovalPublicationPlanFactory = Readonly<{
   createPlan: (
     input: CreateWorkshopApprovalPublicationPlanInput,
-  ) => FrozenPublicationPlanV2;
+  ) => FrozenPublicationPlanV1;
 }>;
 
 /**
  * Captures only the runtime's non-secret active selection. The resulting plan
- * is a strict V2 domain value and remains immutable across every retry even if
+ * is a strict current domain value and remains immutable across every retry even if
  * deployment configuration rotates later.
  */
 export function createWorkshopApprovalPublicationPlanFactory(
@@ -45,7 +45,7 @@ export function createWorkshopApprovalPublicationPlanFactory(
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan(input) {
-      return frozenPublicationPlanDataSchemaV2.parse({
+      return frozenPublicationPlanDataSchemaV1.parse({
         configuration: 'configured',
         plannedReleaseId: input.plannedReleaseId,
         sourceLineage: input.sourceLineage,

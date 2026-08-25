@@ -14,7 +14,7 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  type ConsumerDirectoryPageV2,
+  type ConsumerDirectoryPageV1,
 } from '@/modules/registry/domain';
 import type {
   ConsumerReleaseContentV1,
@@ -58,16 +58,24 @@ const mockedDownloadCounts = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
-  useWorkshopPreviewClient: () => ({
-    actions: (mockedPreview.value as {
-      actions: Record<string, unknown>;
-    }).actions,
-  }),
-  useWorkshopPreviewPackageSelection: () => (
-    (mockedPreview.value as {
+  useWorkshopPreviewPackage: (packageId: string) => ({
+    command: {
+      execute: (intent: unknown) => (
+        (mockedPreview.value as {
+          actions: { setPackageIntent(id: string, value: unknown): unknown };
+        }).actions.setPackageIntent(packageId, intent)
+      ),
+      retry: () => Promise.resolve(false),
+      state: {
+        lastIntent: null,
+        status: 'idle',
+        successToken: 0,
+      },
+    },
+    selection: (mockedPreview.value as {
       selection: WorkshopPreviewPackageSelection;
-    }).selection
-  ),
+    }).selection,
+  }),
 }));
 
 vi.mock(
@@ -109,7 +117,7 @@ function directoryPage(
   packageId: string,
   displayName: string,
   version: string,
-): ConsumerDirectoryPageV2 {
+): ConsumerDirectoryPageV1 {
   return {
     items: [{
       packageId,

@@ -7,7 +7,7 @@ import {
 } from '@/modules/assets/domain';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
-import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
+import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
 
 import { buildDymodArchive } from './archive-builder';
 import { DymodArchiveError } from './archive-errors';
@@ -307,7 +307,7 @@ describe('deterministic Dymod archive builder', () => {
   it('resolves components present in only a subset of trusted core versions', async () => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
-    const cardManifests: TrustedCatalogSnapshotDataV2['cardManifests'] = [{
+    const cardManifests: TrustedCatalogSnapshotDataV1['cardManifests'] = [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
       components: [{

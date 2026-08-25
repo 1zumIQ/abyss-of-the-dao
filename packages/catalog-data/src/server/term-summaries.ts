@@ -8,7 +8,7 @@ import {
   TERM_SUMMARY_GENERATED_BY_MANUAL,
   termSummaryFileCodec,
   type TermSummaryFile,
-} from '@daoyuan/catalog-data/term-summary-contract';
+} from '../terms/term-summary-contract';
 import { termSummaryLoaders } from '../../generated/catalog/manifest';
 
 const decodedFiles = new Map<ConcreteVersionKey, Promise<TermSummaryFile>>();

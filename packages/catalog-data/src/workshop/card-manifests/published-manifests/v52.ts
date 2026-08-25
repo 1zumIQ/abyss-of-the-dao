@@ -1,7 +1,7 @@
 /* This file is generated from reviewed built-in identity facts and source.json. */
 /* Run the catalog-data CardManifest generator; do not edit this projection. */
 const manifest: unknown = {
-  "schemaVersion": 2,
+  "schemaVersion": 1,
   "data": {
     "coreVersion": "5.2.0",
     "source": {

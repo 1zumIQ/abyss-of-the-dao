@@ -122,3 +122,16 @@ export function createUpstashRedisStore(config: UpstashRedisStoreConfig): RedisS
     runtime.runOperation,
   );
 }
+
+export function createWikiRedisStore(
+  config: RedisRestConfig,
+  operationDeadlineMs: number,
+): RedisStore {
+  return createUpstashRedisStore({
+    ...config,
+    operationDeadlineMs,
+    retry: { retries: 0 },
+    enableAutoPipelining: false,
+    enableTelemetry: false,
+  });
+}

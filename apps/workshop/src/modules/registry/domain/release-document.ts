@@ -2,6 +2,9 @@ import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
+  createRegistryLosslessCanonicalWireSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 import { z } from 'zod';
 
 import {
@@ -40,7 +43,6 @@ import {
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
-  createLosslessCanonicalWireSchema,
   identifyRegistryCanonicalJson,
   UnsupportedRegistryWireSchemaVersionError,
   type RegistryCanonicalIdentity,
@@ -237,32 +239,33 @@ function addExactPermutationIssues(
   }
 }
 
-export const releaseDocumentAssetSchemaV2 = z.strictObject({
+export const releaseDocumentAssetSchemaV1 = z.strictObject({
   ...releaseDocumentAssetBaseSchema.shape,
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
 });
 
-const releaseDocumentObjectSchemaV2 = z.strictObject({
+const releaseDocumentObjectSchemaV1 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
   schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
-  assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV2),
+  assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
   addReleaseDocumentIssues(document, context);
 });
 
-export const releaseDocumentWireSchemaV2 = createLosslessCanonicalWireSchema(
-  releaseDocumentObjectSchemaV2,
-  { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
-);
+export const releaseDocumentWireSchemaV1 =
+  createRegistryLosslessCanonicalWireSchema(
+    releaseDocumentObjectSchemaV1,
+    { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+  );
 
-const releaseDocumentPersistedWireSchema = releaseDocumentWireSchemaV2;
+const releaseDocumentPersistedWireSchema = releaseDocumentWireSchemaV1;
 
 export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
-export type ReleaseDocumentAssetV2 = z.infer<typeof releaseDocumentAssetSchemaV2>;
-export type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
-export type ReleaseDocumentAsset = ReleaseDocumentAssetV2;
-export type ReleaseDocument = ReleaseDocumentWireV2;
+export type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
+export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
+export type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
+export type ReleaseDocument = ReleaseDocumentWireV1;
 export type ReleaseDocumentWireSchemaVersion = ReleaseDocument['schemaVersion'];
 
 export { WORKSHOP_COVER_ASSET_PATH };
@@ -308,5 +311,5 @@ export function decodeReleaseDocumentVersionedWire(
 export function identifyReleaseDocument(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(releaseDocumentWireSchemaV2, input);
+  return identifyRegistryCanonicalJson(releaseDocumentWireSchemaV1, input);
 }

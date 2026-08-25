@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  normalizedPrivateImageMetadataSchema,
+  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -12,7 +12,7 @@ import {
   type WorkshopRole,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { publicationBuildPlanReadCodec } from '@/modules/publication/domain';
+import { publicationBuildPlanCodec } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';
@@ -925,7 +925,7 @@ async function persistDecision(
         record.publication.buildPlanHash
           !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
         || !canonicalEqual(
-          publicationBuildPlanReadCodec.decode(
+          publicationBuildPlanCodec.decode(
             record.publication.buildPlanEnvelope,
           ).data,
           record.publication.buildPlan,
@@ -1241,7 +1241,7 @@ async function readSubmissionAsset(
   if (!storage || storage.etag === null || storage.packageRecordId === null) {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const storageMetadata = normalizedPrivateImageMetadataSchema.safeParse({
+  const storageMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
     normalizerVersion: storage.normalizerVersion,
     blobId: storage.blobId,
     sha256: storage.sha256,

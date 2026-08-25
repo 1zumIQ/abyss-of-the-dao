@@ -6,9 +6,9 @@ import { Pin, PinOff } from 'lucide-react';
 import { useState } from 'react';
 
 import {
-  useWorkshopPreviewPackageSelection,
+  useWorkshopPreviewPackage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain/public-index-query';
 import type {
   ConsumerRegistryStatusProps,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
@@ -30,10 +30,6 @@ import {
   type PackageInstallActionIcon,
   type PackageInstallSecondaryAction,
 } from './package-install-model';
-import {
-  usePackageIntentCommand,
-} from './package-intent-command-store';
-
 export type { ConsumerPackageSelection };
 
 const ACTION_GLYPHS = {
@@ -102,10 +98,9 @@ export function PackageIntentRegistryStatus({
 export function DirectoryPackageIntentStatus({
   item,
 }: Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
 }>) {
-  const selection = useWorkshopPreviewPackageSelection(item.packageId);
-  const command = usePackageIntentCommand(item.packageId);
+  const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection);
   const text = installStatusText(
     model.statusText,
@@ -126,7 +121,7 @@ function PinVersionSelect({
   onPin,
 }: Readonly<{
   candidateDisabled: boolean;
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
   onPin(version: string): Promise<boolean>;
 }>) {
   const [selectedVersion, setSelectedVersion] = useState('');
@@ -163,11 +158,10 @@ export function DirectoryPackageIntentAction({
   item,
   interactive,
 }: Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
   interactive: boolean;
 }>) {
-  const selection = useWorkshopPreviewPackageSelection(item.packageId);
-  const command = usePackageIntentCommand(item.packageId);
+  const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
@@ -249,8 +243,7 @@ export function ExactReleaseIntentActions({
   availability: 'available' | 'yanked';
   interactive: boolean;
 }>) {
-  const selection = useWorkshopPreviewPackageSelection(packageId);
-  const command = usePackageIntentCommand(packageId);
+  const { command, selection } = useWorkshopPreviewPackage(packageId);
   const model = presentReleasePackageInstall(selection, { version, availability });
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
@@ -326,8 +319,7 @@ export function UnavailablePackageIntentActions({
   packageId: string;
   interactive: boolean;
 }>) {
-  const selection = useWorkshopPreviewPackageSelection(packageId);
-  const command = usePackageIntentCommand(packageId);
+  const { command, selection } = useWorkshopPreviewPackage(packageId);
   const pending = command.state.status === 'pending';
   const removing = selection.intent?.operation === 'remove';
   const retrying = command.state.status === 'failed'
