@@ -44,6 +44,22 @@
           "theme": "swimsuit",
           "tags": [],
           "comment": "泳装"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.image.7ee388011e.webp",
+          "width": 941,
+          "height": 1672,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoGAAoAAkA4JZQCdADdIzT8/4gAAP76BPS1ZfnO+1G/CZG0t8flGXZCremk2+taSOhkE3A8HpO8Clu1wi8M2Q9gAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.og.5b4054839f.jpg",
+            "width": 512,
+            "height": 910
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
         }
       ]
     }
