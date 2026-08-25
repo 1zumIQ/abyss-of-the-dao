@@ -183,6 +183,23 @@ describe('DraftEditorMobileChrome', () => {
     expect(screen.getByRole('dialog', { name: '版本冲突' })).toBeVisible();
   });
 
+  it('keeps the current section in place when saving fails', async () => {
+    mockSave.mockRejectedValueOnce(new Error('save unavailable'));
+    renderChrome({ editable: true });
+    await flushPendingUpdates();
+
+    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
+    const menu = await openEditorMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
+    await flushPendingUpdates();
+
+    expect(mockPrefetch).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    expect(mockPush).not.toHaveBeenCalledWith('/workshop/drafts/draft-1/readme');
+    const retryMenu = await openEditorMenu();
+    expect(within(retryMenu).getByRole('menuitem', { name: '基本信息，当前分区' }))
+      .toBeVisible();
+  });
+
   it('resolves known sections and fails closed to basic for an unknown draft suffix', () => {
     expect(editorSectionFromPathname('/workshop/drafts/draft-1/release').id)
       .toBe('release');

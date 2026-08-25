@@ -105,4 +105,20 @@ describe('EditorSectionSelect', () => {
     expect(mockPush).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '版本冲突' })).toBeVisible();
   });
+
+  it('keeps the current section when saving fails', async () => {
+    mockSave.mockRejectedValueOnce(new Error('save unavailable'));
+    renderSelect();
+    await flushPendingUpdates();
+
+    fireEvent.click(screen.getByRole('button', { name: '修改草稿' }));
+    const select = screen.getByRole('combobox', { name: '切换编辑分区' });
+    fireEvent.change(select, { target: { value: 'readme' } });
+    await flushPendingUpdates();
+
+    expect(mockPrefetch).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(select).toHaveValue('basic');
+    expect(screen.getByRole('button', { name: '保存失败，点击重试' })).toBeVisible();
+  });
 });
