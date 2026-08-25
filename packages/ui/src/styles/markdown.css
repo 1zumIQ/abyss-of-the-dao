@@ -111,18 +111,17 @@
 }
 
 .c-markdown .task-list-item {
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
+  display: block;
   padding-inline-start: 0;
 }
 
 .c-markdown .task-list-item > input {
-  flex: 0 0 auto;
+  margin-inline-end: 0.55rem;
   accent-color: var(--markdown-accent);
+  vertical-align: baseline;
 }
 
-.c-markdown a {
+.c-markdown :where(a) {
   border-radius: 0.125rem;
   color: var(--markdown-heading-text);
   text-decoration: underline;
@@ -132,12 +131,12 @@
   transition: color 140ms ease, background-color 140ms ease, text-decoration-color 140ms ease;
 }
 
-.c-markdown a:hover {
+.c-markdown :where(a:hover) {
   background: color-mix(in srgb, var(--markdown-accent) 8%, transparent);
   text-decoration-color: currentColor;
 }
 
-.c-markdown a:focus-visible {
+.c-markdown :where(a:focus-visible) {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
