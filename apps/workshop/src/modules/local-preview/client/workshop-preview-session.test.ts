@@ -9,8 +9,8 @@ import {
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  createLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -19,8 +19,8 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopLocalPreviewDetailRequestV2,
-  type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopLocalPreviewDetailRequestV1,
+  type WorkshopLocalPreviewDetailResponseV1,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV1,
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -64,7 +64,7 @@ type ViewStateOverrides = Omit<
 function projectionWithPackageIntents(
   packageIntents: readonly PackageIntentFixture[],
 ): WorkshopPreviewWorkerViewState['projection'] {
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual: null,
     closure: null,
@@ -109,7 +109,7 @@ function projectionWithComponentSelectionReset(
       effect: 'warning' as const,
     })]),
   }) satisfies LocalPreviewActualStateV1;
-  return createLocalPreviewProjectionV3({
+  return createLocalPreviewProjectionV1({
     registryIndex: null,
     actual,
     proposalState: createLocalPreviewProposalStateV1(actual),
@@ -137,7 +137,7 @@ function viewState(
   }
   const projection = packageIntents.length > 0
     ? projectionWithPackageIntents(packageIntents)
-    : overriddenProjection ?? createEmptyLocalPreviewProjectionV3();
+    : overriddenProjection ?? createEmptyLocalPreviewProjectionV1();
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
@@ -147,8 +147,6 @@ function viewState(
     readOnly: false,
     card: null,
     undoDepth: 0,
-    closure: null,
-    transition: null,
     packageIntentDirection: null,
     projection,
     ...stateOverrides,
@@ -163,7 +161,7 @@ function createFakeWorker() {
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequest[] = [];
-  const detailRequests: WorkshopLocalPreviewDetailRequestV2[] = [];
+  const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
   const tavernApplyRequests: WorkshopTavernApplyWorkerRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
@@ -214,7 +212,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitDetail(response: WorkshopLocalPreviewDetailResponseV2): void {
+    emitDetail(response: WorkshopLocalPreviewDetailResponseV1): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopLocalPreviewDetailResponse(response),
       });
@@ -282,22 +280,30 @@ function tavernApplyResponseFor(
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     plan: {
-      kind: 'resolved-target',
+      kind: 'source-target',
       snapshotId: request.snapshotId,
       registry: {
         trustDomain: 'preview',
         generation: '1',
         indexSha256: 'a'.repeat(64),
       },
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [],
+      evidence: [],
+      source: {
+        componentSelection: null,
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
       },
-      packages: [],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        componentSelection: {
+          coreVersion: '5.2.0',
+          cardManifestHash: `sha256:${'f'.repeat(64)}`,
+          selectedComponentIds: [],
+        },
+        packages: [],
+        cardRegexes: [],
+        primaryWorldbooks: [],
+      },
     },
     releaseDocuments: [],
   };
@@ -349,10 +355,9 @@ describe('Workshop preview client session', () => {
 
     const reset = session.resetChanges();
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('reset-changes'));
-    fake.emit(responseFor(fake.requests[1]!, viewState({
-      transition: 'changes-reset',
-    })));
-    await expect(reset).resolves.toMatchObject({ transition: 'changes-reset' });
+    const resetState = viewState();
+    fake.emit(responseFor(fake.requests[1]!, resetState));
+    await expect(reset).resolves.toEqual(resetState);
 
   });
 
@@ -417,13 +422,10 @@ describe('Workshop preview client session', () => {
     await vi.waitFor(() => {
       expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
     });
-    fake.emit(responseFor(fake.requests[3]!, viewState({
-      transition: 'release-documents-hydrated',
-    })));
+    const hydratedState = viewState();
+    fake.emit(responseFor(fake.requests[3]!, hydratedState));
 
-    await expect(imported).resolves.toMatchObject({
-      transition: 'release-documents-hydrated',
-    });
+    await expect(imported).resolves.toEqual(hydratedState);
     expect(fetchReleaseDocuments).toHaveBeenCalledWith(
       [{
         url: 'https://workshop-content.example/release-document.json',
@@ -461,16 +463,7 @@ describe('Workshop preview client session', () => {
 
     const card = {
       status: 'exact' as const,
-      coverage: 'partial' as const,
       coreVersion: '5.2.0',
-      managedEntries: {
-        exact: 1,
-        modified: 0,
-        unverified: 0,
-        ambiguous: 0,
-        unmatched: 0,
-      },
-      diagnostics: [],
     };
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('import-card'));
@@ -495,7 +488,6 @@ describe('Workshop preview client session', () => {
     const reconciled = viewState({
       card,
       packageIntents,
-      transition: 'intent-updated',
     });
     fake.emit(responseFor(repair, reconciled));
 
@@ -516,16 +508,7 @@ describe('Workshop preview client session', () => {
 
     const card = {
       status: 'exact' as const,
-      coverage: 'partial' as const,
       coreVersion: '5.3.0',
-      managedEntries: {
-        exact: 1,
-        modified: 0,
-        unverified: 0,
-        ambiguous: 0,
-        unmatched: 0,
-      },
-      diagnostics: [],
     };
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
@@ -547,7 +530,6 @@ describe('Workshop preview client session', () => {
     const reset = viewState({
       card,
       projection: projectionWithComponentSelectionReset(),
-      transition: 'release-documents-hydrated',
     });
     fake.emit(responseFor(fake.requests[3]!, reset));
 
@@ -556,7 +538,6 @@ describe('Workshop preview client session', () => {
     const reconciled = viewState({
       card,
       projection: projectionWithComponentSelectionReset(),
-      transition: 'intent-updated',
     });
     fake.emit(responseFor(repair, reconciled));
 
@@ -1014,16 +995,7 @@ describe('Workshop preview client session', () => {
       },
       card: {
         status: 'generic',
-        coverage: 'partial',
         coreVersion: null,
-        managedEntries: {
-          exact: 0,
-          modified: 0,
-          unverified: 0,
-          ambiguous: 0,
-          unmatched: 0,
-        },
-        diagnostics: [],
       },
     });
     fake.emit(responseFor(fake.requests[0]!, genericState));
@@ -1084,18 +1056,9 @@ describe('Workshop preview client session', () => {
     expect(releaseBytes.byteLength).toBe(0);
     expect(complete).not.toHaveProperty('packageId');
     expect(fake.transferCounts).toEqual([2, 0, 1]);
-    fake.emit(responseFor(complete, viewState({
-      closure: {
-        status: 'complete',
-        releases: 1,
-        releaseDocumentBytes: 4,
-        entries: 1,
-        withdrawn: 0,
-      },
-    })));
-    await expect(hydrate).resolves.toEqual(expect.objectContaining({
-      closure: expect.objectContaining({ status: 'complete' }),
-    }));
+    const hydratedState = viewState();
+    fake.emit(responseFor(complete, hydratedState));
+    await expect(hydrate).resolves.toEqual(hydratedState);
   });
 
   it('hydrates a solver-issued plan before resolving one package action', async () => {
@@ -1151,13 +1114,6 @@ describe('Workshop preview client session', () => {
         operation: 'add-unlocked',
         version: null,
       }],
-      closure: {
-        status: 'complete',
-        releases: 1,
-        releaseDocumentBytes: releaseByteLength,
-        entries: 1,
-        withdrawn: 0,
-      },
     });
     fake.emit(responseFor(complete, committed));
 
@@ -1596,7 +1552,7 @@ describe('Workshop preview client session', () => {
         reason: 'snapshot-expired',
       },
       readOnly: true,
-      projection: createEmptyLocalPreviewProjectionV3('snapshot-expired'),
+      projection: createEmptyLocalPreviewProjectionV1('snapshot-expired'),
     });
     fake.emit({
       kind: 'snapshot-expired',

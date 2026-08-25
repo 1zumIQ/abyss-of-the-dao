@@ -15,8 +15,8 @@ import {
   registrySha256Schema,
   registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
-  type RegistrySnapshotPublicationSourceDataV3,
-  type RegistrySnapshotPublicationSourceEnvelopeV3,
+  type RegistrySnapshotPublicationSourceDataV1,
+  type RegistrySnapshotPublicationSourceEnvelopeV1,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
@@ -275,8 +275,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV3;
-  source: RegistrySnapshotPublicationSourceDataV3;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV1;
+  source: RegistrySnapshotPublicationSourceDataV1;
   hash: string;
 }> {
   try {
@@ -877,7 +877,7 @@ export function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV3;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV1;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,

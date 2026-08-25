@@ -7,12 +7,12 @@ import { z } from 'zod';
 
 import {
   publicationBuildCodec,
-  publicationBuildPlanReadCodec,
+  publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@/modules/publication/domain';
 
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.literal(2),
+  schemaVersion: z.literal(1),
   data: z.object({
     approvalCatalog: z.unknown(),
     approvalCatalogHash: z.string(),
@@ -88,7 +88,7 @@ function requireCurrentBuildPlanWire(persisted: unknown, expectedHash: string) {
   return wire;
 }
 
-/** Verifies historical wire identity before any additive-field stripping. */
+/** Verifies the persisted wire identity before decoding. */
 export function decodePersistedPublicationFailure(
   persisted: unknown,
   expectedHash: string,
@@ -103,7 +103,7 @@ export function decodePersistedPublicationBuildPlan(
   expectedHash: string,
 ) {
   requireCurrentBuildPlanWire(persisted, expectedHash);
-  return publicationBuildPlanReadCodec.decode(persisted);
+  return publicationBuildPlanCodec.decode(persisted);
 }
 
 /** Verifies the build, nested plan/profile, and signed manifest wire identities. */

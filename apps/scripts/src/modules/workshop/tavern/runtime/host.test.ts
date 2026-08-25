@@ -229,7 +229,6 @@ function deferControllerMutation() {
           ...base,
           type: 'apply-state',
           state: 'mutating',
-          dismissible: false,
         });
         finishMutation = () => emit({
           ...base,
@@ -636,6 +635,53 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('preserves terminal replay when the frame loads before its handshake', async () => {
+    vi.useFakeTimers();
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+      const iframe = modal.querySelector('iframe')!;
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      const firstTerminalDelivery = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      const firstTerminal = await firstTerminalDelivery;
+
+      vi.mocked(frameWindow.postMessage).mockClear();
+      await vi.advanceTimersByTimeAsync(750);
+      await vi.waitFor(() => {
+        const hasTerminalReplay = vi.mocked(frameWindow.postMessage).mock.calls
+          .some(([message]) => {
+            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+            return decoded.success
+              && decoded.data.data.type === 'terminal-ready';
+          });
+        expect(hasTerminalReplay).toBe(true);
+      });
+
+      iframe.dispatchEvent(new Event('load'));
+      vi.mocked(frameWindow.postMessage).mockClear();
+      await vi.advanceTimersByTimeAsync(750);
+
+      const replay = await connectTerminalReplay(frameWindow);
+      const replayedTerminal = await waitForMutationTerminal(replay.childPort);
+      expect(replayedTerminal).toEqual(firstTerminal);
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('keeps invalidated-session recovery locked until the terminal ACK', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
@@ -813,6 +859,55 @@ describe('Workshop Tavern parent host', () => {
       expect(iframe.hasAttribute('inert')).toBe(false);
       expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
         .toBe(true);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('restarts the unconfirmed offer when the frame document loads', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+      iframe.dispatchEvent(new Event('load'));
+
+      expect(FakeMessageChannel.instances).toHaveLength(2);
+      expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
+      expect(modal.querySelector('iframe')).toBe(iframe);
+
+      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+      const [offerEnvelope, , transferred] = calls.at(-1)!;
+      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+      if (offer.type !== 'ready') throw new TypeError('Expected offer');
+      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      const ready = new Promise<void>((resolve) => {
+        childPort.addEventListener('message', (event) => {
+          const decoded = workshopTavernHostMessageCodec.decode(
+            (event as MessageEvent<unknown>).data,
+          ).data;
+          if (decoded.type === 'ready') resolve();
+        });
+      });
+      childPort.start();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'handshake',
+        actionId: offer.actionId,
+        capabilities: { pageOwnedChrome: true },
+      }));
+
+      await ready;
+      expect(iframe.hidden).toBe(false);
+      expect(iframe.hasAttribute('inert')).toBe(false);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }

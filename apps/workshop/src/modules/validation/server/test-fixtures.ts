@@ -7,8 +7,8 @@ import {
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
-  type TrustedCatalogSnapshotDataV2,
+  trustedCatalogSnapshotDataSchemaV1,
+  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import {
   validationSnapshotDataSchemaV1,
@@ -107,8 +107,8 @@ export function createValidValidationDraft(): AuthoringDraftDataV1 {
   });
 }
 
-export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
-  return trustedCatalogSnapshotDataSchemaV2.parse({
+export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV1 {
+  return trustedCatalogSnapshotDataSchemaV1.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -151,7 +151,7 @@ export function privateAssetSource(
 
 export function createValidValidationSnapshot(options: Readonly<{
   draft?: AuthoringDraftDataV1;
-  catalog?: TrustedCatalogSnapshotDataV2;
+  catalog?: TrustedCatalogSnapshotDataV1;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV1['baseRelease'];
 }> = {}): ValidationSnapshotDataV1 {

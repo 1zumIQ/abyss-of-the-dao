@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
-  LocalPreviewInteractionNodeV2,
+  LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
@@ -16,7 +16,7 @@ const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const NAMED_ENTRY_ID = 'daoyuan.character.检查器测试条目';
 const ENTRY_TITLE = '检查器测试条目';
 
-function node(): LocalPreviewInteractionNodeV2 {
+function node(): LocalPreviewInteractionNodeV1 {
   return {
     nodeId: `package:${PACKAGE_ID}`,
     kind: 'package',
@@ -56,7 +56,7 @@ function node(): LocalPreviewInteractionNodeV2 {
 
 function ordinaryComponentNode(
   selected = true,
-): LocalPreviewInteractionNodeV2 {
+): LocalPreviewInteractionNodeV1 {
   return {
     ...node(),
     nodeId: 'component:daoyuan.inspector_component',
@@ -318,7 +318,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('keeps at most one entry content diff expanded', async () => {
     const baseNode = node();
-    const twoEntryNode: LocalPreviewInteractionNodeV2 = {
+    const twoEntryNode: LocalPreviewInteractionNodeV1 = {
       ...baseNode,
       entries: [
         baseNode.entries[0]!,
@@ -395,7 +395,7 @@ describe('LocalPreviewNodeInspector', () => {
   });
 
   it('hides actions that cannot do anything', () => {
-    const unavailableNode: LocalPreviewInteractionNodeV2 = {
+    const unavailableNode: LocalPreviewInteractionNodeV1 = {
       ...node(),
       canChangeMembership: false,
       canPinVersion: false,
@@ -430,7 +430,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('paginates large entry sets without rendering every control at once', () => {
     const baseNode = node();
-    const paginatedNode: LocalPreviewInteractionNodeV2 = {
+    const paginatedNode: LocalPreviewInteractionNodeV1 = {
       ...baseNode,
       entries: Array.from({ length: 7 }, (_, index) => ({
         ...baseNode.entries[0]!,
@@ -534,7 +534,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('shows readable entry titles and collapses unchanged facts into one summary', () => {
     const baseNode = node();
-    const unchangedNode: LocalPreviewInteractionNodeV2 = {
+    const unchangedNode: LocalPreviewInteractionNodeV1 = {
       ...baseNode,
       entries: baseNode.entries.map((entry) => ({
         ...entry,
@@ -569,7 +569,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('prefers the projected entry title over the id-derived fallback', () => {
     const baseNode = node();
-    const titledNode: LocalPreviewInteractionNodeV2 = {
+    const titledNode: LocalPreviewInteractionNodeV1 = {
       ...baseNode,
       entries: baseNode.entries.map((entry) => ({
         ...entry,
@@ -593,7 +593,7 @@ describe('LocalPreviewNodeInspector', () => {
 
   it('presents an inactive candidate separately from its reviewed next content', () => {
     const baseNode = node();
-    const candidateNode: LocalPreviewInteractionNodeV2 = {
+    const candidateNode: LocalPreviewInteractionNodeV1 = {
       ...baseNode,
       kind: 'component',
       nodeId: `component:${PACKAGE_ID}`,

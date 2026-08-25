@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -9,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 
 import {
   describePackageInstallState,
@@ -31,20 +30,36 @@ const mockedPreview = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
-  useWorkshopPreviewClient: () => ({
-    actions: (mockedPreview.value as {
-      actions: Record<string, unknown>;
-    }).actions,
-  }),
-  useWorkshopPreviewPackageSelection: () => (
-    (mockedPreview.value as {
+  useWorkshopPreviewPackage: (packageId: string) => {
+    const value = mockedPreview.value as {
+      commandState: {
+        lastIntent: unknown | null;
+        status: 'idle' | 'pending' | 'failed';
+        successToken: number;
+      };
       selection: WorkshopPreviewPackageSelection;
-    }).selection
-  ),
+    };
+    return {
+      command: {
+        execute: (intent: unknown) => mockedPreview.setPackageIntent(
+          packageId,
+          intent,
+        ),
+        retry: () => value.commandState.lastIntent === null
+          ? Promise.resolve(false)
+          : mockedPreview.setPackageIntent(
+            packageId,
+            value.commandState.lastIntent,
+          ),
+        state: value.commandState,
+      },
+      selection: value.selection,
+    };
+  },
 }));
 
 const packageId = 'dlc:daoyuan.actions';
-const item: ConsumerDirectoryItemV2 = {
+const item: ConsumerDirectoryItemV1 = {
   packageId,
   type: 'dlc',
   publisher: null,
@@ -97,7 +112,11 @@ describe('consumer package intent actions', () => {
     mockedPreview.setPackageIntent.mockReset();
     mockedPreview.setPackageIntent.mockResolvedValue(true);
     mockedPreview.value = {
-      actions: { setPackageIntent: mockedPreview.setPackageIntent },
+      commandState: {
+        lastIntent: null,
+        status: 'idle',
+        successToken: 0,
+      },
       selection: packageSelection(),
     };
   });
@@ -467,112 +486,97 @@ describe('consumer package intent actions', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('keeps controls busy with an explicit pending announcement', async () => {
-    let resolveIntent!: (succeeded: boolean) => void;
-    mockedPreview.setPackageIntent.mockReturnValueOnce(
-      new Promise<boolean>((resolve) => {
-        resolveIntent = resolve;
-      }),
-    );
+  it('keeps controls busy with an explicit pending announcement', () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: { operation: 'add-unlocked' },
+        status: 'pending',
+        successToken: 0,
+      },
+    };
     render(<DirectoryCard interactive />);
 
-    const add = screen.getByRole('button', { name: '安装' });
-    fireEvent.click(add);
-
-    expect(screen.getByRole('status')).toHaveTextContent('正在更新安装方案…');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '正在更新安装方案',
+    );
     expect(screen.getByRole('group', {
       name: 'Actions Fixture 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('status')).not.toHaveAttribute('aria-busy');
-    expect(add).toBeDisabled();
+    expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
     expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
       .toBeDisabled();
-
-    await act(async () => resolveIntent(true));
-    expect(screen.queryByText('正在更新安装方案…')).not.toBeInTheDocument();
   });
 
-  it('treats a false command result as a local failure and retries its intent', async () => {
-    mockedPreview.setPackageIntent
-      .mockResolvedValueOnce(false)
-      .mockResolvedValueOnce(true);
+  it('presents a failed command and retries its intent', async () => {
+    const lastIntent = { operation: 'add-unlocked' };
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent,
+        status: 'failed',
+        successToken: 0,
+      },
+    };
     render(<DirectoryCard interactive />);
-
-    fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    // 主按钮位本身变为「重试」,状态行不再提供独立重试按钮。
-    const retry = await screen.findByRole('button', { name: '重试' });
-    expect(screen.getByText('上次调整没有成功，可重试。')).toBeInTheDocument();
-
-    fireEvent.click(retry);
-    await waitFor(() => {
-      expect(mockedPreview.setPackageIntent).toHaveBeenCalledTimes(2);
-    });
-    expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
-      1,
-      packageId,
-      { operation: 'add-unlocked' },
-    );
-    expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
-      2,
-      packageId,
-      { operation: 'add-unlocked' },
-    );
-    await waitFor(() => {
-      expect(screen.queryByRole('button', { name: '重试' }))
-        .not.toBeInTheDocument();
-    });
-  });
-
-  it('retains a failed pin selection and clears it only after success', async () => {
-    mockedPreview.setPackageIntent
-      .mockResolvedValueOnce(false)
-      .mockResolvedValueOnce(true);
-    render(<DirectoryCard interactive />);
-
-    const select = screen.getByLabelText('固定 Actions Fixture 的版本');
-    fireEvent.change(select, { target: { value: '2.0.0' } });
-    await screen.findByRole('button', { name: '重试' });
-    expect(select).toHaveValue('2.0.0');
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    // 成功后选择控件以新 token 重挂载,重新查询其复位值。
-    await waitFor(() => {
-      expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
-        .toHaveValue('');
-    });
-    expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
-      1,
-      packageId,
-      { operation: 'pin', version: '2.0.0' },
-    );
-    expect(mockedPreview.setPackageIntent).toHaveBeenNthCalledWith(
-      2,
-      packageId,
-      { operation: 'pin', version: '2.0.0' },
-    );
+    await waitFor(() => expect(mockedPreview.setPackageIntent)
+      .toHaveBeenCalledWith(packageId, lastIntent));
   });
 
-  it('clears a failed pin selection after a different intent succeeds', async () => {
-    mockedPreview.setPackageIntent
-      .mockResolvedValueOnce(false)
-      .mockResolvedValueOnce(true);
-    render(<DirectoryCard interactive />);
-
+  it('retains a failed pin selection and clears it only after success', () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: { operation: 'pin', version: '2.0.0' },
+        status: 'failed',
+        successToken: 0,
+      },
+    };
+    const view = render(<DirectoryCard interactive />);
     const select = screen.getByLabelText('固定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
-    await screen.findByRole('button', { name: '重试' });
     expect(select).toHaveValue('2.0.0');
 
-    // 重试占据主按钮位,自然主操作(自动选版安装)保留为次操作入口。
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: { operation: 'pin', version: '2.0.0' },
+        status: 'idle',
+        successToken: 1,
+      },
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
+      .toHaveValue('');
+  });
+
+  it('clears a failed pin selection after a different intent succeeds', () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: { operation: 'pin', version: '2.0.0' },
+        status: 'failed',
+        successToken: 0,
+      },
+    };
+    const view = render(<DirectoryCard interactive />);
+    const select = screen.getByLabelText('固定 Actions Fixture 的版本');
+    fireEvent.change(select, { target: { value: '2.0.0' } });
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    await waitFor(() => {
-      expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
-        .toHaveValue('');
-    });
-    expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
-      packageId,
-      { operation: 'add-unlocked' },
-    );
+
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: { operation: 'add-unlocked' },
+        status: 'idle',
+        successToken: 1,
+      },
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
+      .toHaveValue('');
   });
 
   it('explains an expired readonly snapshot without offering a retry command', () => {

@@ -4,7 +4,8 @@ import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -18,7 +19,9 @@ import {
 } from '@/platform/browser/timers';
 import {
   WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
+  type WorkshopTavernBridgeOperation,
 } from './workshop-preview-errors';
 import {
   reportWorkshopTavernClientFailure,
@@ -26,43 +29,15 @@ import {
   type WorkshopTavernClientFailureOperation,
 } from './tavern-console-diagnostics';
 
-export { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+export {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+  type WorkshopTavernBridgeOperation,
+  type WorkshopTavernBridgeTransportFailure,
+} from './workshop-preview-errors';
 
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
-
-export type WorkshopTavernBridgeOperation =
-  | 'capture'
-  | 'prepare'
-  | 'apply'
-  | 'cancel';
-
-export type WorkshopTavernBridgeTransportFailure =
-  | 'unavailable'
-  | 'timeout'
-  | 'not-delivered';
-
-/**
- * A failure owned by the local iframe transport, before a controller terminal
- * message exists. Keeping this distinct from controller action failures lets
- * callers present transport recovery without misclassifying it as a check or
- * apply-engine failure.
- */
-export class WorkshopTavernBridgeTransportError extends Error {
-  readonly code = 'WORKSHOP_TAVERN_BRIDGE_TRANSPORT_FAILED' as const;
-
-  constructor(
-    readonly operation: WorkshopTavernBridgeOperation,
-    readonly reason: WorkshopTavernBridgeTransportFailure,
-    cause?: unknown,
-  ) {
-    super(
-      'Workshop Tavern transport failed',
-      cause === undefined ? undefined : { cause },
-    );
-    this.name = 'WorkshopTavernBridgeTransportError';
-  }
-}
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -95,7 +70,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribe(listener: () => void): () => void;
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
-    plan: WorkshopTavernApplyPlanV2,
+    plan: WorkshopTavernApplyPlanV1,
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
@@ -119,8 +94,7 @@ export type WorkshopTavernPreparedApplyV1 = Readonly<{
 }>;
 
 export type WorkshopTavernApplyStateV1 = Readonly<{
-  state: 'preflight' | 'mutating' | 'verifying';
-  dismissible: boolean;
+  state: WorkshopTavernApplyPhaseV1;
 }>;
 
 export type WorkshopTavernApplyResultV1 = Readonly<{
@@ -703,7 +677,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       pending.admitted = true;
       pending.onState?.({
         state: message.state,
-        dismissible: message.dismissible,
       });
       return;
     }
@@ -1007,7 +980,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
     },
     prepareApply(
-      plan: WorkshopTavernApplyPlanV2,
+      plan: WorkshopTavernApplyPlanV1,
       registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {

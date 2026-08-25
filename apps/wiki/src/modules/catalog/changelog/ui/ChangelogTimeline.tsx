@@ -10,13 +10,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { ReactVirtualizer } from '@tanstack/react-virtual';
+import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import {
   ChangelogCharacterLink,
   resolveChangelogModalRoute,
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
 import { useHydrated } from '@/shared/ui/useHydrated';
-import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -201,7 +201,7 @@ function useVirtualRows<T>(
   const {
     isActive: shouldVirtualize,
     virtualizer: rowVirtualizer,
-  } = useWikiWindowVirtualizer<HTMLDivElement>({
+  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,

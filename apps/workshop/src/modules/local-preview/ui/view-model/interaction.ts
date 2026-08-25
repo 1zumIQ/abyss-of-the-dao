@@ -12,7 +12,7 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV2 } from './graph';
+import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -39,7 +39,7 @@ const interactionContentStatusSchema = z.enum([
   'unverified-withdrawn',
 ]);
 
-export const localPreviewInteractionEntrySchemaV2 = z.object({
+export const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
   /** 展示标题(来自 PackageRelease 原始条目的 comment/scriptName);不可用时为 null。 */
   title: z.string().min(1).max(512).nullable(),
@@ -61,7 +61,7 @@ export const localPreviewInteractionEntrySchemaV2 = z.object({
   accessibleText: z.string().min(1).max(2_048),
 }).readonly();
 
-export const localPreviewInteractionNodeSchemaV2 = z.object({
+export const localPreviewInteractionNodeSchemaV1 = z.object({
   nodeId: interactionNodeIdSchema,
   kind: z.enum(['component', 'package']),
   ownerId: interactionOwnerIdSchema,
@@ -88,7 +88,7 @@ export const localPreviewInteractionNodeSchemaV2 = z.object({
   canResetSwitchDefaults: z.boolean(),
   canRestoreAllOriginal: z.boolean(),
   contentStatus: interactionContentStatusSchema,
-  entries: z.array(localPreviewInteractionEntrySchemaV2)
+  entries: z.array(localPreviewInteractionEntrySchemaV1)
     .max(localPreviewViewModelProfileV1.diffEntryItems)
     .readonly(),
 }).superRefine((node, context) => {
@@ -109,10 +109,10 @@ export const localPreviewInteractionNodeSchemaV2 = z.object({
   }
 }).readonly();
 
-export const localPreviewInteractionProjectionSchemaV2 = z.object({
-  schemaVersion: z.literal(2),
+export const localPreviewInteractionProjectionSchemaV1 = z.object({
+  schemaVersion: z.literal(1),
   readOnly: z.boolean(),
-  nodes: z.array(localPreviewInteractionNodeSchemaV2)
+  nodes: z.array(localPreviewInteractionNodeSchemaV1)
     .max(localPreviewViewModelProfileV1.graphNodes)
     .readonly(),
 }).superRefine((projection, context) => {
@@ -137,14 +137,14 @@ export const localPreviewInteractionProjectionSchemaV2 = z.object({
   }
 }).readonly();
 
-export type LocalPreviewInteractionProjectionV2 = Readonly<z.infer<
-  typeof localPreviewInteractionProjectionSchemaV2
+export type LocalPreviewInteractionProjectionV1 = Readonly<z.infer<
+  typeof localPreviewInteractionProjectionSchemaV1
 >>;
-export type LocalPreviewInteractionNodeV2 = Readonly<
-  LocalPreviewInteractionProjectionV2['nodes'][number]
+export type LocalPreviewInteractionNodeV1 = Readonly<
+  LocalPreviewInteractionProjectionV1['nodes'][number]
 >;
-export type LocalPreviewInteractionEntryV2 = Readonly<
-  LocalPreviewInteractionNodeV2['entries'][number]
+export type LocalPreviewInteractionEntryV1 = Readonly<
+  LocalPreviewInteractionNodeV1['entries'][number]
 >;
 export type LocalPreviewInteractionSwitchActionV1 =
   LocalPreviewDirectSwitchActionV1;
@@ -157,9 +157,9 @@ export type LocalPreviewInteractionEntryContentDetailV1 =
 export const localPreviewInteractionEntryContentDetailSchemaV1 =
   localPreviewPackageContentEntryDetailSchemaV1;
 
-export type LocalPreviewInteractionProjectionInputV2 = Readonly<{
+export type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
-  graph: LocalPreviewGraphViewModelV2;
+  graph: LocalPreviewGraphViewModelV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   readOnly: boolean;
@@ -227,7 +227,7 @@ function comparableProposedEntry(
 
 function componentContentStatus(
   entry: ComparableEntry | undefined,
-): LocalPreviewInteractionEntryV2['content']['installedStatus'] {
+): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
   if (entry.bindingStatus === 'modified') return 'modified';
@@ -235,16 +235,16 @@ function componentContentStatus(
 }
 
 function componentNextContentStatus(
-  installedStatus: LocalPreviewInteractionEntryV2['content']['installedStatus'],
+  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
   proposedEntry: ComparableEntry | undefined,
-): LocalPreviewInteractionEntryV2['content']['nextStatus'] {
+): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
   return installedStatus === 'not-applicable' ? 'exact' : installedStatus;
 }
 
 function packageFallbackContentStatus(
   availability: string | null,
-): LocalPreviewInteractionEntryV2['content']['installedStatus'] {
+): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (availability === 'withdrawn') return 'unverified-withdrawn';
   if (availability === 'available' || availability === 'yanked') {
     return 'pending-verification';
@@ -254,12 +254,12 @@ function packageFallbackContentStatus(
 
 function publicContentStatus(
   status: 'exact' | 'modified-package-content' | 'unverified',
-): LocalPreviewInteractionEntryV2['content']['installedStatus'] {
+): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   return status === 'modified-package-content' ? 'modified' : status;
 }
 
 function accessibleContentStatus(
-  status: LocalPreviewInteractionEntryV2['content']['installedStatus'],
+  status: LocalPreviewInteractionEntryV1['content']['installedStatus'],
 ): string {
   if (status === 'exact') return '与原版一致';
   if (status === 'modified') return '有本地修改';
@@ -270,8 +270,8 @@ function accessibleContentStatus(
 }
 
 function accessibleContentFact(
-  installedStatus: LocalPreviewInteractionEntryV2['content']['installedStatus'],
-  nextStatus: LocalPreviewInteractionEntryV2['content']['nextStatus'],
+  installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
+  nextStatus: LocalPreviewInteractionEntryV1['content']['nextStatus'],
 ): string {
   if (installedStatus === nextStatus) {
     return `内容${accessibleContentStatus(nextStatus)}`;
@@ -282,9 +282,9 @@ function accessibleContentFact(
 }
 
 function nodeEntries(
-  input: LocalPreviewInteractionProjectionInputV2,
-  node: LocalPreviewGraphViewModelV2['nodes'][number],
-): readonly LocalPreviewInteractionEntryV2[] {
+  input: LocalPreviewInteractionProjectionInputV1,
+  node: LocalPreviewGraphViewModelV1['nodes'][number],
+): readonly LocalPreviewInteractionEntryV1[] {
   const actualNode = node.kind === 'component'
     ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
     : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
@@ -330,7 +330,7 @@ function nodeEntries(
   const contentByEntryId = new Map(inventory?.entries.map((entry) => (
     [entry.entryId, entry] as const
   )) ?? []);
-  return Object.freeze(entryIds.map((entryId): LocalPreviewInteractionEntryV2 => {
+  return Object.freeze(entryIds.map((entryId): LocalPreviewInteractionEntryV1 => {
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
@@ -393,8 +393,8 @@ function nodeEntries(
 }
 
 function nodeContentStatus(
-  entries: readonly LocalPreviewInteractionEntryV2[],
-): LocalPreviewInteractionNodeV2['contentStatus'] {
+  entries: readonly LocalPreviewInteractionEntryV1[],
+): LocalPreviewInteractionNodeV1['contentStatus'] {
   const statuses = entries.map(({ content }) => content.installedStatus);
   if (statuses.includes('unverified-withdrawn')) return 'unverified-withdrawn';
   if (statuses.includes('unverified')) return 'unverified';
@@ -408,10 +408,10 @@ function nodeContentStatus(
  * Builds the bounded node/entry inventory used by React. Raw local and release
  * content is deliberately absent; selected content is queried separately.
  */
-export function createLocalPreviewInteractionProjectionV2(
-  input: LocalPreviewInteractionProjectionInputV2,
-): LocalPreviewInteractionProjectionV2 {
-  const nodes = input.graph.nodes.map((graphNode): LocalPreviewInteractionNodeV2 => {
+export function createLocalPreviewInteractionProjectionV1(
+  input: LocalPreviewInteractionProjectionInputV1,
+): LocalPreviewInteractionProjectionV1 {
+  const nodes = input.graph.nodes.map((graphNode): LocalPreviewInteractionNodeV1 => {
     const entries = nodeEntries(input, graphNode);
     const proposedNode = graphNode.kind === 'component'
       ? input.state.components.find(({ id }) => id === graphNode.ownerId)
@@ -463,20 +463,20 @@ export function createLocalPreviewInteractionProjectionV2(
       entries,
     };
   });
-  const projection = localPreviewInteractionProjectionSchemaV2.parse({
-    schemaVersion: 2,
+  const projection = localPreviewInteractionProjectionSchemaV1.parse({
+    schemaVersion: 1,
     readOnly: input.readOnly,
     nodes,
   });
   return freezeLocalPreviewViewModel(projection);
 }
 
-export function createEmptyLocalPreviewInteractionProjectionV2(
+export function createEmptyLocalPreviewInteractionProjectionV1(
   readOnly = false,
-): LocalPreviewInteractionProjectionV2 {
+): LocalPreviewInteractionProjectionV1 {
   return freezeLocalPreviewViewModel(
-    localPreviewInteractionProjectionSchemaV2.parse({
-      schemaVersion: 2,
+    localPreviewInteractionProjectionSchemaV1.parse({
+      schemaVersion: 1,
       readOnly,
       nodes: [],
     }),

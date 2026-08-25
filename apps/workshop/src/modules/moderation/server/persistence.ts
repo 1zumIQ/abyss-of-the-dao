@@ -2,9 +2,9 @@ import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
-  RestoreWorkshopPackageCommandDataV2,
-  SoftDeleteWorkshopPackageCommandDataV2,
-  WorkshopPackageModerationMutationV2,
+  RestoreWorkshopPackageCommandDataV1,
+  SoftDeleteWorkshopPackageCommandDataV1,
+  WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
 
 type WorkshopModerationMutationRecord = Readonly<{
@@ -13,11 +13,11 @@ type WorkshopModerationMutationRecord = Readonly<{
 }>;
 
 export type WorkshopSoftDeletePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: SoftDeleteWorkshopPackageCommandDataV2;
+  command: SoftDeleteWorkshopPackageCommandDataV1;
 }>;
 
 export type WorkshopRestorePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: RestoreWorkshopPackageCommandDataV2;
+  command: RestoreWorkshopPackageCommandDataV1;
 }>;
 
 export type WorkshopModerationPersistenceFailureCode =
@@ -27,7 +27,7 @@ export type WorkshopModerationPersistenceFailureCode =
   | 'MODERATION_DATA_INTEGRITY_FAILED';
 
 export type WorkshopModerationPersistenceResult =
-  | Readonly<{ ok: true; value: WorkshopPackageModerationMutationV2 }>
+  | Readonly<{ ok: true; value: WorkshopPackageModerationMutationV1 }>
   | Readonly<{ ok: false; code: WorkshopModerationPersistenceFailureCode }>;
 
 export type WorkshopModerationPersistence<Transaction> = Readonly<{

@@ -7,9 +7,9 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  blobCleanupObjectUrlV2,
+  blobCleanupObjectUrlV1,
   publicationObjectUrl,
-  type BlobCleanupItemDataV3,
+  type BlobCleanupItemDataV1,
 } from '@/modules/publication/domain';
 import {
   buildRegistryReleaseDocumentBlobPathname,
@@ -64,7 +64,7 @@ const releaseDocumentPathname = buildRegistryReleaseDocumentBlobPathname({
   packageRecordId: ids.packageRecord,
   version: '1.0.0',
 });
-const releaseDocumentUrl = blobCleanupObjectUrlV2(publicOrigin, releaseDocumentPathname);
+const releaseDocumentUrl = blobCleanupObjectUrlV1(publicOrigin, releaseDocumentPathname);
 const releaseDocumentDestination = Object.freeze({
   store: 'public' as const,
   url: releaseDocumentUrl,
@@ -88,8 +88,8 @@ const privateArtifactDestination = Object.freeze({
 });
 
 function pendingItem(
-  overrides: Partial<BlobCleanupItemDataV3> = {},
-): BlobCleanupItemDataV3 {
+  overrides: Partial<BlobCleanupItemDataV1> = {},
+): BlobCleanupItemDataV1 {
   return {
     cleanupItemId: ids.item,
     cleanupBatchId: ids.batch,
@@ -129,10 +129,10 @@ function pendingItem(
     createdAt: '2026-07-19T01:00:00.000Z',
     updatedAt: '2026-07-19T01:00:00.000Z',
     ...overrides,
-  } as BlobCleanupItemDataV3;
+  } as BlobCleanupItemDataV1;
 }
 
-function deletingItem(item: BlobCleanupItemDataV3): BlobCleanupItemDataV3 {
+function deletingItem(item: BlobCleanupItemDataV1): BlobCleanupItemDataV1 {
   return {
     ...item,
     status: 'deleting',
@@ -142,12 +142,12 @@ function deletingItem(item: BlobCleanupItemDataV3): BlobCleanupItemDataV3 {
     deletedAt: null,
     failure: null,
     updatedAt: '2026-07-19T01:00:00.010Z',
-  } as BlobCleanupItemDataV3;
+  } as BlobCleanupItemDataV1;
 }
 
 function pendingReleaseDocumentItem(
-  itemDestination: BlobCleanupItemDataV3['destination'] = releaseDocumentDestination,
-): BlobCleanupItemDataV3 {
+  itemDestination: BlobCleanupItemDataV1['destination'] = releaseDocumentDestination,
+): BlobCleanupItemDataV1 {
   return pendingItem({
     sourceObjectId: ids.item2,
     ordinal: 101,
@@ -165,9 +165,9 @@ function pendingReleaseDocumentItem(
 }
 
 function pendingPrivateArtifactItem(
-  itemDestination: BlobCleanupItemDataV3['destination'] =
+  itemDestination: BlobCleanupItemDataV1['destination'] =
     privateArtifactDestination,
-): BlobCleanupItemDataV3 {
+): BlobCleanupItemDataV1 {
   return pendingItem({
     ordinal: 1,
     store: 'private',
@@ -200,7 +200,7 @@ function persistence(
         ...(itemById.get(input.cleanupItemId) ?? pendingItem()),
         destination: input.destination,
         updatedAt: input.updatedAt,
-      } as BlobCleanupItemDataV3;
+      } as BlobCleanupItemDataV1;
       itemById.set(input.cleanupItemId, frozen);
       return frozen;
     }),
@@ -342,7 +342,7 @@ function privateBlobPlatform() {
   return { deleteObject, get, head, platform, publicGet, publicHead };
 }
 
-function cleanupClaim(items: readonly BlobCleanupItemDataV3[]): PublicationCleanupClaim {
+function cleanupClaim(items: readonly BlobCleanupItemDataV1[]): PublicationCleanupClaim {
   return Object.freeze({
     kind: 'cleanup',
     cleanupBatchId: ids.batch,

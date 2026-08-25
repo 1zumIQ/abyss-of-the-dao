@@ -22,7 +22,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
-  frozenPublicationPlanDataSchemaV2,
+  frozenPublicationPlanDataSchemaV1,
   publicationBuildPlanCodec,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
@@ -31,7 +31,7 @@ import {
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleRegistryPublicationPersistence } from '@/modules/registry/server';
 import {
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
@@ -188,7 +188,7 @@ const draft = authoringDraftDataSchemaV1.parse({
 const draftEnvelope = authoringDraftCodec.encode(draft);
 
 function catalog(cardManifestHash: string) {
-  return trustedCatalogSnapshotDataSchemaV2.parse({
+  return trustedCatalogSnapshotDataSchemaV1.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash,
@@ -207,11 +207,11 @@ function catalog(cardManifestHash: string) {
 const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
 const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
 const validationCatalogEnvelope = {
-  schemaVersion: 2 as const,
+  schemaVersion: 1 as const,
   data: validationCatalog,
 };
 const normalizedApprovalCatalogEnvelope = {
-  schemaVersion: 2 as const,
+  schemaVersion: 1 as const,
   data: approvalCatalog,
 };
 const approvalCatalogEnvelope = {
@@ -287,7 +287,7 @@ const sourceLineage = {
   version: draft.version,
   baseReleaseId: null,
 } as const;
-const buildPlan = frozenPublicationPlanDataSchemaV2.parse({
+const buildPlan = frozenPublicationPlanDataSchemaV1.parse({
   configuration: 'configured',
   plannedReleaseId: ids.plannedRelease,
   sourceLineage,
@@ -391,7 +391,7 @@ async function publicationAssetFacts() {
   if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
   const assetSubmissionEnvelope = submissionContentCodec.encode(projected.data);
   const assetContentHash = canonicalHash(assetSubmissionEnvelope);
-  const assetBuildPlan = frozenPublicationPlanDataSchemaV2.parse({
+  const assetBuildPlan = frozenPublicationPlanDataSchemaV1.parse({
     ...buildPlan,
     sourceLineage: {
       ...sourceLineage,
@@ -436,7 +436,7 @@ function packageRelationPublicationFacts() {
   });
   const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
   const withTarget = (cardManifestHash: string) => (
-    trustedCatalogSnapshotDataSchemaV2.parse({
+    trustedCatalogSnapshotDataSchemaV1.parse({
       ...catalog(cardManifestHash),
       packages: [{
         availability: 'available',
@@ -455,11 +455,11 @@ function packageRelationPublicationFacts() {
     })
   );
   const relationValidationCatalogEnvelope = {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: withTarget(`sha256:${'c'.repeat(64)}`),
   };
   const relationApprovalCatalogEnvelope = {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: withTarget(`sha256:${'d'.repeat(64)}`),
   };
   const relationSnapshotData = validationSnapshotDataSchemaV1.parse({
@@ -482,7 +482,7 @@ function packageRelationPublicationFacts() {
     snapshotHash: relationSnapshotHash,
     contentHash: relationContentHash,
   };
-  const relationBuildPlan = frozenPublicationPlanDataSchemaV2.parse({
+  const relationBuildPlan = frozenPublicationPlanDataSchemaV1.parse({
     ...buildPlan,
     sourceLineage: relationSourceLineage,
     approvalCatalog: relationApprovalCatalogEnvelope,

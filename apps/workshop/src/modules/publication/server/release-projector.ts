@@ -9,9 +9,9 @@ import {
 } from '@/modules/resolution/domain';
 import {
   packageReleaseAuthoringSnapshotCodec,
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV1,
   publicationBuildCodec,
-  type PackageReleasePrivateDataV3,
+  type PackageReleasePrivateDataV1,
   type PackageReleaseEntryV1,
   type PackageReleaseRelationV1,
 } from '@/modules/publication/domain';
@@ -115,7 +115,7 @@ function projectEntries(
 export function projectPackageRelease(
   read: PublicationFinalizationRead,
   publishedAt: string,
-): PackageReleasePrivateDataV3 {
+): PackageReleasePrivateDataV1 {
   try {
     const build = read.build.data;
     const plan = build.buildPlan.data;
@@ -178,7 +178,7 @@ export function projectPackageRelease(
       };
     });
 
-    return packageReleasePrivateDataSchemaV3.parse({
+    return packageReleasePrivateDataSchemaV1.parse({
       releaseId: plan.plannedReleaseId,
       releasePublicationId: lineage.releasePublicationId,
       sourceLineage: lineage,

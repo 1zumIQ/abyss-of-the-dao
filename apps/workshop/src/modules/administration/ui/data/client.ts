@@ -15,7 +15,6 @@ import {
 } from '@/modules/administration/domain';
 import {
   requestWorkshopData,
-  WorkshopDataError,
 } from '@/modules/client-data';
 import {
   workshopPublisherDetailResponseSchemaV1,
@@ -37,7 +36,7 @@ import {
   workshopPackageReleaseGovernanceResponseCodec,
   type ListWorkshopPackageGovernanceQueryV1,
   type ListWorkshopPackageReleaseGovernanceQueryV1,
-  type WorkshopPackageGovernanceReadModelV2,
+  type WorkshopPackageGovernanceReadModelV1,
   type WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 
@@ -151,22 +150,12 @@ function packageGovernancePath(
 
 export async function getAdministrationPackages(
   query: ListWorkshopPackageGovernanceQueryV1,
-): Promise<WorkshopPackageGovernanceReadModelV2> {
+): Promise<WorkshopPackageGovernanceReadModelV1> {
   const response = await requestWorkshopData(
     packageGovernancePath(query),
     workshopPackageGovernanceResponseCodec.decodedSchema,
   );
-  if (response.data.sourceGovernanceSchemaVersion !== 2) {
-    throw new WorkshopDataError(
-      'decode',
-      '软件包治理接口返回了不受管理界面支持的旧版数据',
-      200,
-    );
-  }
-  return {
-    items: response.data.items,
-    nextCursor: response.data.nextCursor,
-  };
+  return response.data;
 }
 
 function packageReleasePath(

@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import { describe, expect, it } from 'vitest';
 
-import { releaseDocumentWireSchemaV2 } from './release-document';
+import { releaseDocumentWireSchemaV1 } from './release-document';
 import {
   consumerReleaseAssetPageCodec,
   consumerReleaseContentCodec,
@@ -19,7 +19,7 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
 } from './release-document-presentation';
-import { registryAvailablePackageSchemaV3 } from './snapshot-index';
+import { registryAvailablePackageSchemaV1 } from './snapshot-index';
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
@@ -62,8 +62,8 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       '^1.0.0',
     ]),
   ]);
-  const document = releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
     package: {
       type: 'dlc',
       id: packageId,
@@ -136,7 +136,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       mediaType: 'application/json',
     },
   } as const;
-  const workshopPackage = registryAvailablePackageSchemaV3.parse({
+  const workshopPackage = registryAvailablePackageSchemaV1.parse({
     packageId,
     type: 'dlc',
     availability: 'available',
@@ -249,7 +249,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture();
     const worldbookEntryId = entryId(1);
     const regexEntryId = entryId(2);
-    const document = releaseDocumentWireSchemaV2.parse({
+    const document = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       entries: {
         [worldbookEntryId]: {
@@ -288,7 +288,7 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
     const [release] = current.workshopPackage.releases;
-    const workshopPackage = registryAvailablePackageSchemaV3.parse({
+    const workshopPackage = registryAvailablePackageSchemaV1.parse({
       ...current.workshopPackage,
       releases: [{
         ...release,
@@ -384,7 +384,7 @@ describe('consumer ReleaseDocument presentation', () => {
       consumerReleaseAssetPageCodec.encode(secondAssetPage),
     ).data).toEqual(secondAssetPage);
 
-    const detailDocument = releaseDocumentWireSchemaV2.parse({
+    const detailDocument = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       entries: {
         ...current.document.entries,
@@ -425,7 +425,7 @@ describe('consumer ReleaseDocument presentation', () => {
       `  --private-token: "${'界'.repeat(30_000)}";`,
       '}',
     ].join('\n');
-    const document = releaseDocumentWireSchemaV2.parse({
+    const document = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       ordering: {
         ...current.document.ordering,
@@ -493,7 +493,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const worldbookEntryId = entryId(1);
     const characterEntryId = entryId(2);
     const regexEntryId = entryId(3);
-    const document = releaseDocumentWireSchemaV2.parse({
+    const document = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       entries: {
         [worldbookEntryId]: {
@@ -646,7 +646,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('keeps text cursors on Unicode scalar boundaries', () => {
     const current = fixture();
     const source = `${'a'.repeat(65_535)}🧭tail`;
-    const document = releaseDocumentWireSchemaV2.parse({
+    const document = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       readme: source,
     });
@@ -678,7 +678,7 @@ describe('consumer ReleaseDocument presentation', () => {
 
   it('fails closed on duplicated Index fact drift and unknown future views', () => {
     const current = fixture();
-    const drifted = registryAvailablePackageSchemaV3.parse({
+    const drifted = registryAvailablePackageSchemaV1.parse({
       ...current.workshopPackage,
       releases: [{
         ...current.workshopPackage.releases[0],

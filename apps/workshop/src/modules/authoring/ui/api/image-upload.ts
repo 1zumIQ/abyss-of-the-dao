@@ -6,17 +6,17 @@ import {
 } from '#workshop/provider/client-upload';
 
 import {
-  attachedNormalizedImageSchemaV3,
-  begunImageUploadSchemaV3,
+  attachedNormalizedImageSchemaV1,
+  begunImageUploadSchemaV1,
   cancelledImageUploadSchemaV1,
-  normalizedImageUploadSchemaV3,
+  normalizedImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   workshopSourceImageDeclarationSchema,
   workshopSourceImageMetadataSchema,
-  type AttachedNormalizedImageV3,
-  type NormalizedImageUploadV3,
+  type AttachedNormalizedImageV1,
+  type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
 
 import {
@@ -101,16 +101,16 @@ export async function uploadAndAttachImage(input: Readonly<{
     | Readonly<{ kind: 'replace'; assetId: string }>;
   onProgress?: (percentage: number) => void;
 }>): Promise<Readonly<{
-  normalized: NormalizedImageUploadV3['data'];
-  attached: AttachedNormalizedImageV3['data'];
+  normalized: NormalizedImageUploadV1['data'];
+  attached: AttachedNormalizedImageV1['data'];
 }>> {
   await validateSourceImageBeforeUpload(input.file);
   const clientRequestId = uuidV7();
   const begun = await requestEnvelope(
     '/workshop/api/assets/upload-intents',
-    begunImageUploadSchemaV3,
+    begunImageUploadSchemaV1,
     jsonRequest('POST', {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: input.draftId,
         clientRequestId,
@@ -119,21 +119,19 @@ export async function uploadAndAttachImage(input: Readonly<{
       },
     }),
   );
-  let normalized: NormalizedImageUploadV3;
+  let normalized: NormalizedImageUploadV1;
   try {
     await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
       handleUploadUrl: '/workshop/api/assets/uploads',
       clientPayload: begun.data.uploadIntentId,
-      ...(begun.data.uploadGrant === undefined
-        ? {}
-        : { uploadGrant: begun.data.uploadGrant }),
+      uploadGrant: begun.data.uploadGrant,
       onProgress: input.onProgress,
     });
     normalized = await requestEnvelope(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-      normalizedImageUploadSchemaV3,
+      normalizedImageUploadSchemaV1,
       jsonRequest('POST', {
-        schemaVersion: 3,
+        schemaVersion: 1,
         data: { uploadIntentId: begun.data.uploadIntentId },
       }),
     );
@@ -143,9 +141,9 @@ export async function uploadAndAttachImage(input: Readonly<{
   }
   const attached = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
-    attachedNormalizedImageSchemaV3,
+    attachedNormalizedImageSchemaV1,
     jsonRequest('POST', {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId: input.draftId,
         uploadIntentId: begun.data.uploadIntentId,

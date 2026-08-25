@@ -38,7 +38,7 @@ function request(
 
 function deleteCommand(reason = 'Policy violation') {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId,
       packageRecordId,
@@ -52,7 +52,7 @@ function deleteCommand(reason = 'Policy violation') {
 
 function restoreCommand() {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId,
       packageRecordId,
@@ -64,7 +64,7 @@ function restoreCommand() {
   };
 }
 
-function legacyRestoreCommand(expectedDeletedAt = deletedAt) {
+function obsoleteRestoreCommand(expectedDeletedAt = deletedAt) {
   return {
     schemaVersion: 1 as const,
     data: {
@@ -80,7 +80,7 @@ function service(): WorkshopModerationRequestService {
   return {
     softDeletePackage: vi.fn(async (_request, command) => ({
       sourceCommandSchemaVersion: command.schemaVersion,
-      mutationId: command.schemaVersion === 2 ? command.data.mutationId : null,
+      mutationId: command.data.mutationId,
       state: {
         packageRecordId,
         packageId,
@@ -95,7 +95,7 @@ function service(): WorkshopModerationRequestService {
     })),
     restorePackage: vi.fn(async (_request, command) => ({
       sourceCommandSchemaVersion: command.schemaVersion,
-      mutationId: command.schemaVersion === 2 ? command.data.mutationId : null,
+      mutationId: command.data.mutationId,
       state: {
         packageRecordId,
         packageId,
@@ -131,7 +131,7 @@ function handlers(
 const params = Promise.resolve({ packageRecordId });
 
 describe('Workshop moderation HTTP handlers', () => {
-  it('soft-deletes a package through a private same-origin V2 response', async () => {
+  it('soft-deletes a package through a private same-origin v1 response', async () => {
     const { handlers: http, routeService } = handlers();
     const response = await http.softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
@@ -143,9 +143,9 @@ describe('Workshop moderation HTTP handlers', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
-        sourceCommandSchemaVersion: 2,
+        sourceCommandSchemaVersion: 1,
         mutationId,
         changed: true,
         state: {
@@ -166,12 +166,12 @@ describe('Workshop moderation HTTP handlers', () => {
     );
   });
 
-  it('rejects an exact historical V1 command through the generic request failure', async () => {
+  it('rejects the obsolete pre-rebaseline command structure', async () => {
     const { handlers: http, routeService } = handlers();
     const response = await http.restorePackage(
       request(
         `/workshop/api/admin/packages/${packageRecordId}/restore`,
-        legacyRestoreCommand(),
+        obsoleteRestoreCommand(),
         'POST',
       ),
       params,
@@ -224,7 +224,7 @@ describe('Workshop moderation HTTP handlers', () => {
   it('fails closed for future versions, empty reasons, and path/body mismatches', async () => {
     const { handlers: http, routeService } = handlers();
     const inputs = [
-      { ...deleteCommand(), schemaVersion: 3 },
+      { ...deleteCommand(), schemaVersion: 2 },
       deleteCommand(''),
       {
         schemaVersion: 1,
@@ -235,7 +235,7 @@ describe('Workshop moderation HTTP handlers', () => {
         },
       },
       {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           ...deleteCommand().data,
           packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39299',
@@ -295,7 +295,7 @@ describe('Workshop moderation HTTP handlers', () => {
     await expect(response.text()).resolves.not.toContain('private timestamp');
   });
 
-  it('maps mutation ID reuse to a safe V1 error-lineage conflict', async () => {
+  it('maps mutation ID reuse to a safe v1 error-lineage conflict', async () => {
     const routeService = service();
     vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
       new WorkshopModerationError('MUTATION_ID_CONFLICT', 'private command fingerprint'),

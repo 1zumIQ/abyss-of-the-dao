@@ -6,10 +6,10 @@ import {
 
 import {
   DAOYUAN_CORE_COMPONENT_ID,
-  cardManifestDataSchemaV2,
+  cardManifestDataSchemaV1,
   externalResolverNodeIdSchema,
   resolverRelationMapSchemaV1,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
 } from './contracts';
 import {
   createKnownDependencyGraph,
@@ -117,13 +117,13 @@ type CatalogNode = DependencyGraphNode & Readonly<{
 }>;
 
 type CardManifestCatalogTargets = Readonly<{
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
   externalNodes: readonly CardManifestExternalNodeV1[];
   nodes: readonly CatalogNode[];
 }>;
 
-function parseManifest(manifestInput: unknown): CardManifestDataV2 {
-  const parsed = cardManifestDataSchemaV2.safeParse(manifestInput);
+function parseManifest(manifestInput: unknown): CardManifestDataV1 {
+  const parsed = cardManifestDataSchemaV1.safeParse(manifestInput);
   if (parsed.success) return parsed.data;
   throw new CardManifestCatalogIntegrityError(
     'CardManifest is structurally invalid',
@@ -155,7 +155,7 @@ function hasExactRelations(
 }
 
 function validateWorkshopCharacterRegexContract(
-  manifest: CardManifestDataV2,
+  manifest: CardManifestDataV1,
 ): void {
   const {
     componentIds,
@@ -320,7 +320,7 @@ export function validateCardManifestCatalogTargetIntegrity(
 export function validateCardManifestCatalogIntegrity(
   manifestInput: unknown,
   externalNodeInventoryInput: unknown = [],
-): CardManifestDataV2 {
+): CardManifestDataV1 {
   const { manifest, nodes } = validateCardManifestCatalogTargetIntegrity(
     manifestInput,
     externalNodeInventoryInput,

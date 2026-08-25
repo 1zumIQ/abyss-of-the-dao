@@ -14,6 +14,7 @@ const emptyConfig: ModuleBoundaryConfig = {
   privateAreas: [],
   testSupportEntries: [],
   allowedEntryEdges: [],
+  allowedEntryFamilies: [],
 };
 
 describe('module boundary verification', () => {
@@ -382,6 +383,119 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('allows an entry family only for its exact eligible sources and targets', () => {
+    const familyConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        publicEntry('catalog.eligible', 'eligible'),
+        publicEntry('catalog.outside', 'outside'),
+        publicEntry('catalog.target', 'target'),
+      ],
+      allowedEntryFamilies: [{
+        id: 'catalog-readers',
+        sourceIds: ['catalog.eligible'],
+        targetIds: ['catalog.target'],
+      }],
+    };
+    usingProject({
+      'src/modules/catalog/eligible/index.ts':
+        "import { value } from '@/modules/catalog/target';\nexport const eligible = value;\n",
+      'src/modules/catalog/outside/index.ts':
+        "import { value } from '@/modules/catalog/target';\nexport const outside = value;\n",
+      'src/modules/catalog/target/index.ts': 'export const value = 1;\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), familyConfig);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          rule: 'disallowed-entry-edge',
+          from: 'src/modules/catalog/outside/index.ts',
+          to: 'src/modules/catalog/target/index.ts',
+        }),
+      ]);
+    });
+  });
+
+  it.each([
+    {
+      name: 'unknown family source',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.unknown'], targetIds: ['catalog.b'] }],
+      allowedEntryEdges: [],
+      message: 'Allowed entry family family has unknown source catalog.unknown.',
+    },
+    {
+      name: 'unknown family target',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.unknown'] }],
+      allowedEntryEdges: [],
+      message: 'Allowed entry family family has unknown target catalog.unknown.',
+    },
+    {
+      name: 'duplicate family source',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a', 'catalog.a'], targetIds: ['catalog.b'] }],
+      allowedEntryEdges: [],
+      message: 'Allowed entry family family has duplicate source catalog.a.',
+    },
+    {
+      name: 'duplicate family target',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b', 'catalog.b'] }],
+      allowedEntryEdges: [],
+      message: 'Allowed entry family family has duplicate target catalog.b.',
+    },
+    {
+      name: 'duplicate family id',
+      allowedEntryFamilies: [
+        { id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'] },
+        { id: 'family', sourceIds: ['catalog.c'], targetIds: ['catalog.a'] },
+      ],
+      allowedEntryEdges: [],
+      message: 'duplicate allowed entry family id family',
+    },
+    {
+      name: 'duplicate explicit edge',
+      allowedEntryFamilies: [],
+      allowedEntryEdges: [
+        { from: 'catalog.a', to: 'catalog.b' },
+        { from: 'catalog.a', to: 'catalog.b' },
+      ],
+      message: 'duplicate allowed edge catalog.a -> catalog.b',
+    },
+    {
+      name: 'family and explicit edge overlap',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'] }],
+      allowedEntryEdges: [{ from: 'catalog.a', to: 'catalog.b' }],
+      message: 'Allowed entry family family duplicates explicit edge catalog.a -> catalog.b.',
+    },
+    {
+      name: 'entry family overlap',
+      allowedEntryFamilies: [
+        { id: 'first', sourceIds: ['catalog.a', 'catalog.c'], targetIds: ['catalog.b'] },
+        { id: 'second', sourceIds: ['catalog.c'], targetIds: ['catalog.b'] },
+      ],
+      allowedEntryEdges: [],
+      message: 'Allowed entry families first and second overlap at catalog.c -> catalog.b.',
+    },
+  ])('rejects $name', ({ allowedEntryFamilies, allowedEntryEdges, message }) => {
+    const config: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        publicEntry('catalog.a', 'a'),
+        publicEntry('catalog.b', 'b'),
+        publicEntry('catalog.c', 'c'),
+      ],
+      allowedEntryFamilies,
+      allowedEntryEdges,
+    };
+    usingProject({
+      'src/modules/catalog/a/index.ts': 'export const a = true;\n',
+      'src/modules/catalog/b/index.ts': 'export const b = true;\n',
+      'src/modules/catalog/c/index.ts': 'export const c = true;\n',
+    }, (projectRoot) => {
+      expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues).toContainEqual({
+        rule: 'invalid-boundary-config',
+        message,
+      });
+    });
+  });
+
   it('requires strict resource files to have an explicit owner', () => {
     usingProject({
       'src/app/anchor.ts': 'export const anchor = true;\n',
@@ -503,6 +617,19 @@ describe('module boundary verification', () => {
 
 function buildGraph(projectRoot: string, sourceRoots: readonly string[] = ['src']) {
   return buildImportGraph({ projectRoot, tsconfigPath: 'tsconfig.json', sourceRoots });
+}
+
+function publicEntry(
+  id: string,
+  directory: string,
+): ModuleBoundaryConfig['publicEntries'][number] {
+  return {
+    id,
+    sourceRoot: `src/modules/catalog/${directory}`,
+    entryFile: `src/modules/catalog/${directory}/index.ts`,
+    importPath: `@/modules/catalog/${directory}`,
+    runtimeKind: 'browser-safe',
+  };
 }
 
 function usingProject(

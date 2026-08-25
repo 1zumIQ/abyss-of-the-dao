@@ -159,7 +159,7 @@ function canonicalHash(value: unknown): string {
 const registryReleaseSourceHash = canonicalHash(registryReleaseSourceEnvelope);
 const registryFailureHash = canonicalHash(registryFailureEnvelope);
 const registryCoreInputEnvelope = {
-  schemaVersion: 2,
+  schemaVersion: 1,
   data: {
     configuration: 'configured',
     plannedReleaseId: ids.release,
@@ -181,7 +181,7 @@ const registryCoreInputEnvelope = {
       baseReleaseId: null,
     },
     approvalCatalog: {
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { cardManifests: [], packages: [] },
     },
     approvalCatalogHash: hash,
@@ -286,7 +286,7 @@ function deleteCommand(
   expectedAvailabilityRevision = 0,
 ) {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId: nextMutationId(),
       packageRecordId,
@@ -304,7 +304,7 @@ function restoreCommand(
   expectedAvailabilityRevision = 1,
 ) {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId: nextMutationId(),
       packageRecordId: ids.publishedPackage,
@@ -316,7 +316,7 @@ function restoreCommand(
   };
 }
 
-function deleteCommandV2(input: Readonly<{
+function deleteCommandV1(input: Readonly<{
   mutationId?: string;
   packageRecordId?: string;
   expectedAvailabilityRevision?: number;
@@ -324,7 +324,7 @@ function deleteCommandV2(input: Readonly<{
   reason?: string;
 }> = {}) {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId: input.mutationId ?? ids.mutationDelete,
       packageRecordId: input.packageRecordId ?? ids.publishedPackage,
@@ -337,7 +337,7 @@ function deleteCommandV2(input: Readonly<{
   };
 }
 
-function restoreCommandV2(input: Readonly<{
+function restoreCommandV1(input: Readonly<{
   mutationId?: string;
   packageRecordId?: string;
   expectedAvailabilityRevision: number;
@@ -345,7 +345,7 @@ function restoreCommandV2(input: Readonly<{
   reason?: string;
 }>) {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId: input.mutationId ?? ids.mutationRestore,
       packageRecordId: input.packageRecordId ?? ids.publishedPackage,
@@ -745,7 +745,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     const dlc = firstPage.items[0]!;
     const deleted = await inTransaction((transaction) => (
       moderationService.softDeletePackage(moderator, transaction, {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId: nextMutationId(),
           packageRecordId: dlc.packageRecordId,
@@ -775,7 +775,7 @@ describe('Drizzle Workshop moderation persistence', () => {
 
     const restored = await inTransaction((transaction) => (
       moderationService.restorePackage(moderator, transaction, {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId: nextMutationId(),
           packageRecordId: ids.dlcPackage,
@@ -793,7 +793,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
     await expect(inTransaction((transaction) => (
       moderationService.softDeletePackage(moderator, transaction, {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId: nextMutationId(),
           packageRecordId: ids.dlcPackage,
@@ -815,7 +815,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleteInput,
     ));
     expect(deleted).toMatchObject({
-      sourceCommandSchemaVersion: 2,
+      sourceCommandSchemaVersion: 1,
       mutationId: deleteInput.data.mutationId,
       changed: true,
       state: {
@@ -840,7 +840,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       restoreInput,
     ));
     expect(restored).toMatchObject({
-      sourceCommandSchemaVersion: 2,
+      sourceCommandSchemaVersion: 1,
       mutationId: restoreInput.data.mutationId,
       changed: true,
       state: { deletedAt: null, deletedByProfileId: null },
@@ -869,11 +869,11 @@ describe('Drizzle Workshop moderation persistence', () => {
     ));
     expect(auditDetails).toEqual([
       expect.objectContaining({
-        sourceAuditSchemaVersion: 2,
+        sourceAuditSchemaVersion: 1,
         eventId: deleteInput.data.mutationId,
         action: 'soft_delete',
         commandLineage: {
-          sourceCommandSchemaVersion: 2,
+          sourceCommandSchemaVersion: 1,
           mutationId: deleteInput.data.mutationId,
           expectedAvailability: 'available',
           expectedAvailabilityRevision: 0,
@@ -898,11 +898,11 @@ describe('Drizzle Workshop moderation persistence', () => {
         reason: 'Policy violation',
       }),
       expect.objectContaining({
-        sourceAuditSchemaVersion: 2,
+        sourceAuditSchemaVersion: 1,
         eventId: restoreInput.data.mutationId,
         action: 'restore',
         commandLineage: {
-          sourceCommandSchemaVersion: 2,
+          sourceCommandSchemaVersion: 1,
           mutationId: restoreInput.data.mutationId,
           expectedAvailability: 'withdrawn',
           expectedAvailabilityRevision: 1,
@@ -935,16 +935,16 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
   });
 
-  it('purely replays the exact V2 outcome after response loss and a later ABA cycle', async () => {
+  it('purely replays the exact current outcome after response loss and a later ABA cycle', async () => {
     const service = moderation();
-    const command = deleteCommandV2();
+    const command = deleteCommandV1();
     const deleted = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
       transaction,
       command,
     ));
     expect(deleted).toMatchObject({
-      sourceCommandSchemaVersion: 2,
+      sourceCommandSchemaVersion: 1,
       mutationId: ids.mutationDelete,
       changed: true,
       state: {
@@ -966,13 +966,13 @@ describe('Drizzle Workshop moderation persistence', () => {
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommandV2({
+      restoreCommandV1({
         expectedAvailabilityRevision: deleted.state.availabilityRevision,
         expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
       }),
     ));
     expect(restored).toMatchObject({
-      sourceCommandSchemaVersion: 2,
+      sourceCommandSchemaVersion: 1,
       mutationId: ids.mutationRestore,
       changed: true,
       state: {
@@ -1004,9 +1004,9 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(2);
   });
 
-  it('converges concurrent exact V2 retries on one transition and audit', async () => {
+  it('converges concurrent exact current retries on one transition and audit', async () => {
     const service = moderation();
-    const command = deleteCommandV2();
+    const command = deleteCommandV1();
     const [first, second] = await Promise.all([
       inTransaction((transaction) => service.softDeletePackage(
         moderator,
@@ -1029,18 +1029,18 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(1);
   });
 
-  it('allows only one V2 command to consume the same availability token', async () => {
+  it('allows only one current command to consume the same availability token', async () => {
     const service = moderation();
     const outcomes = await Promise.allSettled([
       inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({ mutationId: ids.mutationDelete, reason: 'First report' }),
+        deleteCommandV1({ mutationId: ids.mutationDelete, reason: 'First report' }),
       )),
       inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({ mutationId: ids.mutationSecond, reason: 'Second report' }),
+        deleteCommandV1({ mutationId: ids.mutationSecond, reason: 'Second report' }),
       )),
     ]);
 
@@ -1052,9 +1052,9 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(1);
   });
 
-  it('rejects reuse of a V2 mutation ID across command identities', async () => {
+  it('rejects reuse of a current mutation ID across command identities', async () => {
     const service = moderation();
-    const command = deleteCommandV2();
+    const command = deleteCommandV1();
     const deleted = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
       transaction,
@@ -1075,7 +1075,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       () => inTransaction((transaction) => service.restorePackage(
         moderator,
         transaction,
-        restoreCommandV2({
+        restoreCommandV1({
           mutationId: ids.mutationDelete,
           expectedAvailabilityRevision: deleted.state.availabilityRevision,
           expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
@@ -1084,7 +1084,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       () => inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({
+        deleteCommandV1({
           mutationId: ids.mutationDelete,
           packageRecordId: ids.dlcPackage,
           expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
@@ -1093,7 +1093,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       () => inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({
+        deleteCommandV1({
           mutationId: ids.mutationDelete,
           reason: 'Different reason',
         }),
@@ -1101,7 +1101,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       () => inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({
+        deleteCommandV1({
           mutationId: ids.mutationDelete,
           expectedAvailabilityRevision: 2,
           expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
@@ -1117,18 +1117,18 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(1);
   });
 
-  it('serializes the same V2 mutation ID across different packages', async () => {
+  it('serializes the same current mutation ID across different packages', async () => {
     const service = moderation();
     const outcomes = await Promise.allSettled([
       inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2(),
+        deleteCommandV1(),
       )),
       inTransaction((transaction) => service.softDeletePackage(
         moderator,
         transaction,
-        deleteCommandV2({
+        deleteCommandV1({
           packageRecordId: ids.dlcPackage,
           expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
           reason: 'Official content maintenance',
@@ -1155,14 +1155,14 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
   });
 
-  it('rejects a V2 replay whose audited package ID disagrees with authority', async () => {
-    const command = deleteCommandV2({ mutationId: ids.mutationSecond });
+  it('rejects a current replay whose audited package ID disagrees with authority', async () => {
+    const command = deleteCommandV1({ mutationId: ids.mutationSecond });
     const mismatchedEnvelope = workshopModerationAuditCodec.encode({
-      sourceAuditSchemaVersion: 2,
+      sourceAuditSchemaVersion: 1,
       eventId: ids.mutationSecond,
       action: 'soft_delete',
       commandLineage: {
-        sourceCommandSchemaVersion: 2,
+        sourceCommandSchemaVersion: 1,
         mutationId: ids.mutationSecond,
         expectedAvailability: command.data.expectedAvailability,
         expectedAvailabilityRevision: command.data.expectedAvailabilityRevision,
@@ -1225,7 +1225,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     const deleted = await inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
-      deleteCommandV2({
+      deleteCommandV1({
         expectedAvailabilityUpdatedAt: '2026-07-19T08:00:00+08:00',
       }),
     ));
@@ -1241,14 +1241,14 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(workshopModerationAuditCodec.decode(audit!.details_envelope).data)
       .toMatchObject({
         commandLineage: {
-          sourceCommandSchemaVersion: 2,
+          sourceCommandSchemaVersion: 1,
           expectedAvailabilityUpdatedAt: '2026-07-19T08:00:00+08:00',
         },
       });
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
-      deleteCommandV2({
+      deleteCommandV1({
         expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
       }),
     ))).rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
@@ -1276,7 +1276,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     const v2 = await inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
-      deleteCommandV2(),
+      deleteCommandV1(),
     ));
     const second = await inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
@@ -1312,7 +1312,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     }
     const restored = await inTransaction((transaction) => (
       moderation().restorePackage(moderator, transaction, {
-        schemaVersion: 2,
+        schemaVersion: 1,
         data: {
           mutationId: nextMutationId(),
           packageRecordId: ids.dlcPackage,
@@ -1330,7 +1330,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
   });
 
-  it('rolls back a claimed V2 audit when the package update cannot complete', async () => {
+  it('rolls back a claimed current audit when the package update cannot complete', async () => {
     await database.exec(`
       create function workshop_test_skip_moderation_update() returns trigger
       language plpgsql as $$
@@ -1350,7 +1350,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
-      deleteCommandV2(),
+      deleteCommandV1(),
     ))).rejects.toMatchObject({ code: 'MODERATION_DATA_INTEGRITY_FAILED' });
     expect(await readPackageAvailability()).toMatchObject({
       deleted_at: null,
@@ -1365,7 +1365,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
-      deleteCommandV2(),
+      deleteCommandV1(),
     ))).rejects.toThrow('Registry enqueue failed');
 
     expect(registryReservationCalls).toEqual([ids.publishedPackage]);
@@ -1398,7 +1398,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     await expect(inTransaction((transaction) => moderation().restorePackage(
       moderator,
       transaction,
-      restoreCommandV2({
+      restoreCommandV1({
         expectedAvailabilityRevision: Number.MAX_SAFE_INTEGER,
         expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
       }),
@@ -1580,11 +1580,11 @@ describe('Drizzle Workshop moderation persistence', () => {
   it('rejects an occupied current mutation identity before transitioning', async () => {
     const command = deleteCommand();
     const existingDetails = workshopModerationAuditCodec.encode({
-      sourceAuditSchemaVersion: 2,
+      sourceAuditSchemaVersion: 1,
       eventId: command.data.mutationId,
       action: 'soft_delete',
       commandLineage: {
-        sourceCommandSchemaVersion: 2,
+        sourceCommandSchemaVersion: 1,
         mutationId: command.data.mutationId,
         expectedAvailability: command.data.expectedAvailability,
         expectedAvailabilityRevision: command.data.expectedAvailabilityRevision,

@@ -10,13 +10,13 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
+import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
+import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 
 import { PackageCard } from '@/modules/registry/ui/PackageCard';
-import { useWorkshopWindowVirtualizer } from './useWorkshopWindowVirtualizer';
 
 export interface VirtualizedPackageGridProps<
-  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 > {
   items: readonly Item[];
   downloadCounts: ReadonlyMap<string, number> | null;
@@ -105,7 +105,7 @@ function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
  * below the threshold always stay on the plain grid.
  */
 export function VirtualizedPackageGrid<
-  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 >({
   items,
   downloadCounts,
@@ -151,7 +151,7 @@ export function VirtualizedPackageGrid<
   const {
     isActive: isVirtualizing,
     virtualizer: rowVirtualizer,
-  } = useWorkshopWindowVirtualizer<HTMLDivElement>({
+  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,

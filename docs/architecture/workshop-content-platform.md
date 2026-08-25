@@ -52,7 +52,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 - 可选依赖、peer dependency、recommend、provide 或 replace 等扩展依赖语义。
 - MOD 共同维护者、所有权转移、组织发布者或 Workshop fork 功能。
 
-第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。正式 `.dymod` 已按 Patch 1 走 private 交付：canonical Workshop 入口以 `200` 能力 Envelope 签发短期 exact-object 读取能力，浏览器再以无 Cookie/Auth/DPoP headers 的独立请求读取 private 对象；历史 V1 public artifact 只保留到逐环境迁移和 cleanup 完成。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
+第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。正式 `.dymod` 已按 Patch 1 走 private 交付：canonical Workshop 入口以 `200` 能力 Envelope 签发短期 exact-object 读取能力，浏览器再以无 Cookie/Auth/DPoP headers 的独立请求读取 private 对象；pre-launch public artifact bytes 已在环境 rebaseline 中清理，当前 Registry 不保留 public artifact locator。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
 
 ## 3. 核心术语
 
@@ -899,7 +899,7 @@ type EntryOrdering = {
 - 用户添加、删除、升级或点击“修复依赖”的动作本身授权求解；成功结果原子更新内存 `proposed`，全部直接和传递变化进入同一预览并提供整次动作撤销，不再增加“接受完整修复”状态。无解时不提交部分 closure；保留上一份完整图，仅叠加直接动作与已证明的最小冲突关系。
 - 当前未应用动作可以临时区分用户加入与求解器加入，用于解释、撤销和清理。用户卸载 package 或停用普通 component 分别形成 hard exclusion，resolver 不得偷偷重加。repair 可以添加缺失传递依赖、改变未 pin package 版本、移除仅由本次会话求解器自动加入且尚未真实安装的 package，并省略冲突的普通 component soft preference；不能删除或停用任何 `actual` package、覆盖 pin 或撤销 exclusion。
 - 目录 package 卡片使用 split `+`：主按钮按 latest 偏好加入但不锁定，下拉列当前 Index 最新三个 `available` exact versions 并在选择后 hard-pin。固定 `available` release 详情只使用普通 `+` 或“切换到 vX.Y.Z”，不再重复版本下拉；同版本显示“已安装/已选择”。锁定、取消锁定和移除从 package/release 详情、预览图节点详情或配置详情显式执行；`yanked` release 没有新增、切换或锁定入口。
-- 可展开的“预览”面板不是候选篮子，而是 `proposal` 的单一选择依赖图，并以 `actual` 提供 before 对照。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。运行停用但仍被选择的节点留在图中；已停用普通组件进入统一差异并从主闭包退出，物理可寻址普通 candidate 进入“未激活组件”并提供“激活”，未选中的受评审 implementation 单列为“其他角色池方案”并提供“切换到”。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
+- 可展开的“预览”面板不是候选篮子，而是 `proposal` 的单一选择依赖图，并以 `actual` 提供 before 对照。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。运行停用但仍被选择的节点留在图中；已停用普通组件进入统一差异并从主闭包退出，物理可寻址普通 candidate 进入“未激活组件”并提供“激活”，未选中的受评审 implementation 单列为“其他方案”并提供“切换到”。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
 - 配置详情是同一状态和依赖图的展开视图，不创建左右窗口、第二面板或另一份 `actual/proposed`。真实本地正文和 PackageRelease 正文差异在同一节点或条目详情中展开。没有精确匹配 CardManifest 的本地角色卡时，只能给出 package-to-package 分析，并用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡。
 - 每个异步动作使用 `sessionRevision + actionId`；更换角色卡、撤销或后续动作后到达的旧 Worker 结果必须丢弃。V1 首次选择角色卡会合并之前加入的 package；更换角色卡会清空调整、锁定、排除与撤销历史后重建。
 - 完整结果只有 `valid`、`valid-with-warnings` 与 `invalid`。缺少硬依赖、核心不兼容、互斥、依赖环、PackageRelease 条目闭包矛盾、artifact hash prefix 矛盾、拟议结果仍包含 withdrawn/yanked 节点，或准备调整的组件无法唯一定位时必须阻断；用户修改、PackageRelease 非开关正文变化、外部作用域不可见和与本次调整无关的未匹配内容为 warning。
@@ -928,7 +928,7 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
-RegistrySnapshot descriptor V1、Registry Index V3 与 ReleaseDocument V2 的精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+RegistrySnapshot descriptor、Registry Index、CardManifest 与 ReleaseDocument 的 current-only v1 精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
 
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
@@ -966,7 +966,7 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
 
-Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与既有 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，core/hash 不匹配则清空旧的可选组件选择，并复用普通 resolver 从当前 Manifest/Registry 重新协调 package 与组件依赖。它不改变 package ledger v1-v3 的历史 readers，也不新增 component-selection 历史 reader。
+Tavern 本地 apply 的普通 CardComponent membership 不属于 Workshop 服务端配置。Scripts 在禁用的 `DaoYuan Workshop · Installation Ledger` 世界书控制条目中，以独立 `daoyuanWorkshopComponentSelection` Envelope v1 保存 `coreVersion + cardManifestHash + selectedComponentIds`，并与 package ledger 的 `installationId + revision + planHash` 同步 CAS 写入。这个 sidecar 只接受 current v1；空 selection 合法，缺失 selection 走当前 Manifest bootstrap，core/hash 不匹配则清空旧的可选组件选择，并复用普通 resolver 从当前 Manifest/Registry 重新协调 package 与组件依赖。package ledger 的当前 exact-image 形状直接成为唯一 Envelope v1；reader 不再接受旧 v1/v2 形状或原 v3 tag，不做 migration、回填或 grandfather。component-selection 同样不增加历史 reader，未知或损坏输入失败关闭。
 
 每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
 
@@ -1274,9 +1274,9 @@ Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelo
 迁移只在读取时生成内存视图，下一次成功写操作才在同一事务中保存当前 schema，GET 不产生迁移回写。
 没有登记历史版本的 pre-launch current-only 契约直接拒绝旧值。
 
-RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict schema
-lineage；writer 都只产生当前版本。Registry Index reader 对其 owning contract 已登记的 V1/V2 wire
-先验证 hash/身份，再纯迁移并复验当前 V3；descriptor V1 与 ReleaseDocument V2 没有历史 reader。
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict current-only v1
+schema lineage；writer/reader 都只接受各自当前 v1，先验证 canonical bytes、hash、签名与身份，不保留
+rebaseline 前 reader、migration 或 fallback。CardManifest 同样只接受当前 v1。
 V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；Local Preview
 Provider 消息使用同 build 的 current-only Envelope。LocalSnapshot 和临时方案均不得因 schema
 migration 写入任何持久介质。

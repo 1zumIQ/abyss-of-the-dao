@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphEdgeViewModelV2,
-  LocalPreviewGraphNodeViewModelV2,
-  LocalPreviewGraphComponentChoiceV2,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewGraphComponentChoiceV1,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import type {
@@ -171,7 +171,7 @@ afterEach(() => vi.restoreAllMocks());
 function node(
   nodeId: string,
   kind: 'component' | 'package',
-): LocalPreviewGraphNodeViewModelV2 {
+): LocalPreviewGraphNodeViewModelV1 {
   const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
@@ -204,14 +204,14 @@ function node(
 }
 
 function graphFixture(
-  nodesOverride?: readonly LocalPreviewGraphNodeViewModelV2[],
-  componentChoices: readonly LocalPreviewGraphComponentChoiceV2[] = [],
-): LocalPreviewGraphViewModelV2 {
+  nodesOverride?: readonly LocalPreviewGraphNodeViewModelV1[],
+  componentChoices: readonly LocalPreviewGraphComponentChoiceV1[] = [],
+): LocalPreviewGraphViewModelV1 {
   const nodes = nodesOverride ?? [
     node('component:daoyuan.core', 'component'),
     node('package:dlc:daoyuan.feature', 'package'),
   ];
-  const edges: readonly LocalPreviewGraphEdgeViewModelV2[] = nodes.length < 2 ? [] : [{
+  const edges: readonly LocalPreviewGraphEdgeViewModelV1[] = nodes.length < 2 ? [] : [{
     edgeId: 'conflict:component:daoyuan.core<->package:dlc:daoyuan.feature',
     kind: 'conflict',
     sourceNodeId: nodes[0]!.nodeId,
@@ -619,16 +619,16 @@ describe('LocalPreviewGraph', () => {
             version: '5.3.0',
             action: 'switch-role-pool',
             actionable: true,
-            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他角色池方案，可以切换',
+            accessibleText: 'Workshop 角色池注入，版本 5.3.0，其他方案，可以切换',
           },
-        ] as readonly LocalPreviewGraphComponentChoiceV2[])}
+        ] as readonly LocalPreviewGraphComponentChoiceV1[])}
         selectComponent={selectComponent}
         overlay={checkingOverlay()}
       />,
     );
 
     const inactiveRegion = screen.getByRole('group', { name: '未激活组件' });
-    const rolePoolRegion = screen.getByRole('group', { name: '其他角色池方案' });
+    const rolePoolRegion = screen.getByRole('group', { name: '其他方案' });
     expect(inactiveRegion).not.toHaveAttribute('open');
     expect(rolePoolRegion).not.toHaveAttribute('open');
     expect(screen.getByText('2 项内容')).toBeInTheDocument();
@@ -640,7 +640,7 @@ describe('LocalPreviewGraph', () => {
     })).toBeInTheDocument();
 
     fireEvent.click(within(inactiveRegion).getByText('未激活组件'));
-    fireEvent.click(within(rolePoolRegion).getByText('其他角色池方案'));
+    fireEvent.click(within(rolePoolRegion).getByText('其他方案'));
 
     expect(inactiveRegion).toHaveAttribute('open');
     expect(rolePoolRegion).toHaveAttribute('open');

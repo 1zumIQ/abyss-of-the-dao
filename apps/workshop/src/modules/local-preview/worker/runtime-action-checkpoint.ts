@@ -20,7 +20,7 @@ import type {
   LocalSnapshotV1,
 } from '@/modules/local-preview/domain/local-snapshot';
 import type {
-  LocalPreviewProjectionV3,
+  LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import {
@@ -31,7 +31,7 @@ import {
 
 export type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
-  previousClosure: HydratedReleaseDocumentClosureV1 | null;
+  previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   previousPackageContent: readonly (
     readonly [string, LocalPreviewPackageContentStateV1]
   )[];
@@ -61,8 +61,7 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   hasImportedCard: boolean;
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
-  actualClosure: HydratedReleaseDocumentClosureV1 | null;
-  closure: HydratedReleaseDocumentClosureV1 | null;
+  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
   packageContent: readonly (
@@ -72,7 +71,7 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: readonly (readonly [string, string])[];
   proposedReleases: readonly (readonly [string, string | null])[];
-  lastStableProjection: LocalPreviewProjectionV3;
+  lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
 export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
@@ -82,8 +81,7 @@ export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   hasImportedCard: boolean;
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
-  actualClosure: HydratedReleaseDocumentClosureV1 | null;
-  closure: HydratedReleaseDocumentClosureV1 | null;
+  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
@@ -91,7 +89,7 @@ export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: ReadonlyMap<string, string>;
   proposedReleases: ReadonlyMap<string, string | null>;
-  lastStableProjection: LocalPreviewProjectionV3;
+  lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
 export function createWorkshopPreviewWorkerActionCheckpoint(
@@ -104,8 +102,7 @@ export function createWorkshopPreviewWorkerActionCheckpoint(
     hasImportedCard: source.hasImportedCard,
     binding: source.binding,
     recognition: source.recognition,
-    actualClosure: source.actualClosure,
-    closure: source.closure,
+    evidenceClosure: source.evidenceClosure,
     actualState: source.actualState,
     proposalState: source.proposalState,
     packageContent: Object.freeze([...source.packageContent]),

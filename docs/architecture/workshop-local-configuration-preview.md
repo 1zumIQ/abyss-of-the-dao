@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-08-23
+> 最近更新：2026-08-24
 >
 > 决策记录：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
@@ -53,7 +53,7 @@ V1 明确不做：
 
 ### 1.2 Tavern：Scripts host 提供受控本地快照与应用
 
-当前 Tavern 集成通过 Scripts host、session-scoped Envelope v9 与同一语义的
+当前 Tavern 集成通过 Scripts host、session-scoped Envelope v1 与同一语义的
 `LocalSnapshotProvider`，在本地按实际可读能力提供：
 
 - 当前完整角色卡 JSON 与主世界书。
@@ -112,8 +112,9 @@ V1 的外部作用域检查结果固定为 `unverified`。页面只能宣称“�
 
 - 文件、Tavern 消息和其它跨进程输入一律从 `unknown` 开始，以版本对应的 Zod Schema 解码。
 - V1 角色卡是第三方 SillyTavern JSON，不要求它携带 Workshop `schemaVersion`；解析器保留原始对象，同时建立有界、可验证的当前投影。
-- Tavern `LocalSnapshotProvider` 使用 pre-launch current-only Envelope v9；writer 只写
-  v9，reader 只接受 v9，不保留历史迁移或双写，未知未来版本失败关闭。
+- Tavern `LocalSnapshotProvider` 使用 pre-launch current-only Envelope v1；writer 只写
+  当前 v1，reader 只接受当前语义形状的 v1，不保留旧 v1-v11 shape、历史迁移或双写；
+  损坏输入与其它版本失败关闭。
 - V1 文件适配器固定以下 hard cap：原始 UTF-8 文件最多 16 MiB、JSON 最大深度 32、Worldbook 与 Regex 条目合计最多 4,096、JSON 总节点最多 200,000、任一字符串最多 4 MiB。读取前先检查 `File.size`，解码后再对真实 UTF-8 bytes 与结构执行独立检查；超过任一上限时拒绝整份文件，禁止截断，也不得通过上传服务端规避限制。
 
 ## 4. CardManifest、SourceBinding 与 PackageRelease 匹配
@@ -234,24 +235,26 @@ LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardM
 
 “修复依赖”可以添加缺失传递依赖、调整未 hard-pin package 的版本，以及清理本次会话自动加入、尚未真实安装且已经不再需要的 package。它不得删除或关闭任何 `actual` package、覆盖 hard pin/hard exclusion。普通可选 CardComponent 不按 package 根处理，而是按稳定 ID 顺序逐个尝试保留的 soft preference：若它与显式 package 目标冲突，resolver 可以省略该组件；省略必须表现为“将停用组件”、全关成员并支持整次撤销，不能伪装成条目运行开关或静默变化。implementation completion 与这些 soft preference attempt 共用一次 action 的迭代和时长预算；每次 attempt 前扣除累计 solver metrics 与单调墙钟耗时并重新检查取消，不能把单次预算乘以组件数量。若所有当前兼容 package 版本与允许的组件选择都无解，才返回真正的依赖解析失败；共享预算耗尽则保持 `resource-exhausted`/`cancelled` 的检查未完成语义。
 
-精确角色卡首次导入后，proposal 在 resolver 尚未运行时保持 `unchecked`；历史关系检查即使已经给出缺少依赖、版本范围不满足、声明冲突或依赖环形成的 `invalid`，仍必须提供一次“自动处理”入口。该能力由 Projection V3 根据 proposal resolution 历史与 verdict 原子投影，UI 不自行从 verdict 猜测。resolver 已完成并得到稳定 `unsatisfiable` 时不重复提供空转入口；`resolution-incomplete` 与 `closure-incomplete` 继续允许重试。只读、过期、非精确角色卡和其它 no-verdict 原因不提供此动作。
+精确角色卡首次导入后，proposal 在 resolver 尚未运行时保持 `unchecked`；历史关系检查即使已经给出缺少依赖、版本范围不满足、声明冲突或依赖环形成的 `invalid`，仍必须提供一次“自动处理”入口。该能力由 Projection V1 根据 proposal resolution 历史与 verdict 原子投影，UI 不自行从 verdict 猜测。resolver 已完成并得到稳定 `unsatisfiable` 时不重复提供空转入口；`resolution-incomplete` 与 `closure-incomplete` 继续允许重试。只读、过期、非精确角色卡和其它 no-verdict 原因不提供此动作。
 
 仍在 membership 中但成员全部停用的 package 或 CardComponent 继续满足依赖、参与冲突与加载顺序；单个 entry activation 不进入 resolver。普通 CardComponent owner 的“停用/激活”是例外：它分别形成 hard exclusion/hard root，并通过 resolver 改变 membership。若依赖目标未选中，resolver 只能选择 Registry 或当前 Manifest 中真实可选择且可寻址的候选；不能把单个条目的“停用/启用”当作组件激活或 Package 安装状态，也不得为规避冲突自动移除既有 package 根。
 
 首次加入 DLC/MOD 时使用被选 PackageRelease 的默认开关。Package owner 与单个 entry 的运行开关直接编辑 `proposed`，不改变 membership；普通 CardComponent owner 停用/激活通过 resolver 改变 membership，并分别全关成员或按精确 Manifest 默认激活。apply materializer 以当前 Manifest 的安全可寻址普通组件为物理闭包：任何不在 `proposed` membership 的普通组件都必须目标为全关，即使它也不在 `actual`，从而收敛角色卡升级恢复默认开关或宿主外部重新启用造成的漂移。角色池 implementation owner 仍执行受评审 peer 替换，不使用普通停用语义。所有变化在 apply 前都只作用于 `proposed`。
 
-普通组件 membership 的 durable authority 是禁用世界书条目 `DaoYuan Workshop · Installation Ledger` 中独立的 `daoyuanWorkshopComponentSelection` Envelope v1。它只保存当前 `coreVersion + cardManifestHash + selectedComponentIds`，并与 package ledger 共用 `installationId + revision + planHash` 原子写入；`selectedComponentIds` 不包含必选 core 或角色池 implementation candidates。现有 package ledger v1-v3 reader、ownership 与 package 物理卸载语义完全不变。
+普通组件 membership 的 durable authority 是禁用世界书条目 `DaoYuan Workshop · Installation Ledger` 中独立的 `daoyuanWorkshopComponentSelection` Envelope v1。它只保存当前 `coreVersion + cardManifestHash + selectedComponentIds`，并与 package ledger 共用 `installationId + revision + planHash` 原子写入；`selectedComponentIds` 不包含必选 core 或角色池 implementation candidates。package ledger 的当前 exact-image 形状同样只以 Envelope v1 读写；旧 v1/v2 形状、原 v3 version tag 与未知输入全部失败关闭，不迁移、不回填，ownership 与 package 物理卸载语义不变。
 
 component-selection reader 只接受 current v1；未知或未来版本失败关闭，不增加历史 reader。空 `selectedComponentIds` 是有效且权威的“所有普通可选组件均未激活”。sidecar 完全缺失时，为兼容首次应用或空 ledger，只从当前 Manifest 中“物理可寻址且至少一个成员启用”的普通组件 bootstrap，不阻断 Workshop，并在下一次成功 apply 写入 current v1。sidecar 的 core/hash 与当前角色卡不同时，不读取旧 Manifest、不迁移稳定 ID，也不保留旧组件偏好：普通可选组件从空集开始，角色池 implementation 重新按当前物理 carrier 识别，并在 hydrate 后自动调用现有 repair/resolver。package 的旧 exact release 仍只是 installed preference；resolver 优先尝试它，再搜索当前 Registry 中满足新 core 的兼容版本，只有显式 exact pin、候选全集无解或当前物理绑定不安全才阻断。
 
 ### 5.1 共享“预览”面板、公开入口与配置完整视图
 
-公开目录、Package/Release 详情与配置完整视图共享同一个标签页内存态会话和一个可展开的“预览”面板。它不是 package 收藏篮或另一份配置；面板展示的是 `actual + 本次调整 -> proposed` 完整状态的依赖分析结果。所有入口只修改同一状态，不通过 URL、Cookie、服务端 session 或运行时 API 传递用户配置：
+公开目录、Package/Release 详情与配置完整视图共享同一个标签页内存态会话和一个可展开的“预览”面板。它不是 package 收藏篮或另一份配置；面板展示的是 `actual + 本次调整 -> proposed` 完整状态的依赖分析结果。所有入口只修改同一状态，不通过 URL、Cookie、服务端 session 或运行时 API 传递用户配置。Package command 的 pending/failed/retry/success 与 selection 同属每个 `WorkshopPreviewReactStore` Boundary；旧 Boundary 的异步结果必须经 session/action/command identity fence，不能回写新会话。
+
+会话内状态遵守：
 
 - 公开目录每个 package card 提供可访问的 split `+`。直接点击主 `+` 创建未锁定的 package 安装意图，候选优先使用当前浏览器固定 Index 中最新可用版本，但 resolver 可以为了完整兼容选择其它版本；所有变化必须在图中明确显示。
 - card 的下拉菜单只提供当前固定 Index 中最新三个 `available` 精确版本；选择任一版本形成 hard pin。菜单不按当前角色卡或已有 package 的兼容性预先过滤，允许用户先组合多项调整再查看结果；`yanked` release、`withdrawn` package 或当前 Index 不存在的版本不可选择。
 - package 已存在于 `actual` 或 `proposed` 时，card 显示“已安装”“已停用”或“准备安装”等状态，不让主 `+` 重复添加或隐式升级。版本改变必须来自精确版本选择、Release 详情操作、取消版本锁定后的重新求解，或用户明确触发的修复。
-- 目录、Package 与 Release actions 只读取 Projection V3 的规范化 package selection。该 selection 从同一 effective proposal state 原子保留 actual/proposed 精确版本、hard pin 与 direct intent；actual-only package 准备移除后即使退出主图，仍显示“已安装 vX.Y.Z，将卸载”并提供发送 `clear` 的“撤销卸载”。在相同 exact Release 上撤销不得转换为新的 exact hard pin；浏览其它 available Release 仍可显式切版并形成 hard pin。
+- 目录、Package 与 Release actions 只读取 Projection V1 的规范化 package selection。该 selection 从同一 effective proposal state 原子保留 actual/proposed 精确版本、hard pin 与 direct intent；actual-only package 准备移除后即使退出主图，仍显示“已安装 vX.Y.Z，将卸载”并提供发送 `clear` 的“撤销卸载”。在相同 exact Release 上撤销不得转换为新的 exact hard pin；浏览其它 available Release 仍可显式切版并形成 hard pin。
 - Package 详情自身提供 Release 切换。展示精确 `available` Release 时只提供普通 `+`，用于安装并锁定当前所见版本，不再重复版本下拉框。若同 package 已安装其它版本，操作显示“切换到 vX.Y.Z”；若相同 available 版本已存在则显示“已安装/已选择”，并在 Release 详情、图节点详情和配置详情提供“锁定 vX.Y.Z”或“取消版本锁定”。`yanked` Release 只显示撤回和历史安装状态，没有新增、切换或锁定入口。
 - 移除操作只出现在“预览”图节点详情、配置完整详情和 Package 详情中；公开 card 不使用 `+` 兼任删除。移除 `actual` package 形成当前会话 hard exclusion，不自动级联删除依赖者。取消一个尚未安装的直接新增时，只清理由本次会话自动加入且已经无用的依赖。
 - 用户可以累计两个、三个或更多 DLC/MOD。点击 `+` 后更新并展开同一个“预览”面板，不跳转配置页；只有用户主动选择查看完整配置和正文差异时才导航到配置完整视图。
@@ -259,7 +262,7 @@ component-selection reader 只接受 current v1；未知或未来版本失败关
 面板主体是一张单一、合并的有向依赖图：
 
 - 默认图直接展示 `proposal` 的完整选择集合及其 dependency/conflict/load-order 关系。`actual` 只为同一 owner 提供 before 对照；actual-only、已停用/卸载或已被替换的节点不进入主图，完整变化保留在统一差异与 Projection V3 action selection 中。所有拟议选中节点都显示，成员条目全关但 owner 仍在 membership 时继续显示，并以运行状态 badge 表示 `disabled`。
-- 画布边角的组件选择区由 `CardManifest candidates - (actual.components ∪ proposal.components)` 派生。物理可寻址的普通 component candidate 进入“未激活组件”并提供“激活”；未选中的互斥 implementation 单列为“其他角色池方案”并提供“切换到”，当前角色池方案不以安装状态表达。locator 不安全的普通内置组件不得现场合成。
+- 画布边角的组件选择区由 `CardManifest candidates - (actual.components ∪ proposal.components)` 派生。物理可寻址的普通 component candidate 进入“未激活组件”并提供“激活”；未选中的互斥 implementation 单列为“其他方案”并提供“切换到”，当前角色池方案不以安装状态表达。locator 不安全的普通内置组件不得现场合成。
 - 每个可达 `packageId` 或 CardComponent 只有一个可视节点；package 节点同时携带 `actual` 与 `proposed` 的精确 PackageRelease 版本，换版不复制成两个节点。共享依赖通过多条入边自然表达，不复制节点，也不增加“同时被谁依赖”的冗余说明。条目正文不成为依赖节点。
 - 节点直接区分保留、换版、版本锁定与冲突，并按 owner 类型表达变化：Package 使用“准备安装 / 已安装 / 将卸载”，普通 component 使用“准备激活 / 已激活 / 将停用”，互斥 implementation 使用“当前角色池方案 / 准备切换 / 将切换”。actual-only owner 只出现在统一差异而不进入 proposed 主图。dependency 始终按 membership 扩张：仍被选择但全部停用的目标正常满足依赖并继续扩张，未选择且没有可操作 component choice 或 Package candidate 的目标形成阻断证据；conflict 只有两个选中端点都在 proposed 图中时才展示，不能把仅有冲突声明的组件拉入默认图。
 - 图布局是确定性的只读分析结果。用户可以平移、缩放、聚焦和选择节点，但不得拖拽节点或边来暗示依赖、加载顺序或配置已经改变；所有状态改变通过明确操作完成。
@@ -324,7 +327,7 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 
 #### 发布触发与显式运维
 
-正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue。维护入口每次最多完成四个 mutation，并在 V2 summary 中返回精确 `hasMore`，不会用 queue-limit 异常表示成功的满批；无积压、无持续故障时，Registry metadata 的额外调度延迟不超过约 2 小时。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理；只有 descriptor 进入续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
+正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue。维护入口每次最多完成四个 mutation，并在 current-only v1 summary 中返回精确 `hasMore`，不会用 queue-limit 异常表示成功的满批；无积压、无持续故障时，Registry metadata 的额外调度延迟不超过约 2 小时。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理；只有 descriptor 进入续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
 
 Cloudflare Production 与 Preview 各自独立承担本环境维护，不存在跨环境 relay。需要显式初始化或维护时使用根命令：
 
@@ -334,7 +337,7 @@ Cloudflare Production 与 Preview 各自独立承担本环境维护，不存在�
 | `pnpm workshop:registry:publish:cloudflare:production` | 只调用 Cloudflare Production；本环境维护独立执行，不 relay Preview | `.env.cloudflare.production` 中的 `CRON_SECRET` |
 | `pnpm workshop:registry:publish:vercel:production`（历史） | 调用 Vercel Production；Production 服务端同时 relay 稳定 Preview | `apps/workshop/.env.local` 中的 `CRON_SECRET` |
 
-两个命令都调用固定 HTTPS maintenance endpoint，并用版本化 Zod codec 解码当前 V2、显式迁移受支持的 V1 response；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
+两个命令都调用固定 HTTPS maintenance endpoint，并用版本化 Zod codec 只解码 current-only v1 response；rebaseline 前 response 与未知未来版本失败关闭，不保留 migration。它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
 
 `/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 
@@ -534,9 +537,9 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 
 - 原始本地 bytes 只从文件选择器传给 Worker。网络 adapter 只接受 descriptor/Index 已认证的公共 locator，不能接收或序列化本地正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
-- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v9 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。v9 snapshot 必须携带 captured component selection 或明确的 `null`、SillyTavern 本地版本、本地扩展安装状态，以及 Regex 实际执行门禁或明确的 `null`；每个可选 facet 都携带对应 coverage，值与 coverage 必须一致。apply plan 是 strict `resolved-target | package-removal` union：前者携带目标 selection 与逐 entry 的 `preserve-current | restore-signed` 正文意图，不携带正文、展示元数据或物理 Regex ID；后者只携带同一 snapshot、Registry identity 与非空有序的已安装 package ID，不得携带 component/entry change、ReleaseDocument 或 artifact。每次 `prepare-apply` 另行传递同一次 preview bootstrap 固定的 signed descriptor canonical bytes 与完整 canonical Index bytes，Scripts 在自己的 realm 重新验证签名、有效期、Index hash/length 与所选 release membership；这些 proof bytes 不进入 plan、plan hash 或 durable ledger，zero-artifact preserve/removal 也不能跳过证明。removal target 只能从 Controller 的 fresh captured ledger 与 physical inventory 单调过滤，retained package 的物理身份、正文、开关、顺序与 Registry provenance 均不能由 Workshop 覆盖。apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线；matching terminal 由 host 保留到页面的精确 ACK。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
+- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch Envelope v1 对世界书正文与 Regex 查找/替换文本采用共享 1 MiB 单段上限，只转移 `snapshotBytes`，不读取或迁移旧对象 wire。当前 v1 snapshot 必须携带 captured component selection 或明确的 `null`、SillyTavern 本地版本、本地扩展安装状态，以及 Regex 实际执行门禁或明确的 `null`；每个可选 facet 都携带对应 coverage，值与 coverage 必须一致。rebaseline 前 session shape、flat input 与未知未来版本均失败关闭。`apply-state` 只携带 phase，关闭权限由共享 phase 谓词唯一推导；`modal-state.dismissible` 仍独立表达 apply phase 之外的 modal lifecycle。apply wire 只接受一个完整 `source-target` plan：source/target 覆盖本次 Workshop 可控的 package/entry 库存、component selection、Card Regex 与主世界书开关，target entry 只声明 `preserve-current | restore-signed` 正文意图，不携带正文、展示元数据或物理 Regex ID/世界书 UID；source-only package 或 entry 自然表达移除。根级 `evidence` 是唯一签名 release 证据集合。每次 `prepare-apply` 另行传递同一次 preview bootstrap 固定的 signed descriptor canonical bytes 与完整 canonical Index bytes，Scripts 在自己的 realm 重新验证签名、有效期、Index hash/length 与所选 release membership；这些 proof bytes 不进入 plan、plan hash 或 durable ledger，zero-artifact preserve 也不能跳过证明。Controller prepare 一次物化并固定 source/target，确认后用 fresh normalized source 做 CAS，分阶段持久化，最后只以 normalized authoritative readback 与完整 target canonical equality 判定成功。apply success 区分原计划 `sourceSnapshotId` 与写后验证的 final `snapshotId/snapshotBytes`，Worker 通过既有 import pipeline 把 final snapshot 原子替换为下一轮基线；matching terminal 由 host 保留到页面的精确 ACK。角色池 replacement 还必须携带相反 reviewed peer 的非空 source/target carrier。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
-- 外层 Preview Worker 使用当前 Envelope v11 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure 与 Projection V3。Projection V3 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections，以及按普通组件激活或角色池方案切换判别的 component choices；`tavernApply` 只能是 applicable proposal 的 `resolved-target`，或真实 Tavern snapshot 上 ledger-backed、无混合变化的 unsupported-card `package-removal`，UI 与计划创建都消费该同一 authority。Removal-only 的“无混合变化”同时覆盖 package/component/entry 开关与 Worker-owned package-content workspace；已 hydration 但 `proposed` 正文和开关仍分别等于 `actual` 不构成变化，任一 `contentChangedFromActual` 或 `switchChangedFromActual` 则关闭 capability。组件选择动作统一为 `select-component`，wire 不再重复发送 `installedReleases`、`packageIntents`、`locks` 或 `exclusions` 消费摘要。Worker 只解码 current v11；Tavern apply Worker 只解码 current Envelope v2，并让 removal response 在 schema 层固定为零 ReleaseDocument。未知、损坏或未来 Envelope 一律失败关闭。创建它们的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
+- 外层 Preview Worker 使用当前 Envelope v1 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure 与 Projection V1。Projection V1 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections，以及按普通组件激活或角色池方案切换判别的 component choices；`tavernApply` capability 可区分普通 source-target proposal 与真实 Tavern snapshot 上 ledger-backed、无混合变化的 unsupported-card package removal，但这只是 UI/eligibility 判别，两者都由 planner 降为同一种完整 `source-target` wire plan。Removal-only 的“无混合变化”同时覆盖 package/component/entry 开关与 Worker-owned package-content workspace；已 hydration 但 `proposed` 正文和开关仍分别等于 `actual` 不构成变化，任一 `contentChangedFromActual` 或 `switchChangedFromActual` 则关闭 capability。组件选择动作统一为 `select-component`；browser view 只保留生产 UI 消费的 `packageIntentDirection`、card `status/coreVersion` 与 analysis/projection，不再投影 Worker 内部 transition、closure summary 或 card coverage/managedEntries/diagnostics，也不重复发送 `installedReleases`、`packageIntents`、`locks` 或 `exclusions` 消费摘要。Worker、Tavern apply Worker、detail Worker 与内层 resolver Worker 都只解码各自当前 Envelope v1；Local Preview resolution request/result、graph/interaction projection 与 apply plan 的当前生产标识也统一为 V1。原 v2/v3/v4/v12 shape、未知或损坏输入全部失败关闭，不保留 migration 或 alias。Tavern apply 响应继续携带 plan 所需的唯一 evidence ReleaseDocument closure。创建这些协议的 client chunk 与内容哈希 Worker asset 是同一 Workshop build 的原子静态资产组合；刷新不会混用另一 build 的 Worker。resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容，并继续以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。
 - V1 重新选择角色卡时，Worker 先使全部进行中结果失效，再清除 `actual/proposed`、pin/exclusion、action provenance 与撤销历史，然后从新文件完整重建；不能把旧卡调整迁移过去。

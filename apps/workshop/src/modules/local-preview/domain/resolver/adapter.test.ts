@@ -17,9 +17,9 @@ import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-m
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
-import type { LocalPreviewResolutionRequestV4 } from '../proposal';
+import type { LocalPreviewResolutionRequestV1 } from '../proposal';
 import type { RegistryCardManifestV1 } from '@/modules/registry/domain';
-import { createLocalPreviewResolverV4 } from './adapter';
+import { createLocalPreviewResolverV1 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
@@ -140,10 +140,10 @@ function request(options: Readonly<{
     preferredComponentId: string;
     candidateComponentIds: readonly [string, string];
   }> | null;
-}>): LocalPreviewResolutionRequestV4 {
+}>): LocalPreviewResolutionRequestV1 {
   const coreVersion = options.withCard === false ? null : '5.2.0';
   return {
-    schemaVersion: 4,
+    schemaVersion: 1,
     actionId: 'resolve-test',
     sessionRevision: 1,
     operation: 'reconcile',
@@ -189,7 +189,7 @@ function release(
 function resolver(packages: readonly PackageFixture[], options: Readonly<{
   isCancelled?: () => boolean;
 }> = {}) {
-  return createLocalPreviewResolverV4({
+  return createLocalPreviewResolverV1({
     registryIndex: pinnedIndex(packages),
     kernel: kernel(),
     isCancelled: options.isCancelled,
@@ -230,7 +230,7 @@ async function v53Resolver(packageRelations?: Readonly<{
   return {
     manifest,
     registryIndex,
-    subject: createLocalPreviewResolverV4({ registryIndex, kernel: kernel() }),
+    subject: createLocalPreviewResolverV1({ registryIndex, kernel: kernel() }),
   };
 }
 
@@ -268,9 +268,9 @@ function componentCandidates(
 function ordinaryComponentPreferenceRequest(
   manifest: RegistryCardManifestV1,
   componentId: string,
-): LocalPreviewResolutionRequestV4 {
+): LocalPreviewResolutionRequestV1 {
   return {
-    schemaVersion: 4,
+    schemaVersion: 1,
     actionId: 'resolve-ordinary-preference',
     sessionRevision: 1,
     operation: 'reconcile',
@@ -303,7 +303,7 @@ describe('local PubGrub resolver adapter', () => {
     const legacyId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
     const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
     await expect(subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'resolve-v53-components',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -342,7 +342,7 @@ describe('local PubGrub resolver adapter', () => {
     });
 
     const result = await subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'install-package-with-workshop-implementation',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -396,7 +396,7 @@ describe('local PubGrub resolver adapter', () => {
     });
 
     await expect(subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'fallback-to-workshop-implementation',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -438,7 +438,7 @@ describe('local PubGrub resolver adapter', () => {
     });
 
     const result = await subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'replace-built-in-statusbar',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -469,7 +469,7 @@ describe('local PubGrub resolver adapter', () => {
     const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
     const { manifest, registryIndex } = await v53Resolver();
     const solverInputs: LocalPreviewSolverInputV1[] = [];
-    const subject = createLocalPreviewResolverV4({
+    const subject = createLocalPreviewResolverV1({
       registryIndex,
       maxSolverIterations: 10,
       maxDurationMs: 10_000,
@@ -525,7 +525,7 @@ describe('local PubGrub resolver adapter', () => {
         metrics: fakeSolverMetrics(1, 0),
       };
     });
-    const subject = createLocalPreviewResolverV4({
+    const subject = createLocalPreviewResolverV1({
       registryIndex,
       isCancelled: () => cancelled,
       kernel: {
@@ -551,7 +551,7 @@ describe('local PubGrub resolver adapter', () => {
     });
 
     await expect(subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'missing-builtin-dependency',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -583,7 +583,7 @@ describe('local PubGrub resolver adapter', () => {
     });
 
     await expect(subject.resolve({
-      schemaVersion: 4,
+      schemaVersion: 1,
       actionId: 'install-package-with-addressable-component',
       sessionRevision: 1,
       operation: 'reconcile',
@@ -866,7 +866,7 @@ describe('local PubGrub resolver adapter', () => {
       reason: 'cancelled',
     });
 
-    const invalid = createLocalPreviewResolverV4({
+    const invalid = createLocalPreviewResolverV1({
       registryIndex: pinnedIndex(packages),
       kernel: {
         solve: async () => ({ status: 'future-result' }),
@@ -912,7 +912,7 @@ describe('local PubGrub resolver adapter', () => {
     _constraint,
     packages,
   ) => {
-    const subject = createLocalPreviewResolverV4({
+    const subject = createLocalPreviewResolverV1({
       registryIndex: pinnedIndex(packages),
       kernel: resolvedKernel([
         { nodeId: CORE_ID, versionId: 1 },
@@ -971,7 +971,7 @@ describe('local PubGrub resolver adapter', () => {
       releases: [release('1.0.0')],
     }));
     const solverInputs: unknown[] = [];
-    const subject = createLocalPreviewResolverV4({
+    const subject = createLocalPreviewResolverV1({
       registryIndex: pinnedIndex([
         { packageId: A_ID, releases: [release('1.0.0')] },
         ...unrelated,

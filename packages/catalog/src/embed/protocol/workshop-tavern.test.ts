@@ -10,17 +10,19 @@ import {
   WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV1,
+  isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV1,
-  workshopTavernPlanPackageSchemaV1,
+  workshopTavernPlanSourcePackageSchemaV1,
+  workshopTavernPlanTargetPackageSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernRegexSchemaV1,
   workshopTavernSnapshotSchemaV1,
@@ -60,6 +62,29 @@ const emptyComponentSelection = {
   cardManifestHash: `sha256:${'b'.repeat(64)}`,
   selectedComponentIds: [],
 } as const;
+const registryIdentity = {
+  trustDomain: 'preview',
+  generation: '1',
+  indexSha256: 'a'.repeat(64),
+} as const;
+const emptySourceTargetPlan = {
+  kind: 'source-target',
+  snapshotId: 'snapshot_0123456789',
+  registry: registryIdentity,
+  evidence: [],
+  source: {
+    componentSelection: null,
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
+  },
+  target: {
+    componentSelection: emptyComponentSelection,
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
+  },
+} as const;
 
 describe('Workshop Tavern protocol codecs', () => {
   it('round-trips current declarative messages', () => {
@@ -71,8 +96,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(9);
-    expect(encoded.schemaVersion).toBe(9);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
+    expect(encoded.schemaVersion).toBe(1);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -152,9 +177,9 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('fails closed on future versions and arbitrary RPC fields', () => {
+  it('fails closed on old or unknown versions and arbitrary RPC fields', () => {
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: 4,
+      schemaVersion: 11,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
@@ -165,7 +190,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
 
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+      schemaVersion: 99,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
@@ -224,23 +249,7 @@ describe('Workshop Tavern protocol codecs', () => {
       sessionNonce,
       type: 'prepare-apply',
       actionId: 'action_0123456789',
-      plan: {
-        kind: 'resolved-target',
-        snapshotId: 'snapshot_0123456789',
-        registry: {
-          trustDomain: 'preview',
-          generation: '1',
-          indexSha256: 'a'.repeat(64),
-        },
-        componentSelection: {
-          ...emptyComponentSelection,
-          selectedComponentIds: [],
-        },
-        packages: [],
-        unmanagedRegexRemovals: [],
-        builtinRegexChanges: [],
-        primarySwitches: [],
-      },
+      plan: workshopTavernApplyPlanSchemaV1.parse(emptySourceTargetPlan),
       registrySnapshot,
       artifacts: [],
     });
@@ -256,32 +265,25 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('limits removal-only plans to a sorted non-empty package set', () => {
+  it('expresses package removal as a source package absent from target', () => {
     const removalPlan = {
-      kind: 'package-removal',
-      snapshotId: 'snapshot_0123456789',
-      registry: {
-        trustDomain: 'preview',
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
+      ...emptySourceTargetPlan,
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: [{
+          release: {
+            packageId: 'mod:publisher.example',
+            version: '1.0.0',
+            artifactSha256: 'b'.repeat(64),
+            releaseDocumentSha256: 'c'.repeat(64),
+          },
+          entries: [{ entryId: 'regex-entry', kind: 'regex', enabled: true }],
+        }],
       },
-      removePackageIds: ['dlc:publisher.alpha', 'mod:publisher.beta'],
     } as const;
 
-    expect(workshopTavernApplyPlanSchemaV2.parse(removalPlan))
+    expect(workshopTavernApplyPlanSchemaV1.parse(removalPlan))
       .toEqual(removalPlan);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...removalPlan,
-      removePackageIds: [],
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...removalPlan,
-      removePackageIds: ['mod:publisher.beta', 'dlc:publisher.alpha'],
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...removalPlan,
-      componentSelection: emptyComponentSelection,
-    }).success).toBe(false);
   });
 
   it('rejects every pre-rebaseline envelope instead of migrating it', () => {
@@ -335,7 +337,7 @@ describe('Workshop Tavern protocol codecs', () => {
       ...currentFrame,
       schemaVersion: 8,
     }).success).toBe(false);
-    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8]) {
+    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
       expect(workshopTavernHostMessageCodec.safeDecode({
         schemaVersion,
         data: legacyHostData,
@@ -395,6 +397,33 @@ describe('Workshop Tavern protocol codecs', () => {
       .toMatchObject({ type: 'dismiss-modal', actionId: attemptId });
     expect(workshopTavernHostMessageCodec.decode(modalState).data)
       .toEqual(modalState.data);
+  });
+
+  it('derives apply dismissibility from phase and rejects the old mirror', () => {
+    expect([
+      isWorkshopTavernApplyPhaseDismissible('preflight'),
+      isWorkshopTavernApplyPhaseDismissible('mutating'),
+      isWorkshopTavernApplyPhaseDismissible('verifying'),
+    ]).toEqual([true, false, false]);
+
+    const applyState = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'apply-state',
+      actionId: 'action_0123456789',
+      state: 'preflight',
+    });
+    expect(workshopTavernHostMessageCodec.decode(applyState).data).toEqual(
+      applyState.data,
+    );
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...applyState,
+      data: {
+        ...applyState.data,
+        dismissible: true,
+      },
+    }).success).toBe(false);
   });
 
   it('carries only compatible bounded diagnostics', () => {
@@ -588,120 +617,91 @@ describe('Workshop Tavern protocol codecs', () => {
       minDepth: null,
       maxDepth: null,
     });
-    const implementationChanges = Array.from({ length: 8 }, (_, index) => ({
-        sourceId: `source_${String(index).padStart(8, '0')}`,
-        sourceEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
-          .members[index].sourceEntryId,
-        targetEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
-          .members[index].generatedEntryId,
-        sourceIdentity: {
-          id: `123e4567-e89b-42d3-a456-42661417400${index}`,
-          scriptName: `Random pool ${index}`,
-        },
-        initial: { enabled: index % 2 === 0, content: content(`legacy-${index}`) },
-        target: { enabled: index % 2 === 0, content: content(`workshop-${index}`) },
-        implementation: {
-          sourceComponentId:
-            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
-          targetComponentId:
-            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-        },
+    const sourceCardRegexes = Array.from({ length: 8 }, (_, index) => ({
+      sourceId: `source_${String(index).padStart(8, '0')}`,
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+        .members[index].sourceEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+      sourceIdentity: {
+        id: `123e4567-e89b-42d3-a456-42661417400${index}`,
+        scriptName: `Random pool ${index}`,
+      },
+      enabled: index % 2 === 0,
+      content: content(`legacy-${index}`),
+    }));
+    const targetCardRegexes = sourceCardRegexes.map((source, index) => ({
+      ...source,
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+        .members[index].generatedEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+      content: content(`workshop-${index}`),
     }));
     const plan = {
-      kind: 'resolved-target' as const,
-      snapshotId: 'snapshot_0123456789',
-      registry: {
-        trustDomain: 'preview',
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
+      ...emptySourceTargetPlan,
+      source: {
+        ...emptySourceTargetPlan.source,
+        cardRegexes: sourceCardRegexes,
       },
-      componentSelection: emptyComponentSelection,
-      packages: [],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: implementationChanges,
-      primarySwitches: [],
+      target: {
+        ...emptySourceTargetPlan.target,
+        cardRegexes: targetCardRegexes,
+      },
     };
 
-    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       worldbookEntries: [],
       regexes: [],
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexChanges: implementationChanges.map((change, index) => ({
-        ...change,
-        targetEntryId: change.sourceEntryId,
-        target: index === 0
-          ? {
-              enabled: !change.initial.enabled,
-              content: content('restored-source'),
-            }
-          : change.initial,
-        implementation: {
-          sourceComponentId:
-            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-          targetComponentId:
-            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
-        },
-      })),
-    }).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...plan,
-      builtinRegexChanges: implementationChanges.map((change) => ({
-        ...change,
-        implementation: {
-          sourceComponentId: null,
-          targetComponentId:
-            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-        },
-      })),
+      target: {
+        ...plan.target,
+        cardRegexes: targetCardRegexes.map((state, index) => (
+          index === 1
+            ? { ...state, sourceIdentity: sourceCardRegexes[0].sourceIdentity }
+            : state
+        )),
+      },
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexChanges: implementationChanges.map((change, index) => (
-        index === 0
-          ? {
-              ...change,
-              target: { ...change.target, enabled: !change.initial.enabled },
-            }
-          : change
-      )),
-    }).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...plan,
-      builtinRegexChanges: implementationChanges.map((change, index) => (
-        index === 1
-          ? { ...change, sourceIdentity: implementationChanges[0].sourceIdentity }
-          : change
-      )),
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...plan,
-      builtinRegexChanges: implementationChanges.slice(0, 7),
-    }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...plan,
-      builtinRegexChanges: implementationChanges.map((change, index) => (
-        index === 0 ? { ...change, targetEntryId: change.sourceEntryId } : change
-      )),
+      target: {
+        ...plan.target,
+        cardRegexes: targetCardRegexes.slice(0, 7),
+      },
     }).success).toBe(false);
 
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    const ordinarySource = {
+      ...sourceCardRegexes[0],
+      entryId: 'daoyuan.regex.ordinary',
+      componentId: null,
+      enabled: true,
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexChanges: [{
-        ...implementationChanges[0],
-        sourceEntryId: 'daoyuan.regex.ordinary',
-        targetEntryId: 'daoyuan.regex.ordinary',
-        initial: { ...implementationChanges[0].initial, enabled: true },
-        target: { ...implementationChanges[0].initial, enabled: false },
-        implementation: null,
-      }],
+      source: { ...plan.source, cardRegexes: [ordinarySource] },
+      target: {
+        ...plan.target,
+        cardRegexes: [{ ...ordinarySource, enabled: false }],
+      },
     }).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      source: { ...plan.source, cardRegexes: [ordinarySource] },
+      target: {
+        ...plan.target,
+        cardRegexes: [{
+          ...ordinarySource,
+          enabled: false,
+          content: content('forged'),
+        }],
+      },
+    }).success).toBe(false);
   });
 
-  it('carries only bounded body intent and rejects pre-v9 plan bodies', () => {
+  it('carries one complete source and target with bounded body intent', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -725,59 +725,70 @@ describe('Workshop Tavern protocol codecs', () => {
       enabled: true,
       body: { mode: 'restore-signed' as const },
     };
-    const currentPlanPackage = {
-      release,
+    const planRelease = {
+      packageId: release.packageId,
+      version: release.version,
+      artifactSha256: release.artifact.sha256,
+      releaseDocumentSha256: release.releaseDocumentSha256,
+    };
+    const sourcePackage = {
+      release: planRelease,
+      entries: [characterEntry, worldbookEntry].map(({ body: _, ...entry }) => (
+        entry
+      )),
+    };
+    const targetPackage = {
+      release: planRelease,
       entries: [characterEntry, worldbookEntry],
     };
 
-    expect(workshopTavernPlanPackageSchemaV1.parse(currentPlanPackage))
-      .toEqual(currentPlanPackage);
+    expect(workshopTavernPlanSourcePackageSchemaV1.parse(sourcePackage))
+      .toEqual(sourcePackage);
+    expect(workshopTavernPlanTargetPackageSchemaV1.parse(targetPackage))
+      .toEqual(targetPackage);
     const plan = {
-      kind: 'resolved-target' as const,
-      snapshotId: 'snapshot_0123456789',
-      registry: {
-        trustDomain: 'preview' as const,
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
+      ...emptySourceTargetPlan,
+      evidence: [release],
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: [sourcePackage],
       },
-      componentSelection: emptyComponentSelection,
-      packages: [currentPlanPackage],
-      unmanagedRegexRemovals: [],
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        ...emptySourceTargetPlan.target,
+        packages: [targetPackage],
+      },
     };
-    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      packages: [{
-        ...currentPlanPackage,
-        entries: [
-          characterEntry,
-          { ...worldbookEntry, entryId: characterEntry.entryId },
-        ],
-      }],
+      target: {
+        ...plan.target,
+        packages: [{
+          ...targetPackage,
+          entries: [
+            characterEntry,
+            { ...worldbookEntry, entryId: characterEntry.entryId },
+          ],
+        }],
+      },
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      packages: [currentPlanPackage, currentPlanPackage],
+      target: {
+        ...plan.target,
+        packages: [targetPackage, targetPackage],
+      },
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
-      ...plan,
-      unmanagedRegexRemovals: [{
-        release,
-        entries: [{ entryId: 'regex-entry', kind: 'regex' }],
-      }],
-    }).success).toBe(false);
-    expect(workshopTavernPlanPackageSchemaV1.safeParse({
-      release,
+    expect(workshopTavernPlanSourcePackageSchemaV1.safeParse({
+      release: planRelease,
       entries: [{
         ...characterEntry,
         displayName: 'Forged Character',
         images: [],
       }],
     }).success).toBe(false);
-    expect(workshopTavernPlanPackageSchemaV1.safeParse({
-      release,
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      release: planRelease,
       entries: [{
         ...characterEntry,
         body: { mode: 'release-document', raw: {} },
@@ -825,8 +836,8 @@ describe('Workshop Tavern protocol codecs', () => {
       currentInstallation,
     )).toEqual(currentInstallation);
 
-    expect(workshopTavernPlanPackageSchemaV1.safeParse({
-      release,
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      release: planRelease,
       imageAssets: {
         'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl,
       },
@@ -873,7 +884,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(true);
   });
 
-  it('caps target and unmanaged removal releases as one transport budget', () => {
+  it('caps source and target releases as one evidence closure budget', () => {
     const release = (index: number) => ({
       packageId: `mod:publisher.package_${String(index).padStart(3, '0')}`,
       version: '1.0.0',
@@ -887,53 +898,65 @@ describe('Workshop Tavern protocol codecs', () => {
     const targetCount = Math.floor(
       WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages / 2,
     );
-    const packages = Array.from({ length: targetCount }, (_, index) => ({
-      release: release(index),
+    const planRelease = (index: number) => {
+      const selected = release(index);
+      return {
+        packageId: selected.packageId,
+        version: selected.version,
+        artifactSha256: selected.artifact.sha256,
+        releaseDocumentSha256: selected.releaseDocumentSha256,
+      };
+    };
+    const sourcePackages = Array.from({ length: targetCount }, (_, index) => ({
+      release: planRelease(index),
       entries: [{
-        entryId: `target-entry-${index}`,
+        entryId: `source-entry-${index}`,
         kind: 'regex' as const,
         enabled: true,
-        body: { mode: 'restore-signed' as const },
       }],
     }));
-    const unmanagedRegexRemovals = Array.from(
+    const targetPackages = Array.from(
       { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages - targetCount },
       (_, index) => ({
-        release: release(targetCount + index),
+        release: planRelease(targetCount + index),
         entries: [{
-          entryId: `removal-entry-${index}`,
+          entryId: `target-entry-${index}`,
           kind: 'regex' as const,
+          enabled: true,
+          body: { mode: 'restore-signed' as const },
         }],
       }),
     );
     const plan = {
-      kind: 'resolved-target' as const,
-      snapshotId: 'snapshot_0123456789',
-      registry: {
-        trustDomain: 'preview' as const,
-        generation: '1',
-        indexSha256: 'a'.repeat(64),
+      ...emptySourceTargetPlan,
+      evidence: targetPackages.map((_, index) => release(targetCount + index)),
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: sourcePackages,
       },
-      componentSelection: emptyComponentSelection,
-      packages,
-      unmanagedRegexRemovals,
-      builtinRegexChanges: [],
-      primarySwitches: [],
+      target: {
+        ...emptySourceTargetPlan.target,
+        packages: targetPackages,
+      },
     };
 
-    expect(workshopTavernApplyPlanSchemaV2.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    const overLimitIndex = WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      unmanagedRegexRemovals: [
-        ...unmanagedRegexRemovals,
-        {
-          release: release(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+      evidence: [...plan.evidence, release(overLimitIndex)],
+      target: {
+        ...plan.target,
+        packages: [...targetPackages, {
+          release: planRelease(overLimitIndex),
           entries: [{
-            entryId: 'removal-entry-over-limit',
+            entryId: 'target-entry-over-limit',
             kind: 'regex' as const,
+            enabled: true,
+            body: { mode: 'restore-signed' as const },
           }],
-        },
-      ],
+        }],
+      },
     }).success).toBe(false);
   });
 

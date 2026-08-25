@@ -6,8 +6,8 @@ import {
   identifyReleaseDocument,
   decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
-  type ReleaseDocumentWireV2,
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -29,8 +29,8 @@ const releaseDocumentPathname =
 const assetSha256 = 'a'.repeat(64);
 const artifactSha256 = 'b'.repeat(64);
 
-const releaseDocument = releaseDocumentWireSchemaV2.parse({
-  schemaVersion: 2,
+const releaseDocument = releaseDocumentWireSchemaV1.parse({
+  schemaVersion: 1,
   package: {
     type: 'mod',
     id: packageId,
@@ -96,7 +96,7 @@ const releaseDocument = releaseDocumentWireSchemaV2.parse({
 async function fixture(input: Readonly<{
   releaseAvailability?: 'available' | 'yanked';
   releaseSummary?: string;
-  document?: ReleaseDocumentWireV2;
+  document?: ReleaseDocumentWireV1;
 }> = {}) {
   const document = input.document ?? releaseDocument;
   const identity = await identifyReleaseDocument(document);
@@ -128,16 +128,9 @@ async function fixture(input: Readonly<{
       byteLength: identity.byteLength,
       mediaType: 'application/json',
     },
+    thumbnail: null,
   } as const;
-  const release = availability === 'available'
-    ? {
-        ...commonRelease,
-        artifact: {
-          ...commonRelease.artifact,
-          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-        },
-      }
-    : commonRelease;
+  const release = commonRelease;
   const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
@@ -243,7 +236,7 @@ describe('materialized ReleaseDocument SSR projection', () => {
       currentEntryId,
       releaseDocument.entries[entryId],
     ]));
-    const document = releaseDocumentWireSchemaV2.parse({
+    const document = releaseDocumentWireSchemaV1.parse({
       ...releaseDocument,
       entries,
       ordering: {

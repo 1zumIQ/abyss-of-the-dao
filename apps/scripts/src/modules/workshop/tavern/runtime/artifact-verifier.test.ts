@@ -1,5 +1,5 @@
 import type {
-  WorkshopTavernResolvedTargetApplyPlanV2,
+  WorkshopTavernApplyPlanV1,
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type {
@@ -20,23 +20,31 @@ vi.mock(
 
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 
-const plan: WorkshopTavernResolvedTargetApplyPlanV2 = {
-  kind: 'resolved-target',
+const plan: WorkshopTavernApplyPlanV1 = {
+  kind: 'source-target',
   snapshotId: 'snapshot_0123456789',
   registry: {
     trustDomain: 'preview',
     generation: '1',
     indexSha256: 'a'.repeat(64),
   },
-  componentSelection: {
-    coreVersion: '5.3.0',
-    cardManifestHash: `sha256:${'b'.repeat(64)}`,
-    selectedComponentIds: [],
+  evidence: [],
+  source: {
+    componentSelection: null,
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
   },
-  packages: [],
-  unmanagedRegexRemovals: [],
-  builtinRegexChanges: [],
-  primarySwitches: [],
+  target: {
+    componentSelection: {
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'b'.repeat(64)}`,
+      selectedComponentIds: [],
+    },
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
+  },
 };
 
 const registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 = {

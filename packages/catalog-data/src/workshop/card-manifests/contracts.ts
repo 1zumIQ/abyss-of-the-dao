@@ -17,7 +17,7 @@ import {
 } from './dependency-graph';
 import { compareCardSourceNamesBinary } from './binary-text';
 
-export const CARD_MANIFEST_SCHEMA_VERSION = 2 as const;
+export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
 export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
 export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
@@ -100,7 +100,7 @@ const regexEntryIdSchema = z.string().regex(
 
 export const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
-const cardSourceAliasSchemaV2 = z.array(cardSourceNameSchema)
+const cardSourceAliasSchemaV1 = z.array(cardSourceNameSchema)
   .superRefine((aliases, context) => {
     const seen = new Set<string>();
     aliases.forEach((alias, index) => {
@@ -125,10 +125,10 @@ const cardSourceAliasSchemaV2 = z.array(cardSourceNameSchema)
     });
   });
 
-export const cardSourceDescriptorSchemaV2 = z.strictObject({
+export const cardSourceDescriptorSchemaV1 = z.strictObject({
   catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
   formalName: cardSourceNameSchema,
-  aliases: cardSourceAliasSchemaV2,
+  aliases: cardSourceAliasSchemaV1,
   contentHash: sourceContentHashSchema,
 }).superRefine((source, context) => {
   source.aliases.forEach((alias, index) => {
@@ -515,25 +515,25 @@ function addCardManifestDataIssues(
     });
 }
 
-const cardManifestDataBaseSchemaV2 = z.strictObject({
+const cardManifestDataBaseSchemaV1 = z.strictObject({
   coreVersion: cardCoreVersionSchema,
-  source: cardSourceDescriptorSchemaV2,
+  source: cardSourceDescriptorSchemaV1,
   components: z.array(cardComponentSchemaV1),
   entries: z.array(managedEntryDefinitionSchemaV1),
 });
 
-export const cardManifestDataSchemaV2 = cardManifestDataBaseSchemaV2
+export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
   .superRefine(addCardManifestDataIssues);
 
-export const cardManifestEnvelopeSchemaV2 = z.strictObject({
+export const cardManifestEnvelopeSchemaV1 = z.strictObject({
   schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
-  data: cardManifestDataSchemaV2,
+  data: cardManifestDataSchemaV1,
 });
 
 export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-  dataSchema: cardManifestDataSchemaV2,
-  persistedSchema: cardManifestEnvelopeSchemaV2,
+  dataSchema: cardManifestDataSchemaV1,
+  persistedSchema: cardManifestEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
@@ -541,7 +541,7 @@ export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;
 export type CardComponentId = z.infer<typeof cardComponentIdSchema>;
 export type BuiltinEntryId = z.infer<typeof builtinEntryIdSchema>;
 export type SourceContentHash = z.infer<typeof sourceContentHashSchema>;
-export type CardSourceDescriptorV2 = z.infer<typeof cardSourceDescriptorSchemaV2>;
+export type CardSourceDescriptorV1 = z.infer<typeof cardSourceDescriptorSchemaV1>;
 export type WorldbookSourceBindingV1 = z.infer<typeof worldbookSourceBindingSchemaV1>;
 export type RegexSourceBindingV1 = z.infer<typeof regexSourceBindingSchemaV1>;
 export type SourceBindingV1 = z.infer<typeof sourceBindingSchemaV1>;
@@ -554,8 +554,8 @@ export type BuildGeneratedManagedEntryDefinitionV1 = Extract<
   { provenance: 'build-generated' }
 >;
 export type CardComponentV1 = z.infer<typeof cardComponentSchemaV1>;
-export type CardManifestDataV2 = z.infer<typeof cardManifestDataSchemaV2>;
-export type CardManifestEnvelopeV2 = SchemaEnvelope<
+export type CardManifestDataV1 = z.infer<typeof cardManifestDataSchemaV1>;
+export type CardManifestEnvelopeV1 = SchemaEnvelope<
   typeof CARD_MANIFEST_SCHEMA_VERSION,
-  CardManifestDataV2
+  CardManifestDataV1
 >;

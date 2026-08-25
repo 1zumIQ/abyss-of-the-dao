@@ -1,16 +1,16 @@
 import 'server-only';
 
 import {
-  packageListResponseDataSchemaV2,
-  publicExactReleaseDetailSchemaV2,
-  publicPackageDetailSchemaV2,
+  packageListResponseDataSchemaV1,
+  publicExactReleaseDetailSchemaV1,
+  publicPackageDetailSchemaV1,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchemaV1,
-  publicReleaseHistorySchemaV2,
+  publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
-  publicReleaseRelationsProjectionSchemaV2,
+  publicReleaseRelationsProjectionSchemaV1,
   registryTargetsResponseDataSchemaV1,
   type PackageListQueryV1,
   type PublisherPackageListQueryV1,
@@ -47,22 +47,22 @@ export function createWorkshopRegistryRequestService(
 ): WorkshopRegistryRouteService {
   return Object.freeze({
     async listPackages(_request, query) {
-      return packageListResponseDataSchemaV2.parse(
+      return packageListResponseDataSchemaV1.parse(
         await registry.listPackages(query),
       );
     },
     async getLatestPackage(_request, input) {
-      return publicPackageDetailSchemaV2.parse(
+      return publicPackageDetailSchemaV1.parse(
         await registry.getLatestPackage(input),
       );
     },
     async getReleaseHistory(_request, input) {
-      return publicReleaseHistorySchemaV2.parse(
+      return publicReleaseHistorySchemaV1.parse(
         await registry.getReleaseHistory(input),
       );
     },
     async getExactRelease(_request, input) {
-      return publicExactReleaseDetailSchemaV2.parse(
+      return publicExactReleaseDetailSchemaV1.parse(
         await registry.getExactRelease(input),
       );
     },
@@ -87,7 +87,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getReleaseRelations(_request, input) {
-      return publicReleaseRelationsProjectionSchemaV2.parse(
+      return publicReleaseRelationsProjectionSchemaV1.parse(
         await registry.getReleaseRelations(input),
       );
     },
@@ -97,7 +97,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async listPublisherPackages(_request, publisherId, query) {
-      return packageListResponseDataSchemaV2.parse(
+      return packageListResponseDataSchemaV1.parse(
         await registry.listPublisherPackages(publisherId, query),
       );
     },

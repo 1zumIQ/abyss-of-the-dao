@@ -14,7 +14,7 @@ describe('CardManifest content hash', () => {
     const hash = await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
     expect(canonical.startsWith('{"data":')).toBe(true);
-    expect(canonical.endsWith(',"schemaVersion":2}')).toBe(true);
+    expect(canonical.endsWith(',"schemaVersion":1}')).toBe(true);
     expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
     await expect(computeCardManifestHash(JSON.parse(canonical) as unknown)).resolves.toBe(hash);
   });

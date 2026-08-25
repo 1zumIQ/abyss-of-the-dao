@@ -18,7 +18,7 @@ import {
 } from '@/modules/dymod/server';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
@@ -27,7 +27,7 @@ import {
 
 import {
   publicationBuildPlanCodec,
-  type FrozenPublicationPlanV2,
+  type FrozenPublicationPlanV1,
 } from '@/modules/publication/domain';
 
 export const publicationArtifactTestCoverAssetId =
@@ -43,7 +43,7 @@ export const publicationArtifactTestPayloadBytes = (value: unknown) => Buffer.by
   'utf8',
 );
 
-export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublicationPlanV2) {
+export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublicationPlanV1) {
   const envelope = publicationBuildPlanCodec.encode(data);
   return Object.freeze({
     data,
@@ -91,7 +91,7 @@ export function createPublicationArtifactTestFixture() {
     assets: {},
   });
   const catalog = dymod.options.verificationContext.trustedCatalog;
-  const buildPlan: FrozenPublicationPlanV2 = {
+  const buildPlan: FrozenPublicationPlanV1 = {
     configuration: 'configured',
     plannedReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab7',
     sourceLineage: {
@@ -131,7 +131,7 @@ export function createPublicationArtifactTestFixture() {
   return {
     buildPlan: verifiedPublicationArtifactTestBuildPlan(buildPlan),
     submissionContent: verifiedSubmissionContent(content),
-    trustedCatalog: trustedCatalogSnapshotDataSchemaV2.parse(catalog),
+    trustedCatalog: trustedCatalogSnapshotDataSchemaV1.parse(catalog),
     assets: [],
     verificationContext: dymod.options.verificationContext,
     manifestSigner: dymod.options.manifestSigner,

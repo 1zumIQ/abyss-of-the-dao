@@ -9,9 +9,9 @@ import {
   deletedUnpublishedPackageSchemaV1,
   loadedAuthoringDraftSchemaV1,
   savedAuthoringDraftSchemaV1,
-  workshopAuthoringDashboardSchemaV2,
+  workshopAuthoringDashboardSchemaV1,
   workshopAuthoringErrorCodeSchema,
-  type WorkshopAuthoringDashboardV2,
+  type WorkshopAuthoringDashboardV1,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
@@ -26,7 +26,7 @@ import {
 } from './http';
 
 export const WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 2 as const;
+export const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 1 as const;
 
 const authoringTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,
@@ -80,9 +80,9 @@ export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvel
   deletedUnpublishedPackageSchemaV1,
 );
 
-export const workshopAuthoringDashboardHttpResponseSchemaV2 = createEnvelopeSchema(
+export const workshopAuthoringDashboardHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
-  workshopAuthoringDashboardSchemaV2,
+  workshopAuthoringDashboardSchemaV1,
 );
 
 export const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
@@ -241,10 +241,10 @@ export function workshopAuthoringDataResponse<Data>(
 }
 
 export function workshopAuthoringDashboardResponse(
-  dashboard: WorkshopAuthoringDashboardV2,
+  dashboard: WorkshopAuthoringDashboardV1,
 ): Response {
   return workshopBrowserJsonResponse(
-    workshopAuthoringDashboardHttpResponseSchemaV2,
+    workshopAuthoringDashboardHttpResponseSchemaV1,
     {
       schemaVersion: WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
       data: dashboard,

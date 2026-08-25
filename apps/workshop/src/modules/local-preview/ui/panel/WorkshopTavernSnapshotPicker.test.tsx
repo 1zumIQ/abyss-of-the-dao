@@ -11,7 +11,7 @@ import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
 
@@ -54,7 +54,7 @@ function createPreview(input: Readonly<{
             reason: 'pending-card-context',
           },
       projection: {
-        ...createEmptyLocalPreviewProjectionV3(),
+        ...createEmptyLocalPreviewProjectionV1(),
         capabilities: {
           repair: false,
           tavernApply: input.removalOnly
@@ -63,7 +63,7 @@ function createPreview(input: Readonly<{
                 removePackageIds: ['mod:publisher.example'],
               }
             : input.applicable
-              ? { mode: 'resolved-target' }
+              ? { mode: 'source-target' }
               : null,
         },
         diff: {
@@ -194,29 +194,35 @@ describe('WorkshopTavernSnapshotPicker', () => {
       .toHaveTextContent('共 2 项调整');
   });
 
-  it('projects non-dismissible apply progress without local state mirroring', () => {
-    renderPicker(createPreview({
-      applicable: true,
-      snapshotAvailable: true,
-      operation: {
-        status: 'applying',
-        preview: {
-          snapshotId: 'snapshot_0123456789',
-          previewId: 'preview_0123456789',
-          planHash: 'a'.repeat(64),
+  it.each([
+    ['mutating', '正在写入'],
+    ['verifying', '正在核对'],
+  ] as const)(
+    'projects non-dismissible %s progress without local state mirroring',
+    (state, statusText) => {
+      renderPicker(createPreview({
+        applicable: true,
+        snapshotAvailable: true,
+        operation: {
+          status: 'applying',
+          preview: {
+            snapshotId: 'snapshot_0123456789',
+            previewId: 'preview_0123456789',
+            planHash: 'a'.repeat(64),
+          },
+          state: { state },
         },
-        state: { state: 'mutating', dismissible: false },
-      },
-    }));
+      }));
 
-    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
-      name: '正在应用到 SillyTavern',
-    })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: '取消' }))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
-      .toHaveTextContent('正在写入');
-  });
+      expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
+        name: '正在应用到 SillyTavern',
+      })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: '取消' }))
+        .not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
+        .toHaveTextContent(statusText);
+    },
+  );
 
   it('allows cancelling an apply before the first persistent write', () => {
     const preview = createPreview({
@@ -229,7 +235,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
           previewId: 'preview_0123456789',
           planHash: 'a'.repeat(64),
         },
-        state: { state: 'preflight', dismissible: true },
+        state: { state: 'preflight' },
       },
     });
     renderPicker(preview);

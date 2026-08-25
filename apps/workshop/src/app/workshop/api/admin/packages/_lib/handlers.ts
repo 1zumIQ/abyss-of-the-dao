@@ -2,11 +2,11 @@ import 'server-only';
 
 import {
   projectWorkshopPackageModerationHttpMutation,
-  restoreWorkshopPackageCommandSchemaV2,
-  softDeleteWorkshopPackageCommandSchemaV2,
+  restoreWorkshopPackageCommandSchemaV1,
+  softDeleteWorkshopPackageCommandSchemaV1,
   workshopModerationPackageRecordIdSchema,
   workshopPackageModerationHttpResponseCodec,
-  workshopPackageModerationMutationSchemaV2,
+  workshopPackageModerationMutationSchemaV1,
 } from '@/modules/moderation/domain';
 import type {
   WorkshopModerationRequestService,
@@ -121,7 +121,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      softDeleteWorkshopPackageCommandSchemaV2,
+      softDeleteWorkshopPackageCommandSchemaV1,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {
@@ -130,7 +130,7 @@ export function createWorkshopModerationHttpHandlers(
 
     try {
       const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV2.parse(
+        workshopPackageModerationMutationSchemaV1.parse(
           await dependencies.getRequestService().softDeletePackage(
             request,
             body.value,
@@ -165,7 +165,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      restoreWorkshopPackageCommandSchemaV2,
+      restoreWorkshopPackageCommandSchemaV1,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {
@@ -174,7 +174,7 @@ export function createWorkshopModerationHttpHandlers(
 
     try {
       const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV2.parse(
+        workshopPackageModerationMutationSchemaV1.parse(
           await dependencies.getRequestService().restorePackage(
             request,
             body.value,

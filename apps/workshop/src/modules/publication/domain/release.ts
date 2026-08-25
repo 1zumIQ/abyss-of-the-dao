@@ -1,14 +1,14 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-  normalizedPrivateImageMetadataSchemaV2,
+  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import {
@@ -38,7 +38,7 @@ export {
   type PackageReleaseAuthoringSnapshotDataV1,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 
-import { publicationSourceLineageSchemaV2 } from './build-plan';
+import { publicationSourceLineageSchemaV1 } from './build-plan';
 import { publicationBuildEnvelopeSchemaV1 } from './build';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
@@ -62,7 +62,7 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseSchemaVersion = 3 as const;
+export const PackageReleaseSchemaVersion = 1 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -120,7 +120,7 @@ export const packageReleaseEntrySchemaV1 = z.strictObject({
   }
 });
 
-const packageReleasePublicObjectIdentityShapeV3 = {
+const packageReleasePublicObjectIdentityShapeV1 = {
   objectId: publicationObjectIdSchema,
   publicStoreIdentity: publicationPublicStoreIdentitySchema,
   pathname: publicationObjectPathnameSchema,
@@ -129,7 +129,7 @@ const packageReleasePublicObjectIdentityShapeV3 = {
   etag: publicationEtagSchema,
 } as const;
 
-const packageReleasePrivateArtifactMetadataSchemaV3 = z.strictObject({
+const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
   access: z.literal('private'),
   objectId: publicationObjectIdSchema,
   storeIdentity: publicationPrivateStoreIdentitySchema,
@@ -140,13 +140,13 @@ const packageReleasePrivateArtifactMetadataSchemaV3 = z.strictObject({
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });
 
-const packageReleaseAssetMetadataSchemaV3 = z.strictObject({
-  ...packageReleasePublicObjectIdentityShapeV3,
+const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
+  ...packageReleasePublicObjectIdentityShapeV1,
   assetId: assetIdSchema,
   label: labelSchema,
   virtualPath: assetPathSchemaV1,
   contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
-  ...normalizedPrivateImageMetadataSchemaV2.shape,
+  ...normalizedPrivateImageMetadataSchemaV1.shape,
 }).superRefine((asset, context) => {
   if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {
     context.addIssue({
@@ -184,18 +184,18 @@ function expectedEntryOrdinal(
     : ordering.worldbookOrder.indexOf(entryId);
 }
 
-export const packageReleasePrivateDataSchemaV3 = z.object({
+export const packageReleasePrivateDataSchemaV1 = z.object({
   releaseId: packageReleaseIdSchema,
   releasePublicationId: releasePublicationIdSchema,
-  sourceLineage: publicationSourceLineageSchemaV2,
+  sourceLineage: publicationSourceLineageSchemaV1,
   environment: publicationEnvironmentSchema,
   build: publicationBuildEnvelopeSchemaV1,
   authoringSnapshot: packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   authoringSnapshotHash: sha256Schema,
   relations: z.array(packageReleaseRelationSchemaV1),
   entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
-  artifact: packageReleasePrivateArtifactMetadataSchemaV3,
-  assets: z.array(packageReleaseAssetMetadataSchemaV3)
+  artifact: packageReleasePrivateArtifactMetadataSchemaV1,
+  assets: z.array(packageReleaseAssetMetadataSchemaV1)
     .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
   publishedAt: z.iso.datetime({ offset: true }),
 }).superRefine((release, context) => {
@@ -445,22 +445,20 @@ export const packageReleasePrivateDataSchemaV3 = z.object({
   }
 });
 
-export const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(
+export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
   PackageReleaseSchemaVersion,
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV1,
 );
 
-export const packageReleaseCodec = createVersionedEnvelopeCodec({
+export const packageReleaseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleasePrivateDataSchemaV3,
-  persistedSchema: packageReleaseEnvelopeSchemaV3,
-  migrate: (persisted) => persisted.data,
+  dataSchema: packageReleasePrivateDataSchemaV1,
 });
 
 export type PackageReleaseRelationV1 = z.infer<
   typeof packageReleaseRelationSchemaV1
 >;
 export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;
-export type PackageReleasePrivateDataV3 = z.infer<
-  typeof packageReleasePrivateDataSchemaV3
+export type PackageReleasePrivateDataV1 = z.infer<
+  typeof packageReleasePrivateDataSchemaV1
 >;

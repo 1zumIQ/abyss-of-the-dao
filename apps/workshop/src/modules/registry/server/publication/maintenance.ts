@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 
 import {
   cardManifestCodec,
-  cardManifestDataSchemaV2,
+  cardManifestDataSchemaV1,
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
   validateCardManifestCatalogTargetIntegrity,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -40,7 +40,7 @@ export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 export const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 const BOOTSTRAP_SOURCE_CHANGED_AT = '1970-01-01T00:00:00.000Z';
-const REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH = 2;
+const REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH = 1;
 
 export type RegistryMaintenanceBaseV1 =
   | Readonly<{ kind: 'empty' }>
@@ -75,14 +75,14 @@ export interface WorkshopRegistryMaintenancePublicationPort
   ): Promise<RegistryMetadataQueueDrainResult>;
 }
 
-export type RegistryMaintenanceInitialDrainSummaryV2 = Readonly<{
+export type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
   succeededCount: number;
   recoveredCount: number;
   hasMore: boolean;
 }>;
 
-export type RegistryMaintenanceExecutionV2 = Readonly<{
-  initialDrain: RegistryMaintenanceInitialDrainSummaryV2;
+export type RegistryMaintenanceExecutionV1 = Readonly<{
+  initialDrain: RegistryMaintenanceInitialDrainSummaryV1;
   action:
     | Readonly<{
         kind: 'none';
@@ -117,7 +117,7 @@ export class WorkshopRegistryMaintenanceError extends Error {
 }
 
 export interface WorkshopRegistryMaintenanceService {
-  runMaintenance(): Promise<RegistryMaintenanceExecutionV2>;
+  runMaintenance(): Promise<RegistryMaintenanceExecutionV1>;
 }
 
 export type CreateWorkshopRegistryMaintenanceServiceOptions = Readonly<{
@@ -197,15 +197,15 @@ async function verifyCurrentMaintenanceBase(
   }
 }
 
-function normalizeCardManifest(input: unknown): CardManifestDataV2 {
+function normalizeCardManifest(input: unknown): CardManifestDataV1 {
   const decoded = cardManifestCodec.safeDecode(input);
   return decoded.success
     ? decoded.data.data
-    : cardManifestDataSchemaV2.parse(input);
+    : cardManifestDataSchemaV1.parse(input);
 }
 
-/** Hashes the sorted current V2 envelopes, never an unversioned data shortcut. */
-export function createRegistryCardManifestSetV2(
+/** Hashes the sorted current v1 envelopes, never an unversioned data shortcut. */
+export function createRegistryCardManifestSetV1(
   inputs: readonly unknown[],
 ): NormalizedCardManifestSet {
   try {
@@ -339,7 +339,7 @@ function queueFailure(result: RegistryMetadataQueueDrainResult): never {
 
 async function drainInitialQueue(
   publication: WorkshopRegistryMaintenancePublicationPort,
-): Promise<RegistryMaintenanceInitialDrainSummaryV2> {
+): Promise<RegistryMaintenanceInitialDrainSummaryV1> {
   let succeededCount = 0;
   let recoveredCount = 0;
   for (
@@ -391,8 +391,8 @@ function isRenewalDue(
 async function publishSnapshotRenewal(
   publication: WorkshopRegistryMaintenancePublicationPort,
   base: CurrentRegistryMaintenanceBaseV1,
-  initialDrain: RegistryMaintenanceInitialDrainSummaryV2,
-): Promise<RegistryMaintenanceExecutionV2> {
+  initialDrain: RegistryMaintenanceInitialDrainSummaryV1,
+): Promise<RegistryMaintenanceExecutionV1> {
   const prepared = await publication.prepareMaintenanceRequest({
     idempotencyPrefix: maintenanceIdempotencyPrefix(
       'snapshot-renewal',
@@ -442,10 +442,10 @@ export function createWorkshopRegistryMaintenanceService(
 ): WorkshopRegistryMaintenanceService {
   const now = options.now ?? (() => new Date().toISOString());
 
-  async function runMaintenance(): Promise<RegistryMaintenanceExecutionV2> {
+  async function runMaintenance(): Promise<RegistryMaintenanceExecutionV1> {
     const initialDrain = await drainInitialQueue(options.publication);
     const observedBase = await options.publication.readMaintenanceBase();
-    const target = createRegistryCardManifestSetV2(
+    const target = createRegistryCardManifestSetV1(
       await options.loadCardManifests(),
     );
     const observedAtEpochMilliseconds = Date.parse(now());
@@ -456,7 +456,7 @@ export function createWorkshopRegistryMaintenanceService(
         )
       : observedBase;
     const current = base.kind === 'current'
-      ? createRegistryCardManifestSetV2(base.verifiedIndex.current.cardManifests)
+      ? createRegistryCardManifestSetV1(base.verifiedIndex.current.cardManifests)
       : null;
 
     if (current?.hash !== target.hash) {

@@ -60,12 +60,7 @@ describe('Workshop package governance HTTP handlers', () => {
         packageId: 'dlc:daoyuan.snow',
       },
     });
-    expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=2'))).toEqual({
-      packageType: 'all',
-      deletion: 'all',
-      cursor: null,
-      limit: 50,
-    });
+    expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=2'))).toBeNull();
     expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=3'))).toBeNull();
     expect(parseWorkshopPackageGovernanceQuery(request(
       '?cursorPackageId=dlc%3Adaoyuan.snow',
@@ -90,7 +85,7 @@ describe('Workshop package governance HTTP handlers', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: {
         items: [{
           packageType: 'dlc',

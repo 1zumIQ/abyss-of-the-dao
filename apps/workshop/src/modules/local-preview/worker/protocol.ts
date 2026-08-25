@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -10,9 +9,6 @@ import { z } from 'zod';
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
 } from '@/modules/local-preview/domain/limits';
-import {
-  localCardManifestBindingDiagnosticCodes,
-} from '@/modules/local-preview/domain/card-manifest-binding';
 import {
   localPreviewDirectSwitchActionSchemaV1,
 } from '@/modules/local-preview/domain/proposal';
@@ -30,20 +26,20 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  localPreviewProjectionSchemaV3,
+  createEmptyLocalPreviewProjectionV1,
+  localPreviewProjectionSchemaV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 11 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 1 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
 ) {
-  return createEmptyLocalPreviewProjectionV3(reason);
+  return createEmptyLocalPreviewProjectionV1(reason);
 }
 
 const actionIdSchema = z.string()
@@ -243,40 +239,11 @@ export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   ]),
 ]);
 
-const workerTransitionSchemaV1 = z.enum([
-  'registry-ready',
-  'first-card-merged',
-  'card-replaced',
-  'intent-updated',
-  'undo-applied',
-  'changes-reset',
-  'release-documents-hydrated',
-  'snapshot-expired',
-]);
-
 const workerPackageIntentDirectionSchemaV1 = z.enum(['install', 'uninstall']);
 
 const workerCardSummarySchemaV1 = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
-  coverage: z.enum(['partial', 'complete']),
   coreVersion: z.string().nullable(),
-  managedEntries: z.object({
-    exact: z.number().int().nonnegative().safe(),
-    modified: z.number().int().nonnegative().safe(),
-    unverified: z.number().int().nonnegative().safe(),
-    ambiguous: z.number().int().nonnegative().safe(),
-    unmatched: z.number().int().nonnegative().safe(),
-  }),
-  diagnostics: z.array(z.enum(localCardManifestBindingDiagnosticCodes))
-    .max(4_096),
-});
-
-const workerClosureSummarySchemaV1 = z.object({
-  status: z.enum(['complete', 'unverified-withdrawn']),
-  releases: z.number().int().nonnegative().safe(),
-  releaseDocumentBytes: z.number().int().nonnegative().safe(),
-  entries: z.number().int().nonnegative().safe(),
-  withdrawn: z.number().int().nonnegative().safe(),
 });
 
 const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
@@ -289,10 +256,8 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   readOnly: z.boolean(),
   card: workerCardSummarySchemaV1.nullable(),
   undoDepth: z.number().int().nonnegative().safe(),
-  closure: workerClosureSummarySchemaV1.nullable(),
-  transition: workerTransitionSchemaV1.nullable(),
-  // Direction of the package intent that produced an 'intent-updated'
-  // transition; null for every other transition and for idempotent intents.
+  // Direction of the committed package intent; null for non-package actions
+  // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchemaV1.nullable(),
 });
 
@@ -324,7 +289,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
 export const workshopPreviewWorkerCurrentViewStateSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
-    projection: localPreviewProjectionSchemaV3,
+    projection: localPreviewProjectionSchemaV1,
   });
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
@@ -406,15 +371,6 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV11 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
-  workshopPreviewWorkerCurrentRequestDataSchema,
-);
-const responseEnvelopeSchemaV11 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
-  workshopPreviewWorkerCurrentResponseDataSchema,
-);
-
 export type WorkshopPreviewWorkerRequest = z.infer<
   typeof workshopPreviewWorkerCurrentRequestDataSchema
 >;
@@ -458,18 +414,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
   }
 }
 
-const requestCodec = createVersionedEnvelopeCodec({
+const requestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV11,
-  migrate: (persisted) => persisted.data,
 });
 
-const responseCodec = createVersionedEnvelopeCodec({
+const responseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV11,
-  migrate: (persisted) => persisted.data,
 });
 
 export function encodeWorkshopPreviewWorkerRequest(

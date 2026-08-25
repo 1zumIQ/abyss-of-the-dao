@@ -14,7 +14,7 @@ type ElementVirtualizerOptions<TScrollElement extends HTMLElement, TItemElement 
 
 /**
  * 元素滚动的 TanStack 虚拟器(如横向图片画廊)。与
- * useWorkshopWindowVirtualizer 一样,把第三方 API 形状隔离在
+ * useAppRouterWindowVirtualizer 一样,把第三方 API 形状隔离在
  * 独立 hook 内,组件只消费返回的读取函数。
  *
  * react-hooks/incompatible-library 提示的是 React Compiler 记忆化互操作

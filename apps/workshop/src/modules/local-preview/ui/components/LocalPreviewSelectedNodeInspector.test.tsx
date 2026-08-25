@@ -4,8 +4,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  LocalPreviewGraphViewModelV2,
-  LocalPreviewInteractionNodeV2,
+  LocalPreviewGraphViewModelV1,
+  LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import {
@@ -16,7 +16,7 @@ import {
 const OWNER_ID = 'dlc:daoyuan.selected_node';
 const NODE_ID = `package:${OWNER_ID}`;
 
-function graph(): LocalPreviewGraphViewModelV2 {
+function graph(): LocalPreviewGraphViewModelV1 {
   return {
     nodes: [{
       nodeId: NODE_ID,
@@ -66,7 +66,7 @@ function graph(): LocalPreviewGraphViewModelV2 {
   };
 }
 
-function node(): LocalPreviewInteractionNodeV2 {
+function node(): LocalPreviewInteractionNodeV1 {
   return {
     nodeId: NODE_ID,
     kind: 'package',
@@ -137,7 +137,7 @@ describe('LocalPreviewSelectedNodeInspector', () => {
     const loadNodeDetail = vi.fn((
       _request: LocalPreviewNodeDetailRequestV1,
       _options: { signal: AbortSignal },
-    ) => new Promise<LocalPreviewInteractionNodeV2>(() => undefined));
+    ) => new Promise<LocalPreviewInteractionNodeV1>(() => undefined));
     const { rerender } = render(
       <LocalPreviewSelectedNodeInspector
         {...inertProps}
@@ -163,11 +163,11 @@ describe('LocalPreviewSelectedNodeInspector', () => {
   });
 
   it('waits for a mutation to finish before reloading the selected node', async () => {
-    const enabledNode: LocalPreviewInteractionNodeV2 = {
+    const enabledNode: LocalPreviewInteractionNodeV1 = {
       ...node(),
       editable: true,
     };
-    const disabledNode: LocalPreviewInteractionNodeV2 = {
+    const disabledNode: LocalPreviewInteractionNodeV1 = {
       ...enabledNode,
       runtimeStatus: { installed: 'enabled', next: 'disabled' },
     };

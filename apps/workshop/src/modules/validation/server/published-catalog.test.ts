@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { publishedCardCoreVersions } from '@daoyuan/catalog-data/workshop-card-manifests';
 
-import type { TrustedPackageV2 } from '@/modules/resolution/domain';
+import type { TrustedPackageV1 } from '@/modules/resolution/domain';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 
@@ -11,7 +11,7 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 function packageFixture(
   slug: string,
   versions: readonly string[],
-): TrustedPackageV2 {
+): TrustedPackageV1 {
   return {
     availability: 'available',
     id: `mod:${publisherId}.${slug}`,

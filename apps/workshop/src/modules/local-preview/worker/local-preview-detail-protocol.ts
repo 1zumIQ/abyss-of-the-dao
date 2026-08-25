@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -9,10 +8,10 @@ import {
 } from '@/modules/local-preview/domain/package-release-content';
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
-  localPreviewInteractionNodeSchemaV2,
+  localPreviewInteractionNodeSchemaV1,
 } from '@/modules/local-preview/ui/view-model';
 
-export const WorkshopLocalPreviewDetailMessageSchemaVersion = 2 as const;
+export const WorkshopLocalPreviewDetailMessageSchemaVersion = 1 as const;
 
 const requestIdSchema = z.string()
   .min(1)
@@ -26,7 +25,7 @@ const detailRequestMetadataShape = {
   sessionRevision: sessionRevisionSchema,
 } as const;
 
-export const workshopLocalPreviewDetailRequestDataSchemaV2 =
+export const workshopLocalPreviewDetailRequestDataSchemaV1 =
   z.discriminatedUnion('kind', [
     z.object({
       ...detailRequestMetadataShape,
@@ -41,7 +40,7 @@ export const workshopLocalPreviewDetailRequestDataSchemaV2 =
     }),
   ]);
 
-export const workshopLocalPreviewDetailErrorCodeSchemaV2 = z.enum([
+export const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
   'PREVIEW_NOT_READY',
   'PACKAGE_NOT_FOUND',
   'ENTRY_NOT_FOUND',
@@ -50,7 +49,7 @@ export const workshopLocalPreviewDetailErrorCodeSchemaV2 = z.enum([
   'INTERNAL',
 ]);
 
-export const workshopLocalPreviewDetailResponseDataSchemaV2 =
+export const workshopLocalPreviewDetailResponseDataSchemaV1 =
   z.discriminatedUnion('status', [
     z.object({
       channel: z.literal('local-preview-detail'),
@@ -60,7 +59,7 @@ export const workshopLocalPreviewDetailResponseDataSchemaV2 =
       result: z.discriminatedUnion('kind', [
         z.object({
           kind: z.literal('node'),
-          node: localPreviewInteractionNodeSchemaV2,
+          node: localPreviewInteractionNodeSchemaV1,
         }),
         z.object({
           kind: z.literal('package-entry-content'),
@@ -73,7 +72,7 @@ export const workshopLocalPreviewDetailResponseDataSchemaV2 =
       requestId: requestIdSchema,
       sessionRevision: sessionRevisionSchema,
       status: z.literal('error'),
-      code: workshopLocalPreviewDetailErrorCodeSchemaV2,
+      code: workshopLocalPreviewDetailErrorCodeSchemaV1,
     }),
     z.object({
       channel: z.literal('local-preview-detail'),
@@ -83,58 +82,45 @@ export const workshopLocalPreviewDetailResponseDataSchemaV2 =
     }),
   ]);
 
-const requestEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopLocalPreviewDetailMessageSchemaVersion,
-  workshopLocalPreviewDetailRequestDataSchemaV2,
-);
-const responseEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopLocalPreviewDetailMessageSchemaVersion,
-  workshopLocalPreviewDetailResponseDataSchemaV2,
-);
-
-const requestCodec = createVersionedEnvelopeCodec({
+const requestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-  dataSchema: workshopLocalPreviewDetailRequestDataSchemaV2,
-  persistedSchema: requestEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: workshopLocalPreviewDetailRequestDataSchemaV1,
 });
-const responseCodec = createVersionedEnvelopeCodec({
+const responseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
-  dataSchema: workshopLocalPreviewDetailResponseDataSchemaV2,
-  persistedSchema: responseEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: workshopLocalPreviewDetailResponseDataSchemaV1,
 });
 
-export type WorkshopLocalPreviewDetailRequestV2 = z.infer<
-  typeof workshopLocalPreviewDetailRequestDataSchemaV2
+export type WorkshopLocalPreviewDetailRequestV1 = z.infer<
+  typeof workshopLocalPreviewDetailRequestDataSchemaV1
 >;
-export type WorkshopLocalPreviewDetailResponseV2 = z.infer<
-  typeof workshopLocalPreviewDetailResponseDataSchemaV2
+export type WorkshopLocalPreviewDetailResponseV1 = z.infer<
+  typeof workshopLocalPreviewDetailResponseDataSchemaV1
 >;
-export type WorkshopLocalPreviewDetailErrorCodeV2 = z.infer<
-  typeof workshopLocalPreviewDetailErrorCodeSchemaV2
+export type WorkshopLocalPreviewDetailErrorCodeV1 = z.infer<
+  typeof workshopLocalPreviewDetailErrorCodeSchemaV1
 >;
 
 export function encodeWorkshopLocalPreviewDetailRequest(
-  input: WorkshopLocalPreviewDetailRequestV2,
+  input: WorkshopLocalPreviewDetailRequestV1,
 ) {
   return requestCodec.encode(input);
 }
 
 export function decodeWorkshopLocalPreviewDetailRequest(
   input: unknown,
-): WorkshopLocalPreviewDetailRequestV2 {
+): WorkshopLocalPreviewDetailRequestV1 {
   return requestCodec.decode(input).data;
 }
 
 export function encodeWorkshopLocalPreviewDetailResponse(
-  input: WorkshopLocalPreviewDetailResponseV2,
+  input: WorkshopLocalPreviewDetailResponseV1,
 ) {
   return responseCodec.encode(input);
 }
 
 export function decodeWorkshopLocalPreviewDetailResponse(
   input: unknown,
-): WorkshopLocalPreviewDetailResponseV2 {
+): WorkshopLocalPreviewDetailResponseV1 {
   return responseCodec.decode(input).data;
 }

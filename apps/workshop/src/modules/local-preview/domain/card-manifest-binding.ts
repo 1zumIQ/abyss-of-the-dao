@@ -16,7 +16,7 @@ import {
   sourceContentHashSchema,
   type BuiltinEntryId,
   type CardCoreVersion,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -130,7 +130,7 @@ export type ExactLocalCardManifestBindingV1 = Readonly<{
   coreVersion: CardCoreVersion;
   cardManifestHash: SourceContentHash;
   matchedNameKind: 'formal' | 'alias';
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
   entries: readonly LocalManagedEntryBindingV1[];
   regexImplementationGroups: readonly LocalRegexImplementationGroupBindingV1[];
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
@@ -461,7 +461,7 @@ function customRegexCarrierComponentId(
 }
 
 function entryOwners(
-  manifest: CardManifestDataV2,
+  manifest: CardManifestDataV1,
 ): ReadonlyMap<BuiltinEntryId, readonly string[]> {
   const owners = new Map<BuiltinEntryId, string[]>();
   for (const component of manifest.components) {
@@ -484,7 +484,7 @@ function hasExactMembers(
 }
 
 function bindRegexImplementationGroups(input: Readonly<{
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
   sourceBindings: readonly LocalManagedEntryBindingV1[];
   regexCandidates: readonly LocalSourceCandidate[];
 }>): Readonly<{

@@ -1,6 +1,6 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -11,11 +11,10 @@ import {
 } from '@/modules/content/domain';
 import { workshopProfileIdSchema } from '@/modules/identity/domain';
 
-/** Historical shared protocol version. New lineages must not reuse this value. */
-export const WorkshopModerationProtocolSchemaVersion = 1 as const;
-export const WorkshopPackageAvailabilityCommandSchemaVersion = 2 as const;
-export const WorkshopPackageModerationHttpSchemaVersion = 2 as const;
-export const WorkshopModerationAuditSchemaVersion = 2 as const;
+export const WorkshopModerationHttpErrorSchemaVersion = 1 as const;
+export const WorkshopPackageAvailabilityCommandSchemaVersion = 1 as const;
+export const WorkshopPackageModerationHttpSchemaVersion = 1 as const;
+export const WorkshopModerationAuditSchemaVersion = 1 as const;
 export const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
 
 export const workshopModerationPackageRecordIdSchema = z.uuidv7();
@@ -51,38 +50,34 @@ const currentCommandDataShape = {
   reason: workshopModerationReasonSchema,
 } as const;
 
-export const softDeleteWorkshopPackageCommandDataSchemaV2 = z.object({
+export const softDeleteWorkshopPackageCommandDataSchemaV1 = z.object({
   ...currentCommandDataShape,
   expectedAvailability: z.literal('available'),
 });
 
-export const restoreWorkshopPackageCommandDataSchemaV2 = z.object({
+export const restoreWorkshopPackageCommandDataSchemaV1 = z.object({
   ...currentCommandDataShape,
   expectedAvailability: z.literal('withdrawn'),
 });
 
-export const softDeleteWorkshopPackageCommandSchemaV2 = createEnvelopeSchema(
+export const softDeleteWorkshopPackageCommandSchemaV1 = createEnvelopeSchema(
   WorkshopPackageAvailabilityCommandSchemaVersion,
-  softDeleteWorkshopPackageCommandDataSchemaV2,
+  softDeleteWorkshopPackageCommandDataSchemaV1,
 );
 
-export const restoreWorkshopPackageCommandSchemaV2 = createEnvelopeSchema(
+export const restoreWorkshopPackageCommandSchemaV1 = createEnvelopeSchema(
   WorkshopPackageAvailabilityCommandSchemaVersion,
-  restoreWorkshopPackageCommandDataSchemaV2,
+  restoreWorkshopPackageCommandDataSchemaV1,
 );
 
-export const softDeleteWorkshopPackageCommandCodec = createVersionedEnvelopeCodec({
+export const softDeleteWorkshopPackageCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPackageAvailabilityCommandSchemaVersion,
-  dataSchema: softDeleteWorkshopPackageCommandDataSchemaV2,
-  persistedSchema: softDeleteWorkshopPackageCommandSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: softDeleteWorkshopPackageCommandDataSchemaV1,
 });
 
-export const restoreWorkshopPackageCommandCodec = createVersionedEnvelopeCodec({
+export const restoreWorkshopPackageCommandCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPackageAvailabilityCommandSchemaVersion,
-  dataSchema: restoreWorkshopPackageCommandDataSchemaV2,
-  persistedSchema: restoreWorkshopPackageCommandSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: restoreWorkshopPackageCommandDataSchemaV1,
 });
 
 type AvailabilityState = Readonly<{
@@ -146,7 +141,7 @@ function addAvailabilityStateIssues(
   }
 }
 
-export const workshopPackageModerationStateSchemaV2 = z.object({
+export const workshopPackageModerationStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: workshopModerationPackageIdSchema,
   availability: workshopPackageAvailabilitySchema,
@@ -169,14 +164,14 @@ export const workshopPackageModerationStateSchemaV2 = z.object({
   }
 });
 
-export const workshopPackageModerationMutationSchemaV2 = z.object({
-  sourceCommandSchemaVersion: z.literal(2),
+export const workshopPackageModerationMutationSchemaV1 = z.object({
+  sourceCommandSchemaVersion: z.literal(1),
   mutationId: workshopModerationMutationIdSchema,
   changed: z.boolean(),
-  state: workshopPackageModerationStateSchemaV2,
+  state: workshopPackageModerationStateSchemaV1,
 });
 
-export const workshopPackageModerationHttpStateSchemaV2 = z.object({
+export const workshopPackageModerationHttpStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: workshopModerationPackageIdSchema,
   availability: workshopPackageAvailabilitySchema,
@@ -188,54 +183,23 @@ export const workshopPackageModerationHttpStateSchemaV2 = z.object({
   addAvailabilityStateIssues(state, context);
 });
 
-export const workshopPackageModerationHttpMutationSchemaV2 = z.object({
-  sourceCommandSchemaVersion: z.literal(2),
+export const workshopPackageModerationHttpMutationSchemaV1 = z.object({
+  sourceCommandSchemaVersion: z.literal(1),
   mutationId: workshopModerationMutationIdSchema,
   changed: z.boolean(),
-  state: workshopPackageModerationHttpStateSchemaV2,
+  state: workshopPackageModerationHttpStateSchemaV1,
 });
 
-export const workshopPackageModerationHttpResponseSchemaV2 = createEnvelopeSchema(
-  WorkshopPackageModerationHttpSchemaVersion,
-  workshopPackageModerationHttpMutationSchemaV2,
-);
-
-const currentWorkshopPackageModerationHttpReadDataSchema = z.object({
-  sourceResponseSchemaVersion: z.literal(2),
-  ...workshopPackageModerationHttpMutationSchemaV2.shape,
-});
-
-export const workshopPackageModerationHttpReadDataSchema =
-  currentWorkshopPackageModerationHttpReadDataSchema;
-
-const workshopPackageModerationHttpResponseReader = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
-  dataSchema: workshopPackageModerationHttpReadDataSchema,
-  persistedSchema: workshopPackageModerationHttpResponseSchemaV2,
-  migrate: (persisted) => ({
-    sourceResponseSchemaVersion: 2 as const,
-    ...persisted.data,
-  }),
-});
-
-const workshopPackageModerationHttpResponseWriter = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
-  dataSchema: workshopPackageModerationHttpMutationSchemaV2,
-  persistedSchema: workshopPackageModerationHttpResponseSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
-export const workshopPackageModerationHttpResponseCodec = Object.freeze({
-  ...workshopPackageModerationHttpResponseReader,
-  currentSchema: workshopPackageModerationHttpResponseWriter.currentSchema,
-  encode: workshopPackageModerationHttpResponseWriter.encode,
-  encodeJson: workshopPackageModerationHttpResponseWriter.encodeJson,
-});
+export const workshopPackageModerationHttpResponseCodec =
+  createCurrentVersionedEnvelopeCodec({
+    schemaVersion: WorkshopPackageModerationHttpSchemaVersion,
+    dataSchema: workshopPackageModerationHttpMutationSchemaV1,
+  });
 
 export function projectWorkshopPackageModerationHttpMutation(
-  mutation: WorkshopPackageModerationMutationV2,
-): WorkshopPackageModerationHttpMutationV2 {
-  return workshopPackageModerationHttpMutationSchemaV2.parse({
+  mutation: WorkshopPackageModerationMutationV1,
+): WorkshopPackageModerationHttpMutationV1 {
+  return workshopPackageModerationHttpMutationSchemaV1.parse({
     sourceCommandSchemaVersion: mutation.sourceCommandSchemaVersion,
     mutationId: mutation.mutationId,
     changed: mutation.changed,
@@ -251,7 +215,7 @@ export function projectWorkshopPackageModerationHttpMutation(
   });
 }
 
-const workshopModerationAuditStateSchemaV2 = z.object({
+const workshopModerationAuditStateSchemaV1 = z.object({
   availability: workshopPackageAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
@@ -272,19 +236,19 @@ const workshopModerationAuditStateSchemaV2 = z.object({
   }
 });
 
-export const workshopModerationCommandLineageSchemaV2 = z.object({
-  sourceCommandSchemaVersion: z.literal(2),
+export const workshopModerationCommandLineageSchemaV1 = z.object({
+  sourceCommandSchemaVersion: z.literal(1),
   mutationId: workshopModerationMutationIdSchema,
   expectedAvailability: workshopPackageAvailabilitySchema,
   expectedAvailabilityRevision: workshopPackageAvailabilityRevisionSchema,
   expectedAvailabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
 });
 
-export const workshopModerationAuditDataSchemaV2 = z.object({
-  sourceAuditSchemaVersion: z.literal(2),
+export const workshopModerationAuditDataSchemaV1 = z.object({
+  sourceAuditSchemaVersion: z.literal(1),
   eventId: workshopModerationAuditEventIdSchema,
   action: z.enum(['soft_delete', 'restore']),
-  commandLineage: workshopModerationCommandLineageSchemaV2,
+  commandLineage: workshopModerationCommandLineageSchemaV1,
   actor: z.object({
     profileId: workshopProfileIdSchema,
   }),
@@ -292,8 +256,8 @@ export const workshopModerationAuditDataSchemaV2 = z.object({
     packageRecordId: workshopModerationPackageRecordIdSchema,
     packageId: workshopModerationPackageIdSchema,
   }),
-  before: workshopModerationAuditStateSchemaV2,
-  after: workshopModerationAuditStateSchemaV2,
+  before: workshopModerationAuditStateSchemaV1,
+  after: workshopModerationAuditStateSchemaV1,
   reason: workshopModerationReasonSchema,
 }).superRefine((data, context) => {
   const expectedBefore = data.action === 'soft_delete' ? 'available' : 'withdrawn';
@@ -358,7 +322,7 @@ export const workshopModerationAuditDataSchemaV2 = z.object({
     context.addIssue({
       code: 'custom',
       path: ['eventId'],
-      message: 'V2 audit event ID must equal its command mutation ID',
+      message: 'Audit event ID must equal its command mutation ID',
     });
   }
   if (
@@ -373,21 +337,19 @@ export const workshopModerationAuditDataSchemaV2 = z.object({
     context.addIssue({
       code: 'custom',
       path: ['commandLineage'],
-      message: 'V2 command preconditions must match the audited before state',
+      message: 'Command preconditions must match the audited before state',
     });
   }
 });
 
-export const workshopModerationAuditEnvelopeSchemaV2 = createEnvelopeSchema(
+export const workshopModerationAuditEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopModerationAuditSchemaVersion,
-  workshopModerationAuditDataSchemaV2,
+  workshopModerationAuditDataSchemaV1,
 );
 
-export const workshopModerationAuditCodec = createVersionedEnvelopeCodec({
+export const workshopModerationAuditCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopModerationAuditSchemaVersion,
-  dataSchema: workshopModerationAuditDataSchemaV2,
-  persistedSchema: workshopModerationAuditEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: workshopModerationAuditDataSchemaV1,
 });
 
 export const workshopModerationErrorCodeSchema = z.enum([
@@ -397,32 +359,29 @@ export const workshopModerationErrorCodeSchema = z.enum([
   'MODERATION_DATA_INTEGRITY_FAILED',
 ]);
 
-export type SoftDeleteWorkshopPackageCommandDataV2 = z.infer<
-  typeof softDeleteWorkshopPackageCommandDataSchemaV2
+export type SoftDeleteWorkshopPackageCommandDataV1 = z.infer<
+  typeof softDeleteWorkshopPackageCommandDataSchemaV1
 >;
-export type RestoreWorkshopPackageCommandDataV2 = z.infer<
-  typeof restoreWorkshopPackageCommandDataSchemaV2
+export type RestoreWorkshopPackageCommandDataV1 = z.infer<
+  typeof restoreWorkshopPackageCommandDataSchemaV1
 >;
-export type SoftDeleteWorkshopPackageCommandV2 = z.infer<
-  typeof softDeleteWorkshopPackageCommandSchemaV2
+export type SoftDeleteWorkshopPackageCommandV1 = z.infer<
+  typeof softDeleteWorkshopPackageCommandSchemaV1
 >;
-export type RestoreWorkshopPackageCommandV2 = z.infer<
-  typeof restoreWorkshopPackageCommandSchemaV2
+export type RestoreWorkshopPackageCommandV1 = z.infer<
+  typeof restoreWorkshopPackageCommandSchemaV1
 >;
-export type WorkshopPackageModerationStateV2 = z.infer<
-  typeof workshopPackageModerationStateSchemaV2
+export type WorkshopPackageModerationStateV1 = z.infer<
+  typeof workshopPackageModerationStateSchemaV1
 >;
-export type WorkshopPackageModerationMutationV2 = z.infer<
-  typeof workshopPackageModerationMutationSchemaV2
+export type WorkshopPackageModerationMutationV1 = z.infer<
+  typeof workshopPackageModerationMutationSchemaV1
 >;
-export type WorkshopPackageModerationHttpMutationV2 = z.infer<
-  typeof workshopPackageModerationHttpMutationSchemaV2
+export type WorkshopPackageModerationHttpMutationV1 = z.infer<
+  typeof workshopPackageModerationHttpMutationSchemaV1
 >;
-export type WorkshopPackageModerationHttpReadData = z.infer<
-  typeof workshopPackageModerationHttpReadDataSchema
->;
-export type WorkshopModerationAuditDataV2 = z.infer<
-  typeof workshopModerationAuditDataSchemaV2
+export type WorkshopModerationAuditDataV1 = z.infer<
+  typeof workshopModerationAuditDataSchemaV1
 >;
 export type WorkshopModerationErrorCode = z.infer<
   typeof workshopModerationErrorCodeSchema

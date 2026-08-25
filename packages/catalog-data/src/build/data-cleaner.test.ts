@@ -73,22 +73,6 @@ const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
   'test-config',
 );
 
-const imageMaps = (
-  v49: Record<string, string> = {},
-  v50: Record<string, string> = {},
-  v51: Record<string, string> = {},
-  v52: Record<string, string> = {},
-) => {
-  const selected = [v52, v51, v50, v49].find((images) => Object.keys(images).length > 0) ?? {};
-  return {
-    default: Object.fromEntries(
-      Object.entries(selected).map(([name, url]) => [name, [url]]),
-    ),
-    female: {},
-    special: {},
-  };
-};
-
 describe('isCharacterEntry', () => {
   it('keeps character entries and excludes non-character lore', () => {
     expect(isCharacterEntry({ comment: '详细人物:林若悠' }, defaultTestConfig)).toBe(true);
@@ -137,7 +121,6 @@ describe('parseCharacterEntry', () => {
           '**事迹**：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }).default,
     );
 
     expect(character).toMatchObject({
@@ -149,8 +132,8 @@ describe('parseCharacterEntry', () => {
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      image: 'new.png',
     });
+    expect(character).not.toHaveProperty('images');
     expect(character).not.toHaveProperty('personality');
     expect(character).not.toHaveProperty('ability');
     expect(character).not.toHaveProperty('deeds');
@@ -175,7 +158,6 @@ describe('parseCharacterEntry', () => {
           '· 人身：身形颀长清瘦。',
         ].join('\n'),
       },
-      imageMaps({}, { 乔梦玉: 'qiao.png' }).default,
     );
 
     expect(character.name).toBe('乔梦玉');
@@ -183,7 +165,7 @@ describe('parseCharacterEntry', () => {
     expect(character.gender).toBe('女');
     expect(character.world).toBe('玄天界');
     expect(character.realmTier).toBe('合体期');
-    expect(character.image).toBe('qiao.png');
+    expect(character).not.toHaveProperty('image');
   });
 
   it('does not include adjacent inline fields in the character name', () => {
@@ -195,11 +177,10 @@ describe('parseCharacterEntry', () => {
         keys: ['宫银叶'],
         content: '姓名：宫银叶 年龄：24岁\n境界：金丹期',
       },
-      imageMaps({}, { 宫银叶: 'gong.png' }).default,
     );
 
     expect(character.name).toBe('宫银叶');
-    expect(character.image).toBe('gong.png');
+    expect(character).not.toHaveProperty('image');
   });
 
   it('uses known headings as field boundaries', () => {
@@ -211,7 +192,6 @@ describe('parseCharacterEntry', () => {
         keys: ['青衣'],
         content: ['姓名：青衣', '境界：大乘期', '## 角色外观', '青色衣裙。'].join('\n'),
       },
-      imageMaps().default,
     );
 
     expect(character.realm).toBe('大乘期');
@@ -227,13 +207,12 @@ describe('parseCharacterEntry', () => {
         keys: ['辟易川'],
         content: '姓名：辟易川 身份/称号：北境妖王 实力等级：金丹后期',
       },
-      imageMaps({}, { 辟易川: 'bi.png' }).default,
     );
 
     expect(character.name).toBe('辟易川');
     expect(character.affiliation).toBe('北境妖王');
     expect(character.realm).toBe('金丹后期');
-    expect(character.image).toBe('bi.png');
+    expect(character).not.toHaveProperty('image');
   });
 
   it('combines raw and mapped affiliations into a stable multi-affiliation list', () => {
@@ -245,7 +224,6 @@ describe('parseCharacterEntry', () => {
         keys: ['苏媚', '苏贵妃'],
         content: ['## 角色信息', '**名称:** 苏媚 (苏贵妃)', '**职位:** 南梁王贵妃 / 合欢宗暗子', '**境界:** 金丹后期'].join('\n'),
       },
-      imageMaps().default,
       { 苏媚: ['南梁古国'] },
       ['合欢宗', '南梁古国'],
     );
@@ -263,7 +241,6 @@ describe('parseCharacterEntry', () => {
         keys: ['凌阮阮'],
         content: ['**姓名**：凌阮阮', '**身份**：极乐圣女', '**境界**：玄仙后期'].join('\n'),
       },
-      imageMaps().default,
       { 凌阮阮: ['极乐宗'] },
       ['极乐宗'],
     );
@@ -283,7 +260,6 @@ describe('parseCharacterEntry', () => {
           '\n',
         ),
       },
-      imageMaps().default,
     );
 
     expect(character.affiliation).toBe('柳蛇族');
@@ -309,7 +285,6 @@ describe('parseCharacterEntry', () => {
           keys: ['测试'],
           content: `姓名：测试\n境界：${inputRealm}`,
         },
-        imageMaps().default,
       );
 
       expect(character.realm).toBe(expectedRealm);
@@ -327,7 +302,6 @@ describe('parseCharacterEntry', () => {
         keys: ['测试'],
         content: '姓名：测试\n境界：大乘 初期（DC:169） [闭关中]【临时】',
       },
-      imageMaps().default,
     );
 
     expect(character.realm).toBe('大乘初期');
@@ -343,7 +317,6 @@ describe('parseCharacterEntry', () => {
         keys: ['灵玥'],
         content: '姓名：灵玥\n境界：炼气 三层（潜力极高)',
       },
-      imageMaps().default,
     );
 
     expect(character.realm).toBe('炼气三层');
@@ -371,7 +344,6 @@ describe('parseCharacterEntry', () => {
           '地位事迹：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      imageMaps().default,
     );
 
     expect(character).toMatchObject({
@@ -422,7 +394,6 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }),
       new Date('2026-06-08T00:00:00.000Z'),
       {},
       'v50',
@@ -438,7 +409,7 @@ describe('buildCharacterData', () => {
     expect(result.characters[0]?.name).toBe('林若悠');
   });
 
-  it('stores the selected concrete version image as a single field in generated version data', () => {
+  it('keeps extracted character identity and content image-agnostic', () => {
     const source = {
       data: {
         character_book: {
@@ -457,10 +428,6 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      imageMaps(
-        { 林若悠: 'old.png' },
-        { 林若悠: 'new.png' },
-      ),
       new Date('2026-06-08T00:00:00.000Z'),
       {},
       'v50',
@@ -469,13 +436,12 @@ describe('buildCharacterData', () => {
     );
 
     expect(result.sourceVersion).toBe('v50');
-    expect(result.stats.imageCount).toBe(1);
-    expect(result.stats).not.toHaveProperty('imageCount49');
-    expect(result.stats).not.toHaveProperty('imageCount50');
-    expect(result.stats).not.toHaveProperty('imageCount51');
-    expect(result.stats.missingImageCount).toBe(0);
-    expect(result.characters[0]?.image).toBe('new.png');
+    expect(result.stats).not.toHaveProperty('imageCount');
+    expect(result.stats).not.toHaveProperty('femalePortraitVariantCount');
+    expect(result.stats).not.toHaveProperty('missingImageCount');
+    expect(result.characters[0]).not.toHaveProperty('image');
     expect(result.characters[0]).not.toHaveProperty('images');
+    expect(result.characters[0]).not.toHaveProperty('portraitVariants');
   });
 
   it('applies overlays after generated character parsing', () => {
@@ -495,7 +461,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {
+    const result = buildCharacterData(source, new Date('2026-06-08T00:00:00.000Z'), {
       青衣: {
         gender: '女',
         world: '玄天界',
@@ -515,7 +481,7 @@ describe('buildCharacterData', () => {
     });
   });
 
-  it('applies female portrait variants after overlays repair gender', () => {
+  it('applies identity overlays without introducing image state', () => {
     const source = {
       data: {
         character_book: {
@@ -534,10 +500,6 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      {
-        ...imageMaps({}, {}, {}, { 构军: 'male.png' }),
-        female: imageMaps({}, {}, {}, { 构军: 'female.png' }).default,
-      },
       new Date('2026-06-08T00:00:00.000Z'),
       {
         构军: {
@@ -549,16 +511,13 @@ describe('buildCharacterData', () => {
       defaultTestConfig,
     );
 
-    expect(result.stats.femalePortraitVariantCount).toBe(1);
     expect(result.characters[0]).toMatchObject({
       name: '构军',
       gender: '男',
-      portraitVariants: {
-        female: {
-          image: 'female.png',
-        },
-      },
     });
+    expect(result.characters[0]).not.toHaveProperty('image');
+    expect(result.characters[0]).not.toHaveProperty('images');
+    expect(result.characters[0]).not.toHaveProperty('portraitVariants');
   });
 
   it('allows overlays to repair generated display names', () => {
@@ -578,7 +537,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {
+    const result = buildCharacterData(source, new Date('2026-06-08T00:00:00.000Z'), {
       候小妹: {
         name: '侯小妹',
         gender: '女',
@@ -588,11 +547,10 @@ describe('buildCharacterData', () => {
     expect(result.characters[0]).toMatchObject({
       name: '侯小妹',
       gender: '女',
-      image: '',
     });
   });
 
-  it('applies text replacements before image lookup and across generated character string fields', () => {
+  it('applies text replacements before identity extraction and across character string fields', () => {
     const source = {
       data: {
         character_book: {
@@ -618,7 +576,6 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      imageMaps({ 侯小妹: 'hou.png' }),
       new Date('2026-06-08T00:00:00.000Z'),
       {
         侯小妹: {
@@ -634,7 +591,6 @@ describe('buildCharacterData', () => {
     expect(result.characters.find((character) => character.name === '侯小妹')).toMatchObject({
       sourceComment: '详细人物:侯小妹',
       gender: '女',
-      image: 'hou.png',
     });
     expect(result.characters.find((character) => character.name === '白小纯')?.rawText).toContain('和侯小妹一起');
   });
@@ -680,7 +636,7 @@ describe('buildCharacterData', () => {
       },
     };
 
-    const result = buildCharacterData(source, imageMaps(), new Date('2026-06-08T00:00:00.000Z'), {}, 'v50', {}, defaultTestConfig);
+    const result = buildCharacterData(source, new Date('2026-06-08T00:00:00.000Z'), {}, 'v50', {}, defaultTestConfig);
 
     expect(result.characters.map((character) => character.name)).toEqual(['孔灵月', '苏千媚', '长孙镜华']);
     expect(result.characters.map((character) => character.realmTier)).toEqual(['大乘期', '大乘期', '元婴期']);

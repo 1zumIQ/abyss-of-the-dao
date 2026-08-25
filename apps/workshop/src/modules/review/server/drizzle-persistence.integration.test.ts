@@ -1067,9 +1067,9 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
       planned_release_id: ids.plannedRelease,
-      schema_version: 2,
+      schema_version: 1,
       configuration: 'configured',
-      approval_catalog_schema_version: 2,
+      approval_catalog_schema_version: 1,
       approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]
         ?.cardManifestHash,
       base_release_id: null,

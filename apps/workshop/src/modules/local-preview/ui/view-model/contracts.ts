@@ -9,7 +9,7 @@ import {
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import type { LocalPreviewGraphViewModelV2 } from './graph';
+import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
@@ -371,7 +371,7 @@ const graphComponentChoicesSchema = boundedArray(
   'Graph component choices',
 );
 
-export const localPreviewGraphViewModelSchemaV2 = z.object({
+export const localPreviewGraphViewModelSchemaV1 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
@@ -520,7 +520,7 @@ export const localPreviewGraphViewModelSchemaV2 = z.object({
       });
     }
   }
-}) satisfies z.ZodType<LocalPreviewGraphViewModelV2>;
+}) satisfies z.ZodType<LocalPreviewGraphViewModelV1>;
 
 const diffEntryItemSchema = z.object({
   entryId: ownerIdSchema,
@@ -824,7 +824,7 @@ const localPreviewPackageSelectionsSchemaV1 = boundedArray(
   });
 });
 
-export const localPreviewProjectionKindsV3 = [
+export const localPreviewProjectionKindsV1 = [
   'empty',
   'actual-only',
   'intent-overlay',
@@ -860,29 +860,29 @@ const localPreviewRemovalPackageIdsSchemaV1 = boundedArray(
 });
 
 export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
-  z.strictObject({ mode: z.literal('resolved-target') }),
+  z.strictObject({ mode: z.literal('source-target') }),
   z.strictObject({
     mode: z.literal('package-removal'),
     removePackageIds: localPreviewRemovalPackageIdsSchemaV1,
   }),
 ]).nullable();
 
-const localPreviewProjectionShapeV3 = {
+const localPreviewProjectionShapeV1 = {
   packages: localPreviewPackageSelectionsSchemaV1,
   capabilities: z.strictObject({
     repair: z.boolean(),
     tavernApply: localPreviewTavernApplyCapabilitySchemaV1,
   }),
-  graph: localPreviewGraphViewModelSchemaV2,
+  graph: localPreviewGraphViewModelSchemaV1,
   diff: localPreviewUnifiedDiffViewModelSchemaV1,
   overlay: localPreviewDiagnosticOverlayViewModelSchemaV1,
 } as const;
 
-export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV3 }),
-  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV3 }),
-  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV3 }),
-  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV3 }),
+export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV1 }),
 ]).superRefine((projection, context) => {
   if (
     projection.kind !== 'resolved'
@@ -925,7 +925,7 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
     [selection.packageId, selection] as const
   )));
   const tavernApply = projection.capabilities.tavernApply;
-  if (tavernApply?.mode === 'resolved-target' && (
+  if (tavernApply?.mode === 'source-target' && (
     projection.graph.verdict.status !== 'verdict'
     || projection.graph.verdict.verdict === 'invalid'
   )) {
@@ -1295,8 +1295,8 @@ export const localPreviewProjectionSchemaV3 = z.discriminatedUnion('kind', [
   );
 });
 
-export type LocalPreviewProjectionV3 = Readonly<z.infer<
-  typeof localPreviewProjectionSchemaV3
+export type LocalPreviewProjectionV1 = Readonly<z.infer<
+  typeof localPreviewProjectionSchemaV1
 >>;
 
 export type LocalPreviewPackageSelectionViewModelV1 = Readonly<z.infer<

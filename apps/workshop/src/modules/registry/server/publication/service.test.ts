@@ -65,8 +65,8 @@ vi.mock('./release-document-projector', async (importOriginal) => {
   const entryId = 'entry_018f0000-0000-7000-8000-000000000010';
   return {
     ...original,
-    projectReleaseDocumentWireV2: () => ({
-      schemaVersion: 2,
+    projectReleaseDocumentWireV1: () => ({
+      schemaVersion: 1,
       package: {
         type: 'mod',
         id: `mod:${publisherId}.service_fixture`,
@@ -329,7 +329,7 @@ function finalizationFixture(): PublicationFinalizationRead {
     ),
   });
   const approvalCatalog = Object.freeze({
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: { cardManifests: [], packages: [] },
   });
   const plan = {

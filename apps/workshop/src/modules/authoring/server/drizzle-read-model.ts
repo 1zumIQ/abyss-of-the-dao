@@ -10,7 +10,7 @@ import {
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringDashboardSchemaV2,
+  workshopAuthoringDashboardSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
@@ -1541,7 +1541,7 @@ async function readDashboard(
   ));
   const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
     + usage.privateBlobReservedBytes;
-  return boundedResponse('Dashboard', workshopAuthoringDashboardSchemaV2.parse({
+  return boundedResponse('Dashboard', workshopAuthoringDashboardSchemaV1.parse({
     permissions: {
       canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
       canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),

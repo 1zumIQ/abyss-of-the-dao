@@ -12,7 +12,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
@@ -32,10 +32,8 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   readOnly: false,
   card: null,
   undoDepth: 0,
-  closure: null,
-  transition: null,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
 describe('Workshop preview Worker message protocol', () => {
@@ -162,7 +160,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(encoded.data).not.toHaveProperty('cardBytes');
   });
 
-  it('strips same-version additions and fails closed for stale or future versions', () => {
+  it('strips same-version additions and fails closed for old or unknown versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       ignoredEnvelopeMember: 'ignored',
@@ -187,22 +185,22 @@ describe('Workshop preview Worker message protocol', () => {
     });
     expect('trustRoot' in decoded).toBe(false);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion - 1,
+      schemaVersion: 12,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion - 1,
+      schemaVersion: 12,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
       },
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion + 1,
+      schemaVersion: 99,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion + 1,
+      schemaVersion: 99,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
@@ -405,16 +403,7 @@ describe('Workshop preview Worker message protocol', () => {
           localHash: 'PRIVATE_HASH',
           card: {
             status: 'generic',
-            coverage: 'partial',
             coreVersion: null,
-            managedEntries: {
-              exact: 0,
-              modified: 0,
-              unverified: 0,
-              ambiguous: 0,
-              unmatched: 0,
-            },
-            diagnostics: [],
             sourceName: 'PRIVATE_SOURCE_NAME',
           },
           projection: {

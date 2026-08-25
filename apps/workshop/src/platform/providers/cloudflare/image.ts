@@ -7,8 +7,7 @@ import { WEBP } from 'image-size/types/webp';
 
 import {
   assertWorkshopWebpContainer,
-  normalizedPrivateImageMetadataSchema,
-  normalizedPrivateImageMetadataSchemaV2,
+  normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
@@ -21,7 +20,7 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import {
@@ -454,7 +453,7 @@ export async function normalizeWorkshopImage(
   }
   assertBudget(budget);
 
-  const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
+  const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
     blobId: `sha256:${digest}`,
     sha256: digest,
@@ -510,9 +509,9 @@ async function verifyProviderDecode(
 
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
-  rawExpected: NormalizedPrivateImageMetadata,
+  rawExpected: NormalizedPrivateImageMetadataV1,
 ): Promise<void> {
-  const expected = normalizedPrivateImageMetadataSchema.safeParse(rawExpected);
+  const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!expected.success) verificationFailure(expected.error);
   if (
     bytes.byteLength !== expected.data.byteLength

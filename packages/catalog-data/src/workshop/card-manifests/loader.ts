@@ -4,8 +4,8 @@ import {
   cardCoreVersionSchema,
   cardManifestCodec,
   type CardCoreVersion,
-  type CardManifestDataV2,
-  type CardManifestEnvelopeV2,
+  type CardManifestDataV1,
+  type CardManifestEnvelopeV1,
   type SourceContentHash,
 } from './contracts';
 import {
@@ -47,7 +47,7 @@ export class InvalidPublishedCardManifestError extends Error {
 export type PublishedCardManifestLoader = Readonly<{
   coreVersions: readonly CardCoreVersion[];
   has(coreVersion: unknown): coreVersion is CardCoreVersion;
-  load(coreVersion: unknown): Promise<CardManifestDataV2>;
+  load(coreVersion: unknown): Promise<CardManifestDataV1>;
   loadReviewedSnapshot(
     coreVersion: unknown,
   ): Promise<PublishedCardManifestReviewedSnapshot>;
@@ -60,13 +60,13 @@ export type PublishedCardManifestLoader = Readonly<{
  */
 export type PublishedCardManifestReviewedSnapshot = Readonly<{
   cardManifestHash: SourceContentHash;
-  envelope: CardManifestEnvelopeV2;
-  manifest: CardManifestDataV2;
+  envelope: CardManifestEnvelopeV1;
+  manifest: CardManifestDataV1;
 }>;
 
 export type PublishedCardManifestSnapshot = Readonly<{
   cardManifestHash: SourceContentHash;
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
 }>;
 
 function deepFreezeManifest<T>(value: T): T {
@@ -219,7 +219,7 @@ export function createPublishedCardManifestLoader(
     has,
     loadReviewedSnapshot,
     loadSnapshot,
-    async load(coreVersion: unknown): Promise<CardManifestDataV2> {
+    async load(coreVersion: unknown): Promise<CardManifestDataV1> {
       return (await loadSnapshot(coreVersion)).manifest;
     },
   });

@@ -1,6 +1,6 @@
 import type {
   WorkshopAuthoringDashboardPackageV1,
-  WorkshopAuthoringDashboardV2,
+  WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
 
 import {
@@ -20,7 +20,7 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
   key: DashboardStatFilter;
   label: string;
   icon: DashboardStatIconName;
-  count: (dashboard: WorkshopAuthoringDashboardV2) => number;
+  count: (dashboard: WorkshopAuthoringDashboardV1) => number;
   matches: (item: WorkshopAuthoringDashboardPackageV1) => boolean;
 }>> = [
   {
@@ -62,7 +62,7 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
 
 export interface DashboardOverviewProps {
   activeStat: DashboardStatFilter | null;
-  dashboard: WorkshopAuthoringDashboardV2;
+  dashboard: WorkshopAuthoringDashboardV1;
   onToggleStat: (stat: DashboardStatFilter) => void;
 }
 

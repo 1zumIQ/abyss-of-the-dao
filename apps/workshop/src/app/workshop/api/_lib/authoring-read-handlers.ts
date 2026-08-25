@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createUnprovisionedAuthoringDashboard,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringDashboardSchemaV2,
+  workshopAuthoringDashboardSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
@@ -166,7 +166,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
         }
         return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
       }
-      const parsed = workshopAuthoringDashboardSchemaV2.safeParse(result);
+      const parsed = workshopAuthoringDashboardSchemaV1.safeParse(result);
       return parsed.success
         ? workshopAuthoringDashboardResponse(parsed.data)
         : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);

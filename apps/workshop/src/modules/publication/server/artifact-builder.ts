@@ -6,17 +6,16 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchema,
+  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import { assetIdSchema } from '@/modules/content/domain';
 import {
   buildDymodArchive,
   compileDymodContent,
   decodeDymodArchiveVerificationContext,
-  type DymodArchiveVerificationContext,
-  type DymodArchiveVerificationContextV2,
+  type DymodArchiveVerificationContextV1,
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
@@ -26,8 +25,8 @@ import {
 } from '@/modules/dymod/domain';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
-  type TrustedCatalogSnapshotDataV2,
+  trustedCatalogSnapshotDataSchemaV1,
+  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
@@ -37,9 +36,8 @@ import {
 import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
-  requireExecutablePublicationBuildPlan,
   releaseAssetPathname,
-  type FrozenPublicationPlanV2,
+  type FrozenPublicationPlanV1,
 } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
@@ -56,7 +54,7 @@ const utf8Encoder = new TextEncoder();
 
 export const plannedPublicationAssetSchema = z.strictObject({
   assetId: assetIdSchema,
-  metadata: normalizedPrivateImageMetadataSchema,
+  metadata: normalizedPrivateImageMetadataSchemaV1,
   pathname: publicationObjectPathnameSchema,
 });
 
@@ -65,11 +63,11 @@ export type PlannedPublicationAsset = z.infer<
 >;
 
 export type BuildPublicationArtifactInput = Readonly<{
-  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  trustedCatalog: TrustedCatalogSnapshotDataV2;
+  trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
-  verificationContext: DymodArchiveVerificationContext;
+  verificationContext: DymodArchiveVerificationContextV1;
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
   signal?: AbortSignal;
@@ -99,7 +97,7 @@ function sameHash(left: string, right: string): boolean {
 function matchesSourceMetadata(
   content: SubmissionContentDataV1,
   assetId: string,
-  metadata: NormalizedPrivateImageMetadata,
+  metadata: NormalizedPrivateImageMetadataV1,
 ): boolean {
   const source = content.assets[assetId]?.source;
   return source !== undefined
@@ -107,19 +105,17 @@ function matchesSourceMetadata(
 }
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
-  buildPlan: FrozenPublicationPlanV2;
+  buildPlan: FrozenPublicationPlanV1;
   submissionContent: SubmissionContentDataV1;
-  trustedCatalog: TrustedCatalogSnapshotDataV2;
+  trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
-  verificationContext: DymodArchiveVerificationContextV2;
+  verificationContext: DymodArchiveVerificationContextV1;
 }> {
   try {
-    const buildPlan = requireExecutablePublicationBuildPlan(
-      decodePersistedPublicationBuildPlan(
-        input.buildPlan.envelope,
-        input.buildPlan.hash,
-      ).data,
-    );
+    const buildPlan = decodePersistedPublicationBuildPlan(
+      input.buildPlan.envelope,
+      input.buildPlan.hash,
+    ).data;
     const contentIdentity = publicationCanonicalIdentity(
       input.submissionContent.envelope,
     );
@@ -132,7 +128,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const submissionContent = submissionContentCodec.decode(
       input.submissionContent.envelope,
     ).data;
-    const trustedCatalog = trustedCatalogSnapshotDataSchemaV2.parse(input.trustedCatalog);
+    const trustedCatalog = trustedCatalogSnapshotDataSchemaV1.parse(input.trustedCatalog);
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );

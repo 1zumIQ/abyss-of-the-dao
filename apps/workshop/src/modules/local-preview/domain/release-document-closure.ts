@@ -5,7 +5,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV1,
   type RegistryIndex,
   type ReleaseDocument,
 } from '@/modules/registry/domain';
@@ -97,7 +97,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV3;
+  package: RegistryAvailablePackageV1;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
@@ -303,6 +303,106 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
     usage,
   } as const;
   return Object.freeze(result);
+}
+
+/**
+ * Builds the one plan-scoped evidence closure from already authenticated
+ * release documents. Sources may contain overlapping releases; exact duplicate
+ * bytes coalesce, while contradictory evidence fails closed. The result is
+ * immediately pruned to the current actual/target release union so proposal
+ * history never becomes a second cache.
+ */
+export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
+  sources: readonly HydratedReleaseDocumentClosureV1[];
+  selections: readonly ExactPackageReleaseSelectionV1[];
+}>): HydratedReleaseDocumentClosureV1 {
+  assertClientProfileLimit('previewReleases', input.selections.length);
+  const registryIdentity = input.sources[0]?.registryIndexIdentity;
+  if (registryIdentity === undefined) {
+    if (input.selections.length !== 0) fail('missing-document');
+    fail('index-verification-required');
+  }
+
+  const releases = new Map<string, HydratedReleaseDocumentV1>();
+  const withdrawn = new Map<string, WithdrawnReleaseDocumentGapV1>();
+  for (const source of input.sources) {
+    if (
+      source.registryIndexIdentity.sha256 !== registryIdentity.sha256
+      || source.registryIndexIdentity.byteLength !== registryIdentity.byteLength
+    ) {
+      fail('index-verification-required');
+    }
+    for (const release of source.releases) {
+      const key = createReleaseKey(release.packageId, release.version);
+      const existing = releases.get(key);
+      if (
+        existing !== undefined
+        && (
+          existing.availability !== release.availability
+          || !stableBytesEqual(existing.canonicalBytes, release.canonicalBytes)
+        )
+      ) {
+        fail('document-verification-failed');
+      }
+      releases.set(key, release);
+    }
+    for (const gap of source.withdrawn) {
+      const key = createReleaseKey(gap.packageId, gap.version);
+      if (releases.has(key)) fail('document-verification-failed');
+      if (!withdrawn.has(key)) withdrawn.set(key, gap);
+    }
+  }
+
+  const selectedKeys = new Set<string>();
+  const stableSelections = [...input.selections].sort((left, right) => (
+    left.packageId < right.packageId
+      ? -1
+      : left.packageId > right.packageId
+        ? 1
+        : left.version < right.version
+          ? -1
+          : left.version > right.version
+            ? 1
+            : 0
+  ));
+  const selectedReleases: HydratedReleaseDocumentV1[] = [];
+  const selectedWithdrawn: WithdrawnReleaseDocumentGapV1[] = [];
+  let releaseDocumentBytes = 0;
+  let entries = 0;
+  for (const selection of stableSelections) {
+    const key = createReleaseKey(selection.packageId, selection.version);
+    if (selectedKeys.has(key)) fail('duplicate-selection');
+    selectedKeys.add(key);
+    const release = releases.get(key);
+    const gap = withdrawn.get(key);
+    if ((release === undefined) === (gap === undefined)) fail('missing-document');
+    if (release !== undefined) {
+      releaseDocumentBytes += release.canonicalBytes.byteLength;
+      assertClientProfileLimit(
+        'previewReleaseDocumentBytes',
+        releaseDocumentBytes,
+      );
+      entries += Object.keys(release.document.entries).length;
+      assertClientProfileLimit('previewEntries', entries);
+      selectedReleases.push(release);
+    } else {
+      selectedWithdrawn.push(gap!);
+    }
+  }
+
+  return Object.freeze({
+    status: selectedWithdrawn.length === 0
+      ? 'complete'
+      : 'unverified-withdrawn',
+    registryIndexIdentity: Object.freeze({ ...registryIdentity }),
+    releases: Object.freeze(selectedReleases),
+    withdrawn: Object.freeze(selectedWithdrawn),
+    usage: Object.freeze({
+      releases: stableSelections.length,
+      releaseDocumentBytes,
+      entries,
+    }),
+  });
 }
 
 function stableBytesEqual(left: Uint8Array, right: Uint8Array): boolean {

@@ -8,7 +8,7 @@ import {
   createCardManifestExactNameIndex,
   WORKSHOP_CHARACTER_POOL_SLOTS,
   type CardManifestCatalogVersion,
-  type CardManifestEnvelopeV2,
+  type CardManifestEnvelopeV1,
   type CardManifestExactNameIndex,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
@@ -41,7 +41,7 @@ function readSource(catalogVersion: CardManifestCatalogVersion): unknown {
 
 export function buildReviewedCardManifestEnvelope(
   catalogVersion: CardManifestCatalogVersion,
-): CardManifestEnvelopeV2 {
+): CardManifestEnvelopeV1 {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
   return buildCardManifestFromSource(source, plan);

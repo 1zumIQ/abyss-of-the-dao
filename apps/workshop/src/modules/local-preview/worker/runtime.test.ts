@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   canonicalizeJson,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
@@ -31,7 +31,7 @@ import {
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryIndex,
@@ -41,7 +41,7 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
-  type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopLocalPreviewDetailResponseV1,
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
@@ -182,7 +182,7 @@ async function tavernRegexObservableHash(
 }
 
 async function customRegexCardFixture(): Promise<Readonly<{
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
   regexes: readonly WorkshopTavernRegexV1[];
   legacyComponentId: string;
   modifiedEntryId: string;
@@ -239,7 +239,7 @@ async function customRegexCardFixture(): Promise<Readonly<{
       tavernObservableHash: await tavernRegexObservableHash(unrelatedRegex),
     },
   };
-  const manifest: CardManifestDataV2 = {
+  const manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
     source: {
       catalogVersion: 'v52',
@@ -475,7 +475,7 @@ async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
   includeCardManifest = false,
-  cardManifest: CardManifestDataV2 | null = null,
+  cardManifest: CardManifestDataV1 | null = null,
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
@@ -490,7 +490,7 @@ async function createSignedFixture(
       const indexedPackageId = fixturePackageId(packageIndex);
       const indexedEntryId = fixtureEntryId(packageIndex);
       const releaseDocumentInput = {
-        schemaVersion: 2,
+        schemaVersion: 1,
         package: {
           type: 'dlc',
           id: indexedPackageId,
@@ -546,7 +546,7 @@ async function createSignedFixture(
         assets: {},
       } as const;
       const encoded = encodeRegistryCanonicalJson(
-        releaseDocumentWireSchemaV2,
+        releaseDocumentWireSchemaV1,
         releaseDocumentInput,
       );
       return Object.freeze({
@@ -592,7 +592,7 @@ async function createSignedFixture(
     }],
   } satisfies RegistryIndex['packages'][number]));
   const index = {
-    schemaVersion: 3,
+    schemaVersion: 1,
     cardManifests: cardManifest === null
       ? includeCardManifest ? [{
       coreVersion: '5.2.0',
@@ -788,7 +788,7 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
-  const detailResponses: WorkshopLocalPreviewDetailResponseV2[] = [];
+  const detailResponses: WorkshopLocalPreviewDetailResponseV1[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
@@ -863,7 +863,7 @@ function createHarness(options: Readonly<{
     },
     async detailNode(
       ownerId: string,
-    ): Promise<readonly WorkshopLocalPreviewDetailResponseV2[]> {
+    ): Promise<readonly WorkshopLocalPreviewDetailResponseV1[]> {
       detailResponses.length = 0;
       await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
         channel: 'local-preview-detail',
@@ -936,7 +936,6 @@ describe('Workshop preview Worker runtime', () => {
     });
     const firstState = finalState(firstImport);
 
-    expect(firstState.transition).toBe('first-card-merged');
     expect(packageIntentSelections(firstState)).toHaveLength(1);
     expect(installedPackageSelections(firstState)).toEqual([expect.objectContaining({
       packageId,
@@ -984,7 +983,6 @@ describe('Workshop preview Worker runtime', () => {
     });
     const nextState = finalState(nextImport);
     expect(nextState).toEqual(expect.objectContaining({
-      transition: 'card-replaced',
       undoDepth: 0,
     }));
     expect(packageIntentSelections(nextState)).toEqual([]);
@@ -1021,10 +1019,7 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'pin', version },
     });
-    expect(finalState(repeated)).toMatchObject({
-      transition: 'intent-updated',
-      packageIntentDirection: null,
-    });
+    expect(finalState(repeated).packageIntentDirection).toBeNull();
 
     const cleared = await harness.send({
       kind: 'set-package-intent',
@@ -1120,7 +1115,7 @@ describe('Workshop preview Worker runtime', () => {
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
     const hydratedActual = finalState(actualCompletion);
-    expect(hydratedActual.closure).toMatchObject({ status: 'complete' });
+    expect(hydratedActual.analysis.status).toBe('verdict');
 
     const resolving = await harness.send({
       kind: 'set-package-intent',
@@ -1150,7 +1145,6 @@ describe('Workshop preview Worker runtime', () => {
         verdict: 'valid-with-warnings',
         reason: null,
       },
-      closure: { status: 'complete', releases: 1 },
       undoDepth: 1,
       projection: {
         kind: 'resolved',
@@ -1316,9 +1310,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(terminatedSolves).toBe(1);
     expect(slowKernel.solve).toHaveBeenCalledOnce();
     const latestState = finalState(harness.responses);
-    expect(latestState).toMatchObject({
-      transition: 'intent-updated',
-    });
     expect(packageIntentSelections(latestState)).toEqual([]);
     expect(harness.responses).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'error' }),
@@ -1450,10 +1441,16 @@ describe('Workshop preview Worker runtime', () => {
     expect(responses).toContainEqual(expect.objectContaining({
       type: 'apply-plan',
       plan: {
-        kind: 'package-removal',
+        kind: 'source-target',
         snapshotId,
         registry: expect.any(Object),
-        removePackageIds: [packageId],
+        evidence: [],
+        source: expect.objectContaining({
+          packages: [expect.objectContaining({
+            release: expect.objectContaining({ packageId }),
+          })],
+        }),
+        target: expect.objectContaining({ packages: [] }),
       },
       releaseDocuments: [],
     }));
@@ -1549,10 +1546,24 @@ describe('Workshop preview Worker runtime', () => {
       expect.objectContaining({
         type: 'apply-plan',
         plan: {
-          kind: 'package-removal',
+          kind: 'source-target',
           snapshotId,
           registry: expect.any(Object),
-          removePackageIds: [removedPackageId],
+          evidence: [],
+          source: expect.objectContaining({
+            packages: expect.arrayContaining([
+              expect.objectContaining({
+                release: expect.objectContaining({
+                  packageId: removedPackageId,
+                }),
+              }),
+            ]),
+          }),
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId }),
+            })],
+          }),
         },
         releaseDocuments: [],
       }),
@@ -1650,13 +1661,10 @@ describe('Workshop preview Worker runtime', () => {
 
     const responses = await harness.createTavernApplyPlan(snapshotId);
     const planned = responses.find(({ type }) => type === 'apply-plan');
-    if (
-      planned?.type !== 'apply-plan'
-      || planned.plan.kind !== 'resolved-target'
-    ) {
-      throw new TypeError('Expected restored resolved-target plan');
+    if (planned?.type !== 'apply-plan') {
+      throw new TypeError('Expected restored source-target plan');
     }
-    expect(planned.plan.packages[0]?.entries).toEqual([
+    expect(planned.plan.target.packages[0]?.entries).toEqual([
       expect.objectContaining({ entryId, enabled: false }),
     ]);
   });
@@ -1907,12 +1915,9 @@ describe('Workshop preview Worker runtime', () => {
     });
   });
 
-  it.each([
-    { regexExecutionCaptured: true, expectedCoverage: 'complete' as const },
-    { regexExecutionCaptured: false, expectedCoverage: 'partial' as const },
-  ])(
-    'imports structured Tavern snapshots with $expectedCoverage coverage',
-    async ({ regexExecutionCaptured, expectedCoverage }) => {
+  it.each([true, false])(
+    'imports structured Tavern snapshots with regex execution captured: %s',
+    async (regexExecutionCaptured) => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
@@ -1956,9 +1961,9 @@ describe('Workshop preview Worker runtime', () => {
       snapshotBytes,
     });
 
-    expect(finalState(imported).card).toMatchObject({
+    expect(finalState(imported).card).toEqual({
       status: 'generic',
-      coverage: expectedCoverage,
+      coreVersion: null,
     });
     expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
     },
@@ -2150,11 +2155,7 @@ describe('Workshop preview Worker runtime', () => {
     const state = finalState(imported);
     expect(state.card).toMatchObject({
       status: 'exact',
-      coverage: 'complete',
-    });
-    expect(state.card?.managedEntries).toMatchObject({
-      exact: 8,
-      modified: 1,
+      coreVersion: '5.2.0',
     });
     expect(state.projection.graph.verdict).toMatchObject({
       status: 'no-verdict',
@@ -2424,13 +2425,10 @@ describe('Workshop preview Worker runtime', () => {
 
     const preservedResponses = await harness.createTavernApplyPlan(snapshotId);
     const preserved = preservedResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      preserved?.type !== 'apply-plan'
-      || preserved.plan.kind !== 'resolved-target'
-    ) {
+    if (preserved?.type !== 'apply-plan') {
       throw new TypeError('Expected a preserved package apply plan');
     }
-    expect(preserved.plan.packages).toContainEqual(expect.objectContaining({
+    expect(preserved.plan.target.packages).toContainEqual(expect.objectContaining({
       release: expect.objectContaining({ packageId, version }),
       entries: [{
         entryId,
@@ -2455,13 +2453,10 @@ describe('Workshop preview Worker runtime', () => {
     });
     const restoredResponses = await harness.createTavernApplyPlan(snapshotId);
     const restored = restoredResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      restored?.type !== 'apply-plan'
-      || restored.plan.kind !== 'resolved-target'
-    ) {
+    if (restored?.type !== 'apply-plan') {
       throw new TypeError('Expected a restored package apply plan');
     }
-    expect(restored.plan.packages[0]?.entries[0]?.body).toEqual({
+    expect(restored.plan.target.packages[0]?.entries[0]?.body).toEqual({
       mode: 'restore-signed',
     });
     expect(restored.releaseDocuments).toHaveLength(1);
@@ -2526,17 +2521,17 @@ describe('Workshop preview Worker runtime', () => {
 
     const responses = await harness.createTavernApplyPlan(snapshotId);
     const applyPlan = responses.find(({ type }) => type === 'apply-plan');
-    if (
-      applyPlan?.type !== 'apply-plan'
-      || applyPlan.plan.kind !== 'resolved-target'
-    ) {
+    if (applyPlan?.type !== 'apply-plan') {
       throw new TypeError('Expected an unmanaged removal apply plan');
     }
-    expect(applyPlan.plan.packages).toEqual([]);
-    expect(applyPlan.plan.unmanagedRegexRemovals).toEqual([{
+    expect(applyPlan.plan.target.packages).toEqual([]);
+    expect(applyPlan.plan.source.packages).toEqual([{
       release: expect.objectContaining({ packageId, version }),
-      entries: [{ entryId, kind: 'regex' }],
+      entries: [expect.objectContaining({ entryId, kind: 'regex' })],
     }]);
+    expect(applyPlan.plan.evidence).toEqual([
+      expect.objectContaining({ packageId, version }),
+    ]);
     expect(applyPlan.releaseDocuments).toHaveLength(1);
     expect(applyPlan.releaseDocuments[0]?.bytes).toEqual(
       fixture.releaseDocumentBytes,
@@ -2544,21 +2539,18 @@ describe('Workshop preview Worker runtime', () => {
 
     const retryResponses = await harness.createTavernApplyPlan(snapshotId);
     const retryPlan = retryResponses.find(({ type }) => type === 'apply-plan');
-    if (
-      retryPlan?.type !== 'apply-plan'
-      || retryPlan.plan.kind !== 'resolved-target'
-    ) {
+    if (retryPlan?.type !== 'apply-plan') {
       throw new TypeError('Expected a retryable unmanaged removal apply plan');
     }
-    expect(retryPlan.plan.unmanagedRegexRemovals).toEqual(
-      applyPlan.plan.unmanagedRegexRemovals,
-    );
+    expect(retryPlan.plan.source).toEqual(applyPlan.plan.source);
+    expect(retryPlan.plan.target).toEqual(applyPlan.plan.target);
+    expect(retryPlan.plan.evidence).toEqual(applyPlan.plan.evidence);
     expect(retryPlan.releaseDocuments[0]?.bytes).toEqual(
       fixture.releaseDocumentBytes,
     );
   });
 
-  it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {
+  it('issues one-use authenticated ReleaseDocument fetch plans and keeps state on expiry', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
     const fakeTimer = createTimer();
@@ -2604,11 +2596,7 @@ describe('Workshop preview Worker runtime', () => {
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
-    expect(finalState(hydrated).closure).toEqual(expect.objectContaining({
-      status: 'complete',
-      releases: 1,
-      entries: 1,
-    }));
+    expect(hydrated.at(-1)).toEqual(expect.objectContaining({ kind: 'state' }));
 
     const replay = await harness.send({
       kind: 'complete-release-documents',
@@ -2628,7 +2616,6 @@ describe('Workshop preview Worker runtime', () => {
     if (expired?.kind !== 'snapshot-expired') throw new TypeError('Expected expiry');
     expect(expired.state.readOnly).toBe(true);
     expect(expired.state.card).not.toBeNull();
-    expect(expired.state.closure).not.toBeNull();
     expect(expired).toMatchObject({
       sessionRevision: harness.currentRevision(),
       actionId: expect.any(String),
@@ -2737,7 +2724,7 @@ describe('Workshop preview Worker runtime', () => {
     }, 'fast_action');
     await second;
     const committed = finalState(harness.responses);
-    expect(committed.transition).toBe('first-card-merged');
+    expect(committed.card).not.toBeNull();
     releaseFirst();
     await first;
     expect(harness.responses.filter(({ kind }) => kind === 'state')).toHaveLength(1);
@@ -2868,9 +2855,8 @@ describe('Workshop preview Worker runtime', () => {
       throw new TypeError('Expected expiry and progress states');
     }
     expect(expired.state.card).not.toBeNull();
-    expect(expired.state.closure).not.toBeNull();
     expect(progress.state.card).toEqual(expired.state.card);
-    expect(progress.state.closure).toEqual(expired.state.closure);
+    expect(progress.state.projection).toEqual(expired.state.projection);
     expect(replacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'READ_ONLY' }),
