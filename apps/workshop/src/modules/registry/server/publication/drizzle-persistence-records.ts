@@ -280,8 +280,7 @@ export function normalizeSource(input: unknown): Readonly<{
   hash: string;
 }> {
   try {
-    const current = registrySnapshotPublicationSourceCodec.currentSchema.parse(input);
-    const envelope = registrySnapshotPublicationSourceCodec.encode(current.data);
+    const envelope = registrySnapshotPublicationSourceCodec.decode(input);
     return Object.freeze({
       envelope,
       source: envelope.data,
@@ -380,6 +379,43 @@ function exactIso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
 }
 
+function sourceFrozenChangedAt(
+  source: RegistrySnapshotPublicationSourceReadData,
+): string | null {
+  switch (source.kind) {
+    case 'release_published':
+      return source.release.publishedAt;
+    case 'package_withdrawn':
+    case 'package_restored':
+    case 'release_yanked':
+    case 'release_restored':
+      return source.availabilityUpdatedAt;
+    case 'publisher_profile_changed':
+      return source.publicProjectionChangedAt;
+    case 'card_manifests_changed':
+    case 'snapshot_renewal':
+      return null;
+  }
+}
+
+export function assertSourceChangedAtMatchesSource(
+  sourceChangedAt: string,
+  source: RegistrySnapshotPublicationSourceReadData,
+  errorCode: 'invalid_input' | 'data_integrity',
+): void {
+  const frozenChangedAt = sourceFrozenChangedAt(source);
+  if (
+    frozenChangedAt !== null
+    && new Date(sourceChangedAt).toISOString()
+      !== new Date(frozenChangedAt).toISOString()
+  ) {
+    throw persistenceError(
+      errorCode,
+      'Registry request source timestamp does not match its frozen source',
+    );
+  }
+}
+
 export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRead {
   try {
     const environment = environmentSchema.parse(row.environment);
@@ -391,6 +427,13 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
     if (source.source.kind !== row.kind) {
       throw new TypeError('Registry request kind mismatch');
     }
+    const sourceChangedAt = row.sourceChangedAt?.toISOString()
+      ?? (() => { throw new TypeError('Registry source timestamp is missing'); })();
+    assertSourceChangedAtMatchesSource(
+      sourceChangedAt,
+      source.source,
+      'data_integrity',
+    );
     const lineage = sourceLineage(source.source, row.packageRecordId);
     if (
       row.packageRecordId !== lineage.packageRecordId
@@ -422,8 +465,7 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
       releasePublicationId: row.releasePublicationId,
       plannedReleaseId: row.plannedReleaseId,
       sourceAvailabilityRevision: row.sourceAvailabilityRevision,
-      sourceChangedAt: row.sourceChangedAt?.toISOString()
-        ?? (() => { throw new TypeError('Registry source timestamp is missing'); })(),
+      sourceChangedAt,
       sourceEnvelope: source.envelope,
       source: source.source,
       sourceHash: source.hash,

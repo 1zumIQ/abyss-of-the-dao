@@ -190,6 +190,19 @@ describe('RegistrySnapshot publication source envelope', () => {
     })).toThrow();
   });
 
+  it('checks the raw canonical budget before stripping an additive field', () => {
+    expect(() => registrySnapshotPublicationSourceCodec.decode({
+      schemaVersion: 1,
+      data: {
+        kind: 'snapshot_renewal',
+        indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
+        additiveMutationField: 'x'.repeat(
+          REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
+        ),
+      },
+    })).toThrow(/32 MiB/u);
+  });
+
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 2,
