@@ -4,13 +4,17 @@ import { Button } from '@daoyuan/ui/button';
 import { X } from 'lucide-react';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
+import { useRouter } from 'next/navigation';
 
 import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
   type WikiCatalogAssetReference,
 } from '@/modules/catalog/client-data/domain';
-import { useWikiCatalogAssetData } from '@/modules/catalog/client-data/client';
+import {
+  useWikiCatalogAssetData,
+  useWikiCatalogAssetFailureDiagnostic,
+} from '@/modules/catalog/client-data/client';
 import {
   CharacterModalLoadingState,
 } from '@/modules/catalog/modal/loading';
@@ -121,6 +125,7 @@ function FoundModalCharacterRouteView({
   surface: ModalSurfaceName;
   version: VersionKey;
 }) {
+  const router = useRouter();
   const characterResource = useWikiCatalogAssetData(
     data.characterAsset.pathname,
     modalCharacterAssetCodec,
@@ -133,7 +138,26 @@ function FoundModalCharacterRouteView({
     data.linksAsset.identity,
     true,
   );
+  useWikiCatalogAssetFailureDiagnostic({
+    error: characterResource.error,
+    pathname: data.characterAsset.pathname,
+    resource: 'character',
+    version,
+  });
+  useWikiCatalogAssetFailureDiagnostic({
+    error: linksResource.error,
+    pathname: data.linksAsset.pathname,
+    resource: 'links',
+    version,
+  });
   const error = characterResource.error ?? linksResource.error;
+  const hasMissingAsset = (
+    characterResource.error?.kind === 'http'
+    && characterResource.error.status === 404
+  ) || (
+    linksResource.error?.kind === 'http'
+    && linksResource.error.status === 404
+  );
 
   if (!characterResource.data || !linksResource.data) {
     return (
@@ -141,6 +165,10 @@ function FoundModalCharacterRouteView({
         error={error !== undefined}
         name={data.canonicalName}
         onRetry={() => {
+          if (hasMissingAsset) {
+            router.refresh();
+            return;
+          }
           void Promise.all([
             characterResource.mutate(),
             linksResource.mutate(),
