@@ -104,7 +104,7 @@ export function PackageCoverControl({
       <div className="c-basic-cover__head">
         <div className="c-basic-cover__title">
           <h3 id="basic-cover-title">作品封面</h3>
-          <WorkshopHelpHint label="作品封面">
+          <WorkshopHelpHint label="作品封面" size="compact">
             <p>用于公开目录卡片，固定为 16:9 居中裁切展示，文件路径为 <code>{WORKSHOP_COVER_ASSET_PATH}</code>。</p>
             <p>没有设置封面时，公开目录会使用第一张作品图片；没有图片时显示作品名称。</p>
           </WorkshopHelpHint>

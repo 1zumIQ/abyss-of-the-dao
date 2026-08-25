@@ -490,7 +490,7 @@ export function RelationsEditor({
       <Field className="c-relations-add__search">
         <div className="c-relations__label-row">
           <FieldLabel htmlFor="relation-search">搜索公开目录</FieldLabel>
-          <WorkshopHelpHint label="搜索公开目录">
+          <WorkshopHelpHint label="搜索公开目录" size="compact">
             至少输入两个字符；草稿与待审内容不会出现在结果里。
           </WorkshopHelpHint>
         </div>
@@ -568,7 +568,7 @@ export function RelationsEditor({
             <Field>
               <div className="c-relations__label-row">
                 <FieldLabel htmlFor="relation-version">适用版本</FieldLabel>
-                <WorkshopHelpHint label="适用版本">
+                <WorkshopHelpHint label="适用版本" size="compact">
                   {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
                 </WorkshopHelpHint>
               </div>
