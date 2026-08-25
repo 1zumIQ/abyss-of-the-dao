@@ -53,20 +53,3 @@ export function createWorkshopValidationCatalogPort<Transaction>(
     },
   });
 }
-
-/**
- * Runtime composition must supply the reviewed CardManifest/release catalog.
- * Failing explicitly is safer than validating every Draft against partial or
- * invented platform facts.
- */
-export function createUnavailableWorkshopValidationCatalogPort<Transaction>():
-WorkshopValidationCatalogPort<Transaction> {
-  return Object.freeze({
-    async readCurrent() {
-      throw new WorkshopValidationError(
-        'CATALOG_SNAPSHOT_FAILED',
-        'The trusted Workshop catalog provider is not configured',
-      );
-    },
-  });
-}

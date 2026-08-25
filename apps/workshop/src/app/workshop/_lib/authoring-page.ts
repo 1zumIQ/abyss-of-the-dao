@@ -9,8 +9,8 @@ import {
   workshopAuthoringDashboardSchemaV1,
 } from '@/modules/authoring/domain';
 import {
-  getWorkshopAuthoringRuntime,
-} from '@/modules/authoring/server/runtime';
+  getWorkshopAuthoringReadRequestService,
+} from '@/modules/authoring/server/read-runtime';
 import {
   hasWorkshopSession,
   readWorkshopSessionKey,
@@ -28,8 +28,8 @@ import { createWorkshopRegistryBackedRequestIdentity } from './request-identity-
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
-function authoringRuntime() {
-  return getWorkshopAuthoringRuntime(requestIdentity);
+function authoringReadService() {
+  return getWorkshopAuthoringReadRequestService(requestIdentity);
 }
 
 async function pageRequest(pathname: string): Promise<Request> {
@@ -57,7 +57,7 @@ export function assertAuthoringBrowserProps<Value>(value: Value): Value {
 
 export const loadAuthoringDashboard = privateWorkshopPageLoader(cache(async () => (
   readOptional(
-    authoringRuntime().readModelRequestService.getDashboard(
+    authoringReadService().getDashboard(
       await pageRequest('/workshop/dashboard'),
     ),
     workshopAuthoringDashboardSchemaV1,
@@ -69,7 +69,7 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
     const request = await pageRequest('/workshop/dashboard');
     const [dashboard, sessionKey] = await Promise.all([
       readOptional(
-        authoringRuntime().readModelRequestService.getDashboard(request),
+        authoringReadService().getDashboard(request),
         workshopAuthoringDashboardSchemaV1,
       ),
       readWorkshopSessionKey(request),
@@ -95,7 +95,7 @@ export const loadAuthoringSessionPresence = privateWorkshopPageLoader(cache(asyn
  * only the projection it passes into Client Components.
  */
 export const loadEditorPageBundle = privateWorkshopPageLoader(cache(async (draftId: string) => (
-  authoringRuntime().readModelRequestService.getEditorPageBundle(
+  authoringReadService().getEditorPageBundle(
     await pageRequest(`/workshop/drafts/${encodeURIComponent(draftId)}`),
     draftId,
   )

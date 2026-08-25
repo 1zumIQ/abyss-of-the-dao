@@ -199,6 +199,7 @@ describe('LocalPreviewWorkspace', () => {
       unobserve(): void {}
       disconnect(): void {}
     });
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
     cardState = await createCardState();
   });
 

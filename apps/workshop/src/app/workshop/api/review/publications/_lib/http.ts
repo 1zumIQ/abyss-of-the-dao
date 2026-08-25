@@ -113,7 +113,3 @@ export function projectWorkshopPublicationHttpError(
   const response = workshopPublicationHttpError(code);
   return Object.freeze({ response, code, status: response.status });
 }
-
-export function mapWorkshopPublicationHttpError(error: unknown): Response {
-  return projectWorkshopPublicationHttpError(error).response;
-}

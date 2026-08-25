@@ -116,6 +116,7 @@ export type PersistedValidationRunRead = Readonly<{
   createdAt: Date;
   startedAt: Date | null;
   completedAt: Date | null;
+  reportHash: string | null;
   report: ValidationExecutionReportDataV1 | null;
   currentRevision: number;
   currentWorkflowStatus: string;

@@ -18,6 +18,7 @@ import {
   projectWorkshopAuthorValidationRunTransport,
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -27,7 +28,6 @@ import {
   WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   hasNoQueryParameters,
   projectWorkshopValidationHttpError,
-  parseWorkshopValidationJson,
   workshopSubmitDraftHttpResponse,
   workshopValidationHttpError,
 } from './http';
@@ -126,7 +126,7 @@ export function createWorkshopValidationHttpHandlers(
       return workshopValidationHttpError('INVALID_REQUEST');
     }
 
-    const body = await parseWorkshopValidationJson(
+    const body = await parseWorkshopJson(
       request,
       draftMutationBodySchemaV1,
     );
@@ -223,7 +223,7 @@ export function createWorkshopValidationHttpHandlers(
       return workshopValidationHttpError('INVALID_REQUEST');
     }
 
-    const body = await parseWorkshopValidationJson(
+    const body = await parseWorkshopJson(
       request,
       draftMutationBodySchemaV1,
     );

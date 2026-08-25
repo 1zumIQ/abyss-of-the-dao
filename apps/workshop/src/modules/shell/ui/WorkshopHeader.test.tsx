@@ -150,6 +150,7 @@ describe('WorkshopHeader', () => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
     window.history.replaceState(null, '', '/workshop/configurations');
     TestBroadcastChannel.instances = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
   });
 
   afterEach(() => {
@@ -160,10 +161,14 @@ describe('WorkshopHeader', () => {
   });
 
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
 
     expect(screen.getByRole('link', { name: '道渊工坊' }))
       .toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: '道渊工坊' }))
+      .toHaveAttribute('data-prefetch', 'false');
     expect(screen.queryByText('道')).not.toBeInTheDocument();
     expect(screen.queryByText('DaoYuan Workshop')).not.toBeInTheDocument();
 
@@ -353,7 +358,9 @@ describe('WorkshopHeader', () => {
       'fetch',
       vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
     );
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -389,7 +396,9 @@ describe('WorkshopHeader', () => {
       'fetch',
       vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
     );
-    renderWorkshopShell();
+    await act(async () => {
+      renderWorkshopShell();
+    });
     const menuTrigger = screen.getByRole('button', {
       name: '打开筛选与设置菜单',
     });
@@ -419,7 +428,7 @@ describe('WorkshopHeader', () => {
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
 
-  it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
+  it('opens shared account settings from the mobile sidebar and preserves the return target', async () => {
     window.history.replaceState(
       null,
       '',
@@ -434,8 +443,9 @@ describe('WorkshopHeader', () => {
     });
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => {
+      renderHeader();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
     const navigation = await screen.findByRole('navigation', {
@@ -473,7 +483,9 @@ describe('WorkshopHeader', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -494,6 +506,7 @@ describe('WorkshopHeader', () => {
   it('refreshes an open dialog for current and legacy cross-tab session changes', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
       .mockResolvedValueOnce(sessionResponse({
         authenticated: true,
         profile: {
@@ -508,7 +521,9 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -528,7 +543,7 @@ describe('WorkshopHeader', () => {
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
       .toBeInTheDocument());
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('probes the current embed attempt before navigating the reserved OAuth popup', async () => {
@@ -555,7 +570,9 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -567,6 +584,7 @@ describe('WorkshopHeader', () => {
     expect(new URL(String(startUrl)).searchParams.get('returnTo'))
       .toBe('/workshop/configurations');
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/api/auth/session',
       '/api/auth/session',
       '/api/auth/session',
       '/api/auth/embed/cookie-probe',
@@ -607,7 +625,9 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });

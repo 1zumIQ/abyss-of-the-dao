@@ -36,9 +36,7 @@ import {
   type FrozenPublicationPlanV1,
   type PublicationBuildDataV1,
   type PublicationWorkflowDispatchPreparation,
-  type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFailurePhase,
-  type PublicationWorkflowFence,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import {
@@ -88,12 +86,6 @@ const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
 
-export type PublicationStepFailurePhase = PublicationWorkflowFailurePhase;
-export type PublicationStepFence = PublicationWorkflowFence;
-export type PublicationStepFailureAddress = PublicationWorkflowFailureAddress;
-export type WorkshopPublicationStepService = WorkshopPublicationWorkflowStepService;
-export type PublicationDispatchServicePreparation = PublicationWorkflowDispatchPreparation;
-
 export type PublicationCryptoMaterial = Readonly<{
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
@@ -118,11 +110,11 @@ export type WorkshopPublicationAdministrationMutationService<Transaction> = Read
     clientRequestId: string;
   }>): Promise<Readonly<{
     changed: boolean;
-    preparation: PublicationDispatchServicePreparation;
+    preparation: PublicationWorkflowDispatchPreparation;
   }>>;
 }>;
 
-export type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
+type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationPersistence<Transaction>;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
   blobPlatform: WorkshopBlobPlatformPort;
@@ -220,7 +212,7 @@ export async function runFencedPublicationPersistenceOperation<Transaction, Valu
 }
 
 function phaseForWorkflow(
-  phase: PublicationStepFailurePhase,
+  phase: PublicationWorkflowFailurePhase,
 ): PublicationExecutionPhase {
   switch (phase) {
     case 'register_attempt': return 'claim';
@@ -231,7 +223,7 @@ function phaseForWorkflow(
 
 export function createWorkshopPublicationStepService<Transaction>(
   options: CreateWorkshopPublicationStepServiceOptions<Transaction>,
-): WorkshopPublicationStepService {
+): WorkshopPublicationWorkflowStepService {
   const {
     persistence,
     runTransaction,
@@ -369,7 +361,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     );
   }
 
-  const stepService = Object.freeze<WorkshopPublicationStepService>({
+  const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     async registerAndClaimAttempt(rawAddress) {
       const address = publicationWorkflowRunAddressSchemaV1.parse(rawAddress);
       const claimed = unwrap(await runTransaction((transaction) => persistence.claimAttempt(

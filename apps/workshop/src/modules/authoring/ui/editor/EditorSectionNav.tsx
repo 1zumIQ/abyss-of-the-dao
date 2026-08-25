@@ -4,7 +4,9 @@ import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import {
   EDITOR_SECTION_GROUPS,

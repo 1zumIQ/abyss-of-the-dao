@@ -56,12 +56,18 @@ import {
   type ValidationExecutionReportDataV1,
 } from '@/modules/validation/domain';
 import {
-  activeWorkshopValidationRuleset,
-  createDrizzleWorkshopValidationCatalogPort,
   decodeValidationExecutionReport,
   sha256CanonicalJson,
-  type WorkshopValidationCatalogPort,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/canonical';
+import type {
+  WorkshopValidationCatalogPort,
+} from '@/modules/validation/server/catalog';
+import {
+  createDrizzleWorkshopValidationCatalogPort,
+} from '@/modules/validation/server/drizzle-catalog';
+import {
+  ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+} from '@/modules/validation/server/ruleset-version';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -1168,7 +1174,7 @@ async function loadEditorContext(
   }
   const currentValidation = row.workflowStatus === 'draft' && row.validationRunId
     ? {
-        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+        rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
         catalogHash: (await validationCatalog.readCurrent(transaction)).catalogHash,
       }
     : null;

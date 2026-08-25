@@ -1,5 +1,8 @@
 import { workshopAuthoringHttpHandlers } from '../../../../_lib/authoring-runtime-handlers';
 
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
 type RouteContext = Readonly<{
   params: Promise<Readonly<{ draftId: string }>>;
 }>;

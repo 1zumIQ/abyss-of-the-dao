@@ -139,6 +139,24 @@ function ConsumerDialogHost() {
 }
 
 describe('Workshop browser Auth provider', () => {
+  it('loads the initial browser session when the provider starts', async () => {
+    const facade = createFacade(async () => ({
+      kind: 'unauthenticated',
+      reason: 'cookie-missing',
+    }));
+    const { unmount } = render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    await waitFor(() => expect(facade.loadSession).toHaveBeenCalledTimes(1));
+    expect(facade.start).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(facade.stop).toHaveBeenCalledTimes(1);
+  });
+
   it('retains one consumer intent until explicit reauthorization completes once', async () => {
     const requireConsumer = vi.fn(async (): Promise<BrowserAuthConsumerResult> => ({
       kind: 'failure',

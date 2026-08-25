@@ -1,6 +1,8 @@
 import { Button } from '@daoyuan/ui/button';
 
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import { authoringDashboardPath } from '../routes';
 

@@ -10,7 +10,9 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import {
   DashboardCreateAction,

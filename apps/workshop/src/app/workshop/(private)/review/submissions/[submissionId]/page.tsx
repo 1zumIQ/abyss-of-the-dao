@@ -5,7 +5,7 @@ import {
 } from '@/modules/review/domain';
 import {
   ReviewSubmissionData,
-} from '@/modules/review/ui/data';
+} from '@/modules/review/ui/data/ReviewSubmissionData';
 import {
   parseReviewSubmissionSectionSearch,
 } from '@/modules/review/ui/routes';

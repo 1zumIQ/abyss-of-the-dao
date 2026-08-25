@@ -164,7 +164,3 @@ export function projectWorkshopDraftAssetError(
     status,
   });
 }
-
-export function mapWorkshopDraftAssetError(error: unknown): Response {
-  return projectWorkshopDraftAssetError(error).response;
-}

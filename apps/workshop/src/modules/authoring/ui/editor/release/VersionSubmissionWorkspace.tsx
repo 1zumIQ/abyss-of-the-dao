@@ -13,7 +13,7 @@ import type {
 } from '@/modules/authoring/domain';
 import {
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import {
   workshopDataInvalidations,

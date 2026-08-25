@@ -302,11 +302,6 @@ export const reviewDiffMetadataTransportSchemaV1 = z.object({
   summary: reviewDiffSummarySchemaV1,
 });
 
-export const reviewDiffMetadataTransportResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  reviewDiffMetadataTransportSchemaV1,
-);
-
 export const reviewDiffDataTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewDiffDataTransportSchemaV1,

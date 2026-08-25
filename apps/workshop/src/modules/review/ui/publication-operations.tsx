@@ -1,3 +1,5 @@
+'use client';
+
 import type { ReactNode } from 'react';
 
 import type { WorkshopPublicationOperationsData } from '@/modules/publication/domain';

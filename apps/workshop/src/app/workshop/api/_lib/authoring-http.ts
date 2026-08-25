@@ -204,10 +204,6 @@ export function projectWorkshopAuthoringHttpError(
   return workshopAuthoringHttpFailure(code, status);
 }
 
-export function mapWorkshopAuthoringHttpError(error: unknown): Response {
-  return projectWorkshopAuthoringHttpError(error).response;
-}
-
 export function workshopAuthoringDataResponse<Data>(
   dataSchema: z.ZodType<Data>,
   data: unknown,

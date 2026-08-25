@@ -1,4 +1,6 @@
-import type { HighRiskConfirmationPolicy } from '@/modules/shell/ui';
+import type {
+  HighRiskConfirmationPolicy,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
 
 export function reviewDecisionConfirmationPolicy(
   action: 'approve' | 'reject',

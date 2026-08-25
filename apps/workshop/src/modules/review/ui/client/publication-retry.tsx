@@ -20,12 +20,16 @@ import {
   refreshReviewProjection,
 } from './command-outcome';
 import {
-  HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
-  RefreshActionButton,
   sendWorkshopMutation,
   WorkshopMutationError,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/client-http';
+import {
+  HighRiskConfirmDialog,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 
 const retryResponseSchema = z.object({

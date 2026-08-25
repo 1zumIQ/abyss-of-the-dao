@@ -102,6 +102,7 @@ export function WorkshopBrowserAuthProvider({
         : 'workshop-tavern-iframe',
     );
     facade.start();
+    void facade.loadSession();
     return () => {
       pendingConsumer.current?.resolve(false);
       pendingConsumer.current = null;

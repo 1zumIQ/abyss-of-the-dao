@@ -11,10 +11,10 @@ import type {
 } from '@/modules/authoring/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 import { packagePageRoute } from '@/modules/registry/domain';
+import { refreshWorkshopProjection } from '@/modules/shell/ui/client-http';
 import {
-  refreshWorkshopProjection,
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import {
   WorkshopModal,
   WorkshopModalClose,

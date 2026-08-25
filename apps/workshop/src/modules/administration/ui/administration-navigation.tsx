@@ -18,9 +18,11 @@ import {
 } from '@/modules/administration/routes';
 import {
   WorkshopNavigationLink,
+} from '@/modules/shell/ui/WorkshopNavigationLink';
+import {
   useWorkshopEmbedMode,
   type WorkshopEmbedMode,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/useWorkshopEmbedMode';
 
 export type AdministrationSection =
   | 'card-manifests'

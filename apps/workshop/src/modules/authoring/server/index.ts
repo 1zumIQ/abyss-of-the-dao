@@ -98,8 +98,3 @@ export {
   createWorkshopAuthoringRegistryRelationCatalog,
   type WorkshopAuthoringRegistryRelationLookup,
 } from './registry-relation-catalog';
-export {
-  createWorkshopAuthoringRuntime,
-  getWorkshopAuthoringRuntime,
-  type WorkshopAuthoringRuntime,
-} from './runtime';

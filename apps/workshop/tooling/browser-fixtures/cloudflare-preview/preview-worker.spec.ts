@@ -10,10 +10,22 @@ import {
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
 
-function captureBrowserErrors(page: Page): string[] {
+function captureBrowserErrors(
+  page: Page,
+  expectedResponseFailurePathnames: readonly string[] = [],
+): string[] {
   const errors: string[] = [];
+  const expectedPathnames = new Set([
+    '/api/auth/session',
+    ...expectedResponseFailurePathnames,
+  ]);
   page.on('console', (message) => {
-    if (message.type() === 'error') {
+    const locationUrl = message.location().url;
+    const expectedResponseFailure = message.type() === 'error'
+      && message.text().startsWith('Failed to load resource:')
+      && locationUrl.startsWith(CLOUDFLARE_PREVIEW_ORIGIN)
+      && expectedPathnames.has(new URL(locationUrl).pathname);
+    if (message.type() === 'error' && !expectedResponseFailure) {
       errors.push(`console: ${message.text()}`);
     }
   });
@@ -23,6 +35,17 @@ function captureBrowserErrors(page: Page): string[] {
   return errors;
 }
 
+async function routeMissingPrimarySession(page: Page): Promise<void> {
+  await page.route(
+    `${CLOUDFLARE_PREVIEW_ORIGIN}/api/auth/session`,
+    (route) => route.fulfill({
+      body: '',
+      headers: { 'cache-control': 'no-store' },
+      status: 404,
+    }),
+  );
+}
+
 test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => {
   const fixturePath = process.env[CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE];
   if (!fixturePath) throw new Error('Cloudflare preview fixture is unavailable');
@@ -30,6 +53,7 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
     await readFile(fixturePath, 'utf8'),
   );
   const browserErrors = captureBrowserErrors(page);
+  await routeMissingPrimarySession(page);
   const workerUrls: string[] = [];
   page.on('worker', (worker) => workerUrls.push(worker.url()));
 
@@ -90,4 +114,73 @@ test('fresh Cloudflare dist bootstraps the Preview Worker', async ({ page }) => 
   expect(workerUrl.hash).toBe('');
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist loads the private Authoring dashboard route', async ({ page }) => {
+  const browserErrors = captureBrowserErrors(page);
+  await routeMissingPrimarySession(page);
+  const sessionResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/workshop/api/auth/session'
+  ));
+
+  const response = await page.goto('/workshop/dashboard');
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  expect((await sessionResponse).status()).toBe(200);
+  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+    .toBeVisible();
+  expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist loads the private Authoring creation route', async ({ page }) => {
+  const browserErrors = captureBrowserErrors(page, ['/workshop/create']);
+  await routeMissingPrimarySession(page);
+  const sessionResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/workshop/api/auth/session'
+  ));
+
+  const response = await page.goto('/workshop/create');
+
+  expect(response?.status()).toBe(404);
+  expect((await sessionResponse).status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist loads the private Review route', async ({ page }) => {
+  const reviewApiPathnames = [
+    '/workshop/api/review/publications',
+    '/workshop/api/review/submissions',
+  ] as const;
+  const browserErrors = captureBrowserErrors(page, reviewApiPathnames);
+  await routeMissingPrimarySession(page);
+  const reviewApiResponses = Promise.all(reviewApiPathnames.map(
+    (pathname) => page.waitForResponse((response) => (
+      new URL(response.url()).pathname === pathname
+    )),
+  ));
+
+  const response = await page.goto('/workshop/review');
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  expect((await reviewApiResponses).map((apiResponse) => apiResponse.status()))
+    .toEqual([401, 401]);
+  await expect(page.getByRole('button', { name: '使用 Discord 登录' }))
+    .toBeVisible();
+  expect(browserErrors).toEqual([]);
+});
+
+test('fresh Cloudflare dist fails the Authoring API closed without a session', async ({
+  request,
+}) => {
+  const response = await request.get('/workshop/api/authoring/dashboard');
+
+  expect(response.status()).toBe(401);
+  expect(response.headers()['content-type']).toContain('application/json');
+  await expect(response.json()).resolves.toMatchObject({
+    schemaVersion: 1,
+    data: { code: 'AUTHENTICATION_REQUIRED' },
+  });
 });

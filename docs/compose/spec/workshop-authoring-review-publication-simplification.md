@@ -1,6 +1,6 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: delivered
+status: in-progress
 updated: 2026-08-25
 branch: preview-cf
 commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac, 6f3514b44
@@ -9,6 +9,11 @@ commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec4
 # Workshop Authoring, Review, and Publication Simplification
 
 ## Report
+
+本规格因交付后回归审查重新进入 `in-progress`。既有 T1–T11 与 Preview cutover 证据保持不变；本次增量只
+处理可复现的 validation report identity 错误、真实 Cloudflare 路由验收缺口、初始认证读取死锁，以及由
+前述重构明确留下的无消费者 facade/DTO 与目标路由过宽依赖闭包。不会重开数据库 rebaseline、发布
+Workflow 状态机或平台 provider 设计，也不会为了追求“纯净”执行全仓 barrel/dead-export 重写。
 
 本轮 T1–T10 已全部交付，并保持 Workshop current-only v1：实现范围共修改 192 个文件，新增 3,347 行、
 删除 5,796 行，净删 2,449 行；只重写既有两份 consolidated migration，没有新增 migration、schema
@@ -275,6 +280,56 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   均不能替代该证据。若修复需要部署，仍只允许已授权的 Preview Worker/Workflow，不触碰 Production、
   Queue、Registry/R2 内容或业务数据。
 
+### [S10.2] Preserve verified validation report wire identity
+
+- Validation report current-v1 decoder 按 schema evolution 规则允许并剥离同版本 additive fields；持久化读取
+  必须先验证原始 envelope 的 canonical bytes/hash，再把该已验证的原始 `reportHash` 与 normalized report
+  一起返回。submission 成功和幂等 replay 绑定这个 verified wire identity，不得重新 encode normalized
+  report 后拿新 hash 与 submission 比较。
+- 修复只贯通既有 persistence read contract 与 submission outcome，不新增列、migration、schemaVersion、
+  legacy reader、兼容分支、第二个 report DTO 或 hash fallback。未知旧版/未来版本、原始 hash 不匹配、
+  submission 绑定错误仍然失败关闭。
+- 回归测试从可观察行为证明：合法 current-v1 additive fields 的已验证报告可以完成首次提交和 replay；
+  不匹配的 verified hash 仍被拒绝。测试不通过 source-text、调用次数或私有 helper 结构断言实现。
+
+### [S10.3] Narrow route capabilities and test the real Cloudflare artifact
+
+- Authoring 页面和 API 不再通过一个同时实例化 write、read、diff 与 resolution preview 的 broad runtime
+  locator 获取能力；按现有责任边界提供最少的 mutation/read/diff/resolution runtime leaf，route 只导入其
+  实际使用的 handler。不得引入 DI framework、generic capability registry、第二套 service 或兼容 facade。
+- 本次只收窄 Authoring dashboard/create/editor 与 Review queue 实际触达的 server/client imports。跨模块
+  import 直接指向已登记的 owner leaf；只有在确有多个合法消费者时才登记一个窄 public entry。保留现有
+  UI 组件、URL、auth、错误投影、DOM/CSS 与数据获取行为，不借机重写全应用 barrel 或设计系统。
+- 复用现有 fresh Cloudflare build + local Wrangler Playwright fixture，至少验证 dashboard 页面、Review
+  页面及 unauthenticated Authoring API 的真实 artifact 路由加载：页面无 `pageerror`/错误 console，API
+  返回受控鉴权 JSON 而非 500。该 gate 不断言 chunk 名、私有 DOM、source import 文本或精确 bundle byte。
+- 现有 route wiring 合同补齐已存在但漏列的 Authoring/Review route method/runtime/dynamic surface；不重复
+  handler 行为测试。Cloudflare Workers 的 Node harness 继续证明 operation adapter，但不得再被表述为
+  RSC/API artifact 路由加载证据。
+
+### [S10.4] Delete only proven post-refactor residue
+
+- 删除全仓声明外零引用、且已被当前 transport contract 取代的 Review/Validation response schemas，删除
+  无消费者的 Validation unavailable-catalog fallback；不删除当前 boundary decoder、persisted codec、
+  read-model/outcome schema 或真实 fail-closed adapter。
+- 删除 production 零消费者的旧 `map*Error(): Response` wrapper 与 Assets/Validation rename-only JSON
+  parser facade；handler/tests 直接复用现有 projector、reporter 与共享 bounded JSON parser。保留错误 code、
+  status、response schema、reporting owner 和 body-size/unknown JSON 边界。
+- 可收窄仅由测试/tooling 保活的 server root barrel 和 Publication broad runtime object，但只有在所有真实
+  consumer 能直接迁到既有 owner leaf、module-boundary 配置可保持清晰且不产生新入口时才删除。不得以
+  静态引用次数删除数据库 schema/reflection symbol、动态注册 surface 或必要平台 seam。
+
+### [S10.5] Resolve initial authentication and avoid unsolicited route work
+
+- Workshop BrowserAuth Provider 启动时必须复用现有 facade 主动读取一次 session；facade 继续独占请求去重、
+  primary→Workshop fallback、snapshot 发布、跨标签页同步和错误投影。不得为初始读取新增 Provider 状态、
+  retry loop、第二套 session fetcher、测试开关或兼容分支。
+- fresh Cloudflare artifact 必须观察到 `/workshop/api/auth/session` 回退响应，并证明 dashboard 不会永久停在
+  session checking 状态、Review 会进入受控 401 数据状态。只断言页面 200 或任意标题不构成该行为证据。
+- 页头品牌入口与其余 Workshop 导航复用现有 intent-prefetch owner，不允许原生 Next Link 绕过策略，在
+  私有页加载时无用户意图地预取公开目录。保留 href、可访问名称与正常点击导航行为，不新增 prefetch
+  配置层或特殊 runtime 分支。
+
 ## [S11] Out of Scope
 
 - 不重新设计审核权限、submission snapshot、mutation token/CAS、rejection feedback、自动 publication
@@ -289,6 +344,10 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
 - 不执行 Production 数据/对象/Registry/Worker/Workflow 操作，不 push、merge 或发布 Scripts/CDN。
 - 不通过修改 Vinext、Cloudflare Vite plugin、`sharp`、Sentry 或 Node compatibility flags 掩盖本次依赖图
   错误；不为一个 owner import 建立新的 facade/barrel、bundle framework 或兼容路径。
+- 不重构 Publication Workflow 的 Cloudflare/WDK durable graph、dispatch lease/CAS、binding/class/provider
+  seam；审计已证明它们是平台约束下的必要复杂度，而非第二套业务状态机。
+- 不新增数据库 migration、schema version、列或远端 rebaseline；不以 exact chunk/byte budget、source-text
+  import assertion或测试数量作为依赖收窄的验收标准。
 
 ## Tasks
 
@@ -335,6 +394,19 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   读取所需 helper，Cloudflare Authoring/RSC 闭包不再包含 `sharp` 及其 `node:module.createRequire` 链；真实本地
   Vinext dashboard/create/API 与已登录 Preview dashboard 均不再在模块加载阶段失败，并由 fresh reviewer
   确认没有 externalization、兼容层或新的过度设计 (covers: S10.1, S11; depends: T10)
+- [ ] T12: 修复 Validation report 的原始 wire identity 绑定 — acceptance: persistence read 返回已验证原始
+  `reportHash`，首次提交与 replay 均以该 identity 校验；current-v1 additive fields 成功且 hash mismatch
+  失败关闭；无 schema/migration/version/compatibility 变化 (covers: S10.2)
+- [ ] T13: 收窄目标路由的 runtime/client capability graph 并删除精确残留 — acceptance: Authoring route
+  不再依赖全能力 runtime locator，目标 Authoring/Review UI 使用 owner leaf；零消费者 DTO/fallback/mapper/
+  parser alias 删除，所有 route/public entry/module-boundary consumer 闭合，外部行为不变 (covers: S10.3,
+  S10.4; depends: T12)
+- [ ] T14: 完成真实 artifact 验收与 fresh review — acceptance: focused behavior/route tests、typecheck、lint、
+  module boundaries、Workshop suites、Cloudflare/Vercel builds 与 fresh Cloudflare+Wrangler browser gate 均有
+  最终 exit status；Provider 初始 session 读取、fallback、私有页面受控状态和无意图品牌预取均有真实行为
+  证据；依赖闭包收窄有前后证据；fresh reviewer 无未解决 correctness/security/data-integrity/overdesign
+  finding；不执行远端数据重置或 Production/push/merge (covers: S10, S10.3, S10.5, S11; depends: T12,
+  T13)
 
 ## Delivery Evidence
 

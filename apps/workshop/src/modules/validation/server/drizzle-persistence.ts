@@ -144,13 +144,17 @@ async function decodePersistedRun(
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
     const catalogHash = sha256Schema.parse(lineage.catalogHash);
+    let reportHash: string | null = null;
     let report: ValidationExecutionReportDataV1 | null = null;
     if (run.reportEnvelope !== null) {
       if (run.reportHash === null) return null;
+      reportHash = sha256Schema.parse(run.reportHash);
       report = decodeValidationExecutionReport(
         run.reportEnvelope,
-        run.reportHash,
+        reportHash,
       ).envelope.data;
+    } else if (run.reportHash !== null) {
+      return null;
     }
     return Object.freeze({
       validationRunId: run.validationRunId,
@@ -164,6 +168,7 @@ async function decodePersistedRun(
       createdAt: run.createdAt,
       startedAt: run.startedAt,
       completedAt: run.completedAt,
+      reportHash,
       report,
       currentRevision: lineage.currentRevision,
       currentWorkflowStatus: lineage.currentWorkflowStatus,
