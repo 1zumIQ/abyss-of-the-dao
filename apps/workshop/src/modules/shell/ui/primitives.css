@@ -110,6 +110,7 @@
 /* ---- @daoyuan/ui 在 Workshop 内的统一几何 ---- */
 [data-slot="button"],
 [data-slot="input"],
+[data-slot="select-trigger"],
 [data-slot="native-select"] {
   border-radius: var(--radius-md);
 }
@@ -871,6 +872,7 @@ button.c-stat:hover {
   .c-menu__item,
   [data-slot="input"],
   [data-slot="native-select"],
+  [data-slot="select-trigger"]:not([data-size="sm"]),
   [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
     min-block-size: 2.75rem;
   }
