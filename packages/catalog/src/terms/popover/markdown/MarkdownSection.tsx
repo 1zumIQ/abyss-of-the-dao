@@ -1,8 +1,11 @@
 'use client';
 
 import { type ClipboardEvent, type ComponentPropsWithoutRef, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
-import * as ReactMarkdownModule from 'react-markdown';
-import type { Components } from 'react-markdown';
+import {
+  Markdown,
+  defaultMarkdownUrlTransform,
+  type MarkdownComponents,
+} from '@daoyuan/ui/markdown';
 import * as remarkBreaksModule from 'remark-breaks';
 import type { Root } from 'mdast';
 import type { Plugin, PluggableList } from 'unified';
@@ -91,10 +94,6 @@ function unwrapDefault<T>(value: unknown): T {
   return current as T;
 }
 
-const ReactMarkdown = unwrapDefault<typeof ReactMarkdownModule.default>(
-  ReactMarkdownModule.default ?? ReactMarkdownModule,
-);
-const defaultUrlTransform = ReactMarkdownModule.defaultUrlTransform;
 const remarkBreaks = unwrapDefault<Plugin<[], Root>>(
   remarkBreaksModule.default ?? remarkBreaksModule,
 );
@@ -110,7 +109,7 @@ function characterUrlTransform(url: string): string {
     || url.startsWith(LORE_LINK_PROTOCOL)
     || url.startsWith(TERM_LINK_PROTOCOL)
     || url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)
-  ) ? url : defaultUrlTransform(url);
+  ) ? url : defaultMarkdownUrlTransform(url);
 }
 
 function intentPrefetchHandlers(
@@ -354,14 +353,8 @@ export function MarkdownSection({
     termPopoverOwner,
   ]);
 
-  const components = useMemo<Components>(
+  const components = useMemo<MarkdownComponents>(
     () => ({
-      h1: 'h4',
-      h2: 'h4',
-      h3: 'h4',
-      h4: 'h4',
-      h5: 'h4',
-      h6: 'h4',
       a: ({ href, children, node: _node, ...anchorProps }: MarkdownAnchorProps) => {
         if (href?.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
           if (!SharedFragmentHighlightComponent) return <>{children}</>;
@@ -657,15 +650,13 @@ export function MarkdownSection({
       onMouseUp={() => window.setTimeout(updateFragmentSelection, 0)}
       onKeyUp={updateFragmentSelection}
     >
-      <div className="c-markdown-body">
-        <ReactMarkdown
-          remarkPlugins={remarkPlugins}
-          components={components}
-          urlTransform={characterUrlTransform}
-        >
-          {normalized}
-        </ReactMarkdown>
-      </div>
+      <Markdown
+        components={components}
+        remarkPlugins={remarkPlugins}
+        skipHtml={false}
+        source={normalized}
+        urlTransform={characterUrlTransform}
+      />
     </section>
   );
 }

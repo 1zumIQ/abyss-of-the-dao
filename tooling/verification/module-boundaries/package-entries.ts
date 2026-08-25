@@ -75,7 +75,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/ui/package.json',
     idPrefix: 'ui',
     importPrefix: '@daoyuan/ui',
-    runtimeKind: (_key, target) => {
+    runtimeKind: (key, target) => {
+      if (key === './markdown') return 'browser-safe';
       if (target.includes('/src/components/')) return 'client';
       if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
       return 'browser-safe';
@@ -83,6 +84,7 @@ const sources: ExportSource[] = [
     idMap: {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
+      './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
     },

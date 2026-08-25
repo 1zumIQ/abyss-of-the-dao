@@ -241,7 +241,6 @@
     "postcss-value-parser": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-markdown": "catalog:",
     "react-server-dom-webpack": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",

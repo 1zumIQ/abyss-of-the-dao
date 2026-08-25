@@ -59,7 +59,7 @@
   gap: 1rem;
 }
 
-.c-markdown-body--loading {
+.c-markdown--loading {
   gap: 0.625rem;
 }
 
@@ -67,4 +67,3 @@
   width: 6.5rem;
   height: 1rem;
 }
-

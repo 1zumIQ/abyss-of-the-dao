@@ -1,27 +1,11 @@
 import type { ComponentProps } from 'react';
-import * as ReactMarkdownModule from 'react-markdown';
-import type { Components } from 'react-markdown';
-import * as remarkGfmModule from 'remark-gfm';
+import {
+  Markdown,
+  type MarkdownComponents,
+} from '@daoyuan/ui/markdown';
 import type { PluggableList } from 'unified';
 
 import { MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES } from '@/modules/registry/domain/contracts';
-
-function unwrapDefault<Value>(value: unknown): Value {
-  let current = value;
-  while (current && typeof current === 'object' && 'default' in current) {
-    const next = (current as { default: unknown }).default;
-    if (next === current) break;
-    current = next;
-  }
-  return current as Value;
-}
-
-const ReactMarkdown = unwrapDefault<typeof ReactMarkdownModule.default>(
-  ReactMarkdownModule.default ?? ReactMarkdownModule,
-);
-const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(
-  remarkGfmModule.default ?? remarkGfmModule,
-);
 
 function isExternalLink(href: string | undefined): boolean {
   return /^(?:https?:)?\/\//iu.test(href ?? '');
@@ -48,7 +32,7 @@ function OmittedImage({
   fallback,
 }: ComponentProps<'img'> & { fallback: string }) {
   return (
-    <span className="c-pub-readme__omitted-image" role="note">
+    <span className="c-pub-markdown-image-note" role="note">
       {alt ? `图片：${alt}` : fallback}
     </span>
   );
@@ -108,16 +92,6 @@ function createSafeImage(
     );
   };
 }
-
-const safeMarkdownBaseComponents: Components = {
-  a: SafeLink,
-  h1: 'h3',
-  h2: 'h4',
-  h3: 'h5',
-  h4: 'h6',
-  h5: 'h6',
-  h6: 'h6',
-};
 
 type MutableMarkdownNode = {
   type?: string;
@@ -251,7 +225,7 @@ function remarkLimitMarkdownNodes() {
 export interface SafeMarkdownProps {
   source: string;
   allowedImageUrls: readonly string[];
-  /** 包裹容器类名;排版样式由调用方选择(如 c-pub-readme)。 */
+  /** 可选的上下文布局类名;元素排版始终由共享 Markdown 层拥有。 */
   className?: string;
   /** 设置后为标题生成带前缀的锚点 id 并改写文内片段链接。 */
   fragmentIdPrefix?: string;
@@ -273,27 +247,24 @@ export function SafeMarkdown({
   const allowedImageUrlSet = new Set(
     allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
   );
-  const components: Components = {
-    ...safeMarkdownBaseComponents,
+  const components: MarkdownComponents = {
+    a: SafeLink,
     img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
   };
   const remarkPlugins: PluggableList = fragmentIdPrefix === undefined
-    ? [remarkGfm, remarkLimitMarkdownNodes]
+    ? [remarkLimitMarkdownNodes]
     : [
-      remarkGfm,
       createRemarkFragmentIds(fragmentIdPrefix),
       remarkLimitMarkdownNodes,
     ];
 
   return (
-    <div className={className}>
-      <ReactMarkdown
-        components={components}
-        remarkPlugins={remarkPlugins}
-        skipHtml
-      >
-        {source}
-      </ReactMarkdown>
-    </div>
+    <Markdown
+      className={className}
+      components={components}
+      remarkPlugins={remarkPlugins}
+      skipHtml
+      source={source}
+    />
   );
 }

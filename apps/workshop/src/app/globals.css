@@ -2,6 +2,7 @@
 @import "../modules/shell/ui/tailwind-theme.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
+@import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/mobile-shell.css";
