@@ -1,14 +1,62 @@
 ---
 feature: shared-markdown-presentation
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e..<head-sha>
+commits: b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e..7d65291e6e9d5d26f3b5d3d9af0f6cb38ef1f1f8
 ---
 
 # Shared Markdown Presentation
 
 ## Report
+
+### Delivered
+
+- Added the exact `@daoyuan/ui/markdown` and
+  `@daoyuan/ui/markdown.css` owners for the shared GFM baseline, page-safe
+  heading map, root class, and complete DaoYuan Markdown typography.
+- Migrated Wiki Markdown, Workshop public README/entry content, and Workshop
+  README authoring preview to that owner while keeping each surface's existing
+  trust policy, asset lifecycle, navigation, term, highlighting, and copy
+  behavior at its original boundary.
+- Removed the superseded Wiki reader, Workshop public, and Workshop editor
+  element typography and retired selectors. Exact package exports, dependency
+  ownership, module edges, and route-level lazy boundaries now describe the
+  single current implementation.
+- Independent review found and then verified fixes for neutral-link specificity
+  suppressing Wiki business links and for nested GFM task-list flow. The final
+  reviewed code range has no actionable findings.
+
+### Verification
+
+- Focused rendering regressions passed for Workshop public/editor Markdown,
+  Catalog Markdown rendering/copying, and Wiki term/search behavior.
+- Affected UI, Catalog, Wiki, and Workshop typechecks and lints passed; module
+  boundary validation passed across 3,458 production sources.
+- Root `pnpm check` passed 47/47 tasks. Both implementation commits passed the
+  repository commit gate at 50/50 tasks; the final gate included Workshop's 510
+  test files and 3,964 tests.
+- `pnpm build:cloudflare` passed 5/5 tasks before and after review fixes.
+- Chromium verified the real Wiki route in both themes and at a 390-by-844
+  viewport, including Wiki Lore default/hover/focus presentation, nested task
+  flow, and zero horizontal overflow. Workshop's real empty draft preview loaded
+  the shared path without runtime errors; populated rendering is covered by the
+  focused semantic tests because changing that remote-backed draft was outside
+  this task's no-data-mutation boundary.
+- Repository residue searches found no production `c-markdown-body` or
+  `c-pub-readme` selectors and only the shared UI owner constructs
+  `ReactMarkdown`. `git diff --check` passed.
+
+### Journey
+
+1. Converted the three visible renderer differences into one explicit shared
+   element and typography contract before implementation.
+2. Proved the old heading/GFM divergence with failing observable tests, then
+   replaced all three renderer assemblies together.
+3. Removed duplicate presentation paths and moved dependencies and architecture
+   edges to their final owners instead of retaining compatibility aliases.
+4. Used full gates, production builds, real-route browser checks, and independent
+   review to catch and close cascade and nested-list issues before delivery.
 
 ## [S1] Problem
 
