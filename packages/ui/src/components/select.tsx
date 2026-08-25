@@ -6,7 +6,7 @@ import { Select as SelectPrimitive } from "radix-ui"
 import { cn } from "@daoyuan/ui/cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-import { selectControlClassName } from "@daoyuan/ui/select-control-styles"
+import { selectControlClassName } from "../lib/select-control-styles"
 
 function Select({
   ...props

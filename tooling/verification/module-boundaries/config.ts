@@ -3219,6 +3219,11 @@ const privateAreas: PrivateAreaDefinition[] = [
     id: 'catalog-data.workshop-card-manifest-build',
     sourceRoot: 'packages/catalog-data/src/workshop/card-manifests/build',
     runtimeKind: 'build',
+  },
+  {
+    id: 'ui.select-control-styles',
+    sourceRoot: 'packages/ui/src/lib/select-control-styles.ts',
+    runtimeKind: 'browser-safe',
   }
 ];
 
@@ -3246,6 +3251,8 @@ const retiredSourceRoots: readonly string[] = [
   ];
 
 const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
+  { from: 'ui.native-select', to: 'ui.select-control-styles' },
+  { from: 'ui.select', to: 'ui.select-control-styles' },
   { from: 'catalog.preferences.domain', to: 'catalog.versioning' },
   { from: 'catalog.preferences.domain', to: 'catalog.character.domain' },
   { from: 'catalog.preferences.migration', to: 'catalog.versioning' },
@@ -3746,7 +3753,6 @@ const uiEntryFamilySourceIds = [
   'ui.navigation-menu',
   'ui.popover',
   'ui.select',
-  'ui.select-control-styles',
   'ui.scroll-to-top-on-navigation',
   'ui.separator',
   'ui.sheet',
@@ -3785,7 +3791,6 @@ const uiEntryFamilyTargetIds = [
   'ui.navigation-menu',
   'ui.popover',
   'ui.select',
-  'ui.select-control-styles',
   'ui.scroll-to-top-on-navigation',
   'ui.separator',
   'ui.sheet',
