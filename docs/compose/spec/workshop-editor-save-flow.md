@@ -1,14 +1,40 @@
 ---
 feature: workshop-editor-save-flow
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: dev-cf
-commits: df8a5465aad4f3f3c67d9f4612f7da2334ce060c..df8a5465aad4f3f3c67d9f4612f7da2334ce060c
+commits: df8a5465aad4f3f3c67d9f4612f7da2334ce060c..cc792e600e0f03210a9afb9e3bbf797b7a428cc7
 ---
 
 # Workshop 编辑器保存流程
 
 ## Report
+
+**What was built** — Workshop Draft 的基本信息、关系、entry 内容与顺序、README、CSS 内容与顺序
+现在共享一个 `10_000ms` trailing debounce。手动保存、结构操作、受保护导航和卸载兜底仍然立即
+flush，不等待自动保存计时器。
+
+`DraftEditorProvider` 现在拥有保存全部 pending/error/in-flight section 的单一操作。dirty 保存状态
+本身就是“立即保存更改”按钮，error 继续在原位重试；平板 select、移动菜单、桌面链接与浏览器历史
+都在保存成功后才导航，普通失败或 revision conflict 会保留本地输入并停留在当前分区。
+
+**Verification** —
+
+- `pnpm exec vitest run src/modules/authoring/ui/editor src/modules/authoring/ui/state` — PASS，28 个文件、173 项测试。
+- `pnpm --filter @daoyuan/workshop typecheck` — PASS。
+- `pnpm --filter @daoyuan/workshop lint` — PASS；补充验收测试另经 focused ESLint 与提交钩子全量 lint 验证。
+- `pnpm validate:module-boundaries` — PASS，3458 个生产源文件。
+- `pnpm --filter @daoyuan/workshop test:e2e:navigation` — PASS，Chromium 5/5。
+- `pnpm --filter @daoyuan/workshop build:cloudflare` — PASS；只有既有的大 chunk 提示。
+- 两次提交钩子 affected gate — PASS：实现提交 24/24 tasks、104 项 affected tests；补充测试提交 23/23 tasks、12 项 affected tests。
+- 独立 reviewer 审查 `df8a5465aad4f3f3c67d9f4612f7da2334ce060c..cc792e600e0f03210a9afb9e3bbf797b7a428cc7` — spec compliance、correctness、codebase consistency 均无未解决 Critical finding。
+
+**Journey log** —
+
+- 自动保存延迟原本分散为 800ms、900ms、1100ms，并有一条 CSS 顺序私有计时器；收敛产品级常量即可覆盖完整写入面，无需改变 API、数据库或 coordinator。
+- 桌面链接与历史遍历已经受保护，真正绕过 owner 的是平板 select 与移动菜单；两者改为复用现有 protected-navigation，而不是新增导航状态机。
+- 手动保存复用同一 pending-section 选择与 coordinator FIFO；ordinary error 会继续尝试其它 pending section，并在同一状态位置重试。
+- 首轮独立审查发现 CSS 独立 scheduler 和 ordinary-error 用户旅程缺少直接验收证据；补充最窄行为测试后复审关闭，两处都没有演变成生产代码特例。
 
 ## [S1] Problem
 
@@ -74,4 +100,4 @@ Workshop 草稿编辑器的自动保存延迟分散为 `800ms`、`900ms` 与 `11
 - [x] T2: 让保存状态复用 provider pending-save owner 执行手动保存 — acceptance: dirty 状态原位可点击且立即保存全部 pending section，成功回到已保存，error/conflict 恢复语义不退化且没有新增 UI (covers: S2.2, S2.4; depends: T1)
 - [x] T3: 收敛平板与移动端分区导航到现有 protected-navigation owner — acceptance: 两种程序化分区导航都在 pending 保存成功前不 prefetch/push，失败或冲突不跳转，桌面链接、历史与卸载兜底保持不变 (covers: S2.3, S2.4; depends: T2)
 - [x] T4: 完成定向与工作区验证 — acceptance: 相关 UI/state tests、Workshop typecheck/lint、module boundaries 与适用 build gate 全部通过，或失败有可复现的明确分类 (covers: S2.4; depends: T1, T2, T3)
-- [ ] T5: 完成独立审查与交付记录 — acceptance: reviewer 对 spec compliance、correctness 与 codebase consistency 无未解决 critical finding，spec 记录 reviewed range、验证与关键 journey evidence (covers: S1, S2; depends: T4)
+- [x] T5: 完成独立审查与交付记录 — acceptance: reviewer 对 spec compliance、correctness 与 codebase consistency 无未解决 critical finding，spec 记录 reviewed range、验证与关键 journey evidence (covers: S1, S2; depends: T4)
