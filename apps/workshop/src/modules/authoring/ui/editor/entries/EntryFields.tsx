@@ -57,7 +57,7 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
     <div className="c-entries-advanced-field__copy">
       <div className="c-entries-field-label-row">
         <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-        <WorkshopHelpHint label={label}>
+        <WorkshopHelpHint label={label} size="compact">
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
         </WorkshopHelpHint>
@@ -537,7 +537,7 @@ export function WorldbookFields({
         <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
-            <WorkshopHelpHint label="主要关键词">命中任一主要关键词时激活。</WorkshopHelpHint>
+            <WorkshopHelpHint label="主要关键词" size="compact">命中任一主要关键词时激活。</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-keys`}
@@ -549,7 +549,7 @@ export function WorldbookFields({
         <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
-            <WorkshopHelpHint label="次要关键词">“选择性”开启时参与组合判断。</WorkshopHelpHint>
+            <WorkshopHelpHint label="次要关键词" size="compact">“选择性”开启时参与组合判断。</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}
@@ -585,7 +585,7 @@ export function WorldbookFields({
         <Field className="c-entries-fields__position">
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
-            <WorkshopHelpHint label="插入位置">选择这段内容在对话上下文中的插入位置。</WorkshopHelpHint>
+            <WorkshopHelpHint label="插入位置" size="compact">选择这段内容在对话上下文中的插入位置。</WorkshopHelpHint>
           </div>
           <Select
             value={String(extension.position)}

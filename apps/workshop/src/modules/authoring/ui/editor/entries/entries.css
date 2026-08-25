@@ -1103,7 +1103,7 @@
   }
 
   /* 基础选项 3/2/1 排布:复选框三人同行;数字字段标签与输入框同行、两人一行;
-     插入位置独占一行,标签 + 帮助提示与撑满剩余宽度的下拉框同列。 */
+     插入位置独占一行并自然堆叠,避免帮助入口压缩下拉框。 */
   .c-entries-fields__grid--compact {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -1128,10 +1128,7 @@
   }
 
   .c-entries-fields__position {
-    display: grid;
-    align-items: center;
     grid-column: 1 / -1;
-    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .c-entries-fields__position > [data-slot="select-trigger"] {
