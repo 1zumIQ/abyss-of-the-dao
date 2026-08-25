@@ -1835,8 +1835,29 @@ describe('Drizzle Workshop publication runtime', () => {
       releasePublicationId: ids.publication,
     })).resolves.toEqual({ claimed: true, acknowledged: false });
 
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'failed',
+          canRetry: expectedExecutable,
+          failure: {
+            code: 'PUBLICATION_WORKFLOW_START_FAILED',
+            classification: 'workflow_start',
+            retryable: expectedRetryable,
+          },
+        }],
+      },
+    });
     await expect(inTransaction((transaction) => (
-      createDrizzleWorkshopPublicationPersistence().readStatus(
+      publication.readStatus(
         transaction,
         ids.publication,
       )

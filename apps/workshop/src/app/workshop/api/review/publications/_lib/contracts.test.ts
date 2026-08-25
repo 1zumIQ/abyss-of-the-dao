@@ -67,6 +67,7 @@ describe('Workshop publication HTTP contracts', () => {
       data: {
         ...pendingStatus().data,
         status: 'failed',
+        canRetry: false,
         attempts: [{
           ...attempt,
           status: 'failed',
