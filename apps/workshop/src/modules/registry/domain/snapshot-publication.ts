@@ -333,13 +333,14 @@ function addRegistrySnapshotPublicationSourceBudgetIssue(
   }
 }
 
-export const registrySnapshotPublicationSourceDataSchemaV1 =
-  registrySnapshotPublicationSourceDataSchemaV1Base.superRefine((data, context) => {
+export const registrySnapshotPublicationSourceDataSchemaV1 = z.unknown()
+  .superRefine((data, context) => {
     addRegistrySnapshotPublicationSourceBudgetIssue({
       schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
       data,
     }, context);
-  });
+  })
+  .pipe(registrySnapshotPublicationSourceDataSchemaV1Base);
 
 const registrySnapshotPublicationSourcePersistedSchemaV1 = z.unknown()
   .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
