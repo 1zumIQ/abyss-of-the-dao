@@ -28,8 +28,8 @@ import {
   managedEntryDefinitionSchemaV1,
   validateCardManifestCatalogIntegrity,
   type CardComponentV1,
-  type CardManifestEnvelopeV2,
-  type CardSourceDescriptorV2,
+  type CardManifestEnvelopeV1,
+  type CardSourceDescriptorV1,
   type ManagedEntryDefinitionV1,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopLegacyCharacterPools,
@@ -391,7 +391,7 @@ function resolveSourcePlan(
   components: readonly CardComponentV1[];
   coreVersion: string;
   entries: readonly ManagedEntryDefinitionV1[];
-  source: CardSourceDescriptorV2;
+  source: CardSourceDescriptorV1;
   coverage: CardManifestSourceCoverage;
 }> {
   const source = cardSourceJsonSchema.parse(sourceInput);
@@ -649,7 +649,7 @@ export function inspectCardManifestSourceCoverage(
 export function buildCardManifestFromSource(
   sourceInput: unknown,
   planInput: unknown,
-): CardManifestEnvelopeV2 {
+): CardManifestEnvelopeV1 {
   const resolved = resolveSourcePlan(sourceInput, planInput);
   if (
     resolved.coverage.unmappedWorldbooks.length > 0

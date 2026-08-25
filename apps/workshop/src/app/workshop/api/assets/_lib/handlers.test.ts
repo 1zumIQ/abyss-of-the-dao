@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
-  normalizedImageUploadSchemaV3,
-  type AttachedNormalizedImageV3,
-  type BegunImageUploadV3,
+  normalizedImageUploadSchemaV1,
+  type AttachedNormalizedImageV1,
+  type BegunImageUploadV1,
   type CancelledImageUploadV1,
-  type NormalizedImageUploadV3,
+  type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
 import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
@@ -24,8 +24,8 @@ const environment = Object.freeze({
   PUBLIC_SITE_ORIGIN: publicSiteOrigin,
 });
 
-const begun: BegunImageUploadV3 = {
-  schemaVersion: 3,
+const begun: BegunImageUploadV1 = {
+  schemaVersion: 1,
   data: {
     uploadIntentId,
     serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
@@ -33,11 +33,12 @@ const begun: BegunImageUploadV3 = {
     expiresAt: '2030-01-01T00:00:00.000Z',
     maximumSizeInBytes: 1_024,
     allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    uploadGrant: 'opaque-provider-grant',
   },
 };
 
-const normalized: NormalizedImageUploadV3 = {
-  schemaVersion: 3,
+const normalized: NormalizedImageUploadV1 = {
+  schemaVersion: 1,
   data: {
     uploadIntentId,
     status: 'ready',
@@ -50,8 +51,8 @@ const normalized: NormalizedImageUploadV3 = {
   },
 };
 
-const attached: AttachedNormalizedImageV3 = {
-  schemaVersion: 3,
+const attached: AttachedNormalizedImageV1 = {
+  schemaVersion: 1,
   data: {
     draftId,
     assetId: `asset_${privateObjectId}`,
@@ -194,7 +195,7 @@ describe('Workshop asset HTTP handlers', () => {
     });
   });
 
-  it('accepts current commands, rejects V1, and validates the current response', async () => {
+  it('accepts current commands, rejects unknown versions, and validates the current response', async () => {
     const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(
       async () => begun,
     );
@@ -203,11 +204,12 @@ describe('Workshop asset HTTP handlers', () => {
       environment,
     });
     const command = {
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
+        declaredMediaType: 'image/png',
       },
     };
     const request = requestWith(command);
@@ -219,15 +221,16 @@ describe('Workshop asset HTTP handlers', () => {
     await expectExactJsonResponse(response, begun);
     expect(beginUpload).toHaveBeenCalledWith(request, command, environment);
 
-    const legacy = await handlers.beginUpload(requestWith({
-      schemaVersion: 1,
+    const unknownVersion = await handlers.beginUpload(requestWith({
+      schemaVersion: 2,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
+        declaredMediaType: 'image/png',
       },
     }));
-    expect(legacy.status).toBe(400);
+    expect(unknownVersion.status).toBe(400);
     expect(beginUpload).toHaveBeenCalledOnce();
 
     const additive = await handlers.beginUpload(requestWith({
@@ -243,7 +246,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(withQuery.status).toBe(400);
     expect(beginUpload).toHaveBeenCalledTimes(2);
     expect(beginUpload.mock.calls[1]?.[1]).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: command.data,
     });
   });
@@ -493,11 +496,11 @@ describe('Workshop asset HTTP handlers', () => {
     const params = Promise.resolve({ uploadIntentId });
 
     const normalizeResponse = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { uploadIntentId },
     }), params);
     expect(normalizeResponse.status).toBe(200);
-    const normalizedBody = normalizedImageUploadSchemaV3.parse(
+    const normalizedBody = normalizedImageUploadSchemaV1.parse(
       await normalizeResponse.json(),
     );
     expect(normalizedBody).toEqual(normalized);
@@ -506,7 +509,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizedBody).not.toHaveProperty('data.previewUrl');
 
     const mismatched = await handlers.attachImage(requestWith({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         uploadIntentId: clientRequestId,
@@ -518,7 +521,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(attachImage).not.toHaveBeenCalled();
 
     const extraParameter = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { uploadIntentId },
     }), Promise.resolve({ uploadIntentId, unexpected: 'value' }));
     expect(extraParameter.status).toBe(404);
@@ -656,11 +659,12 @@ describe('Workshop asset HTTP handlers', () => {
     });
 
     const response = await handlers.beginUpload(requestWith({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
+        declaredMediaType: 'image/png',
       },
     }));
 
@@ -683,11 +687,12 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
     const request = requestWith({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 1_024,
+        declaredMediaType: 'image/png',
       },
     });
 

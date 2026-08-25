@@ -7,9 +7,9 @@ import {
 import {
   restoreWorkshopPackageCommandCodec,
   softDeleteWorkshopPackageCommandCodec,
-  workshopPackageModerationMutationSchemaV2,
+  workshopPackageModerationMutationSchemaV1,
   WorkshopModerationError,
-  type WorkshopPackageModerationMutationV2,
+  type WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
 
 import type {
@@ -31,12 +31,12 @@ export type WorkshopModerationService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageModerationMutationV2>;
+  ) => Promise<WorkshopPackageModerationMutationV1>;
   restorePackage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageModerationMutationV2>;
+  ) => Promise<WorkshopPackageModerationMutationV1>;
 }>;
 
 function requireHiddenModerationCapability(actor: WorkshopActor): void {
@@ -50,8 +50,8 @@ function requireHiddenModerationCapability(actor: WorkshopActor): void {
 
 function unwrapPersistenceResult(
   result: WorkshopModerationPersistenceResult,
-): WorkshopPackageModerationMutationV2 {
-  if (result.ok) return workshopPackageModerationMutationSchemaV2.parse(result.value);
+): WorkshopPackageModerationMutationV1 {
+  if (result.ok) return workshopPackageModerationMutationSchemaV1.parse(result.value);
   throw new WorkshopModerationError(result.code, failureMessages[result.code]);
 }
 

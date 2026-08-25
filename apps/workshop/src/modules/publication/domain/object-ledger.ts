@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchema,
-  type NormalizedPrivateImageMetadata,
+  normalizedPrivateImageMetadataSchemaV1,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -43,7 +43,7 @@ export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
 export const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
-  ...normalizedPrivateImageMetadataSchema.shape,
+  ...normalizedPrivateImageMetadataSchemaV1.shape,
 });
 
 export const publicationArtifactObjectDescriptorSchema = z.strictObject({
@@ -219,8 +219,8 @@ export type PublicationAssetObjectDescriptor = z.infer<
 
 export function publicationAssetImageMetadata(
   descriptor: PublicationAssetObjectDescriptor,
-): NormalizedPrivateImageMetadata {
-  return normalizedPrivateImageMetadataSchema.parse({
+): NormalizedPrivateImageMetadataV1 {
+  return normalizedPrivateImageMetadataSchemaV1.parse({
     normalizerVersion: descriptor.normalizerVersion,
     blobId: descriptor.blobId,
     sha256: descriptor.sha256,

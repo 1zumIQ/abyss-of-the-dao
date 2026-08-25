@@ -1,18 +1,12 @@
-# Workshop Registry wire v1 / ReleaseDocument v2
+# Workshop Registry wire v1
 
-> 状态：Registry V1 与 ReleaseDocument V2 精确 wire 事实源；发布与 build trust-root acceptance 已实施
+> 状态：Registry Index、CardManifest 与 ReleaseDocument 当前 v1 精确 wire 事实源；发布与 build trust-root acceptance 已实施
 >
 > 决策日期：2026-07-20
 >
 > 语义依据：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-content-platform.md`](./workshop-content-platform.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
-本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的当前 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict schema lineage：descriptor 与 Index 当前为 JSON number `1`；Workshop 尚未上线，ReleaseDocument 已直接 rebaseline 为 JSON number `2`，writer/reader 都不保留 V1 路径。
-
-Patch 1 不会原地改写本文件中 `AvailableReleaseV1.artifact.pathname` 的 public
-locator 语义。其目标 Registry Index v2 移除该字段，只保留 artifact identity；
-reader 先按本文件完整验证历史 v1，再迁移到当前内存模型。private pathname、
-Store identity 和短期 URL 永远不进入任何 public Registry wire。目标边界见
-[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)。
+本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的当前 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict v1 schema lineage；Workshop 尚未上线，writer/reader 都只接受当前 v1，不保留历史 reader、migration 或 fallback。private pathname、Store identity 和短期 URL 永远不进入 public Registry wire。
 
 实现事实源位于 `apps/workshop/src/modules/registry/domain/snapshot-*.ts` 与 `release-document.ts`。下文引用的 CardManifest、entry 和内容 primitive 均使用其 owning module 的当前公开 Zod schema，不复制第二套正文格式。
 
@@ -22,10 +16,9 @@ Store identity 和短期 URL 永远不进入任何 public Registry wire。目标
 - `generation`：无前导零的正十进制字符串；不转换为 JavaScript number。
 - SHA-256：64 个小写 hexadecimal 字符，不带 `sha256:` 前缀。
 - byte length：正的 JavaScript safe integer，表示 RFC 8785 canonical UTF-8 未压缩 bytes，除非字段明确写为 Brotli representation length。
-- locator 不是任意相对路径。V1 只接受下列四种全小写 ASCII 语法，其中 `packageRecordId` 是 lowercase UUIDv7，`version` 是 canonical stable SemVer：
+- locator 不是任意相对路径。V1 只接受下列三种全小写 ASCII 语法，其中 `packageRecordId` 是 lowercase UUIDv7，`version` 是 canonical stable SemVer：
   - Index：`workshop-static/registry/v1/indexes/{indexSha256}.json`；
   - ReleaseDocument：`packages/{packageRecordId}/releases/{version}/release-document.json`；
-  - available artifact：`packages/{packageRecordId}/releases/{version}/artifact.dymod`；
   - image：`packages/{packageRecordId}/releases/{version}/assets/{assetSha256}.webp`。
   每个 locator 最多 512 字符；绝对路径、scheme、credentials、query、fragment、反斜杠、空段、`.`、`..`、错误大小写或其它文件名全部拒绝。
 - `contentBaseUrl`：最多 2,048 字符的 canonical HTTPS directory URL，必须以 `/` 结尾且不得包含 credentials、query 或 fragment；locator 只能相对它解析。
@@ -98,7 +91,7 @@ type RegistryIndexWireV1 = {
 
 ### 3.1 CardManifest
 
-`RegistryCardManifestV1` 直接使用迁移后的当前 CardManifest v2 data，不再增加 `recognizedNames` 或另一份 alias 真相：
+`RegistryCardManifestV1` 直接使用当前 CardManifest v1 data，不再增加 `recognizedNames` 或另一份 alias 真相：
 
 ```ts
 type RegistryCardManifestV1 = {
@@ -153,12 +146,17 @@ type ReleasePresentationAndSolverFactsV1 = {
     byteLength: PositiveSafeInteger;
     mediaType: "application/json";
   };
+  thumbnail: null | {
+    pathname: RelativePathname;
+    sha256: Sha256Hex;
+    byteLength: PositiveSafeInteger;
+    mediaType: "image/webp";
+  };
 };
 
 type AvailableReleaseV1 = ReleasePresentationAndSolverFactsV1 & {
   availability: "available";
   artifact: {
-    pathname: RelativePathname;
     sha256: Sha256Hex;
     byteLength: PositiveSafeInteger;
     mediaType: "application/vnd.daoyuan.dymod+zip";
@@ -194,7 +192,7 @@ type WithdrawnRegistryPackageV1 = {
 
 Tombstone 不携带 `type`、标题、摘要、publisher、counts、ReleaseDocument identity/locator、artifact locator/length/media type 或其它展示字段。package ID 自身仍提供 DLC/MOD namespace；关系 map 保存历史 package/core 诊断事实。
 
-## 4. ReleaseDocument v2
+## 4. ReleaseDocument v1
 
 ```ts
 type ImageV2 = {
@@ -210,8 +208,8 @@ type WorldbookEntityV1 = {
   images: ImageV2[];
 };
 
-type ReleaseDocumentWireV2 = {
-  schemaVersion: 2;
+type ReleaseDocumentWireV1 = {
+  schemaVersion: 1;
   package: PackageIdentityV1;
   summary: NormalizedPackageSummary;
   artifact: {
@@ -255,8 +253,7 @@ type ReleaseDocumentWireV2 = {
 
 ## 5. Canonical bytes、hash 与确定性顺序
 
-- descriptor writer 只发送当前 strict v1，Index writer 只发送当前 strict v3，ReleaseDocument writer
-  只发送当前 strict v2；三者都使用 RFC 8785 canonical UTF-8 bytes。
+- descriptor、Index 与 ReleaseDocument writer 都只发送当前 strict v1，并使用 RFC 8785 canonical UTF-8 bytes。
 - `@daoyuan/catalog/embed/protocol/workshop-registry-authority` 以单一
   Registry-specific lossless canonical Zod wrapper 执行 strict JSON preflight、领域 parse、
   issue path 传递、member-loss 检查与可选 UTF-8 byte cap；Index、ReleaseDocument 与
@@ -265,7 +262,7 @@ type ReleaseDocumentWireV2 = {
 - Index 中 ReleaseDocument `sha256/byteLength` 计算该文档 canonical 未压缩 bytes。
 - JCS 决定所有 object/record key 顺序；publisher 不另写手工 key sorter。
 - `cardManifests` 按 `coreVersion` SemVer 升序；每个 `source.aliases` 使用 CardManifest owning module 公开的 unsigned UTF-16 code-unit binary comparator 升序（例如 `U+10000 < U+E000`）；完整 Index 内名称全局唯一。
-- CardManifest `components/entries` 保留经过评审并由 CardManifest v2 schema 验证的原始确定性顺序。
+- CardManifest `components/entries` 保留经过评审并由 CardManifest v1 schema 验证的原始确定性顺序。
 - `packages` 按完整 `packageId` binary text 升序。
 - 每个 package 的 `releases` 按 SemVer 降序且 version 唯一。
 - ReleaseDocument 的正文和资源使用 record；JCS 排序 record keys。三个 ordering array 是内容语义，严格保留并验证精确排列。
@@ -282,18 +279,13 @@ type ReleaseDocumentWireV2 = {
    公钥，以低层 primitive 验证 protected message 并独立检查 freshness。build trust-root composition 已
    固定在客户端 acceptance path，不能由运行时响应或调用方扩张。
 2. 读取 descriptor 指向的 Index 未压缩 bytes；先执行 16 MiB cap，并核对 byte length、唯一 object
-   keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按 owning Registry 契约已登记的 strict
-   v1/v2/v3 schema 解析，把 v1/v2 纯迁移并复验为当前 v3。
+   keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按 owning Registry 当前 strict v1 schema 解析。
 3. 读取精确 closure 所需 ReleaseDocument 未压缩 bytes；先执行 12 MiB cap，并核对 Index 声明的
-   byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按当前 strict v2 schema
+   byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按当前 strict v1 schema
    解析；最后交叉核对 package/version/displayName/summary/artifact、relations、全部 counts 与 asset
    locator release identity。
 
-descriptor 只有当前 v1，ReleaseDocument 只有当前 v2，两条 reader 都不执行历史 migration；无版本、
-旧 ReleaseDocument v1、损坏版本与未知未来版本都拒绝，不能 fallback 成 legacy/unversioned JSON。
-Index 当前为 v3，并保留其 owning Registry 契约已登记的 v1/v2 immutable wire reader；这条独立 lineage
-不允许旧 Worldbook Image、Dymod、ReleaseDocument 或 Tavern 图片形状穿透。未来若上线后增加新的
-历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
+descriptor、Index、CardManifest 与 ReleaseDocument 都只有当前 v1；reader 不执行历史 migration。无版本、旧形状、损坏版本与未知未来版本都拒绝，不能 fallback 成 legacy/unversioned JSON。未来若上线后增加新的历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
 
 ## 7. V1 hard caps
 

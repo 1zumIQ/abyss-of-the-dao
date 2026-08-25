@@ -4,15 +4,15 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopModerationAuditCodec,
-  workshopModerationAuditDataSchemaV2,
-  workshopPackageModerationMutationSchemaV2,
-  workshopPackageModerationStateSchemaV2,
+  workshopModerationAuditDataSchemaV1,
+  workshopPackageModerationMutationSchemaV1,
+  workshopPackageModerationStateSchemaV1,
   WorkshopModerationError,
-  type RestoreWorkshopPackageCommandDataV2,
-  type SoftDeleteWorkshopPackageCommandDataV2,
-  type WorkshopModerationAuditDataV2,
-  type WorkshopPackageModerationMutationV2,
-  type WorkshopPackageModerationStateV2,
+  type RestoreWorkshopPackageCommandDataV1,
+  type SoftDeleteWorkshopPackageCommandDataV1,
+  type WorkshopModerationAuditDataV1,
+  type WorkshopPackageModerationMutationV1,
+  type WorkshopPackageModerationStateV1,
 } from '@/modules/moderation/domain';
 import type {
   RegistryAvailabilityGovernanceProducer,
@@ -58,8 +58,8 @@ type WorkshopPackageModerationRecord =
   | WorkshopSoftDeletePackageRecord
   | WorkshopRestorePackageRecord;
 type WorkshopPackageModerationCommand =
-  | SoftDeleteWorkshopPackageCommandDataV2
-  | RestoreWorkshopPackageCommandDataV2;
+  | SoftDeleteWorkshopPackageCommandDataV1
+  | RestoreWorkshopPackageCommandDataV1;
 
 const notFound = Object.freeze({
   ok: false,
@@ -166,7 +166,7 @@ async function lockPublishedPackage(
 
 function projectState(
   row: WorkshopPackageModerationRow,
-): WorkshopPackageModerationStateV2 | null {
+): WorkshopPackageModerationStateV1 | null {
   const deleted = row.deletedAt !== null;
   if (
     row.packageId === null
@@ -177,7 +177,7 @@ function projectState(
   ) {
     return null;
   }
-  const parsed = workshopPackageModerationStateSchemaV2.safeParse({
+  const parsed = workshopPackageModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
     availability: deleted ? 'withdrawn' : 'available',
@@ -191,7 +191,7 @@ function projectState(
 }
 
 function matchesExpectedState(
-  state: WorkshopPackageModerationStateV2,
+  state: WorkshopPackageModerationStateV1,
   command: WorkshopPackageModerationCommand,
 ): boolean {
   return state.availability === command.expectedAvailability
@@ -213,11 +213,11 @@ function transitionTime(
 
 function mutationResult(
   command: WorkshopPackageModerationCommand,
-  state: WorkshopPackageModerationStateV2,
+  state: WorkshopPackageModerationStateV1,
   changed: boolean,
-): WorkshopPackageModerationMutationV2 {
-  return workshopPackageModerationMutationSchemaV2.parse({
-    sourceCommandSchemaVersion: 2,
+): WorkshopPackageModerationMutationV1 {
+  return workshopPackageModerationMutationSchemaV1.parse({
+    sourceCommandSchemaVersion: 1,
     mutationId: command.mutationId,
     changed,
     state,
@@ -226,9 +226,9 @@ function mutationResult(
 
 function commandLineage(
   command: WorkshopPackageModerationCommand,
-): WorkshopModerationAuditDataV2['commandLineage'] {
+): WorkshopModerationAuditDataV1['commandLineage'] {
   return {
-    sourceCommandSchemaVersion: 2,
+    sourceCommandSchemaVersion: 1,
     mutationId: command.mutationId,
     expectedAvailability: command.expectedAvailability,
     expectedAvailabilityRevision: command.expectedAvailabilityRevision,
@@ -237,8 +237,8 @@ function commandLineage(
 }
 
 function auditState(
-  state: WorkshopPackageModerationStateV2,
-): WorkshopModerationAuditDataV2['before'] {
+  state: WorkshopPackageModerationStateV1,
+): WorkshopModerationAuditDataV1['before'] {
   return Object.freeze({
     availability: state.availability,
     availabilityRevision: state.availabilityRevision,
@@ -249,9 +249,9 @@ function auditState(
   });
 }
 
-function encodeAuditDetails(data: WorkshopModerationAuditDataV2): unknown {
+function encodeAuditDetails(data: WorkshopModerationAuditDataV1): unknown {
   const envelope = workshopModerationAuditCodec.encode(
-    workshopModerationAuditDataSchemaV2.parse(data),
+    workshopModerationAuditDataSchemaV1.parse(data),
   );
   requireCanonicalJson(envelope);
   return envelope;
@@ -265,7 +265,7 @@ async function insertAudit(
     actorProfileId: string;
     eventType: 'package_soft_deleted' | 'package_restored';
     occurredAt: Date;
-    details: WorkshopModerationAuditDataV2;
+    details: WorkshopModerationAuditDataV1;
   }>,
 ): Promise<boolean> {
   const insertion = transaction.insert(workshopPackageAuditEvents).values({
@@ -333,7 +333,7 @@ async function readExactReplay(
     return mutationIdConflict;
   }
 
-  const replayState = workshopPackageModerationStateSchemaV2.safeParse({
+  const replayState = workshopPackageModerationStateSchemaV1.safeParse({
     packageRecordId: data.target.packageRecordId,
     packageId: data.target.packageId,
     ...data.after,
@@ -430,8 +430,8 @@ async function mutatePackage(
     updatedAt: occurredAt,
   });
   if (!projectedAfter) return integrityFailure;
-  const details = workshopModerationAuditDataSchemaV2.parse({
-    sourceAuditSchemaVersion: 2,
+  const details = workshopModerationAuditDataSchemaV1.parse({
+    sourceAuditSchemaVersion: 1,
     eventId: record.command.mutationId,
     action,
     commandLineage: commandLineage(record.command),

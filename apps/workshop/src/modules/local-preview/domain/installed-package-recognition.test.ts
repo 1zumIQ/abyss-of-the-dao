@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -51,6 +51,7 @@ function createAvailableRelease(input: Readonly<{
     },
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
+    thumbnail: null,
     releaseDocument: {
       pathname: `packages/${input.packageRecordId}/releases/${input.version}`
         + '/release-document.json',
@@ -75,8 +76,6 @@ function createAvailableRelease(input: Readonly<{
     ...base,
     availability: 'available',
     artifact: {
-      pathname: `packages/${input.packageRecordId}/releases/${input.version}`
-        + '/artifact.dymod',
       sha256: input.artifactSha256,
       byteLength: 2_048,
       mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -133,7 +132,7 @@ async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryInde
       })],
     }],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
   return verifyRegistryIndexCanonicalBytes(encoded.bytes);
 }
 

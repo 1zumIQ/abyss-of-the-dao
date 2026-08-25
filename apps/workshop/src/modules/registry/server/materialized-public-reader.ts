@@ -3,32 +3,32 @@ import 'server-only';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  packageListResponseDataSchemaV2,
-  publicExactReleaseDetailSchemaV2,
-  publicPackageDetailSchemaV2,
+  packageListResponseDataSchemaV1,
+  publicExactReleaseDetailSchemaV1,
+  publicPackageDetailSchemaV1,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchemaV1,
-  publicReleaseHistorySchemaV2,
+  publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
-  publicReleaseRelationsProjectionSchemaV2,
+  publicReleaseRelationsProjectionSchemaV1,
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseDataSchemaV1,
   releaseDocumentAssetEntries,
   type PackageListQueryV1,
-  type PackageListResponseDataV2,
+  type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
+  type PublicExactReleaseDetailV1,
+  type PublicPackageDetailV1,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
   type PublicReleaseEntriesV1,
-  type PublicReleaseHistoryV2,
+  type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV2,
+  type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
   type ReleaseDocument,
@@ -49,22 +49,22 @@ type ReleaseInput = Readonly<{ packageId: string; version: string }>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
 export type MaterializedRegistryPublicReader = Readonly<{
-  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV2>;
-  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
-  getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV2>;
-  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
+  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
+  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV1>;
+  getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
+  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV1>;
   getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
   getReleaseReadmeSource: (
     input: ReleaseInput,
   ) => Promise<PublicReleaseReadmeSourceV1>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV1>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV2>;
+  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
-  ) => Promise<PackageListResponseDataV2>;
+  ) => Promise<PackageListResponseDataV1>;
   listTargets: (
     query: RegistryTargetsQueryV1,
   ) => Promise<RegistryTargetsResponseDataV1>;
@@ -124,9 +124,9 @@ function orderedReleaseAssets(
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicExactReleaseDetailV2 {
+): PublicExactReleaseDetailV1 {
   const { workshopPackage, release, document } = verified;
-  return publicExactReleaseDetailSchemaV2.parse({
+  return publicExactReleaseDetailSchemaV1.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
     version: release.version,
@@ -210,7 +210,7 @@ function projectAssets(
 
 function projectRelations(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicReleaseRelationsV2 {
+): PublicReleaseRelationsV1 {
   const candidates = [
     ...Object.entries(verified.document.dependencies).map(([targetId, range]) => ({
       kind: 'dependency' as const,
@@ -231,7 +231,7 @@ function projectRelations(
   const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
   const packageId = verified.workshopPackage.packageId;
   const version = verified.release.version;
-  return publicReleaseRelationsProjectionSchemaV2.parse({
+  return publicReleaseRelationsProjectionSchemaV1.parse({
     packageId,
     version,
     availability: verified.release.availability,
@@ -249,7 +249,7 @@ function projectRelations(
 }
 
 /**
- * Composes every public compatibility read from exactly one verified current
+ * Composes every public read from exactly one verified current
  * Index generation and, when needed, one hash-bound ReleaseDocument. There is
  * deliberately no persistence or fallback port in this dependency surface.
  */
@@ -270,7 +270,7 @@ export function createMaterializedRegistryPublicReader(
   return Object.freeze({
     async listPackages(query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV2.parse(
+      return packageListResponseDataSchemaV1.parse(
         await createMaterializedRegistryQuery(snapshot).listPackages(query),
       );
     },
@@ -280,7 +280,7 @@ export function createMaterializedRegistryPublicReader(
       const query = createMaterializedRegistryQuery(snapshot);
       const detail = query.getPackage(input.packageId);
       if (detail.latestRelease === null) {
-        return publicPackageDetailSchemaV2.parse({
+        return publicPackageDetailSchemaV1.parse({
           packageId: detail.packageId,
           type: detail.type,
           publisher: detail.publisher,
@@ -293,7 +293,7 @@ export function createMaterializedRegistryPublicReader(
         detail.latestRelease.version,
         options.fetchReleaseDocumentBytes,
       );
-      return publicPackageDetailSchemaV2.parse({
+      return publicPackageDetailSchemaV1.parse({
         packageId: detail.packageId,
         type: detail.type,
         publisher: detail.publisher,
@@ -303,7 +303,7 @@ export function createMaterializedRegistryPublicReader(
 
     async getReleaseHistory(input) {
       const snapshot = await options.loadSnapshot();
-      return publicReleaseHistorySchemaV2.parse(
+      return publicReleaseHistorySchemaV1.parse(
         createMaterializedRegistryQuery(snapshot).getReleaseHistory(input.packageId),
       );
     },
@@ -343,7 +343,7 @@ export function createMaterializedRegistryPublicReader(
 
     async listPublisherPackages(publisherId, query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV2.parse(
+      return packageListResponseDataSchemaV1.parse(
         await createMaterializedRegistryQuery(snapshot)
           .listPublisherPackages(publisherId, query),
       );

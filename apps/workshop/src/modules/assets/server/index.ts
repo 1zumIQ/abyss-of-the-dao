@@ -42,7 +42,6 @@ export {
 export {
   createWorkshopImageAssetService,
   type WorkshopAttachedImageMutation,
-  type WorkshopBegunImageUploadMutation,
   type WorkshopCleanupOutboxDeferrer,
   type CreateWorkshopImageAssetServiceOptions,
   type WorkshopImageAssetService,
@@ -51,5 +50,6 @@ export {
   type WorkshopImageIdGenerator,
   type WorkshopImageNormalizer,
   type WorkshopImagePreviewRead,
+  type WorkshopImageUploadReservationData,
   type WorkshopImageTransactionRunner,
 } from './service';

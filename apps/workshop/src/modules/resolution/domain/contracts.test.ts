@@ -6,20 +6,20 @@ import {
   ResolverResponseSchemaVersion,
   ResolverVersion,
   cardComponentIdSchemaV1,
-  resolverIssueCodeSchemaV2,
-  resolverIssueSchemaV2,
+  resolverIssueCodeSchemaV1,
+  resolverIssueSchemaV1,
   resolverRequestCodec,
-  resolverRequestDataSchemaV2,
-  resolvedResponseDataSchemaV2,
+  resolverRequestDataSchemaV1,
+  resolvedResponseDataSchemaV1,
   resolverResponseCodec,
-  resolverResponseDataSchemaV2,
+  resolverResponseDataSchemaV1,
   selectableCardComponentIdSchemaV1,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV2,
-  type ResolverRequestDataV2,
-  type ResolvedResponseDataV2,
-  type ResolverResponseDataV2,
-  type TrustedCatalogSnapshotDataV2,
+  trustedCatalogSnapshotDataSchemaV1,
+  type ResolverRequestDataV1,
+  type ResolvedResponseDataV1,
+  type ResolverResponseDataV1,
+  type TrustedCatalogSnapshotDataV1,
 } from './contracts';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -31,7 +31,7 @@ const blobId = `sha256:${'d'.repeat(64)}` as const;
 const legacyComponentId = 'daoyuan.character-injection.legacy' as const;
 const workshopComponentId = 'daoyuan.character-injection.workshop' as const;
 
-function createRequest(): ResolverRequestDataV2 {
+function createRequest(): ResolverRequestDataV1 {
   return {
     cardDataName: '道渊 5.2',
     retainedComponentIds: ['daoyuan.worldbook.core'],
@@ -52,7 +52,7 @@ function createRequest(): ResolverRequestDataV2 {
   };
 }
 
-function createCatalog(): TrustedCatalogSnapshotDataV2 {
+function createCatalog(): TrustedCatalogSnapshotDataV1 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -104,7 +104,7 @@ function createCatalog(): TrustedCatalogSnapshotDataV2 {
   };
 }
 
-function createResolvedResponse(): ResolvedResponseDataV2 {
+function createResolvedResponse(): ResolvedResponseDataV1 {
   return {
     status: 'resolved',
     resolverVersion: ResolverVersion,
@@ -153,15 +153,15 @@ describe('resolver request contract', () => {
       schemaVersion: ResolverRequestSchemaVersion,
       data: request,
     });
-    expect(resolverRequestCodec.safeDecode({ schemaVersion: 1, data: request }).success).toBe(false);
+    expect(resolverRequestCodec.safeDecode({ schemaVersion: 2, data: request }).success).toBe(false);
     expect(resolverRequestCodec.safeDecode({
-      schemaVersion: ResolverRequestSchemaVersion + 1,
+      schemaVersion: 99,
       data: request,
     }).success).toBe(false);
   });
 
   it('has no owner activation or entry-policy fields', () => {
-    expect(resolverRequestDataSchemaV2.safeParse({
+    expect(resolverRequestDataSchemaV1.safeParse({
       cardDataName: '道渊 5.2',
       enabledComponentIds: ['daoyuan.worldbook.core'],
       disabledComponentIds: [],
@@ -176,15 +176,15 @@ describe('resolver request contract', () => {
 
   it('keeps hard roots, replaceable preferences and exclusions disjoint', () => {
     const request = createRequest();
-    expect(resolverRequestDataSchemaV2.safeParse({
+    expect(resolverRequestDataSchemaV1.safeParse({
       ...request,
       retainedComponentIds: [legacyComponentId],
     }).success).toBe(false);
-    expect(resolverRequestDataSchemaV2.safeParse({
+    expect(resolverRequestDataSchemaV1.safeParse({
       ...request,
       candidateSelections: [{ id: packageId, selection: { kind: 'solve' } }],
     }).success).toBe(false);
-    expect(resolverRequestDataSchemaV2.safeParse({
+    expect(resolverRequestDataSchemaV1.safeParse({
       ...request,
       excludedPackageIds: [packageId],
     }).success).toBe(false);
@@ -192,8 +192,8 @@ describe('resolver request contract', () => {
 
   it('limits retain-exact to installed package roots', () => {
     const request = createRequest();
-    expect(resolverRequestDataSchemaV2.safeParse(request).success).toBe(true);
-    expect(resolverRequestDataSchemaV2.safeParse({
+    expect(resolverRequestDataSchemaV1.safeParse(request).success).toBe(true);
+    expect(resolverRequestDataSchemaV1.safeParse({
       ...request,
       packages: [],
       candidateSelections: [{
@@ -209,11 +209,19 @@ describe('trusted catalog contract', () => {
     const catalog = createCatalog();
     expect(trustedCatalogSnapshotCodec.decodeJson(
       trustedCatalogSnapshotCodec.encodeJson(catalog),
-    )).toEqual({ schemaVersion: 2, data: catalog });
+    )).toEqual({ schemaVersion: 1, data: catalog });
+    expect(trustedCatalogSnapshotCodec.safeDecode({
+      schemaVersion: 2,
+      data: catalog,
+    }).success).toBe(false);
+    expect(trustedCatalogSnapshotCodec.safeDecode({
+      schemaVersion: 99,
+      data: catalog,
+    }).success).toBe(false);
 
     const currentPackage = catalog.packages[0];
     if (!currentPackage) throw new Error('Expected package fixture');
-    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
       ...catalog,
       packages: [{
         ...currentPackage,
@@ -229,7 +237,7 @@ describe('trusted catalog contract', () => {
     const catalog = createCatalog();
     const currentPackage = catalog.packages[0];
     if (!currentPackage) throw new Error('Expected package fixture');
-    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
       ...catalog,
       packages: [{
         availability: 'unavailable',
@@ -239,7 +247,7 @@ describe('trusted catalog contract', () => {
         releases: [],
       }],
     }).success).toBe(false);
-    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
       ...catalog,
       packages: [{
         availability: 'unavailable',
@@ -263,15 +271,17 @@ describe('resolver response contract', () => {
     expect(response).not.toHaveProperty('entryStates');
   });
 
-  it('rejects stale envelopes and malformed selected closure projections', () => {
+  it('rejects old or unknown envelopes and malformed selected closure projections', () => {
     const response = createResolvedResponse();
-    expect(resolverResponseCodec.safeDecode({ schemaVersion: 1, data: response }).success)
+    expect(resolverResponseCodec.safeDecode({ schemaVersion: 2, data: response }).success)
       .toBe(false);
-    expect(resolvedResponseDataSchemaV2.safeParse({
+    expect(resolverResponseCodec.safeDecode({ schemaVersion: 99, data: response }).success)
+      .toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
       ...response,
       components: response.components.slice(1),
     }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV2.safeParse({
+    expect(resolvedResponseDataSchemaV1.safeParse({
       ...response,
       components: response.components.map((component) => (
         component.id === 'daoyuan.core'
@@ -279,18 +289,18 @@ describe('resolver response contract', () => {
           : { ...component, effectiveVersion: '5.3.0' }
       )),
     }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV2.safeParse({
+    expect(resolvedResponseDataSchemaV1.safeParse({
       ...response,
       loadOrder: response.loadOrder.slice(0, -1),
     }).success).toBe(false);
-    expect(resolvedResponseDataSchemaV2.safeParse({
+    expect(resolvedResponseDataSchemaV1.safeParse({
       ...response,
       loadOrder: [...response.loadOrder, { kind: 'component', id: legacyComponentId }],
     }).success).toBe(false);
   });
 
   it('accepts structured installation failures and exposes their stable codes', () => {
-    const failed: ResolverResponseDataV2 = {
+    const failed: ResolverResponseDataV1 = {
       status: 'failed',
       resolverVersion: ResolverVersion,
       issues: [{
@@ -306,9 +316,9 @@ describe('resolver response contract', () => {
         },
       }],
     };
-    expect(resolverResponseDataSchemaV2.safeParse(failed).success).toBe(true);
-    expect(resolverIssueSchemaV2.safeParse(failed.issues[0]).success).toBe(true);
-    expect(resolverIssueCodeSchemaV2.options).toEqual([
+    expect(resolverResponseDataSchemaV1.safeParse(failed).success).toBe(true);
+    expect(resolverIssueSchemaV1.safeParse(failed.issues[0]).success).toBe(true);
+    expect(resolverIssueCodeSchemaV1.options).toEqual([
       'CARD_NAME_UNRECOGNIZED',
       'CORE_VERSION_UNSUPPORTED',
       'REQUESTED_PACKAGE_UNAVAILABLE',

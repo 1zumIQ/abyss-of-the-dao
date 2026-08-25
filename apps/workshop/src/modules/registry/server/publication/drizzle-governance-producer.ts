@@ -12,12 +12,12 @@ import { publisherIdSchema } from '@/modules/content/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-  registryAvailablePackageReleaseSchemaV3,
-  registryAvailablePackageSchemaV3,
+  registryAvailablePackageReleaseSchemaV1,
+  registryAvailablePackageSchemaV1,
   registryReleasePublishedPackageSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistryAvailablePackageReleaseV3,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageReleaseV1,
+  type RegistryAvailablePackageV1,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
@@ -110,7 +110,7 @@ function projectCurrentRelease(
   frozen: Extract<RegistrySnapshotPublicationSourceReadData, {
     kind: 'release_published';
   }>,
-): RegistryAvailablePackageReleaseV3 {
+): RegistryAvailablePackageReleaseV1 {
   const source = frozen.release;
   if (
     frozen.releasePublicationId !== row.releasePublicationId
@@ -133,7 +133,7 @@ function projectCurrentRelease(
   ) {
     fail('data_integrity', 'Registry release authority diverged from frozen history');
   }
-  const current = registryAvailablePackageReleaseSchemaV3.parse(source);
+  const current = registryAvailablePackageReleaseSchemaV1.parse(source);
   if (row.yankedAt === null) return current;
   if (row.yankedAt.getTime() !== row.availabilityUpdatedAt.getTime()) {
     fail('data_integrity', 'Registry release availability time is invalid');
@@ -490,9 +490,9 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     if (base.releases.length === 0 || base.availabilityRevision <= 0) {
       fail('data_integrity', 'Registry package mutation authority is incomplete');
     }
-    let available: RegistryAvailablePackageV3;
+    let available: RegistryAvailablePackageV1;
     try {
-      available = registryAvailablePackageSchemaV3.parse({
+      available = registryAvailablePackageSchemaV1.parse({
         packageId: base.package.packageId,
         type: base.package.type,
         availability: 'available',

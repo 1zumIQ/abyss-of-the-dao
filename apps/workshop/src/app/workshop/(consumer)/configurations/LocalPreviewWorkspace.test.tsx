@@ -15,13 +15,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  createLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
@@ -50,7 +50,7 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   closure: null,
   transition: 'registry-ready',
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
 async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
@@ -78,14 +78,13 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
           assets: 0,
         },
         artifact: {
-          pathname: 'packages/01890d57-02d8-7cc1-98a1-123456789ab1'
-            + `/releases/${selectedVersion}/artifact.dymod`,
           sha256: 'a'.repeat(64),
           byteLength: 2_048,
           mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
         dependencies: { 'daoyuan.core': '^5.2.0' },
         conflicts: {},
+        thumbnail: null,
         releaseDocument: {
           pathname: 'packages/01890d57-02d8-7cc1-98a1-123456789ab1'
             + `/releases/${selectedVersion}/release-document.json`,
@@ -96,9 +95,9 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
       }],
     }],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
-  const projection = createLocalPreviewProjectionV3({
+  const projection = createLocalPreviewProjectionV1({
     registryIndex: pinnedIndex,
     actual: null,
     closure: null,

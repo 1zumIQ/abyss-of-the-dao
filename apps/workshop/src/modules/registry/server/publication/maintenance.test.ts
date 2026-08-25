@@ -19,7 +19,7 @@ import {
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import {
   WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
-  createRegistryCardManifestSetV2,
+  createRegistryCardManifestSetV1,
   createWorkshopRegistryMaintenanceService,
   type RegistryMaintenanceBaseV1,
   type RegistryMaintenancePreparedRequestV1,
@@ -152,11 +152,11 @@ async function packageFixture() {
         mediaType: 'application/json',
       },
       artifact: {
-        pathname: `packages/${IDS.packageRecord}/releases/1.0.0/artifact.dymod`,
         sha256: 'b'.repeat(64),
         byteLength: 2_048,
         mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
       },
+      thumbnail: null,
     }],
   } as const;
 }
@@ -187,24 +187,21 @@ async function manifestSensitivePackageFixtures() {
           `packages/${dependentRecordId}/releases/1.0.0/release-document.json`
         ),
       },
-      artifact: {
-        ...dependentRelease.artifact,
-        pathname: `packages/${dependentRecordId}/releases/1.0.0/artifact.dymod`,
-      },
+      artifact: dependentRelease.artifact,
     }],
   } as const;
   return [dependency, dependent] as const;
 }
 
 describe('Workshop Registry maintenance', () => {
-  it('hashes the sorted current CardManifest V2 envelope set deterministically', async () => {
+  it('hashes the sorted current CardManifest v1 envelope set deterministically', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
     ]);
 
-    const forward = createRegistryCardManifestSetV2([v51, v52]);
-    const reverseEnvelopes = createRegistryCardManifestSetV2([
+    const forward = createRegistryCardManifestSetV1([v51, v52]);
+    const reverseEnvelopes = createRegistryCardManifestSetV1([
       cardManifestCodec.encode(v52),
       cardManifestCodec.encode(v51),
     ]);
@@ -270,7 +267,7 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('accepts a canonical historical V1 Index after migration to the current model', async () => {
+  it('accepts a canonical current v1 Index without migration', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
@@ -285,7 +282,7 @@ describe('Workshop Registry maintenance', () => {
 
     expect(verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3 },
+      current: { schemaVersion: 1 },
       identity: { canonicalJson: historical.canonicalJson },
     });
     await expect(createWorkshopRegistryMaintenanceService({
@@ -343,7 +340,7 @@ describe('Workshop Registry maintenance', () => {
       packages: [await packageFixture()],
     });
     const base = await currentBase(index.verifiedIndex);
-    const target = createRegistryCardManifestSetV2([v51, v52]);
+    const target = createRegistryCardManifestSetV1([v51, v52]);
     const port = createPort({
       base,
       drainResults: [{ status: 'empty' }, succeeded()],
@@ -363,7 +360,7 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         idempotencyPrefix: (
-          `maintenance:v2:card-manifests:base:${base.descriptorHash}:target:${target.hash}`
+          `maintenance:v1:card-manifests:base:${base.descriptorHash}:target:${target.hash}`
         ),
         expectedHeadDescriptorHash: base.descriptorHash,
       }),
@@ -751,8 +748,8 @@ describe('Workshop Registry maintenance', () => {
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
     ]);
-    const setA = createRegistryCardManifestSetV2([v51]);
-    const setB = createRegistryCardManifestSetV2([v51, v52]);
+    const setA = createRegistryCardManifestSetV1([v51]);
+    const setB = createRegistryCardManifestSetV1([v51, v52]);
     const indexA = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
       packages: [],
@@ -790,10 +787,10 @@ describe('Workshop Registry maintenance', () => {
     const toBPreparation = toB.prepareMaintenanceRequest.mock.calls[0]![0];
     const backToAPreparation = backToA.prepareMaintenanceRequest.mock.calls[0]![0];
     expect(toBPreparation.idempotencyPrefix).toBe(
-      `maintenance:v2:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
+      `maintenance:v1:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
     );
     expect(backToAPreparation.idempotencyPrefix).toBe(
-      `maintenance:v2:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
+      `maintenance:v1:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
     );
     expect(registrySnapshotPublicationSourceCodec.decode(
       backToAPreparation.sourceEnvelope,

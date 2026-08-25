@@ -35,11 +35,10 @@ import {
   registryIndexPathnameSchemaV1,
   registryIndexWireSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   requireVerifiedRegistryIndex,
   type RegistrySnapshotSignatureVerificationKey,
-  migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   verifyRegistryIndexCanonicalBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
@@ -73,7 +72,7 @@ const descriptor = {
 } as const;
 
 const releaseDocument = {
-  schemaVersion: 2,
+  schemaVersion: 1,
   package: {
     type: 'mod',
     id: packageId,
@@ -157,15 +156,15 @@ const index = {
       },
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
       conflicts: {},
+      thumbnail: null,
       artifact: {
         ...releaseDocument.artifact,
-        pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/artifact.dymod',
       },
       releaseDocument: releaseDocumentLocator,
     }, {
       version: '1.0.0',
       availability: 'yanked',
-      displayName: 'Protocol fixture legacy',
+      displayName: 'Protocol fixture archived',
       summary: 'A yanked historical release',
       publishedAt: '2026-07-19T00:00:00.000Z',
       counts: {
@@ -179,6 +178,7 @@ const index = {
       },
       dependencies: { 'daoyuan.core': '>=5.1.0 <6.0.0' },
       conflicts: {},
+      thumbnail: null,
       artifact: {
         sha256: sha('d'),
         byteLength: 900,
@@ -284,20 +284,19 @@ async function createCanonicalHashChain() {
 }
 
 describe('Workshop RegistrySnapshot protocol v1', () => {
-  it('decodes current wires and migrates only historical Registry Index data', () => {
+  it('decodes only the current v1 wires', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
-    const historicalIndexWire = registryIndexWireSchemaV1.parse(index);
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(migrateRegistryIndexWireToCurrent(historicalIndexWire)).toEqual(indexWire);
-    expect(indexWire.schemaVersion).toBe(3);
+    expect(indexWire).toEqual(registryIndexWireSchemaV1.parse(index));
+    expect(indexWire.schemaVersion).toBe(1);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(releaseDocumentWire).toEqual(releaseDocument);
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 1,
+      schemaVersion: 2,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
@@ -322,19 +321,19 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       },
     };
 
-    expect(releaseDocumentWireSchemaV2.safeParse(malformed).success).toBe(false);
+    expect(releaseDocumentWireSchemaV1.safeParse(malformed).success).toBe(false);
   });
 
-  it('keeps historical canonical identity separate from the migrated current Index', async () => {
-    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
-    const verified = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+  it('keeps canonical identity bound to the current Index bytes', async () => {
+    const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+    const verified = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3 },
+      current: { schemaVersion: 1 },
       identity: {
-        canonicalJson: historical.canonicalJson,
-        byteLength: historical.byteLength,
+        canonicalJson: encoded.canonicalJson,
+        byteLength: encoded.byteLength,
       },
     });
     expect(verified.identity.canonicalJson).toContain('"schemaVersion":1');
@@ -461,7 +460,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(Object.isFrozen(encoded)).toBe(true);
   });
 
-  it('rejects hostile raw wire bytes before schema migration', async () => {
+  it('rejects hostile raw wire bytes before schema decoding', async () => {
     const canonicalDescriptor = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,
       descriptor,
@@ -836,7 +835,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     })).toThrow();
   });
 
-  it('embeds current CardManifest v2 facts and rejects names owned by two manifests', async () => {
+  it('embeds current CardManifest v1 facts and rejects names owned by two manifests', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
@@ -1416,10 +1415,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const releaseForVersion = (version: string) => ({
         ...index.packages[0].releases[0],
         version,
-        artifact: {
-          ...index.packages[0].releases[0].artifact,
-          pathname: `packages/018f0000-0000-7000-8000-000000000002/releases/${version}/artifact.dymod`,
-        },
         releaseDocument: {
           ...index.packages[0].releases[0].releaseDocument,
           pathname: `packages/018f0000-0000-7000-8000-000000000002/releases/${version}/release-document.json`,

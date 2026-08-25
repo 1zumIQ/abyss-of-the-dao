@@ -8,7 +8,7 @@ import { useState } from 'react';
 import {
   useWorkshopPreviewPackage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain/public-index-query';
 import type {
   ConsumerRegistryStatusProps,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
@@ -98,7 +98,7 @@ export function PackageIntentRegistryStatus({
 export function DirectoryPackageIntentStatus({
   item,
 }: Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection);
@@ -121,7 +121,7 @@ function PinVersionSelect({
   onPin,
 }: Readonly<{
   candidateDisabled: boolean;
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
   onPin(version: string): Promise<boolean>;
 }>) {
   const [selectedVersion, setSelectedVersion] = useState('');
@@ -158,7 +158,7 @@ export function DirectoryPackageIntentAction({
   item,
   interactive,
 }: Readonly<{
-  item: ConsumerDirectoryItemV2;
+  item: ConsumerDirectoryItemV1;
   interactive: boolean;
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);

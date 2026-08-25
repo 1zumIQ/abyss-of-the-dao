@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBlankAuthoringDraft } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
-  trustedCatalogSnapshotDataSchemaV2,
-  type TrustedCatalogSnapshotDataV2,
+  trustedCatalogSnapshotDataSchemaV1,
+  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 
 import type { WorkshopAuthoringCurrentDraftSource } from './current-draft-source';
@@ -50,8 +50,8 @@ function source(
   };
 }
 
-function catalog(): TrustedCatalogSnapshotDataV2 {
-  return trustedCatalogSnapshotDataSchemaV2.parse({
+function catalog(): TrustedCatalogSnapshotDataV1 {
+  return trustedCatalogSnapshotDataSchemaV1.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'b'.repeat(64)}`,
@@ -243,7 +243,7 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('still reports conflicts while the author version is invalid', async () => {
-    const conflictCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
+    const conflictCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
       ...catalog(),
       packages: [{
         availability: 'available',
@@ -286,7 +286,7 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('still reports dependency cycles while the author version is invalid', async () => {
-    const cycleCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
+    const cycleCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
       ...catalog(),
       packages: [{
         availability: 'available',

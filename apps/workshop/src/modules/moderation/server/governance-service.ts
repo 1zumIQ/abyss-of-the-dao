@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   listWorkshopPackageGovernanceQuerySchemaV1,
-  workshopPackageGovernanceReadModelSchemaV2,
-  type WorkshopPackageGovernanceReadModelV2,
+  workshopPackageGovernanceReadModelSchemaV1,
+  type WorkshopPackageGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 import {
   requireWorkshopCapability,
@@ -17,7 +17,7 @@ export type WorkshopPackageGovernanceService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     query: unknown,
-  ) => Promise<WorkshopPackageGovernanceReadModelV2>;
+  ) => Promise<WorkshopPackageGovernanceReadModelV1>;
 }>;
 
 export function createWorkshopPackageGovernanceService<Transaction>(
@@ -27,7 +27,7 @@ export function createWorkshopPackageGovernanceService<Transaction>(
     async listPublishedPackages(actor, transaction, rawQuery) {
       requireWorkshopCapability(actor, 'moderate_packages');
       const query = listWorkshopPackageGovernanceQuerySchemaV1.parse(rawQuery);
-      return workshopPackageGovernanceReadModelSchemaV2.parse(
+      return workshopPackageGovernanceReadModelSchemaV1.parse(
         await persistence.listPublishedPackages(transaction, query),
       );
     },

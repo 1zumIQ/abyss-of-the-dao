@@ -7,7 +7,7 @@ import {
   identifyReleaseDocument,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   type RegistryIndex,
 } from '@/modules/registry/domain';
 
@@ -62,8 +62,8 @@ async function registryFixture(
     const packageId = `mod:${publisherId}.consumer_${suffix}`;
     const currentEntryId = entryId(index + 1);
     const artifactSha256 = sha(index + 1);
-    const document = releaseDocumentWireSchemaV2.parse({
-      schemaVersion: 2,
+    const document = releaseDocumentWireSchemaV1.parse({
+      schemaVersion: 1,
       package: {
         type: 'mod',
         id: packageId,
@@ -158,7 +158,7 @@ async function registryFixture(
     });
   }
   const index = decodeRegistryIndexWire({
-    schemaVersion: 3,
+    schemaVersion: 1,
     cardManifests: [],
     packages,
   });
@@ -453,7 +453,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
       { kind: 'entries', offset: 0 },
     )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
 
-    const decoded = releaseDocumentWireSchemaV2.parse(JSON.parse(
+    const decoded = releaseDocumentWireSchemaV1.parse(JSON.parse(
       new TextDecoder().decode(fixture.releases[0].bytes),
     ));
     const mismatchedIdentity = await identifyReleaseDocument({

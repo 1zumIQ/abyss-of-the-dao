@@ -77,17 +77,9 @@ function release(
       byteLength: 2_048,
       mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
+    thumbnail: null,
   } as const;
-  return availability === 'yanked'
-    ? { ...common, availability }
-    : {
-        ...common,
-        availability,
-        artifact: {
-          ...common.artifact,
-          pathname: `packages/${recordId}/releases/${version}/artifact.dymod`,
-        },
-      };
+  return { ...common, availability };
 }
 
 function snapshot(): MaterializedRegistrySnapshot {

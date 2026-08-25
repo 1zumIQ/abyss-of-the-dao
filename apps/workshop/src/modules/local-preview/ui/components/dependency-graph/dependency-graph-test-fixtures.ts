@@ -1,13 +1,13 @@
 import type {
-  LocalPreviewGraphEdgeViewModelV2,
-  LocalPreviewGraphNodeViewModelV2,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphEdgeViewModelV1,
+  LocalPreviewGraphNodeViewModelV1,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 export function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
-): LocalPreviewGraphNodeViewModelV2 {
+): LocalPreviewGraphNodeViewModelV1 {
   const membershipLabel = kind === 'component' ? '已激活' : '已安装';
   return {
     nodeId,
@@ -44,7 +44,7 @@ export function dependencyGraphEdgeFixture(
   sourceNodeId: string,
   targetNodeId: string,
   kind: 'dependency' | 'conflict' = 'dependency',
-): LocalPreviewGraphEdgeViewModelV2 {
+): LocalPreviewGraphEdgeViewModelV1 {
   return {
     edgeId,
     kind,
@@ -65,7 +65,7 @@ export function dependencyGraphEdgeFixture(
 }
 
 /** 两个包共同依赖同一个核心组件:共享依赖高扇入的最小代表。 */
-export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV2 {
+export function dependencyGraphViewFixture(): LocalPreviewGraphViewModelV1 {
   const nodes = [
     dependencyGraphNodeFixture('package:dlc:daoyuan.alpha', 'package'),
     dependencyGraphNodeFixture('package:dlc:daoyuan.beta', 'package'),

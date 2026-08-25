@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -27,20 +26,20 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 import {
-  createEmptyLocalPreviewProjectionV3,
-  localPreviewProjectionSchemaV3,
+  createEmptyLocalPreviewProjectionV1,
+  localPreviewProjectionSchemaV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 12 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 1 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
 ) {
-  return createEmptyLocalPreviewProjectionV3(reason);
+  return createEmptyLocalPreviewProjectionV1(reason);
 }
 
 const actionIdSchema = z.string()
@@ -290,7 +289,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
 export const workshopPreviewWorkerCurrentViewStateSchema =
   workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
-    projection: localPreviewProjectionSchemaV3,
+    projection: localPreviewProjectionSchemaV1,
   });
 
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
@@ -372,15 +371,6 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV12 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
-  workshopPreviewWorkerCurrentRequestDataSchema,
-);
-const responseEnvelopeSchemaV12 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
-  workshopPreviewWorkerCurrentResponseDataSchema,
-);
-
 export type WorkshopPreviewWorkerRequest = z.infer<
   typeof workshopPreviewWorkerCurrentRequestDataSchema
 >;
@@ -424,18 +414,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
   }
 }
 
-const requestCodec = createVersionedEnvelopeCodec({
+const requestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV12,
-  migrate: (persisted) => persisted.data,
 });
 
-const responseCodec = createVersionedEnvelopeCodec({
+const responseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV12,
-  migrate: (persisted) => persisted.data,
 });
 
 export function encodeWorkshopPreviewWorkerRequest(

@@ -7,12 +7,12 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  blobCleanupItemDataSchemaV3,
-  blobCleanupObjectUrlV2,
-  blobCleanupObjectDestinationSchemaV3,
+  blobCleanupItemDataSchemaV1,
+  blobCleanupObjectUrlV1,
+  blobCleanupObjectDestinationSchemaV1,
   publicationFailureDataSchemaV1,
-  type BlobCleanupItemDataV3,
-  type BlobCleanupObjectDestinationV3,
+  type BlobCleanupItemDataV1,
+  type BlobCleanupObjectDestinationV1,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
 import {
@@ -92,7 +92,7 @@ export type PublicationCleanupClaim =
       kind: 'cleanup';
       cleanupBatchId: string;
       claimUpdatedAt: string;
-      items: readonly BlobCleanupItemDataV3[];
+      items: readonly BlobCleanupItemDataV1[];
       hasMoreItems: boolean;
       nextAttemptAt: string | null;
     }>
@@ -132,16 +132,16 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
-    destination: BlobCleanupObjectDestinationV3;
+    destination: BlobCleanupObjectDestinationV1;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV3 | null>;
+  }>): Promise<BlobCleanupItemDataV1 | null>;
   beginItemDeletion(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV3 | null>;
+  }>): Promise<BlobCleanupItemDataV1 | null>;
   recordItemDeleted(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
@@ -334,7 +334,7 @@ function raceWithSignal<Result>(
   });
 }
 
-function objectPathname(item: BlobCleanupItemDataV3) {
+function objectPathname(item: BlobCleanupItemDataV1) {
   const pathname = item.object.kind === 'artifact'
     ? buildReleaseArtifactBlobPathname({
         packageRecordId: item.owner.packageRecordId,
@@ -356,7 +356,7 @@ function objectPathname(item: BlobCleanupItemDataV3) {
   return pathname;
 }
 
-function contentIdentity(item: BlobCleanupItemDataV3): Readonly<{
+function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
   sha256: string;
   byteLength: number;
   contentType: string;
@@ -373,12 +373,12 @@ function contentIdentity(item: BlobCleanupItemDataV3): Readonly<{
 }
 
 function recoveredDestination(
-  item: BlobCleanupItemDataV3,
+  item: BlobCleanupItemDataV1,
   metadata: WorkshopBlobMetadata,
-): BlobCleanupObjectDestinationV3 {
+): BlobCleanupObjectDestinationV1 {
   const identity = contentIdentity(item);
   const expectedPublicUrl = item.store === 'public'
-    ? blobCleanupObjectUrlV2(item.publicOrigin, item.pathname)
+    ? blobCleanupObjectUrlV1(item.publicOrigin, item.pathname)
     : null;
   let privateUrlMatches = false;
   try {
@@ -408,7 +408,7 @@ function recoveredDestination(
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  return blobCleanupObjectDestinationSchemaV3.parse({
+  return blobCleanupObjectDestinationSchemaV1.parse({
     store: item.store,
     url: metadata.url,
     ...(item.store === 'public' ? { downloadUrl: metadata.downloadUrl } : {}),
@@ -435,7 +435,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   async function recordFailure(
     cleanupBatchId: string,
     claimUpdatedAt: string,
-    item: BlobCleanupItemDataV3,
+    item: BlobCleanupItemDataV1,
     error: unknown,
   ): Promise<Extract<CleanupItemOutcome, { ok: false }>> {
     const classified = classifyPublicationFailure('cleanup', error);
@@ -500,10 +500,10 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   async function processItem(
     cleanupBatchId: string,
     claimUpdatedAt: string,
-    rawItem: BlobCleanupItemDataV3,
+    rawItem: BlobCleanupItemDataV1,
     budget: PublicationCleanupExecutionBudget,
   ): Promise<CleanupItemOutcome> {
-    let item = blobCleanupItemDataSchemaV3.parse(rawItem);
+    let item = blobCleanupItemDataSchemaV1.parse(rawItem);
     const bounded = createItemSignal(budget);
     try {
       const authority = await settle((transaction) => (

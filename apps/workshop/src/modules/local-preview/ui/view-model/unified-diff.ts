@@ -8,7 +8,7 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV2 } from './graph';
+import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -95,7 +95,7 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
 
 export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
-  graph?: LocalPreviewGraphViewModelV2 | null;
+  graph?: LocalPreviewGraphViewModelV1 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;

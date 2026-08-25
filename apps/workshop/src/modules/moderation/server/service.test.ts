@@ -29,7 +29,7 @@ function actor(
 
 function currentCommand(reason = 'Policy violation') {
   return {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: {
       mutationId: ids.mutation,
       packageRecordId: ids.packageRecord,
@@ -46,7 +46,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
     softDeletePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
       value: {
-        sourceCommandSchemaVersion: 2 as const,
+        sourceCommandSchemaVersion: 1 as const,
         mutationId: record.command.mutationId,
         state: {
           packageRecordId: ids.packageRecord,
@@ -64,7 +64,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
     restorePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
       value: {
-        sourceCommandSchemaVersion: 2 as const,
+        sourceCommandSchemaVersion: 1 as const,
         mutationId: record.command.mutationId,
         state: {
           packageRecordId: ids.packageRecord,
@@ -83,7 +83,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
 }
 
 describe('Workshop moderation service', () => {
-  it('uses the V2 mutation ID as the stable audit identity', async () => {
+  it('uses the current mutation ID as the stable audit identity', async () => {
     const adapter = persistence();
     const clock = vi.fn(() => new Date('2026-07-19T01:00:00.000Z'));
     const service = createWorkshopModerationService(adapter, clock);
@@ -93,7 +93,7 @@ describe('Workshop moderation service', () => {
       transaction,
       currentCommand(),
     )).resolves.toMatchObject({
-      sourceCommandSchemaVersion: 2,
+      sourceCommandSchemaVersion: 1,
       mutationId: ids.mutation,
     });
     expect(adapter.softDeletePackage).toHaveBeenCalledWith(transaction, {

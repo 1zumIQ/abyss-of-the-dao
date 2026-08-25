@@ -96,8 +96,8 @@ export {
   type WorkshopAuthoringReadModelRequestService,
 } from './read-model-request-service';
 export {
-  createRuntimeWorkshopAuthoringRelationCatalog,
   createWorkshopAuthoringRegistryRelationCatalog,
+  type WorkshopAuthoringRegistryRelationLookup,
 } from './registry-relation-catalog';
 export {
   createWorkshopAuthoringRuntime,

@@ -3,13 +3,12 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { describe, expect, it } from 'vitest';
 
 import {
-  registryReleasePublishedMutationSchemaV3,
+  registryReleasePublishedMutationSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV3,
+  type RegistrySnapshotPublicationSourceDataV1,
 } from './snapshot-publication';
 import {
   registryAvailablePackageSchemaV1,
-  registryAvailablePackageSchemaV3,
   registryWithdrawnPackageSchemaV1,
 } from './snapshot-index';
 
@@ -60,33 +59,12 @@ const release = {
   },
 } as const;
 
-const legacyRelease = {
-  version: release.version,
-  availability: release.availability,
-  displayName: release.displayName,
-  summary: release.summary,
-  publishedAt: release.publishedAt,
-  counts: release.counts,
-  dependencies: release.dependencies,
-  conflicts: release.conflicts,
-  releaseDocument: release.releaseDocument,
-  artifact: { ...release.artifact, pathname: artifactPathname },
-} as const;
-
-const availablePackage = registryAvailablePackageSchemaV3.parse({
+const availablePackage = registryAvailablePackageSchemaV1.parse({
   packageId,
   type: 'mod',
   availability: 'available',
   publisher,
   releases: [release],
-});
-
-const legacyAvailablePackage = registryAvailablePackageSchemaV1.parse({
-  packageId,
-  type: 'mod',
-  availability: 'available',
-  publisher,
-  releases: [legacyRelease],
 });
 
 const withdrawnPackage = registryWithdrawnPackageSchemaV1.parse({
@@ -100,19 +78,6 @@ const withdrawnPackage = registryWithdrawnPackageSchemaV1.parse({
   }],
 });
 
-const legacyReleasePublished = {
-  kind: 'release_published',
-  releasePublicationId,
-  plannedReleaseId,
-  package: {
-    packageRecordId,
-    packageId,
-    type: 'mod',
-    publisher,
-  },
-  release: legacyRelease,
-} as const;
-
 const publisherAuthority = {
   type: 'mod',
   publisher: {
@@ -122,8 +87,16 @@ const publisherAuthority = {
   },
 } as const;
 
-const releasePublished = registryReleasePublishedMutationSchemaV3.parse({
-  ...legacyReleasePublished,
+const releasePublished = registryReleasePublishedMutationSchemaV1.parse({
+  kind: 'release_published',
+  releasePublicationId,
+  plannedReleaseId,
+  package: {
+    packageRecordId,
+    packageId,
+    type: 'mod',
+    publisher,
+  },
   release,
   targetPackage: availablePackage,
   publisherAuthority,
@@ -131,7 +104,7 @@ const releasePublished = registryReleasePublishedMutationSchemaV3.parse({
 
 const encodeInvalidSource = (input: unknown) => (
   registrySnapshotPublicationSourceCodec.encode(
-    input as RegistrySnapshotPublicationSourceDataV3,
+    input as RegistrySnapshotPublicationSourceDataV1,
   )
 );
 
@@ -139,20 +112,13 @@ describe('RegistrySnapshot publication source envelope', () => {
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(3);
+    expect(encoded.schemaVersion).toBe(1);
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
 
-  it('fails closed for historical V1 release publication rows', () => {
-    expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 1,
-      data: legacyReleasePublished,
-    }).success).toBe(false);
-  });
-
   it('encodes every current one-mutation source projection', () => {
-    const sources: RegistrySnapshotPublicationSourceDataV3[] = [
+    const sources: RegistrySnapshotPublicationSourceDataV1[] = [
       { kind: 'card_manifests_changed', cardManifests: [] },
       {
         kind: 'release_yanked',
@@ -205,27 +171,27 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('strips root/data additions and keeps nested frozen identities strict', () => {
     expect(registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 1,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 3, data: releasePublished });
+    })).toEqual({ schemaVersion: 1, data: releasePublished });
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
     })).toThrow();
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { ...releasePublished, plannedReleaseId: undefined },
     })).toThrow();
   });
 
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 4,
+      schemaVersion: 2,
       data: releasePublished,
     })).toThrow();
   });
@@ -264,7 +230,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     })).toThrow();
   });
 
-  it('requires a complete V2 release target and current publisher provenance', () => {
+  it('requires a complete V1 release target and current publisher provenance', () => {
     expect(() => encodeInvalidSource({
       ...releasePublished,
       targetPackage: undefined,
@@ -346,24 +312,9 @@ describe('RegistrySnapshot publication source envelope', () => {
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: [releasePublished, renewal.data],
     })).toThrow();
   });
 
-  it('fails closed for historical V1 package transition rows', () => {
-    expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 1,
-      data: { kind: 'package_withdrawn', packageRecordId, packageId },
-    }).success).toBe(false);
-
-    expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 1,
-      data: {
-        kind: 'package_restored',
-        packageRecordId,
-        package: legacyAvailablePackage,
-      },
-    }).success).toBe(false);
-  });
 });

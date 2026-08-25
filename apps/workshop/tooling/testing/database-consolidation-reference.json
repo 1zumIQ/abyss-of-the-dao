@@ -78,7 +78,7 @@
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
-        "sha256": "f836bbb8d6b21a5a33d039902d81b2c449b5aff1db20a1edbe633b6538e7f487"
+        "sha256": "99520a64c80d02aa9368f018c7a363485a077ae0507bb877ae3e27e334d16a51"
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
@@ -109,7 +109,7 @@
       },
       "constraints": {
         "count": 484,
-        "sha256": "30753b571e603c53b1f0cf322a531e5230728d9596b8723dba8ed370e48d02c7"
+        "sha256": "2aedb36a6ebe6bfd98178f573e1131ae155c2ce7cc37d3bce14a912d609173cd"
       },
       "indexes": {
         "count": 208,
@@ -128,7 +128,7 @@
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "4b7e185244e6fcfc98fe0a1c9d6bcc4eff4bc7438bbe2ed94da80b78acb0007a",
+    "catalogManifestSha256": "4383767d0dd58f26c429715d0afe6fa7d2216a6098f1a2cc877fb7ffd832a80b",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -3268,7 +3268,7 @@
   },
   "reviewedDifferences": {
     "count": 695,
-    "sha256": "45a79b0899ce4c1158d5047c628d49010a28ac4445e12a7dbcd50766ad048128",
+    "sha256": "3560dbadfebb8d93e44b2d71a602ee148244ab52266a04d7d7726449706e084a",
     "entries": [
       {
         "category": "enums",
@@ -6374,7 +6374,7 @@
         "key": "[\"workshop_registry_publication_requests\",\"workshop_registry_requests_source\"]",
         "kind": "changed",
         "referenceSha256": "ff5ef716485215bdd2c8ac688aea2e2fa71ecda230e60df1287e2d2f8c1ad7fe",
-        "candidateSha256": "a62a8e22aaf1c168c845671830ccc1e828e2648a4723afc561c12f3a46235121"
+        "candidateSha256": "72b409b216222e213705cb067549e44dcc30860d9d0809f6820cd9073d9db8f4"
       },
       {
         "category": "constraints",
@@ -6448,7 +6448,7 @@
         "category": "constraints",
         "key": "[\"workshop_release_publications\",\"workshop_release_publications_execution_input\"]",
         "kind": "added",
-        "candidateSha256": "3d9bac8cb3f385570dfb21720d863a1145e57c619f888361bc56aa46b5685499"
+        "candidateSha256": "806912a2bf9331163c5841c70d07d9d381ce82c365ab0e0b2453ddc653c0ad0d"
       },
       {
         "category": "constraints",
@@ -6993,7 +6993,7 @@
         "key": "[\"workshop_validation_snapshots\",\"workshop_validation_snapshots_frozen_evidence\"]",
         "kind": "changed",
         "referenceSha256": "fc8b2b566958eb9d50df624cfca07693140f2dccf1051570950a47b65f8aff2a",
-        "candidateSha256": "21c163882b4305b677cfaaa411a59d130c8cbe12c1cdbfa1e2d87d03eb290a5d"
+        "candidateSha256": "d8dedae9ac238595bd6cf4abd5ce8dea656762e82c5d7d86e9e92b3df45246d1"
       },
       {
         "category": "indexes",

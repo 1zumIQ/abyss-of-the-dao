@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -33,7 +33,7 @@ import {
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  type FrozenPublicationPlanV2,
+  type FrozenPublicationPlanV1,
 } from '@/modules/publication/domain';
 import {
   workshopRegistryPublicationBusinessPort,
@@ -42,14 +42,14 @@ import {
 import {
   createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV3,
+  registryIndexWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
 } from '@/modules/registry/domain';
 
 import {
   RegistryReleaseDocumentProjectionError,
-  projectReleaseDocumentWireV2,
+  projectReleaseDocumentWireV1,
 } from './release-document-projector';
 
 const ids = Object.freeze({
@@ -372,7 +372,7 @@ const content = contentFixture();
 const submissionEnvelope = Object.freeze({ schemaVersion: 1, data: content });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
-  schemaVersion: 2,
+  schemaVersion: 1,
   data: {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -395,7 +395,7 @@ const approvalCatalog = Object.freeze({
   },
 });
 const approvalCatalogHash = canonicalIdentity(approvalCatalog).hash;
-const plan: FrozenPublicationPlanV2 = {
+const plan: FrozenPublicationPlanV1 = {
   configuration: 'configured',
   plannedReleaseId: ids.release,
   sourceLineage: {
@@ -546,7 +546,7 @@ async function signedProjectionFixture() {
   const built = await buildDymodArchive(compiled, createDymodTestArchiveOptions({
     keyId: plan.keyId,
     verificationContext: {
-      schemaVersion: 2,
+      schemaVersion: 1,
       expectedPackage: content.package,
       packageRecordId: ids.packageRecord,
       publicBlobOrigin: publicOrigin,
@@ -572,7 +572,7 @@ async function signedProjectionFixture() {
     },
   });
   const envelope = publicationBuildCodec.encode(buildData);
-  const projected = projectReleaseDocumentWireV2({
+  const projected = projectReleaseDocumentWireV1({
     ...input,
     build: {
       data: buildData,
@@ -599,8 +599,8 @@ async function signedProjectionFixture() {
     artifact,
     releaseDocumentSha256,
   };
-  const registryIndex = registryIndexWireSchemaV3.parse({
-    schemaVersion: 3,
+  const registryIndex = registryIndexWireSchemaV1.parse({
+    schemaVersion: 1,
     cardManifests: [],
     packages: [{
       packageId,
@@ -643,7 +643,7 @@ async function signedProjectionFixture() {
     }],
   });
   const registryIndexCanonical = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV3,
+    registryIndexWireSchemaV1,
     registryIndex,
   );
   const registryIndexSha256 = createHash('sha256')
@@ -709,7 +709,7 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernApplyPlanSchemaV3.parse({
+  const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
@@ -838,7 +838,7 @@ describe('ReleaseDocument publication projector', () => {
 
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
-    const projected = projectReleaseDocumentWireV2(
+    const projected = projectReleaseDocumentWireV1(
       input,
       workshopRegistryPublicationBusinessPort,
     );
@@ -853,7 +853,7 @@ describe('ReleaseDocument publication projector', () => {
     );
 
     expect(projected).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 1,
       package: content.package,
       summary: content.summary,
       artifact: {
@@ -932,15 +932,15 @@ describe('ReleaseDocument publication projector', () => {
         },
       },
     });
-    expect(releaseDocumentWireSchemaV2.parse(projected)).toEqual(projected);
+    expect(releaseDocumentWireSchemaV1.parse(projected)).toEqual(projected);
     expect(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
-      projectReleaseDocumentWireV2(
+      releaseDocumentWireSchemaV1,
+      projectReleaseDocumentWireV1(
         reversedInput,
         workshopRegistryPublicationBusinessPort,
       ),
     ).canonicalJson).toBe(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV2,
+      releaseDocumentWireSchemaV1,
       projected,
     ).canonicalJson);
   });
@@ -971,7 +971,7 @@ describe('ReleaseDocument publication projector', () => {
       },
     };
 
-    expect(() => projectReleaseDocumentWireV2(
+    expect(() => projectReleaseDocumentWireV1(
       tampered,
       workshopRegistryPublicationBusinessPort,
     )).toThrow(RegistryReleaseDocumentProjectionError);
@@ -1032,7 +1032,7 @@ describe('ReleaseDocument publication projector', () => {
       };
     }],
   ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV2(
+    expect(() => projectReleaseDocumentWireV1(
       mutate(fixture()),
       workshopRegistryPublicationBusinessPort,
     ))
@@ -1109,7 +1109,7 @@ describe('ReleaseDocument publication projector', () => {
       },
     })],
   ])('fails closed on a %s mismatch', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV2(
+    expect(() => projectReleaseDocumentWireV1(
       mutate(fixture()),
       workshopRegistryPublicationBusinessPort,
     ))

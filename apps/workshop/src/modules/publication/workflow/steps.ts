@@ -27,7 +27,7 @@ import {
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowClaimResultSchema,
   publicationWorkflowFailureRecordStepResultCodec,
-  publicationWorkflowFailureRecordSchemaV2,
+  publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
   publicationWorkflowPrepareRegistryResultSchema,
@@ -43,8 +43,8 @@ import {
   type PublicationWorkflowAssetWorkStepOutputEnvelopeV1,
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
-  type PublicationWorkflowFailureRecordStepResultDataV2,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
+  type PublicationWorkflowFailureRecordStepResultDataV1,
   type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
@@ -321,7 +321,7 @@ publishRegistrySnapshotStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function recordPublicationExecutionFailureStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
   'use step';
 
   const parsed = rawArguments.length === 1
@@ -344,12 +344,12 @@ export async function recordPublicationExecutionFailureStep(
     generation,
     workflowRunId: runId,
   });
-  const failureRecord = publicationWorkflowFailureRecordSchemaV2.parse({
+  const failureRecord = publicationWorkflowFailureRecordSchemaV1.parse({
     address: failureAddress,
     phase,
     failure,
   });
-  let result: PublicationWorkflowFailureRecordStepResultDataV2;
+  let result: PublicationWorkflowFailureRecordStepResultDataV1;
   if (phase.owner === 'core') {
     try {
       await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({

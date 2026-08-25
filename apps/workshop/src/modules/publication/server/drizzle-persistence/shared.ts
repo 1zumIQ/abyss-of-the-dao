@@ -10,7 +10,6 @@ import {
   publicationAttemptDataSchemaV1,
   publicationExecutionLeaseDataSchemaV1,
   publicationObjectLedgerSchema,
-  requireExecutablePublicationBuildPlan,
   type PublicationAttemptDataV1,
   type PublicationObjectLedger,
 } from '@/modules/publication/domain';
@@ -76,9 +75,10 @@ export type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
 export type ObjectRow = typeof workshopReleasePublicationObjectLineage.$inferSelect;
 
 export function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead['buildPlan'] {
-  const plan = requireExecutablePublicationBuildPlan(
-    decodePersistedPublicationBuildPlan(row.inputEnvelope, row.inputHash).data,
-  );
+  const plan = decodePersistedPublicationBuildPlan(
+    row.inputEnvelope,
+    row.inputHash,
+  ).data;
   if (
     row.plannedReleaseId !== plan.plannedReleaseId
     || row.releasePublicationId !== plan.sourceLineage.releasePublicationId

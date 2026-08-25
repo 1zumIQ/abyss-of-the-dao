@@ -14,7 +14,7 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  type ConsumerDirectoryPageV2,
+  type ConsumerDirectoryPageV1,
 } from '@/modules/registry/domain';
 import type {
   ConsumerReleaseContentV1,
@@ -117,7 +117,7 @@ function directoryPage(
   packageId: string,
   displayName: string,
   version: string,
-): ConsumerDirectoryPageV2 {
+): ConsumerDirectoryPageV1 {
   return {
     items: [{
       packageId,

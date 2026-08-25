@@ -1,7 +1,7 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernPlanSourcePackageV1,
@@ -1099,7 +1099,7 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV3.parse({
+    workshopTavernApplyPlanSchemaV1.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {

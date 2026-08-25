@@ -15,7 +15,7 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
@@ -96,8 +96,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(11);
-    expect(encoded.schemaVersion).toBe(11);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
+    expect(encoded.schemaVersion).toBe(1);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -177,9 +177,9 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('fails closed on previous or future versions and arbitrary RPC fields', () => {
+  it('fails closed on old or unknown versions and arbitrary RPC fields', () => {
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: 10,
+      schemaVersion: 11,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
@@ -190,7 +190,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
 
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+      schemaVersion: 99,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
@@ -249,7 +249,7 @@ describe('Workshop Tavern protocol codecs', () => {
       sessionNonce,
       type: 'prepare-apply',
       actionId: 'action_0123456789',
-      plan: workshopTavernApplyPlanSchemaV3.parse(emptySourceTargetPlan),
+      plan: workshopTavernApplyPlanSchemaV1.parse(emptySourceTargetPlan),
       registrySnapshot,
       artifacts: [],
     });
@@ -282,7 +282,7 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     } as const;
 
-    expect(workshopTavernApplyPlanSchemaV3.parse(removalPlan))
+    expect(workshopTavernApplyPlanSchemaV1.parse(removalPlan))
       .toEqual(removalPlan);
   });
 
@@ -337,7 +337,7 @@ describe('Workshop Tavern protocol codecs', () => {
       ...currentFrame,
       schemaVersion: 8,
     }).success).toBe(false);
-    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8]) {
+    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
       expect(workshopTavernHostMessageCodec.safeDecode({
         schemaVersion,
         data: legacyHostData,
@@ -648,13 +648,13 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     };
 
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       worldbookEntries: [],
       regexes: [],
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       target: {
         ...plan.target,
@@ -665,7 +665,7 @@ describe('Workshop Tavern protocol codecs', () => {
         )),
       },
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       target: {
         ...plan.target,
@@ -679,7 +679,7 @@ describe('Workshop Tavern protocol codecs', () => {
       componentId: null,
       enabled: true,
     };
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       source: { ...plan.source, cardRegexes: [ordinarySource] },
       target: {
@@ -687,7 +687,7 @@ describe('Workshop Tavern protocol codecs', () => {
         cardRegexes: [{ ...ordinarySource, enabled: false }],
       },
     }).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       source: { ...plan.source, cardRegexes: [ordinarySource] },
       target: {
@@ -758,8 +758,8 @@ describe('Workshop Tavern protocol codecs', () => {
         packages: [targetPackage],
       },
     };
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       target: {
         ...plan.target,
@@ -772,7 +772,7 @@ describe('Workshop Tavern protocol codecs', () => {
         }],
       },
     }).success).toBe(false);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       target: {
         ...plan.target,
@@ -940,9 +940,9 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     };
 
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
     const overLimitIndex = WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
-    expect(workshopTavernApplyPlanSchemaV3.safeParse({
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       evidence: [...plan.evidence, release(overLimitIndex)],
       target: {

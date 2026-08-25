@@ -17,9 +17,9 @@ import {
   compareBinaryText,
 } from '@/modules/resolution/domain';
 import {
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV1,
   publicationFailureCodec,
-  type PackageReleasePrivateDataV3,
+  type PackageReleasePrivateDataV1,
   type PublicationBuildDataV1,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
@@ -478,7 +478,7 @@ export async function readFinalization(
 
 function sameReleaseReplay(
   row: typeof workshopPackageReleaseLineage.$inferSelect,
-  release: PackageReleasePrivateDataV3,
+  release: PackageReleasePrivateDataV1,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): boolean {
@@ -542,7 +542,7 @@ function sameReleaseReplay(
 async function sameReleaseProjectionReplay(
   transaction: WorkshopDatabaseTransaction,
   row: typeof workshopPackageReleaseLineage.$inferSelect,
-  release: PackageReleasePrivateDataV3,
+  release: PackageReleasePrivateDataV1,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): Promise<boolean> {
@@ -659,7 +659,7 @@ async function sameReleaseProjectionReplay(
 }
 
 function sameVerifiedReleaseObjectInventory(
-  release: PackageReleasePrivateDataV3,
+  release: PackageReleasePrivateDataV1,
   rows: readonly ObjectRow[],
 ): boolean {
   try {
@@ -761,7 +761,7 @@ export async function lockFinalization(
 }
 
 type ReleaseFinalizationContext = Readonly<{
-  release: PackageReleasePrivateDataV3;
+  release: PackageReleasePrivateDataV1;
   packages: readonly (typeof workshopPackages.$inferSelect)[];
   publication: PublicationRow;
   attempt: AttemptRow;
@@ -775,9 +775,9 @@ async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
-  let release: PackageReleasePrivateDataV3;
+  let release: PackageReleasePrivateDataV1;
   try {
-    release = packageReleasePrivateDataSchemaV3.parse(record.release);
+    release = packageReleasePrivateDataSchemaV1.parse(record.release);
     if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }

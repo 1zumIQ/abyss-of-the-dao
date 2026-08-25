@@ -17,8 +17,8 @@ import {
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
-  type PublicationWorkflowFailurePhaseContextV2,
-  type PublicationWorkflowFailureRecordStepResultDataV2,
+  type PublicationWorkflowFailurePhaseContextV1,
+  type PublicationWorkflowFailureRecordStepResultDataV1,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowPublishRegistryResult,
   type PublicationWorkflowResultEnvelopeV1,
@@ -60,9 +60,9 @@ function decodeDurableWorkflowBoundary<Data>(
 async function recordExecutionFailure(
   input: PublicationWorkflowInputDataV1,
   generation: number | null,
-  phase: PublicationWorkflowFailurePhaseContextV2,
+  phase: PublicationWorkflowFailurePhaseContextV1,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
-): Promise<PublicationWorkflowFailureRecordStepResultDataV2> {
+): Promise<PublicationWorkflowFailureRecordStepResultDataV1> {
   const persisted: unknown = await recordPublicationExecutionFailureStep(
     publicationWorkflowFailureStepInputCodec.encode({
       ...input,
@@ -80,7 +80,7 @@ async function recordExecutionFailure(
 async function stopAfterRecordedFailure(
   input: PublicationWorkflowInputDataV1,
   generation: number | null,
-  phase: PublicationWorkflowFailurePhaseContextV2,
+  phase: PublicationWorkflowFailurePhaseContextV1,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
 ): Promise<never> {
   const recorded = await recordExecutionFailure(input, generation, phase, failed);
