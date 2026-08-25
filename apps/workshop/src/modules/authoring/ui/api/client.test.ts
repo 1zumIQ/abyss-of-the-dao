@@ -208,8 +208,8 @@ describe('Workshop published package editing transport', () => {
 
 describe('Workshop authoring image upload preflight', () => {
   const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789a03';
-  const begunEnvelope = (uploadGrant?: string) => ({
-    schemaVersion: 3,
+  const begunEnvelope = (uploadGrant: string) => ({
+    schemaVersion: 1,
     data: {
       uploadIntentId,
       serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
@@ -217,7 +217,7 @@ describe('Workshop authoring image upload preflight', () => {
       expiresAt: '2030-01-01T00:00:00.000Z',
       maximumSizeInBytes: 10 * 1024 * 1024,
       allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      ...(uploadGrant === undefined ? {} : { uploadGrant }),
+      uploadGrant,
     },
   });
 
@@ -268,26 +268,18 @@ describe('Workshop authoring image upload preflight', () => {
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/uploads'))).toBe(false);
   });
 
-  it('keeps the legacy token-route upload fallback when a begin response has no grant', async () => {
-    const originalError = new Error('legacy upload failed');
-    blob.upload.mockRejectedValue(originalError);
+  it('rejects a begin response without the required precommit grant', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
       if (pathname === '/workshop/api/assets/upload-intents') {
-        return new Response(JSON.stringify(begunEnvelope()), {
+        const response = begunEnvelope('opaque-precommit-grant');
+        return new Response(JSON.stringify({
+          ...response,
+          data: { ...response.data, uploadGrant: undefined },
+        }), {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
         });
-      }
-      if (pathname.endsWith('/cancel')) {
-        return new Response(JSON.stringify({
-          schemaVersion: 1,
-          data: {
-            uploadIntentId,
-            status: 'cancellation_requested',
-            reservationReleaseAfter: '2030-01-01T00:00:00.000Z',
-          },
-        }), { headers: { 'Content-Type': 'application/json' } });
       }
       throw new Error(`Unexpected request: ${pathname}`);
     });
@@ -297,16 +289,9 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
-    })).rejects.toBe(originalError);
+    })).rejects.toThrow('不兼容');
 
-    expect(blob.upload).toHaveBeenCalledWith(
-      `quarantine/${uploadIntentId}/source`,
-      expect.any(File),
-      expect.objectContaining({
-        handleUploadUrl: '/workshop/api/assets/uploads',
-        clientPayload: uploadIntentId,
-      }),
-    );
+    expect(blob.upload).not.toHaveBeenCalled();
     expect(blob.put).not.toHaveBeenCalled();
   });
 

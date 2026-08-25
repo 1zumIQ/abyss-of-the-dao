@@ -3,8 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernApplyPlanSchemaV3,
-  type WorkshopTavernApplyPlanV3,
+  workshopTavernApplyPlanSchemaV1,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -31,8 +31,6 @@ import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV2,
-  registryIndexWireSchemaV3,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
 
@@ -92,7 +90,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernApplyPlanV3;
+  plan: WorkshopTavernApplyPlanV1;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -104,7 +102,6 @@ type VerifierFixture = Readonly<{
 async function createRegistrySnapshot(
   releaseDocument: WorkshopReleaseDocument,
   releaseDocumentBytes: Uint8Array,
-  indexSchemaVersion: 1 | 2 | 3 = 3,
 ) {
   const entryCounts = Object.values(releaseDocument.entries).reduce(
     (counts, entry) => ({
@@ -132,13 +129,7 @@ async function createRegistrySnapshot(
     },
     dependencies: releaseDocument.dependencies,
     conflicts: releaseDocument.conflicts,
-    artifact: indexSchemaVersion === 1
-      ? {
-          ...releaseDocument.artifact,
-          pathname: `packages/${dymodTestPackageRecordId}/releases/`
-            + `${packageIdentity.version}/artifact.dymod`,
-        }
-      : releaseDocument.artifact,
+    artifact: releaseDocument.artifact,
     releaseDocument: {
       pathname: `packages/${dymodTestPackageRecordId}/releases/`
         + `${packageIdentity.version}/release-document.json`,
@@ -146,10 +137,10 @@ async function createRegistrySnapshot(
       byteLength: releaseDocumentBytes.byteLength,
       mediaType: 'application/json' as const,
     },
-    ...(indexSchemaVersion === 3 ? { thumbnail: null } : {}),
+    thumbnail: null,
   };
   const indexInput = {
-    schemaVersion: indexSchemaVersion,
+    schemaVersion: 1,
     cardManifests: [],
     packages: [{
       packageId: packageIdentity.id,
@@ -165,11 +156,7 @@ async function createRegistrySnapshot(
       releases: [releaseProjection],
     }],
   };
-  const index = indexSchemaVersion === 1
-    ? registryIndexWireSchemaV1.parse(indexInput)
-    : indexSchemaVersion === 2
-      ? registryIndexWireSchemaV2.parse(indexInput)
-      : registryIndexWireSchemaV3.parse(indexInput);
+  const index = registryIndexWireSchemaV1.parse(indexInput);
   const indexBytes = canonicalBytes(index);
   const indexSha256 = sha256(indexBytes);
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
@@ -405,7 +392,7 @@ async function createVerifierFixture(
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocument = {
-    schemaVersion: 2,
+    schemaVersion: 1,
     package: source.packageIdentity,
     summary: 'Snow',
     artifact,
@@ -439,7 +426,7 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernApplyPlanSchemaV3.parse({
+  const plan = workshopTavernApplyPlanSchemaV1.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
@@ -639,7 +626,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('independently verifies signed evidence for a source-only Regex', async () => {
     const selected = regexFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV3.parse({
+    const plan = workshopTavernApplyPlanSchemaV1.parse({
       ...regexFixture.plan,
       source: {
         ...regexFixture.plan.source,
@@ -707,7 +694,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies source-only Registry authority while rejecting extra material', async () => {
     const selected = fixture.plan.target.packages[0]!;
-    const removalPlan = workshopTavernApplyPlanSchemaV3.parse({
+    const removalPlan = workshopTavernApplyPlanSchemaV1.parse({
       ...fixture.plan,
       evidence: [],
       source: {
@@ -741,25 +728,22 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('verifies selected Release membership in signed Registry Index v1-v3 bytes', async () => {
-    for (const schemaVersion of [1, 2, 3] as const) {
-      const authority = await createRegistrySnapshot(
-        fixture.releaseDocument,
-        fixture.transfer.releaseDocumentBytes,
-        schemaVersion,
-      );
-      const plan = structuredClone(fixture.plan);
-      plan.registry = authority.identity;
+  it('verifies selected Release membership in signed Registry Index v1 bytes', async () => {
+    const authority = await createRegistrySnapshot(
+      fixture.releaseDocument,
+      fixture.transfer.releaseDocumentBytes,
+    );
+    const plan = structuredClone(fixture.plan);
+    plan.registry = authority.identity;
 
-      await expect(transportVerifier().verify({
-        plan,
-        registrySnapshot: authority.transfer,
-        artifacts: [fixture.transfer],
-      }), `Registry Index v${schemaVersion}`).resolves.toMatchObject({
-        registry: { identity: authority.identity },
-        materials: [{}],
-      });
-    }
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: authority.transfer,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({
+      registry: { identity: authority.identity },
+      materials: [{}],
+    });
   });
 
   it('rejects tampered Registry authority before zero-artifact preservation', async () => {
@@ -923,7 +907,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('accepts current ReleaseDocuments and rejects non-canonical, legacy, or future ones', async () => {
+  it('accepts current ReleaseDocuments and rejects non-canonical or future ones', async () => {
     const text = new TextDecoder().decode(fixture.transfer.releaseDocumentBytes);
     const paddedBytes = encoder.encode(`${text}\n`);
     const paddedHash = sha256(paddedBytes);
@@ -954,11 +938,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const future = await withReleaseDocument(fixture, {
       ...fixture.releaseDocument,
-      schemaVersion: 3,
-    });
-    const legacy = await withReleaseDocument(fixture, {
-      ...fixture.releaseDocument,
-      schemaVersion: 1,
+      schemaVersion: 2,
     });
     const verifier = transportVerifier();
 
@@ -971,11 +951,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       plan: future.plan,
       registrySnapshot: future.registrySnapshot,
       artifacts: [future.transfer],
-    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
-    await expect(verifier.verify({
-      plan: legacy.plan,
-      registrySnapshot: legacy.registrySnapshot,
-      artifacts: [legacy.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
     await expect(verifier.verify({
       plan: assetFixture.plan,

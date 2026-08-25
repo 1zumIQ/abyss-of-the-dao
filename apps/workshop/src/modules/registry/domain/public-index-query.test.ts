@@ -65,6 +65,7 @@ function release(
     },
     dependencies,
     conflicts: {},
+    thumbnail: null,
     artifact: {
       sha256: sha('a'),
       byteLength: 2_048,
@@ -77,15 +78,7 @@ function release(
       mediaType: 'application/json',
     },
   } as const;
-  return availability === 'available'
-    ? {
-        ...common,
-        artifact: {
-          ...common.artifact,
-          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-        },
-      }
-    : common;
+  return common;
 }
 
 function indexFixture() {
@@ -175,7 +168,7 @@ describe('consumer Registry Index projections', () => {
       `packages/${recordId(1)}/releases/4.0.0/assets/${sha('c')}.webp`;
     const index = decodeRegistryIndexWire({
       ...base,
-      schemaVersion: 3,
+      schemaVersion: 1,
       packages: base.packages.map((pkg) => (
         pkg.packageId !== featuredPackageId || pkg.availability !== 'available'
           ? pkg
@@ -344,7 +337,7 @@ describe('consumer Registry Index projections', () => {
         consumerDirectoryPageCodec,
         directory,
         consumerDirectoryPageCodec.encode(directory),
-        2,
+        1,
       ],
       [
         consumerPackagePageCodec,
@@ -362,7 +355,7 @@ describe('consumer Registry Index projections', () => {
         consumerPublisherPageCodec,
         publisherPage,
         consumerPublisherPageCodec.encode(publisherPage),
-        2,
+        1,
       ],
     ] as const;
 

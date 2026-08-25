@@ -8,7 +8,7 @@ import type { Route } from 'next';
 
 import type {
   WorkshopPackageGovernanceDeletionFilter,
-  WorkshopPackageGovernanceReadModelV2,
+  WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
 import { WorkshopNavigationLink } from '@/modules/shell/ui';
@@ -35,7 +35,7 @@ export function PackageGovernance({
   nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   packageType: WorkshopPackageGovernanceTypeFilter;
-  packages: WorkshopPackageGovernanceReadModelV2;
+  packages: WorkshopPackageGovernanceReadModelV1;
 }>) {
   return (
     <section aria-label="已发布内容包" className="l-stack">

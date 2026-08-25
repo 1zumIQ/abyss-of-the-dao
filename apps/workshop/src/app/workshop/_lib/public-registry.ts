@@ -6,13 +6,13 @@ import { cache } from 'react';
 import {
   WorkshopRegistryError,
   consumerDirectoryPageCodec,
-  consumerDirectoryPageEnvelopeSchemaV2,
+  consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageCodec,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageCodec,
   consumerPackagePageEnvelopeSchemaV1,
   consumerPublisherPageCodec,
-  consumerPublisherPageEnvelopeSchemaV2,
+  consumerPublisherPageEnvelopeSchemaV1,
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   type PackageListQueryScopeV1,
@@ -46,7 +46,7 @@ export const loadPublicPackageDirectory = cache(async (
 ) => {
   const registry = (await registryContext()).query;
   return parseWorkshopBrowserJsonForRsc(
-    consumerDirectoryPageEnvelopeSchemaV2,
+    consumerDirectoryPageEnvelopeSchemaV1,
     consumerDirectoryPageCodec.encode(await registry.getConsumerDirectoryPage(
       packageListQueryCodec.encode({
         query,
@@ -85,7 +85,7 @@ export const loadPublicPublisher = cache(async (
 ) => {
   const registry = (await registryContext()).query;
   return parseWorkshopBrowserJsonForRsc(
-    consumerPublisherPageEnvelopeSchemaV2,
+    consumerPublisherPageEnvelopeSchemaV1,
     consumerPublisherPageCodec.encode(await registry.getConsumerPublisherPage(
       publisherId,
       publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 60 }),

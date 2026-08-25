@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/catalog-data/image-normalizer';
 
 import {
-  normalizedPrivateImageMetadataSchemaV2,
+  normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
@@ -351,7 +351,7 @@ export async function normalizeWorkshopImage(
     const sha256 = normalized.metadata.sha256;
     let metadata: NormalizedWorkshopImage['metadata'];
     try {
-      metadata = normalizedPrivateImageMetadataSchemaV2.parse({
+      metadata = normalizedPrivateImageMetadataSchemaV1.parse({
         normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
         blobId: `sha256:${sha256}`,
         sha256,

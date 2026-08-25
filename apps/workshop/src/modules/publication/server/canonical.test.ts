@@ -5,7 +5,7 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
 import {
-  frozenPublicationPlanDataSchemaV2,
+  frozenPublicationPlanDataSchemaV1,
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@/modules/publication/domain';
@@ -32,7 +32,7 @@ const hash = 'a'.repeat(64);
 
 function configuredPlanEnvelope() {
   const catalog = trustedCatalogSnapshotCodec.encode({ cardManifests: [], packages: [] });
-  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV2.parse({
+  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV1.parse({
     configuration: 'configured',
     plannedReleaseId: ids.release,
     sourceLineage: {

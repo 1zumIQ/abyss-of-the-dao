@@ -6,7 +6,7 @@ import { ChevronDown, RotateCcw } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 
 import type {
-  LocalPreviewInteractionEntryV2,
+  LocalPreviewInteractionEntryV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewStatusPoint } from './LocalPreviewStatusPoint';
@@ -26,7 +26,7 @@ const entryKindLabels = Object.freeze({
 });
 
 export interface LocalPreviewEntryCardProps {
-  entry: LocalPreviewInteractionEntryV2;
+  entry: LocalPreviewInteractionEntryV1;
   ownerKind: 'component' | 'package';
   /** 变更互斥期(checking/待处理),禁用全部变更动作。 */
   mutationDisabled: boolean;

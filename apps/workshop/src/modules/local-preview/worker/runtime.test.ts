@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   canonicalizeJson,
-  type CardManifestDataV2,
+  type CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
@@ -31,7 +31,7 @@ import {
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryIndex,
@@ -41,7 +41,7 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
-  type WorkshopLocalPreviewDetailResponseV2,
+  type WorkshopLocalPreviewDetailResponseV1,
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
@@ -182,7 +182,7 @@ async function tavernRegexObservableHash(
 }
 
 async function customRegexCardFixture(): Promise<Readonly<{
-  manifest: CardManifestDataV2;
+  manifest: CardManifestDataV1;
   regexes: readonly WorkshopTavernRegexV1[];
   legacyComponentId: string;
   modifiedEntryId: string;
@@ -239,7 +239,7 @@ async function customRegexCardFixture(): Promise<Readonly<{
       tavernObservableHash: await tavernRegexObservableHash(unrelatedRegex),
     },
   };
-  const manifest: CardManifestDataV2 = {
+  const manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
     source: {
       catalogVersion: 'v52',
@@ -475,7 +475,7 @@ async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
   includeCardManifest = false,
-  cardManifest: CardManifestDataV2 | null = null,
+  cardManifest: CardManifestDataV1 | null = null,
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
@@ -490,7 +490,7 @@ async function createSignedFixture(
       const indexedPackageId = fixturePackageId(packageIndex);
       const indexedEntryId = fixtureEntryId(packageIndex);
       const releaseDocumentInput = {
-        schemaVersion: 2,
+        schemaVersion: 1,
         package: {
           type: 'dlc',
           id: indexedPackageId,
@@ -546,7 +546,7 @@ async function createSignedFixture(
         assets: {},
       } as const;
       const encoded = encodeRegistryCanonicalJson(
-        releaseDocumentWireSchemaV2,
+        releaseDocumentWireSchemaV1,
         releaseDocumentInput,
       );
       return Object.freeze({
@@ -592,7 +592,7 @@ async function createSignedFixture(
     }],
   } satisfies RegistryIndex['packages'][number]));
   const index = {
-    schemaVersion: 3,
+    schemaVersion: 1,
     cardManifests: cardManifest === null
       ? includeCardManifest ? [{
       coreVersion: '5.2.0',
@@ -788,7 +788,7 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
-  const detailResponses: WorkshopLocalPreviewDetailResponseV2[] = [];
+  const detailResponses: WorkshopLocalPreviewDetailResponseV1[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
@@ -863,7 +863,7 @@ function createHarness(options: Readonly<{
     },
     async detailNode(
       ownerId: string,
-    ): Promise<readonly WorkshopLocalPreviewDetailResponseV2[]> {
+    ): Promise<readonly WorkshopLocalPreviewDetailResponseV1[]> {
       detailResponses.length = 0;
       await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
         channel: 'local-preview-detail',

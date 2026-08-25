@@ -439,7 +439,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const objectInventoryHash = '6'.repeat(64);
   const packageId = `mod:${publisherId}.snow`;
   const approvalCatalog = {
-    schemaVersion: 2 as const,
+    schemaVersion: 1 as const,
     data: { cardManifests: [], packages: [] },
   };
   const publicationInput = publicationBuildPlanCodec.encode({

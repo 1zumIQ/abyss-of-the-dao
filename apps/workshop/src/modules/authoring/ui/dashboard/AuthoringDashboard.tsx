@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
-  WorkshopAuthoringDashboardV2,
+  WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
 import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
@@ -46,19 +46,19 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
 ]);
 
 export function hasTransientDashboardStage(
-  dashboard: WorkshopAuthoringDashboardV2,
+  dashboard: WorkshopAuthoringDashboardV1,
 ): boolean {
   return dashboard.packages.some((item) => TRANSIENT_STAGES.has(item.stage));
 }
 
 export function authoringDashboardRefreshInterval(
-  dashboard: WorkshopAuthoringDashboardV2 | undefined,
+  dashboard: WorkshopAuthoringDashboardV1 | undefined,
 ): number {
   return dashboard && hasTransientDashboardStage(dashboard) ? 5_000 : 0;
 }
 
 export interface AuthoringDashboardProps {
-  dashboard: WorkshopAuthoringDashboardV2;
+  dashboard: WorkshopAuthoringDashboardV1;
 }
 
 export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {

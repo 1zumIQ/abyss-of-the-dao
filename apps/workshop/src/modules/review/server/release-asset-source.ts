@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  normalizedPrivateImageMetadataSchema,
+  normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import {
@@ -81,7 +81,7 @@ export function projectInheritedReviewAssetStorageSource(input: Readonly<{
     persisted.downloadUrl,
   );
   const etag = publicationEtagSchema.safeParse(persisted.etag);
-  const persistedMetadata = normalizedPrivateImageMetadataSchema.safeParse({
+  const persistedMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
     normalizerVersion: persisted.normalizerVersion,
     blobId: persisted.blobId,
     sha256: persisted.sha256,

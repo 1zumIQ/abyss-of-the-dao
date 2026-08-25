@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import type {
-  PackageReleasePrivateDataV3,
+  PackageReleasePrivateDataV1,
   PublicationBuildDataV1,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
@@ -15,8 +15,8 @@ import type {
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   ReleaseDocumentSchemaVersion,
-  releaseDocumentWireSchemaV2,
-  type ReleaseDocumentWireV2,
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
@@ -35,7 +35,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV3;
+  ): PackageReleasePrivateDataV1;
 }>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {
@@ -205,10 +205,10 @@ function requireFrozenPublicationFacts(
  * by finalization into the public, non-binary release wire. No mutable source
  * or provider URL is allowed to replace a frozen public object identity.
  */
-export function projectReleaseDocumentWireV2(
+export function projectReleaseDocumentWireV1(
   read: PublicationFinalizationRead,
   publication: RegistryReleaseDocumentPublicationPort,
-): ReleaseDocumentWireV2 {
+): ReleaseDocumentWireV1 {
   try {
     const frozen = requireFrozenPublicationFacts(read, publication);
     // This canonical projector closes manifest, authoring, relation, entry,
@@ -252,7 +252,7 @@ export function projectReleaseDocumentWireV2(
       },
     ));
 
-    return releaseDocumentWireSchemaV2.parse({
+    return releaseDocumentWireSchemaV1.parse({
       schemaVersion: ReleaseDocumentSchemaVersion,
       package: content.package,
       summary: content.summary,

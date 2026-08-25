@@ -59,7 +59,7 @@ import type {
   WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 import {
-  createEmptyLocalPreviewProjectionV3,
+  createEmptyLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
@@ -314,7 +314,7 @@ const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   card: null,
   undoDepth: 0,
   packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV3(),
+  projection: createEmptyLocalPreviewProjectionV1(),
 };
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);
 Object.freeze(INITIAL_PREVIEW_STATE.projection);

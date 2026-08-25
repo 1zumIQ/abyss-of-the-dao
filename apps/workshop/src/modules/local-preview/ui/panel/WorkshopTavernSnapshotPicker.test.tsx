@@ -11,7 +11,7 @@ import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV3 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
 
@@ -54,7 +54,7 @@ function createPreview(input: Readonly<{
             reason: 'pending-card-context',
           },
       projection: {
-        ...createEmptyLocalPreviewProjectionV3(),
+        ...createEmptyLocalPreviewProjectionV1(),
         capabilities: {
           repair: false,
           tavernApply: input.removalOnly

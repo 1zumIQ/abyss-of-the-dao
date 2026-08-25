@@ -69,27 +69,16 @@ export type WorkshopDeploymentProvider = Readonly<{
   ) => Promise<void>;
 }>;
 
-const deploymentManifestV1Schema = z.strictObject({
-  schemaVersion: z.literal(1),
-  provider: workshopPlatformProviderSchema,
-  target: workshopDeploymentTargetSchema,
-});
-
 const deploymentConfigurationSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 
-const deploymentManifestV2Schema = z.strictObject({
-  schemaVersion: z.literal(2),
+const deploymentManifestSchema = z.strictObject({
+  schemaVersion: z.literal(1),
   data: z.strictObject({
     provider: workshopPlatformProviderSchema,
     target: workshopDeploymentTargetSchema,
     buildConfigurationSha256: deploymentConfigurationSha256Schema.nullable(),
   }),
 });
-
-const deploymentManifestSchema = z.discriminatedUnion('schemaVersion', [
-  deploymentManifestV1Schema,
-  deploymentManifestV2Schema,
-]);
 
 function invalidSelection(variableName: string): never {
   throw new Error(`Invalid Workshop deployment selection: ${variableName}`);
@@ -162,8 +151,8 @@ export async function writeWorkshopDeploymentManifest(
   target: WorkshopDeploymentTarget,
   buildConfigurationSha256: string | null = null,
 ): Promise<void> {
-  const data = deploymentManifestV2Schema.parse({
-    schemaVersion: 2,
+  const data = deploymentManifestSchema.parse({
+    schemaVersion: 1,
     data: { provider, target, buildConfigurationSha256 },
   });
   await mkdir(dirname(path), { recursive: true });
@@ -185,9 +174,6 @@ export async function assertWorkshopDeploymentManifest(
   const manifest = deploymentManifestSchema.safeParse(decoded);
   if (!manifest.success) {
     throw new Error('Workshop deployment artifact does not match the selection');
-  }
-  if (manifest.data.schemaVersion === 1) {
-    throw new Error('Workshop deployment artifact manifest is stale');
   }
   if (
     manifest.data.data.provider !== provider

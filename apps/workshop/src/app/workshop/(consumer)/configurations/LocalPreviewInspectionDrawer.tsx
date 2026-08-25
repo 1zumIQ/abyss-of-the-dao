@@ -11,7 +11,7 @@ import {
 } from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphNodeViewModelV2,
+  LocalPreviewGraphNodeViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -28,7 +28,7 @@ import styles from './local-preview-workspace.module.css';
 
 export interface LocalPreviewInspectionDrawerProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
-  nodes: readonly LocalPreviewGraphNodeViewModelV2[];
+  nodes: readonly LocalPreviewGraphNodeViewModelV1[];
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
 }
 

@@ -4,14 +4,13 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { normalizedPrivateImageMetadataSchemaV2 } from '@/modules/assets/domain';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@/modules/assets/domain';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
 } from '@/platform/blob';
 
 import {
-  requireExecutablePublicationBuildPlan,
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
@@ -54,12 +53,10 @@ export function planPublicationBuild(
   generateId: PublicationIdGenerator,
 ): PlannedPublicationBuildInput {
   try {
-    const plan = requireExecutablePublicationBuildPlan(
-      decodePersistedPublicationBuildPlan(
-        input.buildPlan.envelope,
-        input.buildPlan.hash,
-      ).data,
-    );
+    const plan = decodePersistedPublicationBuildPlan(
+      input.buildPlan.envelope,
+      input.buildPlan.hash,
+    ).data;
     const content = input.submissionContent.data;
     const lineage = plan.sourceLineage;
     if (
@@ -81,7 +78,7 @@ export function planPublicationBuild(
       if (asset === undefined || source === undefined) {
         throw new PublicationPlanningError();
       }
-      const metadata = normalizedPrivateImageMetadataSchemaV2.parse(source.metadata);
+      const metadata = normalizedPrivateImageMetadataSchemaV1.parse(source.metadata);
       if (
         asset.blobId !== metadata.blobId
         || asset.source.blobId !== metadata.blobId

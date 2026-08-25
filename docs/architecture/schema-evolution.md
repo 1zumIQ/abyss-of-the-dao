@@ -103,8 +103,8 @@ Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
 Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
-原子 rebaseline 为 Envelope v11：writer 只输出 v11，reader 只接受 v11，不保留旧
-Envelope v1-v10、历史 flat/v1-v10 message shape、migration、adapter 或双写。v11 snapshot
+原子 rebaseline 为唯一 Envelope v1：writer 只输出当前 v1，reader 只接受当前 v1 形状，不保留
+rebaseline 前任一 Envelope/message shape、migration、adapter 或双写。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
 `regexExecution` 为 `null`，不得伪造成已禁用或已授权。
@@ -129,12 +129,11 @@ scope；用户确认后以 fresh capture 的同一规范化结果和完整 sourc
 首个成功 mutation 后的失败仍为 partial apply。最终只进行一次权威 capture，并要求规范化回读结果与完整
 target canonical equality；成功响应同时携带原 source snapshot identity 与 final snapshot canonical bytes，
 后者是下一次 apply 的唯一真实基线。角色池 implementation replacement 仍显式携带相反 reviewed peer 的
-source/target carrier，matching terminal 仍由 host 保留到页面发回精确 `terminal-ack`。这个窄例外只覆盖
-`apps/workshop`、`apps/scripts` 与共享 codec 共同拥有的 Tavern session 消息，不改变 ownership/ledger、
-Registry、Scripts release metadata 或其它 durable/public 契约的历史读取规则。
+source/target carrier，matching terminal 仍由 host 保留到页面发回精确 `terminal-ack`。
 
-Tavern durable ownership 中，既有 package Installation Ledger 仍由独立生命周期拥有并保留
-Envelope v1-v3 readers。普通 CardComponent membership 不是该 ledger 的新版本，而是同一个禁用
+Tavern durable ownership 中，package Installation Ledger 的最新 exact-image 形状已在首发前直接成为
+唯一 Envelope v1；reader/writer 只接受该当前形状，不保留旧 v1/v2 或 rebaseline 前 v3 reader、migration
+与 alias。普通 CardComponent membership 不是该 ledger 的新版本，而是同一个禁用
 `DaoYuan Workshop · Installation Ledger` 世界书条目内独立键
 `daoyuanWorkshopComponentSelection` 的 strict Envelope v1。它与 package ledger 共享
 `installationId + revision + planHash` 原子写入，但 writer/reader 只接受 current v1；未知或未来版本
@@ -158,7 +157,7 @@ owner 边界把非有限的空深度 sentinel 归一为 `null`。package、生�
 白名单 `theme=light|dark` 查询参数传入，连接闭环后再以相同 attempt identity 的 `theme`
 消息通过 `MessagePort` 同步运行时变化；capture、prepare、apply 与 transferable bytes
 也只走该 attempt 的 `MessagePort`。每次安全重试创建新的 attempt、
-channel/session 与 `MessageChannel`；旧 v1-v8、flat 输入、未知未来 Envelope、缺少
+channel/session 与 `MessageChannel`；rebaseline 前 shape、flat 输入、未知未来 Envelope、缺少
 capability、解码失败、`messageerror` 或连接/接纳 deadline 未闭环均失败关闭，只暴露固定的
 `controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。
 
@@ -168,12 +167,11 @@ Workshop authoring、submission、`.dymod`、ReleaseDocument 与 Tavern apply pl
 `images.schema.json` 的 `{ url, theme, tags, comment? }`。这些 current-only reader 不读取
 portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument。
 
-Tavern durable ledger 不属于该 current-only 例外。当前 writer 只写 schema v3 的 exact Image；
-reader 严格接受曾由正式 writer 落盘的 v1、两种历史 v2 wire shape 与当前 v3，并归一化为完整
-package/entry ownership。历史 Worldbook/Character 缺失的展示或图片元数据显式为 `null`，通过
-session snapshot 保留身份但禁止 artifact reuse；只有后续用户确认且成功的 apply 才以已验证
-ReleaseDocument/artifact 写回 v3。未知未来版本继续失败关闭。这项历史读取不授权远端数据库、
-R2、Registry 或既有 Tavern ledger 的交付清理。
+Workshop 尚未正式发布，因此 Tavern session、Installation Ledger、Registry/CardManifest/
+ReleaseDocument、Local Preview/Resolver/Worker、publication/moderation/authoring、consumer projection 与
+deployment artifact 的 37 个根权威在同一首发 closure 中直接 rebaseline 为 v1。所有 writer/reader、
+数据库约束、生成物与 Preview bytes 一起切换；Scripts release manifest、第三方格式、业务 SemVer、
+密钥/签名/normalizer revision 与 Wiki/Auth 等已上线 lineage 不属于该 closure。
 
 当前 Catalog Search Index 由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
@@ -225,8 +223,8 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v11，`apply-state` 只携带 phase 且 dismissibility 由共享 phase 谓词唯一推导；单段正文 1 MiB，snapshot/component selection、唯一完整 source-target plan、单一 evidence closure、body-free preserve/restore intent、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、fresh normalized source CAS、分阶段持久化、完整 target canonical readback、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；Envelope v1-v10、历史 flat/v1-v10 message shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
-| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger writer v3、reader v1-v3 / 独立 component selection strict Envelope v1 | package ledger 保留既有历史 readers；component selection current-only，键缺失 bootstrap、空 selection 有效，未知或未来 schema 失败关闭 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
+| Workshop Tavern iframe / controller session `postMessage` | current-only Envelope v1；`apply-state` 只携带 phase 且 dismissibility 由共享 phase 谓词唯一推导；单段正文 1 MiB，snapshot/component selection、唯一完整 source-target plan、单一 evidence closure、body-free preserve/restore intent、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、fresh normalized source CAS、分阶段持久化、完整 target canonical readback、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；rebaseline 前 shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 与独立 component selection 均为 strict current-only Envelope v1 | 无历史 readers；键缺失 bootstrap、空 selection 有效，损坏、rebaseline 前或未知未来 schema 失败关闭 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Catalog Image Manifest | schema v6，usage 为 `version + name + index` | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
@@ -244,13 +242,18 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop Submission 审核队列摘要 | Envelope v1；新 submission 与当前 writer 只写当前版本 | projection 引入前的 submission 只在显式数据库 backfill 中执行一次 `NULL -> deterministic v1` 初始物化，来源 content/hash/lineage 不改写；后续历史版本必须由 codec 读取，未知未来版本失败关闭 | `apps/workshop/src/modules/validation/domain/submission-content.ts` |
 | Workshop CardManifest 管理响应 | Envelope v1（data 为 view v1） | 首版无历史版本；未知未来版本失败关闭 | `apps/workshop/src/modules/administration/domain/contracts.ts` |
 | Workshop signed RegistrySnapshot descriptor | strict signed v1 codec、raw canonical decoder、低层签名 primitive 与 freshness boundary；descriptor/protected-message shape 由共享 protocol 唯一拥有，Workshop 只组合 build trust root 与 publication/acceptance | 首版无历史版本 | `workshop-registry-wire-v1.md` / `@daoyuan/catalog/embed/protocol/workshop-registry-authority` / `registry/domain/snapshot-descriptor.ts` |
-| Workshop Registry Index | strict canonical v3 writer，包含 thumbnail locator 且不公开 artifact pathname | reader 先验证 strict canonical v1/v2/v3 原始 identity，再把已登记的历史 v1/v2 纯迁移为当前 v3 模型；未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `workshop-package-cover.md` / `registry/domain/snapshot-index.ts` |
-| Workshop Registry maintenance HTTP / Preview relay / CLI | Envelope v2，bounded drain 显式写入 `hasMore` | 不读取 v1；未知未来版本失败关闭 | `apps/workshop/src/modules/registry/domain/maintenance-transport.ts` |
-| Workshop ReleaseDocument | strict canonical v2 writer/reader、raw length/hash verifier、Index release cross-check 与 exact Image closure；旧 v1 不读取 | 当前单版本，无历史迁移；未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
+| Workshop Registry Index | strict canonical current-only v1 writer，包含 thumbnail locator 且不公开 artifact pathname | 无历史 reader/migration；先验证 strict canonical 原始 identity，rebaseline 前或未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `workshop-package-cover.md` / `registry/domain/snapshot-index.ts` |
+| Workshop Registry maintenance HTTP / Preview relay / CLI | current-only Envelope v1，bounded drain 显式写入 `hasMore` | 无历史读取；未知未来版本失败关闭 | `apps/workshop/src/modules/registry/domain/maintenance-transport.ts` |
+| Workshop ReleaseDocument | strict canonical current-only v1 writer/reader、raw length/hash verifier、Index release cross-check 与 exact Image closure | 无历史 reader/migration；rebaseline 前或未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
+| Workshop CardManifest / Registry publication source | CardManifest strict current-only v1；publication source current-only Envelope v1 | producer、数据库 CHECK、Registry builder 与生成物原子重建；无历史 reader/migration | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-publication.ts` |
+| Workshop Registry HTTP / consumer page projections | package list、release history、exact release、package detail、release relations、directory page、publisher page 均为 current-only Envelope v1 | 无历史 reader/alias；rebaseline 前或未知未来版本失败关闭 | `registry/domain/contracts.ts` / `registry/domain/public-index-query.ts` |
+| Workshop authoring / moderation transports | authoring dashboard、package availability command、moderation HTTP、moderation audit、package governance 均为 current-only Envelope v1 | producer、persistence 与 consumer 原子切换；无历史 reader/migration | `app/workshop/api/_lib/authoring-http.ts` / `moderation/domain` |
+| Workshop assets / publication persistence | image protocol、Dymod archive verification context、publication build plan、PackageRelease、Workflow failure input/result、cleanup batch/item 均为 current-only v1 | producer、数据库 CHECK、Workflow/cleanup reader 与 fixtures 原子切换；无历史 reader/adapter | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
+| Workshop deployment artifact manifest | current-only Envelope v1，携带 provider、target 与 build configuration SHA-256 | 旧无指纹 shape 与未知未来版本失败关闭；无历史 reader | `apps/workshop/tooling/deployment/contracts.ts` |
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
-| Workshop dependency Resolver request / response | Envelope v2；请求只含 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | Workshop 未上线，producer/consumer 原子 current-only rebaseline；旧 activation/entry-policy v1 与未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
-| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | Preview Envelope v12（Projection V3 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections 与按 activation/role-pool switch 判别的 component choices；组件动作使用 `select-component`；browser view 只保留生产消费的 package intent direction 与 card status/core version，不投影 Worker 内部 transition/closure/coverage/managed-entry/diagnostic 摘要）；Tavern apply Envelope v3（所有能力统一返回完整 source-target plan 与其唯一 evidence ReleaseDocument closure）；detail Envelope v2（node runtime status）；resolver Envelope v2（稳定 solver stage） | 四者属于同一 Workshop build 的内容哈希静态资产，只读取各自当前版本；旧版、未知、损坏或未来版本失败关闭，不保留 migration/alias | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
+| Workshop dependency Resolver request / response | current-only Envelope v1；请求只含 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | Workshop 未上线，producer/consumer 原子 rebaseline；rebaseline 前或未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
+| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | 四者均为 current-only Envelope v1；Preview Projection v1 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections 与按 activation/role-pool switch 判别的 component choices；Tavern apply 为所有响应携带 plan 所需的唯一 evidence ReleaseDocument closure；detail 携带 node runtime status；resolver 携带稳定 solver stage | 四者属于同一 Workshop build 的内容哈希静态资产，只读取各自当前 v1；rebaseline 前、未知、损坏或未来版本失败关闭，不保留 migration/alias | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 

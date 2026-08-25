@@ -13,7 +13,7 @@ import {
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowClaimResultSchema,
-  publicationWorkflowFailureRecordSchemaV2,
+  publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
   publicationWorkflowInputCodec,
@@ -30,8 +30,8 @@ import {
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
   type PublicationWorkflowFailureAddress,
-  type PublicationWorkflowFailureRecordStepResultDataV2,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
+  type PublicationWorkflowFailureRecordStepResultDataV1,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowOperationPhase,
@@ -313,7 +313,7 @@ export async function publishRegistrySnapshotOperation(
 export async function recordPublicationExecutionFailureOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
   const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
   if (!parsed.success) {
     throw new PublicationWorkflowBoundaryError(
@@ -332,12 +332,12 @@ export async function recordPublicationExecutionFailureOperation(
     generation,
     workflowRunId,
   });
-  const failureRecord = publicationWorkflowFailureRecordSchemaV2.parse({
+  const failureRecord = publicationWorkflowFailureRecordSchemaV1.parse({
     address: failureAddress,
     phase,
     failure,
   });
-  let result: PublicationWorkflowFailureRecordStepResultDataV2;
+  let result: PublicationWorkflowFailureRecordStepResultDataV1;
   if (phase.owner === 'core') {
     try {
       await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({

@@ -1,4 +1,5 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -24,10 +25,10 @@ import {
 export const PublicationWorkflowInputSchemaVersion = 1 as const;
 export const PublicationWorkflowClaimedStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowAssetWorkStepInputSchemaVersion = 1 as const;
-export const PublicationWorkflowFailureStepInputSchemaVersion = 2 as const;
+export const PublicationWorkflowFailureStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowPublishRegistryStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowStepOutputSchemaVersion = 1 as const;
-export const PublicationWorkflowFailureRecordStepResultSchemaVersion = 2 as const;
+export const PublicationWorkflowFailureRecordStepResultSchemaVersion = 1 as const;
 export const PublicationWorkflowResultSchemaVersion = 1 as const;
 
 export const publicationWorkflowInputDataSchemaV1 = z.object({
@@ -111,7 +112,7 @@ export const publicationWorkflowOperationPhaseSchema = z.union([
   publicationWorkflowRegistryFailurePhaseSchema,
 ]);
 
-export const publicationWorkflowFailurePhaseContextSchemaV2 =
+export const publicationWorkflowFailurePhaseContextSchemaV1 =
   z.discriminatedUnion('owner', [
     z.strictObject({
       owner: z.literal('core'),
@@ -147,10 +148,10 @@ export const publicationWorkflowFailurePhaseContextSchemaV2 =
     }
   });
 
-export const publicationWorkflowFailureStepInputDataSchemaV2 = z.object({
+export const publicationWorkflowFailureStepInputDataSchemaV1 = z.object({
   ...publicationWorkflowInputDataSchemaV1.shape,
   generation: publicationWorkflowGenerationSchema.nullable(),
-  phase: publicationWorkflowFailurePhaseContextSchemaV2,
+  phase: publicationWorkflowFailurePhaseContextSchemaV1,
   failure: publicationFailureSchemaV1,
 }).superRefine((record, context) => {
   if (
@@ -180,16 +181,14 @@ export const publicationWorkflowFailureStepInputDataSchemaV2 = z.object({
   }
 });
 
-export const publicationWorkflowFailureStepInputEnvelopeSchemaV2 = createEnvelopeSchema(
+export const publicationWorkflowFailureStepInputEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationWorkflowFailureStepInputSchemaVersion,
-  publicationWorkflowFailureStepInputDataSchemaV2,
+  publicationWorkflowFailureStepInputDataSchemaV1,
 );
 
-export const publicationWorkflowFailureStepInputCodec = createVersionedEnvelopeCodec({
+export const publicationWorkflowFailureStepInputCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: PublicationWorkflowFailureStepInputSchemaVersion,
-  dataSchema: publicationWorkflowFailureStepInputDataSchemaV2,
-  persistedSchema: publicationWorkflowFailureStepInputEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
+  dataSchema: publicationWorkflowFailureStepInputDataSchemaV1,
 });
 
 export const publicationWorkflowRunAddressSchemaV1 = z.strictObject({
@@ -206,7 +205,7 @@ export const publicationWorkflowFailureAddressSchemaV1 = z.strictObject({
   generation: publicationWorkflowGenerationSchema.nullable(),
 });
 
-export const publicationWorkflowFailureRecordSchemaV1 = z.strictObject({
+export const publicationWorkflowCoreFailureRecordSchema = z.strictObject({
   address: publicationWorkflowFailureAddressSchemaV1,
   failure: publicationFailureSchemaV1,
 }).superRefine((record, context) => {
@@ -234,12 +233,12 @@ export const publicationWorkflowFailureRecordSchemaV1 = z.strictObject({
   }
 });
 
-export const publicationWorkflowFailureRecordSchemaV2 = z.strictObject({
+export const publicationWorkflowFailureRecordSchemaV1 = z.strictObject({
   address: publicationWorkflowFailureAddressSchemaV1,
-  phase: publicationWorkflowFailurePhaseContextSchemaV2,
+  phase: publicationWorkflowFailurePhaseContextSchemaV1,
   failure: publicationFailureSchemaV1,
 }).superRefine((record, context) => {
-  const durable = publicationWorkflowFailureStepInputDataSchemaV2.safeParse({
+  const durable = publicationWorkflowFailureStepInputDataSchemaV1.safeParse({
     releasePublicationId: record.address.releasePublicationId,
     attemptId: record.address.attemptId,
     generation: record.address.generation,
@@ -257,12 +256,12 @@ export const publicationWorkflowFailureRecordSchemaV2 = z.strictObject({
       });
     }
   }
-  const legacy = publicationWorkflowFailureRecordSchemaV1.safeParse({
+  const base = publicationWorkflowCoreFailureRecordSchema.safeParse({
     address: record.address,
     failure: record.failure,
   });
-  if (!legacy.success) {
-    for (const issue of legacy.error.issues) {
+  if (!base.success) {
+    for (const issue of base.error.issues) {
       context.addIssue({
         code: 'custom',
         path: issue.path,
@@ -446,7 +445,7 @@ export const publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV1 =
 export const publicationWorkflowPublishRegistryStepOutputCodec =
   publicationWorkflowPublishRegistryStepOutputContract.codec;
 
-export const publicationWorkflowFailureRecordStepResultDataSchemaV2 =
+export const publicationWorkflowFailureRecordStepResultDataSchemaV1 =
   z.discriminatedUnion('status', [
     z.object({ status: z.literal('recorded') }),
     z.object({
@@ -455,18 +454,16 @@ export const publicationWorkflowFailureRecordStepResultDataSchemaV2 =
     }),
   ]);
 
-export const publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2 =
+export const publicationWorkflowFailureRecordStepResultEnvelopeSchemaV1 =
   createEnvelopeSchema(
     PublicationWorkflowFailureRecordStepResultSchemaVersion,
-    publicationWorkflowFailureRecordStepResultDataSchemaV2,
+    publicationWorkflowFailureRecordStepResultDataSchemaV1,
   );
 
 export const publicationWorkflowFailureRecordStepResultCodec =
-  createVersionedEnvelopeCodec({
+  createCurrentVersionedEnvelopeCodec({
     schemaVersion: PublicationWorkflowFailureRecordStepResultSchemaVersion,
-    dataSchema: publicationWorkflowFailureRecordStepResultDataSchemaV2,
-    persistedSchema: publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2,
-    migrate: (persisted) => persisted.data,
+    dataSchema: publicationWorkflowFailureRecordStepResultDataSchemaV1,
   });
 
 export const publicationWorkflowResultDataSchemaV1 = z.discriminatedUnion('status', [
@@ -526,11 +523,11 @@ export type PublicationWorkflowAssetWorkStepInputDataV1 = z.infer<
 export type PublicationWorkflowAssetWorkStepInputEnvelopeV1 = z.infer<
   typeof publicationWorkflowAssetWorkStepInputEnvelopeSchemaV1
 >;
-export type PublicationWorkflowFailureStepInputDataV2 = z.infer<
-  typeof publicationWorkflowFailureStepInputDataSchemaV2
+export type PublicationWorkflowFailureStepInputDataV1 = z.infer<
+  typeof publicationWorkflowFailureStepInputDataSchemaV1
 >;
-export type PublicationWorkflowFailureStepInputEnvelopeV2 = z.infer<
-  typeof publicationWorkflowFailureStepInputEnvelopeSchemaV2
+export type PublicationWorkflowFailureStepInputEnvelopeV1 = z.infer<
+  typeof publicationWorkflowFailureStepInputEnvelopeSchemaV1
 >;
 export type PublicationWorkflowRunAddressV1 = z.infer<
   typeof publicationWorkflowRunAddressSchemaV1
@@ -544,8 +541,8 @@ export type PublicationWorkflowFailureAddress = z.infer<
 export type PublicationWorkflowFailureRecordV1 = z.infer<
   typeof publicationWorkflowFailureRecordSchemaV1
 >;
-export type PublicationWorkflowFailureRecordV2 = z.infer<
-  typeof publicationWorkflowFailureRecordSchemaV2
+export type PublicationWorkflowCoreFailureRecord = z.infer<
+  typeof publicationWorkflowCoreFailureRecordSchema
 >;
 export type PublicationWorkflowFailurePhase = z.infer<
   typeof publicationWorkflowFailurePhaseSchema
@@ -556,8 +553,8 @@ export type PublicationWorkflowRegistryFailurePhase = z.infer<
 export type PublicationWorkflowOperationPhase = z.infer<
   typeof publicationWorkflowOperationPhaseSchema
 >;
-export type PublicationWorkflowFailurePhaseContextV2 = z.infer<
-  typeof publicationWorkflowFailurePhaseContextSchemaV2
+export type PublicationWorkflowFailurePhaseContextV1 = z.infer<
+  typeof publicationWorkflowFailurePhaseContextSchemaV1
 >;
 export type ClassifiedPublicationWorkflowFailure = z.infer<
   typeof classifiedPublicationWorkflowFailureSchema
@@ -604,11 +601,11 @@ export type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1 = z.infer<
 export type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV1
 >;
-export type PublicationWorkflowFailureRecordStepResultDataV2 = z.infer<
-  typeof publicationWorkflowFailureRecordStepResultDataSchemaV2
+export type PublicationWorkflowFailureRecordStepResultDataV1 = z.infer<
+  typeof publicationWorkflowFailureRecordStepResultDataSchemaV1
 >;
-export type PublicationWorkflowFailureRecordStepResultEnvelopeV2 = z.infer<
-  typeof publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2
+export type PublicationWorkflowFailureRecordStepResultEnvelopeV1 = z.infer<
+  typeof publicationWorkflowFailureRecordStepResultEnvelopeSchemaV1
 >;
 export type PublicationWorkflowResultDataV1 = z.infer<
   typeof publicationWorkflowResultDataSchemaV1
@@ -664,7 +661,7 @@ export interface WorkshopPublicationWorkflowStepService {
    * exact registered run before claim and never grants ledger, Blob, build, or
    * release mutation authority.
    */
-  recordExecutionFailure(record: PublicationWorkflowFailureRecordV1): Promise<void>;
+  recordExecutionFailure(record: PublicationWorkflowCoreFailureRecord): Promise<void>;
 }
 
 export type PrepareRegistryPublicationWorkflowStepInput = Readonly<{
@@ -693,8 +690,8 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
     error: unknown,
   ): ClassifiedPublicationWorkflowFailure;
   recordExecutionFailure(
-    record: PublicationWorkflowFailureRecordV2,
-  ): Promise<PublicationWorkflowFailureRecordStepResultDataV2>;
+    record: PublicationWorkflowFailureRecordV1,
+  ): Promise<PublicationWorkflowFailureRecordStepResultDataV1>;
 }
 
 export interface WorkshopPublicationWorkflowDispatchService {

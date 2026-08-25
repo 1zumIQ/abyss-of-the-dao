@@ -1,6 +1,6 @@
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -16,7 +16,7 @@ import {
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
 import {
-  trustedCatalogSnapshotEnvelopeSchemaV2,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@/modules/resolution/domain';
 
 import {
@@ -30,8 +30,7 @@ import {
   publicStoreIdentityForEnvironment,
 } from './shared';
 
-/** V1 is the M10 lineage-only envelope; executable publication begins at V2. */
-export const PublicationBuildPlanSchemaVersion = 2 as const;
+export const PublicationBuildPlanSchemaVersion = 1 as const;
 export const FrozenPublicationPlanSchemaVersion = PublicationBuildPlanSchemaVersion;
 
 export const publicationBuildProfileSchemaV1 = z.strictObject({
@@ -44,7 +43,7 @@ export const PUBLICATION_BUILD_PROFILE_V1 = Object.freeze({
   archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 });
 
-export const publicationSourceLineageSchemaV2 = z.strictObject({
+export const publicationSourceLineageSchemaV1 = z.strictObject({
   ...releasePublicationInputDataSchemaV1.shape,
   baseReleaseId: z.uuidv7().nullable(),
 });
@@ -54,17 +53,17 @@ export const publicationSourceLineageSchemaV2 = z.strictObject({
  * Every retry uses this exact plan; runtime configuration may only resolve the
  * named resources and must never replace them with whatever is active later.
  */
-export const frozenPublicationPlanDataSchemaV2 = z.object({
+export const frozenPublicationPlanDataSchemaV1 = z.object({
   configuration: z.literal('configured'),
   plannedReleaseId: packageReleaseIdSchema,
-  sourceLineage: publicationSourceLineageSchemaV2,
+  sourceLineage: publicationSourceLineageSchemaV1,
   environment: publicationEnvironmentSchema,
   trustDomain: dymodTrustDomainSchema,
   keyId: dymodKeyIdSchema,
   buildProfile: publicationBuildProfileSchemaV1,
   publicStoreIdentity: publicationPublicStoreIdentitySchema,
   publicOrigin: publicationPublicOriginSchema,
-  approvalCatalog: trustedCatalogSnapshotEnvelopeSchemaV2,
+  approvalCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
 }).superRefine((plan, context) => {
@@ -84,57 +83,22 @@ export const frozenPublicationPlanDataSchemaV2 = z.object({
   }
 });
 
-export const publicationBuildPlanReadDataSchemaV2 =
-  frozenPublicationPlanDataSchemaV2;
-
-export const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(
+export const publicationBuildPlanEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationBuildPlanSchemaVersion,
-  frozenPublicationPlanDataSchemaV2,
+  frozenPublicationPlanDataSchemaV1,
 );
 
-export const publicationBuildPlanPersistedSchema =
-  publicationBuildPlanEnvelopeSchemaV2;
-
-export const publicationBuildPlanReadCodec = createVersionedEnvelopeCodec({
+export const publicationBuildPlanCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,
-  dataSchema: publicationBuildPlanReadDataSchemaV2,
-  persistedSchema: publicationBuildPlanPersistedSchema,
-  migrate: (persisted) => persisted.data,
+  dataSchema: frozenPublicationPlanDataSchemaV1,
 });
-
-const publicationBuildPlanWriterCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PublicationBuildPlanSchemaVersion,
-  dataSchema: frozenPublicationPlanDataSchemaV2,
-  persistedSchema: publicationBuildPlanEnvelopeSchemaV2,
-  migrate: (persisted) => persisted.data,
-});
-
-/**
- * The rebuilt database only contains configured V2 plans. Unknown or historical
- * database rows fail closed instead of retaining a lineage-only reader.
- */
-export const publicationBuildPlanCodec = Object.freeze({
-  ...publicationBuildPlanReadCodec,
-  currentSchema: publicationBuildPlanWriterCodec.currentSchema,
-  encode: publicationBuildPlanWriterCodec.encode,
-  encodeJson: publicationBuildPlanWriterCodec.encodeJson,
-});
-
-export function requireExecutablePublicationBuildPlan(
-  plan: PublicationBuildPlanReadDataV2,
-): FrozenPublicationPlanV2 {
-  return frozenPublicationPlanDataSchemaV2.parse(plan);
-}
 
 export type PublicationBuildProfileV1 = z.infer<
   typeof publicationBuildProfileSchemaV1
 >;
-export type PublicationSourceLineageV2 = z.infer<
-  typeof publicationSourceLineageSchemaV2
+export type PublicationSourceLineageV1 = z.infer<
+  typeof publicationSourceLineageSchemaV1
 >;
-export type FrozenPublicationPlanV2 = z.infer<
-  typeof frozenPublicationPlanDataSchemaV2
->;
-export type PublicationBuildPlanReadDataV2 = z.infer<
-  typeof publicationBuildPlanReadDataSchemaV2
+export type FrozenPublicationPlanV1 = z.infer<
+  typeof frozenPublicationPlanDataSchemaV1
 >;

@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 
 import {
   describePackageInstallState,
@@ -59,7 +59,7 @@ vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
 }));
 
 const packageId = 'dlc:daoyuan.actions';
-const item: ConsumerDirectoryItemV2 = {
+const item: ConsumerDirectoryItemV1 = {
   packageId,
   type: 'dlc',
   publisher: null,

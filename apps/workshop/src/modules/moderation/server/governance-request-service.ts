@@ -9,7 +9,7 @@ import {
 } from '@/modules/identity/server';
 import type {
   ListWorkshopPackageGovernanceQueryV1,
-  WorkshopPackageGovernanceReadModelV2,
+  WorkshopPackageGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 
 import type { WorkshopPackageGovernanceService } from './governance-service';
@@ -26,7 +26,7 @@ export type WorkshopPackageGovernanceRequestService = Readonly<{
     request: Request,
     query: ListWorkshopPackageGovernanceQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageGovernanceReadModelV2>;
+  ) => Promise<WorkshopPackageGovernanceReadModelV1>;
 }>;
 
 function authenticationRequired(): WorkshopIdentityError {

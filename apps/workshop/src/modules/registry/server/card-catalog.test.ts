@@ -11,7 +11,7 @@ describe('published Workshop Registry CardManifest catalog wiring', () => {
   it('keeps full graph validation dormant when maintenance loads reviewed envelopes', async () => {
     const reviewed = Object.freeze({
       cardManifestHash: `sha256:${'a'.repeat(64)}`,
-      envelope: { schemaVersion: 2, data: { coreVersion: '5.2.0' } },
+      envelope: { schemaVersion: 1, data: { coreVersion: '5.2.0' } },
       manifest: { coreVersion: '5.2.0' },
     }) as unknown as PublishedCardManifestReviewedSnapshot;
     const loadSnapshot = vi.fn<(

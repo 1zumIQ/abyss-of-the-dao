@@ -13,10 +13,10 @@ import type {
 import {
   resolvePrePublicationCandidate,
   trustedCardManifestSchemaV1,
-  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotDataSchemaV1,
   type PrePublicationPackageCandidateV1,
   type TrustedCardManifestV1,
-  type TrustedPackageV2,
+  type TrustedPackageV1,
 } from '@/modules/resolution/domain';
 
 export type RegistryCardManifestDriftFailureReason =
@@ -84,7 +84,7 @@ async function projectTrustedCardManifest(
   });
 }
 
-function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
+function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV1[] {
   return index.packages.map((pkg) => {
     const type = pkg.availability === 'available'
       ? pkg.type
@@ -107,8 +107,8 @@ function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2
 }
 
 function releaseCandidate(
-  pkg: TrustedPackageV2,
-  release: TrustedPackageV2['releases'][number],
+  pkg: TrustedPackageV1,
+  release: TrustedPackageV1['releases'][number],
 ): PrePublicationPackageCandidateV1 {
   return {
     id: pkg.id,
@@ -136,14 +136,14 @@ export async function recomputeRegistryCardManifestDriftV1(
   targetManifests: readonly RegistryCardManifestV1[],
   currentIndex: RegistryIndex,
 ): Promise<RegistryCardManifestDriftProofV1> {
-  let catalog: ReturnType<typeof trustedCatalogSnapshotDataSchemaV2.parse>;
+  let catalog: ReturnType<typeof trustedCatalogSnapshotDataSchemaV1.parse>;
   try {
     const cardManifests = await Promise.all(
       [...targetManifests]
         .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
         .map(projectTrustedCardManifest),
     );
-    catalog = trustedCatalogSnapshotDataSchemaV2.parse({
+    catalog = trustedCatalogSnapshotDataSchemaV1.parse({
       cardManifests,
       packages: projectTrustedPackages(currentIndex),
     });

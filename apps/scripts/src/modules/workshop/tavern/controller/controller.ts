@@ -3,12 +3,12 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   encodeWorkshopTavernSnapshotBytesV1,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV1,
-  type WorkshopTavernApplyPlanV3,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernArtifactTransferV1,
@@ -77,7 +77,7 @@ type WorkshopTavernHostMessageBody =
 
 export type WorkshopTavernArtifactVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV3;
+    plan: WorkshopTavernApplyPlanV1;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Promise<WorkshopDymodVerifiedTransport>;
@@ -135,7 +135,7 @@ type CaptureRecord = Readonly<{
 type PreparedPlan = Readonly<{
   previewId: string;
   capture: CaptureRecord;
-  plan: WorkshopTavernApplyPlanV3;
+  plan: WorkshopTavernApplyPlanV1;
   verification: WorkshopDymodVerifiedTransport;
   source: MaterializedApplySource;
   target: MaterializedApplyTarget;
@@ -778,7 +778,7 @@ function createSnapshotProjection(
 
 function assertPlanClosure(
   prepared: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
 ): void {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
@@ -880,7 +880,7 @@ function exactReusableEntityMetadata(
 }
 
 function applyHashPayload(
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   target: MaterializedApplyTarget,
 ) {
   return {
@@ -895,7 +895,7 @@ function applyHashPayload(
 }
 
 async function applyHash(
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   target: MaterializedApplyTarget,
 ): Promise<string> {
   return domainHash(
@@ -967,7 +967,7 @@ type VerifiedEvidence = Readonly<{
 }>;
 
 function verifiedEvidenceLookup(
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   verification: WorkshopDymodVerifiedTransport,
 ): ReadonlyMap<string, VerifiedEvidence> {
   if (!sameJson(plan.registry, verification.registry.identity)) {
@@ -1023,7 +1023,7 @@ function verifiedEvidenceLookup(
 
 function componentSelectionState(
   selection: WorkshopTavernComponentSelection | null,
-): WorkshopTavernApplyPlanV3['source']['componentSelection'] {
+): WorkshopTavernApplyPlanV1['source']['componentSelection'] {
   return selection === null
     ? null
     : {
@@ -1051,7 +1051,7 @@ function planIdentity(
 
 function materializeApplySource(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
   if (!sameJson(
@@ -1240,7 +1240,7 @@ function materializeApplySource(
 
 function materializeApplyTarget(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   source: MaterializedApplySource,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
   createRegexId: () => string,
@@ -1609,7 +1609,7 @@ function cardRegexObservable(
 
 function createApplyReadbackScope(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   source: MaterializedApplySource,
 ): ApplyReadbackScope {
   const packageRegexIds = new Set(source.regexes.map(({ regex }) => regex.id));
@@ -2310,7 +2310,7 @@ export class WorkshopTavernController {
     try {
       const capture = this.#capture;
       if (!capture) throw new TypeError('Snapshot is unavailable');
-      const plan = workshopTavernApplyPlanSchemaV3.parse(message.plan);
+      const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
       failureDiagnostic = {
         stage: 'action-input',
         field: 'registry-snapshot',

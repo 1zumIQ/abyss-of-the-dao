@@ -6,13 +6,13 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPublisherProfileChangedMutationV2,
-  type RegistryPackageRestoredMutationV3,
-  type RegistryPackageWithdrawnMutationV2,
-  type RegistryAvailablePackageReleaseV3,
+  type RegistryPublisherProfileChangedMutationV1,
+  type RegistryPackageRestoredMutationV1,
+  type RegistryPackageWithdrawnMutationV1,
+  type RegistryAvailablePackageReleaseV1,
   type RegistryReleasePublishedPackageV1,
-  type RegistryReleaseRestoredMutationV2,
-  type RegistryReleaseYankedMutationV2,
+  type RegistryReleaseRestoredMutationV1,
+  type RegistryReleaseYankedMutationV1,
 } from '@/modules/registry/domain';
 
 import type {
@@ -25,23 +25,23 @@ import type {
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV3;
+  source: RegistryPackageWithdrawnMutationV1 | RegistryPackageRestoredMutationV1;
 }>;
 
 export type RegistryReleaseAvailabilityTarget = Readonly<{
   packageRecordId: string;
   sourceChangedAt: string;
-  source: RegistryReleaseYankedMutationV2 | RegistryReleaseRestoredMutationV2;
+  source: RegistryReleaseYankedMutationV1 | RegistryReleaseRestoredMutationV1;
 }>;
 
 export type RegistryPublisherProfileTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPublisherProfileChangedMutationV2;
+  source: RegistryPublisherProfileChangedMutationV1;
 }>;
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
   package: RegistryReleasePublishedPackageV1;
-  releases: readonly RegistryAvailablePackageReleaseV3[];
+  releases: readonly RegistryAvailablePackageReleaseV1[];
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;

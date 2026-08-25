@@ -5,10 +5,10 @@ import {
   publisherPackageListQueryEnvelopeSchemaV1,
 } from '@/modules/registry/domain';
 import {
-  consumerDirectoryPageEnvelopeSchemaV2,
+  consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageEnvelopeSchemaV1,
-  consumerPublisherPageEnvelopeSchemaV2,
+  consumerPublisherPageEnvelopeSchemaV1,
 } from '@/modules/registry/domain';
 import type {
   ConsumerReleaseAssetPageV1,
@@ -52,11 +52,11 @@ export const workshopConsumerRegistryQueryResultSchemaV1 = z.discriminatedUnion(
   [
     z.object({
       kind: z.literal('directory'),
-      projection: consumerDirectoryPageEnvelopeSchemaV2,
+      projection: consumerDirectoryPageEnvelopeSchemaV1,
     }),
     z.object({
       kind: z.literal('publisher'),
-      projection: consumerPublisherPageEnvelopeSchemaV2,
+      projection: consumerPublisherPageEnvelopeSchemaV1,
     }),
     z.object({
       kind: z.literal('latest-package'),

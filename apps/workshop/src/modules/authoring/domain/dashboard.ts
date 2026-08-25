@@ -89,11 +89,8 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   isReadOnly: z.boolean(),
   removedAt: timestampSchema.nullable(),
   latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
-  // Field presence is additive, but the nested target shape changed within this
-  // schema version (contentVersion added): producers and readers rebaseline together.
-  thumbnailPreview: workshopDraftAssetPreviewTargetSchemaV1.nullable().default(null),
-  // Same-version additive field: absent in older responses, readers default it to null.
-  latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable().default(null),
+  thumbnailPreview: workshopDraftAssetPreviewTargetSchemaV1.nullable(),
+  latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable(),
   actions: z.array(workshopAuthoringDashboardActionSchemaV1).max(2),
   lastChangedAt: timestampSchema,
 }).superRefine((item, context) => {
@@ -106,7 +103,7 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   }
 });
 
-export const workshopAuthoringUsageSchemaV2 = z.strictObject({
+export const workshopAuthoringUsageSchemaV1 = z.strictObject({
   unpublishedContentBytes: z.number().int().nonnegative().safe(),
   unpublishedContentQuotaBytes: z.literal(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES),
   unpublishedPrivateBlobBytes: z.number().int().nonnegative().safe(),
@@ -134,21 +131,21 @@ export const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
   publishedPackageCount: z.number().int().nonnegative().safe(),
 });
 
-/** Current Dashboard data contract. API writers pair this with envelope version 2. */
-export const workshopAuthoringDashboardSchemaV2 = z.object({
+/** Current Dashboard data contract. API writers pair this with envelope version 1. */
+export const workshopAuthoringDashboardSchemaV1 = z.object({
   permissions: z.strictObject({
     canCreateMod: z.boolean(),
     canCreateDlc: z.boolean(),
   }),
-  usage: workshopAuthoringUsageSchemaV2,
+  usage: workshopAuthoringUsageSchemaV1,
   counts: workshopAuthoringDashboardCountsSchemaV1,
   packages: z.array(workshopAuthoringDashboardPackageSchemaV1),
 });
 
 /** HTTP reader accepts only the undeployed Dashboard's current wire version. */
 export const workshopAuthoringDashboardEnvelopeReaderSchema = createEnvelopeSchema(
-  2,
-  workshopAuthoringDashboardSchemaV2,
+  1,
+  workshopAuthoringDashboardSchemaV1,
 ).transform(({ data }) => data);
 
 export type WorkshopAuthoringDashboardStageV1 = z.infer<
@@ -166,13 +163,13 @@ export type WorkshopAuthoringDashboardRejectionV1 = z.infer<
 export type WorkshopAuthoringDashboardPackageV1 = z.infer<
   typeof workshopAuthoringDashboardPackageSchemaV1
 >;
-export type WorkshopAuthoringDashboardV2 = z.infer<
-  typeof workshopAuthoringDashboardSchemaV2
+export type WorkshopAuthoringDashboardV1 = z.infer<
+  typeof workshopAuthoringDashboardSchemaV1
 >;
 
 /** First authenticated visit before the mutation boundary provisions a Workshop profile. */
-export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV2 {
-  return workshopAuthoringDashboardSchemaV2.parse({
+export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV1 {
+  return workshopAuthoringDashboardSchemaV1.parse({
     permissions: { canCreateMod: true, canCreateDlc: false },
     usage: {
       unpublishedContentBytes: 0,

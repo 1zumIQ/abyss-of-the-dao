@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -11,18 +10,18 @@ import {
   localPreviewSolverInputSchemaV1,
 } from '@/modules/local-preview/domain/resolver/wire';
 
-export const WorkshopResolverWorkerProtocolSchemaVersion = 2 as const;
+export const WorkshopResolverWorkerProtocolSchemaVersion = 1 as const;
 
 const requestIdSchema = z.number().int().positive().safe();
 const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 
-const resolverWorkerRequestDataSchemaV2 = z.strictObject({
+const resolverWorkerRequestDataSchemaV1 = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
   input: localPreviewSolverInputSchemaV1,
 });
 
-const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
+const resolverWorkerResponseDataSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('result'),
     requestId: requestIdSchema,
@@ -36,53 +35,43 @@ const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const requestCodec = createVersionedEnvelopeCodec({
+const requestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerRequestDataSchemaV2,
-  persistedSchema: createEnvelopeSchema(
-    WorkshopResolverWorkerProtocolSchemaVersion,
-    resolverWorkerRequestDataSchemaV2,
-  ),
-  migrate: ({ data }) => data,
+  dataSchema: resolverWorkerRequestDataSchemaV1,
 });
 
-const responseCodec = createVersionedEnvelopeCodec({
+const responseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerResponseDataSchemaV2,
-  persistedSchema: createEnvelopeSchema(
-    WorkshopResolverWorkerProtocolSchemaVersion,
-    resolverWorkerResponseDataSchemaV2,
-  ),
-  migrate: ({ data }) => data,
+  dataSchema: resolverWorkerResponseDataSchemaV1,
 });
 
-export type WorkshopResolverWorkerRequestV2 = z.infer<
-  typeof resolverWorkerRequestDataSchemaV2
+export type WorkshopResolverWorkerRequestV1 = z.infer<
+  typeof resolverWorkerRequestDataSchemaV1
 >;
-export type WorkshopResolverWorkerResponseV2 = z.infer<
-  typeof resolverWorkerResponseDataSchemaV2
+export type WorkshopResolverWorkerResponseV1 = z.infer<
+  typeof resolverWorkerResponseDataSchemaV1
 >;
 
-export function encodeWorkshopResolverWorkerRequestV2(
-  input: WorkshopResolverWorkerRequestV2,
+export function encodeWorkshopResolverWorkerRequestV1(
+  input: WorkshopResolverWorkerRequestV1,
 ) {
   return requestCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerRequestV2(
+export function decodeWorkshopResolverWorkerRequestV1(
   input: unknown,
-): WorkshopResolverWorkerRequestV2 {
+): WorkshopResolverWorkerRequestV1 {
   return requestCodec.decode(input).data;
 }
 
-export function encodeWorkshopResolverWorkerResponseV2(
-  input: WorkshopResolverWorkerResponseV2,
+export function encodeWorkshopResolverWorkerResponseV1(
+  input: WorkshopResolverWorkerResponseV1,
 ) {
   return responseCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerResponseV2(
+export function decodeWorkshopResolverWorkerResponseV1(
   input: unknown,
-): WorkshopResolverWorkerResponseV2 {
+): WorkshopResolverWorkerResponseV1 {
   return responseCodec.decode(input).data;
 }

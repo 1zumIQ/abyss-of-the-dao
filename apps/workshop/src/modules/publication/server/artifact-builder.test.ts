@@ -8,7 +8,7 @@ import {
 import {
   dymodTestSigningKeyId,
 } from '@/modules/dymod/server';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
   publicationBuildPlanCodec,
@@ -371,7 +371,7 @@ describe('publication artifact builder', () => {
     const input = fixture();
     const [manifest, ...remainingManifests] = input.trustedCatalog.cardManifests;
     expect(manifest).toBeDefined();
-    const driftedCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
+    const driftedCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
       ...input.trustedCatalog,
       cardManifests: [{
         ...manifest!,

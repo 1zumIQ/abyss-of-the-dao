@@ -16,7 +16,7 @@ import {
 } from '#workshop/provider/maintenance-targets';
 import type { WorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import {
-  workshopRegistryMaintenanceSummarySchemaV2,
+  workshopRegistryMaintenanceSummarySchemaV1,
   type WorkshopRegistryMaintenanceExecution,
 } from '@/modules/registry/domain';
 import type { WorkshopPreviewRegistryMaintenanceRelay } from './preview-relay';
@@ -79,9 +79,9 @@ export function createWorkshopRegistryMaintenanceHttpHandlers(
         dependencies.relayPreviewMaintenance,
       );
       return createPrivateWorkshopMaintenanceJsonResponse(
-        workshopRegistryMaintenanceSummarySchemaV2,
+        workshopRegistryMaintenanceSummarySchemaV1,
         {
-          schemaVersion: 2,
+          schemaVersion: 1,
           data: {
             environment: authorization.executionEnvironment,
             local: targets.local,

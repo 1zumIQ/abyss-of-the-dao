@@ -20,13 +20,13 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import { createLocalPreviewGraphViewModelV2 } from './graph';
+import { createLocalPreviewGraphViewModelV1 } from './graph';
 import {
   LocalPreviewViewModelProfileError,
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-import { localPreviewProjectionSchemaV3 } from './contracts';
+import { localPreviewProjectionSchemaV1 } from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -531,7 +531,7 @@ describe('local preview UI view models', () => {
       componentExclusions: [...baseline.componentExclusions, OPTIONAL_ID],
     }) as LocalPreviewProposalStateV1;
     const diff = createLocalPreviewDiffV1(proposal);
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       diff,
       verdict,
@@ -578,7 +578,7 @@ describe('local preview UI view models', () => {
       components: baseline.actual!.components.filter(({ id }) => id !== OPTIONAL_ID),
     }) as LocalPreviewActualStateV1;
     const applied = createLocalPreviewProposalStateV1(appliedActual);
-    const appliedGraph = createLocalPreviewGraphViewModelV2({
+    const appliedGraph = createLocalPreviewGraphViewModelV1({
       state: applied,
       diff: createLocalPreviewDiffV1(applied),
       verdict,
@@ -597,7 +597,7 @@ describe('local preview UI view models', () => {
       ...applied,
       components: baseline.components,
     }) as LocalPreviewProposalStateV1;
-    const activationGraph = createLocalPreviewGraphViewModelV2({
+    const activationGraph = createLocalPreviewGraphViewModelV1({
       state: activationProposal,
       diff: createLocalPreviewDiffV1(activationProposal),
       verdict,
@@ -612,7 +612,7 @@ describe('local preview UI view models', () => {
       });
     expect(activationGraph.summary.accessibleText).toContain('准备激活组件 1 项');
 
-    const readOnlyGraph = createLocalPreviewGraphViewModelV2({
+    const readOnlyGraph = createLocalPreviewGraphViewModelV1({
       state: baseline,
       diff: createLocalPreviewDiffV1(baseline),
       verdict,
@@ -632,7 +632,7 @@ describe('local preview UI view models', () => {
         ? { ...pkg, provenance: 'solver' as const }
         : pkg),
     }) as LocalPreviewProposalStateV1;
-    const solverGraph = createLocalPreviewGraphViewModelV2({
+    const solverGraph = createLocalPreviewGraphViewModelV1({
       state: solverProposal,
       diff: createLocalPreviewDiffV1(solverProposal),
       verdict,
@@ -649,7 +649,7 @@ describe('local preview UI view models', () => {
       ...baseline,
       hardExclusions: [...baseline.hardExclusions, CHANGED_ID],
     }) as LocalPreviewProposalStateV1;
-    const excludedGraph = createLocalPreviewGraphViewModelV2({
+    const excludedGraph = createLocalPreviewGraphViewModelV1({
       state: excludedProposal,
       diff: createLocalPreviewDiffV1(excludedProposal),
       verdict,
@@ -673,7 +673,7 @@ describe('local preview UI view models', () => {
         )),
       },
     }) as LocalPreviewProposalStateV1;
-    const unaddressableGraph = createLocalPreviewGraphViewModelV2({
+    const unaddressableGraph = createLocalPreviewGraphViewModelV1({
       state: unaddressableProposal,
       diff: createLocalPreviewDiffV1(unaddressableProposal),
       verdict,
@@ -686,7 +686,7 @@ describe('local preview UI view models', () => {
 
   it('keeps the selected role-pool solution visible and offers its alternative', () => {
     const proposal = characterImplementationState('legacy');
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -726,7 +726,7 @@ describe('local preview UI view models', () => {
 
   it('keeps a custom carrier content warning out of its component title', () => {
     const proposal = characterImplementationState('legacy', 'custom');
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -745,7 +745,7 @@ describe('local preview UI view models', () => {
     const proposal = characterImplementationState('workshop');
     const diff = createLocalPreviewDiffV1(proposal);
     const registryIndex = characterImplementationIndex();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff,
@@ -806,7 +806,7 @@ describe('local preview UI view models', () => {
         releases: [release('1.0.0', {}, { [CORE_ID]: '^5.2.0' })],
       }],
     });
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -832,7 +832,7 @@ describe('local preview UI view models', () => {
 
   it('keeps transitive CardComponent dependencies when every member entry is off', () => {
     const baseline = state();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: baseline,
       readOnly: false,
       diff: createLocalPreviewDiffV1(baseline),
@@ -853,7 +853,7 @@ describe('local preview UI view models', () => {
 
   it('keeps an empty structural aggregate installed with unknown runtime status', () => {
     const proposal = state();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -869,7 +869,7 @@ describe('local preview UI view models', () => {
 
   it('builds one deterministic proposed-selected graph with readable non-color states', () => {
     const proposal = state();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -941,7 +941,7 @@ describe('local preview UI view models', () => {
         'MODIFIED_LOCAL_CONTENT',
       ],
     };
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -968,7 +968,7 @@ describe('local preview UI view models', () => {
   it('groups one unified diff and keeps conflict evidence minimal and stable', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff,
@@ -1025,7 +1025,7 @@ describe('local preview UI view models', () => {
       reason: 'checking',
       diagnosticCodes: ['DECLARED_CONFLICT'],
     };
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -1053,7 +1053,7 @@ describe('local preview UI view models', () => {
       reason: 'resolution-incomplete',
       diagnosticCodes: ['DEPENDENCY_MISSING'],
     };
-    const missingGraph = createLocalPreviewGraphViewModelV2({
+    const missingGraph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -1085,7 +1085,7 @@ describe('local preview UI view models', () => {
       reason: 'resolution-incomplete',
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_RANGE_UNSATISFIED'],
     };
-    const cyclicGraph = createLocalPreviewGraphViewModelV2({
+    const cyclicGraph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -1125,7 +1125,7 @@ describe('local preview UI view models', () => {
         ? { ...pkg, entries: [entry(ENTRY_OPTIONAL, false)] }
         : pkg),
     }) as LocalPreviewProposalStateV1;
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: unverifiedProposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(unverifiedProposal),
@@ -1157,7 +1157,7 @@ describe('local preview UI view models', () => {
           ? ['CARD_MANIFEST_NAME_MISMATCH']
           : [],
       };
-      const graph = createLocalPreviewGraphViewModelV2({
+      const graph = createLocalPreviewGraphViewModelV1({
         state: proposal,
         readOnly: false,
         diff: createLocalPreviewDiffV1(proposal),
@@ -1180,7 +1180,7 @@ describe('local preview UI view models', () => {
 
   it('keeps machine IDs out of every accessibility announcement', () => {
     const proposal = state();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -1224,7 +1224,7 @@ describe('local preview UI view models', () => {
       ),
       summary: {},
     } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
-    expect(() => createLocalPreviewGraphViewModelV2({
+    expect(() => createLocalPreviewGraphViewModelV1({
       state: contextState('pending'),
       readOnly: false,
       diff: oversizedNodeDiff,
@@ -1254,7 +1254,7 @@ describe('local preview UI view models', () => {
     })).toThrowError(LocalPreviewViewModelProfileError);
 
     const proposal = contextState('pending');
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff: createLocalPreviewDiffV1(proposal),
@@ -1284,7 +1284,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
     const registryIndex = verifiedIndex();
-    const graph = createLocalPreviewGraphViewModelV2({
+    const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       readOnly: false,
       diff,
@@ -1315,12 +1315,12 @@ describe('local preview UI view models', () => {
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
     )).toMatchObject({ title: '可选组件' });
-    expect(localPreviewProjectionSchemaV3.parse(resolved).kind).toBe('resolved');
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       packages: resolved.packages.filter(({ packageId }) => packageId !== CHANGED_ID),
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       packages: resolved.packages.map((selection) => (
         selection.packageId === REMOVED_ID
@@ -1328,11 +1328,11 @@ describe('local preview UI view models', () => {
           : selection
       )),
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       kind: 'actual-only',
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1342,7 +1342,7 @@ describe('local preview UI view models', () => {
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1362,7 +1362,7 @@ describe('local preview UI view models', () => {
       throw new TypeError('Expected an entry diff group');
     }
     const wrongEntryGroupId = entryGroup.groupId === 'added' ? 'removed' : 'added';
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1382,7 +1382,7 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1401,7 +1401,7 @@ describe('local preview UI view models', () => {
       .flatMap(({ items }) => items)
       .find(({ beforeVersion }) => beforeVersion !== null);
     if (!versionedItem) throw new TypeError('Expected a versioned diff item');
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       diff: {
         ...unified,
@@ -1414,13 +1414,13 @@ describe('local preview UI view models', () => {
       },
     })).toThrow();
 
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       overlay: { ...overlay, state: 'clear' },
     })).toThrow();
     const firstOverlayItem = overlay.items[0];
     if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       overlay: {
         ...overlay,
@@ -1432,7 +1432,7 @@ describe('local preview UI view models', () => {
           : item),
       },
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV3.parse({
+    expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       graph: {
         ...graph,

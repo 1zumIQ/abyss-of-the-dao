@@ -3,7 +3,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { LocalPreviewGraphEdgeViewModelV2 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
 
 import type { DependencyGraphEdgeData } from './dependency-graph-layout';
 
@@ -17,8 +17,8 @@ import { DependencyGraphEdge } from './DependencyGraphEdge';
 import { dependencyGraphEdgeTooltip } from './DependencyGraphTooltip';
 
 function edgeViewModel(
-  overrides: Partial<LocalPreviewGraphEdgeViewModelV2> = {},
-): LocalPreviewGraphEdgeViewModelV2 {
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
+): LocalPreviewGraphEdgeViewModelV1 {
   return {
     edgeId: 'dependency:a->b',
     kind: 'dependency',
@@ -40,7 +40,7 @@ function edgeViewModel(
 }
 
 function edgeData(
-  overrides: Partial<LocalPreviewGraphEdgeViewModelV2> = {},
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
 ): DependencyGraphEdgeData {
   return {
     viewModel: edgeViewModel(overrides),

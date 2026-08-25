@@ -1,19 +1,20 @@
 import 'server-only';
 
 import {
-  createDrizzleWorkshopRegistryPersistence,
-  loadPublishedWorkshopRegistryCardCatalog,
   type WorkshopRegistryCardCatalogLoader,
-  type WorkshopRegistryPersistence,
 } from '@/modules/registry/server';
 
 import type { WorkshopAuthoringRelationCatalog } from './service';
 
+export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
+  readAvailableTargetPackageIds: (
+    transaction: Transaction,
+    packageIds: readonly string[],
+  ) => Promise<readonly string[]>;
+}>;
+
 export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
-  persistence: Pick<
-    WorkshopRegistryPersistence<Transaction>,
-    'readAvailableTargetPackageIds'
-  >,
+  lookup: WorkshopAuthoringRegistryRelationLookup<Transaction>,
   loadCardCatalog: WorkshopRegistryCardCatalogLoader,
 ): WorkshopAuthoringRelationCatalog<Transaction> {
   return Object.freeze({
@@ -29,7 +30,7 @@ export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
       if (packageTargetIds.length === 0) return true;
 
       const availablePackageIds = new Set(
-        await persistence.readAvailableTargetPackageIds(
+        await lookup.readAvailableTargetPackageIds(
           transaction,
           packageTargetIds,
         ),
@@ -37,11 +38,4 @@ export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
       return packageTargetIds.every((targetId) => availablePackageIds.has(targetId));
     },
   });
-}
-
-export function createRuntimeWorkshopAuthoringRelationCatalog() {
-  return createWorkshopAuthoringRegistryRelationCatalog(
-    createDrizzleWorkshopRegistryPersistence(),
-    loadPublishedWorkshopRegistryCardCatalog,
-  );
 }

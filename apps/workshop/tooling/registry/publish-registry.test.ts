@@ -25,7 +25,7 @@ function maintenanceResponse(
   relayedPreview: typeof published | null,
 ): Response {
   return Response.json({
-    schemaVersion: 2,
+    schemaVersion: 1,
     data: { environment, local: published, relayedPreview },
   });
 }
@@ -104,7 +104,7 @@ describe('Workshop Registry publication CLI', () => {
     })).toThrow('preview credentials are invalid');
   });
 
-  it('publishes Preview with both private headers and validates its V2 response', async () => {
+  it('publishes Preview with both private headers and validates its v1 response', async () => {
     const fetchImplementation = vi.fn<typeof fetch>(async () => (
       maintenanceResponse('preview', null)
     ));
@@ -166,7 +166,7 @@ describe('Workshop Registry publication CLI', () => {
     )).rejects.toThrow('HTTP 503');
     await expect(publishWorkshopRegistry(
       configuration,
-      async () => Response.json({ schemaVersion: 3, data: {} }),
+      async () => Response.json({ schemaVersion: 2, data: {} }),
     )).rejects.toThrow('response is invalid');
   });
 

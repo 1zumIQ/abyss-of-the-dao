@@ -11,7 +11,7 @@ import {
 import type { z } from 'zod';
 
 import {
-  registryAvailablePackageSchemaV3,
+  registryAvailablePackageSchemaV1,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -351,7 +351,7 @@ export async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const normalizedTarget = registryAvailablePackageSchemaV3.parse(
+    const normalizedTarget = registryAvailablePackageSchemaV1.parse(
       source.targetPackage,
     );
     const normalizedRelease = normalizedTarget.releases.find(
@@ -363,7 +363,7 @@ export async function prepareRequest(
         'Registry release target does not contain its frozen release',
       );
     }
-    const currentTarget = registryAvailablePackageSchemaV3.parse({
+    const currentTarget = registryAvailablePackageSchemaV1.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',

@@ -16,7 +16,7 @@ import {
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the current-only browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 11 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 /**
  * The current host contract depends on SillyTavern's public
  * `writeExtensionFieldBulk` character writer.
@@ -1004,7 +1004,7 @@ function evidenceReleaseKey(
   });
 }
 
-export const workshopTavernSourceTargetApplyPlanSchemaV3 = z.strictObject({
+export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   kind: z.literal('source-target'),
   snapshotId: opaqueIdSchema,
   registry: workshopTavernRegistryIdentitySchemaV1,
@@ -1141,8 +1141,8 @@ export const workshopTavernSourceTargetApplyPlanSchemaV3 = z.strictObject({
   }
 });
 
-export const workshopTavernApplyPlanSchemaV3 =
-  workshopTavernSourceTargetApplyPlanSchemaV3;
+export const workshopTavernApplyPlanSchemaV1 =
+  workshopTavernSourceTargetApplyPlanSchemaV1;
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
@@ -1182,7 +1182,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       ...frameMessageBase,
       type: z.literal('prepare-apply'),
       actionId: actionIdSchema,
-      plan: workshopTavernApplyPlanSchemaV3,
+      plan: workshopTavernApplyPlanSchemaV1,
       registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1,
       artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
         .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
@@ -1454,10 +1454,10 @@ export type WorkshopTavernPlanTargetPackageV1 = z.infer<
 export type WorkshopTavernCardRegexStateV1 = z.infer<
   typeof workshopTavernCardRegexStateSchemaV1
 >;
-export type WorkshopTavernSourceTargetApplyPlanV3 = z.infer<
-  typeof workshopTavernSourceTargetApplyPlanSchemaV3
+export type WorkshopTavernSourceTargetApplyPlanV1 = z.infer<
+  typeof workshopTavernSourceTargetApplyPlanSchemaV1
 >;
-export type WorkshopTavernApplyPlanV3 = WorkshopTavernSourceTargetApplyPlanV3;
+export type WorkshopTavernApplyPlanV1 = WorkshopTavernSourceTargetApplyPlanV1;
 export type WorkshopTavernArtifactTransferV1 = z.infer<
   typeof workshopTavernArtifactTransferSchemaV1
 >;

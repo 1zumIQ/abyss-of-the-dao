@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   PublicationFailureV1,
-  PublicationWorkflowFailurePhaseContextV2,
+  PublicationWorkflowFailurePhaseContextV1,
 } from '@/modules/publication/domain';
 import {
   publicationFailureClassificationSchema,
@@ -27,7 +27,7 @@ export class PublicationWorkflowTerminalError extends Error {
   readonly retryable: boolean;
 
   constructor(
-    phase: PublicationWorkflowFailurePhaseContextV2,
+    phase: PublicationWorkflowFailurePhaseContextV1,
     failure: PublicationFailureV1,
   ) {
     super('Release publication failed safely');

@@ -32,7 +32,7 @@ import {
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphViewModelV2,
+  LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import {
@@ -62,7 +62,7 @@ import styles from './dependency-graph.module.css';
 import { useDependencyGraphLayout } from './useDependencyGraphLayout';
 
 export interface DependencyGraphProps {
-  graph: LocalPreviewGraphViewModelV2;
+  graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
@@ -134,7 +134,7 @@ function DependencyGraphFlow({
   onConflictAction,
   onSelectedNodeIdChange,
 }: Readonly<{
-  graph: LocalPreviewGraphViewModelV2;
+  graph: LocalPreviewGraphViewModelV1;
   layout: DependencyGraphLayout;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact: boolean;

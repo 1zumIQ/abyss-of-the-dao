@@ -6,7 +6,7 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
-  type NormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
   buildPrivateImageBlobPathname,
@@ -58,7 +58,7 @@ const reservedClaim: ReservedImageClaim = Object.freeze({
 
 const normalizedBytes = Buffer.from('normalized');
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
-const normalizedMetadata: NormalizedPrivateImageMetadata = Object.freeze({
+const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
   normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${normalizedSha256}`,
   sha256: normalizedSha256,
@@ -302,7 +302,7 @@ describe('Workshop image normalization lease fencing', () => {
     );
 
     await expect(service.completeNormalization(claim)).resolves.toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 1,
       data: { status: 'ready' },
     });
 

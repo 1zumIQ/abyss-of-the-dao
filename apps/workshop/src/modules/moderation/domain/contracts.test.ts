@@ -5,11 +5,11 @@ import {
   softDeleteWorkshopPackageCommandCodec,
   workshopModerationAuditCodec,
   workshopPackageModerationHttpResponseCodec,
-  workshopPackageModerationMutationSchemaV2,
-  workshopPackageModerationStateSchemaV2,
+  workshopPackageModerationMutationSchemaV1,
+  workshopPackageModerationStateSchemaV1,
 } from './contracts';
 import {
-  workshopPackageGovernanceItemSchemaV2,
+  workshopPackageGovernanceItemSchemaV1,
   workshopPackageGovernanceResponseCodec,
 } from './governance';
 
@@ -44,7 +44,7 @@ const withdrawnState = {
   updatedAt: withdrawnAt,
 };
 
-const softDeleteCommandV2 = {
+const softDeleteCommandV1 = {
   mutationId,
   packageRecordId,
   expectedAvailability: 'available' as const,
@@ -53,7 +53,7 @@ const softDeleteCommandV2 = {
   reason: 'Policy violation',
 };
 
-const restoreCommandV2 = {
+const restoreCommandV1 = {
   mutationId: otherMutationId,
   packageRecordId,
   expectedAvailability: 'withdrawn' as const,
@@ -62,12 +62,12 @@ const restoreCommandV2 = {
   reason: 'Appeal accepted',
 };
 
-const auditV2 = {
-  sourceAuditSchemaVersion: 2 as const,
+const auditV1 = {
+  sourceAuditSchemaVersion: 1 as const,
   eventId: mutationId,
   action: 'soft_delete' as const,
   commandLineage: {
-    sourceCommandSchemaVersion: 2 as const,
+    sourceCommandSchemaVersion: 1 as const,
     mutationId,
     expectedAvailability: 'available' as const,
     expectedAvailabilityRevision: 2,
@@ -94,7 +94,7 @@ const auditV2 = {
   reason: 'Policy violation',
 };
 
-const governanceItemV2 = {
+const governanceItemV1 = {
   packageRecordId,
   packageId,
   packageType: 'mod' as const,
@@ -113,80 +113,80 @@ const governanceItemV2 = {
 };
 
 describe('Workshop package availability commands', () => {
-  it('round-trips additive V2 commands through V2-only writers and readers', () => {
+  it('round-trips additive current commands through the v1 codec', () => {
     const additiveSoftDeleteCommand = {
-      ...softDeleteCommandV2,
+      ...softDeleteCommandV1,
       additiveData: true,
     };
     const encodedSoftDelete = softDeleteWorkshopPackageCommandCodec.encode(
       additiveSoftDeleteCommand,
     );
     expect(encodedSoftDelete).toEqual({
-      schemaVersion: 2,
-      data: softDeleteCommandV2,
+      schemaVersion: 1,
+      data: softDeleteCommandV1,
     });
     expect(softDeleteWorkshopPackageCommandCodec.decode({
       ...encodedSoftDelete,
       additiveEnvelope: true,
       data: { ...encodedSoftDelete.data, additiveData: true },
-    }).data).toEqual(softDeleteCommandV2);
+    }).data).toEqual(softDeleteCommandV1);
 
-    const encodedRestore = restoreWorkshopPackageCommandCodec.encode(restoreCommandV2);
+    const encodedRestore = restoreWorkshopPackageCommandCodec.encode(restoreCommandV1);
     expect(restoreWorkshopPackageCommandCodec.decode(encodedRestore).data)
-      .toEqual(restoreCommandV2);
+      .toEqual(restoreCommandV1);
   });
 
   it('fails closed on future, invalid, and direction-mismatched commands', () => {
     expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 1,
-      data: softDeleteCommandV2,
+      schemaVersion: 2,
+      data: softDeleteCommandV1,
     }).success).toBe(false);
     expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
       schemaVersion: 3,
-      data: softDeleteCommandV2,
+      data: softDeleteCommandV1,
     }).success).toBe(false);
     expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 2,
-      data: { ...softDeleteCommandV2, mutationId: 'not-a-uuid' },
+      schemaVersion: 1,
+      data: { ...softDeleteCommandV1, mutationId: 'not-a-uuid' },
     }).success).toBe(false);
     expect(softDeleteWorkshopPackageCommandCodec.safeDecode({
-      schemaVersion: 2,
-      data: { ...softDeleteCommandV2, expectedAvailability: 'withdrawn' },
+      schemaVersion: 1,
+      data: { ...softDeleteCommandV1, expectedAvailability: 'withdrawn' },
     }).success).toBe(false);
   });
 });
 
 describe('Workshop package availability state and HTTP responses', () => {
   it('requires availability, deletion, revision, and mutation lineage consistency', () => {
-    expect(workshopPackageModerationStateSchemaV2.parse({
+    expect(workshopPackageModerationStateSchemaV1.parse({
       ...withdrawnState,
       additiveState: true,
     })).toEqual(withdrawnState);
-    expect(workshopPackageModerationStateSchemaV2.safeParse({
+    expect(workshopPackageModerationStateSchemaV1.safeParse({
       ...availableState,
       availability: 'withdrawn',
     }).success).toBe(false);
-    expect(workshopPackageModerationStateSchemaV2.safeParse({
+    expect(workshopPackageModerationStateSchemaV1.safeParse({
       ...withdrawnState,
       deletedAt: availableAt,
     }).success).toBe(false);
-    expect(workshopPackageModerationMutationSchemaV2.safeParse({
-      sourceCommandSchemaVersion: 1,
+    expect(workshopPackageModerationMutationSchemaV1.safeParse({
+      sourceCommandSchemaVersion: 2,
       mutationId,
       changed: true,
       state: withdrawnState,
     }).success).toBe(false);
-    expect(workshopPackageModerationMutationSchemaV2.safeParse({
-      sourceCommandSchemaVersion: 2,
+    expect(workshopPackageModerationMutationSchemaV1.safeParse({
+      sourceCommandSchemaVersion: 1,
       mutationId: null,
       changed: true,
       state: withdrawnState,
     }).success).toBe(false);
   });
 
-  it('round-trips V2 HTTP responses and strips additive owned fields', () => {
+  it('round-trips v1 HTTP responses and strips additive owned fields', () => {
     const mutation = {
-      sourceCommandSchemaVersion: 2 as const,
+      sourceCommandSchemaVersion: 1 as const,
       mutationId,
       changed: true,
       state: {
@@ -211,9 +211,9 @@ describe('Workshop package availability state and HTTP responses', () => {
     }).data).toEqual(mutation);
   });
 
-  it('fails closed on historical and future HTTP response versions', () => {
+  it('fails closed on unknown HTTP response versions', () => {
     expect(workshopPackageModerationHttpResponseCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {},
     }).success).toBe(false);
     expect(workshopPackageModerationHttpResponseCodec.safeDecode({
@@ -224,13 +224,13 @@ describe('Workshop package availability state and HTTP responses', () => {
 });
 
 describe('Workshop package availability audit', () => {
-  it('round-trips additive V2 audits through a V2-only writer', () => {
+  it('round-trips additive current audits through the v1 codec', () => {
     const additiveAudit = {
-      ...auditV2,
+      ...auditV1,
       additiveAudit: true,
     };
     const encoded = workshopModerationAuditCodec.encode(additiveAudit);
-    expect(encoded).toEqual({ schemaVersion: 2, data: auditV2 });
+    expect(encoded).toEqual({ schemaVersion: 1, data: auditV1 });
     expect(workshopModerationAuditCodec.decode({
       ...encoded,
       additiveEnvelope: true,
@@ -239,20 +239,20 @@ describe('Workshop package availability audit', () => {
         additiveAudit: true,
         actor: { ...encoded.data.actor, additiveActor: true },
       },
-    }).data).toEqual(auditV2);
+    }).data).toEqual(auditV1);
   });
 
   it('compares audit precondition times by instant while preserving current lineage', () => {
     const equivalentOffset = '2026-07-19T08:00:00.000+08:00';
-    const v2OffsetAudit = {
-      ...auditV2,
+    const offsetAudit = {
+      ...auditV1,
       commandLineage: {
-        ...auditV2.commandLineage,
+        ...auditV1.commandLineage,
         expectedAvailabilityUpdatedAt: equivalentOffset,
       },
     };
-    expect(workshopModerationAuditCodec.encode(v2OffsetAudit).data.commandLineage)
-      .toEqual(v2OffsetAudit.commandLineage);
+    expect(workshopModerationAuditCodec.encode(offsetAudit).data.commandLineage)
+      .toEqual(offsetAudit.commandLineage);
 
   });
 
@@ -260,14 +260,14 @@ describe('Workshop package availability audit', () => {
     ['event identity', { eventId: otherMutationId }],
     ['transition direction', { action: 'restore' as const }],
     ['revision jump', {
-      after: { ...auditV2.after, availabilityRevision: 5 },
+      after: { ...auditV1.after, availabilityRevision: 5 },
     }],
     ['transition timestamp', {
-      after: { ...auditV2.after, updatedAt: '2026-07-19T02:00:00.000Z' },
+      after: { ...auditV1.after, updatedAt: '2026-07-19T02:00:00.000Z' },
     }],
     ['non-advancing availability timestamp', {
       after: {
-        ...auditV2.after,
+        ...auditV1.after,
         availabilityUpdatedAt: availableAt,
         deletedAt: availableAt,
         updatedAt: availableAt,
@@ -275,38 +275,38 @@ describe('Workshop package availability audit', () => {
     }],
     ['deletion timestamp', {
       after: {
-        ...auditV2.after,
+        ...auditV1.after,
         deletedAt: '2026-07-19T02:00:00.000Z',
       },
     }],
     ['command precondition', {
       commandLineage: {
-        ...auditV2.commandLineage,
+        ...auditV1.commandLineage,
         expectedAvailabilityRevision: 1,
       },
     }],
-  ])('rejects an invalid V2 audit %s invariant', (_label, patch) => {
+  ])('rejects an invalid current audit %s invariant', (_label, patch) => {
     expect(workshopModerationAuditCodec.safeDecode({
-      schemaVersion: 2,
-      data: { ...auditV2, ...patch },
+      schemaVersion: 1,
+      data: { ...auditV1, ...patch },
     }).success).toBe(false);
   });
 
-  it('fails closed on future audit versions', () => {
+  it('fails closed on unknown audit versions', () => {
     expect(workshopModerationAuditCodec.safeDecode({
-      schemaVersion: 1,
-      data: auditV2,
+      schemaVersion: 2,
+      data: auditV1,
     }).success).toBe(false);
     expect(workshopModerationAuditCodec.safeDecode({
       schemaVersion: 3,
-      data: auditV2,
+      data: auditV1,
     }).success).toBe(false);
   });
 });
 
 describe('Workshop package governance responses', () => {
-  it('round-trips additive V2 governance data with exact availability lineage', () => {
-    const additiveItem = { ...governanceItemV2, additiveItem: true };
+  it('round-trips additive v1 governance data with exact availability lineage', () => {
+    const additiveItem = { ...governanceItemV1, additiveItem: true };
     const additiveReadModel = {
       items: [additiveItem],
       nextCursor: null,
@@ -314,38 +314,38 @@ describe('Workshop package governance responses', () => {
     };
     const encoded = workshopPackageGovernanceResponseCodec.encode(additiveReadModel);
     expect(encoded).toEqual({
-      schemaVersion: 2,
-      data: { items: [governanceItemV2], nextCursor: null },
+      schemaVersion: 1,
+      data: { items: [governanceItemV1], nextCursor: null },
     });
     expect(workshopPackageGovernanceResponseCodec.decode({
       ...encoded,
       additiveEnvelope: true,
     }).data).toEqual({
-      items: [governanceItemV2],
+      items: [governanceItemV1],
       nextCursor: null,
     });
   });
 
   it('rejects inconsistent current rows and future response versions', () => {
-    expect(workshopPackageGovernanceItemSchemaV2.safeParse({
-      ...governanceItemV2,
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
+      ...governanceItemV1,
       availability: 'withdrawn',
     }).success).toBe(false);
-    expect(workshopPackageGovernanceItemSchemaV2.safeParse({
-      ...governanceItemV2,
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
+      ...governanceItemV1,
       availabilityRevision: 3,
     }).success).toBe(false);
-    expect(workshopPackageGovernanceItemSchemaV2.safeParse({
-      ...governanceItemV2,
+    expect(workshopPackageGovernanceItemSchemaV1.safeParse({
+      ...governanceItemV1,
       updatedAt: '2026-07-18T23:59:59.000Z',
     }).success).toBe(false);
     expect(workshopPackageGovernanceResponseCodec.safeDecode({
-      schemaVersion: 1,
-      data: { items: [governanceItemV2], nextCursor: null },
+      schemaVersion: 2,
+      data: { items: [governanceItemV1], nextCursor: null },
     }).success).toBe(false);
     expect(workshopPackageGovernanceResponseCodec.safeDecode({
       schemaVersion: 3,
-      data: { items: [governanceItemV2], nextCursor: null },
+      data: { items: [governanceItemV1], nextCursor: null },
     }).success).toBe(false);
   });
 });

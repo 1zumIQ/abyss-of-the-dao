@@ -16,7 +16,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV3,
+  type RegistrySnapshotPublicationSourceDataV1,
 } from '@/modules/registry/domain';
 import type {
   PutWorkshopBlobInput,
@@ -120,7 +120,7 @@ function unsupported(): Promise<never> {
 }
 
 async function createHarness(options: Readonly<{
-  source?: RegistrySnapshotPublicationSourceDataV3;
+  source?: RegistrySnapshotPublicationSourceDataV1;
   pointerMode?: PointerMode;
   expiredRunningLease?: boolean;
 }> = {}) {

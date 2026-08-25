@@ -9,10 +9,10 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
-  type WorkshopTavernApplyPlanV3,
+  type WorkshopTavernApplyPlanV1,
   type WorkshopTavernPlanSourcePackageV1,
   type WorkshopTavernPlanTargetPackageV1,
   type WorkshopTavernArtifactIdentityV1,
@@ -108,7 +108,7 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV3;
+    plan: WorkshopTavernApplyPlanV1;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly z.infer<
       typeof workshopTavernArtifactTransferSchemaV1
@@ -343,7 +343,7 @@ async function verifySignature(
 }
 
 async function verifyRegistrySnapshotAuthority(
-  plan: WorkshopTavernApplyPlanV3,
+  plan: WorkshopTavernApplyPlanV1,
   transfer: WorkshopTavernRegistrySnapshotTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
   observedAtEpochMilliseconds: number,
@@ -947,7 +947,7 @@ export function createWorkshopDymodTransportVerifier(
     async verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       try {
-        const plan = workshopTavernApplyPlanSchemaV3.parse(rawInput.plan);
+        const plan = workshopTavernApplyPlanSchemaV1.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,

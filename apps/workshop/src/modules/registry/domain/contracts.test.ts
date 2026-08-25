@@ -15,15 +15,13 @@ import {
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
   packageListQueryCodec,
-  packageListResponseEnvelopeSchemaV2,
-  publicExactReleaseDetailSchemaV2,
+  packageListResponseEnvelopeSchemaV1,
+  publicExactReleaseDetailSchemaV1,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
   publicReleaseHistorySchemaV1,
-  publicReleaseHistorySchemaV2,
   publicReleaseOverviewSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
-  publicReleaseRelationsProjectionSchemaV2,
   publisherPackageListQueryCodec,
   registryTargetSchemaV1,
   registryTargetsQueryCodec,
@@ -32,7 +30,7 @@ import {
   releaseHistoryResponseCodec,
   releaseRelationsResponseCodec,
   workshopRegistryErrorCodeSchema,
-  type PublicExactReleaseDetailV2,
+  type PublicExactReleaseDetailV1,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
   type PublicReleaseOverviewV1,
@@ -69,6 +67,7 @@ const modListItem: PublicPackageListItemV1 = {
   type: 'mod',
   latestRelease,
   publisher,
+  thumbnail: null,
 };
 
 const dlcListItem: PublicPackageListItemV1 = {
@@ -81,12 +80,14 @@ const dlcListItem: PublicPackageListItemV1 = {
     publishedAt: '2026-07-18T02:00:00.000Z',
   },
   publisher: null,
+  thumbnail: null,
 };
 
 const exactRelease: PublicReleaseOverviewV1 = {
   packageId,
   type: 'mod',
   version: latestRelease.version,
+  availability: 'available',
   displayName: latestRelease.displayName,
   summary: latestRelease.summary,
   contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 1 },
@@ -98,11 +99,10 @@ const exactRelease: PublicReleaseOverviewV1 = {
     contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
     downloadUrl: registryArtifactDownloadApiPath(packageId, latestRelease.version),
   },
-  signingKeyId: 'workshop-production-2026-01',
   publishedAt: latestRelease.publishedAt,
 };
 
-const exactReleaseV2: PublicExactReleaseDetailV2 = {
+const exactReleaseDetail: PublicExactReleaseDetailV1 = {
   packageId: exactRelease.packageId,
   type: exactRelease.type,
   version: exactRelease.version,
@@ -241,16 +241,21 @@ describe('Workshop registry public contracts', () => {
       packageId,
       type: 'mod',
       releases: [
-        latestRelease,
-        { ...latestRelease, version: '1.1.0', publishedAt: '2026-07-18T01:00:00Z' },
+        { ...latestRelease, availability: 'available' },
+        {
+          ...latestRelease,
+          version: '1.1.0',
+          availability: 'available',
+          publishedAt: '2026-07-18T01:00:00Z',
+        },
       ],
     }).success).toBe(true);
     expect(publicReleaseHistorySchemaV1.safeParse({
       packageId,
       type: 'mod',
       releases: [
-        { ...latestRelease, version: '1.1.0' },
-        latestRelease,
+        { ...latestRelease, version: '1.1.0', availability: 'available' },
+        { ...latestRelease, availability: 'available' },
       ],
     }).success).toBe(false);
     expect(publicReleaseRelationsProjectionSchemaV1.safeParse({
@@ -279,8 +284,8 @@ describe('Workshop registry public contracts', () => {
       },
     };
 
-    expect(packageListResponseEnvelopeSchemaV2.safeParse({
-      schemaVersion: 2,
+    expect(packageListResponseEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
       data: {
         items: [
           { ...newer, thumbnail: null },
@@ -289,8 +294,8 @@ describe('Workshop registry public contracts', () => {
         nextCursor: null,
       },
     }).success).toBe(true);
-    expect(packageListResponseEnvelopeSchemaV2.safeParse({
-      schemaVersion: 2,
+    expect(packageListResponseEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
       data: {
         items: [
           { ...older, thumbnail: null },
@@ -498,21 +503,21 @@ describe('Workshop registry public contracts', () => {
 
   it('makes yanked detail and relation projections structurally read-only', () => {
     const yanked = {
-      ...exactReleaseV2,
+      ...exactReleaseDetail,
       availability: 'yanked' as const,
-      artifact: { ...exactReleaseV2.artifact, downloadUrl: null },
+      artifact: { ...exactReleaseDetail.artifact, downloadUrl: null },
     };
-    expect(publicExactReleaseDetailSchemaV2.parse(yanked)).toEqual(yanked);
-    expect(publicExactReleaseDetailSchemaV2.safeParse({
+    expect(publicExactReleaseDetailSchemaV1.parse(yanked)).toEqual(yanked);
+    expect(publicExactReleaseDetailSchemaV1.safeParse({
       ...yanked,
-      artifact: exactReleaseV2.artifact,
+      artifact: exactReleaseDetail.artifact,
     }).success).toBe(false);
-    expect(publicReleaseHistorySchemaV2.safeParse({
+    expect(publicReleaseHistorySchemaV1.safeParse({
       packageId,
       type: 'mod',
       releases: [{ ...latestRelease, availability: 'yanked' }],
     }).success).toBe(true);
-    expect(publicReleaseRelationsProjectionSchemaV2.safeParse({
+    expect(publicReleaseRelationsProjectionSchemaV1.safeParse({
       packageId,
       version: exactRelease.version,
       availability: 'yanked',
@@ -550,7 +555,7 @@ describe('Workshop registry public contracts', () => {
           packageId,
           type: 'mod',
           publisher,
-          latestRelease: exactReleaseV2,
+          latestRelease: exactReleaseDetail,
         }),
         decode: (value: unknown) => packageDetailResponseCodec.safeDecode(value),
       },
@@ -565,7 +570,7 @@ describe('Workshop registry public contracts', () => {
       },
       {
         name: 'exact release response',
-        encoded: exactReleaseDetailResponseCodec.encode(exactReleaseV2),
+        encoded: exactReleaseDetailResponseCodec.encode(exactReleaseDetail),
         decode: (value: unknown) => exactReleaseDetailResponseCodec.safeDecode(value),
       },
       {
