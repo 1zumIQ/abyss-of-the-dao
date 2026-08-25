@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+
 import {
   createEmbedCloseMessage,
+  createEmbedErrorMessage,
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
   decodeParentToIframeEmbedMessage,
@@ -10,15 +12,24 @@ import {
   type IframeToParentEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
 
-type EmbedModalBridgeProps = {
+export type EmbedModalBridgeProps = {
   canonicalPath: string;
   children: ReactNode;
 };
 
+/**
+ * Shared iframe lifecycle bridge for every DaoYuan modal surface.
+ *
+ * Surface-specific rendering and close controls stay outside this component;
+ * both Wiki and Workshop speak the same validated parent/iframe protocol.
+ */
 export function EmbedModalBridge({
   canonicalPath,
   children,
 }: EmbedModalBridgeProps) {
+  const readyPostedRef = useRef(false);
+  const announcedPathRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     document.documentElement.dataset.embed = 'true';
     return () => {
@@ -27,10 +38,14 @@ export function EmbedModalBridge({
   }, []);
 
   useEffect(() => {
+    if (readyPostedRef.current) return;
+    readyPostedRef.current = true;
     postToParent(createEmbedReadyMessage());
   }, []);
 
   useEffect(() => {
+    if (announcedPathRef.current === canonicalPath) return;
+    announcedPathRef.current = canonicalPath;
     postToParent(createEmbedRouteChangeMessage(canonicalPath));
   }, [canonicalPath]);
 
@@ -59,13 +74,17 @@ export function EmbedModalBridge({
 }
 
 export function postEmbedClose(): void {
+  postToParent(createEmbedCloseMessage());
+}
+
+export function postEmbedError(message: string, path?: string): void {
+  postToParent(createEmbedErrorMessage(message, path));
+}
+
+function postToParent(message: IframeToParentEmbedMessage): void {
   if (typeof window === 'undefined') {
     return;
   }
 
-  postToParent(createEmbedCloseMessage());
-}
-
-function postToParent(message: IframeToParentEmbedMessage): void {
   window.parent.postMessage(encodeDaoyuanEmbedMessage(message), '*');
 }

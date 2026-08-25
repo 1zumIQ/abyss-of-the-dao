@@ -1,7 +1,7 @@
 import {
-  EmbedCloseSurface,
   EmbedModalBridge,
-} from '@/modules/catalog/modal/embed/client';
+} from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { EmbedCloseSurface } from '@/modules/catalog/modal/embed/client/EmbedCloseSurface';
 
 export default function EmbedNotFound() {
   return (

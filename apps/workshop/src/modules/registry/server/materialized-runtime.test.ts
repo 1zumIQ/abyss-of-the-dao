@@ -6,7 +6,10 @@ import {
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
-import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
+import {
+  readRegistryCurrentPointerStream,
+  type WorkshopRegistryCurrentPointerReaderPort,
+} from '@/platform/blob/server/registry-current-pointer-reader';
 
 import {
   createWorkshopMaterializedRegistryRuntime,
@@ -31,30 +34,18 @@ function response(
   });
 }
 
-function currentPointerStore(
+function currentPointerReader(
   bytes: Uint8Array,
   declaredByteLength = bytes.byteLength,
-): WorkshopRegistryCurrentPointerStorePort {
+): WorkshopRegistryCurrentPointerReaderPort {
   return {
-    readFresh: vi.fn<WorkshopRegistryCurrentPointerStorePort['readFresh']>(async () => ({
-      stream: new Response(Uint8Array.from(bytes)).body!,
-      metadata: {
-        pathname: 'workshop-static/registry/v1/current.json',
-        url: 'https://private-provider.example/current.json',
-        contentType: 'application/json',
-        contentDisposition: 'inline',
-        cacheControl: 'private, no-store',
-        etag: '"current"',
-        size: declaredByteLength,
-        uploadedAt: new Date('2026-07-20T00:00:00.000Z'),
-      },
-    })),
-    createIfAbsent: async () => {
-      throw new Error('not available in reader tests');
-    },
-    compareAndSwap: async () => {
-      throw new Error('not available in reader tests');
-    },
+    readFresh: vi.fn<WorkshopRegistryCurrentPointerReaderPort['readFresh']>(
+      async (options) => readRegistryCurrentPointerStream(
+        new Response(Uint8Array.from(bytes)).body!,
+        declaredByteLength,
+        options,
+      ),
+    ),
   };
 }
 
@@ -133,7 +124,7 @@ function environment(rawPublicKey: Uint8Array) {
 describe('Workshop materialized Registry SSR runtime', () => {
   it('composes a signed current-to-Index read with bounded cache semantics', async () => {
     const chain = await signedChain();
-    const pointerStore = currentPointerStore(chain.descriptorBytes);
+    const pointerReader = currentPointerReader(chain.descriptorBytes);
     const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(
       async (url) => {
         if (url === chain.indexUrl) return response(chain.indexBytes);
@@ -143,16 +134,14 @@ describe('Workshop materialized Registry SSR runtime', () => {
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
       fetch: fetchImplementation,
-      currentPointerStore: pointerStore,
+      currentPointerReader: pointerReader,
     });
 
     await expect(runtime.loadSnapshot()).resolves.toMatchObject({
       descriptor: { trustDomain: 'preview', contentBaseUrl },
       index: { packages: [] },
     });
-    expect(pointerStore.readFresh).toHaveBeenCalledWith({
-      bodyTimeoutMs: 30_000,
-    });
+    expect(pointerReader.readFresh).toHaveBeenCalledOnce();
     expect(fetchImplementation).toHaveBeenCalledOnce();
     expect(fetchImplementation).toHaveBeenCalledWith(
       chain.indexUrl,
@@ -175,7 +164,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
         PUBLIC_SITE_ORIGIN: 'https://deployment-protected.example',
       },
       fetch: fetchImplementation,
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
     });
 
     await expect(runtime.loadSnapshot()).resolves.toMatchObject({
@@ -197,7 +186,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
       fetch: fetchImplementation,
-      currentPointerStore: currentPointerStore(chain.descriptorBytes, 65 * 1_024),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes, 65 * 1_024),
     });
 
     await expect(runtime.loadSnapshot()).rejects.toMatchObject({
@@ -263,7 +252,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     let requestSignal: AbortSignal | undefined;
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
       fetch: async (_url, init) => {
         requestSignal = init.signal;
@@ -286,7 +275,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     });
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
       fetch: async (_url, init) => {
         requestSignal = init.signal;
@@ -311,7 +300,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     });
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
       fetch: async () => new Response(stalledBody, {
         headers: { 'content-length': String(chain.indexBytes.byteLength) },
@@ -332,7 +321,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     });
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
       fetch: async () => new Response(stalledBody, { status: 503 }),
     });
@@ -348,7 +337,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     let requestSignal: AbortSignal | undefined;
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
-      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      currentPointerReader: currentPointerReader(chain.descriptorBytes),
       immutableObjectTimeoutMs: 5,
       fetch: async (_url, init) => {
         requestSignal = init.signal;

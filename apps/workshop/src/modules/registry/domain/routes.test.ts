@@ -8,6 +8,7 @@ import {
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
   workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
   workshopPackagePagePath,
 } from './index';
 
@@ -27,6 +28,16 @@ describe('Workshop registry routes', () => {
       encodeURIComponent(packageId).replace('%3A', '%3a'),
     )).toBeNull();
     expect(decodeCanonicalWorkshopRouteSegment('%E0%A4%A')).toBeNull();
+  });
+
+  it('builds an exact canonical Workshop modal entry embed path', () => {
+    expect(workshopModalEntryEmbedPath(
+      packageId,
+      '10.2.0',
+      'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+    )).toBe(
+      `/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/10.2.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc`,
+    );
   });
 
   it('uses one canonical encoded package identity across API and page routes', () => {

@@ -6,6 +6,7 @@ import {
 import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
 import {
   createEmbedCloseRequestMessage,
+  createEmbedErrorMessage,
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
@@ -1740,6 +1741,28 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(statusFrame?.title).toBe('DaoYuan service status');
     expect(fallback?.textContent).toContain('WIKI status:');
     expect(fallback?.textContent).toContain('Current egress IP:');
+  });
+
+  it('shows the host fallback when the trusted iframe reports an application error', async () => {
+    const { frame, iframe } = await installAndOpenModal();
+    const iframeWindow = stubIframeWindow(iframe);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: encodeDaoyuanEmbedMessage(createEmbedErrorMessage('Wiki embed failed', '/embed/error')),
+      origin: 'https://evil.example',
+      source: iframeWindow,
+    }));
+    expect(frame.shadowRoot?.querySelector('[role="status"]')?.textContent)
+      .toContain('正在加载道渊内容');
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: encodeDaoyuanEmbedMessage(createEmbedErrorMessage('Wiki embed failed', '/embed/error')),
+      origin: 'https://daoyuan.mayuworld.com',
+      source: iframeWindow,
+    }));
+
+    expect(frame.shadowRoot?.querySelector('[role="status"]')?.textContent)
+      .toContain('内容加载失败');
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {

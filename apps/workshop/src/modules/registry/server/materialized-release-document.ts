@@ -1,14 +1,25 @@
 import 'server-only';
 
-import { packageVersionSchema } from '@/modules/content/domain';
+import {
+  packageIdSchemaV1,
+  packageVersionSchema,
+} from '@/modules/content/domain/manifest';
 import {
   WorkshopRegistryError,
+} from '@/modules/registry/domain/errors';
+import type {
+  ReleaseDocument,
+} from '@/modules/registry/domain/release-document';
+import {
   registryContentBaseUrlSchema,
+} from '@/modules/registry/domain/snapshot-common';
+import type {
+  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageV1,
+} from '@/modules/registry/domain/snapshot-index';
+import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
-  type ReleaseDocument,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-verification';
 import {
   MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS,
   MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS,
@@ -22,8 +33,6 @@ import {
   type MaterializedReleaseEntriesV1,
   type MaterializedReleaseRelationsV1,
 } from '@/modules/registry/domain/release-document-presentation';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
-
 import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
 
 export {

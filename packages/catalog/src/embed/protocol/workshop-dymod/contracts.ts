@@ -105,6 +105,12 @@ const modPackageSchema = z.strictObject({
   displayName: packageTitleSchema,
   publisherId: publisherIdSchema,
 });
+export const workshopDymodPackageIdSchemaV1 = z.union([
+  dlcPackageSchema.shape.id,
+  modPackageSchema.shape.id,
+]);
+export const workshopDymodEntryIdSchemaV1 = entryIdSchema;
+export const workshopDymodVersionSchemaV1 = versionSchema;
 export const workshopDymodPackageIdentitySchemaV1 =
   z.discriminatedUnion('type', [dlcPackageSchema, modPackageSchema]);
 const cardComponentIdSchema = normalizedTextSchema.regex(
