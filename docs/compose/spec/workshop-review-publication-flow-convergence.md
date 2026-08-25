@@ -1,14 +1,53 @@
 ---
 feature: workshop-review-publication-flow-convergence
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: []
+commits: f98c5e1096dc355f7341388353aa3ed9fdb31a77..7cf0448cb8562234510bf713421ed43380eb958a
 ---
 
 # Workshop Review and Publication Flow Convergence
 
 ## Report
+
+**What was built** — 作者提交入口现在只接受与当前草稿 revision 一致、已经完成且服务端
+`canSubmit` 的完整校验；其他状态只显示下一步动作，不再发起必然失败的提交。审核侧完整删除了不参与
+权限或决定并发的 advisory claim，包括数据库表/约束、持久化、HTTP、codec、缓存、UI 和测试闭包；
+决定权限、immutable snapshot、mutation token 与事务 CAS 继续作为唯一权威边界。本次完整实现范围为
+68 个文件、950 行新增、2080 行删除，净减少 1130 行，没有兼容 reader、alias、双写或替代 claim
+状态机。
+
+publication 现在由一个共享投影统一解释作者、审核任务列表和审核详情的 aggregate/latest-attempt、
+execution/Registry/dispatch lease 与安全 failure。已确认的 provider 启动失败直接结束现有 attempt 并显示
+稳定安全错误；活动 dispatch lease 同时约束 UI 与锁内 manual retry。Provider port 返回值从 `unknown`
+通过唯一权威 run-ID Schema 解码，非法对象、缺失 identity、非规范 Unicode 或抛错属性都进入现有
+不可重试 contract failure。实现继续采用显式人工恢复，没有新增 Queue、Cron、outbox、scanner、后台
+reconciler 或第二套发布状态。
+
+**Verification** — 聚焦 publication contract/request/persistence 测试最终 39/39，通过 dispatcher 与
+publication 集成测试 34/34；Workshop 全量 unit 为 513/513 文件、3968/3968 测试。Workshop typecheck、
+完整 ESLint、3458 个 production source 模块边界、数据库 `db:check`、本地 current rebaseline 校验
+（44 tables / 570 columns / 102 triggers）、Cloudflare build 与 `git diff --check` 全部通过。最终实现
+提交钩子为 26/26 tasks，affected suite 为 194 files / 1403 tests，另含 Workflow 8/8 与 Cloudflare
+provider 18/18。全新独立终审逐项检查 spec compliance、correctness 和 codebase consistency，结论为
+无 actionable finding、无未解决 critical，且确认没有过度测试或过度设计。
+
+全程没有启动真实 publication、点击真实审核或重试、修改 Preview/Production Neon、R2、Registry、
+Queue 或 Workflow，也没有部署或 push。由于 claim table 已从 current-only schema 删除，Preview 数据库
+rebaseline 与匹配 Worker 发布仍是需要单独授权的后续运维操作，不属于本地代码交付。
+
+**Journey log**
+
+1. 最初的提交按钮失败回归明确了现有产品是“先完成完整校验，再显式提交审核”的两阶段流程；修复因此
+   只收紧可见入口，未增加 persisted submit intent 或第二个提交状态机。
+2. claim 删除必须同时收敛 Drizzle schema、两段 consolidated migration、snapshots、数据库 reference 与
+   deployment compatibility fingerprints；采用 current-only 原子删除，没有历史兼容路径。
+3. 第一轮全量 unit 暴露 current database catalog fingerprint 仍指向旧 claim schema；更新当前基线后
+   全量重跑通过，没有隐藏旧表或跳过校验。
+4. 首次独立审查发现不可重试 provider-contract failure 会被旧 browser retry invariant 拒绝；失败回归先
+   复现 list `data_integrity` 和 detail codec 抛错，再让 list/detail 共同绑定 failure retryability 与 lease。
+5. 第二次独立审查发现 dispatcher 静态信任 provider result 且维护较弱手写 run-ID 校验；`null`、非 NFC
+   与抛错 getter 的红灯证明后，接口改为 `unknown` 并复用唯一权威 Schema。最终新鲜终审无发现。
 
 ## [S1] Problem
 
@@ -74,4 +113,4 @@ Workshop 的创作、审核和发布路径存在四个相互放大的契约缺�
 - [x] T3: 统一 publication 用户可见投影并接入作者读模型 — acceptance: author、review list/detail 对 aggregate/latest-attempt 合法差异得到同一状态；失败只读取经过 hash/codec 校验的安全 failure (covers: S4, S7, S8)
 - [x] T4: 将 publication dispatch 启动失败落为可见人工恢复状态 — acceptance: transient provider start failure 结束当前 attempt 为可重试失败；expected dispatch outcome 不依赖异常；调用方不 blanket catch；持久化异常不被报告为成功 (covers: S5, S7, S8; depends: T3)
 - [x] T5: 将活动 dispatch lease 纳入 retry fence — acceptance: list/detail 在 lease 到期前 `canRetry: false` 且提供可重试时间；持久化 registration 对陈旧/并发请求同样返回 conflict；到期后仍可登记一次新 attempt (covers: S6, S8; depends: T3, T4)
-- [ ] T6: 更新当前架构说明并完成顺序验证与独立评审 — acceptance: 相关聚焦测试、Workshop unit/typecheck/lint、数据库 contract/本地 rebaseline、模块边界和必要 build 通过；独立 reviewer 分别检查 spec compliance、correctness、codebase consistency 且无未解决 critical finding (covers: S3, S8, S9; depends: T1, T2, T3, T4, T5)
+- [x] T6: 更新当前架构说明并完成顺序验证与独立评审 — acceptance: 相关聚焦测试、Workshop unit/typecheck/lint、数据库 contract/本地 rebaseline、模块边界和必要 build 通过；独立 reviewer 分别检查 spec compliance、correctness、codebase consistency 且无未解决 critical finding (covers: S3, S8, S9; depends: T1, T2, T3, T4, T5)
