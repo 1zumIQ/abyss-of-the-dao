@@ -270,6 +270,76 @@ describe('Workshop publication request service', () => {
     });
   });
 
+  it('keeps a non-retryable start failure visible in list and detail', async () => {
+    const failure = {
+      code: 'PUBLICATION_WORKFLOW_START_FAILED',
+      classification: 'workflow_start' as const,
+      retryable: false,
+      safeMessage: 'Publication workflow could not start',
+    };
+    const pending = status();
+    const failed = {
+      ...pending,
+      status: 'failed' as const,
+      executable: false,
+      activeAttemptId: null,
+      attempts: [{
+        ...pending.attempts[0],
+        status: 'failed' as const,
+        workflowRunId: null,
+        finishedAt: '2026-07-19T01:00:01.000Z',
+        failure: { schemaVersion: 1 as const, data: failure },
+      }],
+      updatedAt: '2026-07-19T01:00:01.000Z',
+    };
+    const administration = createAdministration({
+      readPublicationStatus: async () => failed,
+      listPublicationOperations: async () => ({
+        items: [{
+          releasePublicationId: ids.publication,
+          latestAttemptId: ids.attempt,
+          packageId: failed.packageId,
+          packageType: 'mod' as const,
+          version: failed.version,
+          status: 'failed' as const,
+          canRetry: false,
+          retryAvailableAt: null,
+          failure,
+          createdAt: failed.createdAt,
+          updatedAt: failed.updatedAt,
+        }],
+        nextCursor: null,
+      }),
+    });
+    const { service } = createService(actor(['moderator']), administration);
+
+    const [operations, detail] = await Promise.all([
+      service.listPublicationOperations(request, {
+        packageType: 'all',
+        cursor: null,
+        limit: 20,
+      }),
+      service.getPublicationStatus(
+        request,
+        { releasePublicationId: ids.publication },
+        {},
+      ),
+    ]);
+
+    expect(operations.items[0]).toMatchObject({
+      status: 'failed',
+      canRetry: false,
+      retryAvailableAt: null,
+      failure,
+    });
+    expect(detail).toMatchObject({
+      status: 'failed',
+      canRetry: false,
+      retryAvailableAt: null,
+      attempts: [{ failure }],
+    });
+  });
+
   it('fails closed for an impossible non-executable pending publication', async () => {
     const administration = createAdministration({
       readPublicationStatus: async () => ({
