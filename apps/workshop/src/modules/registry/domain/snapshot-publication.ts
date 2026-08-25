@@ -1,6 +1,7 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -306,23 +307,52 @@ const registrySnapshotPublicationSourceDataSchemaV1Base = z.discriminatedUnion(
   ],
 );
 
+function addRegistrySnapshotPublicationSourceBudgetIssue(
+  value: unknown,
+  context: z.RefinementCtx,
+): void {
+  let canonicalJson: string;
+  try {
+    canonicalJson = requireCanonicalJson(value);
+  } catch {
+    context.addIssue({
+      code: 'custom',
+      message: 'Registry publication source must be canonical JSON',
+    });
+    return;
+  }
+
+  if (
+    utf8Encoder.encode(canonicalJson).byteLength
+    > REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Registry publication source exceeds the 32 MiB canonical byte limit',
+    });
+  }
+}
+
 export const registrySnapshotPublicationSourceDataSchemaV1 =
   registrySnapshotPublicationSourceDataSchemaV1Base.superRefine((data, context) => {
-    const byteLength = utf8Encoder.encode(requireCanonicalJson({
+    addRegistrySnapshotPublicationSourceBudgetIssue({
       schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
       data,
-    })).byteLength;
-    if (byteLength > REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Registry publication source exceeds the 32 MiB canonical byte limit',
-      });
-    }
+    }, context);
   });
 
-export const registrySnapshotPublicationSourceCodec = createCurrentVersionedEnvelopeCodec({
+const registrySnapshotPublicationSourcePersistedSchemaV1 = z.unknown()
+  .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
+  .pipe(createEnvelopeSchema(
+    RegistrySnapshotPublicationSourceSchemaVersion,
+    registrySnapshotPublicationSourceDataSchemaV1Base,
+  ));
+
+export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV1,
+  persistedSchema: registrySnapshotPublicationSourcePersistedSchemaV1,
+  migrate: (persisted) => persisted.data,
 });
 
 export const registrySnapshotPublicationSourceEnvelopeSchemaV1 =
