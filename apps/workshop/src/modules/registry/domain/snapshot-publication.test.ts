@@ -191,16 +191,20 @@ describe('RegistrySnapshot publication source envelope', () => {
   });
 
   it('checks the raw canonical budget before stripping an additive field', () => {
+    const overBudgetData = {
+      kind: 'snapshot_renewal' as const,
+      indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
+      additiveMutationField: 'x'.repeat(
+        REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
+      ),
+    };
+
     expect(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 1,
-      data: {
-        kind: 'snapshot_renewal',
-        indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
-        additiveMutationField: 'x'.repeat(
-          REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
-        ),
-      },
+      data: overBudgetData,
     })).toThrow(/32 MiB/u);
+    expect(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData))
+      .toThrow(/32 MiB/u);
   });
 
   it('fails closed on an unknown future source version', () => {
