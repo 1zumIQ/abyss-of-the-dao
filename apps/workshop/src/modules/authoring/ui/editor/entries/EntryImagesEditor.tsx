@@ -75,7 +75,7 @@ export function EntryImagesEditor({
       <div className="c-entries-images__head">
         <div className="c-entries-field-label-row">
           <h4 id={`${idPrefix}-images-title`}>条目图片</h4>
-          <WorkshopHelpHint label="条目图片">
+          <WorkshopHelpHint label="条目图片" size="compact">
             图片会按此顺序随作品发布并对外提供。
           </WorkshopHelpHint>
         </div>

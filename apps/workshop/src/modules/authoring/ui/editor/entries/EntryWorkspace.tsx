@@ -327,7 +327,7 @@ function EntryEditor({
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
                 <h4 id={`entry-${initial.entryId}-worldbook`}>世界书正文</h4>
-                <WorkshopHelpHint label="世界书正文">这些内容按世界书规则参与关键词匹配并注入对话。</WorkshopHelpHint>
+                <WorkshopHelpHint label="世界书正文" size="compact">这些内容按世界书规则参与关键词匹配并注入对话。</WorkshopHelpHint>
               </div>
             </div>
             <WorldbookFields
