@@ -1,9 +1,9 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
-commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500755cf140085
+commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500755cf140085, 3489d778c
 ---
 
 # Workshop Authoring, Review, and Publication Simplification
@@ -331,8 +331,8 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   Preview Neon/R2/Registry rebaseline 与匹配 Worker/Workflow 切换，fence 已释放；独立 dry-run 为
   complete/idempotent-verify-only、blockers=[]、mutationPerformed=false，Production/Queue/push/业务发布零变更
   (covers: S9, S10, S11; depends: T9)
-- [ ] T11: 修复并证明 Authoring 真实路由依赖闭包 — acceptance: Authoring 只从 Publication retry owner
-  读取所需 helper，Cloudflare Authoring route chunk 不再包含 `sharp`/`node:module.createRequire`；真实本地
+- [x] T11: 修复并证明 Authoring 真实路由依赖闭包 — acceptance: Authoring 只从 Publication retry owner
+  读取所需 helper，Cloudflare Authoring/RSC 闭包不再包含 `sharp` 及其 `node:module.createRequire` 链；真实本地
   Vinext dashboard/create/API 与已登录 Preview dashboard 均不再在模块加载阶段失败，并由 fresh reviewer
   确认没有 externalization、兼容层或新的过度设计 (covers: S10.1, S11; depends: T10)
 
@@ -347,6 +347,10 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   consistency: Critical 0, High 0, Medium 0. The only Low finding was stale report statistics, corrected above.
 - Reviewer independently probed the Registry source limit: both encode and decode rejected a raw v1 envelope above
   the 32 MiB canonical-byte cap, including over-budget additive fields that projection would otherwise strip.
+- Runtime regression amendment reviewed range: `0675b0bfe..3489d778c`. A fresh reviewer found Critical 0, High 0,
+  Medium 0, Low 0 and confirmed that the direct retry-owner entry, existing module-boundary registration and
+  Cloudflare Sharp guard are the smallest current-only repair, with no externalization, compatibility path or new
+  runtime abstraction.
 
 ### Local verification
 
@@ -355,6 +359,14 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
 - Target typecheck, lint, module-boundary verification over 3,453 source files, and all focused regression suites:
   exit 0.
 - Cloudflare production build and Vercel production build: exit 0.
+- Runtime regression proof: the new Cloudflare bundle boundary first failed on the pre-fix Authoring closure's
+  Node-native `sharp` module; after replacing the Publication barrel import with the exact retry owner, the same
+  production build passed and `vinext-externals.json` remained empty. The Authoring/RSC closure therefore no longer
+  contains Sharp's `node:module.createRequire` chain rather than hiding it behind externalization.
+- Fresh local Vinext requests after the fix: `/workshop/dashboard` 200, `/workshop/api/authoring/dashboard` controlled
+  unauthenticated 401, `/workshop/create` controlled unauthenticated route result instead of hydration 500, and
+  `/workshop/review` 200. Focused Authoring read-model integration passed 9/9; the full 512-file / 3,959-test Workshop
+  unit suite, typecheck, lint, Workflow 8/8, Cloudflare Worker 18/18 and 3,454-source module-boundary gate all passed.
 - Database current catalog, rebaseline verification, current-lineage verification and PostgreSQL 17 gate: exit 0;
   PostgreSQL 17.10 second apply produced zero additional mutations. Final catalog is 42 tables / 553 columns /
   465 constraints / 200 indexes / 83 functions / 100 triggers, with runtime manifest
@@ -372,6 +384,10 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
 - Compatible Worker/Workflow deployment succeeded: deployment `a8409233-0a3f-483c-aaf3-65bfbfdac9fb`, version
   `49043dc7-d76b-418d-8f15-950227435108`, 100% traffic, compatibility tag
   `workshop-db-f8e6404d31694820081f91f4c93397a9`.
+- The Authoring runtime correction was deployed without another database/R2/Registry operation: deployment
+  `3c2cfd47-0a5a-4087-8439-720e9a568880`, version `11fb5fc1-906b-4756-b600-deaeecf5f62b`, 100% traffic, with the same
+  compatibility tag. The existing authenticated Chrome session rendered the complete `创作中心` dashboard, usage
+  overview and work list; public probes returned dashboard 200 and controlled unauthenticated Authoring API 401.
 - Resuming the same operation reported `resumed=true`, did not repeat database reset, R2 purge or migration, rebuilt
   the empty Registry, passed health/readiness/current/package probes and released the fence.
 - Final independent dry-run: `plan.state=complete`, `disposition=idempotent-verify-only`, `blockers=[]`,
