@@ -1,0 +1,239 @@
+---
+feature: shared-embed-modal-foundation
+status: in-progress
+updated: 2026-08-26
+branch: dev-cf
+commits: 20c11960db26ad688d9c091fd6a74141b5e4212e..20c11960db26ad688d9c091fd6a74141b5e4212e
+---
+
+# Wiki / Workshop 共享 Embed Modal 基础层
+
+## Report
+
+## [S1] Problem
+
+Wiki 已有可在站内 route-modal 与 iframe embed 中运行的人物/世界书 Modal，也已经具备图片切换、
+渐进加载、大图预览、移动端手势、焦点圈定和宿主 `postMessage` 协议；但这些能力目前由 Wiki app
+内部的 `CharacterModalShell`、`ModalBackdrop`、focus hook、portrait components 与
+`EmbedModalBridge` 分散拥有。Workshop 不能跨 app 导入它们，若直接新增 Workshop 专用 Modal 和
+bridge，就会形成两套关闭、焦点、图片、错误与 iframe 生命周期实现。
+
+Wiki 的人物 Modal 静态资源当前是 current-only Character asset v3；它只表达 Wiki
+`CharacterRecord`，也由 Wiki app 独占 codec。Workshop 的可信正文则位于 exact、不可变、由固定
+Registry Index hash 绑定的 ReleaseDocument 中。两种来源没有一个共同的、严格解码的 Modal 输入
+边界，因此共享 Frame/Media 仍会被迫理解 app-owned 文档，或者接收未经验证的任意对象。
+
+本功能先交付可直接打开的 Workshop exact entry embed 页，并把 Wiki 已验证的交互能力收敛为
+共享基础层。Term Widget 对 Workshop 角色/世界书的索引、高亮和 URL 选择留给下一步；这一阶段不
+复制 Widget 路由逻辑，也不把完整 Workshop ReleaseDocument 发送到单条 entry iframe。
+
+## [S2] Design
+
+### [S2.1] 共享所有权与窄入口
+
+共享能力进入 `packages/catalog`，因为它们服务 Catalog/Term Widget 的跨 delivery-unit Modal，
+而不是通用业务 Dialog。`packages/ui` 继续只拥有 Button、Dialog、Image adapter 等底层 primitive。
+每个运行时入口保持独立静态闭包，不通过新的聚合 barrel 暴露：
+
+| 精确入口 | 唯一职责 | 主要消费者 |
+| --- | --- | --- |
+| `@daoyuan/catalog/modal/asset` | ModalAsset v4 strict codec 与类型 | Wiki asset writer/reader、Workshop projector/page |
+| `@daoyuan/catalog/modal/frame` | dialog/backdrop/关闭/Escape/焦点/scroll lock/overlay scope | Wiki route-modal、Wiki embed、Workshop embed |
+| `@daoyuan/catalog/modal/media` | 选择、加载/fallback、预热/切换、大图预览、键盘/触摸 | Wiki character、Workshop character/worldbook |
+| `@daoyuan/catalog/modal/styles.css` | Frame/Media 的共享语义样式与响应式布局 | Wiki、Workshop globals |
+| `@daoyuan/catalog/embed/ui/modal-bridge` | iframe lifecycle 与共享 close/error sender | Wiki embed、Workshop embed |
+
+Frame、Media、bridge 不导入 Next router、Wiki app、Workshop app、Registry server 或 term index。
+两边 app 只组合当前 canonical path、已验证 asset/document、内容 renderer、surface close adapter 与
+可选详情链接。由于 Wiki/Workshop 的图片 provider 不同，两个 app 各自用现有
+`ProgressiveImage` leaf 绑定共享 Media 的窄 image-renderer port；该平台绑定不拥有选择、预览或
+fallback 状态，也不形成第三套 Media。
+
+共享 CSS 只接管 Frame/Media 自己的 BEM selectors。Wiki 人物资料、分享、点赞、收藏、版本切换、
+term link 与 route animation 的 app-owned 样式继续留在 Wiki；Workshop Markdown 和语义 badge
+继续使用 Workshop 的设计令牌。不得复制一份共享 CSS 到两个 app。
+
+### [S2.2] ModalAsset v4 current-only contract
+
+`ModalAssetV4` 使用统一 Envelope：`{ schemaVersion: 4, data }`，`data` 是严格
+discriminated union：
+
+- `type: "wiki"`：保留当前完整 Wiki Modal character JSON，即 `sourceVersion`、完整
+  `CharacterRecord` 与 `versionsWithCharacter`；继续验证 source version 必须存在于唯一的
+  availability 集合中。
+- `type: "workshop"`：表达一个 exact ReleaseDocument entry 的完整 Modal 文档，包含规范化
+  `packageId`、exact `version`、`entryId`、`entryType: "character" | "worldbook"`，以及完整
+  `document: { displayName, worldbook, images }`。`document` 复用当前共享 Workshop Dymod entity
+  schema；Regex 不属于本版 union。
+
+Workshop writer 先通过现有 materialized Registry reader 固定一代 Index，读取 exact
+package/version 的不可变 ReleaseDocument bytes，核对 byte length/hash、strict schema、package/
+version/artifact/relations 身份后，再选择 exact entry 并编码 ModalAsset v4。它不会把最高 12 MiB、
+最多 4096 entries 的完整 ReleaseDocument 传给浏览器，也不会从轻量 Index 摘要或未经验证的公开
+projection 猜正文。entry 不存在、类型为 Regex、package withdrawn、release 不存在或任一完整性
+校验失败均失败关闭。
+
+Wiki asset writer 原子从 v3 改写为 v4，reader 只接受 v4。其文件仍是内容寻址 JSON；构建同步会
+完整重建 asset bytes、hash pathname、manifest references 与所有 reader 的同 checkout 闭包，所以
+不保留 v3 reader、migration、alias、双写或 fallback。旧 v3 URL 可留在不可变缓存中，但新 manifest
+不再引用它们。Modal Links v2 仍是独立的 Wiki 导航/term-link 资源；manifest reference 形状未变，
+因此 Links v2 与 Modal Assets Manifest v2 不升级。
+
+Workshop v4 envelope 只随当前 RSC document 发送，不成为新的 R2 artifact、Registry locator、
+数据库字段或公共 API。ReleaseDocument 自身继续维持当前独立 schema lineage；“Modal v4”不得被
+实现为 ReleaseDocument v4。
+
+### [S2.3] ModalFrame 与 surface close adapter
+
+`ModalFrame` 统一拥有：
+
+- backdrop 与仅在 pointer down/up 都落在 backdrop 时触发的 dismiss；
+- `role="dialog"`、`aria-modal`、可访问名称与固定存在的关闭按钮；
+- 打开时聚焦关闭按钮，Tab/Shift+Tab 圈定，关闭后恢复 opener；
+- Escape 关闭、页面 scroll lock/replay cleanup、reduced-motion 与 viewport/rem 驱动的响应式布局；
+- Media 大图预览等上层 overlay 的焦点 scope。打开 preview 时基础 surface 不参与 Tab 环，Escape
+  先关闭 preview；term popover 等更高层 overlay 继续优先消费 Escape。
+
+Frame 只调用 `onRequestClose`，不理解关闭结果：
+
+- Wiki 站内 route-modal 的 adapter 继续交给 `useModalRouteSession` / router / history ownership；
+- Wiki embed 与 Workshop embed 的 adapter 都直接调用同一个共享 bridge `postClose()`；
+- parent `close-request` 由 bridge 回送 close，宿主仍是 iframe 卸载和 opener focus 恢复的 owner。
+
+Frame 提供有限的 app controls/content slots，使 Wiki 可以保留 back/share/favorite/wiki-link 等现有
+controls，Workshop 则只渲染 close 与可选详情链接。不得为 Workshop 增加假的 router/history modal
+session，也不得让 bridge import Wiki route adapter。
+
+### [S2.4] ModalMedia
+
+共享 Media 接受按稳定 group id 组织的规范化图片集合，并支持受控或非受控的 active group/index。
+Wiki adapter 把现有 male/female/special portrait groups、NAI preference、opening image handoff 与
+选择回调投影进该模型；Workshop adapter 使用单一 `images` group。两者都使用图片已有的
+`url/theme/tags/comment`，并在可用时保留 width/height/blur/handoff presentation metadata。
+
+Media 统一实现并保留以下可观察行为：
+
+- 当前图片渐进加载；已解码 handoff/thumbnail 作为切换 backing layer；相邻图片有界预热；原图失败
+  时只回退当前图片而不破坏整个 Modal；
+- 多图 previous/next、group/variant 选择、当前项与总数的可访问状态；切换动画尊重
+  `prefers-reduced-motion`；
+- 点击/键盘打开全屏大图，关闭后恢复触发按钮焦点；preview 内 ArrowLeft/ArrowRight 切换，Escape
+  只关闭 preview；
+- 触摸横向 swipe 切换图片、preview 的既有 tap/drag/zoom/pan 语义，以及防止与页面纵向滚动或
+  backdrop dismiss 冲突的方向阈值；
+- 图片为空时的 app-supplied accessible fallback。Workshop 用 displayName 文本 fallback；Wiki
+  继续使用现有 TextAvatar 呈现。
+
+平台 image renderer 只负责把同一个 image source 交给现有 Wiki Cloudflare/Vercel 或 Workshop
+Next adapter；Media 状态以 URL identity 为准，不依赖 provider 私有 DOM。测试断言选择、焦点、
+导航、fallback 与关闭结果，不断言内部 layer 数量、class、`data-state` 或精确 CSS 值。
+
+### [S2.5] 单一 EmbedModalBridge
+
+把 Wiki app-owned bridge 移到共享精确入口，并让全部 Wiki embed 与新 Workshop embed 直接复用。
+bridge 继续使用现有 Envelope v2 `postMessage` 协议，不升级消息版本：
+
+- mount 后设置 `html[data-embed]` 并只发送一次 `ready`；canonical path 变化时发送
+  `route-change`；
+- 只接受 `event.source === window.parent` 且通过 shared decoder 的 `focus-request` /
+  `close-request`；focus request 聚焦当前 dialog，close request 调用共享 `postClose()`；
+- 暴露 `postClose()` 与 `postError()`。Error/NotFound surface 只能发送固定、有界、无 raw Error/
+  content/session 信息的 error payload；Wiki 与 Workshop error boundary 仍在各自最终 owner 记录
+  本地原始异常；
+- iframe 向未知 Tavern parent 发送的 lifecycle message 继续使用 `targetOrigin="*"`，因为宿主
+  origin 可为任意本地页面且消息不含凭据；接收侧仍以 exact frame window、可信 iframe origin 和
+  strict decoder 建立边界。
+
+现有 Term Widget host 在收到 iframe `error` message 时进入与 iframe load-error 相同的可关闭
+fallback；这只闭合既有通用协议，不新增 Workshop term target、索引或高亮规则。ready timeout、
+sandbox、referrer policy、Permissions Policy 与 auth bridge 不变。
+
+### [S2.6] Wiki 原功能迁移
+
+Wiki character/lore 的站内与 embed shells 改用共享 Frame，character 图片区改用共享 Media；所有
+surface 仍共享同一份 Wiki content renderer。Wiki 内部 route-modal 保留原 URL、parallel slot、
+opening session、Back/Forward、角色/世界书链接、版本切换、人物顺序导航与关闭语义。
+
+Wiki character v4 reader 先按 union 判别并只接受 `type: "wiki"`；Workshop branch 即使结构有效也
+不能进入 Wiki renderer。站内 route-modal 和 character embed 都从同一 manifest reference 与同一
+静态 v4 character asset reader 取正文；embed 不再绕过静态资源重新组装一份 app-server-only 完整
+character payload。链接资源失败、404 route refresh recovery 与安全诊断保持现状。
+
+Wiki renderer 继续显示完整人物资料、realm、版本、点赞、分享、收藏、term links 与 Wiki-only
+controls；“剔除 Wiki 系统”只适用于 Workshop renderer，不能借共享组件删除 Wiki 现有功能。
+
+### [S2.7] Workshop exact entry embed page
+
+新增 canonical embed route：
+
+`/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]`
+
+route params 继续按现有 package ID、SemVer 与 entry ID schema 从不可信字符串解码；非法、非规范、
+不存在或 unsupported target 返回 embed 404。页面通过一个 app-owned、read-only、窄 composition
+leaf 调用 materialized snapshot + exact verified ReleaseDocument 能力，不引入 Publication、Draft、
+Validation、Worker、WASM、Tavern apply 或数据库写入闭包。
+
+`WorkshopModalContent` 只负责 Workshop v4 branch 的投影和内容渲染：
+
+- 标题为 `displayName`，可选 badge 标识「角色」或「世界书」；
+- `images` 进入共享 ModalMedia；
+- `worldbook.content` 进入现有 Workshop SafeMarkdown，allowed image URLs 精确取本 entity images；
+- 可选「在 Workshop 查看此版本」链接指向现有 exact release page，并使用新窗口的
+  `noopener noreferrer`，不替换 Tavern 顶层页面；
+- 第一版不显示 realm、affiliation 等 Wiki 人物基本信息，也不显示 Wiki 点赞、分享、收藏、版本
+  选择、相邻人物导航或 Workshop 安装/Pin/作者管理动作。
+
+页面 canonical path 使用规范化后的 exact embed path；详情链接是独立可选输入，不能借
+`route-change` 伪造不存在的 entry detail URL。Workshop embed document 明确发送
+`X-Robots-Tag: noindex, nofollow, noarchive` 与允许任意既有 Tavern parent 的
+`Content-Security-Policy: frame-ancestors *`；`/workshop/admin/**` 的 `frame-ancestors 'none'` 与
+`X-Frame-Options: DENY` 完全不变。Workshop zone flag、primary/embed Cookie fallback、access flag
+与 Registry trust root 继续由现有边界执行。
+
+embed scoped loading/error/not-found surface 复用共享 bridge 和可关闭 frame，使合法 document 的
+加载失败不会只等待宿主 timeout。错误 surface 不泄漏 package content、Registry locator、hash、
+provider URL 或原始异常。
+
+### [S2.8] 架构记录与验证边界
+
+更新 `schema-evolution.md` 登记 ModalAsset v4 的两类 producer/lifecycle、Wiki v3 current-only
+rebaseline 与 ReleaseDocument 独立 lineage；更新 `project-structure.md` 的共享入口和 Wiki/
+Workshop composition ownership。不得在 AGENTS、临时注释或第二份 ADR 中复制完整设计。
+
+验证按最窄层开始：
+
+- shared codec 的 wiki/workshop success、交叉类型拒绝、v3/future/unknown/Regex 失败关闭；
+- Frame/Media/Bridge 的 a11y、focus/close、选择/fallback、preview keyboard/touch 与 lifecycle；
+- Wiki writer/reader、静态 manifest route、404 recovery、route/embed close 与现有人物/世界书行为；
+- Workshop verified projector、exact route params/404、character/worldbook renderer、安全 Markdown、
+  headers 与 access classification；
+- packages/catalog、Wiki、Workshop、Scripts 的 focused test/typecheck/lint，module boundaries，根
+  `pnpm check`，以及跨两个 Next delivery unit 的 Cloudflare/Vercel builds；可用本地 fixture 时再做
+  Wiki/Workshop iframe 的代表性浏览器验证。
+
+## [S3] Out of Scope
+
+- 不在本版修改 term index schema、Workshop term extraction、Widget 高亮/匹配优先级或从 term 到
+  Workshop URL 的选择；不发布 Scripts/CDN asset。
+- 不新增 Workshop 非 embed entry detail route，不把 release page 的临时展开状态编码进 URL；详情
+  链接只到现有 exact release page。
+- 不支持 Regex Modal，不渲染完整 Worldbook 配置表、keys、insertion settings、package README、
+  CSS、依赖、冲突、安装/卸载、Pin 或 authoring controls。
+- 不把完整 ReleaseDocument、Registry Index、artifact bytes 或图片 bytes 内联进 ModalAsset；不新增
+  R2 Modal artifact、数据库列、public JSON API 或缓存 lineage。
+- 不升级 ReleaseDocument、Modal Links、Modal Assets Manifest 或 Embed message schema；不增加历史
+  reader、migration、dual write、alias、fallback 或 Workshop 专用 bridge/media state machine。
+- 不改变 iframe sandbox、Permissions Policy、referrer policy、auth/external-attempt 协议、Workshop
+  access policy、admin anti-framing、Wiki route URL 或 production deployment。
+
+## Tasks
+
+- [x] T1: 以失败回归固定共享 contract 与交互边界 — acceptance: tests 在当前代码上分别证明缺少 ModalAsset v4 wiki/workshop union、共享 bridge、Frame close/focus 和 Media selection/preview，并只断言用户可观察结果 (covers: S2.2-S2.5)
+- [x] T2: 实现 ModalAsset v4 codec 并原子升级 Wiki static character writer/reader — acceptance: generator 只写 v4 wiki envelopes，v3/future/workshop branch 在 Wiki reader 失败关闭，content-addressed manifest closure 重建且 Links/Manifest 版本不变 (covers: S2.2, S2.6; depends: T1)
+- [x] T3: 提取共享 ModalFrame、ModalMedia、styles 与 image-renderer port — acceptance: Wiki character/lore route-modal 与 embed 使用同一 Frame，Wiki character 与 Workshop adapter 可使用同一 Media；关闭、focus restore、Escape/overlay precedence、图片切换/fallback/preview/keyboard/touch 和 responsive behavior 通过回归 (covers: S2.1, S2.3, S2.4, S2.6; depends: T1)
+- [x] T4: 移动并闭合单一 EmbedModalBridge — acceptance: Wiki 全部 embed 与 Workshop composition 从同一 exact shared entry import；ready/route/focus/parent-close/iframe-close/error 通过 shared tests，Widget 对 error 进入既有 fallback，消息协议与 iframe security attributes 不变 (covers: S2.1, S2.5; depends: T1)
+- [x] T5: 让 Wiki character embed 复用 v4 static asset reader — acceptance: route-modal 与 embed 使用同一 manifest character reference/codec，alias redirect、canonical path、missing-version、asset 404 refresh 与 Wiki 全功能 renderer 保持 (covers: S2.2, S2.6; depends: T2-T4)
+- [x] T6: 实现 Workshop verified entry projector 与 exact embed route — acceptance: 一代固定 Index + hash-bound ReleaseDocument 只投影 exact character/worldbook 到 v4；非法/缺失/Regex target 失败关闭，route closure 不含 Publication/Draft/Worker/WASM/Tavern mutation (covers: S2.2, S2.7; depends: T2-T4)
+- [x] T7: 实现 WorkshopModalContent 与 embed scoped states/headers — acceptance: 页面只显示语义 badge、displayName、共享 Media、SafeMarkdown content 与可选 exact release link；无 Wiki realm/点赞/分享/收藏或 Workshop install actions，error/not-found 可关闭且 noindex/frame policy 正确 (covers: S2.4, S2.5, S2.7; depends: T6)
+- [ ] T8: 更新稳定架构并完成工程验证 — acceptance: schema/project structure 与最终 ownership/lifecycle 一致；focused suites、相关 workspace typecheck/lint、module boundaries、`pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING，未执行部署或远端写入 (covers: S2.8, S3; depends: T2-T7)
+- [ ] T9: 完成 fresh independent review 并处理发现 — acceptance: reviewer 对全部 acceptance criteria、correctness/security/data integrity、route closure、codebase consistency 与测试缺口无未解决 critical finding；修复后重跑受影响验证并记录最终 range (covers: S1-S3; depends: T8)

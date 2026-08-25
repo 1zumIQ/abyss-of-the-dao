@@ -83,6 +83,10 @@
       "cloudflare": "./src/platform/providers/cloudflare/registry-fetch.ts",
       "default": "./src/platform/providers/vercel/registry-fetch.ts"
     },
+    "#workshop/provider/registry-current-pointer-reader": {
+      "cloudflare": "./src/platform/providers/cloudflare/registry-current-pointer-reader.ts",
+      "default": "./src/platform/providers/vercel/registry-current-pointer-reader.ts"
+    },
     "#workshop/provider/scheduled-maintenance": {
       "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/scheduled-maintenance.ts",
       "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/scheduled-maintenance.ts"
@@ -104,6 +108,7 @@
     "#test/dymod-archive-fixtures": "./tooling/testing/dymod-archive-fixtures.ts",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
+    "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts",
     "#test/validation-catalog": "./tooling/testing/validation-catalog.ts"
   },
   "scripts": {

@@ -44,7 +44,9 @@ export function mountTermPopover(config: MountTermPopoverConfig): DaoTermPopover
     });
   }
 
-  ownerDocument.body.append(popover);
+  // Cloudflare's worker types also declare a `Body` interface for HTMLRewriter;
+  // retain the browser-owned HTMLBodyElement at this client-only boundary.
+  (ownerDocument.body.appendChild as unknown as (node: Node) => Node)(popover);
   popover.configure(config);
   return popover;
 }

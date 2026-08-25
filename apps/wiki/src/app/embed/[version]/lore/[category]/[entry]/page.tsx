@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { EMBED_MODAL_ROUTE_ADAPTER, EmbedModalBridge } from '@/modules/catalog/modal/embed/client';
+import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
 import { LoreModalShell } from '@/modules/catalog/modal/lore/LoreModalShell';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
@@ -44,7 +44,6 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
         loreEntries={data.loreEntries}
         characterLinks={data.characterLinks}
         surface="embed"
-        routeAdapter={EMBED_MODAL_ROUTE_ADAPTER}
       />
     </EmbedModalBridge>
   );

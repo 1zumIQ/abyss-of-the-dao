@@ -57,9 +57,12 @@ describe('Workshop administration document boundary', () => {
       { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
       { key: 'X-Frame-Options', value: 'DENY' },
     ]);
-    expect(rules.flatMap((rule) => rule.headers).filter(
+    expect(rules.filter((rule) => rule.headers.some(
       (header) => header.key.toLowerCase() === 'content-security-policy',
-    )).toHaveLength(1);
+    )).map((rule) => rule.source)).toEqual([
+      '/workshop/embed/:path*',
+      '/workshop/admin/:path*',
+    ]);
   });
 
   it('rejects an embed-only card-manifest session before resolving administrator data', async () => {

@@ -26,7 +26,7 @@ import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
-import { EMBED_MODAL_ROUTE_ADAPTER } from '@/modules/catalog/modal/embed/client';
+import { EMBED_MODAL_ROUTE_ADAPTER } from '../ui/modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';

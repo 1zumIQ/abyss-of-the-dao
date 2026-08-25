@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-24
+> 最近更新：2026-08-26
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -90,10 +90,14 @@ Catalog Character artifact writer/reader 只使用 Envelope v5。v5 人物记录
 抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
 应用领域模型。
 
-Wiki Modal Character asset writer/reader 只使用 Envelope v3，内嵌 Character v5 ordered
-`images`；Modal Links writer/reader 只使用 Envelope v2。同步过程先删除并全量重建 body 与
-manifest closure，当前 manifest 只引用 content-hashed 当前资产，因此旧版与未知未来版本
-失败关闭，不在新 bundle 中迁移旧 modal bytes。
+共享 ModalAsset writer/reader 只使用 Envelope v4；`data.type` 是 `wiki | workshop` 的
+discriminated union。Wiki branch 内嵌完整 Character v5 ordered `images`、source version 与
+availability，静态同步先删除并全量重建 body、content-hash pathname 与 manifest reference
+closure，因此 v3、未知未来版本和 Workshop branch 在 Wiki reader 失败关闭，不保留 migration、
+alias 或双写。Workshop branch 只包含从一代已验签 Index 与 exact hash-bound ReleaseDocument
+选出的单个 character/worldbook entity；它只作为当前 RSC document 输入发送，不写 R2、数据库、
+Registry 或公共 JSON API。ReleaseDocument 仍是独立 current-only v1 lineage，Modal v4 不改变或
+包装其持久化身份。Modal Links writer/reader 继续只使用独立 Envelope v2。
 
 Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
 `version + character name + ordered image index`。该 Git-tracked manifest 是显式图片同步与
@@ -234,7 +238,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Unified Catalog Search manifest / documents | Envelope v1 / Envelope v2 | deployment-local current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog/search` |
-| Wiki Modal Character / Links asset | Envelope v3，内嵌 Character v5 `images` / Envelope v2 | content-addressed current-only；旧版与未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Shared ModalAsset / Wiki Modal Links asset | ModalAsset Envelope v4，`wiki \| workshop` branch；Links Envelope v2 | Wiki v4 bytes 是 content-addressed current-only 完整重建，v3/future/cross-branch 失败关闭；Workshop v4 只随当前 RSC document 发送，不建立持久化 lineage | `@daoyuan/catalog/modal/asset` / `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |

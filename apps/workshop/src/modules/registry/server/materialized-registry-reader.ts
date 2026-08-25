@@ -1,16 +1,22 @@
 import 'server-only';
 
 import {
-  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registryContentBaseUrlSchema,
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
-  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndex,
-  type RegistrySnapshotDescriptorWireV1,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-common';
+import {
+  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@/modules/registry/domain/snapshot-descriptor';
+import type {
+  RegistryIndex,
+} from '@/modules/registry/domain/snapshot-index';
+import {
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+} from '@/modules/registry/domain/snapshot-verification';
 
 export type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';

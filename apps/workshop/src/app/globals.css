@@ -3,6 +3,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/catalog/modal/styles.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/mobile-shell.css";

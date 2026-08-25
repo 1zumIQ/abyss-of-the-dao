@@ -6,6 +6,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/catalog/modal/styles.css";
 @import "../modules/catalog/modal/embed/embed.css";
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../modules/catalog/modal/embed/close-surface.css";

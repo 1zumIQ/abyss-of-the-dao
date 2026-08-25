@@ -5,13 +5,10 @@ import {
   type Ref,
   type UIEvent,
   useCallback,
-  useLayoutEffect,
   useMemo,
-  useState,
 } from 'react';
 import {
   characterPortraitAssetsFor,
-  characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   hasSpecialPortraitVariant,
   type CharacterRecord,
@@ -32,8 +29,14 @@ import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
-import { CrossfadingPortraitImage } from './CrossfadingPortraitImage';
 import { ModalPortraitControls } from './ModalPortraitControls';
+import {
+  ModalMedia,
+  type ModalMediaGroup,
+  type ModalMediaRenderRequest,
+} from '@daoyuan/catalog/modal/media';
+import { ProgressiveImage } from '@/platform/image/client';
+import { prefetchCharacterPortraitThumbnails } from './prefetch-character-portrait-thumbnails';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -60,8 +63,7 @@ export interface CharacterDetailContentProps {
   showVersionSelect?: boolean;
   linkCharacters?: boolean;
   openingImage?: ModalOpeningImage;
-  imagePreviewButtonRef?: Ref<HTMLButtonElement>;
-  onOpenImagePreview?: (portrait: PortraitAsset) => void;
+  mediaPreviewCloseSignal?: number;
   contentRef?: Ref<HTMLDivElement>;
   contentClassName?: string;
   onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
@@ -87,12 +89,11 @@ type CharacterPortraitMediaProps = Pick<
   | 'activePortraitIndex'
   | 'activePortraitVariant'
   | 'character'
-  | 'imagePreviewButtonRef'
   | 'includeNaiPortraits'
   | 'isMobileViewport'
   | 'mediaAction'
+  | 'mediaPreviewCloseSignal'
   | 'onActivePortraitChange'
-  | 'onOpenImagePreview'
   | 'onPortraitIndexChange'
   | 'onPortraitVariantChange'
   | 'openingImage'
@@ -107,102 +108,73 @@ function CharacterPortraitMedia({
   activePortraitVariant,
   alternatePortraitVariants,
   character,
-  imagePreviewButtonRef,
   includeNaiPortraits = true,
   initialPortraitVariant,
   isMobileViewport = false,
   mediaAction,
+  mediaPreviewCloseSignal,
   onActivePortraitChange,
-  onOpenImagePreview,
   onPortraitIndexChange,
   onPortraitVariantChange,
   openingImage,
   version,
 }: CharacterPortraitMediaProps) {
   const effectivePortraitVariant = activePortraitVariant ?? initialPortraitVariant ?? 'male';
-  const portraitSelectionKey = `${version}:${character.id}:${effectivePortraitVariant}`;
-  const [portraitSelection, setPortraitSelection] = useState(() => ({
-    key: portraitSelectionKey,
-    index: 0,
-  }));
-  if (portraitSelection.key !== portraitSelectionKey) {
-    setPortraitSelection({ key: portraitSelectionKey, index: 0 });
-  }
-  const effectivePortraitIndex = activePortraitIndex ?? (
-    portraitSelection.key === portraitSelectionKey ? portraitSelection.index : 0
-  );
-  const portrait = characterPrimaryPortraitFor(
-    character,
-    effectivePortraitVariant,
-    effectivePortraitIndex,
-    { includeNai: includeNaiPortraits },
-  );
-  useLayoutEffect(() => {
-    if (portrait) onActivePortraitChange?.(portrait);
-  }, [onActivePortraitChange, portrait]);
-  const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
-  const portraitFailed = portrait?.url === failedPortraitUrl;
   const portraitGroups = useMemo(() => ({
     male: characterPortraitAssetsFor(character, 'male', { includeNai: includeNaiPortraits }),
     female: characterPortraitAssetsFor(character, 'female'),
     special: characterPortraitAssetsFor(character, 'special'),
   }), [character, includeNaiPortraits]);
-  const portraitAssets = portraitGroups[effectivePortraitVariant];
-  const warmPortraitSources = useMemo(() => {
-    const candidates: PortraitAsset[] = [];
-    const addCandidate = (candidate: (typeof portraitAssets)[number] | undefined) => {
-      if (
-        candidate
-        && candidate.url !== portrait?.url
-        && !candidates.some((existing) => existing.url === candidate.url)
-      ) {
-        candidates.push(candidate);
-      }
-    };
-    const sameVariantCandidates = portraitAssets
-      .map((candidate, index) => ({ candidate, distance: Math.abs(index - effectivePortraitIndex) }))
-      .filter(({ candidate }) => candidate.url !== portrait?.url)
-      .sort((left, right) => left.distance - right.distance);
-    for (const { candidate } of sameVariantCandidates.slice(0, 2)) addCandidate(candidate);
+  const groups = useMemo<ModalMediaGroup<PortraitAsset>[]>(() => [
+    { id: 'male', label: '默认', images: portraitGroups.male },
+    ...alternatePortraitVariants.map((variant) => ({
+      id: variant,
+      label: variant === 'female' ? '女版' : '特殊',
+      images: portraitGroups[variant],
+    })),
+  ], [alternatePortraitVariants, portraitGroups]);
 
-    if (effectivePortraitVariant !== 'male') addCandidate(portraitGroups.male[0]);
-    for (const alternateVariant of alternatePortraitVariants) {
-      if (alternateVariant !== effectivePortraitVariant) {
-        addCandidate(portraitGroups[alternateVariant][0]);
+  const renderPortrait = useCallback((request: ModalMediaRenderRequest<PortraitAsset>) => (
+    <ProgressiveImage
+      key={`${request.presentation}:${request.image.url}`}
+      source={request.image}
+      handoff={
+        request.presentation === 'main'
+        && openingImage?.portrait.url === request.image.url
+          ? openingImage.handoff
+          : undefined
       }
-    }
-    return candidates.slice(0, 3);
-  }, [
-    alternatePortraitVariants,
-    effectivePortraitIndex,
-    effectivePortraitVariant,
-    portrait?.url,
-    portraitAssets,
-    portraitGroups,
-  ]);
-  const changePortraitIndex = useCallback((index: number) => {
-    const selectedPortrait = portraitGroups[effectivePortraitVariant][index];
-    if (!selectedPortrait) return;
-    onPortraitIndexChange?.(index);
-    if (activePortraitIndex === undefined) {
-      setPortraitSelection({ key: portraitSelectionKey, index });
-    }
-  }, [
-    activePortraitIndex,
-    effectivePortraitVariant,
-    onPortraitIndexChange,
-    portraitGroups,
-    portraitSelectionKey,
-  ]);
-  const showPortraitControls = alternatePortraitVariants.length > 0 || portraitAssets.length > 1;
-  const modalImage = (
-    <CrossfadingPortraitImage
-      key={`portrait:${version}:${character.id}`}
-      source={portrait}
-      warmSources={warmPortraitSources}
-      handoff={openingImage?.handoff}
-      alt={character.name}
-      className="c-character-modal__media-image"
+      preserveThumbnail={request.presentation === 'main'}
+      deferOriginal={request.deferOriginal}
+      alt={request.alt}
+      className={request.className}
+      fallback={null}
+      style={request.style}
+      draggable={request.draggable}
+      onLoad={() => request.onLoad()}
+      onError={() => request.onError()}
+      onMouseDown={request.onMouseDown}
+      onMouseMove={request.onMouseMove}
+      onMouseUp={request.onMouseUp}
+      onTouchStart={request.onTouchStart}
+      onTouchMove={request.onTouchMove}
+      onTouchEnd={request.onTouchEnd}
+    />
+  ), [openingImage]);
+  const warmPortraits = useCallback((images: readonly PortraitAsset[]) => (
+    prefetchCharacterPortraitThumbnails(images)
+  ), []);
+
+  return (
+    <ModalMedia
+      key={`${version}:${character.id}`}
+      label={character.name}
+      groups={groups}
+      activeGroupId={activePortraitVariant}
+      activeIndex={activePortraitIndex}
+      defaultGroupId={effectivePortraitVariant}
+      renderImage={renderPortrait}
+      warmImages={warmPortraits}
       fallback={(
         <TextAvatar
           alt={character.name}
@@ -210,45 +182,36 @@ function CharacterPortraitMedia({
           className="c-character-modal__media-image c-text-avatar--large"
         />
       )}
-      onError={() => {
-        if (portrait) setFailedPortraitUrl(portrait.url);
+      className="c-character-modal__media"
+      imageClassName="c-character-modal__media-image"
+      previewImageClassName="c-image-preview-overlay__img"
+      action={mediaAction}
+      previewCloseSignal={mediaPreviewCloseSignal}
+      onActiveImageChange={onActivePortraitChange}
+      onSelectionChange={({ groupId, index }) => {
+        const variant = groupId as PortraitVariant;
+        if (variant !== effectivePortraitVariant) {
+          onPortraitVariantChange?.(variant);
+        }
+        onPortraitIndexChange?.(index);
+      }}
+      renderControls={({ activeGroupId: groupId, activeIndex: index, select, selectIndex }) => {
+        const variant = groupId as PortraitVariant;
+        const portraitAssets = portraitGroups[variant];
+        const showControls = alternatePortraitVariants.length > 0 || portraitAssets.length > 1;
+        return showControls ? (
+          <ModalPortraitControls
+            portraitGroups={portraitGroups}
+            activeIndex={index}
+            activeVariant={variant}
+            alternateVariants={alternatePortraitVariants}
+            isMobileViewport={isMobileViewport}
+            onIndexChange={selectIndex}
+            onVariantChange={(nextVariant) => select(nextVariant, 0)}
+          />
+        ) : null;
       }}
     />
-  );
-
-  return (
-    <div
-      className="c-character-modal__media"
-      data-testid="modal-resolved-portrait"
-    >
-      {portrait && onOpenImagePreview ? (
-        <button
-          ref={imagePreviewButtonRef}
-          type="button"
-          className="c-character-modal__media-preview-trigger"
-          aria-label={`预览 ${character.name} 大图`}
-          disabled={portraitFailed}
-          onClick={() => onOpenImagePreview(portrait)}
-        >
-          {modalImage}
-        </button>
-      ) : (
-        modalImage
-      )}
-      {showPortraitControls ? (
-        <ModalPortraitControls
-          key={`controls:${version}:${character.id}`}
-          portraitGroups={portraitGroups}
-          activeIndex={effectivePortraitIndex}
-          activeVariant={effectivePortraitVariant}
-          alternateVariants={alternatePortraitVariants}
-          isMobileViewport={isMobileViewport}
-          onIndexChange={changePortraitIndex}
-          onVariantChange={onPortraitVariantChange}
-        />
-      ) : null}
-      {mediaAction}
-    </div>
   );
 }
 
@@ -275,8 +238,7 @@ export function CharacterDetailContent({
   showVersionSelect = true,
   linkCharacters = true,
   openingImage,
-  imagePreviewButtonRef,
-  onOpenImagePreview,
+  mediaPreviewCloseSignal,
   contentRef,
   contentClassName,
   onContentScroll,
@@ -350,13 +312,12 @@ export function CharacterDetailContent({
         activePortraitVariant={activePortraitVariant}
         alternatePortraitVariants={alternatePortraitVariants}
         character={character}
-        imagePreviewButtonRef={imagePreviewButtonRef}
         includeNaiPortraits={includeNaiPortraits}
         initialPortraitVariant={activeShareLanding?.portrait}
         isMobileViewport={isMobileViewport}
         mediaAction={mediaAction}
         onActivePortraitChange={onActivePortraitChange}
-        onOpenImagePreview={onOpenImagePreview}
+        mediaPreviewCloseSignal={mediaPreviewCloseSignal}
         onPortraitIndexChange={onPortraitIndexChange}
         onPortraitVariantChange={onPortraitVariantChange}
         openingImage={openingImage}

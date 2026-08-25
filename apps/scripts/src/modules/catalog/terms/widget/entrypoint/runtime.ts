@@ -452,6 +452,11 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
+    if (message.type === 'error') {
+      this.showFallback('load-error');
+      return;
+    }
+
     if (message.type === 'close') {
       this.closeModal();
     }
