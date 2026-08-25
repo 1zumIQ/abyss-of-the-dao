@@ -1,13 +1,48 @@
 ---
 feature: wiki-modal-asset-error-recovery
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: preview-cf
+commits: df8a5465aad4f3f3c67d9f4612f7da2334ce060c..0aecc4c4c48a70727c5f7ebf906f58a81cc36a2c
 ---
 
 # Wiki Modal Asset Error Recovery
 
 ## Report
+
+**What was built** — A confirmed static modal asset failure with
+`kind: "http"` and `status: 404` now sends the explicit retry action through
+the current App Router route. The refreshed RSC payload can supply current
+content-addressed character and links references, while every other failure
+continues to retry both existing resources directly.
+
+Character and links failures now emit independent structured browser
+diagnostics containing only a stable code, resource type, Catalog version,
+error kind, status, and validated public hashed pathname. The record excludes
+raw errors, messages, bodies, protocol values, search, session, and user data.
+
+**Verification** — `pnpm --filter @daoyuan/wiki exec vitest run
+src/modules/catalog/modal/character/ModalCharacterRouteView.test.tsx
+src/modules/catalog/client-data/client/http.test.ts` passed 2 files and 10
+tests. `pnpm --filter @daoyuan/wiki typecheck`, `pnpm --filter @daoyuan/wiki
+lint`, and `git diff --check` passed. The pre-commit affected gate passed all
+24 tasks, including module-boundary validation and the Wiki suite with 237
+passed files and 1,587 passed tests. A fresh independent review of the recorded
+commit range found no critical or non-critical actionable issue across spec
+compliance, correctness, privacy, codebase consistency, or test coverage.
+
+**Journey log**
+
+- The existing typed request error already preserved HTTP kind and status, so
+  recovery does not parse messages or add a second error model.
+- The regression test first reproduced both missing behaviors: a 404 retried
+  dead asset keys and no structured diagnostic was emitted.
+- Next App Router `refresh()` is the narrow current-route/RSC recovery
+  primitive and keeps navigation ownership out of the generic modal session.
+- Focused lint caught an internal deep import; exporting the small hook through
+  the existing client-data entry restored the repository boundary.
+- Production deployment and a live cross-version 404 exercise remain outside
+  this delivery; no remote state was changed.
 
 ## [S1] Problem
 
@@ -53,4 +88,4 @@ an external telemetry service, deploy, purge, or mutate remote state.
 
 - [x] T1: Lock the recovery split with user-observable regression coverage — acceptance: a confirmed asset 404 refreshes the current route without retrying stale asset keys, while other failures still retry both resources (covers: S2)
 - [x] T2: Preserve structured safe asset failure diagnostics — acceptance: character and links failures emit their resource type, version, status, kind, and public hashed pathname without response, session, search, or user content (covers: S2)
-- [ ] T3: Verify and independently review the focused delivery — acceptance: focused Wiki tests, typecheck, lint, and diff checks pass, and a fresh reviewer finds no critical issue in spec compliance, correctness, or codebase consistency (covers: S2, S3; depends: T1, T2)
+- [x] T3: Verify and independently review the focused delivery — acceptance: focused Wiki tests, typecheck, lint, and diff checks pass, and a fresh reviewer finds no critical issue in spec compliance, correctness, or codebase consistency (covers: S2, S3; depends: T1, T2)
