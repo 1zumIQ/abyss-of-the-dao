@@ -1,0 +1,75 @@
+/** @vitest-environment jsdom */
+
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  DraftEditorProvider,
+  useDraftSection,
+} from './draft-editor-provider';
+import { AutosaveStatus } from '../editor/AutosaveStatus';
+import { useAutosave } from './use-autosave';
+
+function AutosaveProbe({ onSave }: Readonly<{
+  onSave: (value: string, revision: number) => Promise<Readonly<{
+    changed: boolean;
+    revision: number;
+  }>>;
+}>) {
+  const controller = useDraftSection('readme', {
+    revision: 1,
+    value: 'initial',
+  }, {
+    load: async () => ({ revision: 1, value: 'initial' }),
+    save: onSave,
+  });
+  useAutosave(controller);
+
+  return (
+    <>
+      <button type="button" onClick={() => controller.update('first')}>输入第一版</button>
+      <button type="button" onClick={() => controller.update('latest')}>输入最终版</button>
+    </>
+  );
+}
+
+describe('useAutosave', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('saves only the latest value ten seconds after the final change', async () => {
+    vi.useFakeTimers();
+    const persisted: string[] = [];
+    const save = vi.fn(async (value: string, revision: number) => {
+      persisted.push(value);
+      return { revision: revision + 1, changed: true };
+    });
+    render(
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <AutosaveProbe onSave={save} />
+        <AutosaveStatus compact />
+      </DraftEditorProvider>,
+    );
+    await act(async () => undefined);
+
+    fireEvent.click(screen.getByRole('button', { name: '输入第一版' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '输入最终版' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_999);
+    });
+
+    expect(persisted).toEqual([]);
+    expect(screen.getByRole('button', { name: '立即保存更改' })).toBeVisible();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(persisted).toEqual(['latest']);
+    expect(screen.getByRole('status')).toHaveTextContent('已保存');
+  });
+});

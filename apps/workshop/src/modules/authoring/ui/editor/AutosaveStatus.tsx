@@ -4,9 +4,9 @@ import { useState } from 'react';
 
 import { ConfirmDialog } from '../components/confirm-dialog';
 import {
-  useDraftCoordinator,
   useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
+  useDraftSavePendingChanges,
   type DraftCoordinatorSnapshot,
 } from '../state';
 
@@ -52,21 +52,15 @@ export interface AutosaveStatusProps {
 }
 
 export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
-  const coordinator = useDraftCoordinator();
   const currentState = useDraftCoordinatorSelector(selectSaveState);
   const message = useDraftCoordinatorSelector(selectSaveMessage);
   const discardAndReload = useDraftDiscardAndReload();
+  const savePendingChanges = useDraftSavePendingChanges();
   const [conflictOpen, setConflictOpen] = useState(false);
   const stateCopy = compact ? COMPACT_STATE_COPY : STATE_COPY;
 
-  const retrySave = () => {
-    for (const [sectionId, section] of Object.entries(
-      coordinator.getSnapshot().sections,
-    )) {
-      if (section.state === 'error' || section.generation !== section.savedGeneration) {
-        void coordinator.flush(sectionId).catch(() => undefined);
-      }
-    }
+  const requestSave = () => {
+    void savePendingChanges().catch(() => undefined);
   };
 
   return (
@@ -79,12 +73,21 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
         title={currentState === 'error' && message ? message : STATE_COPY[currentState]}
       >
         <span className="c-ed-save__dot" aria-hidden="true" />
-        {currentState === 'error' ? (
+        {currentState === 'dirty' ? (
+          <button
+            type="button"
+            className="c-ed-save__action"
+            aria-label="立即保存更改"
+            onClick={requestSave}
+          >
+            {stateCopy.dirty}
+          </button>
+        ) : currentState === 'error' ? (
           <button
             type="button"
             className="c-ed-save__action"
             aria-label={STATE_COPY.error}
-            onClick={retrySave}
+            onClick={requestSave}
           >
             {stateCopy.error}
           </button>

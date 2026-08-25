@@ -130,7 +130,7 @@ export function draftNavigationBlockReason(
   return null;
 }
 
-export function draftNavigationFlushSectionIds(
+export function draftPendingSaveSectionIds(
   snapshot: DraftCoordinatorSnapshot,
 ): readonly string[] {
   return Object.entries(snapshot.sections)
@@ -138,6 +138,7 @@ export function draftNavigationFlushSectionIds(
       section.generation !== section.savedGeneration
       || section.state === 'saving'
       || section.state === 'reconciling'
+      || section.state === 'error'
     ))
     .map(([sectionId]) => sectionId);
 }

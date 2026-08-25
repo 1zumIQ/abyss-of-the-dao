@@ -537,7 +537,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     revision: initialList.revision,
     value: entryCollectionValue(initialList.entries),
   }, listAdapter);
-  useAutosave(listController, 800);
+  useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
   const selectedDraftSnapshot = useDraftSectionSnapshot<DraftEntryV1>(
     selected ? `entry:${selected.entryId}` : null,
