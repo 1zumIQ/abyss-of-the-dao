@@ -26,7 +26,7 @@ export function ModalVersionSelect({
       <SelectTrigger aria-label={label} className="c-character-modal__version-tag" size="sm">
         <SelectValue>{VERSION_LABELS[version]}</SelectValue>
       </SelectTrigger>
-      <SelectContent className="c-character-modal__version-dropdown">
+      <SelectContent position="item-aligned" className="c-character-modal__version-dropdown">
         <SelectGroup>
           {VERSION_SELECTOR_ORDER.map((item) => (
             <SelectItem

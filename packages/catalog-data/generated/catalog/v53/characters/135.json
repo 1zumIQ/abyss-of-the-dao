@@ -101,6 +101,22 @@
           "theme": "nai",
           "tags": [],
           "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.image.0a2f30cf2e.webp",
+          "width": 941,
+          "height": 1672,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoGAAoAAkA4JZQCdAEfbUJlIeqAAP7sUMTbunAP4MjbNr6uW/rTTv0HJn6oboa14heL7EwBy7H9SQn75mAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.og.916671c554.jpg",
+            "width": 512,
+            "height": 910
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
         }
       ]
     }
