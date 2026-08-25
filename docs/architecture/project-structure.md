@@ -486,11 +486,14 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 - shadcn/Radix 基础组件。
 - `cn()`。
 - semantic tokens。
+- Wiki 正文、Workshop 公开内容与 README 编辑预览共用的中性 Markdown
+  renderer、页面安全标题映射、GFM 基线与品牌排版；各 app/package 继续拥有链接、
+  图片、词条、高亮、复制、资源上限与 raw HTML 等信任和业务策略。
 - Wiki 与 Workshop 共用的 provider-neutral 账户设置弹窗纯 UI。
 - Wiki 与 Workshop 共用的 App Router/TanStack window virtualizer 生命周期；
   业务 grid、测量参数、fallback markup 与 presentation 仍由消费 app 拥有。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`）、显式 client-only 的 `@daoyuan/ui/window-virtualizer`，以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`、`@daoyuan/ui/markdown`）、显式 client-only 的 `@daoyuan/ui/window-virtualizer`，以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/markdown.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 

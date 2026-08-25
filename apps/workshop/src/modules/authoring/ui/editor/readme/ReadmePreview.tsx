@@ -2,8 +2,10 @@
 
 import type { ComponentProps } from 'react';
 import { useMemo } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import {
+  Markdown,
+  type MarkdownComponents,
+} from '@daoyuan/ui/markdown';
 
 import type {
   WorkshopAuthoringAssetDescriptorV1,
@@ -48,7 +50,7 @@ export function ReadmePreview({
     () => new Map(assets.map((asset) => [asset.path, asset])),
     [assets],
   );
-  const components = useMemo<Components>(() => ({
+  const components = useMemo<MarkdownComponents>(() => ({
     a: SafeLink,
     img: ({ src, alt }) => {
       const path = normalizedAssetPath(
@@ -78,14 +80,18 @@ export function ReadmePreview({
   }), [assetByPath]);
 
   return (
-    <div className="c-readme__preview" aria-label="README 安全预览">
-      {value.length === 0 ? (
+    value.length === 0 ? (
+      <div className="c-readme__preview" aria-label="README 安全预览">
         <p className="c-readme__empty">README 尚为空。</p>
-      ) : (
-        <ReactMarkdown components={components} remarkPlugins={[remarkGfm]} skipHtml>
-          {value}
-        </ReactMarkdown>
-      )}
-    </div>
+      </div>
+    ) : (
+      <Markdown
+        className="c-readme__preview"
+        components={components}
+        label="README 安全预览"
+        skipHtml
+        source={value}
+      />
+    )
   );
 }
