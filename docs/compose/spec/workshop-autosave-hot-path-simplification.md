@@ -1,37 +1,50 @@
 ---
 feature: workshop-autosave-hot-path-simplification
-status: in-progress
+status: delivered
 updated: 2026-08-25
 branch: dev-cf
-commits: b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e..b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e
+commits: b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e..906cdb32f65fad1d0483d79167210090f6923b08
 ---
 
 # Workshop 自动保存热路径精简
 
 ## Report
 
-**Baseline profile** — `pnpm --filter @daoyuan/workshop profile:authoring-autosave` 在当前
-Workshop migrations 的本地 PGlite 上建立 7,866,047-byte Draft（15×500,000-byte CSS、
-64,000-byte README、300,000-byte entry），预热 2 次后各采样 8 次。修改前 p50/p95 ms：
+**What was built** — 保留现有 base + slices、锁顺序、全局 revision CAS、父行完整 hash/bytes、
+同步 quota 和数据库 invariants；删除无 Route consumer 的 whole-Draft `saveDraft` seam。真实
+authoring/image mutation 现在声明现有 slice address footprint，写路径只编码并 upsert 声明 slices，
+同时继续做一次最终完整 Draft Schema 与 canonical/hash。
 
-| mutation | materialize | proposal + Schema | canonical + hash | slice planning | lock-held | request total |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| README | 121.98 / 136.90 | 33.62 / 37.11 | 40.23 / 41.87 | 48.72 / 53.09 | 246.27 / 265.77 | 247.84 / 267.71 |
-| entry | 122.03 / 131.31 | 33.35 / 34.89 | 39.31 / 41.27 | 50.11 / 53.27 | 249.48 / 259.64 | 253.21 / 263.26 |
+领域 reducer 改为 readonly input 上的 immutable copy-on-write，删除重复完整 Schema 和整份
+`structuredClone`；section size 只路由可能变化的 README/style/entry；payload bytes 不变时不写
+quota allocation/profile usage。相同 7,866,047-byte PGlite fixture 下，README request p50/p95 从
+247.84/267.71 ms 降到 161.09/163.59 ms，entry 从 253.21/263.26 ms 降到
+167.26/183.30 ms；完整 materialize 与 canonical/hash 仍保留，因此没有宣称变成
+`O(变化 slice)`，本地同进程结果也不作为生产网络 SLO。
 
-该 profile 是同进程应用路径诊断，不代表生产网络 SLO；它证明全 slice planning 和 proposal
-重复工作值得删除，同时显示完整 materialize/canonical 仍是保留成本。本轮不据此扩大存储范围。
+**Verification** —
 
-**Optimized profile** — 相同命令、fixture、迁移、预热与样本数下，修改后 p50/p95 ms：
+- `pnpm --filter @daoyuan/workshop profile:authoring-autosave` — PASS；修改前后均预热 2 次、
+  README/entry 各 8 个样本，六类阶段均输出 p50/p95。
+- Focused authoring/content/assets/API Vitest — PASS；18 files / 196 tests。
+- `pnpm --filter @daoyuan/workshop typecheck` 与 `lint` — PASS；四套 TS config 与 ESLint 全绿。
+- Commit affected gate — PASS；337 test files / 2913 tests、workflow 8/8、Cloudflare Workers
+  6 files / 18 tests、26 tasks；module boundaries 通过 3456 个 production sources。
+- `pnpm --filter @daoyuan/workshop build:cloudflare` — PASS；当前 reviewed Head 本地构建完成。
+- Fresh reviewer 审查 `b485eeea5fd6d9f134df63f4f1ca89d67ce39f7e..906cdb32f65fad1d0483d79167210090f6923b08`
+  — PASS；spec compliance、correctness/data integrity、codebase consistency 均无 critical 或
+  actionable finding。
 
-| mutation | materialize | proposal + Schema | canonical + hash | slice planning | lock-held | request total |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| README | 115.12 / 117.73 | 12.32 / 12.59 | 28.35 / 30.04 | 0.38 / 0.42 | 159.24 / 161.74 | 161.09 / 163.59 |
-| entry | 115.64 / 125.79 | 13.56 / 14.46 | 28.20 / 31.27 | 1.76 / 2.13 | 163.52 / 179.05 | 167.26 / 183.30 |
+**Journey log** —
 
-README request total p50/p95 分别下降 35.0% / 38.9%，entry 分别下降 33.9% / 30.4%；
-declared slice planning p50 分别下降 99.2% / 96.5%。完整 materialize 和 canonical/hash 仍在，
-结果符合保留当前完整 Draft identity、仍为 `O(完整 Draft 字节数)` 的设计边界。
+- 修改前 profile 证明全 slice planning 约占 49–50 ms，但完整 materialize/hash 仍是保留成本，
+  因此没有扩大为存储模型重设计。
+- 尝试 deep-readonly 会把只读类型扩散到大量无关 contract；改回浅 readonly + 已审查的
+  copy-on-write reducer，符合“不引入 freeze/deep-freeze 框架”的边界。
+- 删除 reducer 完整 Schema 后，领域测试暴露 Regex local ID 冲突依赖隐式全量校验；最终只保留
+  该窄身份不变量，没有恢复完整 Schema。
+- next-version 集成测试暴露一个直接 proposal 同时修改 version/README/assets 却漏报 basic slice；
+  footprint 补齐后完整验证通过，证明持久化 reread 是有效的维护门。
 
 ## [S1] Problem
 
@@ -148,9 +161,9 @@ quota 的 Draft，预热后重复 README 与单 entry 自动保存。诊断结�
 ## Tasks
 
 - [x] T1: 建立修改前应用路径 profile — acceptance: 同一命令经真实 request/domain/Drizzle persistence 路径对近配额 README 与单 entry mutation 输出六类阶段的样本数和 p50/p95，结果记录在 Report；不访问远端且无 CI 毫秒门槛 (covers: S2.5)
-- [ ] T2: 删除 whole-Draft `saveDraft` 泛化面 — acceptance: domain command、service、request-service、persistence interface/implementation 和仅该 seam tests 移除，真实 Route 与公开分区命令不变 (covers: S2.2)
-- [ ] T3: 让全部生产 mutation 声明 `changedSlices` 并直接持久化这些 slices — acceptance: authoring 与 image proposal 使用现有 slice-address contract；planner 不再枚举/canonical diff 全部 current/proposed slices；每种 mutation 的持久化 reread 回归通过 (covers: S2.2; depends: T2)
-- [ ] T4: 收敛 proposed Schema、canonical、clone 与 section-size 工作 — acceptance: mutation 后完整 Schema 和完整 canonical/hash 各一次；proposal 无整份 defensive clone；size 只检查 declared changed sections；读取 integrity 契约不变 (covers: S2.3; depends: T3)
-- [ ] T5: 跳过 payload bytes 不变的 quota allocation 更新 — acceptance: 同 bytes 内容变化保持 quota allocation/profile usage 不写，bytes 变化仍执行现有 CAS、trigger 与 quota 上限语义 (covers: S2.4)
-- [ ] T6: 运行修改后 profile 与工程验证 — acceptance: 使用 T1 相同命令/fixture 记录 before/after，focused suites、Workshop typecheck/lint、module boundaries 与受影响 build 全部通过或失败有明确分类 (covers: S2.5, S2.6; depends: T3, T4, T5)
-- [ ] T7: 完成独立审查与交付记录 — acceptance: reviewer 对全部 acceptance criteria、正确性、数据完整性和代码库一致性无未解决 critical finding；spec 更新 reviewed range、verification 与 journey evidence (covers: S1, S2; depends: T6)
+- [x] T2: 删除 whole-Draft `saveDraft` 泛化面 — acceptance: domain command、service、request-service、persistence interface/implementation 和仅该 seam tests 移除，真实 Route 与公开分区命令不变 (covers: S2.2)
+- [x] T3: 让全部生产 mutation 声明 `changedSlices` 并直接持久化这些 slices — acceptance: authoring 与 image proposal 使用现有 slice-address contract；planner 不再枚举/canonical diff 全部 current/proposed slices；每种 mutation 的持久化 reread 回归通过 (covers: S2.2; depends: T2)
+- [x] T4: 收敛 proposed Schema、canonical、clone 与 section-size 工作 — acceptance: mutation 后完整 Schema 和完整 canonical/hash 各一次；proposal 无整份 defensive clone；size 只检查 declared changed sections；读取 integrity 契约不变 (covers: S2.3; depends: T3)
+- [x] T5: 跳过 payload bytes 不变的 quota allocation 更新 — acceptance: 同 bytes 内容变化保持 quota allocation/profile usage 不写，bytes 变化仍执行现有 CAS、trigger 与 quota 上限语义 (covers: S2.4)
+- [x] T6: 运行修改后 profile 与工程验证 — acceptance: 使用 T1 相同命令/fixture 记录 before/after，focused suites、Workshop typecheck/lint、module boundaries 与受影响 build 全部通过或失败有明确分类 (covers: S2.5, S2.6; depends: T3, T4, T5)
+- [x] T7: 完成独立审查与交付记录 — acceptance: reviewer 对全部 acceptance criteria、正确性、数据完整性和代码库一致性无未解决 critical finding；spec 更新 reviewed range、verification 与 journey evidence (covers: S1, S2; depends: T6)
