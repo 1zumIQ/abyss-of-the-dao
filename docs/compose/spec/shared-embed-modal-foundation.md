@@ -1,14 +1,58 @@
 ---
 feature: shared-embed-modal-foundation
-status: in-progress
+status: delivered
 updated: 2026-08-26
 branch: dev-cf
-commits: 20c11960db26ad688d9c091fd6a74141b5e4212e..20c11960db26ad688d9c091fd6a74141b5e4212e
+commits: 20c11960db26ad688d9c091fd6a74141b5e4212e..ef38901c18d2bab947865bbd25aca1c1aaa79c14
 ---
 
 # Wiki / Workshop 共享 Embed Modal 基础层
 
 ## Report
+
+**What was built** — `packages/catalog` 现在拥有严格的 ModalAsset v4 wiki/workshop union、
+ModalFrame、ModalMedia、共享样式和唯一 EmbedModalBridge。Wiki 的人物静态 Modal 资源已从 v3
+current-only 重建为 v4 内容寻址闭包，人物/世界书的站内 route-modal 与 embed 继续保留原有路由、
+历史关闭和 Wiki 全功能内容，同时复用共享 Frame/Bridge；人物图片区也迁移到共享 Media。共享
+Media 覆盖图片切换、渐进加载/fallback、预热、全屏预览、焦点恢复、键盘和触摸操作，并在 Wiki
+移动端明确协调图片 swipe 与外层人物 swipe。
+
+Workshop 新增精确只读路由
+`/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]`。其窄 server leaf 从固定
+Registry generation 读取并完整校验 exact ReleaseDocument，只把目标 character/worldbook 投影成
+ModalAsset v4；renderer 仅显示语义 badge、displayName、共享图片区、SafeMarkdown 正文和可选 exact
+release 链接，不引入 realm、点赞、分享、收藏、安装或作者管理系统。loading/error/not-found surface
+均可通过同一 bridge 关闭，页面保留 Workshop access 边界并设置 embed noindex 与 frame policy。
+
+**Verification** —
+
+- PASS — Catalog ModalMedia focused suite：1 file / 4 tests；Catalog full suite：36 files / 214 tests；
+  Catalog typecheck 与 lint。
+- PASS — Wiki CharacterModalShell focused suite：1 file / 82 tests；Wiki typecheck、lint 与
+  `verify:route-runtime-boundaries`（所有受保护 route closure 符合预期）。
+- PASS — Workshop route/projector/content/header/access focused suites、typecheck、lint 与 module
+  boundaries；新鲜 Vercel `.next` 上的 build budget/static chunk closure：2 files / 9 tests。
+- PASS — 根 `pnpm check`：47/47 tasks；`pnpm build:cloudflare`：5/5 tasks；
+  `pnpm build:vercel`：5/5 tasks。两套构建均识别 exact Workshop embed 动态路由。
+- PASS — 修复提交 pre-commit：50/50 tasks；其中 Workshop affected suite 为 517 files / 3973 tests。
+- PASS — fresh independent review 覆盖全部 acceptance criteria、correctness/security/data integrity、
+  route closure 与 codebase consistency；复审发现的 3 个 Wiki Media 高优先级回归均已修复并复核，
+  最终无未解决 critical/high finding。
+- NOT RUN — 真实浏览器/触屏视觉走查：本机 3001 端口属于另一 worktree，当前 worktree 也没有可用的
+  exact Registry fixture；没有抢占该进程或伪造远端数据。未执行部署、push、CDN/R2/数据库或其他远端写入。
+
+**Journey log** —
+
+- ModalAsset v4 按同 checkout 原子重建处理 Wiki v3，不增加历史 reader、alias、双写或迁移；
+  ReleaseDocument 保持独立 schema lineage。
+- 独立复审发现全屏预览仍受 Wiki media 容器裁切；最终由共享 Media portal 到 `document.body`，让
+  Frame overlay/focus ownership 与视觉 stacking boundary 一致。
+- 图片横滑和 Wiki 外层人物横滑原本会消费同一手势；最终由共享 Media 在 capture 阶段只认领确实可
+  切换的手势，Wiki shell 读取该 claim，边界图片手势仍可自然落回人物导航。
+- Cloudflare/Vercel 构建仅改写 20 个 catalog `generatedAt`；逐项确认没有内容差异后恢复时间戳噪声，
+  保持交付 diff 只包含本功能。
+- 浏览器验证仍需要在拥有当前 worktree Workshop server 与 exact Registry fixture 的环境中补做，重点
+  观察真实触屏 zoom/pan、preview Tab 圈定和 Tavern iframe close/focus 往返。
 
 ## [S1] Problem
 
@@ -235,5 +279,5 @@ Workshop composition ownership。不得在 AGENTS、临时注释或第二份 ADR
 - [x] T5: 让 Wiki character embed 复用 v4 static asset reader — acceptance: route-modal 与 embed 使用同一 manifest character reference/codec，alias redirect、canonical path、missing-version、asset 404 refresh 与 Wiki 全功能 renderer 保持 (covers: S2.2, S2.6; depends: T2-T4)
 - [x] T6: 实现 Workshop verified entry projector 与 exact embed route — acceptance: 一代固定 Index + hash-bound ReleaseDocument 只投影 exact character/worldbook 到 v4；非法/缺失/Regex target 失败关闭，route closure 不含 Publication/Draft/Worker/WASM/Tavern mutation (covers: S2.2, S2.7; depends: T2-T4)
 - [x] T7: 实现 WorkshopModalContent 与 embed scoped states/headers — acceptance: 页面只显示语义 badge、displayName、共享 Media、SafeMarkdown content 与可选 exact release link；无 Wiki realm/点赞/分享/收藏或 Workshop install actions，error/not-found 可关闭且 noindex/frame policy 正确 (covers: S2.4, S2.5, S2.7; depends: T6)
-- [ ] T8: 更新稳定架构并完成工程验证 — acceptance: schema/project structure 与最终 ownership/lifecycle 一致；focused suites、相关 workspace typecheck/lint、module boundaries、`pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING，未执行部署或远端写入 (covers: S2.8, S3; depends: T2-T7)
-- [ ] T9: 完成 fresh independent review 并处理发现 — acceptance: reviewer 对全部 acceptance criteria、correctness/security/data integrity、route closure、codebase consistency 与测试缺口无未解决 critical finding；修复后重跑受影响验证并记录最终 range (covers: S1-S3; depends: T8)
+- [x] T8: 更新稳定架构并完成工程验证 — acceptance: schema/project structure 与最终 ownership/lifecycle 一致；focused suites、相关 workspace typecheck/lint、module boundaries、`pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING，未执行部署或远端写入 (covers: S2.8, S3; depends: T2-T7)
+- [x] T9: 完成 fresh independent review 并处理发现 — acceptance: reviewer 对全部 acceptance criteria、correctness/security/data integrity、route closure、codebase consistency 与测试缺口无未解决 critical finding；修复后重跑受影响验证并记录最终 range (covers: S1-S3; depends: T8)
