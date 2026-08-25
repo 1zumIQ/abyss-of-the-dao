@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type TouchEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useModalFrameOverlay } from '@daoyuan/catalog/modal/frame';
 
@@ -99,6 +100,11 @@ type PreviewDrag = {
 const MAX_WARM_IMAGES = 3;
 const PREVIEW_EXIT_MS = 220;
 const MEDIA_TRANSITION_FALLBACK_MS = 1_000;
+const claimedModalMediaTouchEvents = new WeakSet<Event>();
+
+export function isModalMediaTouchGestureClaimed(event: Event): boolean {
+  return claimedModalMediaTouchEvents.has(event);
+}
 
 export function ModalMedia<Image extends ModalMediaImage>({
   label,
@@ -159,6 +165,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const previewCloseRef = useRef<HTMLButtonElement>(null);
   const previewOpenRef = useRef(false);
   const touchStartRef = useRef<TouchStart | null>(null);
+  const touchGestureClaimedRef = useRef(false);
   const previewTouchStartRef = useRef<TouchStart | null>(null);
   const previewDragRef = useRef<PreviewDrag | null>(null);
   const previewCloseTimeoutRef = useRef<number | null>(null);
@@ -325,15 +332,41 @@ export function ModalMedia<Image extends ModalMediaImage>({
     }
   };
 
-  const handleTouchStart = (event: TouchEvent<HTMLElement>) => {
+  const handleTouchStartCapture = (event: TouchEvent<HTMLElement>) => {
     const touch = event.touches[0];
     if (!touch) return;
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    touchGestureClaimedRef.current = false;
+  };
+  const handleTouchMoveCapture = (event: TouchEvent<HTMLElement>) => {
+    const start = touchStartRef.current;
+    const touch = event.touches[0];
+    if (!start || !touch) return;
+    if (!touchGestureClaimedRef.current) {
+      const direction = resolveSwipeDirection(
+        touch.clientX - start.x,
+        touch.clientY - start.y,
+        event.currentTarget.clientWidth,
+      );
+      touchGestureClaimedRef.current = (
+        (direction === 'previous' && canSelectPrevious)
+        || (direction === 'next' && canSelectNext)
+      );
+    }
+    if (touchGestureClaimedRef.current) {
+      claimedModalMediaTouchEvents.add(event.nativeEvent);
+    }
+  };
+  const handleTouchEndCapture = (event: TouchEvent<HTMLElement>) => {
+    if (touchGestureClaimedRef.current) {
+      claimedModalMediaTouchEvents.add(event.nativeEvent);
+    }
   };
   const handleTouchEnd = (event: TouchEvent<HTMLElement>) => {
     const start = touchStartRef.current;
     const touch = event.changedTouches[0];
     touchStartRef.current = null;
+    touchGestureClaimedRef.current = false;
     if (!start || !touch) return;
     navigateFromSwipe(
       touch.clientX - start.x,
@@ -444,7 +477,9 @@ export function ModalMedia<Image extends ModalMediaImage>({
       <div
         className="c-modal-media__stage"
         onKeyDown={handleNavigationKey}
-        onTouchStart={handleTouchStart}
+        onTouchStartCapture={handleTouchStartCapture}
+        onTouchMoveCapture={handleTouchMoveCapture}
+        onTouchEndCapture={handleTouchEndCapture}
         onTouchEnd={handleTouchEnd}
       >
         {transition.outgoing && !currentFailed ? (
@@ -548,70 +583,73 @@ export function ModalMedia<Image extends ModalMediaImage>({
       ) : null}
       {action}
 
-      {previewOpen && selectedImage ? (
-        <div
-          ref={previewRef}
-          className={joinClassNames(
-            'c-modal-media__preview',
-            previewClosing ? 'is-closing' : undefined,
-          )}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${selectedAlt} 图片预览`}
-          onKeyDown={handleNavigationKey}
-          onMouseDown={(event) => {
-            event.stopPropagation();
-            if (event.target === event.currentTarget) closePreview();
-          }}
-        >
-          <button
-            ref={previewCloseRef}
-            type="button"
-            className="c-modal-media__preview-close"
-            aria-label={previewCloseLabel}
-            onClick={closePreview}
-          >
-            <CloseIcon />
-          </button>
+      {previewOpen && selectedImage && typeof document !== 'undefined'
+        ? createPortal(
           <div
-            className="c-modal-media__preview-stage"
+            ref={previewRef}
+            className={joinClassNames(
+              'c-modal-media__preview',
+              previewClosing ? 'is-closing' : undefined,
+            )}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${selectedAlt} 图片预览`}
+            onKeyDown={handleNavigationKey}
             onMouseDown={(event) => {
               event.stopPropagation();
               if (event.target === event.currentTarget) closePreview();
             }}
           >
-            {failedUrls.has(selectedImage.url) ? fallback : renderImage({
-              image: selectedImage,
-              alt: selectedAlt,
-              presentation: 'preview',
-              deferOriginal: false,
-              className: joinClassNames(
-                'c-modal-media__preview-image',
-                previewZoomed ? 'is-zoomed' : undefined,
-                previewDragging ? 'is-dragging' : undefined,
-                previewImageClassName,
-              ),
-              style: {
-                transform: previewZoomed
-                  ? `translate(${previewPan.x}px, ${previewPan.y}px) scale(2)`
-                  : undefined,
-              },
-              draggable: false,
-              onLoad: () => undefined,
-              onError: () => markFailed(selectedImage.url),
-              onMouseDown: handlePreviewMouseDown,
-              onMouseMove: handlePreviewMouseMove,
-              onMouseUp: handlePreviewMouseUp,
-              onTouchStart: handlePreviewTouchStart,
-              onTouchMove: handlePreviewTouchMove,
-              onTouchEnd: handlePreviewTouchEnd,
-            })}
-          </div>
-          <p className="c-modal-media__preview-tip">
-            {previewZoomed ? '拖拽移动图片，轻触缩小' : '轻触图片放大，轻触背景关闭'}
-          </p>
-        </div>
-      ) : null}
+            <button
+              ref={previewCloseRef}
+              type="button"
+              className="c-modal-media__preview-close"
+              aria-label={previewCloseLabel}
+              onClick={closePreview}
+            >
+              <CloseIcon />
+            </button>
+            <div
+              className="c-modal-media__preview-stage"
+              onMouseDown={(event) => {
+                event.stopPropagation();
+                if (event.target === event.currentTarget) closePreview();
+              }}
+            >
+              {failedUrls.has(selectedImage.url) ? fallback : renderImage({
+                image: selectedImage,
+                alt: selectedAlt,
+                presentation: 'preview',
+                deferOriginal: false,
+                className: joinClassNames(
+                  'c-modal-media__preview-image',
+                  previewZoomed ? 'is-zoomed' : undefined,
+                  previewDragging ? 'is-dragging' : undefined,
+                  previewImageClassName,
+                ),
+                style: {
+                  transform: previewZoomed
+                    ? `translate(${previewPan.x}px, ${previewPan.y}px) scale(2)`
+                    : undefined,
+                },
+                draggable: false,
+                onLoad: () => undefined,
+                onError: () => markFailed(selectedImage.url),
+                onMouseDown: handlePreviewMouseDown,
+                onMouseMove: handlePreviewMouseMove,
+                onMouseUp: handlePreviewMouseUp,
+                onTouchStart: handlePreviewTouchStart,
+                onTouchMove: handlePreviewTouchMove,
+                onTouchEnd: handlePreviewTouchEnd,
+              })}
+            </div>
+            <p className="c-modal-media__preview-tip">
+              {previewZoomed ? '拖拽移动图片，轻触缩小' : '轻触图片放大，轻触背景关闭'}
+            </p>
+          </div>,
+          document.body,
+        )
+        : null}
     </div>
   );
 }
@@ -623,10 +661,21 @@ function navigateFromSwipe(
   selectPrevious: () => void,
   selectNext: () => void,
 ): void {
+  const direction = resolveSwipeDirection(deltaX, deltaY, width);
+  if (direction === 'previous') selectPrevious();
+  else if (direction === 'next') selectNext();
+}
+
+function resolveSwipeDirection(
+  deltaX: number,
+  deltaY: number,
+  width: number,
+): 'previous' | 'next' | null {
   const threshold = Math.max(24, width * 0.08);
-  if (Math.abs(deltaX) < threshold || Math.abs(deltaX) <= Math.abs(deltaY) * 1.2) return;
-  if (deltaX > 0) selectPrevious();
-  else selectNext();
+  if (Math.abs(deltaX) < threshold || Math.abs(deltaX) <= Math.abs(deltaY) * 1.2) {
+    return null;
+  }
+  return deltaX > 0 ? 'previous' : 'next';
 }
 
 function joinClassNames(...values: Array<string | undefined>): string {

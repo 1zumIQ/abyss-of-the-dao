@@ -253,6 +253,11 @@
     transition: none;
   }
 
+  .c-character-modal__media > .c-modal-media__stage,
+  .c-character-modal__media > .c-modal-media__stage > .c-modal-media__preview-trigger {
+    block-size: 100%;
+  }
+
   /* The modal owns the registered height. A direct media consumes it, while
      the structural detail wrapper may relay it to its media. Reset every
      unrelated branch before dynamic content and image subtrees so they are

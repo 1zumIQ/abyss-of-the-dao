@@ -107,9 +107,9 @@ describe('ModalMedia', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /图片预览/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '预览 第二张 大图' })).toHaveFocus();
     });
     expect(onRequestClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '预览 第二张 大图' })).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
