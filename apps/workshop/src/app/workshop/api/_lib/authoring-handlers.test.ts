@@ -27,12 +27,9 @@ const environment = Object.freeze({
   PUBLIC_SITE_ORIGIN: origin,
 });
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
-const otherPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
-const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-const otherEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
 
 const createdPackage: CreatedPackageDraft = {
   packageRecordId,
@@ -81,8 +78,6 @@ function serviceWith(
     createMod: unused,
     createDlc: unused,
     createNextVersionDraft: unused,
-    getDraft: unused,
-    listPackages: unused,
     updateBasic: unused,
     updateRelations: unused,
     updateReadme: unused,
@@ -226,7 +221,6 @@ describe('Workshop authoring HTTP handlers', () => {
       requestWith('PUT', `/workshop/api/drafts/${draftId}/basic`, {
         schemaVersion: 1,
         data: {
-          draftId,
           expectedRevision: 3,
           version: '1.1.0',
           displayName: 'Snow',
@@ -267,7 +261,7 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(createMod).toHaveBeenCalledTimes(1);
   });
 
-  it('binds package mutations to the strict path identity', async () => {
+  it('assembles the package mutation command from its path locator', async () => {
     const createNextVersionDraft = vi.fn<
       WorkshopAuthoringRequestService['createNextVersionDraft']
     >(async () => ({
@@ -279,28 +273,27 @@ describe('Workshop authoring HTTP handlers', () => {
       getRequestService: () => serviceWith({ createNextVersionDraft }),
       environment,
     });
-    const command = {
+    const body = {
       schemaVersion: 1,
-      data: { packageRecordId },
+      data: {},
     };
 
     const valid = await handlers.createNextVersion(
-      requestWith('POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`, command),
+      requestWith('POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`, body),
       parameters({ packageRecordId }),
     );
-    const mismatched = await handlers.createNextVersion(
-      requestWith('POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`, command),
-      parameters({ packageRecordId: otherPackageRecordId }),
-    );
     const extraParameter = await handlers.createNextVersion(
-      requestWith('POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`, command),
+      requestWith('POST', `/workshop/api/authoring/packages/${packageRecordId}/next-version`, body),
       parameters({ packageRecordId, unexpected: 'value' }),
     );
 
     expect(valid.status).toBe(201);
-    expect(mismatched.status).toBe(400);
     expect(extraParameter.status).toBe(404);
-    expect(createNextVersionDraft).toHaveBeenCalledTimes(1);
+    expect(createNextVersionDraft).toHaveBeenCalledWith(
+      expect.any(Request),
+      { schemaVersion: 1, data: { packageRecordId } },
+      environment,
+    );
   });
 
   it('passes section CAS revisions and maps stale writes to 409', async () => {
@@ -318,10 +311,9 @@ describe('Workshop authoring HTTP handlers', () => {
       getRequestService: () => serviceWith({ updateBasic }),
       environment,
     });
-    const body = (expectedRevision: number, addressedDraftId = draftId) => ({
+    const body = (expectedRevision: number) => ({
       schemaVersion: 1,
       data: {
-        draftId: addressedDraftId,
         expectedRevision,
         version: '1.1.0',
         displayName: 'Snow',
@@ -337,17 +329,21 @@ describe('Workshop authoring HTTP handlers', () => {
       requestWith('PUT', `/workshop/api/drafts/${draftId}/basic`, body(2)),
       parameters({ draftId }),
     );
-    const mismatch = await handlers.updateBasic(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/basic`, body(3, otherDraftId)),
-      parameters({ draftId }),
-    );
-
     expect(success.status).toBe(200);
     await expect(success.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
     expect(stale.status).toBe(409);
     await expect(stale.text()).resolves.not.toContain('DB');
-    expect(mismatch.status).toBe(400);
     expect(updateBasic).toHaveBeenCalledTimes(2);
+    expect(updateBasic.mock.calls[0]?.[1]).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 'Snow',
+        summary: 'Summary',
+      },
+    });
   });
 
   it('maps decoded section-size failures to a stable structured 413 response', async () => {
@@ -365,7 +361,7 @@ describe('Workshop authoring HTTP handlers', () => {
     const response = await handlers.updateReadme(
       requestWith('PUT', `/workshop/api/drafts/${draftId}/readme`, {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 3, readme: '# Snow' },
+        data: { expectedRevision: 3, readme: '# Snow' },
       }),
       parameters({ draftId }),
     );
@@ -391,7 +387,7 @@ describe('Workshop authoring HTTP handlers', () => {
     const request = requestWith(
       'PUT',
       `/workshop/api/drafts/${draftId}/readme`,
-      { schemaVersion: 1, data: { draftId, expectedRevision: 3, readme: '# Snow' } },
+      { schemaVersion: 1, data: { expectedRevision: 3, readme: '# Snow' } },
       { 'Content-Length': String(WORKSHOP_README_COMMAND_JSON_MAX_BYTES + 1) },
     );
 
@@ -414,10 +410,9 @@ describe('Workshop authoring HTTP handlers', () => {
       getRequestService: () => serviceWith({ importEntries }),
       environment,
     });
-    const command = (addressedDraftId = draftId) => ({
+    const command = () => ({
       schemaVersion: 1,
       data: {
-        draftId: addressedDraftId,
         expectedRevision: 3,
         mode: 'append',
         entries: preview.entries,
@@ -426,10 +421,6 @@ describe('Workshop authoring HTTP handlers', () => {
 
     const success = await handlers.importEntries(
       requestWith('POST', `/workshop/api/drafts/${draftId}/entries/import`, command()),
-      parameters({ draftId }),
-    );
-    const mismatch = await handlers.importEntries(
-      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/import`, command(otherDraftId)),
       parameters({ draftId }),
     );
     const oversizedRequest = requestWith(
@@ -444,13 +435,21 @@ describe('Workshop authoring HTTP handlers', () => {
     );
 
     expect(success.status).toBe(200);
-    expect(mismatch.status).toBe(400);
     expect(oversized.status).toBe(413);
     expect(oversizedRequest.bodyUsed).toBe(false);
     expect(importEntries).toHaveBeenCalledOnce();
+    expect(importEntries.mock.calls[0]?.[1]).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        mode: 'append',
+        entries: preview.entries,
+      },
+    });
   });
 
-  it('binds complete entry mutations to every path identity', async () => {
+  it('assembles complete entry mutation commands from every path identity', async () => {
     const entry = createDraftEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
@@ -469,44 +468,42 @@ describe('Workshop authoring HTTP handlers', () => {
     const update = await handlers.updateEntry(
       requestWith('PUT', `/workshop/api/drafts/${draftId}/entries/${entryId}`, {
         schemaVersion: 1,
-        data: { draftId, entryId, expectedRevision: 3, entry },
-      }),
-      parameters({ draftId, entryId }),
-    );
-    const mismatchedEntry = await handlers.updateEntry(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/entries/${entryId}`, {
-        schemaVersion: 1,
-        data: { draftId, entryId: otherEntryId, expectedRevision: 3, entry },
+        data: { expectedRevision: 3, entry },
       }),
       parameters({ draftId, entryId }),
     );
     expect(update.status).toBe(200);
-    expect(mismatchedEntry.status).toBe(400);
-    expect(updateEntry).toHaveBeenCalledTimes(1);
+    expect(updateEntry.mock.calls[0]?.[1]).toEqual({
+      schemaVersion: 1,
+      data: { draftId, entryId, expectedRevision: 3, entry },
+    });
   });
 
-  it('reconstructs the canonical CSS path and rejects path/body mismatches', async () => {
+  it('reconstructs the canonical CSS path from the route', async () => {
     const updateStyle = vi.fn<WorkshopAuthoringRequestService['updateStyle']>(async () => saved);
     const handlers = createWorkshopAuthoringHttpHandlers({
       getRequestService: () => serviceWith({ updateStyle }),
       environment,
     });
-    const command = (path: string) => ({
+    const body = {
       schemaVersion: 1,
-      data: { draftId, expectedRevision: 3, path, content: ':root {}' },
-    });
+      data: { expectedRevision: 3, content: ':root {}' },
+    };
 
     const valid = await handlers.updateStyle(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/styles/theme.css`, command('assets/theme.css')),
-      parameters({ draftId, styleName: 'theme.css' }),
-    );
-    const mismatch = await handlers.updateStyle(
-      requestWith('PUT', `/workshop/api/drafts/${draftId}/styles/theme.css`, command('assets/mobile.css')),
+      requestWith('PUT', `/workshop/api/drafts/${draftId}/styles/theme.css`, body),
       parameters({ draftId, styleName: 'theme.css' }),
     );
 
     expect(valid.status).toBe(200);
-    expect(mismatch.status).toBe(400);
-    expect(updateStyle).toHaveBeenCalledTimes(1);
+    expect(updateStyle.mock.calls[0]?.[1]).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        path: 'assets/theme.css',
+        content: ':root {}',
+      },
+    });
   });
 });

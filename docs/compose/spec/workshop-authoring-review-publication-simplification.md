@@ -1,6 +1,6 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: designed
+status: in-progress
 updated: 2026-08-25
 branch: preview-cf
 commits: 64214c4becf3e1d63b58cbcda2e29bb850694e79..64214c4becf3e1d63b58cbcda2e29bb850694e79
@@ -9,6 +9,25 @@ commits: 64214c4becf3e1d63b58cbcda2e29bb850694e79..64214c4becf3e1d63b58cbcda2e29
 # Workshop Authoring, Review, and Publication Simplification
 
 ## Report
+
+当前实现已完成 T1–T8，并保持 Workshop current-only v1：191 个文件净删除 2,583 行，只重写既有
+两份 consolidated migration，没有新增 migration、schema version、历史 reader、alias、dual write 或
+replacement mirror。主要结果如下：
+
+- WorkItem 只持久化五个最终业务状态；review 只保留一个显式 action command 与一个 `decide` owner。
+- 删除无消费者的 Whole-Draft facade，同时保留完整 Draft storage/materialization/CAS，并让 slice 和
+  mutation command 在各自信任边界只解析一次。
+- 删除 Validation 手工 fingerprint/descriptor ledger、Registry release-state mirror 与重复 SQL JSON
+  schema；保留 rulesetVersion、snapshot identity、关系约束、CAS/lease/immutability 和 canonical codec。
+- 删除旧 publication dispatcher/provider/service fork；Cloudflare 与 WDK 复用唯一 business operations，
+  WDK 只保留编译器要求的具名 direct-step durable graph。
+- mutation URL 成为 locator owner；两个 production test-support export 已迁到 test tooling。
+
+本地证据已通过 focused suites、Workshop 512 files / 3,957 tests、WDK Local World 8/8、Cloudflare
+Workers 18/18、typecheck、lint、3453-source module boundaries、root `pnpm check` 47/47、两条 production
+build，以及 database current catalog、rebaseline/current-lineage、second apply 和 PostgreSQL 17 gate。
+T9 等待 fresh independent review；T10 等待该 review 关闭后执行已授权的 Preview cutover 与独立
+idempotent dry-run。
 
 ## [S1] Problem
 
@@ -165,12 +184,16 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   getter，以及只服务旧启动链的 prepare/start/start-failure persistence wrappers。保留真实 step runtime、
   窄 administration read runtime、窄 admin mutation runtime 和 live
   `publication-workflow-status` seam。
-- `operations.ts` 成为唯一 publication business-operation owner，`orchestration.ts` 成为唯一业务流程
-  owner。Cloudflare WorkflowEntrypoint 继续把 `step.do`、event/context attempt、NonRetryableError、
-  Sentry/reporting 映射到共享 port；WDK `release-publication.ts` 与具名 `steps.ts` exports 保留稳定
-  workflow/step identity、`use workflow`/`use step`、metadata、retry settings 和 Fatal/RetryableError，
-  但函数体只做薄适配并调用同一 operation/orchestration。
-- 不合并两套 SDK-aware dispatch provider，不让 Cloudflare 调 WDK step wrapper，不改 binding/class、
+- `operations.ts` 成为唯一 publication business-operation owner。Cloudflare WorkflowEntrypoint 继续通过
+  中立 `orchestration.ts` 把 `step.do`、event/context attempt、NonRetryableError 与 Sentry/reporting 映射
+  到共享 operation；WDK 具名 `steps.ts` exports 保留稳定 step identity、`use step`、metadata、retry
+  settings 和 Fatal/RetryableError，但函数体只做薄适配并调用同一 operation。
+- WDK 编译器要求 workflow graph 中的具名 step call 静态可见；完整 unit/build gate 已证明把 step function
+  当 callback 传给 generic orchestration 会把 `node:crypto`/`pg` step 依赖错误打入 sandboxed workflow
+  bundle。因此 `release-publication.ts` 保留直接的 durable call graph 与稳定 `use workflow` identity；不为
+  消除这段必要的平台编排而引入 generator/state-machine DSL、复制业务 operation，或关闭编译器边界检查。
+- 不合并两套 SDK-aware dispatch provider，不让 Cloudflare 调 WDK step wrapper，不把 WDK step function
+  降为 generic callback，不改 binding/class、
   deterministic instance ID、terminal restart、step names、attempt/generation/fence、三次尝试、
   retryAfter 或外层 failure reporter。
 - 第一批 claim/ack/failPublication、provider result `unknown` decoder、lost start-response 竞争处理、
@@ -248,33 +271,34 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
 
 ## Tasks
 
-- [ ] T1: 收敛 review mutation 为单一显式 action command — acceptance: UI→HTTP→request service→domain
+- [x] T1: 收敛 review mutation 为单一显式 action command — acceptance: UI→HTTP→request service→domain
   service 只存在一个 `approve | reject` discriminated union 和 `decide` 入口；普通 union、属性探测与动作
   facade 删除，auth/token/CAS/outcome/approval dispatch 回归通过 (covers: S3.2)
-- [ ] T2: 删除 WorkItem 的 submission/publication 镜像状态 — acceptance: 持久化 enum 只含
+- [x] T2: 删除 WorkItem 的 submission/publication 镜像状态 — acceptance: 持久化 enum 只含
   `draft | awaiting_review | rejected | approved | published`；submit 直接进入 awaiting_review；running/
   failed publication 不双写 WorkItem；dashboard/editor 仍从 authoritative facts 显示发布中/失败，成功终态
   lineage 与 retry fence 保持 (covers: S3.1)
-- [ ] T3: 删除 Whole-Draft 命令 facade 并让 Draft slice 同边界 parse once — acceptance: asset mutation
+- [x] T3: 删除 Whole-Draft 命令 facade 并让 Draft slice 同边界 parse once — acceptance: asset mutation
   预读复用现有 current source；getDraft/listPackages 的 command→Drizzle 闭包和死 codecs/exports 删除；完整
   Draft storage/materialization/CAS、安全 AST/GC 时序与 slice canonical/hash/future-version 失败语义保持
   (covers: S4)
-- [ ] T4: 收敛 Validation 规则与 snapshot owner — acceptance: fingerprint/definitionHash/process Map/
+- [x] T4: 收敛 Validation 规则与 snapshot owner — acceptance: fingerprint/definitionHash/process Map/
   descriptor ledger/manifestHash 删除，rulesetVersion 继续阻止旧 run；每个 persistence boundary 一次验证，
   每次 workflow operation 复用一个 verified snapshot，status/publication 不重复解析完整 snapshot，
   report/submission provenance 保持 (covers: S5)
-- [ ] T5: 删除 Registry state mirror 并收窄 SQL JSON 约束 — acceptance: source codec 统一执行 32 MiB
+- [x] T5: 删除 Registry state mirror 并收窄 SQL JSON 约束 — acceptance: source codec 统一执行 32 MiB
   canonical cap；release registry-state 表与 descriptor mirror columns/专属 trigger 删除；governance 从
   succeeded request→published snapshot→verified object 派生；关系/CAS/lease/immutability 和 R2/head 原子
   发布闭包保持 (covers: S6)
-- [ ] T6: 删除旧 publication dispatcher 并复用唯一业务 operations — acceptance: dead alias/provider/
+- [x] T6: 删除旧 publication dispatcher 并复用唯一业务 operations — acceptance: dead alias/provider/
   dispatcher/over-broad service branches 不存在；platform/workflow-dispatch 仍是唯一启动 owner；Cloudflare
-  与 WDK 保留稳定 durable identity 和薄适配，并通过各自真实 runtime suite (covers: S7)
-- [ ] T7: 让 mutation URL 独占 locator 并移出两个 test-support leak — acceptance: 目标 mutation body 不再
+  与 WDK step adapter 复用唯一 operations；WDK 保留编译器要求的静态 direct-step call graph 和稳定
+  durable identity，并通过 unit build-boundary 与两套真实 runtime suite (covers: S7)
+- [x] T7: 让 mutation URL 独占 locator 并移出两个 test-support leak — acceptance: 目标 mutation body 不再
   重复 path ID，handler 组装 typed command且无下游重复 parse；URL/auth/CAS/body-only fields 保持；DYMOD
   fixture 与 static validation catalog factory 只能从 test tooling 导入，production graph 无对应 export
   (covers: S2, S8; depends: T1, T3, T4)
-- [ ] T8: 原子更新 current database lineage 与 owning architecture — acceptance: Drizzle、两份 consolidated
+- [x] T8: 原子更新 current database lineage 与 owning architecture — acceptance: Drizzle、两份 consolidated
   migrations、catalog/compatibility evidence、fixtures、`schema-evolution`、content/authoring/Cloudflare 架构与
   全部生产 residue 一致；没有第三 migration、schema bump、legacy reader/alias/view/dual write
   (covers: S2, S3, S5, S6, S7, S9; depends: T2, T4, T5, T6)

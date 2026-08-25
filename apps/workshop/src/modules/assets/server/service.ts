@@ -4,13 +4,10 @@ import { createHash } from 'node:crypto';
 
 import {
   attachedNormalizedImageSchemaV1,
-  attachNormalizedImageCommandCodec,
   beginImageUploadCommandCodec,
-  cancelImageUploadCommandSchemaV1,
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandCodec,
   normalizedImageUploadSchemaV1,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -18,8 +15,11 @@ import {
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
+  type AttachNormalizedImageCommandV1,
   type AttachedNormalizedImageV1,
+  type CancelImageUploadCommandV1,
   type CancelledImageUploadV1,
+  type NormalizeImageUploadCommandV1,
   type NormalizedImageUploadV1,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopImageErrorCode,
@@ -249,7 +249,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   cancelUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CancelImageUploadCommandV1,
   ) => Promise<CancelledImageUploadV1>;
   authorizeUpload: (
     actor: WorkshopActor,
@@ -262,7 +262,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   claimNormalization: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: NormalizeImageUploadCommandV1,
   ) => Promise<NormalizeImageClaim | ReadyImageClaim | ReservedImageClaim>;
   reconcileReservedUpload: (
     claim: ReservedImageClaim,
@@ -275,7 +275,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   attachImage: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: AttachNormalizedImageCommandV1,
   ) => Promise<WorkshopAttachedImageMutation>;
   getPreviewDescriptor: (
     actor: WorkshopActor,
@@ -852,9 +852,8 @@ export function createWorkshopImageAssetService<Transaction>(
       return imageUploadPolicy(intent);
     },
 
-    async cancelUpload(actor, transaction, rawCommand) {
+    async cancelUpload(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = cancelImageUploadCommandSchemaV1.parse(rawCommand);
       const cancelled = unwrap(await persistence.cancelUpload(transaction, {
         actor,
         environment: blobPlatform.environment,
@@ -905,9 +904,8 @@ export function createWorkshopImageAssetService<Transaction>(
       )));
     },
 
-    async claimNormalization(actor, transaction, rawCommand) {
+    async claimNormalization(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = normalizeImageUploadCommandCodec.decode(rawCommand);
       const claimedAt = now();
       return unwrap(await persistence.claimNormalization(transaction, {
         actor,
@@ -1044,9 +1042,8 @@ export function createWorkshopImageAssetService<Transaction>(
       }
     },
 
-    async attachImage(actor, transaction, rawCommand) {
+    async attachImage(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = attachNormalizedImageCommandCodec.decode(rawCommand);
       const mutationFingerprint = attachMutationFingerprint(command.data);
       const operation = command.data.operation.kind === 'create'
         ? {

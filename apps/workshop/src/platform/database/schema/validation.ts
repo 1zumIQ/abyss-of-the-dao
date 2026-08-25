@@ -46,44 +46,6 @@ import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
 } from '@/platform/maintenance';
 
-export const workshopValidationRulesets = pgTable('workshop_validation_rulesets', {
-  rulesetVersion: text('ruleset_version').primaryKey(),
-  manifestHash: text('manifest_hash').notNull(),
-  descriptorEnvelope: jsonb('descriptor_envelope').notNull().$type<unknown>(),
-  sealedAt: timestamp('sealed_at', { withTimezone: true, mode: 'date' }),
-  registeredAt: timestamp('registered_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-}, (table) => [
-  check(
-    'workshop_validation_rulesets_version_format',
-    sql`char_length(${table.rulesetVersion}) between 1 and 64
-      and ${table.rulesetVersion} ~ '^[a-z0-9][a-z0-9._-]*$'`,
-  ),
-  check(
-    'workshop_validation_rulesets_manifest_hash_format',
-    sql`${table.manifestHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
-    'workshop_validation_rulesets_descriptor_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.descriptorEnvelope)}
-      and ${table.descriptorEnvelope} ->> 'schemaVersion' = '1'
-      and ${table.descriptorEnvelope} #>> '{data,rulesetVersion}'
-        = ${table.rulesetVersion}
-      and ${table.descriptorEnvelope} #>> '{data,manifestHash}'
-        = ${table.manifestHash}
-      and jsonb_typeof(${table.descriptorEnvelope} #> '{data,rules}') = 'array'
-    ) is true`,
-  ),
-  check(
-    'workshop_validation_rulesets_sealed_after_registration',
-    sql`${table.sealedAt} is null or ${table.sealedAt} >= ${table.registeredAt}`,
-  ),
-  unique('workshop_validation_rulesets_version_manifest_unique')
-    .on(table.rulesetVersion, table.manifestHash),
-]);
-
 export const workshopValidationAdmissionWindows = pgTable(
   'workshop_validation_admission_windows',
   {
@@ -259,6 +221,11 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
 }, (table) => [
   check('workshop_validation_runs_id_v7', uuidV7Check(table.validationRunId)),
   check(
+    'workshop_validation_runs_ruleset_version_format',
+    sql`char_length(${table.rulesetVersion}) between 1 and 64
+      and ${table.rulesetVersion} ~ '^[a-z0-9][a-z0-9._-]*$'`,
+  ),
+  check(
     'workshop_validation_runs_claim_token_v7',
     sql`${table.claimToken} is null or ${uuidV7Check(table.claimToken)}`,
   ),
@@ -371,11 +338,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     columns: [table.snapshotId],
     foreignColumns: [workshopValidationSnapshots.snapshotId],
   }).onDelete('cascade'),
-  foreignKey({
-    name: 'workshop_validation_runs_ruleset_fk',
-    columns: [table.rulesetVersion],
-    foreignColumns: [workshopValidationRulesets.rulesetVersion],
-  }).onDelete('restrict'),
   foreignKey({
     name: 'workshop_validation_runs_actor_fk',
     columns: [table.createdByProfileId],

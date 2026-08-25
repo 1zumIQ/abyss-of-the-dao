@@ -102,7 +102,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       staleReasons: [],
       isStale: false,
     };
@@ -179,7 +178,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       status: 'completed',
       findings: Array.from({ length: MAX_VALIDATION_REPORT_FINDINGS + 1 }, () => finding),
       summary: {
@@ -203,7 +201,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
     };
     const passingReport = {
       ...reportIdentity,
@@ -227,7 +224,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       reportHash: 'e'.repeat(64),
       contentHash: 'd'.repeat(64),
       version: snapshot.draft.data.version,
@@ -274,7 +270,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       staleReasons: [],
       isStale: false,
       status: 'queued' as const,

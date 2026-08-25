@@ -36,7 +36,6 @@ const queuedRun: ValidationRunReadModelV1 = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: 'b'.repeat(64),
   rulesetVersion: 'v1',
-  rulesetManifestHash: 'c'.repeat(64),
   staleReasons: [],
   isStale: false,
   status: 'queued',
@@ -53,7 +52,6 @@ const reportIdentity = {
   snapshotHash: queuedRun.snapshotHash,
   catalogHash: queuedRun.catalogHash,
   rulesetVersion: queuedRun.rulesetVersion,
-  rulesetManifestHash: queuedRun.rulesetManifestHash,
 };
 
 const blockedRun: ValidationRunReadModelV1 = {
@@ -133,7 +131,6 @@ const submittedOutcome: SubmitDraftOutcomeV1 = {
     snapshotHash: queuedRun.snapshotHash,
     catalogHash: queuedRun.catalogHash,
     rulesetVersion: queuedRun.rulesetVersion,
-    rulesetManifestHash: queuedRun.rulesetManifestHash,
     reportHash: 'e'.repeat(64),
     contentHash: 'f'.repeat(64),
     version: '1.0.0',

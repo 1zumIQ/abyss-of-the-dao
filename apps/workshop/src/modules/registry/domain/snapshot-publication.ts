@@ -28,6 +28,10 @@ import {
 } from './snapshot-index';
 
 export const RegistrySnapshotPublicationSourceSchemaVersion = 1 as const;
+export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
+  32 * 1_024 * 1_024;
+
+const utf8Encoder = new TextEncoder();
 
 const registrySnapshotIndexIdentitySchemaV1 = z.strictObject({
   sha256: registrySha256Schema,
@@ -288,7 +292,7 @@ export const registrySnapshotRenewalMutationSchemaV1 = z.object({
   indexIdentity: registrySnapshotIndexIdentitySchemaV1,
 });
 
-export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnion(
+const registrySnapshotPublicationSourceDataSchemaV1Base = z.discriminatedUnion(
   'kind',
   [
     registryReleasePublishedMutationSchemaV1,
@@ -301,6 +305,20 @@ export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnio
     registrySnapshotRenewalMutationSchemaV1,
   ],
 );
+
+export const registrySnapshotPublicationSourceDataSchemaV1 =
+  registrySnapshotPublicationSourceDataSchemaV1Base.superRefine((data, context) => {
+    const byteLength = utf8Encoder.encode(requireCanonicalJson({
+      schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
+      data,
+    })).byteLength;
+    if (byteLength > REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Registry publication source exceeds the 32 MiB canonical byte limit',
+      });
+    }
+  });
 
 export const registrySnapshotPublicationSourceCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,

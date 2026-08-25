@@ -8,9 +8,12 @@ import {
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
+  type AttachNormalizedImageCommandV1,
   type AttachedNormalizedImageV1,
   type BegunImageUploadV1,
+  type CancelImageUploadCommandV1,
   type CancelledImageUploadV1,
+  type NormalizeImageUploadCommandV1,
   type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
 import {
@@ -87,7 +90,7 @@ export type WorkshopImageAssetRequestService = Readonly<{
   ) => Promise<BegunImageUploadV1>;
   cancelUpload: (
     request: Request,
-    command: unknown,
+    command: CancelImageUploadCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<CancelledImageUploadV1>;
   generateUploadToken: (
@@ -101,12 +104,12 @@ export type WorkshopImageAssetRequestService = Readonly<{
   ) => Promise<WorkshopUploadCompletedResult>;
   normalizeUpload: (
     request: Request,
-    command: unknown,
+    command: NormalizeImageUploadCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<NormalizedImageUploadV1>;
   attachImage: (
     request: Request,
-    command: unknown,
+    command: AttachNormalizedImageCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<AttachedNormalizedImageV1>;
   /** Ready uploads become previewable only after attach creates an authorized draft reference. */

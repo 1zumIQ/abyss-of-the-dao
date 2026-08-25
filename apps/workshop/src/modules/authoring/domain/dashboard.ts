@@ -21,7 +21,6 @@ const validationRunIdSchema = z.uuidv7();
 export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
   'draft',
   'validating',
-  'submitted',
   'awaiting_review',
   'rejected',
   'approved',

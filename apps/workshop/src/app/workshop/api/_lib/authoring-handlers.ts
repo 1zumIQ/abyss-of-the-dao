@@ -1,22 +1,37 @@
 import 'server-only';
 
 import {
+  convertDraftEntryBodySchemaV1,
+  convertDraftEntryCommandSchemaV1,
+  createDraftEntryBodySchemaV1,
   createDraftEntryCommandSchemaV1,
+  createDraftStyleBodySchemaV1,
   createDraftStyleCommandSchemaV1,
+  createNextVersionDraftBodySchemaV1,
   createNextVersionDraftCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
+  deleteDraftEntryBodySchemaV1,
   deleteDraftEntryCommandSchemaV1,
+  deleteDraftStyleBodySchemaV1,
   deleteDraftStyleCommandSchemaV1,
+  deleteUnpublishedPackageBodySchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
+  importDraftEntriesBodySchemaV1,
   importDraftEntriesCommandSchemaV1,
+  reorderDraftEntriesBodySchemaV1,
   reorderDraftEntriesCommandSchemaV1,
+  reorderDraftStylesBodySchemaV1,
   reorderDraftStylesCommandSchemaV1,
+  updateDraftBasicBodySchemaV1,
   updateDraftBasicCommandSchemaV1,
+  updateDraftEntryBodySchemaV1,
   updateDraftEntryCommandSchemaV1,
+  updateDraftReadmeBodySchemaV1,
   updateDraftReadmeCommandSchemaV1,
+  updateDraftRelationsBodySchemaV1,
   updateDraftRelationsCommandSchemaV1,
+  updateDraftStyleBodySchemaV1,
   updateDraftStyleCommandSchemaV1,
-  convertDraftEntryCommandSchemaV1,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
@@ -62,6 +77,10 @@ export const WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES =
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
+type AuthoringMutationBody = Readonly<{
+  schemaVersion: 1;
+  data: object;
+}>;
 
 const packageParametersSchema = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
@@ -94,6 +113,17 @@ async function readParameters<Parameters>(
   } catch {
     return null;
   }
+}
+
+function assembleCommand<Command>(
+  schema: z.ZodType<Command>,
+  body: AuthoringMutationBody,
+  locator: object,
+): Command {
+  return schema.parse({
+    schemaVersion: body.schemaVersion,
+    data: { ...body.data, ...locator },
+  });
 }
 
 export function createWorkshopAuthoringHttpHandlers(
@@ -171,18 +201,20 @@ export function createWorkshopAuthoringHttpHandlers(
     const parsed = await readCommand(
       request,
       'POST',
-      createNextVersionDraftCommandSchemaV1,
+      createNextVersionDraftBodySchemaV1,
     );
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, packageParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (parsed.command.data.packageRecordId !== parameters.packageRecordId) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(
+      createNextVersionDraftCommandSchemaV1,
+      parsed.command,
+      parameters,
+    );
     try {
       const result = await dependencies.getRequestService().createNextVersionDraft(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopCreatedNextVersionDraftHttpResponseSchemaV1, {
@@ -207,18 +239,20 @@ export function createWorkshopAuthoringHttpHandlers(
     const parsed = await readCommand(
       request,
       'DELETE',
-      deleteUnpublishedPackageCommandSchemaV1,
+      deleteUnpublishedPackageBodySchemaV1,
     );
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, packageParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (parsed.command.data.packageRecordId !== parameters.packageRecordId) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(
+      deleteUnpublishedPackageCommandSchemaV1,
+      parsed.command,
+      parameters,
+    );
     try {
       const result = await dependencies.getRequestService().deleteUnpublishedPackage(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopDeletedUnpublishedPackageHttpResponseSchemaV1, {
@@ -236,12 +270,13 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  async function mutateDraft<Command extends Readonly<{ data: Readonly<{ draftId: string }> }>>(
+  async function mutateDraft<Body extends AuthoringMutationBody, Command>(
     request: Request,
     params: Promise<DynamicParameters>,
     options: Readonly<{
       method: 'POST' | 'PUT';
-      schema: z.ZodType<Command>;
+      bodySchema: z.ZodType<Body>;
+      commandSchema: z.ZodType<Command>;
       maxBytes?: number;
       operation: string;
       invoke: (
@@ -253,17 +288,15 @@ export function createWorkshopAuthoringHttpHandlers(
     const parsed = await readCommand(
       request,
       options.method,
-      options.schema,
+      options.bodySchema,
       options.maxBytes,
     );
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, draftParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (parsed.command.data.draftId !== parameters.draftId) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(options.commandSchema, parsed.command, parameters);
     try {
-      const result = await options.invoke(dependencies.getRequestService(), parsed.command);
+      const result = await options.invoke(dependencies.getRequestService(), command);
       return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
         data: result,
@@ -279,48 +312,37 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  const sectionMutation = <
-    Command extends Readonly<{ data: Readonly<{ draftId: string }> }>,
-  >(
+  const sectionMutation = <Body extends AuthoringMutationBody, Command>(
     request: Request,
     params: Promise<DynamicParameters>,
-    schema: z.ZodType<Command>,
-    operation: keyof Pick<
-      WorkshopAuthoringRequestService,
-      | 'updateBasic'
-      | 'updateRelations'
-      | 'updateReadme'
-      | 'reorderStyles'
-      | 'reorderEntries'
-    >,
-    maxBytes?: number,
+    options: Readonly<{
+      bodySchema: z.ZodType<Body>;
+      commandSchema: z.ZodType<Command>;
+      operation: string;
+      invoke: (
+        service: WorkshopAuthoringRequestService,
+        command: Command,
+      ) => ReturnType<WorkshopAuthoringRequestService['updateBasic']>;
+      maxBytes?: number;
+    }>,
   ) => mutateDraft(request, params, {
     method: 'PUT',
-    schema,
-    maxBytes,
-    operation,
-    invoke: (service, command) => service[operation](
-      request,
-      command,
-      dependencies.environment,
-    ),
+    ...options,
   });
 
   async function createEntry(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const parsed = await readCommand(request, 'POST', createDraftEntryCommandSchemaV1);
+    const parsed = await readCommand(request, 'POST', createDraftEntryBodySchemaV1);
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, draftParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (parsed.command.data.draftId !== parameters.draftId) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(createDraftEntryCommandSchemaV1, parsed.command, parameters);
     try {
       const result = await dependencies.getRequestService().createEntry(
         request,
-        parsed.command,
+        command,
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopCreatedDraftEntryHttpResponseSchemaV1, {
@@ -338,39 +360,33 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  async function mutateEntry<Command extends Readonly<{
-    data: Readonly<{ draftId: string; entryId: string }>;
-  }>>(
+  async function mutateEntry<Body extends AuthoringMutationBody, Command>(
     request: Request,
     params: Promise<DynamicParameters>,
     options: Readonly<{
       method: 'DELETE' | 'POST' | 'PUT';
-      schema: z.ZodType<Command>;
+      bodySchema: z.ZodType<Body>;
+      commandSchema: z.ZodType<Command>;
       maxBytes?: number;
       operation: 'convertEntry' | 'deleteEntry' | 'updateEntry';
+      invoke: (
+        service: WorkshopAuthoringRequestService,
+        command: Command,
+      ) => ReturnType<WorkshopAuthoringRequestService['updateBasic']>;
     }>,
   ): Promise<Response> {
     const parsed = await readCommand(
       request,
       options.method,
-      options.schema,
+      options.bodySchema,
       options.maxBytes,
     );
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, entryParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (
-      parsed.command.data.draftId !== parameters.draftId
-      || parsed.command.data.entryId !== parameters.entryId
-    ) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(options.commandSchema, parsed.command, parameters);
     try {
-      const result = await dependencies.getRequestService()[options.operation](
-        request,
-        parsed.command,
-        dependencies.environment,
-      );
+      const result = await options.invoke(dependencies.getRequestService(), command);
       return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
         data: result,
@@ -386,38 +402,32 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  async function mutateStyle<Command extends Readonly<{
-    data: Readonly<{ draftId: string; path: string }>;
-  }>>(
+  async function mutateStyle<Body extends AuthoringMutationBody, Command>(
     request: Request,
     params: Promise<DynamicParameters>,
     options: Readonly<{
       method: 'DELETE' | 'PUT';
-      schema: z.ZodType<Command>;
+      bodySchema: z.ZodType<Body>;
+      commandSchema: z.ZodType<Command>;
       operation: 'deleteStyle' | 'updateStyle';
+      invoke: (
+        service: WorkshopAuthoringRequestService,
+        command: Command,
+      ) => ReturnType<WorkshopAuthoringRequestService['updateBasic']>;
     }>,
   ): Promise<Response> {
     const parsed = await readCommand(
       request,
       options.method,
-      options.schema,
+      options.bodySchema,
       options.method === 'PUT' ? WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES : undefined,
     );
     if (!parsed.ok) return parsed.response;
     const parameters = await readParameters(params, styleParametersSchema);
     if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (
-      parsed.command.data.draftId !== parameters.draftId
-      || parsed.command.data.path !== parameters.path
-    ) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
+    const command = assembleCommand(options.commandSchema, parsed.command, parameters);
     try {
-      const result = await dependencies.getRequestService()[options.operation](
-        request,
-        parsed.command,
-        dependencies.environment,
-      );
+      const result = await options.invoke(dependencies.getRequestService(), command);
       return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
         data: result,
@@ -441,21 +451,45 @@ export function createWorkshopAuthoringHttpHandlers(
     updateBasic: (request: Request, params: Promise<DynamicParameters>) => sectionMutation(
       request,
       params,
-      updateDraftBasicCommandSchemaV1,
-      'updateBasic',
+      {
+        bodySchema: updateDraftBasicBodySchemaV1,
+        commandSchema: updateDraftBasicCommandSchemaV1,
+        operation: 'updateBasic',
+        invoke: (service, command) => service.updateBasic(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     updateRelations: (request: Request, params: Promise<DynamicParameters>) => sectionMutation(
       request,
       params,
-      updateDraftRelationsCommandSchemaV1,
-      'updateRelations',
+      {
+        bodySchema: updateDraftRelationsBodySchemaV1,
+        commandSchema: updateDraftRelationsCommandSchemaV1,
+        operation: 'updateRelations',
+        invoke: (service, command) => service.updateRelations(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     updateReadme: (request: Request, params: Promise<DynamicParameters>) => sectionMutation(
       request,
       params,
-      updateDraftReadmeCommandSchemaV1,
-      'updateReadme',
-      WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
+      {
+        bodySchema: updateDraftReadmeBodySchemaV1,
+        commandSchema: updateDraftReadmeCommandSchemaV1,
+        operation: 'updateReadme',
+        maxBytes: WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
+        invoke: (service, command) => service.updateReadme(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     createStyle: (request: Request, params: Promise<DynamicParameters>) => mutateDraft(
       request,
@@ -463,7 +497,8 @@ export function createWorkshopAuthoringHttpHandlers(
       {
         method: 'POST',
         operation: 'createStyle',
-        schema: createDraftStyleCommandSchemaV1,
+        bodySchema: createDraftStyleBodySchemaV1,
+        commandSchema: createDraftStyleCommandSchemaV1,
         maxBytes: WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES,
         invoke: (service, command) => service.createStyle(
           request,
@@ -475,18 +510,46 @@ export function createWorkshopAuthoringHttpHandlers(
     updateStyle: (request: Request, params: Promise<DynamicParameters>) => mutateStyle(
       request,
       params,
-      { method: 'PUT', schema: updateDraftStyleCommandSchemaV1, operation: 'updateStyle' },
+      {
+        method: 'PUT',
+        bodySchema: updateDraftStyleBodySchemaV1,
+        commandSchema: updateDraftStyleCommandSchemaV1,
+        operation: 'updateStyle',
+        invoke: (service, command) => service.updateStyle(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     deleteStyle: (request: Request, params: Promise<DynamicParameters>) => mutateStyle(
       request,
       params,
-      { method: 'DELETE', schema: deleteDraftStyleCommandSchemaV1, operation: 'deleteStyle' },
+      {
+        method: 'DELETE',
+        bodySchema: deleteDraftStyleBodySchemaV1,
+        commandSchema: deleteDraftStyleCommandSchemaV1,
+        operation: 'deleteStyle',
+        invoke: (service, command) => service.deleteStyle(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     reorderStyles: (request: Request, params: Promise<DynamicParameters>) => sectionMutation(
       request,
       params,
-      reorderDraftStylesCommandSchemaV1,
-      'reorderStyles',
+      {
+        bodySchema: reorderDraftStylesBodySchemaV1,
+        commandSchema: reorderDraftStylesCommandSchemaV1,
+        operation: 'reorderStyles',
+        invoke: (service, command) => service.reorderStyles(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     createEntry,
     importEntries: (request: Request, params: Promise<DynamicParameters>) => mutateDraft(
@@ -495,7 +558,8 @@ export function createWorkshopAuthoringHttpHandlers(
       {
         method: 'POST',
         operation: 'importEntries',
-        schema: importDraftEntriesCommandSchemaV1,
+        bodySchema: importDraftEntriesBodySchemaV1,
+        commandSchema: importDraftEntriesCommandSchemaV1,
         maxBytes: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
         invoke: (service, command) => service.importEntries(
           request,
@@ -509,26 +573,60 @@ export function createWorkshopAuthoringHttpHandlers(
       params,
       {
         method: 'PUT',
-        schema: updateDraftEntryCommandSchemaV1,
+        bodySchema: updateDraftEntryBodySchemaV1,
+        commandSchema: updateDraftEntryCommandSchemaV1,
         maxBytes: WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
         operation: 'updateEntry',
+        invoke: (service, command) => service.updateEntry(
+          request,
+          command,
+          dependencies.environment,
+        ),
       },
     ),
     convertEntry: (request: Request, params: Promise<DynamicParameters>) => mutateEntry(
       request,
       params,
-      { method: 'POST', schema: convertDraftEntryCommandSchemaV1, operation: 'convertEntry' },
+      {
+        method: 'POST',
+        bodySchema: convertDraftEntryBodySchemaV1,
+        commandSchema: convertDraftEntryCommandSchemaV1,
+        operation: 'convertEntry',
+        invoke: (service, command) => service.convertEntry(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     deleteEntry: (request: Request, params: Promise<DynamicParameters>) => mutateEntry(
       request,
       params,
-      { method: 'DELETE', schema: deleteDraftEntryCommandSchemaV1, operation: 'deleteEntry' },
+      {
+        method: 'DELETE',
+        bodySchema: deleteDraftEntryBodySchemaV1,
+        commandSchema: deleteDraftEntryCommandSchemaV1,
+        operation: 'deleteEntry',
+        invoke: (service, command) => service.deleteEntry(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
     reorderEntries: (request: Request, params: Promise<DynamicParameters>) => sectionMutation(
       request,
       params,
-      reorderDraftEntriesCommandSchemaV1,
-      'reorderEntries',
+      {
+        bodySchema: reorderDraftEntriesBodySchemaV1,
+        commandSchema: reorderDraftEntriesCommandSchemaV1,
+        operation: 'reorderEntries',
+        invoke: (service, command) => service.reorderEntries(
+          request,
+          command,
+          dependencies.environment,
+        ),
+      },
     ),
   });
 }

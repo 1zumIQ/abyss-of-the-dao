@@ -564,12 +564,6 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
       status: row.status,
       descriptor: descriptor?.descriptor ?? null,
       descriptorHash: descriptor?.hash ?? null,
-      signatureAlgorithm: row.signatureAlgorithm === null
-        ? null
-        : z.literal('Ed25519').parse(row.signatureAlgorithm),
-      signingKeyId: row.signingKeyId,
-      descriptorCreatedAt: exactIso(row.descriptorCreatedAt),
-      descriptorExpiresAt: exactIso(row.descriptorExpiresAt),
       expectedCurrentEtag: row.expectedCurrentEtag,
       expectedHeadRevision: row.expectedHeadRevision,
       publishedPointerEtag: row.publishedPointerEtag,

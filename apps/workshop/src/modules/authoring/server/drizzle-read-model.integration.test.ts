@@ -21,13 +21,13 @@ import {
   validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
-  createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
   encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
 } from '@/modules/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -527,32 +527,6 @@ async function seedDashboard(): Promise<void> {
         private_blob_reserved_bytes
       ) values ($1, 4096, 8192, 1024), ($2, 0, 0, 0)
     `, [ids.owner, ids.admin]);
-    await database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values
-        ('authoring-read-v1', $1, $2::jsonb),
-        ('authoring-read-v2', $3, $4::jsonb)
-    `, [
-      'e'.repeat(64),
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'authoring-read-v1',
-          manifestHash: 'e'.repeat(64),
-          rules: [],
-        },
-      }),
-      'f'.repeat(64),
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'authoring-read-v2',
-          manifestHash: 'f'.repeat(64),
-          rules: [],
-        },
-      }),
-    ]);
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -1066,7 +1040,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'completed',
       findings: [finding],
       summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
@@ -1277,7 +1250,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'completed' as const,
       findings: [],
       summary: {
@@ -1339,7 +1311,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v2',
-      rulesetManifestHash: 'f'.repeat(64),
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
@@ -1395,7 +1366,7 @@ describe('Workshop authoring private read models', () => {
       ]);
       await database.query(`
         update workshop_package_version_workflows
-        set status = 'submitted' where work_item_id = $1
+        set status = 'awaiting_review' where work_item_id = $1
       `, [ids.activeWorkItem]);
       await database.query(`
         update workshop_authoring_drafts
@@ -1419,7 +1390,7 @@ describe('Workshop authoring private read models', () => {
         ids.activeDraft,
       ),
     )).resolves.toMatchObject({
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       validation: {
         purpose: 'submission_evidence',
         validationRunId: ids.validationRun,
@@ -1517,7 +1488,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
@@ -1620,7 +1590,7 @@ describe('Workshop authoring private read models', () => {
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     );
     expect(shell).toMatchObject({
-      workflowStatus: 'draft',
+      stage: 'draft',
       rejection: {
         feedback: [{
           source: 'review',

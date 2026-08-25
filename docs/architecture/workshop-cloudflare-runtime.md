@@ -358,6 +358,15 @@ create instance
 failure classifier、attempt/generation/run fence、Registry request queue 与 recovery
 保持；Cloudflare engine 只负责 durable scheduling。
 
+publication 业务 operation 只有一份中立实现。Cloudflare entrypoint 通过中立 orchestration
+适配 `step.do()`、event/context attempt、`NonRetryableError` 与 reporting；历史 Vercel/WDK
+step adapter 保留稳定 step 名、directive、metadata 和 Fatal/RetryableError 映射并调用同一
+operation。WDK 编译器要求 `use workflow` graph 中的具名 step call 静态可见，因此 WDK entry
+保留直接 durable call graph，不能把 step function 当 callback 传给 generic orchestration；这段
+平台编排不复制数据库、Blob、artifact 或 Registry 业务实现。Workflow 启动统一由
+`platform/workflow-dispatch` 的 claim/ack/fail lease owner 完成；平台 provider 只负责各自真实的
+instance 生命周期。
+
 step name 稳定且不含时间、随机数或 deployment hash。所有副作用只在 `step.do()`
 中发生；transient classifier 映射为显式 retry config，永久 schema/input/fence failure
 抛出 `NonRetryableError`。不使用 Cloudflare deployment rollback 承担业务兼容。

@@ -560,14 +560,14 @@ draft revision
   -> ValidationRun (queued | running | completed | failed)
 
 current revision 的校验快照满足提交门禁
-  -> 将同一快照原子提升为 submitted
-  -> awaiting_review
+  -> 将同一快照原子提升为 immutable Submission
+  -> WorkItem(awaiting_review)
   -> rejected
   或
-  -> ApprovalDecision(approved)
+  -> ApprovalDecision(approved) + WorkItem(approved)
   -> ReleasePublication(pending | running | failed | succeeded)
   -> Cloudflare Workflow run（只负责执行）
-  -> PackageRelease(published)
+  -> PackageRelease + WorkItem(published)
 ```
 
 V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产生正式 release 的 package 可以由 owner 整体硬删除，即使 submission 已进入审核；这属于删除未发布 aggregate。只要 package 已产生过正式 release，就不能硬删除：管理员可以通过 package 上的 `deletedAt` 与 `deletedBy` 撤下/恢复整个 MOD/DLC，也可以通过精确 release 上的 `yankedAt` 与 `yankedBy` 撤回/恢复单一坏版本。两类操作都写入审计并生成新 RegistrySnapshot generation，不修改不可变 release 内容、版本或 artifact。
@@ -586,7 +586,7 @@ V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产�
 
 ApprovalDecision 与 ReleasePublication 分开持久化。批准事务固定绑定 `submissionId + snapshotHash + packageId + version` 并创建待执行发布记录；Blob、归档、签名或数据库最终确认的技术失败只把 ReleasePublication 标记为 `failed`，不得撤销批准、伪装成驳回或要求作者重新提交。MOD 的 moderator/admin、DLC 的 admin 可以基于同一不可变 submission 幂等重试。
 
-ReleasePublication 的执行引擎固定为 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/)（历史 Vercel build 仍通过 Workflow SDK 提供对等实现）。批准事务提交后，审核请求仅以 `releasePublicationId` 立即启动 Workflow 并返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending` 并保存脱敏失败信息，不由 Cron 自动恢复。拥有对应审核权限的 moderator/admin 通过既有入口人工重置并重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
+ReleasePublication 的执行引擎固定为 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/)（历史 Vercel build 仍通过 Workflow SDK 提供对等实现）。批准事务提交后，审核请求只把 `releasePublicationId` 交给统一 `platform/workflow-dispatch` owner；该 owner 先以 Neon lease 取得派发权，再调用窄平台 adapter 并确认 provider run。provider 缺失、返回损坏或启动失败会在同一 lease fence 下终止当前 attempt、把 ReleasePublication 置为可见 `failed` 并保存脱敏失败信息；WorkItem 仍保持已经成立的 `approved`，不能回写成驳回。拥有对应审核权限的 moderator/admin 通过既有入口基于同一 immutable submission 创建新 attempt 并重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
 
 Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权，随后把资源复制与验证、README/CSS 编译、归档签名、最终对象验证和 PackageRelease 事务确认拆成可重试的幂等步骤。自动步骤重试属于同一运行，人工重试创建新的运行记录但仍复用同一 ReleasePublication 与冻结输入。不可重试的身份、哈希或目标对象不一致必须停止运行，不能被自动重试解释为可覆盖冲突。
 
@@ -598,7 +598,7 @@ Workflow 输入输出只传 `releasePublicationId`、数据库主键、哈希和
 
 PackageRelease 的 artifact、ReleaseDocument 与正式图片先全部写入并验证，再由串行 RegistrySnapshot publisher 将这次唯一目录 mutation 编入下一 generation 并原子切换 signed `current`。公开页面只读取该 Index，因此切换前继续展示上一代，首次发布失败的 package 继续不可见；切换成功并确认相同 generation/hash 后才把 ReleasePublication 标记为 `succeeded`。发布重试必须复用冻结的资源映射、目标 pathname 和构建配置；已存在且字节身份完全匹配的对象可以复用，不匹配对象禁止覆盖。ReleasePublication 及尝试记录以 Neon 为事实源，不能只存在于 Redis、请求内存或日志。
 
-同一个 DLC/MOD package 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission/publication。submission 进入 `submitted` 后，作者不能再创建或编辑下一版本；当前 submission 发布或驳回后才能创建下一份草稿。`approved`、`publishing` 与 `publish_failed` 仍属于未完成工作流。Neon 使用覆盖这些状态的部分唯一约束阻止并发请求绕过该规则。首发前删除整个 package 是终止并删除这份 aggregate，不是绕过串行规则创建下一版本。
+同一个 DLC/MOD package 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission/publication。提交事务创建 immutable submission 并把 WorkItem 直接从 `draft` 更新为 `awaiting_review`；作者此后不能再创建或编辑下一版本，直到该 submission 发布或驳回。WorkItem 只持久化 `draft | awaiting_review | rejected | approved | published`；`publishing` 与 `publish_failed` 仅由 submission、publication aggregate/attempt/lease 和 failure facts 派生为 UI stage。Neon 的部分唯一约束只覆盖真正未完成的 `draft | awaiting_review | approved`，不为 publication 瞬态增加镜像状态。首发前删除整个 package 是终止并删除这份 aggregate，不是绕过串行规则创建下一版本。
 
 已发布 package 创建下一版本时，服务端只允许以当前最高 SemVer 的最新正式 PackageRelease 为基线，在同一事务中克隆全部可编辑内容并保存内部 `baseReleaseId`。`entryId`、`assetId`、顺序和其它稳定身份必须沿用，作者再基于该草稿修改内容并选择更高 SemVer。克隆和版本差异都读取 Neon 中随 PackageRelease 冻结的 authoring snapshot，其中保留 README/CSS 相对虚拟路径；不能从已编译发布的 `.dymod` 反向还原。V1 不允许选择历史 release、创建空白续版、建立版本分支或执行 rebase；`baseReleaseId` 只用于 PostgreSQL 中的血缘、差异和审核，不进入正式 `.dymod`。驳回后的修订草稿继续从被驳回 submission 派生并沿用原基线。
 
@@ -609,7 +609,7 @@ V1 必须实现完整的校验框架和端到端工作流；“第一版规则�
 校验系统拥有四类明确对象：
 
 - `ValidationRule`：代码注册的单条规则，拥有稳定 `ruleId`、独立 `ruleVersion` 和适用目标；规则实现不可修改输入。
-- `ValidationRuleset`：版本化的有序规则集合，保存 `rulesetVersion` 及所含规则版本。新增、删除或改变规则语义必须生成新版本。
+- active ruleset registry：代码拥有的有序规则集合，以唯一 `rulesetVersion` 标识整套语义；每条规则继续携带用户可见的 `ruleId`、`ruleVersion` 与 severity。新增、删除或改变规则语义必须更换 `rulesetVersion`。
 - `ValidationSnapshot`：从指定 draft revision 冻结出的结构化字段、文本和经过服务端验证的 Blob source binding，拥有确定性 `snapshotHash`。
 - `ValidationRun`：固定绑定 `draftId + revision + snapshotHash + rulesetVersion`，保存运行状态和不可变报告。
 
@@ -636,7 +636,7 @@ deadline 只约束一次实际执行预算，不是自动恢复 SLA；启动或�
 
 submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用。active ruleset 在提交后更新，不得自动重跑、替换报告或让待审 submission 失效；否则审核目标会随部署漂移。新 ruleset 只约束后续 submission。审核员可以根据新政策人工驳回并要求重提，但不能改写原校验历史。
 
-规则所有权固定在 Workshop 代码：每条规则和 ruleset 通过显式 registry 注册，经过正常代码审查、测试和部署后才能成为 active ruleset。Neon 只持久化身份、版本、快照、运行状态与报告，不保存或执行规则源码。V1 不建立管理员规则编辑器、数据库表达式 DSL 或任意规则开关；严重级别和规则组合只能由新代码定义的新 `rulesetVersion` 改变。禁止通过 `eval`、`Function`、动态模块 URL 或反序列化数据库内容执行规则。
+规则所有权固定在 Workshop 代码：每条规则和 active ruleset 通过显式有序 registry 注册，经过正常代码审查、测试和部署后才能生效。`rulesetVersion` 是整套代码语义的唯一身份；不维护手工 semantic fingerprint、definition hash、进程内 function map、descriptor/manifest 自校验链或数据库 ruleset ledger。Neon 只在 ValidationRun、report 与 submission lineage 中持久化 `rulesetVersion`、实际 findings 和内容身份，不保存或执行规则源码。claim/execute 发现 run 版本与当前 active ruleset 不同即失败关闭。V1 不建立管理员规则编辑器、数据库表达式 DSL 或任意规则开关；严重级别和规则组合只能由新代码定义的新 `rulesetVersion` 改变。禁止通过 `eval`、`Function`、动态模块 URL 或反序列化数据库内容执行规则。
 
 首批规则至少把 V1 已经不可省略的 Schema、标识、SemVer、依赖、冲突、资源/README/CSS 引用和归档闭包检查接入统一 registry，并继续调用 Zod、`semver`、`@dagrejs/graphlib`、`remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 等成熟依赖。规则框架负责编排和报告，不重新实现这些库的算法。
 
@@ -938,6 +938,12 @@ RegistrySnapshot descriptor、Registry Index、CardManifest 与 ReleaseDocument 
 
 Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm workshop:registry:publish:cloudflare:preview`、`pnpm workshop:registry:publish:cloudflare:production` 与历史 `pnpm workshop:registry:publish:vercel:production` 只是这个入口的 Provider/target 显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/R2，因此没有独立 dev 命令；Cloudflare Production 与 Preview 由各自环境的维护入口独立维护，历史 Vercel Production 命令保留其 Preview relay 契约。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
 
+正式 release 的 Registry 可见性不另存 release-state 镜像。治理读取直接证明唯一的
+`succeeded release_published request → published snapshot → verified release_document object`
+闭包，并从 immutable snapshot 取得首次可见时间；request、object、snapshot、head CAS 与 R2 pointer
+仍是原子发布的真实账本。Registry source 的 current v1 codec 同时拥有 encode/decode 的 32 MiB
+canonical UTF-8 上限，数据库不以 `jsonb::text` 或镜像长度列冒充 RFC 8785 字节身份。
+
 ### 12.2 Neon PostgreSQL
 
 Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数据的事实源：
@@ -957,6 +963,8 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 
 - package 身份、所有权、PackageRelease、依赖、冲突、审核决定、ReleasePublication、发布尝试、权限、软删除、Blob 引用和审计使用规范化关系表、外键、唯一约束与事务。
 - Worldbook、Regex、Character 正文、可变草稿以及不可变 validation/submission/release 内容快照使用带显式 `schemaVersion` 的 JSONB，并在进入领域层时通过对应 Zod Schema 严格验证。
+- WorkItem 只保存 `draft | awaiting_review | rejected | approved | published` 的业务生命周期；publication `pending | running | failed`、派发 lease 与 provider run 由 ReleasePublication/attempt ledger 拥有，Dashboard 的 `publishing | publish_failed` 是读取时投影，不双写 WorkItem。
+- Validation ruleset 由部署代码拥有，数据库只持久化 `rulesetVersion` 和实际 run/report/submission lineage；不保存 ruleset descriptor、manifest hash 或 evaluator registry。
 - 不把 SillyTavern 条目的大量可演进字段拆成数据库列；需要检索或约束的稳定业务字段才投影为关系列。
 - 已发布 release 与审核提交快照不可变，不在数据库中原地迁移；可变草稿按既定 lazy migration 规则在下一次成功写操作中事务性保存为当前 schema。
 - 高频草稿保存保留整份 Draft Envelope 作为 immutable base，并以固定字段、relations、README、ordering、assets、单 entry 与单 style 为 owning slice；父行只推进全局 revision、materialized hash/bytes 与 updatedAt。初始 base hash/bytes 必须与初始内容身份相等；slice insert/update 必须和父行 CAS tuple 同属当前 PostgreSQL transaction，revision 与 updatedAt 必须匹配，既有地址只能递增，业务删除写 tombstone，只有父行级联删除才能物理删除 slice。父行 revision 的 deferred constraint trigger 要求提交前至少存在同事务 current-revision slice；ValidationSnapshot 在数据库门禁中从 base 加全部 slice 物化当前 Draft 后，才继续执行原 lineage、source hash、asset source 与 trusted catalog 检查。

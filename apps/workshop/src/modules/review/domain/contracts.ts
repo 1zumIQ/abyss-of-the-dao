@@ -63,7 +63,6 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   snapshotHash: sha256Schema,
   validationRunId: z.uuidv7(),
   rulesetVersion: validationRulesetVersionSchema,
-  rulesetManifestHash: sha256Schema,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
   packageId: packageIdSchemaV1,
@@ -95,28 +94,19 @@ const reviewRejectionReadShapeV1 = {
   feedback: z.array(reviewFeedbackSchemaV1).max(MAX_REVIEW_FEEDBACK_ITEMS),
 } as const;
 
-const approveSubmissionDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  expectedSnapshotHash: sha256Schema,
-  note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
-});
-
-export const approveSubmissionCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  approveSubmissionDataSchemaV1,
-);
-
-const rejectSubmissionDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  expectedSnapshotHash: sha256Schema,
-  reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
-  feedback: z.array(reviewFeedbackInputSchemaV1).max(MAX_REVIEW_FEEDBACK_ITEMS),
-});
-
-export const rejectSubmissionCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  rejectSubmissionDataSchemaV1,
-);
+export const reviewDecisionActionSchemaV1 = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('approve'),
+    note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable().default(null),
+  }),
+  z.object({
+    action: z.literal('reject'),
+    reason: labelSchema.max(MAX_REVIEW_REASON_CHARS),
+    feedback: z.array(reviewFeedbackInputSchemaV1)
+      .max(MAX_REVIEW_FEEDBACK_ITEMS)
+      .default([]),
+  }),
+]);
 
 const getReviewSubmissionDataSchemaV1 = z.object({
   submissionId: reviewSubmissionIdSchema,
@@ -316,7 +306,6 @@ export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
     || report.snapshotId !== submission.snapshotId
     || report.snapshotHash !== submission.snapshotHash
     || report.rulesetVersion !== submission.rulesetVersion
-    || report.rulesetManifestHash !== submission.rulesetManifestHash
   ) {
     context.addIssue({
       code: 'custom',
@@ -334,7 +323,6 @@ export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
       || decision.snapshotHash !== submission.snapshotHash
       || decision.validationRunId !== submission.validationRunId
       || decision.rulesetVersion !== submission.rulesetVersion
-      || decision.rulesetManifestHash !== submission.rulesetManifestHash
       || decision.reportHash !== submission.reportHash
       || decision.contentHash !== submission.contentHash
       || decision.packageId !== submission.packageId
@@ -371,10 +359,8 @@ const createRejectedRevisionDataSchemaV1 = z.object({
   expectedSnapshotHash: sha256Schema,
 });
 
-export const createRejectedRevisionCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReviewProtocolSchemaVersion,
-  createRejectedRevisionDataSchemaV1,
-);
+export const createRejectedRevisionCommandSchemaV1 =
+  createRejectedRevisionDataSchemaV1;
 
 export const rejectedRevisionReadModelSchemaV1 = z.object({
   revisedFromSubmissionId: reviewSubmissionIdSchema,
@@ -416,8 +402,11 @@ export class WorkshopReviewError extends Error {
 
 export type ReviewSubmissionLineageV1 = z.infer<typeof reviewSubmissionLineageSchemaV1>;
 export type ReviewFeedbackInputV1 = z.infer<typeof reviewFeedbackInputSchemaV1>;
-export type ApproveSubmissionCommandV1 = z.infer<typeof approveSubmissionCommandSchemaV1>;
-export type RejectSubmissionCommandV1 = z.infer<typeof rejectSubmissionCommandSchemaV1>;
+export type ReviewDecisionActionV1 = z.infer<typeof reviewDecisionActionSchemaV1>;
+export type ReviewDecisionCommandV1 = Readonly<ReviewDecisionActionV1 & {
+  submissionId: z.infer<typeof reviewSubmissionIdSchema>;
+  expectedSnapshotHash: z.infer<typeof sha256Schema>;
+}>;
 export type GetReviewSubmissionCommandV1 = z.infer<
   typeof getReviewSubmissionCommandSchemaV1
 >;

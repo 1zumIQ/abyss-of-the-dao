@@ -2,11 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
-  type LoadedAuthoringDraft,
 } from '@/modules/authoring/domain';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
 
+import {
+  WorkshopAuthoringCurrentDraftSourceIntegrityError,
+  type WorkshopAuthoringCurrentDraftSource,
+  type WorkshopAuthoringCurrentDraftSourcePersistence,
+} from './current-draft-source';
 import { createWorkshopAuthoringRequestService } from './request-service';
 import type { WorkshopAuthoringService } from './service';
 
@@ -25,18 +32,19 @@ const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac0';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const blobId = `sha256:${'a'.repeat(64)}`;
 
-function loadedDraft(style = '.hero { background: url(./snow.webp); }'): LoadedAuthoringDraft {
+function currentDraftSource(
+  style = '.hero { background: url(./snow.webp); }',
+  overrides: Partial<WorkshopAuthoringCurrentDraftSource> = {},
+): WorkshopAuthoringCurrentDraftSource {
   const blank = createBlankAuthoringDraft('Snow');
   return {
     packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abc',
     packageId: `mod:${actor.publisherId}.snow`,
     packageType: 'mod',
-    slug: 'snow',
-    workItemId: '01890d57-02d8-7cc1-98a1-123456789abe',
-    workItemStatus: 'draft',
+    ownerProfileId: actor.profileId,
+    baseReleaseId: null,
     draftId,
     revision: 3,
-    schemaVersion: 1,
     draft: {
       ...blank,
       readme: '![snow](./assets/snow.webp)',
@@ -51,8 +59,18 @@ function loadedDraft(style = '.hero { background: url(./snow.webp); }'): LoadedA
         },
       },
     },
-    updatedAt: '2026-07-18T08:00:00.000Z',
+    ...overrides,
   };
+}
+
+function currentDraftPersistenceWith(
+  readCurrentDraftSource: WorkshopAuthoringCurrentDraftSourcePersistence<
+    typeof transaction
+  >['readCurrentDraftSource'] = async () => {
+    throw new Error('Unexpected current Draft read');
+  },
+): WorkshopAuthoringCurrentDraftSourcePersistence<typeof transaction> {
+  return { readCurrentDraftSource };
 }
 
 function serviceWith(
@@ -65,8 +83,6 @@ function serviceWith(
     createMod: unused,
     createDlc: unused,
     createNextVersionDraft: unused,
-    getDraft: unused,
-    listPackages: unused,
     updateBasic: unused,
     updateRelations: unused,
     updateReadme: unused,
@@ -148,10 +164,11 @@ describe('Workshop authoring request service', () => {
     const authoring = createWorkshopAuthoringRequestService(
       postCommitIdentity,
       serviceWith({ deleteUnpublishedPackage }),
+      currentDraftPersistenceWith(),
       deferCleanupOutbox,
     );
     const command = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       data: { packageRecordId: actor.profileId },
     };
 
@@ -174,8 +191,12 @@ describe('Workshop authoring request service', () => {
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
       serviceWith({ createMod }),
+      currentDraftPersistenceWith(),
     );
-    const command = { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } };
+    const command = {
+      schemaVersion: 1 as const,
+      data: { displayName: 'Snow', slug: 'snow' },
+    };
 
     await expect(authoring.createMod(request, command, environment)).resolves.toMatchObject({
       revision: 0,
@@ -198,26 +219,16 @@ describe('Workshop authoring request service', () => {
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
       serviceWith({ createNextVersionDraft }),
+      currentDraftPersistenceWith(),
     );
-    const command = { schemaVersion: 1, data: { packageRecordId: actor.profileId } };
+    const command = {
+      schemaVersion: 1 as const,
+      data: { packageRecordId: actor.profileId },
+    };
 
     await expect(authoring.createNextVersionDraft(request, command, environment)).resolves
       .toMatchObject({ baseVersion: '1.2.3' });
     expect(createNextVersionDraft).toHaveBeenCalledWith(actor, transaction, command);
-  });
-
-  it('keeps authorized reads in the existing-profile transaction', async () => {
-    const listPackages = vi.fn<
-      WorkshopAuthoringService<typeof transaction>['listPackages']
-    >(async () => []);
-    const authoring = createWorkshopAuthoringRequestService(
-      requestIdentityWith(),
-      serviceWith({ listPackages }),
-    );
-    const command = { schemaVersion: 1, data: {} };
-
-    await expect(authoring.listPackages(request, command, environment)).resolves.toEqual([]);
-    expect(listPackages).toHaveBeenCalledWith(actor, transaction, command);
   });
 
   it('keeps narrow entry mutations inside the identity transaction', async () => {
@@ -233,13 +244,14 @@ describe('Workshop authoring request service', () => {
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
       serviceWith({ createEntry }),
+      currentDraftPersistenceWith(),
     );
     const command = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       data: {
         draftId: '01890d57-02d8-7cc1-98a1-123456789abd',
         expectedRevision: 0,
-        type: 'worldbook',
+        type: 'worldbook' as const,
         label: 'Lore',
       },
     };
@@ -250,15 +262,78 @@ describe('Workshop authoring request service', () => {
     expect(createEntry).toHaveBeenCalledWith(actor, transaction, command);
   });
 
-  it('returns an empty private worklist without creating a missing profile', async () => {
+  it('rolls back lazy profile creation when the asset Draft is not visible', async () => {
+    const readCurrentDraftSource = vi.fn(async () => null);
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(false),
       serviceWith(),
+      currentDraftPersistenceWith(readCurrentDraftSource),
     );
-    await expect(authoring.listPackages(request, {
+    await expect(authoring.deleteAsset(request, {
       schemaVersion: 1,
-      data: {},
-    })).resolves.toEqual([]);
+      data: { draftId, assetId, expectedRevision: 3 },
+    })).rejects.toMatchObject({ code: 'DRAFT_NOT_FOUND' });
+    expect(readCurrentDraftSource).toHaveBeenCalledWith(transaction, draftId);
+  });
+
+  it('preserves authentication and owner visibility before the asset AST read', async () => {
+    const readCurrentDraftSource = vi.fn(async () => currentDraftSource(undefined, {
+      ownerProfileId: '01890d57-02d8-7cc1-98a1-123456789add',
+    }));
+    const noSessionIdentity: WorkshopRequestIdentity<typeof transaction> = {
+      ...requestIdentityWith(false),
+      async withMutationActor() {
+        throw new WorkshopIdentityError(
+          'AUTHENTICATION_REQUIRED',
+          'A verified Discord session is required for Workshop mutations',
+        );
+      },
+    };
+    const noSession = createWorkshopAuthoringRequestService(
+      noSessionIdentity,
+      serviceWith(),
+      currentDraftPersistenceWith(readCurrentDraftSource),
+    );
+
+    await expect(noSession.deleteAsset(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    })).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    expect(readCurrentDraftSource).not.toHaveBeenCalled();
+
+    const wrongOwner = createWorkshopAuthoringRequestService(
+      requestIdentityWith(),
+      serviceWith(),
+      currentDraftPersistenceWith(readCurrentDraftSource),
+    );
+    await expect(wrongOwner.deleteAsset(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    })).rejects.toMatchObject({ code: 'DRAFT_NOT_FOUND' });
+  });
+
+  it('maps current Draft storage integrity failures without opening the final mutation', async () => {
+    let mutationCalls = 0;
+    const identity: WorkshopRequestIdentity<typeof transaction> = {
+      ...requestIdentityWith(),
+      async withMutationActor() {
+        mutationCalls += 1;
+        throw new Error('Unexpected final mutation');
+      },
+    };
+    const authoring = createWorkshopAuthoringRequestService(
+      identity,
+      serviceWith(),
+      currentDraftPersistenceWith(async () => {
+        throw new WorkshopAuthoringCurrentDraftSourceIntegrityError();
+      }),
+    );
+
+    await expect(authoring.deleteAsset(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    })).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    expect(mutationCalls).toBe(0);
   });
 
   it('maps only known package slug constraints after transaction rollback', async () => {
@@ -273,6 +348,7 @@ describe('Workshop authoring request service', () => {
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
       serviceWith({ createMod }),
+      currentDraftPersistenceWith(),
     );
 
     await expect(authoring.createMod(request, {
@@ -286,9 +362,7 @@ describe('Workshop authoring request service', () => {
 
   it('prepares resource AST rewrites after the read transaction and before the CAS mutation', async () => {
     const events: string[] = [];
-    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
-      async () => loadedDraft(),
-    );
+    const readCurrentDraftSource = vi.fn(async () => currentDraftSource());
     const renameAsset = vi.fn<WorkshopAuthoringService<typeof transaction>['renameAsset']>(
       async () => ({
         draftId,
@@ -321,7 +395,8 @@ describe('Workshop authoring request service', () => {
     };
     const authoring = createWorkshopAuthoringRequestService(
       identity,
-      serviceWith({ getDraft, renameAsset }),
+      serviceWith({ renameAsset }),
+      currentDraftPersistenceWith(readCurrentDraftSource),
     );
 
     await expect(authoring.renameAsset(request, {
@@ -335,6 +410,7 @@ describe('Workshop authoring request service', () => {
     })).resolves.toMatchObject({ revision: 4 });
 
     expect(events).toEqual(['read:enter', 'read:exit', 'mutation:enter']);
+    expect(readCurrentDraftSource).toHaveBeenCalledWith(transaction, draftId);
     expect(renameAsset).toHaveBeenCalledWith(
       actor,
       transaction,
@@ -362,7 +438,8 @@ describe('Workshop authoring request service', () => {
     const deferCleanupOutbox = vi.fn();
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(),
-      serviceWith({ getDraft: async () => loadedDraft(), deleteAsset }),
+      serviceWith({ deleteAsset }),
+      currentDraftPersistenceWith(async () => currentDraftSource()),
       deferCleanupOutbox,
     );
 
@@ -385,12 +462,11 @@ describe('Workshop authoring request service', () => {
         throw new Error('Unexpected final mutation');
       },
     };
-    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
-      async () => loadedDraft(),
-    );
+    const readCurrentDraftSource = vi.fn(async () => currentDraftSource());
     const authoring = createWorkshopAuthoringRequestService(
       identity,
-      serviceWith({ getDraft }),
+      serviceWith(),
+      currentDraftPersistenceWith(readCurrentDraftSource),
     );
 
     await expect(authoring.deleteAsset(request, {
@@ -399,7 +475,7 @@ describe('Workshop authoring request service', () => {
     })).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
     expect(mutationCalls).toBe(0);
 
-    getDraft.mockResolvedValueOnce(loadedDraft('.hero {'));
+    readCurrentDraftSource.mockResolvedValueOnce(currentDraftSource('.hero {'));
     await expect(authoring.deleteAsset(request, {
       schemaVersion: 1,
       data: { draftId, assetId, expectedRevision: 3 },
@@ -408,18 +484,17 @@ describe('Workshop authoring request service', () => {
   });
 
   it('applies the banned-profile gate before the AST preflight read', async () => {
-    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
-      async () => loadedDraft(),
-    );
+    const readCurrentDraftSource = vi.fn(async () => currentDraftSource());
     const authoring = createWorkshopAuthoringRequestService(
       requestIdentityWith(true, { ...actor, status: 'banned' }),
-      serviceWith({ getDraft }),
+      serviceWith(),
+      currentDraftPersistenceWith(readCurrentDraftSource),
     );
 
     await expect(authoring.deleteAsset(request, {
       schemaVersion: 1,
       data: { draftId, assetId, expectedRevision: 3 },
     })).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
-    expect(getDraft).not.toHaveBeenCalled();
+    expect(readCurrentDraftSource).not.toHaveBeenCalled();
   });
 });

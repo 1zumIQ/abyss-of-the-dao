@@ -18,9 +18,9 @@ import {
 import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
-  createStaticWorkshopValidationCatalogPort,
   createWorkshopValidationService,
 } from '@/modules/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { workshopDraftPrivateImageReferences } from '@/platform/database/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -29,6 +29,7 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { createWorkshopAuthoringService } from './service';
 
@@ -408,6 +409,15 @@ function inTransaction<Result>(
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
 }
 
+async function readCurrentDraft(draftId: string) {
+  const source = await inTransaction((transaction) => (
+    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence()
+      .readCurrentDraftSource(transaction, draftId)
+  ));
+  if (!source) throw new Error('Expected the current next-version Draft source');
+  return source;
+}
+
 function createTestValidationService(
   blobEnvironment: 'preview' | 'production' = 'preview',
 ) {
@@ -545,11 +555,7 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
-    const loaded = await inTransaction((transaction) => authoring.getDraft(
-      owner,
-      transaction,
-      { schemaVersion: 1, data: { draftId: ids.draft } },
-    ));
+    const loaded = await readCurrentDraft(ids.draft);
     await expect(inTransaction((transaction) => authoring.updateBasic(
       owner,
       transaction,
@@ -779,11 +785,7 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
-    const loaded = await inTransaction((transaction) => authoring.getDraft(
-      owner,
-      transaction,
-      { schemaVersion: 1, data: { draftId: ids.draft } },
-    ));
+    const loaded = await readCurrentDraft(ids.draft);
     await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
       schemaVersion: 1,
       data: {
@@ -847,11 +849,7 @@ describe('Workshop next-version Draft persistence', () => {
         transaction,
         { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
       ));
-      const loaded = await inTransaction((transaction) => authoring.getDraft(
-        owner,
-        transaction,
-        { schemaVersion: 1, data: { draftId: ids.draft } },
-      ));
+      const loaded = await readCurrentDraft(ids.draft);
       await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
         schemaVersion: 1,
         data: {

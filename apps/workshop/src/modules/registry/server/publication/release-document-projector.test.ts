@@ -22,9 +22,11 @@ import {
 import {
   buildDymodArchive,
   compileDymodContent,
+} from '@/modules/dymod/server';
+import {
   createDymodTestArchiveOptions,
   dymodTestPublicKeyValue,
-} from '@/modules/dymod/server';
+} from '#test/dymod-archive-fixtures';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
@@ -408,7 +410,6 @@ const plan: FrozenPublicationPlanV1 = {
     snapshotHash: '6'.repeat(64),
     validationRunId: ids.validationRun,
     rulesetVersion: 'workshop-validation-v1',
-    rulesetManifestHash: '7'.repeat(64),
     reportHash: '8'.repeat(64),
     contentHash: submissionIdentity.hash,
     packageId,

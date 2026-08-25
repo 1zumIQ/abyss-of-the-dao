@@ -57,7 +57,6 @@ import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationCatalogPort,
   decodeValidationExecutionReport,
-  decodeValidationSnapshot,
   sha256CanonicalJson,
   type WorkshopValidationCatalogPort,
 } from '@/modules/validation/server';
@@ -105,17 +104,17 @@ import {
   WorkshopAuthoringReadModelError,
   type WorkshopAuthoringReadModel,
 } from './read-model';
-import { projectAuthorPublication } from './publication-projection';
+import {
+  projectAuthorPublication,
+  projectAuthorPublicationStage,
+} from './publication-projection';
 
 type PackageType = 'dlc' | 'mod';
 type WorkItemStatus =
   | 'draft'
-  | 'submitted'
   | 'awaiting_review'
   | 'rejected'
   | 'approved'
-  | 'publishing'
-  | 'publish_failed'
   | 'published';
 
 type DraftContextRow = Readonly<{
@@ -154,43 +153,12 @@ type DraftContextRow = Readonly<{
   submissionSnapshotHash: string | null;
   submissionValidationRunId: string | null;
   submissionRulesetVersion: string | null;
-  submissionRulesetManifestHash: string | null;
   submissionReportHash: string | null;
   submissionVersion: string | null;
   submittedAt: Date | null;
 }>;
 
-type EditorEvidenceRow = Readonly<{
-  validationRunId: string | null;
-  validationSnapshotId: string | null;
-  validationRevision: number | null;
-  validationRulesetVersion: string | null;
-  validationRulesetManifestHash: string | null;
-  validationSnapshotHash: string | null;
-  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
-  validationReportEnvelope: unknown;
-  validationReportHash: string | null;
-  validationErrorCount: number | null;
-  validationWarningCount: number | null;
-  validationInfoCount: number | null;
-  validationCreatedAt: Date | null;
-  validationStartedAt: Date | null;
-  validationCompletedAt: Date | null;
-  snapshotEnvelope: unknown;
-  persistedSnapshotHash: string | null;
-  persistedSnapshotSourceDraftHash: string | null;
-  snapshotPayloadBytes: number | null;
-  decisionId: string | null;
-  decisionOutcome: 'approved' | 'rejected' | null;
-  decisionDetailsEnvelope: unknown;
-  decisionDetailsHash: string | null;
-  decidedAt: Date | null;
-  revisedSubmissionId: string | null;
-  revisedDecisionId: string | null;
-  revisedDecisionOutcome: 'approved' | 'rejected' | null;
-  revisedDecisionDetailsEnvelope: unknown;
-  revisedDecisionDetailsHash: string | null;
-  revisedDecidedAt: Date | null;
+type PublicationEvidenceRow = Readonly<{
   releasePublicationId: string | null;
   publicationVersion: string | null;
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
@@ -208,6 +176,46 @@ type EditorEvidenceRow = Readonly<{
   attemptFailureEnvelope: unknown;
   attemptFailureHash: string | null;
 }>;
+
+type EditorEvidenceRow = Readonly<{
+  validationRunId: string | null;
+  validationSnapshotId: string | null;
+  validationRevision: number | null;
+  validationRulesetVersion: string | null;
+  validationSnapshotHash: string | null;
+  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
+  validationReportEnvelope: unknown;
+  validationReportHash: string | null;
+  validationErrorCount: number | null;
+  validationWarningCount: number | null;
+  validationInfoCount: number | null;
+  validationCreatedAt: Date | null;
+  validationStartedAt: Date | null;
+  validationCompletedAt: Date | null;
+  persistedSnapshotHash: string | null;
+  persistedSnapshotSourceDraftHash: string | null;
+  snapshotPackageRecordId: string | null;
+  snapshotPackageId: string | null;
+  snapshotPackageType: string | null;
+  snapshotWorkItemId: string | null;
+  snapshotDraftId: string | null;
+  snapshotRevision: string | null;
+  snapshotSourceDraftHash: string | null;
+  snapshotCatalogHash: string | null;
+  snapshotBaseReleaseId: string | null;
+  snapshotBaseReleaseVersion: string | null;
+  decisionId: string | null;
+  decisionOutcome: 'approved' | 'rejected' | null;
+  decisionDetailsEnvelope: unknown;
+  decisionDetailsHash: string | null;
+  decidedAt: Date | null;
+  revisedSubmissionId: string | null;
+  revisedDecisionId: string | null;
+  revisedDecisionOutcome: 'approved' | 'rejected' | null;
+  revisedDecisionDetailsEnvelope: unknown;
+  revisedDecisionDetailsHash: string | null;
+  revisedDecidedAt: Date | null;
+}> & PublicationEvidenceRow;
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 
@@ -255,13 +263,11 @@ type DashboardRow = Readonly<{
   decisionDetailsEnvelope: unknown;
   decisionDetailsHash: string | null;
   decidedAt: Date | null;
-  releasePublicationId: string | null;
-  publicationUpdatedAt: Date | null;
   workItemReleaseId: string | null;
   latestReleaseId: string | null;
   latestReleaseVersion: string | null;
   latestReleasePublishedAt: Date | null;
-}>;
+}> & PublicationEvidenceRow;
 
 type LoadedDraftContext = Readonly<{
   actor: WorkshopActor;
@@ -375,7 +381,6 @@ function latestValidationSubquery(transaction: WorkshopDatabaseTransaction) {
     draftId: workshopValidationRunLineage.draftId,
     revision: workshopValidationRunLineage.revision,
     rulesetVersion: workshopValidationRunLineage.rulesetVersion,
-    rulesetManifestHash: workshopValidationRunLineage.rulesetManifestHash,
     snapshotHash: workshopValidationRunLineage.snapshotHash,
     status: workshopValidationRunLineage.status,
     reportEnvelope: workshopValidationRunLineage.reportEnvelope,
@@ -449,6 +454,35 @@ function latestAttemptSubquery(transaction: WorkshopDatabaseTransaction) {
   }).from(workshopPublicationAttempts).as('authoring_latest_publication_attempts');
 }
 
+function publicationEvidenceSelection(
+  latestAttempt: ReturnType<typeof latestAttemptSubquery>,
+) {
+  return {
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    publicationVersion: workshopReleasePublications.version,
+    publicationStatus: workshopReleasePublications.status,
+    publicationLeaseGeneration: workshopReleasePublications.leaseGeneration,
+    publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
+    publicationActiveWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
+    publicationLeaseExpired: sql<boolean | null>`case
+      when ${workshopReleasePublications.leaseExpiresAt} is null then null
+      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
+    end`,
+    publicationRetryAvailableAt: publicationRetryAvailableAt(),
+    publicationCreatedAt: workshopReleasePublications.createdAt,
+    publicationActivityUpdatedAt: sql<Date | null>`greatest(
+      ${workshopReleasePublications.updatedAt},
+      ${latestAttempt.updatedAt}
+    )`,
+    attemptId: latestAttempt.attemptId,
+    attemptStatus: latestAttempt.status,
+    attemptGeneration: latestAttempt.generation,
+    attemptWorkflowRunId: latestAttempt.workflowRunId,
+    attemptFailureEnvelope: latestAttempt.failureEnvelope,
+    attemptFailureHash: latestAttempt.failureHash,
+  };
+}
+
 async function decodeDraft(
   transaction: WorkshopDatabaseTransaction,
   row: Readonly<{
@@ -497,7 +531,6 @@ function assertDraftFreezeByWorkflow(
 
 type CurrentValidationIdentity = Readonly<{
   rulesetVersion: string;
-  rulesetManifestHash: string;
   catalogHash: string;
 }>;
 
@@ -515,42 +548,39 @@ function decodeValidation(
     !row.validationSnapshotId
     || row.validationRevision === null
     || !row.validationRulesetVersion
-    || !row.validationRulesetManifestHash
     || !row.validationSnapshotHash
     || !row.validationStatus
     || !row.validationCreatedAt
     || !row.persistedSnapshotHash
     || !row.persistedSnapshotSourceDraftHash
-    || row.snapshotPayloadBytes === null
+    || !row.snapshotPackageRecordId
+    || !row.snapshotPackageId
+    || !row.snapshotPackageType
+    || !row.snapshotWorkItemId
+    || !row.snapshotDraftId
+    || !row.snapshotRevision
+    || !row.snapshotSourceDraftHash
+    || !row.snapshotCatalogHash
   ) {
     return integrityFailure('Workshop validation identity is incomplete');
   }
 
-  let snapshot;
-  try {
-    snapshot = decodeValidationSnapshot(row.snapshotEnvelope, {
-      snapshotHash: row.persistedSnapshotHash,
-      payloadBytes: row.snapshotPayloadBytes,
-    }).envelope.data;
-  } catch {
-    return integrityFailure('Workshop validation snapshot is not canonical and current-readable');
-  }
   if (
     row.persistedSnapshotHash !== row.validationSnapshotHash
-    || snapshot.packageRecordId !== row.packageRecordId
-    || snapshot.packageId !== row.packageId
-    || snapshot.packageType !== row.packageType
-    || snapshot.workItemId !== row.workItemId
-    || snapshot.draftId !== row.draftId
-    || snapshot.revision !== row.validationRevision
-    || snapshot.sourceDraftHash !== row.persistedSnapshotSourceDraftHash
-    || snapshot.revision > row.revision
+    || row.snapshotPackageRecordId !== row.packageRecordId
+    || row.snapshotPackageId !== row.packageId
+    || row.snapshotPackageType !== row.packageType
+    || row.snapshotWorkItemId !== row.workItemId
+    || row.snapshotDraftId !== row.draftId
+    || row.snapshotRevision !== String(row.validationRevision)
+    || row.snapshotSourceDraftHash !== row.persistedSnapshotSourceDraftHash
+    || row.validationRevision > row.revision
     || (
-      snapshot.revision === row.revision
-      && snapshot.sourceDraftHash !== row.contentHash
+      row.validationRevision === row.revision
+      && row.snapshotSourceDraftHash !== row.contentHash
     )
-    || snapshot.baseRelease?.releaseId !== (row.baseReleaseId ?? undefined)
-    || snapshot.baseRelease?.version !== (row.baseReleaseVersion ?? undefined)
+    || row.snapshotBaseReleaseId !== row.baseReleaseId
+    || row.snapshotBaseReleaseVersion !== row.baseReleaseVersion
   ) {
     return integrityFailure('Workshop validation snapshot does not match its relational lineage');
   }
@@ -561,13 +591,10 @@ function decodeValidation(
   if (purpose === 'draft_gate') {
     if (!current) return integrityFailure('Current Workshop validation identity is missing');
     if (row.validationRevision !== row.revision) staleReasons.push('revision_changed');
-    if (
-      row.validationRulesetVersion !== current.rulesetVersion
-      || row.validationRulesetManifestHash !== current.rulesetManifestHash
-    ) {
+    if (row.validationRulesetVersion !== current.rulesetVersion) {
       staleReasons.push('ruleset_changed');
     }
-    if (snapshot.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
+    if (row.snapshotCatalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
     if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
   }
   const isStale = staleReasons.length > 0;
@@ -635,9 +662,8 @@ function decodeValidation(
     || report.revision !== row.validationRevision
     || report.snapshotHash !== row.validationSnapshotHash
     || report.rulesetVersion !== row.validationRulesetVersion
-    || report.rulesetManifestHash !== row.validationRulesetManifestHash
-    || report.sourceDraftHash !== snapshot.sourceDraftHash
-    || report.catalogHash !== snapshot.catalogHash
+    || report.sourceDraftHash !== row.snapshotSourceDraftHash
+    || report.catalogHash !== row.snapshotCatalogHash
   ) {
     return integrityFailure('Workshop validation report does not match its run lineage');
   }
@@ -748,7 +774,7 @@ function projectRejection(row: EditorContextRow) {
   });
 }
 
-function projectPublication(row: EditorContextRow) {
+function projectPublication(row: PublicationEvidenceRow) {
   if (row.releasePublicationId === null) return null;
   if (
     !row.publicationVersion
@@ -830,10 +856,7 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
   if (!hasSubmission) {
     return integrityFailure('Non-draft Workshop workflow has no submission');
   }
-  if (
-    row.workflowStatus === 'submitted'
-    || row.workflowStatus === 'awaiting_review'
-  ) {
+  if (row.workflowStatus === 'awaiting_review') {
     if (hasDecision || hasPublication) {
       return integrityFailure('Pending Workshop review carries a decision');
     }
@@ -848,13 +871,13 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
   }
 
   assertApprovedDecision(row);
-  const expectedPublicationStatus = {
-    approved: 'pending',
-    publishing: 'running',
-    publish_failed: 'failed',
-    published: 'succeeded',
-  }[row.workflowStatus];
-  if (!hasPublication || row.publicationStatus !== expectedPublicationStatus) {
+  const publication = projectPublication(row);
+  if (!hasPublication || !publication) {
+    return integrityFailure('Approved Workshop publication state is inconsistent');
+  }
+  try {
+    projectAuthorPublicationStage(row.workflowStatus, publication.status);
+  } catch {
     return integrityFailure('Approved Workshop publication state is inconsistent');
   }
 }
@@ -908,7 +931,6 @@ async function loadDraftContext(
     submissionSnapshotHash: workshopSubmissionLineage.snapshotHash,
     submissionValidationRunId: workshopSubmissionLineage.validationRunId,
     submissionRulesetVersion: workshopSubmissionLineage.rulesetVersion,
-    submissionRulesetManifestHash: workshopSubmissionLineage.rulesetManifestHash,
     submissionReportHash: workshopSubmissionLineage.reportHash,
     submissionVersion: workshopSubmissionLineage.version,
     submittedAt: workshopSubmissionLineage.submittedAt,
@@ -1009,7 +1031,6 @@ async function loadEditorEvidence(
     validationSnapshotId: latestValidation.snapshotId,
     validationRevision: latestValidation.revision,
     validationRulesetVersion: latestValidation.rulesetVersion,
-    validationRulesetManifestHash: latestValidation.rulesetManifestHash,
     validationSnapshotHash: latestValidation.snapshotHash,
     validationStatus: latestValidation.status,
     validationReportEnvelope: latestValidation.reportEnvelope,
@@ -1020,10 +1041,38 @@ async function loadEditorEvidence(
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
-    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
     persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
     persistedSnapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
-    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
+    snapshotPackageRecordId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageRecordId}'
+    `,
+    snapshotPackageId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageId}'
+    `,
+    snapshotPackageType: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageType}'
+    `,
+    snapshotWorkItemId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,workItemId}'
+    `,
+    snapshotDraftId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,draftId}'
+    `,
+    snapshotRevision: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,revision}'
+    `,
+    snapshotSourceDraftHash: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,sourceDraftHash}'
+    `,
+    snapshotCatalogHash: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,catalogHash}'
+    `,
+    snapshotBaseReleaseId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,releaseId}'
+    `,
+    snapshotBaseReleaseVersion: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,version}'
+    `,
     decisionId: workshopReviewDecisions.decisionId,
     decisionOutcome: workshopReviewDecisions.outcome,
     decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
@@ -1035,28 +1084,7 @@ async function loadEditorEvidence(
     revisedDecisionDetailsEnvelope: revisedDecision.detailsEnvelope,
     revisedDecisionDetailsHash: revisedDecision.detailsHash,
     revisedDecidedAt: revisedDecision.decidedAt,
-    releasePublicationId: workshopReleasePublications.releasePublicationId,
-    publicationVersion: workshopReleasePublications.version,
-    publicationStatus: workshopReleasePublications.status,
-    publicationLeaseGeneration: workshopReleasePublications.leaseGeneration,
-    publicationActiveAttemptId: workshopReleasePublications.activeAttemptId,
-    publicationActiveWorkflowRunId: workshopReleasePublications.activeWorkflowRunId,
-    publicationLeaseExpired: sql<boolean | null>`case
-      when ${workshopReleasePublications.leaseExpiresAt} is null then null
-      else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
-    end`,
-    publicationRetryAvailableAt: publicationRetryAvailableAt(),
-    publicationCreatedAt: workshopReleasePublications.createdAt,
-    publicationActivityUpdatedAt: sql<Date | null>`greatest(
-      ${workshopReleasePublications.updatedAt},
-      ${latestAttempt.updatedAt}
-    )`,
-    attemptId: latestAttempt.attemptId,
-    attemptStatus: latestAttempt.status,
-    attemptGeneration: latestAttempt.generation,
-    attemptWorkflowRunId: latestAttempt.workflowRunId,
-    attemptFailureEnvelope: latestAttempt.failureEnvelope,
-    attemptFailureHash: latestAttempt.failureHash,
+    ...publicationEvidenceSelection(latestAttempt),
   }).from(workshopAuthoringDrafts).innerJoin(
     workshopPackageVersionWorkflows,
     eq(
@@ -1129,7 +1157,6 @@ async function loadEditorContext(
       || row.validationRevision !== row.submissionRevision
       || row.validationSnapshotHash !== row.submissionSnapshotHash
       || row.validationRulesetVersion !== row.submissionRulesetVersion
-      || row.validationRulesetManifestHash !== row.submissionRulesetManifestHash
       || row.validationReportHash !== row.submissionReportHash
       || row.submissionDraftId !== row.draftId
       || row.submissionRevision !== row.revision
@@ -1139,8 +1166,7 @@ async function loadEditorContext(
   }
   const currentValidation = row.workflowStatus === 'draft' && row.validationRunId
     ? {
-        rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-        rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
         catalogHash: (await validationCatalog.readCurrent(transaction)).catalogHash,
       }
     : null;
@@ -1163,6 +1189,20 @@ function dashboardStage(row: DashboardRow): WorkshopAuthoringDashboardStageV1 {
     && (row.validationStatus === 'queued' || row.validationStatus === 'running')
   ) {
     return 'validating';
+  }
+  if (row.workflowStatus === 'approved' || row.workflowStatus === 'published') {
+    const publication = projectPublication(row);
+    if (!publication) {
+      return integrityFailure('Approved Workshop package has no publication');
+    }
+    try {
+      return projectAuthorPublicationStage(row.workflowStatus, publication.status);
+    } catch {
+      return integrityFailure('Workshop package publication state is inconsistent');
+    }
+  }
+  if (row.releasePublicationId !== null) {
+    return integrityFailure('Pre-approval Workshop package carries publication evidence');
   }
   return row.workflowStatus;
 }
@@ -1199,7 +1239,7 @@ function dashboardActions(
           validationRunId: row.validationRunId,
         }];
   }
-  if (stage === 'submitted' || stage === 'awaiting_review') {
+  if (stage === 'awaiting_review') {
     if (!row.submissionId || !row.draftId) {
       return integrityFailure('Submitted Workshop package has no action target');
     }
@@ -1414,7 +1454,7 @@ function projectDashboardPackage(
       row.validationUpdatedAt,
       row.submittedAt,
       row.decidedAt,
-      row.publicationUpdatedAt,
+      row.publicationActivityUpdatedAt,
       row.latestReleasePublishedAt,
       row.deletedAt,
     ),
@@ -1429,6 +1469,7 @@ async function readDashboard(
   const latestValidation = latestValidationSubquery(transaction);
   const latestRelease = latestReleaseSubquery(transaction);
   const workItemRelease = workItemReleaseSubquery(transaction);
+  const latestAttempt = latestAttemptSubquery(transaction);
 
   const [[usage], rows] = await Promise.all([
     transaction.select({
@@ -1483,8 +1524,7 @@ async function readDashboard(
       decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
       decisionDetailsHash: workshopReviewDecisions.detailsHash,
       decidedAt: workshopReviewDecisions.decidedAt,
-      releasePublicationId: workshopReleasePublications.releasePublicationId,
-      publicationUpdatedAt: workshopReleasePublications.updatedAt,
+      ...publicationEvidenceSelection(latestAttempt),
       workItemReleaseId: workItemRelease.releaseId,
       latestReleaseId: latestRelease.releaseId,
       latestReleaseVersion: latestRelease.version,
@@ -1513,6 +1553,15 @@ async function readDashboard(
     ).leftJoin(
       workshopReleasePublications,
       eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
+    ).leftJoin(
+      latestAttempt,
+      and(
+        eq(
+          latestAttempt.releasePublicationId,
+          workshopReleasePublications.releasePublicationId,
+        ),
+        eq(latestAttempt.selectionRank, 1),
+      ),
     ).leftJoin(
       workItemRelease,
       and(
@@ -1587,7 +1636,7 @@ async function readDashboard(
       )).length,
       pendingReviewCount: typedRows.filter(({ workflowStatus, deletedAt }) => (
         deletedAt === null
-        && (workflowStatus === 'submitted' || workflowStatus === 'awaiting_review')
+        && workflowStatus === 'awaiting_review'
       )).length,
       publishedPackageCount: typedRows.filter(({ firstPublishedAt }) => (
         firstPublishedAt !== null
@@ -1640,6 +1689,13 @@ function submissionDescriptor(row: EditorContextRow) {
 function readEditorShell(context: LoadedEditorContext) {
   const { row, draft } = context;
   if (!row.packageId) return integrityFailure('Workshop package ID is missing');
+  const stage = row.workflowStatus === 'approved' || row.workflowStatus === 'published'
+    ? projectAuthorPublicationStage(
+        row.workflowStatus,
+        projectPublication(row)?.status
+          ?? integrityFailure('Approved Workshop editor has no publication'),
+      )
+    : row.workflowStatus;
   return boundedResponse('editor shell', workshopAuthoringEditorReadModelSchemaV1.parse({
     package: {
       packageRecordId: row.packageRecordId,
@@ -1648,7 +1704,7 @@ function readEditorShell(context: LoadedEditorContext) {
       slug: row.slug,
       removedAt: row.deletedAt?.toISOString() ?? null,
     },
-    workflowStatus: row.workflowStatus,
+    stage,
     draft: {
       draftId: row.draftId,
       revision: row.revision,

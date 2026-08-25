@@ -61,6 +61,9 @@ describe('PublicationRetry command outcome', () => {
 
     await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
     expect(mocks.mutate).toHaveBeenCalledTimes(4);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).not.toHaveProperty(
+      'data.releasePublicationId',
+    );
   });
 
   it('allows another retry when a refreshed projection exposes a new attempt', async () => {

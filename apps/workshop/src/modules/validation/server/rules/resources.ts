@@ -6,14 +6,13 @@ import {
 } from '@/modules/assets/domain';
 import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
 
-import { defineHashedValidationRule } from '../types';
+import { defineValidationRule } from '../types';
 import { assetLocator, packageLocator, ruleFinding } from './helpers';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 
-export const resourceReferencesRule = defineHashedValidationRule({
+export const resourceReferencesRule = defineValidationRule({
   ruleId: 'resources.references',
   ruleVersion: '1',
-  semanticFingerprint: 'package-cover-root-remark-postcss-static-managed-image-closure-and-limits-v3',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
@@ -46,10 +45,9 @@ export const resourceReferencesRule = defineHashedValidationRule({
   },
 });
 
-export const unusedAssetsRule = defineHashedValidationRule({
+export const unusedAssetsRule = defineValidationRule({
   ruleId: 'resources.unused-assets',
   ruleVersion: '1',
-  semanticFingerprint: 'package-cover-root-warn-and-exclude-unreferenced-managed-images-v2',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);

@@ -12,17 +12,16 @@ import {
 } from '@/modules/resolution/domain';
 import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
 
-import { defineHashedValidationRule } from '../types';
+import { defineValidationRule } from '../types';
 import {
   packageLocator,
   relationLocator,
   ruleFinding,
 } from './helpers';
 
-export const relationsGraphRule = defineHashedValidationRule({
+export const relationsGraphRule = defineValidationRule({
   ruleId: 'relations.graph',
   ruleVersion: '2',
-  semanticFingerprint: 'installation-relations-and-prepublication-full-solve-v3',
   target: 'relations',
   evaluate(snapshot) {
     const { dependencies, conflicts, entries } = snapshot.draft.data;

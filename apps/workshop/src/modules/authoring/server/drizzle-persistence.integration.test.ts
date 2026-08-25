@@ -46,6 +46,8 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { canReadWorkshopAuthoringCurrentDraft } from './current-draft-source';
+import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import type {
@@ -63,9 +65,6 @@ const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789abb';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abf';
-const dlcPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
-const dlcWorkItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
-const dlcDraftId = '01890d57-02d8-7cc1-98a1-123456789ac2';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac3';
 const otherEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac4';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac5';
@@ -107,7 +106,7 @@ const otherActor: WorkshopActor = {
   roles: [],
 };
 const createCommand = {
-  schemaVersion: 1,
+  schemaVersion: 1 as const,
   data: { displayName: 'Snow', slug: 'snow' },
 };
 
@@ -115,6 +114,7 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 let service: WorkshopAuthoringService<WorkshopDatabaseTransaction>;
 let persistence: ReturnType<typeof createDrizzleAuthoringPersistence>;
+const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
 
 type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 
@@ -207,10 +207,11 @@ async function createInitialDraft(): Promise<CreatedPackageDraft> {
 }
 
 async function readDraft() {
-  return inTransaction((transaction) => service.getDraft(actor, transaction, {
-    schemaVersion: 1,
-    data: { draftId },
-  }));
+  const source = await inTransaction((transaction) => (
+    currentDraftSource.readCurrentDraftSource(transaction, draftId)
+  ));
+  if (!source) throw new Error('Expected the current authoring Draft source');
+  return source;
 }
 
 function mutateDraft<Result>(record: MutateAuthoringDraftRecord<Result>) {
@@ -434,7 +435,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const snapshotId = '01890d57-02d8-7cc1-98a1-123456789add';
   const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ade';
   const snapshotHash = '1'.repeat(64);
-  const rulesetManifestHash = '2'.repeat(64);
   const reportHash = '3'.repeat(64);
   const contentHash = '4'.repeat(64);
   const objectInventoryHash = '6'.repeat(64);
@@ -456,7 +456,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
       snapshotHash,
       validationRunId,
       rulesetVersion: 'rules-v1',
-      rulesetManifestHash,
       reportHash,
       contentHash,
       packageId,
@@ -862,7 +861,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
           generation: '1',
           indexPath: `workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json`,
           indexSha256: 'e'.repeat(64),
-          indexByteLength: '128',
+          indexByteLength: 128,
           createdAt: descriptorCreatedAt,
           expiresAt: descriptorExpiresAt,
           signature: {
@@ -875,8 +874,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
         insert into workshop_registry_snapshots (
           snapshot_id, request_id, environment, trust_domain, generation, source_hash,
           index_object_id, index_pathname, index_sha256, index_byte_length, status,
-          descriptor_envelope, descriptor_hash, signature_algorithm, signing_key_id,
-          descriptor_created_at, descriptor_expires_at, published_pointer_etag,
+          descriptor_envelope, descriptor_hash, published_pointer_etag,
           objects_verified_at, published_at,
           failed_at, failure_envelope, failure_hash
         ) values (
@@ -884,15 +882,11 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
           'workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json', $5, 128,
           $6::workshop_registry_snapshot_status, $7::jsonb,
           case when $7::jsonb is null then null else $8 end,
-          case when $7::jsonb is null then null else 'Ed25519' end,
-          case when $7::jsonb is null then null else 'preview-key' end,
-          case when $7::jsonb is null then null else $9::timestamptz end,
-          case when $7::jsonb is null then null else $10::timestamptz end,
           case when $6 = 'published' then 'current-etag' else null end,
           case when $6 in ('ready', 'published') then statement_timestamp() else null end,
           case when $6 = 'published' then statement_timestamp() else null end,
           case when $6 = 'failed' then statement_timestamp() else null end,
-          $11::jsonb, case when $6 = 'failed' then $12 else null end
+          $9::jsonb, case when $6 = 'failed' then $10 else null end
         )
       `, [
         registrySnapshotId,
@@ -903,8 +897,6 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
         fixture.snapshotStatus,
         descriptor === null ? null : JSON.stringify(descriptor),
         descriptor === null ? null : canonicalHash(descriptor),
-        descriptorCreatedAt,
-        descriptorExpiresAt,
         snapshotFailure === null ? null : JSON.stringify(snapshotFailure),
         snapshotFailure === null ? null : canonicalHash(snapshotFailure),
       ]);
@@ -1017,33 +1009,6 @@ describe('Drizzle Workshop authoring persistence', () => {
       drafts: 1,
       usageRows: 0,
     });
-  });
-
-  it('lists only owned MODs while current admins also see DLC drafts', async () => {
-    await createInitialDraft();
-    const dlcIds = [dlcPackageRecordId, dlcWorkItemId, dlcDraftId][Symbol.iterator]();
-    const dlcService = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => dlcIds.next().value!,
-    );
-    await inTransaction((transaction) => dlcService.createDlc(
-      { ...actor, roles: ['admin'] },
-      transaction,
-      { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
-    ));
-
-    await expect(inTransaction((transaction) => service.listPackages(actor, transaction, {
-      schemaVersion: 1,
-      data: {},
-    }))).resolves.toHaveLength(1);
-    await expect(inTransaction((transaction) => service.listPackages(
-      { ...actor, roles: ['admin'] },
-      transaction,
-      { schemaVersion: 1, data: {} },
-    ))).resolves.toEqual(expect.arrayContaining([
-      expect.objectContaining({ packageType: 'mod', displayName: 'Snow' }),
-      expect.objectContaining({ packageType: 'dlc', displayName: 'Official' }),
-    ]));
   });
 
   it('updates quota only when payload bytes change while preserving revision CAS', async () => {
@@ -1299,7 +1264,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         draftId,
         expectedRevision: 6,
         mode: 'append',
-        entries: preview.entries,
+        entries: [...preview.entries],
       },
     }));
 
@@ -1443,7 +1408,11 @@ describe('Drizzle Workshop authoring persistence', () => {
         readme: `${readme}x`,
       },
     }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
-    const requestService = createWorkshopAuthoringRequestService(requestIdentity(), service);
+    const requestService = createWorkshopAuthoringRequestService(
+      requestIdentity(),
+      service,
+      currentDraftSource,
+    );
     const rename = (expectedRevision: number) => requestService.renameAsset(
       new Request('https://daoyuan.example/workshop/api/authoring'),
       {
@@ -2156,10 +2125,8 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('does not disclose or mutate another publisher\'s Draft', async () => {
     await createInitialDraft();
-    await expect(inTransaction((transaction) => service.getDraft(otherActor, transaction, {
-      schemaVersion: 1,
-      data: { draftId },
-    }))).rejects.toMatchObject({ code: 'DRAFT_NOT_FOUND' });
+    const source = await readDraft();
+    expect(canReadWorkshopAuthoringCurrentDraft(otherActor, source)).toBe(false);
 
     await expect(inTransaction((transaction) => service.updateBasic(otherActor, transaction, {
       schemaVersion: 1,

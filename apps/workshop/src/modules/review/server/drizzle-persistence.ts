@@ -57,7 +57,6 @@ import {
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
   workshopValidationRuns,
-  workshopValidationRulesets,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
 import { buildPrivateImageBlobPathname } from '@/platform/blob';
@@ -278,7 +277,6 @@ function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null
     snapshotHash: row.snapshotHash,
     validationRunId: row.validationRunId,
     rulesetVersion: row.rulesetVersion,
-    rulesetManifestHash: row.rulesetManifestHash,
     reportHash: row.reportHash,
     contentHash: row.contentHash,
     packageId: row.packageId,
@@ -390,7 +388,6 @@ async function readDecision(
       snapshotHash: sourceLineage.snapshotHash,
       validationRunId: sourceLineage.validationRunId,
       rulesetVersion: sourceLineage.rulesetVersion,
-      rulesetManifestHash: sourceLineage.rulesetManifestHash,
       reportHash: sourceLineage.reportHash,
       contentHash: sourceLineage.contentHash,
       packageId: sourceLineage.packageId,
@@ -426,18 +423,10 @@ function decisionMatchesWorkflow(
   }
   if (decision.outcome === 'rejected') return workflowStatus === 'rejected';
 
-  switch (workflowStatus) {
-    case 'approved':
-      return decision.releasePublication.status === 'pending';
-    case 'publishing':
-      return decision.releasePublication.status === 'running';
-    case 'publish_failed':
-      return decision.releasePublication.status === 'failed';
-    case 'published':
-      return decision.releasePublication.status === 'succeeded';
-    default:
-      return false;
+  if (decision.releasePublication.status === 'succeeded') {
+    return workflowStatus === 'published';
   }
+  return workflowStatus === 'approved';
 }
 
 async function projectSubmissionRead(
@@ -484,7 +473,6 @@ async function projectSubmissionRead(
       || report.snapshotId !== row.snapshotId
       || report.snapshotHash !== row.snapshotHash
       || report.rulesetVersion !== row.rulesetVersion
-      || report.rulesetManifestHash !== row.rulesetManifestHash
     ) {
       return null;
     }
@@ -577,7 +565,6 @@ async function listQueue(
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     validationRunId: workshopSubmissions.validationRunId,
     rulesetVersion: workshopValidationRuns.rulesetVersion,
-    rulesetManifestHash: workshopValidationRulesets.manifestHash,
     reportHash: workshopValidationRuns.reportHash,
     contentHash: workshopSubmissions.contentHash,
     packageId: workshopSubmissions.packageId,
@@ -595,9 +582,6 @@ async function listQueue(
   ).innerJoin(
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
-  ).innerJoin(
-    workshopValidationRulesets,
-    eq(workshopValidationRulesets.rulesetVersion, workshopValidationRuns.rulesetVersion),
   ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
@@ -640,7 +624,6 @@ async function listQueue(
         snapshotHash: row.snapshotHash,
         validationRunId: row.validationRunId,
         rulesetVersion: row.rulesetVersion,
-        rulesetManifestHash: row.rulesetManifestHash,
         reportHash: row.reportHash,
         contentHash: row.contentHash,
         packageId: row.packageId,
@@ -723,8 +706,6 @@ async function persistDecision(
           snapshotHash: record.publication.buildPlan.sourceLineage.snapshotHash,
           validationRunId: record.publication.buildPlan.sourceLineage.validationRunId,
           rulesetVersion: record.publication.buildPlan.sourceLineage.rulesetVersion,
-          rulesetManifestHash:
-            record.publication.buildPlan.sourceLineage.rulesetManifestHash,
           reportHash: record.publication.buildPlan.sourceLineage.reportHash,
           contentHash: record.publication.buildPlan.sourceLineage.contentHash,
           packageId: record.publication.buildPlan.sourceLineage.packageId,
@@ -737,7 +718,6 @@ async function persistDecision(
           snapshotHash: lineage.snapshotHash,
           validationRunId: lineage.validationRunId,
           rulesetVersion: lineage.rulesetVersion,
-          rulesetManifestHash: lineage.rulesetManifestHash,
           reportHash: lineage.reportHash,
           contentHash: lineage.contentHash,
           packageId: lineage.packageId,
@@ -831,7 +811,6 @@ async function persistDecision(
     snapshotHash: lineage.snapshotHash,
     validationRunId: lineage.validationRunId,
     rulesetVersion: lineage.rulesetVersion,
-    rulesetManifestHash: lineage.rulesetManifestHash,
     reportHash: lineage.reportHash,
     contentHash: lineage.contentHash,
     packageId: lineage.packageId,

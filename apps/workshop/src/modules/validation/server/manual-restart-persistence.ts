@@ -37,7 +37,6 @@ import {
   workshopPackages,
   workshopPublisherProfiles,
   workshopRoleGrants,
-  workshopValidationRulesets,
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
@@ -88,7 +87,6 @@ type ValidationRunContext = Readonly<{
   sourceDraftHash: string;
   snapshotHash: string;
   catalogHash: string;
-  rulesetManifestHash: string;
 }>;
 
 type FailureEvidence = Readonly<{
@@ -166,16 +164,9 @@ async function readRunContext(
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     catalogHash: sql<string>`${workshopValidationSnapshots.contentEnvelope}
       #>> '{data,catalogHash}'`,
-    rulesetManifestHash: workshopValidationRulesets.manifestHash,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
-  ).innerJoin(
-    workshopValidationRulesets,
-    eq(
-      workshopValidationRulesets.rulesetVersion,
-      workshopValidationRuns.rulesetVersion,
-    ),
   ).where(eq(
     workshopValidationRuns.validationRunId,
     validationRunId,
@@ -357,7 +348,6 @@ async function closeQueuedRun(
       snapshotHash: run.snapshotHash,
       catalogHash: run.catalogHash,
       rulesetVersion: run.rulesetVersion,
-      rulesetManifestHash: run.rulesetManifestHash,
       status: 'failed',
       failure: {
         code: 'rule_execution_timed_out',

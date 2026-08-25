@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  approveSubmissionCommandSchemaV1,
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
-  rejectSubmissionCommandSchemaV1,
   releasePublicationStatusSchema,
+  reviewDecisionActionSchemaV1,
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
   reviewQueueItemSchemaV1,
@@ -48,7 +47,6 @@ const lineage = {
   snapshotHash: hash,
   validationRunId: ids.validationRunId,
   rulesetVersion: 'workshop-v1',
-  rulesetManifestHash: hash,
   reportHash: hash,
   contentHash: hash,
   packageId: modPackageId,
@@ -57,27 +55,18 @@ const lineage = {
 
 describe('Workshop review V1 contracts', () => {
   it('normalizes same-version commands and rejects future versions', () => {
-    expect(approveSubmissionCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
-        note: null,
-      },
-    }).success).toBe(true);
-    expect(rejectSubmissionCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
-        reason: 'Needs revision.',
-        feedback: [{
-          message: feedback.message,
-          locator: feedback.locator,
-          relatedLocators: [],
-        }],
-      },
-    }).success).toBe(true);
+    expect(reviewDecisionActionSchemaV1.parse({ action: 'approve' })).toEqual({
+      action: 'approve',
+      note: null,
+    });
+    expect(reviewDecisionActionSchemaV1.parse({
+      action: 'reject',
+      reason: 'Needs revision.',
+    })).toEqual({
+      action: 'reject',
+      reason: 'Needs revision.',
+      feedback: [],
+    });
     expect(listReviewQueueQuerySchemaV1.parse({
       schemaVersion: 1,
       extension: true,
@@ -98,23 +87,13 @@ describe('Workshop review V1 contracts', () => {
       schemaVersion: 2,
       data: { submissionId: ids.submissionId },
     }).success).toBe(false);
-    expect(approveSubmissionCommandSchemaV1.parse({
-      schemaVersion: 1,
-      envelopeExtension: true,
-      data: {
-        submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
-        note: null,
-        future: true,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
-        note: null,
-      },
-    });
+    expect(reviewDecisionActionSchemaV1.safeParse({
+      action: 'approve',
+      reason: 'wrong branch',
+    }).success).toBe(true);
+    expect(reviewDecisionActionSchemaV1.safeParse({
+      action: 'unknown',
+    }).success).toBe(false);
   });
 
   it('round-trips discriminated decisions and fails closed on future envelopes', () => {

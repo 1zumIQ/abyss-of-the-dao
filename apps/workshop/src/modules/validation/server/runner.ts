@@ -18,10 +18,8 @@ import {
   type ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 
-import { encodeValidationSnapshot } from './canonical';
-import { cloneAndDeepFreeze } from './deep-freeze';
+import { deepFreeze } from './deep-freeze';
 import type { ValidationRulesetRegistry } from './registry';
-import { assertValidationRulesetRegistryIntegrity } from './registry';
 import {
   parseRuleFindings,
 } from './types';
@@ -130,8 +128,7 @@ function reportBase(
     sourceDraftHash: snapshot.sourceDraftHash,
     snapshotHash: input.snapshotHash,
     catalogHash: snapshot.catalogHash,
-    rulesetVersion: input.registry.descriptor.rulesetVersion,
-    rulesetManifestHash: input.registry.descriptor.manifestHash,
+    rulesetVersion: input.registry.rulesetVersion,
   } as const;
 }
 
@@ -157,9 +154,9 @@ function failedReport(
 }
 
 /**
- * Runs only code-owned rules against a detached, deeply frozen clone. A rule
- * exception, invalid output, or attempted input mutation fails the run as an
- * infrastructure problem and never becomes an author finding.
+ * Runs the ordered code-owned rules against the verified snapshot returned by
+ * persistence. The operation freezes that detached DB projection in place once
+ * so every rule and the submission candidate observe the same immutable value.
  */
 export async function runValidationRuleset(
   input: RunValidationRulesetInput,
@@ -170,34 +167,7 @@ export async function runValidationRuleset(
     snapshotId: input.snapshotId,
   });
 
-  let snapshot: ValidationSnapshotDataV1;
-  try {
-    const encoded = encodeValidationSnapshot(input.snapshot);
-    if (encoded.snapshotHash !== input.snapshotHash) {
-      return failedReport(input, input.snapshot, {
-        code: 'runner_input_invalid',
-        message: 'The frozen validation input could not be verified',
-        retryable: false,
-      });
-    }
-    snapshot = cloneAndDeepFreeze(encoded.envelope.data);
-  } catch {
-    return failedReport(input, input.snapshot, {
-      code: 'runner_input_invalid',
-      message: 'The frozen validation input could not be verified',
-      retryable: false,
-    });
-  }
-
-  try {
-    assertValidationRulesetRegistryIntegrity(input.registry);
-  } catch {
-    return failedReport(input, snapshot, {
-      code: 'ruleset_integrity_failed',
-      message: 'The validation ruleset could not be verified',
-      retryable: false,
-    });
-  }
+  const snapshot = deepFreeze(input.snapshot);
 
   const findings: ValidationFindingV1[] = [];
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
@@ -221,7 +191,7 @@ export async function runValidationRuleset(
       retryable: false,
     });
   }
-  for (const registered of input.registry.rules) {
+  for (const [ordinal, registered] of input.registry.rules.entries()) {
     try {
       const remainingMs = aggregateDeadlineAt === undefined
         ? ruleTimeoutMs
@@ -238,15 +208,15 @@ export async function runValidationRuleset(
           code: 'rule_execution_failed',
           message: 'A validation rule produced an invalid result',
           retryable: false,
-          failedRuleId: registered.descriptor.ruleId,
+          failedRuleId: registered.definition.ruleId,
         });
       }
       findings.push(...ruleFindings.map((finding) => validationFindingSchemaV1.parse({
         source: 'validation',
-        ruleId: registered.descriptor.ruleId,
-        ruleVersion: registered.descriptor.ruleVersion,
+        ruleId: registered.definition.ruleId,
+        ruleVersion: registered.definition.ruleVersion,
         code: finding.code,
-        severity: registered.descriptor.severity,
+        severity: registered.severity,
         message: finding.message,
         locator: finding.locator,
         relatedLocators: finding.relatedLocators,
@@ -260,13 +230,13 @@ export async function runValidationRuleset(
           ? 'A validation rule exceeded its execution deadline'
           : 'A validation rule could not complete',
         retryable: error instanceof ValidationRuleTimeoutError,
-        failedRuleId: registered.descriptor.ruleId,
+        failedRuleId: registered.definition.ruleId,
       });
     }
     try {
       await options.onRuleComplete?.({
-        ordinal: registered.descriptor.ordinal,
-        ruleId: registered.descriptor.ruleId,
+        ordinal,
+        ruleId: registered.definition.ruleId,
       });
     } catch {
       return failedReport(input, snapshot, {

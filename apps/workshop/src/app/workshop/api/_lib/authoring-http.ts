@@ -2,12 +2,10 @@ import 'server-only';
 
 import {
   WorkshopAuthoringError,
-  authoringPackageListItemSchemaV1,
   createdDraftEntrySchemaV1,
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
-  loadedAuthoringDraftSchemaV1,
   savedAuthoringDraftSchemaV1,
   workshopAuthoringDashboardSchemaV1,
   workshopAuthoringErrorCodeSchema,
@@ -53,16 +51,6 @@ export const workshopCreatedPackageDraftHttpResponseSchemaV1 = createEnvelopeSch
 export const workshopCreatedNextVersionDraftHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   createdNextVersionDraftSchemaV1,
-);
-
-export const workshopLoadedAuthoringDraftHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  loadedAuthoringDraftSchemaV1,
-);
-
-export const workshopAuthoringPackageListHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  z.object({ packages: z.array(authoringPackageListItemSchemaV1) }),
 );
 
 export const workshopSavedAuthoringDraftHttpResponseSchemaV1 = createEnvelopeSchema(

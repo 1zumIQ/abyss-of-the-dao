@@ -32,7 +32,6 @@ export type ValidationRunPreparationIdentity = Readonly<{
   draftId: string;
   expectedRevision: number;
   rulesetVersion: string;
-  rulesetManifestHash: string;
 }>;
 
 export type ValidationRunPreparationAdmissionInput =
@@ -83,7 +82,6 @@ export type ClaimedValidationRun = Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   snapshot: ValidationSnapshotDataV1;
   attemptCount: number;
   canRetry: boolean;
@@ -114,7 +112,6 @@ export type PersistedValidationRunRead = Readonly<{
   snapshotHash: string;
   catalogHash: string;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   status: 'queued' | 'running' | 'completed' | 'failed';
   createdAt: Date;
   startedAt: Date | null;
@@ -161,7 +158,6 @@ export type ValidationSubmissionCandidate = Readonly<{
   snapshotHash: string;
   snapshot: ValidationSnapshotDataV1;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;
   content: EncodedSubmissionContent;
@@ -237,7 +233,6 @@ export type ValidationRunProjector = (
   run: PersistedValidationRunRead,
   current: Readonly<{
     rulesetVersion: string;
-    rulesetManifestHash: string;
     catalogHash: string;
   }>,
 ) => ValidationRunReadModelV1;

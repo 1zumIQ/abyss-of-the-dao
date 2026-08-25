@@ -7,7 +7,7 @@ import { decodeDymodArchiveVerificationContext } from './archive-closure';
 import {
   createDymodTestBuild,
   dymodTestSigningKeyId,
-} from './archive-test-fixtures';
+} from '#test/dymod-archive-fixtures';
 
 const unknownPackageId = `mod:pub_v1_${'f'.repeat(32)}.missing` as const;
 const knownPackageId = 'dlc:daoyuan.foundation' as const;

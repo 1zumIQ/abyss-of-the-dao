@@ -36,7 +36,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
-import { createStaticWorkshopValidationCatalogPort } from './catalog';
+import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 import {
   createDrizzleWorkshopValidationManualRestartPersistence,
@@ -160,8 +160,7 @@ async function admitAndPrepareRun(
     actor: record.actor,
     draftId: record.draftId,
     expectedRevision: record.expectedRevision,
-    rulesetVersion: record.registry.descriptor.rulesetVersion,
-    rulesetManifestHash: record.registry.descriptor.manifestHash,
+    rulesetVersion: record.registry.rulesetVersion,
   } as const;
   let admission = await runtimePersistence.admitRunPreparation(
     transaction,
@@ -196,8 +195,7 @@ async function admitOwnerPreparation(
     draftId: validationTestIds.draftId,
     expectedRevision,
     catalogHash: catalog.catalogHash,
-    rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-    rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+    rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
   });
 }
 
@@ -615,7 +613,7 @@ describe('Drizzle Workshop validation persistence', () => {
       `, [
         '01890d57-02d8-7cc1-98a1-123456789b20',
         activeSnapshot.snapshotId,
-        activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+        activeWorkshopValidationRuleset.rulesetVersion,
         profileId,
       ]);
     } finally {
@@ -924,10 +922,7 @@ describe('Drizzle Workshop validation persistence', () => {
           actor: foreignActor,
           draftId: validationTestIds.draftId,
           expectedRevision: 7,
-          rulesetVersion:
-            activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-          rulesetManifestHash:
-            activeWorkshopValidationRuleset.descriptor.manifestHash,
+          rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
         },
       });
     });
@@ -957,7 +952,7 @@ describe('Drizzle Workshop validation persistence', () => {
     const claimed = await claimOwnerRun();
     if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
     const activeClaim = claimed.value.value;
-    const blockedRule = activeWorkshopValidationRuleset.rules[0]!.descriptor;
+    const blockedRule = activeWorkshopValidationRuleset.rules[0]!.definition;
     const report = validationExecutionReportDataSchemaV1.parse({
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
@@ -967,7 +962,6 @@ describe('Drizzle Workshop validation persistence', () => {
       snapshotHash: activeClaim.snapshotHash,
       catalogHash: activeClaim.snapshot.catalogHash,
       rulesetVersion: activeClaim.rulesetVersion,
-      rulesetManifestHash: activeClaim.rulesetManifestHash,
       status: 'completed',
       findings: [{
         source: 'validation',
@@ -1031,7 +1025,6 @@ describe('Drizzle Workshop validation persistence', () => {
       snapshotHash: activeClaim.snapshotHash,
       catalogHash: activeClaim.snapshot.catalogHash,
       rulesetVersion: activeClaim.rulesetVersion,
-      rulesetManifestHash: activeClaim.rulesetManifestHash,
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',

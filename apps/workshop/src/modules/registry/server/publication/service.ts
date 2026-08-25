@@ -537,10 +537,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       || descriptor.indexSha256 !== snapshot.indexSha256
       || descriptor.indexByteLength !== snapshot.indexByteLength
       || snapshot.descriptorHash !== canonicalSha256(descriptor)
-      || snapshot.signatureAlgorithm !== descriptor.signature.algorithm
-      || snapshot.signingKeyId !== descriptor.signature.keyId
-      || snapshot.descriptorCreatedAt !== descriptor.createdAt
-      || snapshot.descriptorExpiresAt !== descriptor.expiresAt
     ) {
       throw serviceError(
         'REGISTRY_HISTORICAL_SNAPSHOT_INVALID',

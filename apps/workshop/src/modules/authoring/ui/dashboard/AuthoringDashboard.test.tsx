@@ -112,7 +112,6 @@ beforeEach(() => {
 describe('AuthoringDashboard', () => {
   it.each([
     'validating',
-    'submitted',
     'approved',
     'publishing',
   ] as const)('polls only while a package is in the %s machine stage', (stage) => {

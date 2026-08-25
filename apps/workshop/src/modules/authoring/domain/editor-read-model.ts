@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
+import { workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
@@ -32,7 +33,6 @@ import {
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
   workshopPackageTypeSchema,
-  workshopWorkItemStatusSchema,
 } from './contracts';
 
 export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
@@ -178,6 +178,9 @@ export const workshopAuthoringPublicationSchemaV1 = z.strictObject({
   updatedAt: timestampSchema,
 });
 
+export const workshopAuthoringEditorStageSchemaV1 =
+  workshopAuthoringDashboardStageSchemaV1.exclude(['validating', 'removed']);
+
 export const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
   canEdit: z.boolean(),
   canValidate: z.boolean(),
@@ -275,7 +278,7 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
     slug: workshopPackageSlugSchema,
     removedAt: timestampSchema.nullable(),
   }),
-  workflowStatus: workshopWorkItemStatusSchema,
+  stage: workshopAuthoringEditorStageSchemaV1,
   draft: z.strictObject({
     draftId: workshopDraftIdSchema,
     revision: z.number().int().nonnegative().safe(),

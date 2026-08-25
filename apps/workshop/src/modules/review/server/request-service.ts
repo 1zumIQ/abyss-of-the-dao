@@ -9,18 +9,17 @@ import {
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
-  approveSubmissionCommandSchemaV1,
-  createRejectedRevisionCommandSchemaV1,
-  rejectSubmissionCommandSchemaV1,
   reviewSubmissionEntryRawTransportSchemaV1,
   WorkshopReviewError,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
-  type CreateAuthorRejectedRevisionCommandV1,
+  type CreateAuthorRejectedRevisionRequestCommandV1,
+  type CreateRejectedRevisionCommandV1,
   type GetReviewAssetPreviewCommandV1,
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
-  type ReviewDecisionTransportCommandV1,
+  type ReviewDecisionRequestCommandV1,
+  type ReviewDecisionCommandV1,
   type ReviewDecisionTransportV1,
   type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
@@ -100,7 +99,7 @@ export type WorkshopReviewRequestService = Readonly<{
   ) => Promise<string>;
   decide: (
     request: Request,
-    command: ReviewDecisionTransportCommandV1,
+    command: ReviewDecisionRequestCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<Readonly<{ value: ReviewDecisionTransportV1; changed: boolean }>>;
   getDiff: (
@@ -115,7 +114,7 @@ export type WorkshopReviewRequestService = Readonly<{
   ) => Promise<AuthorSubmissionRejectionTransportV1>;
   createRejectedRevision: (
     request: Request,
-    command: CreateAuthorRejectedRevisionCommandV1,
+    command: CreateAuthorRejectedRevisionRequestCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<Readonly<{
     value: AuthorRejectedRevisionTransportV1;
@@ -290,32 +289,36 @@ export function createWorkshopReviewRequestService<Transaction>(
           const detail = await review.getSubmission(
             actor,
             transaction,
-            command.data.submissionId,
+            command.submissionId,
           );
-          if (!reviewMutationTokenMatches(detail.submission, command.data.mutationToken)) {
+          if (!reviewMutationTokenMatches(detail.submission, command.mutationToken)) {
             throw new WorkshopReviewError(
               'SUBMISSION_SNAPSHOT_CONFLICT',
               'The reviewer mutation token is stale',
             );
           }
-          const internalCommand = 'reason' in command.data
-            ? rejectSubmissionCommandSchemaV1.parse({
-                schemaVersion: command.schemaVersion,
-                data: {
-                  submissionId: command.data.submissionId,
-                  expectedSnapshotHash: detail.submission.snapshotHash,
-                  reason: command.data.reason,
-                  feedback: command.data.feedback,
-                },
-              })
-            : approveSubmissionCommandSchemaV1.parse({
-                schemaVersion: command.schemaVersion,
-                data: {
-                  submissionId: command.data.submissionId,
-                  expectedSnapshotHash: detail.submission.snapshotHash,
-                  note: command.data.note,
-                },
-              });
+          const identity = {
+            submissionId: command.submissionId,
+            expectedSnapshotHash: detail.submission.snapshotHash,
+          } as const;
+          let internalCommand: ReviewDecisionCommandV1;
+          switch (command.action) {
+            case 'approve':
+              internalCommand = {
+                ...identity,
+                action: 'approve',
+                note: command.note,
+              };
+              break;
+            case 'reject':
+              internalCommand = {
+                ...identity,
+                action: 'reject',
+                reason: command.reason,
+                feedback: command.feedback,
+              };
+              break;
+          }
           return review.decide(actor, transaction, internalCommand);
         },
         environment,
@@ -369,27 +372,25 @@ export function createWorkshopReviewRequestService<Transaction>(
           const rejection = await review.getRejection(
             actor,
             transaction,
-            command.data.submissionId,
+            command.submissionId,
           );
           if (!authorRejectionCasTokenMatches(
             rejection,
-            command.data.revisionCasToken,
+            command.revisionCasToken,
           )) {
             throw new WorkshopReviewError(
               'REVIEW_REVISION_CONFLICT',
               'The author rejection CAS token is stale',
             );
           }
+          const internalCommand: CreateRejectedRevisionCommandV1 = {
+            submissionId: command.submissionId,
+            expectedSnapshotHash: rejection.snapshotHash,
+          };
           const result = await review.createRejectedRevision(
             actor,
             transaction,
-            createRejectedRevisionCommandSchemaV1.parse({
-              schemaVersion: command.schemaVersion,
-              data: {
-                submissionId: command.data.submissionId,
-                expectedSnapshotHash: rejection.snapshotHash,
-              },
-            }),
+            internalCommand,
           );
           return {
             value: projectAuthorRejectedRevisionTransport(result.value),

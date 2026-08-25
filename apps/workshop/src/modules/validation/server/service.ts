@@ -5,15 +5,15 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
-  submitDraftCommandSchemaV1,
   submitDraftOutcomeSchemaV1,
-  validateDraftCommandSchemaV1,
   validationExecutionReportDataSchemaV1,
   validationRunReadModelSchemaV1,
   validationWorkflowRunIdSchema,
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
+  type SubmitDraftCommandV1,
   type SubmittedVersionV1,
+  type ValidateDraftCommandV1,
   type ValidationExecutionReportDataV1,
   type ValidationRunReadModelV1,
   type WorkshopValidationErrorCode,
@@ -113,7 +113,6 @@ export function projectPersistedValidationRun(
   run: PersistedValidationRunRead,
   current: Readonly<{
     rulesetVersion: string;
-    rulesetManifestHash: string;
     catalogHash: string;
   }>,
 ): ValidationRunReadModelV1 {
@@ -121,10 +120,7 @@ export function projectPersistedValidationRun(
     'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
   > = [];
   if (run.currentRevision !== run.revision) staleReasons.push('revision_changed');
-  if (
-    run.rulesetVersion !== current.rulesetVersion
-    || run.rulesetManifestHash !== current.rulesetManifestHash
-  ) {
+  if (run.rulesetVersion !== current.rulesetVersion) {
     staleReasons.push('ruleset_changed');
   }
   if (run.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
@@ -140,7 +136,6 @@ export function projectPersistedValidationRun(
     snapshotHash: run.snapshotHash,
     catalogHash: run.catalogHash,
     rulesetVersion: run.rulesetVersion,
-    rulesetManifestHash: run.rulesetManifestHash,
     staleReasons,
     isStale: staleReasons.length > 0,
     queuedAt: run.createdAt.toISOString(),
@@ -208,7 +203,7 @@ export type WorkshopValidationService<Transaction> = Readonly<{
   prepareValidationRun: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: ValidateDraftCommandV1,
   ) => Promise<Readonly<{
     validationRunId: string;
     created: boolean;
@@ -234,7 +229,7 @@ export type WorkshopValidationService<Transaction> = Readonly<{
   promoteValidatedSubmission: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: SubmitDraftCommandV1,
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
 
@@ -264,8 +259,7 @@ export function createWorkshopValidationService<Transaction>(
 ): WorkshopValidationService<Transaction> {
   const generateId = options.generateId ?? uuidV7;
   const currentIdentity = (catalogHash: string) => Object.freeze({
-    rulesetVersion: options.registry.descriptor.rulesetVersion,
-    rulesetManifestHash: options.registry.descriptor.manifestHash,
+    rulesetVersion: options.registry.rulesetVersion,
     catalogHash,
   });
   const readCurrentIdentity = () => options.runTransaction(async (transaction) => (
@@ -326,7 +320,6 @@ export function createWorkshopValidationService<Transaction>(
       snapshotHash: activeClaim.snapshotHash,
       catalogHash: activeClaim.snapshot.catalogHash,
       rulesetVersion: activeClaim.rulesetVersion,
-      rulesetManifestHash: activeClaim.rulesetManifestHash,
       status: 'failed',
       failure: {
         code: 'rule_execution_timed_out',
@@ -336,9 +329,7 @@ export function createWorkshopValidationService<Transaction>(
     });
 
     const registryMatchesClaim = activeClaim.rulesetVersion
-        === options.registry.descriptor.rulesetVersion
-      && activeClaim.rulesetManifestHash
-        === options.registry.descriptor.manifestHash;
+      === options.registry.rulesetVersion;
     const report = budgetExhausted
       ? budgetFailure()
       : registryMatchesClaim
@@ -365,7 +356,6 @@ export function createWorkshopValidationService<Transaction>(
             snapshotHash: activeClaim.snapshotHash,
             catalogHash: activeClaim.snapshot.catalogHash,
             rulesetVersion: activeClaim.rulesetVersion,
-            rulesetManifestHash: activeClaim.rulesetManifestHash,
             status: 'failed',
             failure: {
               code: 'ruleset_integrity_failed',
@@ -429,7 +419,6 @@ export function createWorkshopValidationService<Transaction>(
           snapshotHash: terminalReport.snapshotHash,
           catalogHash: terminalReport.catalogHash,
           rulesetVersion: terminalReport.rulesetVersion,
-          rulesetManifestHash: terminalReport.rulesetManifestHash,
           status: 'failed',
           failure: {
             code: 'ruleset_integrity_failed',
@@ -462,15 +451,13 @@ export function createWorkshopValidationService<Transaction>(
   }
 
   return Object.freeze({
-    async prepareValidationRun(actor, transaction, rawCommand) {
+    async prepareValidationRun(actor, transaction, command) {
       requireWorkshopCapability(actor, 'submit_owned_mod');
-      const command = validateDraftCommandSchemaV1.parse(rawCommand);
       const identity = {
         actor,
         draftId: command.data.draftId,
         expectedRevision: command.data.expectedRevision,
-        rulesetVersion: options.registry.descriptor.rulesetVersion,
-        rulesetManifestHash: options.registry.descriptor.manifestHash,
+        rulesetVersion: options.registry.rulesetVersion,
       } as const;
       let catalog: FrozenWorkshopValidationCatalog | null = null;
       let admission = unwrapPersistenceResult(
@@ -553,9 +540,8 @@ export function createWorkshopValidationService<Transaction>(
       );
     },
 
-    async promoteValidatedSubmission(actor, transaction, rawCommand) {
+    async promoteValidatedSubmission(actor, transaction, command) {
       requireWorkshopCapability(actor, 'submit_owned_mod');
-      const command = submitDraftCommandSchemaV1.parse(rawCommand);
       const begun = unwrapPersistenceResult(
         await options.persistence.beginSubmission(transaction, {
           actor,

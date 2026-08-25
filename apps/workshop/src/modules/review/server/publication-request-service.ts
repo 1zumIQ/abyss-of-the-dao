@@ -26,7 +26,6 @@ import {
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type GetWorkshopPublicationStatusInputV1,
-  type RetryWorkshopPublicationInputV1,
   type WorkshopPublicationStatusDataV1,
   type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
@@ -35,6 +34,15 @@ import { publicationError } from '@/modules/publication/server/publication-error
 import type { WorkshopWorkflowDispatchResult } from '@/platform/workflow-dispatch';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+
+export const workshopPublicationRetryRequestSchema = z.strictObject({
+  releasePublicationId: releasePublicationIdSchema,
+  clientRequestId: z.uuidv7(),
+});
+
+export type WorkshopPublicationRetryRequest = z.infer<
+  typeof workshopPublicationRetryRequestSchema
+>;
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
@@ -73,7 +81,7 @@ export type WorkshopPublicationRequestService = Readonly<{
   ) => Promise<WorkshopPublicationStatusDataV1>;
   retryPublication: (
     request: Request,
-    input: RetryWorkshopPublicationInputV1,
+    input: WorkshopPublicationRetryRequest,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof workshopPublicationRetryMutationSchemaV1>>;
   listPublicationOperations: (

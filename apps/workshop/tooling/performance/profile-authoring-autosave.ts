@@ -7,6 +7,7 @@ import {
 } from '@/modules/authoring/domain';
 import {
   createDrizzleAuthoringPersistence,
+  createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
   createWorkshopAuthoringRequestService,
   createWorkshopAuthoringService,
   type DraftUpdateProfilePhase,
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
         persistence,
         () => authoringIds.next().value ?? entryRecordId,
       ),
+      createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
     );
     const request = await createRequest();
     const environmentValues = environment();

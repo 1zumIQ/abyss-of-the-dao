@@ -20,9 +20,9 @@ const environment = Object.freeze({
   PUBLIC_SITE_ORIGIN: origin,
 });
 
-function request(validationRunId: string = ids.source): Request {
+function request(): Request {
   return new Request(
-    `${origin}/workshop/api/review/validations/${validationRunId}/attempts`,
+    `${origin}/workshop/api/review/validations/${ids.source}/attempts`,
     {
       method: 'POST',
       headers: {
@@ -33,7 +33,6 @@ function request(validationRunId: string = ids.source): Request {
       body: JSON.stringify({
         schemaVersion: WorkshopValidationProtocolSchemaVersion,
         data: {
-          validationRunId,
           clientRequestId: ids.client,
         },
       }),
@@ -80,19 +79,5 @@ describe('Workshop validation manual restart HTTP handler', () => {
         },
       }),
     );
-  });
-
-  it('rejects a path and body identity mismatch before resolving the service', async () => {
-    const getRequestService = vi.fn();
-    const handler = createWorkshopValidationManualRestartHttpHandler({
-      environment,
-      getRequestService,
-    });
-    const response = await handler(
-      request('019b1022-8a8e-7a86-96e8-3d458ac37133'),
-      Promise.resolve({ validationRunId: ids.source }),
-    );
-    expect(response.status).toBe(400);
-    expect(getRequestService).not.toHaveBeenCalled();
   });
 });

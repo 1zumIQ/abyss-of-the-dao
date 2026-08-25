@@ -11,7 +11,7 @@ export type {
   FrozenWorkshopValidationCatalog,
   WorkshopValidationCatalogPort,
 } from './catalog';
-export { createStaticWorkshopValidationCatalogPort } from './catalog';
+export { createWorkshopValidationCatalogPort } from './catalog';
 export { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 export {
   loadWorkshopSubmissionLineage,

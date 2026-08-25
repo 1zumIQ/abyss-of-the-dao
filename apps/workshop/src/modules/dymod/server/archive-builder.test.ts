@@ -17,7 +17,7 @@ import {
   createDymodTestBuild,
   createDymodTestWorldbook,
   dymodTestEntryId,
-} from './archive-test-fixtures';
+} from '#test/dymod-archive-fixtures';
 
 describe('deterministic Dymod archive builder', () => {
   it('produces a byte-identical golden artifact from equivalent insertion order', async () => {

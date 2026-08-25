@@ -52,8 +52,6 @@ export type {
   CreateNextVersionDraftRecord,
   CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
-  GetAuthoringDraftRecord,
-  ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
   MutatedAuthoringDraft,

@@ -8,11 +8,22 @@ import {
   deleteUnpublishedPackageCommandSchemaV1,
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
+  workshopWorkItemStatusSchema,
 } from './contracts';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 
 describe('authoring command contracts', () => {
+  it('persists only the review lifecycle and terminal publication state', () => {
+    expect(workshopWorkItemStatusSchema.options).toEqual([
+      'draft',
+      'awaiting_review',
+      'rejected',
+      'approved',
+      'published',
+    ]);
+  });
+
   it('accepts canonical package slugs only', () => {
     expect(workshopPackageSlugSchema.safeParse('snow_theme').success).toBe(true);
     expect(workshopPackageSlugSchema.safeParse('s'.repeat(

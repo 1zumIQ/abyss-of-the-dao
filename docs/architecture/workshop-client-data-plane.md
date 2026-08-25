@@ -40,7 +40,7 @@ SWR 读取资源。
 ## 2. 当前问题
 
 Workshop 当前大量私有页面使用动态 Server Component。Dashboard 在存在
-`validating`、`submitted`、`approved` 或 `publishing` 状态时每 5 秒调用一次
+`validating`、`awaiting_review`、`approved` 或派生 `publishing` 状态时每 5 秒调用一次
 `router.refresh()`；审核决定、发布重试和多项管理 mutation 成功后
 也依赖整页刷新。
 
@@ -278,7 +278,7 @@ SWR contract；未来认证变化只能替换 adapter。DPoP consumer transport 
 
 | 资源 | Focus/Reconnect | Interval |
 | --- | --- | --- |
-| Dashboard | 开启 | 含 `validating`、`submitted`、`approved` 或 `publishing` 时 5 秒，否则关闭 |
+| Dashboard | 开启 | 含 `validating`、`awaiting_review`、`approved` 或派生 `publishing` 时 5 秒，否则关闭 |
 | Publication status | 开启 | `pending` 或 `running` 时 5 秒，`failed`/`succeeded` 关闭 |
 | Validation run status | 开启 | queued/running 时保留 1.5 秒起步、1.5 倍退避、6 秒封顶 |
 | Review queue/detail | 开启 | 关闭；decision 后精确 `mutate(key)` |

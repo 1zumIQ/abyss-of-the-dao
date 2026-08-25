@@ -28,10 +28,28 @@ import {
 
 export const draftEntryTypeSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
 
-const draftMutationAddressSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
+const draftMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
 });
+const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend({
+  draftId: workshopDraftIdSchema,
+});
+
+const createDraftEntryBodyDataSchemaV1 = z.discriminatedUnion('type', [
+  draftMutationBodySchemaV1.extend({
+    type: z.enum(['worldbook', 'character']),
+    label: worldbookEntityDisplayNameSchemaV1,
+  }),
+  draftMutationBodySchemaV1.extend({
+    type: z.literal('regex'),
+    label: displayLabelSchema,
+  }),
+]);
+
+export const createDraftEntryBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  createDraftEntryBodyDataSchemaV1,
+);
 
 export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
@@ -47,20 +65,43 @@ export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   ]),
 );
 
+const updateDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  entry: draftEntrySchemaV1,
+});
+
+export const updateDraftEntryBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  updateDraftEntryBodyDataSchemaV1,
+);
+
 export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
+  updateDraftEntryBodyDataSchemaV1.extend({
+    draftId: workshopDraftIdSchema,
     entryId: entryIdSchema,
-    entry: draftEntrySchemaV1,
   }),
+);
+
+const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  targetType: z.enum(['worldbook', 'character']),
+});
+
+export const convertDraftEntryBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  convertDraftEntryBodyDataSchemaV1,
 );
 
 export const convertDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
+  convertDraftEntryBodyDataSchemaV1.extend({
+    draftId: workshopDraftIdSchema,
     entryId: entryIdSchema,
-    targetType: z.enum(['worldbook', 'character']),
   }),
+);
+
+export const deleteDraftEntryBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftMutationBodySchemaV1,
 );
 
 export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
@@ -68,22 +109,36 @@ export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   draftMutationAddressSchemaV1.extend({ entryId: entryIdSchema }),
 );
 
+const reorderDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  worldbookOrder: z.array(entryIdSchema),
+  regexOrder: z.array(entryIdSchema),
+});
+
+export const reorderDraftEntriesBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  reorderDraftEntriesBodyDataSchemaV1,
+);
+
 export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
-  }),
+  reorderDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+);
+
+const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  mode: tavernJsonImportModeSchemaV1,
+  entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
+    .min(1)
+    .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+});
+
+export const importDraftEntriesBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  importDraftEntriesBodyDataSchemaV1,
 );
 
 export const importDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
-    mode: tavernJsonImportModeSchemaV1,
-    entries: z.array(tavernJsonImportEntryCandidateSchemaV1)
-      .min(1)
-      .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
-  }),
+  importDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
 );
 
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({

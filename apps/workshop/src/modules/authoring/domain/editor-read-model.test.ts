@@ -53,7 +53,7 @@ const editor = {
     slug: 'snow',
     removedAt: null,
   },
-  workflowStatus: 'draft' as const,
+  stage: 'draft' as const,
   draft: { draftId, revision: 7, frozen: false, updatedAt: timestamp },
   contentSummary: {
     dependencyCount: 0,

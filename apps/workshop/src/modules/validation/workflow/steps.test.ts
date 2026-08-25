@@ -18,7 +18,6 @@ const terminalRun = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: 'b'.repeat(64),
   rulesetVersion: 'test-v1',
-  rulesetManifestHash: 'c'.repeat(64),
   staleReasons: [],
   isStale: false,
   status: 'failed' as const,
@@ -34,7 +33,6 @@ const terminalRun = {
     snapshotHash: 'a'.repeat(64),
     catalogHash: 'b'.repeat(64),
     rulesetVersion: 'test-v1',
-    rulesetManifestHash: 'c'.repeat(64),
     status: 'failed' as const,
     failure: {
       code: 'rule_execution_timed_out' as const,

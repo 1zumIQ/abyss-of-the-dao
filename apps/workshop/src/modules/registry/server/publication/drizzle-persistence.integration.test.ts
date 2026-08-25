@@ -205,7 +205,7 @@ async function seedReleasePublication(): Promise<void> {
       ) values (
         '${ids.publication}', '${ids.approvalDecision}', '${ids.submission}',
         '${ids.packageRecord}', '${version}', '${ids.plannedRelease}',
-        '{"schemaVersion":1,"data":{"configuration":"configured","plannedReleaseId":"${ids.plannedRelease}","sourceLineage":{"releasePublicationId":"${ids.publication}","approvalDecisionId":"${ids.approvalDecision}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.authoringSnapshot}","snapshotHash":"${'1'.repeat(64)}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-v1","rulesetManifestHash":"${'2'.repeat(64)}","reportHash":"${'3'.repeat(64)}","contentHash":"${'4'.repeat(64)}","packageId":"${packageId}","version":"${version}","baseReleaseId":null},"environment":"preview","trustDomain":"preview","keyId":"preview-key","buildProfile":{"contentCompiler":{},"archive":{}},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"https://preview.example","approvalCatalog":{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}},"approvalCatalogHash":"${'5'.repeat(64)}","frozenAt":"2026-07-20T00:00:00.000Z"}}',
+        '{"schemaVersion":1,"data":{"configuration":"configured","plannedReleaseId":"${ids.plannedRelease}","sourceLineage":{"releasePublicationId":"${ids.publication}","approvalDecisionId":"${ids.approvalDecision}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.authoringSnapshot}","snapshotHash":"${'1'.repeat(64)}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-v1","reportHash":"${'3'.repeat(64)}","contentHash":"${'4'.repeat(64)}","packageId":"${packageId}","version":"${version}","baseReleaseId":null},"environment":"preview","trustDomain":"preview","keyId":"preview-key","buildProfile":{"contentCompiler":{},"archive":{}},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"https://preview.example","approvalCatalog":{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}},"approvalCatalogHash":"${'5'.repeat(64)}","frozenAt":"2026-07-20T00:00:00.000Z"}}',
         '${'6'.repeat(64)}'
       );
     `);
@@ -1376,7 +1376,8 @@ describe('Drizzle Registry publication persistence', () => {
 
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
-      const corruptedSource = '{"data":{"kind":"unknown"},"schemaVersion":1}';
+      const corruptedSource =
+        '{"data":{"kind":"card_manifests_changed"},"schemaVersion":1}';
       const corruptedHash = createHash('sha256').update(corruptedSource).digest('hex');
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests

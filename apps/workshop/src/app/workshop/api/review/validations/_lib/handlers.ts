@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
@@ -31,6 +32,11 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 const validationParametersSchema = z.strictObject({
   validationRunId: validationRunIdSchema,
 });
+
+const validationRestartBodySchemaV1 = createEnvelopeSchema(
+  WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
+  z.object({ clientRequestId: z.uuidv7() }),
+);
 
 export type WorkshopValidationManualRestartHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
@@ -76,20 +82,24 @@ export function createWorkshopValidationManualRestartHttpHandler(
     }
     const body = await parseWorkshopJson(
       request,
-      restartWorkshopValidationCommandSchemaV1,
+      validationRestartBodySchemaV1,
     );
     if (!body.ok) {
       return workshopValidationHttpError(body.code, body.status);
     }
-    if (body.value.data.validationRunId !== parameters.validationRunId) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
 
     try {
+      const command = restartWorkshopValidationCommandSchemaV1.parse({
+        schemaVersion: body.value.schemaVersion,
+        data: {
+          validationRunId: parameters.validationRunId,
+          clientRequestId: body.value.data.clientRequestId,
+        },
+      });
       const mutation = workshopValidationRestartMutationSchemaV1.parse(
         await dependencies.getRequestService().restartValidation(
           request,
-          body.value.data,
+          command.data,
           dependencies.environment,
         ),
       );

@@ -8,7 +8,6 @@ import {
 const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
 
 export const emptyCloudflareRegistryRebuildTableNames = Object.freeze([
-  'workshop_package_release_registry_states',
   'workshop_registry_heads',
   'workshop_registry_objects',
   'workshop_registry_publication_requests',

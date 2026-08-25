@@ -11,10 +11,7 @@ import {
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import {
   createPublicationCryptoPort,
-  createWorkshopPublicationService,
-  type WorkshopPublicationAdministrationService,
-  type WorkshopPublicationAdministrationMutationService,
-  type WorkshopPublicationDispatchService,
+  createWorkshopPublicationStepService,
   type WorkshopPublicationStepService,
 } from './service';
 import {
@@ -27,10 +24,6 @@ export type {
 
 export type WorkshopPublicationRuntime = Readonly<{
   stepService: WorkshopPublicationStepService;
-  dispatchService: WorkshopPublicationDispatchService;
-  administrationService: WorkshopPublicationAdministrationService;
-  administrationMutationService:
-    WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction>;
   /** Safe approval-time selection; contains no token, key bytes, or connection string. */
   planSelection: WorkshopPublicationPlanSelection;
 }>;
@@ -44,7 +37,7 @@ export function createWorkshopPublicationRuntime(
     planSelection,
   } = resolveWorkshopPublicationRuntimeComponents(environment);
 
-  const services = createWorkshopPublicationService<WorkshopDatabaseTransaction>({
+  const stepService = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),
     runTransaction: (operation) => withWorkshopDb(
       (workshopDatabase) => workshopDatabase.transaction(operation),
@@ -53,7 +46,7 @@ export function createWorkshopPublicationRuntime(
     blobPlatform: createWorkshopBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
   });
-  return Object.freeze({ ...services, planSelection });
+  return Object.freeze({ stepService, planSelection });
 }
 
 let runtime: WorkshopPublicationRuntime | undefined;

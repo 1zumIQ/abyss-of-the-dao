@@ -145,131 +145,57 @@ export const workshopRegistryPublicationRequests = pgTable(
     ),
     check(
       'workshop_registry_requests_source_shape',
-      sql`(case ${table.kind}
+      sql`${table.sourceChangedAt} is not null
+        and ${table.sourceEnvelope} #>> '{data,kind}' = ${table.kind}::text
+        and (case ${table.kind}
         when 'release_published' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is not null
           and ${table.plannedReleaseId} is not null
           and ${table.sourceAvailabilityRevision} = 0
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}' = 'release_published'
           and ${table.sourceEnvelope} #>> '{data,releasePublicationId}'
             = ${table.releasePublicationId}::text
           and ${table.sourceEnvelope} #>> '{data,plannedReleaseId}'
             = ${table.plannedReleaseId}::text
           and ${table.sourceEnvelope} #>> '{data,package,packageRecordId}'
             = ${table.packageRecordId}::text
-          and jsonb_typeof(${table.sourceEnvelope} #> '{data,package,packageId}')
-            = 'string'
-          and jsonb_typeof(${table.sourceEnvelope} #> '{data,release,version}')
-            = 'string'
-          and ${table.sourceEnvelope} #>> '{data,release,availability}' = 'available'
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,release,artifact,sha256}'
-          ) = 'string'
-          and ${table.sourceEnvelope} #>> '{data,targetPackage,availability}' = 'available'
-          and ${table.sourceEnvelope} #>> '{data,targetPackage,packageId}'
-            = ${table.sourceEnvelope} #>> '{data,package,packageId}'
-          and ${table.sourceEnvelope} #>> '{data,publisherAuthority,type}'
-            = ${table.sourceEnvelope} #>> '{data,package,type}'
         when 'package_withdrawn' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_withdrawn'
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
           and ${table.sourceAvailabilityRevision} is not null
-          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-            = ${table.sourceAvailabilityRevision}::text
-          and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'withdrawn'
         when 'package_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_restored'
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
-          and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'available'
           and ${table.sourceAvailabilityRevision} is not null
-          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-            = ${table.sourceAvailabilityRevision}::text
         when 'release_yanked' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is not null
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}' = 'release_yanked'
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
-          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-            = ${table.sourceAvailabilityRevision}::text
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
-          ) = 'string'
-          and (
-            ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
-          )::timestamp with time zone = ${table.sourceChangedAt}
-          and ${table.sourceAvailabilityRevision} % 2 = 1
         when 'release_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is not null
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}' = 'release_restored'
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
-          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-            = ${table.sourceAvailabilityRevision}::text
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
-          ) = 'string'
-          and (
-            ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
-          )::timestamp with time zone = ${table.sourceChangedAt}
-          and ${table.sourceAvailabilityRevision} % 2 = 0
-        when 'publisher_profile_changed' then
-          ${table.packageRecordId} is null
-          and ${table.releaseId} is null
-          and ${table.releasePublicationId} is null
-          and ${table.plannedReleaseId} is null
-          and ${table.sourceAvailabilityRevision} is null
-          and ${table.sourceChangedAt} is not null
-          and ${table.sourceEnvelope} #>> '{data,kind}'
-            = 'publisher_profile_changed'
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,publisherId}'
-          ) = 'string'
-          and ${table.sourceEnvelope} #>> '{data,publisher,publisherId}'
-            = ${table.sourceEnvelope} #>> '{data,publisherId}'
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,publicProjectionRevision}'
-          ) = 'number'
-          and ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
-            ~ '^(0|[1-9][0-9]*)$'
-          and (
-            ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
-          )::numeric between 0 and 9007199254740991
-          and jsonb_typeof(
-            ${table.sourceEnvelope} #> '{data,publicProjectionChangedAt}'
-          ) = 'string'
-          and (
-            ${table.sourceEnvelope} #>> '{data,publicProjectionChangedAt}'
-          )::timestamp with time zone = ${table.sourceChangedAt}
         else
           ${table.packageRecordId} is null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is null
-          and ${table.sourceChangedAt} is not null
       end) is true`,
     ),
     check(
@@ -493,16 +419,6 @@ export const workshopRegistrySnapshots = pgTable(
     status: workshopRegistrySnapshotStatus('status').notNull().default('building'),
     descriptorEnvelope: jsonb('descriptor_envelope').$type<unknown>(),
     descriptorHash: text('descriptor_hash'),
-    signatureAlgorithm: text('signature_algorithm'),
-    signingKeyId: text('signing_key_id'),
-    descriptorCreatedAt: timestamp('descriptor_created_at', {
-      withTimezone: true,
-      mode: 'date',
-    }),
-    descriptorExpiresAt: timestamp('descriptor_expires_at', {
-      withTimezone: true,
-      mode: 'date',
-    }),
     expectedCurrentEtag: text('expected_current_etag'),
     expectedHeadRevision: bigint('expected_head_revision', { mode: 'number' }),
     publishedPointerEtag: text('published_pointer_etag'),
@@ -548,23 +464,18 @@ export const workshopRegistrySnapshots = pgTable(
       sql`(
         ${table.descriptorEnvelope} is null
         and ${table.descriptorHash} is null
-        and ${table.signatureAlgorithm} is null
-        and ${table.signingKeyId} is null
-        and ${table.descriptorCreatedAt} is null
-        and ${table.descriptorExpiresAt} is null
       ) or (
         jsonb_typeof(${table.descriptorEnvelope}) = 'object'
         and ${table.descriptorEnvelope} ->> 'schemaVersion' = '1'
+        and ${table.descriptorEnvelope} ->> 'trustDomain' = ${table.trustDomain}
+        and ${table.descriptorEnvelope} ->> 'generation' = ${table.generation}::text
+        and ${table.descriptorEnvelope} ->> 'indexPath' = ${table.indexPathname}
+        and ${table.descriptorEnvelope} ->> 'indexSha256' = ${table.indexSha256}
+        and ${table.descriptorEnvelope} -> 'indexByteLength'
+          = to_jsonb(${table.indexByteLength})
         and ${table.descriptorHash} is not null
         and ${sha256Check(table.descriptorHash)}
-        and ${table.signatureAlgorithm} = 'Ed25519'
-        and ${table.signingKeyId} ~ '^[a-z0-9][a-z0-9._-]{0,63}$'
-        and ${table.descriptorEnvelope} #>> '{signature,value}'
-          ~ '^[A-Za-z0-9_-]{85}[AQgw]$'
-        and ${table.descriptorCreatedAt} is not null
-        and ${table.descriptorExpiresAt}
-          = ${table.descriptorCreatedAt} + interval '7 days'
-      )`,
+      ) is true`,
     ),
     check(
       'workshop_registry_snapshots_status_shape',
@@ -669,67 +580,5 @@ export const workshopRegistryHeads = pgTable(
       ],
     }).onDelete('restrict'),
     unique('workshop_registry_heads_snapshot_unique').on(table.snapshotId),
-  ],
-);
-
-export const workshopPackageReleaseRegistryStates = pgTable(
-  'workshop_package_release_registry_states',
-  {
-    releaseId: uuid('release_id').primaryKey(),
-    packageRecordId: uuid('package_record_id').notNull(),
-    releaseDocumentObjectId: uuid('release_document_object_id').notNull(),
-    firstVisibleSnapshotId: uuid('first_visible_snapshot_id'),
-    firstVisibleGeneration: bigint('first_visible_generation', { mode: 'bigint' }),
-    firstVisibleAt: timestamp('first_visible_at', { withTimezone: true, mode: 'date' }),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    check(
-      'workshop_package_release_registry_states_visible_shape',
-      sql`(
-        ${table.firstVisibleSnapshotId} is null
-        and ${table.firstVisibleGeneration} is null
-        and ${table.firstVisibleAt} is null
-      ) or (
-        ${table.firstVisibleSnapshotId} is not null
-        and ${table.firstVisibleGeneration} > 0
-        and ${table.firstVisibleAt} is not null
-      )`,
-    ),
-    check(
-      'workshop_package_release_registry_states_updated',
-      sql`${table.updatedAt} >= ${table.createdAt}`,
-    ),
-    foreignKey({
-      name: 'workshop_package_release_registry_states_release_fk',
-      columns: [table.packageRecordId, table.releaseId],
-      foreignColumns: [
-        workshopPackageReleases.packageRecordId,
-        workshopPackageReleases.releaseId,
-      ],
-    }).onDelete('restrict'),
-    foreignKey({
-      name: 'workshop_package_release_registry_states_document_fk',
-      columns: [table.releaseDocumentObjectId, table.releaseId],
-      foreignColumns: [
-        workshopRegistryObjects.objectId,
-        workshopRegistryObjects.plannedReleaseId,
-      ],
-    }).onDelete('restrict'),
-    foreignKey({
-      name: 'workshop_package_release_registry_states_snapshot_fk',
-      columns: [table.firstVisibleSnapshotId, table.firstVisibleGeneration],
-      foreignColumns: [
-        workshopRegistrySnapshots.snapshotId,
-        workshopRegistrySnapshots.generation,
-      ],
-    }).onDelete('restrict'),
-    unique('workshop_package_release_registry_states_document_unique')
-      .on(table.releaseDocumentObjectId),
   ],
 );

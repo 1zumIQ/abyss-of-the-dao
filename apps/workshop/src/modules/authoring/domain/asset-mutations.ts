@@ -15,15 +15,34 @@ import {
   workshopDraftIdSchema,
 } from './contracts';
 
-const draftAssetMutationAddressSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  assetId: assetIdSchema,
+const draftAssetMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
 });
+const draftAssetMutationAddressSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  draftId: workshopDraftIdSchema,
+  assetId: assetIdSchema,
+});
+
+const renameDraftAssetBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  path: assetPathSchemaV1,
+});
+
+export const renameDraftAssetBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  renameDraftAssetBodyDataSchemaV1,
+);
 
 export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationAddressSchemaV1.extend({ path: assetPathSchemaV1 }),
+  renameDraftAssetBodyDataSchemaV1.extend({
+    draftId: workshopDraftIdSchema,
+    assetId: assetIdSchema,
+  }),
+);
+
+export const deleteDraftAssetBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftAssetMutationBodySchemaV1,
 );
 
 export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
@@ -31,9 +50,18 @@ export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   draftAssetMutationAddressSchemaV1,
 );
 
+const deleteDraftCoverBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  assetId: assetIdSchema,
+});
+
+export const deleteDraftCoverBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  deleteDraftCoverBodyDataSchemaV1,
+);
+
 export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationAddressSchemaV1,
+  deleteDraftCoverBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
 );
 
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({

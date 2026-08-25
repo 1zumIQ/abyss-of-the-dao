@@ -49,7 +49,7 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
     label: '审核中',
     icon: 'clock',
     count: (dashboard) => dashboard.counts.pendingReviewCount,
-    matches: (item) => item.stage === 'submitted' || item.stage === 'awaiting_review',
+    matches: (item) => item.stage === 'awaiting_review',
   },
   {
     key: 'published',

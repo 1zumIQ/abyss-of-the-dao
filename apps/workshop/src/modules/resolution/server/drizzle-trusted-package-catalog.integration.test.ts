@@ -153,7 +153,6 @@ function createRelease(input: Readonly<{
     snapshotHash: '1'.repeat(64),
     validationRunId: id(7),
     rulesetVersion: 'workshop-ruleset-v1',
-    rulesetManifestHash: '2'.repeat(64),
     reportHash: '3'.repeat(64),
     contentHash: '4'.repeat(64),
     packageId: resolvedPackageId,

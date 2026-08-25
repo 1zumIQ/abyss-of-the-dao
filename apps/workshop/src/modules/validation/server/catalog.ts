@@ -3,7 +3,6 @@ import 'server-only';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
@@ -53,14 +52,6 @@ export function createWorkshopValidationCatalogPort<Transaction>(
       }
     },
   });
-}
-
-/** Useful for tests and code-owned immutable providers. */
-export function createStaticWorkshopValidationCatalogPort<Transaction>(
-  catalog: TrustedCatalogSnapshotDataV1,
-): WorkshopValidationCatalogPort<Transaction> {
-  const frozen = freezeCatalog(catalog);
-  return Object.freeze({ readCurrent: async () => frozen });
 }
 
 /**

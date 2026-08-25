@@ -58,11 +58,10 @@ import { locatorLinkLabel, validationFindingMessage } from '../issue-presentatio
 const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 
 const WORKFLOW_STATUS_COPY: Readonly<Record<
-  WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  WorkshopAuthoringEditorReadModelV1['stage'],
   string
 >> = {
   draft: '草稿',
-  submitted: '已提交',
   awaiting_review: '等待审核',
   rejected: '已驳回',
   approved: '已批准',
@@ -73,12 +72,12 @@ const WORKFLOW_STATUS_COPY: Readonly<Record<
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
-  'workflowStatus' | 'validation' | 'submission' | 'rejection' | 'publication'
+  'stage' | 'validation' | 'submission' | 'rejection' | 'publication'
 > & Readonly<{ frozen: boolean }>;
 
 function releaseWorkflowValue(editor: WorkshopAuthoringEditorReadModelV1): ReleaseWorkflowValue {
   return {
-    workflowStatus: editor.workflowStatus,
+    stage: editor.stage,
     frozen: editor.draft.frozen,
     validation: editor.validation,
     submission: editor.submission,
@@ -229,13 +228,13 @@ export function releasePipelineSteps(
 
 /* 映射到 dashboard 流水线阶段;草稿校验进行中时按「正在校验」展示。 */
 function releaseDashboardStage(
-  workflowStatus: WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  stage: WorkshopAuthoringEditorReadModelV1['stage'],
   validation: AuthoringValidationView | null,
 ): WorkshopAuthoringDashboardStageV1 {
   if (isAuthoringValidationRunActive(validation)) {
     return 'validating';
   }
-  return workflowStatus;
+  return stage;
 }
 
 export interface VersionSubmissionWorkspaceProps {
@@ -496,7 +495,7 @@ export function VersionSubmissionWorkspace({
 
       <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
         <ReleaseCard
-          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>}
+          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
           className="c-release-pipeline"
           title="发布进度"
           titleId="release-pipeline-title"
@@ -504,7 +503,7 @@ export function VersionSubmissionWorkspace({
           <div className="c-panel__body c-release-pipeline__body">
             <div className="c-release-pipeline__track">
               <DashboardStatusProgress
-                stage={releaseDashboardStage(editor.workflowStatus, validationState.validation)}
+                stage={releaseDashboardStage(editor.stage, validationState.validation)}
               />
               {pipelineDetail ? (
                 <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>

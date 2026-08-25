@@ -63,7 +63,6 @@ const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
 const reviewerPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const packageId = `mod:${ownerPublisherId}.snow`;
 const rulesetVersion = 'review-adapter-v1';
-const rulesetManifestHash = 'b'.repeat(64);
 const previewPublicOrigin = 'https://workshop-preview.public.blob.example.test';
 const previewPublicStoreIdentity = 'workshop-preview-blob-public';
 
@@ -107,7 +106,6 @@ const report = {
   snapshotHash,
   catalogHash: snapshot.catalogHash,
   rulesetVersion,
-  rulesetManifestHash,
   status: 'completed' as const,
   findings: [],
   summary: {
@@ -184,22 +182,6 @@ async function seedAwaitingSubmission(): Promise<void> {
       snapshot.sourceDraftHash,
       encodedSnapshot.payloadBytes,
       ids.owner,
-    ]);
-    await database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope, sealed_at
-      ) values ($1, $2, $3::jsonb, statement_timestamp())
-    `, [
-      rulesetVersion,
-      rulesetManifestHash,
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion,
-          manifestHash: rulesetManifestHash,
-          rules: [],
-        },
-      }),
     ]);
     await database.query(`
       insert into workshop_validation_snapshots (
@@ -332,7 +314,6 @@ async function persistApproval() {
         snapshotHash: lineage.snapshotHash,
         validationRunId: lineage.validationRunId,
         rulesetVersion: lineage.rulesetVersion,
-        rulesetManifestHash: lineage.rulesetManifestHash,
         reportHash: lineage.reportHash,
         contentHash: lineage.contentHash,
         packageId: lineage.packageId,
@@ -445,7 +426,6 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       snapshotHash: encodedInheritedSnapshot.snapshotHash,
       validationRunId: ids.run,
       rulesetVersion,
-      rulesetManifestHash,
       reportHash: encodedInheritedReport.reportHash,
       contentHash: encodedInheritedContent.contentHash,
       packageId,
@@ -626,7 +606,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
 }
 
 async function setApprovedPublicationState(
-  workflowStatus: 'approved' | 'publishing' | 'publish_failed' | 'published',
+  workflowStatus: 'approved' | 'published',
   publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded',
 ): Promise<void> {
   await database.exec('set session_replication_role = replica');
@@ -994,8 +974,8 @@ describe('Drizzle Workshop review persistence', () => {
     const persistence = createDrizzleWorkshopReviewPersistence();
     const validStates = [
       ['approved', 'pending'],
-      ['publishing', 'running'],
-      ['publish_failed', 'failed'],
+      ['approved', 'running'],
+      ['approved', 'failed'],
       ['published', 'succeeded'],
     ] as const;
 
@@ -1013,7 +993,7 @@ describe('Drizzle Workshop review persistence', () => {
       });
     }
 
-    await setApprovedPublicationState('publishing', 'failed');
+    await setApprovedPublicationState('published', 'failed');
     await expect(inTransaction((transaction) => persistence.readSubmission(
       transaction,
       ids.submission,

@@ -3,57 +3,53 @@ import 'server-only';
 import {
   createBlankAuthoringDraft,
   convertDraftEntry,
-  convertDraftEntryCommandSchemaV1,
-  createNextVersionDraftCommandSchemaV1,
   createDraftEntry,
-  createDraftEntryCommandSchemaV1,
-  createPackageDraftCommandSchemaV1,
   createDraftStyle,
-  createDraftStyleCommandSchemaV1,
   createdDraftEntrySchemaV1,
   createdNextVersionDraftSchemaV1,
-  deleteDraftAssetCommandSchemaV1,
-  deleteDraftCoverCommandSchemaV1,
   deleteDraftEntry,
-  deleteDraftEntryCommandSchemaV1,
   deleteDraftStyle,
-  deleteDraftStyleCommandSchemaV1,
   deletedDraftAssetSchemaV1,
-  deleteUnpublishedPackageCommandSchemaV1,
-  getAuthoringDraftCommandSchemaV1,
   importDraftEntries,
-  importDraftEntriesCommandSchemaV1,
-  listAuthoringPackagesCommandSchemaV1,
   reorderDraftEntries,
-  reorderDraftEntriesCommandSchemaV1,
   reorderDraftStyles,
-  reorderDraftStylesCommandSchemaV1,
-  renameDraftAssetCommandSchemaV1,
   renamedDraftAssetSchemaV1,
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
   updateDraftEntry,
-  updateDraftEntryCommandSchemaV1,
   updateDraftBasic,
-  updateDraftBasicCommandSchemaV1,
   updateDraftReadme,
-  updateDraftReadmeCommandSchemaV1,
   updateDraftRelations,
-  updateDraftRelationsCommandSchemaV1,
   updateDraftStyle,
-  updateDraftStyleCommandSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   WorkshopAuthoringError,
-  type AuthoringPackageListItem,
+  type ConvertDraftEntryCommandV1,
+  type CreateDraftEntryCommandV1,
+  type CreateDraftStyleCommandV1,
+  type CreateNextVersionDraftCommandV1,
+  type CreatePackageDraftCommandV1,
   type CreatedDraftEntry,
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
-  type LoadedAuthoringDraft,
+  type DeleteDraftAssetCommandV1,
+  type DeleteDraftCoverCommandV1,
+  type DeleteDraftEntryCommandV1,
+  type DeleteDraftStyleCommandV1,
+  type DeleteUnpublishedPackageCommandV1,
+  type ImportDraftEntriesCommandV1,
+  type ReorderDraftEntriesCommandV1,
+  type ReorderDraftStylesCommandV1,
+  type RenameDraftAssetCommandV1,
   type RenamedDraftAsset,
   type SavedAuthoringDraft,
+  type UpdateDraftBasicCommandV1,
+  type UpdateDraftEntryCommandV1,
+  type UpdateDraftReadmeCommandV1,
+  type UpdateDraftRelationsCommandV1,
+  type UpdateDraftStyleCommandV1,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import type { AuthoringDraftSliceAddressV1 } from '@/modules/content/domain';
@@ -152,115 +148,105 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
   createMod: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreatePackageDraftCommandV1,
   ) => Promise<CreatedPackageDraft>;
   createDlc: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreatePackageDraftCommandV1,
   ) => Promise<CreatedPackageDraft>;
   createNextVersionDraft: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreateNextVersionDraftCommandV1,
   ) => Promise<CreatedNextVersionDraft>;
-  getDraft: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<LoadedAuthoringDraft>;
-  listPackages: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<readonly AuthoringPackageListItem[]>;
   updateBasic: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: UpdateDraftBasicCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   updateRelations: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: UpdateDraftRelationsCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   updateReadme: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: UpdateDraftReadmeCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   createStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreateDraftStyleCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   updateStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: UpdateDraftStyleCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   deleteStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: DeleteDraftStyleCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   reorderStyles: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: ReorderDraftStylesCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   createEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: CreateDraftEntryCommandV1,
   ) => Promise<CreatedDraftEntry>;
   importEntries: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: ImportDraftEntriesCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   updateEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: UpdateDraftEntryCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   convertEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: ConvertDraftEntryCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   deleteEntry: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: DeleteDraftEntryCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   reorderEntries: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: ReorderDraftEntriesCommandV1,
   ) => Promise<SavedAuthoringDraft>;
   renameAsset: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: RenameDraftAssetCommandV1,
     references: PreparedDraftAssetReferenceRewrite,
   ) => Promise<RenamedDraftAsset>;
   deleteAsset: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: DeleteDraftAssetCommandV1,
     references: PreparedDraftAssetReferenceRewrite,
   ) => Promise<DeletedDraftAssetMutation>;
   deleteCover: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: DeleteDraftCoverCommandV1,
     references: PreparedDraftAssetReferenceRewrite,
   ) => Promise<DeletedDraftAssetMutation>;
   deleteUnpublishedPackage: (
     actor: WorkshopActor,
     transaction: Transaction,
-    command: unknown,
+    command: DeleteUnpublishedPackageCommandV1,
   ) => Promise<DeletedUnpublishedPackageMutation>;
 }>;
 
@@ -305,10 +291,9 @@ export function createWorkshopAuthoringService<Transaction>(
     type: 'dlc' | 'mod',
     actor: WorkshopActor,
     transaction: Transaction,
-    rawCommand: unknown,
+    command: CreatePackageDraftCommandV1,
   ): Promise<CreatedPackageDraft> {
     requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
-    const command = createPackageDraftCommandSchemaV1.parse(rawCommand);
     const draft = createBlankAuthoringDraft(command.data.displayName);
     return unwrapPersistenceResult(await persistence.createPackageDraft(transaction, {
       actor,
@@ -329,9 +314,8 @@ export function createWorkshopAuthoringService<Transaction>(
       createPackageDraft('dlc', actor, transaction, command)
     ),
 
-    async createNextVersionDraft(actor, transaction, rawCommand) {
+    async createNextVersionDraft(actor, transaction, command) {
       requirePackageAuthoringCapability(actor);
-      const command = createNextVersionDraftCommandSchemaV1.parse(rawCommand);
       const created = unwrapPersistenceResult(await persistence.createNextVersionDraft(
         transaction,
         {
@@ -344,22 +328,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return createdNextVersionDraftSchemaV1.parse(created);
     },
 
-    async getDraft(actor, transaction, rawCommand) {
-      const command = getAuthoringDraftCommandSchemaV1.parse(rawCommand);
-      return unwrapPersistenceResult(await persistence.getDraft(transaction, {
-        actor,
-        draftId: command.data.draftId,
-      }));
-    },
-
-    async listPackages(actor, transaction, rawCommand) {
-      listAuthoringPackagesCommandSchemaV1.parse(rawCommand);
-      return unwrapPersistenceResult(await persistence.listPackages(transaction, { actor }));
-    },
-
-    async updateBasic(actor, transaction, rawCommand) {
+    async updateBasic(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = updateDraftBasicCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -374,9 +344,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async updateRelations(actor, transaction, rawCommand) {
+    async updateRelations(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = updateDraftRelationsCommandSchemaV1.parse(rawCommand);
       const targetIds = [...new Set([
         ...Object.keys(command.data.dependencies),
         ...Object.keys(command.data.conflicts),
@@ -401,9 +370,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async updateReadme(actor, transaction, rawCommand) {
+    async updateReadme(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = updateDraftReadmeCommandSchemaV1.parse(rawCommand);
       requireWorkshopAuthoringReadmeSize(command.data.readme);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
@@ -419,9 +387,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async createStyle(actor, transaction, rawCommand) {
+    async createStyle(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = createDraftStyleCommandSchemaV1.parse(rawCommand);
       requireWorkshopAuthoringStyleSize(command.data.content);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
@@ -437,9 +404,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async updateStyle(actor, transaction, rawCommand) {
+    async updateStyle(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = updateDraftStyleCommandSchemaV1.parse(rawCommand);
       requireWorkshopAuthoringStyleSize(command.data.content);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
@@ -455,9 +421,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async deleteStyle(actor, transaction, rawCommand) {
+    async deleteStyle(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deleteDraftStyleCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -472,9 +437,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async reorderStyles(actor, transaction, rawCommand) {
+    async reorderStyles(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = reorderDraftStylesCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -489,9 +453,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async createEntry(actor, transaction, rawCommand) {
+    async createEntry(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = createDraftEntryCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -509,9 +472,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
     },
 
-    async importEntries(actor, transaction, rawCommand) {
+    async importEntries(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = importDraftEntriesCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -547,9 +509,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async updateEntry(actor, transaction, rawCommand) {
+    async updateEntry(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = updateDraftEntryCommandSchemaV1.parse(rawCommand);
       requireWorkshopAuthoringEntrySize(command.data.entry);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
@@ -565,9 +526,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async convertEntry(actor, transaction, rawCommand) {
+    async convertEntry(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = convertDraftEntryCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -582,9 +542,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async deleteEntry(actor, transaction, rawCommand) {
+    async deleteEntry(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deleteDraftEntryCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -599,9 +558,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async reorderEntries(actor, transaction, rawCommand) {
+    async reorderEntries(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = reorderDraftEntriesCommandSchemaV1.parse(rawCommand);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -616,9 +574,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return mutation.savedDraft;
     },
 
-    async renameAsset(actor, transaction, rawCommand, references) {
+    async renameAsset(actor, transaction, command, references) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = renameDraftAssetCommandSchemaV1.parse(rawCommand);
       const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -630,9 +587,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return renamedDraftAssetSchemaV1.parse(result);
     },
 
-    async deleteAsset(actor, transaction, rawCommand, references) {
+    async deleteAsset(actor, transaction, command, references) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deleteDraftAssetCommandSchemaV1.parse(rawCommand);
       const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -650,9 +606,8 @@ export function createWorkshopAuthoringService<Transaction>(
       });
     },
 
-    async deleteCover(actor, transaction, rawCommand, references) {
+    async deleteCover(actor, transaction, command, references) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deleteDraftCoverCommandSchemaV1.parse(rawCommand);
       const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -670,9 +625,8 @@ export function createWorkshopAuthoringService<Transaction>(
       });
     },
 
-    async deleteUnpublishedPackage(actor, transaction, rawCommand) {
+    async deleteUnpublishedPackage(actor, transaction, command) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deleteUnpublishedPackageCommandSchemaV1.parse(rawCommand);
       const deleted = unwrapPersistenceResult(await persistence.deleteUnpublishedPackage(
         transaction,
         {

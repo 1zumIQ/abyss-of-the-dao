@@ -47,7 +47,6 @@ const approvedDecision = {
   snapshotHash: 'a'.repeat(64),
   validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37109',
   rulesetVersion: 'review-v1',
-  rulesetManifestHash: 'b'.repeat(64),
   reportHash: 'c'.repeat(64),
   contentHash: 'd'.repeat(64),
   packageId: `mod:${actor.publisherId}.snow`,
@@ -84,8 +83,6 @@ function reviewServiceMock(
     getDiff: unused,
     getRejection: unused,
     decide: unused,
-    approveSubmission: unused,
-    rejectSubmission: unused,
     createRejectedRevision: unused,
     prepareAssetPreview: unused,
     openAssetPreview: unused,
@@ -212,7 +209,6 @@ describe('Workshop review request transaction boundaries', () => {
       snapshotHash: approvedDecision.snapshotHash,
       validationRunId: approvedDecision.validationRunId,
       rulesetVersion: approvedDecision.rulesetVersion,
-      rulesetManifestHash: approvedDecision.rulesetManifestHash,
       reportHash: approvedDecision.reportHash,
       contentHash: approvedDecision.contentHash,
       packageId: approvedDecision.packageId,
@@ -254,7 +250,7 @@ describe('Workshop review request transaction boundaries', () => {
     >(async (_actor, _transaction, command) => {
       expect(transaction.active).toBe(true);
       expect(createRejectedRevisionCommandSchemaV1.parse(command)
-        .data.expectedSnapshotHash).toBe(rejection.snapshotHash);
+        .expectedSnapshotHash).toBe(rejection.snapshotHash);
       return { value: revision, changed: true };
     });
     const service = createWorkshopReviewRequestService(
@@ -269,8 +265,8 @@ describe('Workshop review request transaction boundaries', () => {
       .revisionCasToken;
 
     const result = await service.createRejectedRevision(request, {
-      schemaVersion: 1,
-      data: { submissionId, revisionCasToken: token },
+      submissionId,
+      revisionCasToken: token,
     });
 
     expect(result).toEqual({
@@ -286,8 +282,8 @@ describe('Workshop review request transaction boundaries', () => {
       snapshotHash: 'f'.repeat(64),
     }).revisionCasToken;
     await expect(service.createRejectedRevision(request, {
-      schemaVersion: 1,
-      data: { submissionId, revisionCasToken: staleToken },
+      submissionId,
+      revisionCasToken: staleToken,
     })).rejects.toMatchObject({
       code: 'REVIEW_REVISION_CONFLICT',
     });
@@ -326,8 +322,14 @@ describe('Workshop review request transaction boundaries', () => {
       identity,
       reviewServiceMock({
         getSubmission: async () => mutationDetail,
-        async decide() {
+        async decide(_actor, _transaction, command) {
           expect(transaction.active).toBe(true);
+          expect(command).toEqual({
+            submissionId,
+            expectedSnapshotHash: approvedDecision.snapshotHash,
+            action: 'approve',
+            note: null,
+          });
           events.push('approval:persist');
           return { decision: approvedDecision, changed: true };
         },
@@ -336,12 +338,10 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     await expect(service.decide(request, {
-      schemaVersion: 1,
-      data: {
-        submissionId,
-        mutationToken,
-        note: null,
-      },
+      submissionId,
+      mutationToken,
+      action: 'approve',
+      note: null,
     })).rejects.toThrow('provider detail must not escape');
     expect(events).toEqual([
       'transaction:start',
@@ -379,12 +379,10 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     await service.decide(request, {
-      schemaVersion: 1,
-      data: {
-        submissionId,
-        mutationToken,
-        note: null,
-      },
+      submissionId,
+      mutationToken,
+      action: 'approve',
+      note: null,
     });
     expect(dispatchRegisteredAttempt).not.toHaveBeenCalled();
   });

@@ -71,7 +71,7 @@ export function createWorkshopReviewRuntime(
         ).createPlan(input);
       },
     }),
-    currentRuleset: activeWorkshopValidationRuleset.descriptor,
+    currentRulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
   });
   return createWorkshopReviewRequestService(requestIdentity, review, {
     async dispatchRegisteredAttempt(releasePublicationId) {

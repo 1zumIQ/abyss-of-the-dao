@@ -253,27 +253,10 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     query: PublicationOperationsReadQuery,
   ): Promise<PublicationPersistenceResult<PublicationOperationsRead>>;
-  prepareWorkflowDispatch(
-    transaction: Transaction,
-    releasePublicationId: string,
-  ): Promise<PublicationPersistenceResult<PublicationDispatchPreparation>>;
   registerManualRetry(
     transaction: Transaction,
     record: RegisterManualPublicationRetryRecord,
   ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>>;
-  recordStartFailure(
-    transaction: Transaction,
-    record: Omit<RecordPublicationFailureRecord, 'generation' | 'workflowRunId'>,
-  ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
-  recordWorkflowStarted(
-    transaction: Transaction,
-    record: Readonly<{
-      releasePublicationId: string;
-      attemptId: string;
-      workflowRunId: string;
-      recordedAt: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
   claimAttempt(
     transaction: Transaction,
     record: ClaimPublicationAttemptRecord,

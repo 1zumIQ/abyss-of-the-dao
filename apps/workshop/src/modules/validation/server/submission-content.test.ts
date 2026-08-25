@@ -357,7 +357,6 @@ describe('validation snapshot submission normalization', () => {
       snapshotHash: passed.snapshotHash,
       catalogHash: passed.catalogHash,
       rulesetVersion: passed.rulesetVersion,
-      rulesetManifestHash: passed.rulesetManifestHash,
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',

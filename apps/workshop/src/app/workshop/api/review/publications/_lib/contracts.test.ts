@@ -163,13 +163,11 @@ describe('Workshop publication HTTP contracts', () => {
     expect(retryWorkshopPublicationCommandSchemaV1.parse({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     })).toEqual({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     });
@@ -177,14 +175,12 @@ describe('Workshop publication HTTP contracts', () => {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       additiveEnvelopeField: true,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
         force: true,
       },
     })).toEqual({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     });

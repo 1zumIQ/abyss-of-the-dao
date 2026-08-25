@@ -1,10 +1,12 @@
 import 'server-only';
 
 import {
-  getValidationRunCommandSchemaV1,
   submitDraftOutcomeSchemaV1,
   WorkshopValidationError,
+  type GetValidationRunCommandV1,
+  type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
+  type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import {
@@ -19,17 +21,17 @@ import type { WorkshopValidationService } from './service';
 export type WorkshopValidationRequestService = Readonly<{
   validateDraft: (
     request: Request,
-    command: unknown,
+    command: ValidateDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<ValidationRunReadModelV1>;
   getValidationRun: (
     request: Request,
-    command: unknown,
+    command: GetValidationRunCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<ValidationRunReadModelV1>;
   submitDraft: (
     request: Request,
-    command: unknown,
+    command: SubmitDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
@@ -47,7 +49,7 @@ export function createWorkshopValidationRequestService<Transaction>(
 ): WorkshopValidationRequestService {
   async function prepareAndEnqueue(
     request: Request,
-    command: unknown,
+    command: ValidateDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<ValidationRunReadModelV1> {
     const prepared = await requestIdentity.withMutationActor(
@@ -72,7 +74,7 @@ export function createWorkshopValidationRequestService<Transaction>(
 
   async function submitOnce(
     request: Request,
-    command: unknown,
+    command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<SubmitDraftOutcomeV1> {
     const outcome = await requestIdentity.withMutationActor(
@@ -88,8 +90,7 @@ export function createWorkshopValidationRequestService<Transaction>(
   return Object.freeze({
     validateDraft: prepareAndEnqueue,
 
-    async getValidationRun(request, rawCommand, environment) {
-      const command = getValidationRunCommandSchemaV1.parse(rawCommand);
+    async getValidationRun(request, command, environment) {
       const outcome = await requestIdentity.withExistingActor(
         request,
         (actor, transaction) => validation.readValidationRun(

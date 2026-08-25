@@ -78,12 +78,13 @@ export function createWorkshopAuthoringRuntime(
     ),
   );
   const readModel = createDrizzleWorkshopAuthoringReadModel();
+  const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
   const draftDiff = createWorkshopAuthoringDraftDiffService({
     persistence: createDrizzleWorkshopAuthoringDraftDiffPersistence(),
     baseline: createDrizzleWorkshopContentDiffBaselinePort(),
   });
   const draftResolutionPreview = createWorkshopDraftResolutionPreviewService(
-    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
+    currentDraftSource,
     createPublishedWorkshopTrustedCatalogLoader(
       createDrizzleWorkshopTrustedPackageCatalogReadPort(),
     ),
@@ -92,6 +93,7 @@ export function createWorkshopAuthoringRuntime(
     requestService: createWorkshopAuthoringRequestService(
       requestIdentity,
       service,
+      currentDraftSource,
     ),
     readModel,
     readModelRequestService: createWorkshopAuthoringReadModelRequestService(

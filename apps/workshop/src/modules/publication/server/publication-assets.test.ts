@@ -16,7 +16,7 @@ import type {
   PublicationFence,
   WorkshopPublicationPersistence,
 } from './persistence';
-import { createWorkshopPublicationService } from './service';
+import { createWorkshopPublicationStepService } from './service';
 
 vi.mock('./image-verifier', () => ({
   verifyNormalizedPublicationImage: vi.fn(async () => undefined),
@@ -231,10 +231,7 @@ describe('publication asset work', () => {
       readStatementTimestamp: unsupported,
       readStatus: unsupported,
       listOperations: unsupported,
-      prepareWorkflowDispatch: unsupported,
       registerManualRetry: unsupported,
-      recordStartFailure: unsupported,
-      recordWorkflowStarted: unsupported,
       claimAttempt: unsupported,
       renewLease: async () => ({
         ok: true as const,
@@ -264,12 +261,12 @@ describe('publication asset work', () => {
       recordFailure: unsupported,
     } as WorkshopPublicationPersistence<typeof transaction>;
     const blobs = blobPlatform();
-    const service = createWorkshopPublicationService({
+    const service = createWorkshopPublicationStepService({
       persistence,
       runTransaction: async (operation) => operation(transaction),
       blobPlatform: blobs.platform,
       crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
-    }).stepService;
+    });
 
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({
       verifiedCount: 1,

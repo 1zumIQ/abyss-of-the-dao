@@ -1115,7 +1115,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - 每个 package 任一时刻最多存在一个未完成的 draft、submission 或 ReleasePublication 工作流。
 - draft 提交并冻结后，作者不能创建或编辑下一版本；当前 submission 发布或驳回后才能开始下一份草稿。首发前整体硬删除 package 会终止并删除这份 aggregate，不是开启下一版本或撤回 submission。
-- Neon 使用覆盖 draft、submitted、awaiting_review、approved、publishing 与 publish_failed 等 V1 未完成状态的部分唯一约束，阻止并发请求创建第二条工作流。`ValidationRun` 是绑定当前 draft revision 的独立对象，不作为 submission 状态塞进该唯一约束。
+- Neon 使用覆盖 `draft | awaiting_review | approved` 三个真实未完成 WorkItem 状态的部分唯一约束，阻止并发请求创建第二条工作流。提交事务直接创建 immutable submission 并进入 `awaiting_review`；publication 的 `pending | running | failed` 由自身 aggregate/attempt 拥有，`publishing | publish_failed` 只作为 UI 派生 stage。`ValidationRun` 是绑定当前 draft revision 的独立对象，不作为 submission 状态塞进该唯一约束。
 - V1 不处理多个待审版本的审核顺序、rebase 或过期 diff 基线。
 
 ### DYM35：MOD 与 DLC 都允许具备权限的创建者自审

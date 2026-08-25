@@ -183,21 +183,26 @@ const normalizeImageUploadCommandDataSchemaV1 = z.object({
   uploadIntentId: workshopImageUploadIntentIdSchema,
 });
 
+export const normalizeImageUploadBodySchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  z.object({}),
+);
+
 export const normalizeImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   normalizeImageUploadCommandDataSchemaV1,
 );
-
-export const normalizeImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: normalizeImageUploadCommandDataSchemaV1,
-});
 
 export const cancelImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
   }),
+);
+
+export const cancelImageUploadBodySchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  z.object({}),
 );
 
 const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
@@ -212,20 +217,23 @@ const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
+const attachNormalizedImageBodyDataSchemaV1 = z.object({
+  draftId: z.uuidv7(),
+  expectedRevision: z.number().int().nonnegative().safe(),
+  operation: attachNormalizedImageOperationSchema,
+});
+
+export const attachNormalizedImageBodySchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  z.object({
-    draftId: z.uuidv7(),
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-    expectedRevision: z.number().int().nonnegative().safe(),
-    operation: attachNormalizedImageOperationSchema,
-  }),
+  attachNormalizedImageBodyDataSchemaV1,
 );
 
-export const attachNormalizedImageCommandCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: attachNormalizedImageCommandSchemaV1.shape.data,
-});
+export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  attachNormalizedImageBodyDataSchemaV1.extend({
+    uploadIntentId: workshopImageUploadIntentIdSchema,
+  }),
+);
 
 export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,

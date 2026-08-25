@@ -1139,98 +1139,6 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_package_release_registry_state()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	document_row record;
-	visibility_row record;
-	release_row record;
-	head_snapshot_id uuid;
-BEGIN
-	IF TG_OP = 'DELETE' THEN
-		RAISE EXCEPTION 'Workshop PackageRelease Registry state cannot be deleted'
-			USING ERRCODE = '23514';
-	END IF;
-	SELECT status, kind, release_publication_id INTO document_row
-	FROM workshop_registry_objects
-	WHERE object_id = NEW.release_document_object_id
-		AND planned_release_id = NEW.release_id
-	FOR SHARE;
-	IF document_row.status IS DISTINCT FROM 'verified'
-		OR document_row.kind IS DISTINCT FROM 'release_document' THEN
-		RAISE EXCEPTION 'Workshop Registry state requires a verified ReleaseDocument'
-			USING ERRCODE = '23514';
-	END IF;
-	IF NEW.first_visible_snapshot_id IS NOT NULL THEN
-		SELECT snapshot.status, request.status AS request_status,
-			request.kind, request.release_publication_id,
-			request.planned_release_id, request.package_record_id,
-			request.source_envelope
-		INTO visibility_row
-		FROM workshop_registry_snapshots AS snapshot
-		JOIN workshop_registry_publication_requests AS request
-			ON request.request_id = snapshot.request_id
-		WHERE snapshot.snapshot_id = NEW.first_visible_snapshot_id
-			AND snapshot.generation = NEW.first_visible_generation
-		FOR SHARE OF snapshot, request;
-		SELECT snapshot_id INTO head_snapshot_id
-		FROM workshop_registry_heads
-		WHERE snapshot_id = NEW.first_visible_snapshot_id
-		FOR SHARE;
-		IF visibility_row.status IS DISTINCT FROM 'published'
-			OR head_snapshot_id IS DISTINCT FROM NEW.first_visible_snapshot_id
-			OR visibility_row.kind IS DISTINCT FROM 'release_published'
-			OR visibility_row.request_status NOT IN ('running', 'succeeded')
-			OR visibility_row.release_publication_id
-				IS DISTINCT FROM document_row.release_publication_id
-			OR visibility_row.planned_release_id IS DISTINCT FROM NEW.release_id
-			OR visibility_row.package_record_id IS DISTINCT FROM NEW.package_record_id THEN
-			RAISE EXCEPTION 'Workshop first visibility requires its published Registry head'
-				USING ERRCODE = '23514';
-		END IF;
-		SELECT release.version, release.yanked_at, package.package_id,
-			artifact.sha256 AS artifact_sha256
-		INTO release_row
-		FROM workshop_package_releases AS release
-		JOIN workshop_packages AS package
-			ON package.package_record_id = release.package_record_id
-		JOIN workshop_release_publication_objects AS artifact
-			ON artifact.object_id = release.artifact_object_id
-		WHERE release.release_id = NEW.release_id
-			AND release.package_record_id = NEW.package_record_id
-		FOR SHARE OF release, package, artifact;
-		IF NOT FOUND
-			OR visibility_row.source_envelope #>> '{data,package,packageId}'
-				IS DISTINCT FROM release_row.package_id
-			OR visibility_row.source_envelope #>> '{data,release,version}'
-				IS DISTINCT FROM release_row.version
-			OR visibility_row.source_envelope #>> '{data,release,artifact,sha256}'
-				IS DISTINCT FROM release_row.artifact_sha256
-			OR visibility_row.source_envelope #>> '{data,release,availability}'
-				IS DISTINCT FROM 'available'
-			OR release_row.yanked_at IS NOT NULL THEN
-			RAISE EXCEPTION 'Workshop first visibility source does not match release facts'
-				USING ERRCODE = '23514';
-		END IF;
-	END IF;
-	IF TG_OP = 'INSERT' THEN RETURN NEW; END IF;
-	IF NEW.release_id IS DISTINCT FROM OLD.release_id
-		OR NEW.package_record_id IS DISTINCT FROM OLD.package_record_id
-		OR NEW.release_document_object_id IS DISTINCT FROM OLD.release_document_object_id
-		OR NEW.created_at IS DISTINCT FROM OLD.created_at
-		OR OLD.first_visible_snapshot_id IS NOT NULL
-		OR NEW.first_visible_snapshot_id IS NULL
-		OR NEW.updated_at <= OLD.updated_at THEN
-		RAISE EXCEPTION 'Invalid Workshop PackageRelease Registry visibility transition'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_private_image_object_update()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2225,16 +2133,14 @@ BEGIN
 	IF (
 		to_jsonb(NEW) - ARRAY[
 			'status', 'descriptor_envelope', 'descriptor_hash',
-			'signature_algorithm', 'signing_key_id', 'descriptor_created_at',
-			'descriptor_expires_at', 'published_pointer_etag',
+			'published_pointer_etag',
 			'objects_verified_at', 'published_at', 'failed_at',
 			'failure_envelope', 'failure_hash', 'updated_at'
 		]::text[]
 	) IS DISTINCT FROM (
 		to_jsonb(OLD) - ARRAY[
 			'status', 'descriptor_envelope', 'descriptor_hash',
-			'signature_algorithm', 'signing_key_id', 'descriptor_created_at',
-			'descriptor_expires_at', 'published_pointer_etag',
+			'published_pointer_etag',
 			'objects_verified_at', 'published_at', 'failed_at',
 			'failure_envelope', 'failure_hash', 'updated_at'
 		]::text[]
@@ -2256,11 +2162,7 @@ BEGIN
 			OR NEW.descriptor_envelope ->> 'indexPath' IS DISTINCT FROM NEW.index_pathname
 			OR NEW.descriptor_envelope ->> 'indexSha256' IS DISTINCT FROM NEW.index_sha256
 			OR NEW.descriptor_envelope ->> 'indexByteLength'
-				IS DISTINCT FROM NEW.index_byte_length::text
-			OR NEW.descriptor_envelope #>> '{signature,algorithm}'
-				IS DISTINCT FROM NEW.signature_algorithm
-			OR NEW.descriptor_envelope #>> '{signature,keyId}'
-				IS DISTINCT FROM NEW.signing_key_id THEN
+				IS DISTINCT FROM NEW.index_byte_length::text THEN
 			RAISE EXCEPTION 'Workshop Registry descriptor does not match snapshot identity'
 				USING ERRCODE = '23514';
 		END IF;
@@ -2674,34 +2576,6 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_ruleset_member()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	parent_sealed_at timestamp with time zone;
-BEGIN
-	IF TG_OP <> 'INSERT' THEN
-		RAISE EXCEPTION 'Workshop validation ruleset membership is immutable'
-			USING ERRCODE = '23514';
-	END IF;
-	SELECT ruleset.sealed_at INTO parent_sealed_at
-	FROM workshop_validation_rulesets AS ruleset
-	WHERE ruleset.ruleset_version = NEW.ruleset_version
-	FOR UPDATE;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop validation ruleset is missing'
-			USING ERRCODE = '23503';
-	END IF;
-	IF parent_sealed_at IS NOT NULL THEN
-		RAISE EXCEPTION 'Sealed Workshop validation rulesets are immutable'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_snapshot_private_source()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2927,82 +2801,6 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_validation_rule()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-BEGIN
-	RAISE EXCEPTION 'Workshop validation rule identities are immutable'
-		USING ERRCODE = '23514';
-END;
-$function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_validation_ruleset()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	descriptor_rules jsonb;
-BEGIN
-	IF TG_OP = 'DELETE' THEN
-		RAISE EXCEPTION 'Workshop validation rulesets are permanent'
-			USING ERRCODE = '23514';
-	END IF;
-	IF TG_OP = 'INSERT' THEN
-		IF NEW.sealed_at IS NOT NULL THEN
-			RAISE EXCEPTION 'Workshop validation rulesets must be assembled before sealing'
-				USING ERRCODE = '23514';
-		END IF;
-		descriptor_rules := NEW.descriptor_envelope #> '{data,rules}';
-		IF jsonb_typeof(descriptor_rules) IS DISTINCT FROM 'array'
-			OR jsonb_array_length(descriptor_rules) = 0
-			OR EXISTS (
-				SELECT 1
-				FROM jsonb_array_elements(descriptor_rules) WITH ORDINALITY AS item(value, position)
-				WHERE jsonb_typeof(item.value) IS DISTINCT FROM 'object'
-					OR NOT (item.value ?& ARRAY[
-						'ordinal', 'ruleId', 'ruleVersion', 'definitionHash', 'severity', 'target'
-					])
-					OR item.value - ARRAY[
-						'ordinal', 'ruleId', 'ruleVersion', 'definitionHash', 'severity', 'target'
-					] <> '{}'::jsonb
-					OR item.value ->> 'ordinal' !~ '^(0|[1-9][0-9]*)$'
-					OR (item.value ->> 'ordinal')::numeric <> item.position - 1
-					OR item.value ->> 'ruleId' !~ '^[a-z][a-z0-9]*([._-][a-z0-9]+)*$'
-					OR char_length(item.value ->> 'ruleId') > 128
-					OR item.value ->> 'ruleVersion' !~ '^[a-z0-9][a-z0-9._-]*$'
-					OR char_length(item.value ->> 'ruleVersion') > 64
-					OR item.value ->> 'definitionHash' !~ '^[0-9a-f]{64}$'
-					OR item.value ->> 'severity' NOT IN ('error', 'warning', 'info')
-					OR item.value ->> 'target' NOT IN (
-						'snapshot', 'package', 'version', 'entries',
-						'relations', 'resources', 'archive'
-					)
-			)
-			OR (
-				SELECT count(*) <> count(DISTINCT item.value ->> 'ruleId')
-				FROM jsonb_array_elements(descriptor_rules) AS item(value)
-			) THEN
-			RAISE EXCEPTION 'Workshop validation ruleset descriptor is invalid'
-				USING ERRCODE = '23514';
-		END IF;
-		RETURN NEW;
-	END IF;
-	IF OLD.sealed_at IS NOT NULL
-		OR NEW.ruleset_version IS DISTINCT FROM OLD.ruleset_version
-		OR NEW.manifest_hash IS DISTINCT FROM OLD.manifest_hash
-		OR NEW.descriptor_envelope IS DISTINCT FROM OLD.descriptor_envelope
-		OR NEW.registered_at IS DISTINCT FROM OLD.registered_at
-		OR NEW.sealed_at IS NULL THEN
-		RAISE EXCEPTION 'Workshop validation ruleset identity is immutable'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_validation_run()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3010,7 +2808,6 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_validation_run()
 AS $function$
 DECLARE
 	snapshot_row record;
-	ruleset_row record;
 	finding_counts record;
 BEGIN
 	IF TG_OP = 'INSERT' THEN
@@ -3022,15 +2819,6 @@ BEGIN
 			OR NEW.report_envelope IS NOT NULL
 			OR NEW.submission_candidate_envelope IS NOT NULL THEN
 			RAISE EXCEPTION 'Workshop validation runs must start queued'
-				USING ERRCODE = '23514';
-		END IF;
-		PERFORM 1
-		FROM workshop_validation_rulesets AS ruleset
-		WHERE ruleset.ruleset_version = NEW.ruleset_version
-			AND ruleset.sealed_at IS NOT NULL
-		FOR SHARE;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Workshop validation runs require a sealed code ruleset'
 				USING ERRCODE = '23514';
 		END IF;
 		RETURN NEW;
@@ -3110,11 +2898,9 @@ BEGIN
 			RAISE EXCEPTION 'Workshop validation run finalization lost its claim fence'
 				USING ERRCODE = '23514';
 		END IF;
-		SELECT snapshot.*, ruleset.manifest_hash, ruleset.descriptor_envelope
+		SELECT snapshot.*
 		INTO snapshot_row
 		FROM workshop_validation_snapshots AS snapshot
-		JOIN workshop_validation_rulesets AS ruleset
-			ON ruleset.ruleset_version = NEW.ruleset_version
 		WHERE snapshot.snapshot_id = NEW.snapshot_id;
 		IF NOT FOUND
 			OR NEW.report_envelope ->> 'schemaVersion' IS DISTINCT FROM '1'
@@ -3134,8 +2920,6 @@ BEGIN
 				IS DISTINCT FROM snapshot_row.content_envelope #>> '{data,catalogHash}'
 			OR NEW.report_envelope #>> '{data,rulesetVersion}'
 				IS DISTINCT FROM NEW.ruleset_version
-			OR NEW.report_envelope #>> '{data,rulesetManifestHash}'
-				IS DISTINCT FROM snapshot_row.manifest_hash
 			OR NEW.report_envelope #>> '{data,status}'
 				IS DISTINCT FROM NEW.status::text THEN
 			RAISE EXCEPTION 'Workshop validation report identity does not match its run'
@@ -3171,21 +2955,8 @@ BEGIN
 			OR NEW.report_envelope #>> '{data,summary,warningCount}' IS DISTINCT FROM NEW.warning_count::text
 			OR NEW.report_envelope #>> '{data,summary,infoCount}' IS DISTINCT FROM NEW.info_count::text
 			OR NEW.report_envelope #>> '{data,summary,gate}' IS DISTINCT FROM
-				(CASE WHEN NEW.error_count = 0 THEN 'passed' ELSE 'blocked' END)
-			OR EXISTS (
-				SELECT 1
-				FROM jsonb_array_elements(NEW.report_envelope #> '{data,findings}') AS finding(value)
-				WHERE NOT EXISTS (
-					SELECT 1
-					FROM jsonb_array_elements(
-						snapshot_row.descriptor_envelope #> '{data,rules}'
-					) AS rule(value)
-					WHERE rule.value ->> 'ruleId' = finding.value ->> 'ruleId'
-						AND rule.value ->> 'ruleVersion' = finding.value ->> 'ruleVersion'
-						AND rule.value ->> 'severity' = finding.value ->> 'severity'
-				)
-			) THEN
-			RAISE EXCEPTION 'Workshop validation report findings do not match the sealed ruleset'
+				(CASE WHEN NEW.error_count = 0 THEN 'passed' ELSE 'blocked' END) THEN
+			RAISE EXCEPTION 'Workshop validation report findings do not match its summary'
 				USING ERRCODE = '23514';
 		END IF;
 		IF NEW.error_count = 0 THEN
@@ -3413,12 +3184,9 @@ BEGIN
 		RETURN NEW;
 	END IF;
 	IF NOT (
-		(OLD.status = 'draft' AND NEW.status = 'submitted')
-		OR (OLD.status = 'submitted' AND NEW.status = 'awaiting_review')
+		(OLD.status = 'draft' AND NEW.status = 'awaiting_review')
 		OR (OLD.status = 'awaiting_review' AND NEW.status IN ('rejected', 'approved'))
-		OR (OLD.status = 'approved' AND NEW.status = 'publishing')
-		OR (OLD.status = 'publishing' AND NEW.status IN ('publish_failed', 'published'))
-		OR (OLD.status = 'publish_failed' AND NEW.status = 'publishing')
+		OR (OLD.status = 'approved' AND NEW.status = 'published')
 	) THEN
 		RAISE EXCEPTION 'Invalid Workshop version workflow state transition'
 			USING ERRCODE = '23514';
@@ -4639,18 +4407,14 @@ BEGIN
 	FROM workshop_package_version_workflows
 	WHERE package_record_id = publication_row.package_record_id
 		AND work_item_id = publication_row.work_item_id;
-	IF publication_row.status = 'running' AND (
-		winner_status IS DISTINCT FROM 'running'
-		OR workflow_status IS DISTINCT FROM 'publishing'
-	) THEN
-		RAISE EXCEPTION 'Running Workshop publication requires its winner and workflow'
+	IF publication_row.status = 'running'
+		AND winner_status IS DISTINCT FROM 'running' THEN
+		RAISE EXCEPTION 'Running Workshop publication requires its winner'
 			USING ERRCODE = '23514';
 	END IF;
-	IF publication_row.status = 'failed' AND (
-		winner_status IS DISTINCT FROM 'failed'
-		OR workflow_status IS DISTINCT FROM 'publish_failed'
-	) THEN
-		RAISE EXCEPTION 'Failed Workshop publication requires its winner and workflow'
+	IF publication_row.status = 'failed'
+		AND winner_status IS DISTINCT FROM 'failed' THEN
+		RAISE EXCEPTION 'Failed Workshop publication requires its winner'
 			USING ERRCODE = '23514';
 	END IF;
 	IF publication_row.status = 'succeeded' THEN
@@ -5614,11 +5378,8 @@ BEGIN
 			ON submission.submission_id = publication.submission_id
 		WHERE submission.package_record_id = NEW.package_record_id
 			AND submission.work_item_id = NEW.work_item_id
-			AND (
-				(publication.status = 'running' AND NEW.status IS DISTINCT FROM 'publishing')
-				OR (publication.status = 'failed' AND NEW.status IS DISTINCT FROM 'publish_failed')
-				OR (publication.status = 'succeeded' AND NEW.status IS DISTINCT FROM 'published')
-			)
+			AND publication.status = 'succeeded'
+			AND NEW.status IS DISTINCT FROM 'published'
 	) THEN
 		RAISE EXCEPTION 'Workshop workflow state must remain closed over its publication'
 			USING ERRCODE = '23514';
@@ -5720,8 +5481,6 @@ CREATE TRIGGER workshop_package_release_assets_guard BEFORE INSERT OR DELETE OR 
 CREATE TRIGGER workshop_package_release_authoring_snapshots_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_authoring_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_authoring_snapshot();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_release_entries_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_entries FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_projection();
---> statement-breakpoint
-CREATE TRIGGER workshop_package_release_registry_states_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_registry_states FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_registry_state();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_release_relations_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_relations FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_projection();
 --> statement-breakpoint
@@ -5840,8 +5599,6 @@ CREATE TRIGGER workshop_unpublished_quota_allocations_sync_content AFTER INSERT 
 CREATE CONSTRAINT TRIGGER workshop_unpublished_quota_allocations_validate_commit AFTER INSERT OR DELETE OR UPDATE ON workshop_unpublished_quota_allocations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_admission_windows_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_validation_admission_windows FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_admission_window();
---> statement-breakpoint
-CREATE TRIGGER workshop_validation_rulesets_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_validation_rulesets FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_ruleset();
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_runs_evidence_insert_guard BEFORE INSERT ON workshop_validation_runs FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_run();
 --> statement-breakpoint

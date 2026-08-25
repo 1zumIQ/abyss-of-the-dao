@@ -215,7 +215,6 @@ describe('Workshop publication HTTP handlers', () => {
       body: {
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: {
-          releasePublicationId: ids.publication,
           clientRequestId: ids.clientRequest,
         },
       },
@@ -247,7 +246,6 @@ describe('Workshop publication HTTP handlers', () => {
       body: {
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: {
-          releasePublicationId: ids.publication,
           clientRequestId: ids.clientRequest,
         },
       },
@@ -301,7 +299,6 @@ describe('Workshop publication HTTP handlers', () => {
     const command = {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     };
@@ -313,7 +310,7 @@ describe('Workshop publication HTTP handlers', () => {
     expect(created.status).toBe(201);
     expect(retryPublication).toHaveBeenCalledWith(
       expect.any(Request),
-      command.data,
+      { releasePublicationId: ids.publication, ...command.data },
       expect.objectContaining({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }),
     );
 
@@ -328,7 +325,7 @@ describe('Workshop publication HTTP handlers', () => {
     expect(replayed.status).toBe(200);
   });
 
-  it('rejects query, media, and path/body mismatches before mutation', async () => {
+  it('rejects query and unsupported media before mutation', async () => {
     const retryPublication = vi.fn(async () => ({
       value: pendingStatus(),
       changed: true,
@@ -340,7 +337,6 @@ describe('Workshop publication HTTP handlers', () => {
     const validBody = {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     };
@@ -359,21 +355,8 @@ describe('Workshop publication HTTP handlers', () => {
       }),
       params,
     );
-    const mismatched = await handlers.retryPublication(
-      request('POST', {
-        body: {
-          ...validBody,
-          data: {
-            ...validBody.data,
-            releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a05',
-          },
-        },
-      }),
-      params,
-    );
     expect(queried.status).toBe(400);
     expect(unsupported.status).toBe(415);
-    expect(mismatched.status).toBe(400);
     expect(retryPublication).not.toHaveBeenCalled();
   });
 
