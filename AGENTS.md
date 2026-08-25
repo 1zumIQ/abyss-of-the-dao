@@ -20,6 +20,14 @@
 - `tooling/*` is non-deployed. Catalog inputs and generated data belong to `packages/catalog-data`; Widget runtime and CDN tooling belong to `apps/scripts`.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Vercel builds and deployments must never publish CDN assets; only explicit `release:script:*` commands may do so.
 
+## Route and runtime dependency boundaries
+
+- Workshop App Router pages, layouts, Route Handlers, and their app-owned composition helpers must import the narrow runtime or UI leaf that owns the operation they actually perform. Do not reach a narrow operation through a mixed `server/index.ts`, broad server or client barrel, all-capability runtime locator, or aggregate service that statically composes unrelated operations.
+- Judge this boundary by the complete non-type static import closure, not by an import's name or registration. An exact public entry named `runtime` is still too broad if an ordinary read, status, page, or API path indirectly includes unrelated Publication execution or build code, executable Validation rules, Registry publication mutation or persistence, image normalization or native loaders, maintenance code, Worker or WASM runtime, Tavern controls, editor code, or another route-specific capability.
+- Read, mutation, execution, preview or normalization, maintenance, and workflow paths may share domain contracts and low-level primitives, but each route-facing composition leaf must expose and compose only its required capability. Do not simulate a narrow leaf by constructing the full service and replacing unused capabilities with throwing or no-op stubs; preserve the real auth, transaction, CAS, Registry projection, and integrity contracts while keeping unrelated implementations out of the closure.
+- Route-facing Client Components must import concrete component or hook leaves when a broad UI barrel would pull in unrelated pages, shell, overlay, Tavern, editor, Worker, WASM, or other client runtime.
+- `validate:module-boundaries` and focused import-graph checks exist to protect these transitive runtime boundaries. Registering an exact leaf is necessary but does not by itself prove that a route closure is narrow. Do not weaken or bypass a boundary check, and verify the relevant closure whenever route wiring, barrels, runtime composition, or public-entry configuration changes.
+
 ## Workshop pre-launch versioning
 
 - Workshop has not launched; Wiki is the only live product surface. Until Workshop launches, versioned contracts produced and consumed exclusively within Workshop—including database schemas, persisted payloads, messages or events, and internal APIs—may be cleared or rebaselined with all producers and consumers updated together. For undeployed Workshop-only changes, keep one direct final-state contract instead of adding historical readers or migrations, dual-version paths, staged rollout, grandfathering, or legacy-data backfills.
