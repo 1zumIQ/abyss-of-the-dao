@@ -122,7 +122,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             </FieldDescription>
           ) : null}
           {slug.length > 0 && !slugResult.success ? (
-            <FieldError>请输入类似 snowpack 或 winter_story 的技术名称。</FieldError>
+            <FieldError>只用小写字母、数字和下划线，必须以字母开头。</FieldError>
           ) : null}
         </Field>
       </FieldGroup>

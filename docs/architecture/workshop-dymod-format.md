@@ -83,7 +83,7 @@ manifest package 身份按 `type` 区分：
 - MOD 必须保存公开 `publisherId`，并校验它与 `mod:<publisherId>.<mod_name>` 中的发布者段完全一致。
 - DLC 是官方内容，不保存或伪造 Discord `publisherId`。
 
-- 技术名称段使用小写 ASCII `snake_case`，匹配 `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`。
+- ID段使用小写 ASCII `snake_case`，匹配 `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`。
 - `publisherId` 格式固定为 `pub_v<正整数 keyVersion>_<32位小写十六进制>`；digest 是独立 publisher HMAC-SHA-256 输出的前 16 字节。
 - `publisherId`、package ID 和已发布版本号不可修改。publisher HMAC 换代只影响尚未创建 profile 的新用户；已有 profile 始终复用数据库已保存的 `publisherId`。
 - MOD 创建时绑定单一且不可变的 `ownerProfileId`，并与 package ID 中的 `publisherId` 终身一致；管理员审核、软删除与恢复不会改变 owner。
