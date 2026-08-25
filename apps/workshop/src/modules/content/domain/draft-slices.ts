@@ -211,25 +211,3 @@ export function applyAuthoringDraftSlice(
       };
   }
 }
-
-export function authoringDraftSliceAddresses(
-  ...drafts: readonly AuthoringDraftDataV1[]
-): readonly AuthoringDraftSliceAddressV1[] {
-  const fixed = fixedDraftSliceKindSchema.options.map((kind) => ({
-    kind,
-    itemKey: '' as const,
-  }));
-  const entryIds = new Set(drafts.flatMap((draft) => Object.keys(draft.entries)));
-  const stylePaths = new Set(drafts.flatMap((draft) => Object.keys(draft.styles)));
-  return Object.freeze([
-    ...fixed,
-    ...[...entryIds].sort().map((itemKey) => authoringDraftSliceAddressSchemaV1.parse({
-      kind: 'entry',
-      itemKey,
-    })),
-    ...[...stylePaths].sort().map((itemKey) => authoringDraftSliceAddressSchemaV1.parse({
-      kind: 'style',
-      itemKey,
-    })),
-  ]);
-}

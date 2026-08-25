@@ -1679,23 +1679,29 @@ export function createDrizzleWorkshopImageAssetPersistence(
             'The MOD private image owner does not match its package owner',
           );
         }
-        const proposedDraft = structuredClone(lockedDraft.draft);
-        proposedDraft.assets[record.operation.assetId] = {
-          label: record.operation.kind === 'create'
-            ? record.operation.label
-            : currentAsset!.label,
-          path: record.operation.kind === 'create'
-            ? record.operation.path
-            : currentAsset!.path,
-          blobId: object.blobId,
-          source: {
-            kind: 'draft_private',
-            privateObjectId: object.privateObjectId,
-            blobId: object.blobId,
+        const proposedDraft = {
+          ...lockedDraft.draft,
+          assets: {
+            ...lockedDraft.draft.assets,
+            [record.operation.assetId]: {
+              label: record.operation.kind === 'create'
+                ? record.operation.label
+                : currentAsset!.label,
+              path: record.operation.kind === 'create'
+                ? record.operation.path
+                : currentAsset!.path,
+              blobId: object.blobId,
+              source: {
+                kind: 'draft_private' as const,
+                privateObjectId: object.privateObjectId,
+                blobId: object.blobId,
+              },
+            },
           },
         };
         return {
           draft: proposedDraft,
+          changedSlices: [{ kind: 'assets', itemKey: '' }],
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],

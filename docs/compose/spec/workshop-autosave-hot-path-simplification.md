@@ -22,6 +22,17 @@ Workshop migrations 的本地 PGlite 上建立 7,866,047-byte Draft（15×500,00
 该 profile 是同进程应用路径诊断，不代表生产网络 SLO；它证明全 slice planning 和 proposal
 重复工作值得删除，同时显示完整 materialize/canonical 仍是保留成本。本轮不据此扩大存储范围。
 
+**Optimized profile** — 相同命令、fixture、迁移、预热与样本数下，修改后 p50/p95 ms：
+
+| mutation | materialize | proposal + Schema | canonical + hash | slice planning | lock-held | request total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| README | 115.12 / 117.73 | 12.32 / 12.59 | 28.35 / 30.04 | 0.38 / 0.42 | 159.24 / 161.74 | 161.09 / 163.59 |
+| entry | 115.64 / 125.79 | 13.56 / 14.46 | 28.20 / 31.27 | 1.76 / 2.13 | 163.52 / 179.05 | 167.26 / 183.30 |
+
+README request total p50/p95 分别下降 35.0% / 38.9%，entry 分别下降 33.9% / 30.4%；
+declared slice planning p50 分别下降 99.2% / 96.5%。完整 materialize 和 canonical/hash 仍在，
+结果符合保留当前完整 Draft identity、仍为 `O(完整 Draft 字节数)` 的设计边界。
+
 ## [S1] Problem
 
 Workshop 已通过 base + slices 存储消除了自动保存时整份 JSONB 重写造成的数据库 WAL
@@ -76,9 +87,9 @@ Draft identity，也不执行远端 rebaseline。
 的大小 → 完整 canonical/hash 一次 → 编码并 upsert declared slices。
 
 - `applyDraftUpdate` 不再为了防御同仓库 callback 对 current、proposal input、base 和 after-write
-  input 反复 `structuredClone`。proposal 类型接收 deeply readonly Draft；领域 mutation 必须以
-  immutable copy-on-write 返回。只有现有物化过程为应用 slices 所需的 detached value 保留一次
-  clone，不新增 freeze/deep-freeze 框架。
+  input 反复 `structuredClone`。proposal 类型接收 readonly Draft；领域 mutation 必须以
+  immutable copy-on-write 返回。物化过程继续通过现有 immutable slice apply 保持 base value
+  不被修改，不再预先复制整份 Draft，也不新增 freeze/deep-freeze 框架。
 - 领域 reducer 不再对完整 proposed Draft 再做一次 Schema parse；`applyDraftUpdate` 是 mutation
   后完整 Schema 的唯一 owner。storage encoding 复用这次 parse 的结果并直接 canonical 当前
   envelope，不通过会再次 parse data 的通用 codec `encode`。

@@ -73,7 +73,6 @@ function serviceWith(
     createNextVersionDraft: unused,
     getDraft: unused,
     listPackages: unused,
-    saveDraft: unused,
     updateBasic: unused,
     updateRelations: unused,
     updateReadme: unused,

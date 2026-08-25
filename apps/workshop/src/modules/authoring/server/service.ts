@@ -33,7 +33,6 @@ import {
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
-  saveAuthoringDraftCommandSchemaV1,
   updateDraftEntry,
   updateDraftEntryCommandSchemaV1,
   updateDraftBasic,
@@ -57,6 +56,7 @@ import {
   type SavedAuthoringDraft,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
+import type { AuthoringDraftSliceAddressV1 } from '@/modules/content/domain';
 import {
   hasWorkshopCapability,
   requireWorkshopCapability,
@@ -77,12 +77,39 @@ import type {
 export type WorkshopIdGenerator = () => string;
 export type WorkshopClock = () => Date;
 
+const BASIC_SLICE = [{ kind: 'basic', itemKey: '' }] as const satisfies
+  readonly AuthoringDraftSliceAddressV1[];
+const RELATIONS_SLICE = [{ kind: 'relations', itemKey: '' }] as const satisfies
+  readonly AuthoringDraftSliceAddressV1[];
+const README_SLICE = [{ kind: 'readme', itemKey: '' }] as const satisfies
+  readonly AuthoringDraftSliceAddressV1[];
+const ORDERING_SLICE = [{ kind: 'ordering', itemKey: '' }] as const satisfies
+  readonly AuthoringDraftSliceAddressV1[];
+
+function styleSlices(
+  path: string,
+  includeOrdering = false,
+): readonly AuthoringDraftSliceAddressV1[] {
+  return includeOrdering
+    ? [{ kind: 'style', itemKey: path }, ...ORDERING_SLICE]
+    : [{ kind: 'style', itemKey: path }];
+}
+
+function entrySlices(
+  entryIds: readonly string[],
+  includeOrdering = false,
+): readonly AuthoringDraftSliceAddressV1[] {
+  return [
+    ...entryIds.map((itemKey) => ({ kind: 'entry' as const, itemKey })),
+    ...(includeOrdering ? ORDERING_SLICE : []),
+  ];
+}
+
 const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
   DRAFT_DATA_INVALID: 'The persisted Workshop draft is invalid',
-  SERVER_OWNED_DRAFT_FIELD_CHANGED: 'A server-owned Workshop draft field was changed',
   ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
   ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity was changed',
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
@@ -147,11 +174,6 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<readonly AuthoringPackageListItem[]>;
-  saveDraft: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<SavedAuthoringDraft>;
   updateBasic: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -335,17 +357,6 @@ export function createWorkshopAuthoringService<Transaction>(
       return unwrapPersistenceResult(await persistence.listPackages(transaction, { actor }));
     },
 
-    async saveDraft(actor, transaction, rawCommand) {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = saveAuthoringDraftCommandSchemaV1.parse(rawCommand);
-      return unwrapPersistenceResult(await persistence.saveDraft(transaction, {
-        actor,
-        draftId: command.data.draftId,
-        expectedRevision: command.data.expectedRevision,
-        draft: command.data.draft,
-      }));
-    },
-
     async updateBasic(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = updateDraftBasicCommandSchemaV1.parse(rawCommand);
@@ -355,6 +366,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftBasic(currentDraft, command.data),
+          changedSlices: BASIC_SLICE,
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -381,6 +393,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftRelations(currentDraft, command.data),
+          changedSlices: RELATIONS_SLICE,
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -398,6 +411,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftReadme(currentDraft, command.data.readme),
+          changedSlices: README_SLICE,
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -415,6 +429,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
+          changedSlices: styleSlices(command.data.path, true),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -432,6 +447,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
+          changedSlices: styleSlices(command.data.path),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -448,6 +464,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: deleteDraftStyle(currentDraft, command.data.path),
+          changedSlices: styleSlices(command.data.path, true),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -464,6 +481,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
+          changedSlices: ORDERING_SLICE,
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -482,6 +500,7 @@ export function createWorkshopAuthoringService<Transaction>(
           const created = createDraftEntry(currentDraft, command.data, identities);
           return {
             draft: created.draft,
+            changedSlices: entrySlices([created.entryId], true),
             identityDelta: { createdEntryIds: [created.entryId], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
             result: { entryId: created.entryId },
           };
@@ -511,6 +530,10 @@ export function createWorkshopAuthoringService<Transaction>(
           }
           return {
             draft: imported.draft,
+            changedSlices: entrySlices([
+              ...imported.createdEntryIds,
+              ...imported.deletedEntryIds,
+            ], true),
             identityDelta: {
               createdEntryIds: imported.createdEntryIds,
               deletedEntryIds: imported.deletedEntryIds,
@@ -534,6 +557,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
+          changedSlices: entrySlices([command.data.entryId]),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -550,6 +574,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
+          changedSlices: entrySlices([command.data.entryId]),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -566,6 +591,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: deleteDraftEntry(currentDraft, command.data.entryId),
+          changedSlices: entrySlices([command.data.entryId], true),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [command.data.entryId], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),
@@ -582,6 +608,7 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: reorderDraftEntries(currentDraft, command.data),
+          changedSlices: ORDERING_SLICE,
           identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
           result: null,
         }),

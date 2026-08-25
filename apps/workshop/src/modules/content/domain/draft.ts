@@ -316,3 +316,5 @@ export type DraftEntryV1 = z.infer<typeof draftEntrySchemaV1>;
 export type DraftAssetSourceV1 = z.infer<typeof draftAssetSourceSchemaV1>;
 export type DraftAssetV1 = z.infer<typeof draftAssetSchemaV1>;
 export type AuthoringDraftDataV1 = z.infer<typeof authoringDraftDataSchemaV1>;
+
+export type ReadonlyAuthoringDraftDataV1 = Readonly<AuthoringDraftDataV1>;

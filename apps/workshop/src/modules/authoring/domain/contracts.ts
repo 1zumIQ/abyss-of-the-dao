@@ -64,15 +64,6 @@ export const listAuthoringPackagesCommandSchemaV1 = createEnvelopeSchema(
   z.object({}),
 );
 
-export const saveAuthoringDraftCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  z.object({
-    draftId: workshopDraftIdSchema,
-    expectedRevision: z.number().int().nonnegative().safe(),
-    draft: authoringDraftDataSchemaV1,
-  }),
-);
-
 export const deleteUnpublishedPackageCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   z.object({ packageRecordId: workshopPackageRecordIdSchema }),
@@ -146,7 +137,6 @@ export type GetAuthoringDraftCommandV1 = z.infer<typeof getAuthoringDraftCommand
 export type ListAuthoringPackagesCommandV1 = z.infer<
   typeof listAuthoringPackagesCommandSchemaV1
 >;
-export type SaveAuthoringDraftCommandV1 = z.infer<typeof saveAuthoringDraftCommandSchemaV1>;
 export type DeleteUnpublishedPackageCommandV1 = z.infer<
   typeof deleteUnpublishedPackageCommandSchemaV1
 >;
@@ -168,7 +158,6 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
   'DRAFT_DATA_INVALID',
-  'SERVER_OWNED_DRAFT_FIELD_CHANGED',
   'ENTRY_NOT_FOUND',
   'ENTRY_IDENTITY_CHANGED',
   'ENTRY_CONVERSION_INVALID',

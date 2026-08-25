@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 
-import { createBlankAuthoringDraft } from './blank-draft';
 import {
   createNextVersionDraftCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
-  saveAuthoringDraftCommandSchemaV1,
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
 } from './contracts';
@@ -63,30 +61,6 @@ describe('authoring command contracts', () => {
         slug: 'snow',
       },
     }).success).toBe(false);
-  });
-
-  it('requires revision CAS and the current Draft envelope', () => {
-    const draft = createBlankAuthoringDraft('Snow');
-    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, draft },
-    }).success).toBe(true);
-    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: -1, draft },
-    }).success).toBe(false);
-    expect(saveAuthoringDraftCommandSchemaV1.parse({
-      schemaVersion: 1,
-      data: {
-        draftId,
-        expectedRevision: 0,
-        updatedByProfileId: draftId,
-        draft,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: 0, draft },
-    });
   });
 
   it('uses a versioned hard-delete command', () => {

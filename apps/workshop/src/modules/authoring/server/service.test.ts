@@ -106,17 +106,6 @@ function persistenceWith(
     listPackages: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['listPackages']
     >(async () => ({ ok: true as const, value: [] })),
-    saveDraft: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['saveDraft']>(
-      async (_transaction, record) => ({
-        ok: true as const,
-        value: {
-          draftId: record.draftId,
-          revision: record.expectedRevision + 1,
-          changed: true,
-          payloadBytes: 512,
-        },
-      }),
-    ),
     async mutateDraft(_transaction, record) {
       const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
       return {
@@ -279,30 +268,19 @@ describe('Workshop authoring service', () => {
 
   it('maps stable persistence failures without exposing database errors', async () => {
     const persistence = persistenceWith({
-      saveDraft: vi.fn(async () => ({
+      mutateDraft: vi.fn(async () => ({
         ok: false as const,
         code: 'DRAFT_REVISION_CONFLICT' as const,
       })),
     });
     const service = createWorkshopAuthoringService(persistence);
 
-    await expect(service.saveDraft(actor, transaction, {
+    await expect(service.updateReadme(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId: ids[2],
         expectedRevision: 3,
-        draft: {
-          version: '1.0.0',
-          displayName: 'Snow',
-          summary: '',
-          dependencies: {},
-          conflicts: {},
-          entries: {},
-          ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
-          readme: null,
-          styles: {},
-          assets: {},
-        },
+        readme: 'Snow',
       },
     })).rejects.toMatchObject({
       name: 'WorkshopAuthoringError',

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 
 import {
   AuthoringDraftSchemaVersion,
+  authoringDraftDataSchemaV1,
   authoringDraftCodec,
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
@@ -65,10 +66,19 @@ export function decodeAuthoringDraftFromStorage(
   });
 }
 
-export function encodeAuthoringDraftForStorage(
+export function parseAuthoringDraftForStorage(
+  value: unknown,
+): AuthoringDraftDataV1 {
+  return authoringDraftDataSchemaV1.parse(value);
+}
+
+export function encodeValidatedAuthoringDraftForStorage(
   data: AuthoringDraftDataV1,
 ): EncodedAuthoringDraft {
-  const envelope = authoringDraftCodec.encode(data);
+  const envelope: ReturnType<typeof authoringDraftCodec.encode> = Object.freeze({
+    schemaVersion: AuthoringDraftSchemaVersion,
+    data,
+  });
   const canonicalJson = requireCanonicalJson(envelope);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   return Object.freeze({
@@ -77,4 +87,12 @@ export function encodeAuthoringDraftForStorage(
     contentHash: createHash('sha256').update(bytes).digest('hex'),
     payloadBytes: bytes.byteLength,
   });
+}
+
+export function encodeAuthoringDraftForStorage(
+  data: unknown,
+): EncodedAuthoringDraft {
+  return encodeValidatedAuthoringDraftForStorage(
+    parseAuthoringDraftForStorage(data),
+  );
 }

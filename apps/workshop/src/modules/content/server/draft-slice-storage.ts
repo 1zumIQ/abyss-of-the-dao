@@ -4,12 +4,9 @@ import { createHash } from 'node:crypto';
 
 import {
   applyAuthoringDraftSlice,
-  authoringDraftDataSchemaV1,
   authoringDraftSliceAddressSchemaV1,
-  authoringDraftSliceAddresses,
   authoringDraftSliceCodec,
   parseAuthoringDraftSliceValue,
-  readAuthoringDraftSlice,
   type AuthoringDraftDataV1,
   type AuthoringDraftSliceAddressV1,
   type AuthoringDraftSliceDataV1,
@@ -18,7 +15,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   decodeAuthoringDraftFromStorage,
-  encodeAuthoringDraftForStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
   type DecodedAuthoringDraft,
 } from './draft-storage';
 
@@ -124,7 +122,7 @@ export function materializeAuthoringDraftFromStorage(
     contentHash: row.baseContentHash,
     payloadBytes: row.basePayloadBytes,
   });
-  let data = structuredClone(base.data);
+  let data = base.data;
   const seen = new Set<string>();
   for (const slice of slices) {
     if (
@@ -146,7 +144,6 @@ export function materializeAuthoringDraftFromStorage(
     seen.add(identity);
     data = applyAuthoringDraftSlice(data, decoded.address, decoded.data);
   }
-  data = authoringDraftDataSchemaV1.parse(data);
   let envelope = base.envelope;
 
   if (slices.length === 0) {
@@ -157,7 +154,8 @@ export function materializeAuthoringDraftFromStorage(
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
     }
   } else {
-    const encoded = encodeAuthoringDraftForStorage(data);
+    data = parseAuthoringDraftForStorage(data);
+    const encoded = encodeValidatedAuthoringDraftForStorage(data);
     envelope = encoded.envelope;
     if (encoded.contentHash !== row.contentHash) {
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
@@ -173,30 +171,4 @@ export function materializeAuthoringDraftFromStorage(
     baseData: base.data,
     envelope,
   });
-}
-
-function sliceDataEqual(
-  left: AuthoringDraftSliceDataV1,
-  right: AuthoringDraftSliceDataV1,
-): boolean {
-  return requireCanonicalJson(authoringDraftSliceCodec.encode(left))
-    === requireCanonicalJson(authoringDraftSliceCodec.encode(right));
-}
-
-export function planAuthoringDraftSliceWrites(
-  base: AuthoringDraftDataV1,
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
-): readonly AuthoringDraftSliceWrite[] {
-  const writes: AuthoringDraftSliceWrite[] = [];
-  for (const address of authoringDraftSliceAddresses(base, current, proposed)) {
-    const currentData = readAuthoringDraftSlice(current, address);
-    const proposedData = readAuthoringDraftSlice(proposed, address);
-    if (sliceDataEqual(currentData, proposedData)) continue;
-    writes.push(Object.freeze({
-      address,
-      encoded: encodeAuthoringDraftSliceForStorage(address, proposedData),
-    }));
-  }
-  return Object.freeze(writes);
 }

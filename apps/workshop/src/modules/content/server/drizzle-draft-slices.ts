@@ -1,9 +1,8 @@
 import 'server-only';
 
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
 import {
   materializeAuthoringDraftFromStorage,
-  planAuthoringDraftSliceWrites,
+  type AuthoringDraftSliceWrite,
   type MaterializedAuthoringDraft,
   type MaterializedAuthoringDraftStorage,
 } from './draft-slice-storage';
@@ -70,21 +69,11 @@ export async function persistAuthoringDraftSlices(
   input: Readonly<{
     draftId: string;
     draftRevision: number;
-    base: AuthoringDraftDataV1;
-    current: AuthoringDraftDataV1;
-    proposed: AuthoringDraftDataV1;
+    writes: readonly AuthoringDraftSliceWrite[];
     updatedAt: Date;
-    onPlanned?: (durationMs: number) => void;
   }>,
 ): Promise<void> {
-  const planningStartedAt = input.onPlanned ? performance.now() : 0;
-  const writes = planAuthoringDraftSliceWrites(
-    input.base,
-    input.current,
-    input.proposed,
-  );
-  input.onPlanned?.(performance.now() - planningStartedAt);
-  const upserts = writes.map(({ address, encoded }) => ({
+  const upserts = input.writes.map(({ address, encoded }) => ({
     draftId: input.draftId,
     draftRevision: input.draftRevision,
     kind: address.kind,
