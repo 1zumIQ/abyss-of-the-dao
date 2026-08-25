@@ -66,7 +66,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     revision: initial.revision,
     value: initial.readme ?? '',
   }, adapter);
-  useAutosave(controller, 1_100);
+  useAutosave(controller);
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const insertMenuRef = useRef<HTMLDetailsElement>(null);
   const [view, setView] = useState<ReadmeView>('source');

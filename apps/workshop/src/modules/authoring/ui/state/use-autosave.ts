@@ -4,16 +4,17 @@ import { useEffect } from 'react';
 
 import type { DraftSectionController } from './draft-editor-provider';
 
+export const WORKSHOP_AUTOSAVE_DEBOUNCE_MS = 10_000;
+
 export function useAutosave<Value>(
   controller: DraftSectionController<Value>,
-  delayMilliseconds = 900,
 ): void {
   const { flush, snapshot } = controller;
   useEffect(() => {
     if (snapshot.state !== 'dirty') return undefined;
     const timeout = window.setTimeout(() => {
       void flush().catch(() => undefined);
-    }, delayMilliseconds);
+    }, WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(timeout);
-  }, [delayMilliseconds, flush, snapshot.generation, snapshot.state]);
+  }, [flush, snapshot.generation, snapshot.state]);
 }

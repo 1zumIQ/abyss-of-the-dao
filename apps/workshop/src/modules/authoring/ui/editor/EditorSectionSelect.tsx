@@ -9,6 +9,7 @@ import {
   editorSectionFromPathname,
   type DraftEditorSection,
 } from '../routes';
+import { useDraftProtectedNavigation } from '../state';
 
 export interface EditorSectionSelectProps {
   draftId: string;
@@ -18,7 +19,15 @@ export interface EditorSectionSelectProps {
 export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selected = editorSectionFromPathname(pathname).id;
+
+  async function navigate(section: DraftEditorSection) {
+    if (!await prepareProtectedNavigation()) return;
+    const href = draftEditorPath(draftId, section);
+    router.prefetch(href);
+    router.push(href);
+  }
 
   return (
     <NativeSelect
@@ -26,12 +35,7 @@ export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
       value={selected}
       aria-label="切换编辑分区"
       onChange={(event) => {
-        const href = draftEditorPath(
-          draftId,
-          event.target.value as DraftEditorSection,
-        );
-        router.prefetch(href);
-        router.push(href);
+        void navigate(event.target.value as DraftEditorSection);
       }}
     >
       {EDITOR_SECTION_GROUPS.map((group) => (

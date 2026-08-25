@@ -16,6 +16,7 @@ import {
   DraftRevisionConflictError,
   useDraftCoordinatorSnapshot,
 } from '../../state';
+import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 
 const api = vi.hoisted(() => ({
@@ -184,6 +185,7 @@ function renderWorkspace(options: Readonly<{
         initialList={initialList}
       />
       <CoordinatorProbe />
+      <AutosaveStatus compact />
       {options.onNavigate ? (
         <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
           基本信息
@@ -311,6 +313,7 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(comment).toHaveValue('Night scene');
     expect(tags).toHaveValue('');
 
+    await user.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
       entryId: fixture().entryId,
@@ -391,6 +394,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下移图片 1' }));
 
+    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -405,6 +409,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.updateEntry.mockClear();
     fireEvent.click(screen.getByRole('button', { name: '删除图片 1' }));
 
+    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -445,7 +450,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     expect(api.reorderEntries).not.toHaveBeenCalled();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
 
     expect(api.reorderEntries).toHaveBeenCalledTimes(1);
@@ -645,7 +650,7 @@ describe('EntryWorkspace ordering coordination', () => {
       'New',
     ]));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
@@ -726,7 +731,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']);
     });
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
