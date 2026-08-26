@@ -26,6 +26,18 @@ describe('SafeReadme', () => {
     );
   });
 
+  it('retains native ordered and nested list semantics', () => {
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={'3. 第三步\n4. 第四步\n\n- 父项\n  - 嵌套项'}
+        allowedImageUrls={[]}
+      />,
+    );
+
+    expect(markup).toMatch(/<ol start="3">.*第三步.*第四步.*<\/ol>/su);
+    expect(markup).toMatch(/<ul>.*父项.*<ul>.*嵌套项.*<\/ul>.*<\/ul>/su);
+  });
+
   it.each([
     ['HTTP', 'HTTP://example.com/docs'],
     ['HTTPS', 'HTTPS://example.com/docs'],
