@@ -38,6 +38,9 @@ export type ModalMediaRenderRequest<Image extends ModalMediaImage> = {
   className: string;
   style?: CSSProperties;
   draggable: false;
+  /** The renderer has decoded pixels that can be presented for this image. */
+  onPresentationReady(): void;
+  /** The renderer's full-quality resource has loaded. */
   onLoad(): void;
   onError(): void;
   onMouseDown?: (event: MouseEvent<HTMLElement>) => void;
@@ -78,7 +81,6 @@ export type ModalMediaProps<Image extends ModalMediaImage> = {
   action?: ReactNode;
   className?: string;
   imageClassName?: string;
-  previewImageClassName?: string;
   renderControls?(controls: ModalMediaControls<Image>): ReactNode;
   previewCloseSignal?: string | number;
   previewCloseLabel?: string;
@@ -120,7 +122,6 @@ export function ModalMedia<Image extends ModalMediaImage>({
   action,
   className,
   imageClassName,
-  previewImageClassName,
   renderControls,
   previewCloseSignal,
   previewCloseLabel = '关闭预览',
@@ -153,11 +154,14 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const [transition, setTransition] = useState<{
     current?: Image;
     outgoing?: Image;
-  }>(() => ({ current: selectedImage }));
+    presentationReady: boolean;
+  }>(() => ({ current: selectedImage, presentationReady: false }));
   if (transition.current?.url !== selectedImage?.url) {
+    const outgoing = transition.outgoing ?? transition.current;
     setTransition({
       current: selectedImage,
-      outgoing: transition.current,
+      outgoing: selectedImage && !prefersReducedMotion() ? outgoing : undefined,
+      presentationReady: false,
     });
   }
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -202,7 +206,12 @@ export function ModalMedia<Image extends ModalMediaImage>({
   }, [onActiveImageChange, selectedImage]);
 
   useEffect(() => {
-    if (!activeGroup || !selectedImage || typeof window === 'undefined') return undefined;
+    if (
+      !activeGroup
+      || !selectedImage
+      || transition.outgoing
+      || typeof window === 'undefined'
+    ) return undefined;
     const candidates = [
       selectedImage,
       activeGroup.images[selectedIndex - 1],
@@ -230,10 +239,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
     const warmers = candidates
       .filter((image) => image.url !== selectedImage.url)
       .map((image) => {
-      const warmer = new window.Image();
-      warmer.decoding = 'async';
-      warmer.src = image.url;
-      return warmer;
+        const warmer = new window.Image();
+        warmer.decoding = 'async';
+        warmer.src = image.url;
+        return warmer;
       });
     return () => {
       for (const warmer of warmers) {
@@ -241,7 +250,14 @@ export function ModalMedia<Image extends ModalMediaImage>({
         warmer.onerror = null;
       }
     };
-  }, [activeGroup, availableGroups, selectedImage, selectedIndex, warmImages]);
+  }, [
+    activeGroup,
+    availableGroups,
+    selectedImage,
+    selectedIndex,
+    transition.outgoing,
+    warmImages,
+  ]);
 
   const closePreview = useCallback(() => {
     if (!previewOpenRef.current || previewCloseTimeoutRef.current !== null) return;
@@ -310,17 +326,27 @@ export function ModalMedia<Image extends ModalMediaImage>({
     ));
   }, []);
 
+  const markPresentationReady = useCallback((url: string) => {
+    setTransition((current) => (
+      current.current?.url === url && current.outgoing && !current.presentationReady
+        ? { ...current, presentationReady: true }
+        : current
+    ));
+  }, []);
+
   const clearOutgoing = useCallback(() => {
     setTransition((current) => (
-      current.outgoing ? { current: current.current } : current
+      current.outgoing
+        ? { current: current.current, presentationReady: false }
+        : current
     ));
   }, []);
 
   useEffect(() => {
-    if (!transition.outgoing) return undefined;
+    if (!transition.outgoing || !transition.presentationReady) return undefined;
     const timeout = window.setTimeout(clearOutgoing, MEDIA_TRANSITION_FALLBACK_MS);
     return () => window.clearTimeout(timeout);
-  }, [clearOutgoing, transition.outgoing]);
+  }, [clearOutgoing, transition.outgoing, transition.presentationReady]);
 
   const handleNavigationKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'ArrowLeft' && canSelectPrevious) {
@@ -491,6 +517,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               deferOriginal: false,
               className: joinClassNames('c-modal-media__image', imageClassName),
               draggable: false,
+              onPresentationReady: () => undefined,
               onLoad: () => undefined,
               onError: clearOutgoing,
             })}
@@ -500,11 +527,20 @@ export function ModalMedia<Image extends ModalMediaImage>({
           <button
             ref={triggerRef}
             type="button"
-            className="c-modal-media__preview-trigger"
+            className={joinClassNames(
+              'c-modal-media__preview-trigger',
+              transition.outgoing ? 'is-transition-pending' : undefined,
+              transition.presentationReady ? 'is-transitioning' : undefined,
+            )}
             aria-label={`预览 ${selectedAlt} 大图`}
             onClick={openPreview}
             onAnimationEnd={(event) => {
-              if (event.animationName === 'modal-media-reveal') clearOutgoing();
+              if (
+                event.target === event.currentTarget
+                && event.animationName === 'modal-media-reveal'
+              ) {
+                clearOutgoing();
+              }
             }}
           >
             {renderImage({
@@ -516,10 +552,8 @@ export function ModalMedia<Image extends ModalMediaImage>({
               ),
               className: joinClassNames('c-modal-media__image', imageClassName),
               draggable: false,
-              onLoad: () => {
-                markPresented(selectedImage.url);
-                clearOutgoing();
-              },
+              onPresentationReady: () => markPresentationReady(selectedImage.url),
+              onLoad: () => markPresented(selectedImage.url),
               onError: () => {
                 clearOutgoing();
                 markFailed(selectedImage.url);
@@ -625,7 +659,6 @@ export function ModalMedia<Image extends ModalMediaImage>({
                   'c-modal-media__preview-image',
                   previewZoomed ? 'is-zoomed' : undefined,
                   previewDragging ? 'is-dragging' : undefined,
-                  previewImageClassName,
                 ),
                 style: {
                   transform: previewZoomed
@@ -633,6 +666,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
                     : undefined,
                 },
                 draggable: false,
+                onPresentationReady: () => undefined,
                 onLoad: () => undefined,
                 onError: () => markFailed(selectedImage.url),
                 onMouseDown: handlePreviewMouseDown,
@@ -664,6 +698,11 @@ function navigateFromSwipe(
   const direction = resolveSwipeDirection(deltaX, deltaY, width);
   if (direction === 'previous') selectPrevious();
   else if (direction === 'next') selectNext();
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 }
 
 function resolveSwipeDirection(

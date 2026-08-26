@@ -100,12 +100,14 @@ describe('shared image components', () => {
 
   it('loads thumbnail and original in parallel, then reports the original load', () => {
     const onLoad = vi.fn();
+    const onPresentationReady = vi.fn();
     render(
       <ProgressiveImage
         source={portrait}
         alt="林若悠"
         fallback={<span>林若</span>}
         loadingFallback={<span>正在加载</span>}
+        onPresentationReady={onPresentationReady}
         onLoad={onLoad}
       />,
     );
@@ -121,8 +123,10 @@ describe('shared image components', () => {
 
     fireEvent.load(thumbnail!);
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(onPresentationReady).toHaveBeenCalledOnce();
 
     fireEvent.load(original);
+    expect(onPresentationReady).toHaveBeenCalledOnce();
     expect(onLoad).toHaveBeenCalledOnce();
   });
 
@@ -168,6 +172,7 @@ describe('shared image components', () => {
   });
 
   it('hands an already decoded thumbnail to the progressive image while the original loads', () => {
+    const onPresentationReady = vi.fn();
     const handoffPortrait = {
       ...portrait,
       url: `${portrait.url}?handoff`,
@@ -193,6 +198,7 @@ describe('shared image components', () => {
         handoff={handoff}
         alt="林若悠"
         loadingFallback={<span>正在加载</span>}
+        onPresentationReady={onPresentationReady}
       />,
     );
 
@@ -204,6 +210,7 @@ describe('shared image components', () => {
     expect(modalThumbnail).not.toHaveAttribute('data-placeholder', 'blur');
     expect(modalThumbnail).not.toHaveAttribute('data-blur-data-url');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(onPresentationReady).toHaveBeenCalledOnce();
   });
 
   it('starts the complete progressive lifecycle again when the source changes', () => {
