@@ -581,7 +581,6 @@ describe('Workshop publication cleanup service', () => {
       async (runId) => statuses.get(runId),
     ).runCleanup()).resolves.toEqual({
       status: 'workflow_wait',
-      nextAttemptAt: '2026-07-19T03:01:00.000Z',
     });
     expect(port.recordWorkflowRunsTerminal).toHaveBeenCalledWith(
       transaction,

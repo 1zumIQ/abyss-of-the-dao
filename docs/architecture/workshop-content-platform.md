@@ -1209,7 +1209,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - 删除整个未发布 package 不新增 withdrawn 状态，也不保留审核墓碑或空 package shell；删除完成后释放该 owner 名下的 `slug`。
 - 数据库级联只删除 Neon 记录和 Blob 引用。private Blob 二进制仍由既有零引用标记与延迟垃圾回收处理，HTTP 删除请求不得同步遍历和删除对象存储。
 - 若首发 ReleasePublication 已经规划或写入 public 对象，硬删除事务必须先把其完整 ReleasePublicationObject 清单复制为独立 BlobCleanupBatch/BlobCleanupItem；cleanup 记录不以 package 为级联父记录，并保存环境/Store、pathname、已知哈希/长度及关联 `workflowRunId`，随后才能级联删除 package 领域记录并释放 slug。
-- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
+- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。Publication Queue 的正常 continuation 发送同一 current payload 后确认当前消息，active Workflow 每 60 秒检查一次；两小时 Cron 只补发已提交但尚未交接的 Outbox 并观测逾期，不决定正常清理时延。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
 - 硬删除与最终 PackageRelease 事务使用同一数据库互斥条件：正式 release 先创建则删除失败；删除先提交则旧 Workflow 永远不能再创建 release。已正式发布 public 对象不进入 cleanup，管理员软删除也不会触发 Blob 清理。
 
 ### 13.2 已发布 MOD/DLC 软删除

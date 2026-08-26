@@ -2,6 +2,7 @@ import 'server-only';
 
 import pMap from 'p-map';
 
+import { sendWorkshopCleanupQueueMessage } from '#workshop/provider/cleanup-queues';
 import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
@@ -25,6 +26,7 @@ const PUBLICATION_MESSAGE_CONCURRENCY = 2;
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
 const PUBLICATION_WORK_WINDOW_MS = 2 * 60 * 1_000;
+const PUBLICATION_WORKFLOW_POLL_SECONDS = 60;
 
 export type WorkshopCleanupQueueMessage = Readonly<{
   body: unknown;
@@ -37,10 +39,13 @@ export type WorkshopCleanupQueueBatch = Readonly<{
   messages: readonly WorkshopCleanupQueueMessage[];
 }>;
 
+type WorkshopCleanupQueueSender = typeof sendWorkshopCleanupQueueMessage;
+
 type WorkshopCleanupConsumerDependencies = Readonly<{
   getAssetService: () => WorkshopImageAssetMaintenanceOperations;
   getPublicationService: () => WorkshopPublicationCleanupService;
   now?: () => number;
+  sendQueueMessage?: WorkshopCleanupQueueSender;
 }>;
 
 function reportConsumerFailure(
@@ -58,6 +63,20 @@ function reportConsumerFailure(
 
 function retryInfrastructure(message: WorkshopCleanupQueueMessage): void {
   message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+}
+
+async function handoffPublicationContinuation(
+  message: WorkshopCleanupQueueMessage,
+  payload: unknown,
+  sendQueueMessage: WorkshopCleanupQueueSender,
+  delaySeconds?: number,
+): Promise<void> {
+  await sendQueueMessage(
+    'publication_cleanup',
+    payload,
+    delaySeconds === undefined ? {} : { delaySeconds },
+  );
+  message.ack();
 }
 
 export function retryUntil(targetAt: Date | string, now = Date.now()): number {
@@ -137,6 +156,7 @@ export async function handlePublicationCleanupBatch(
   batch: WorkshopCleanupQueueBatch,
   getService: () => WorkshopPublicationCleanupService,
   now: () => number = Date.now,
+  sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
 ): Promise<void> {
   let service: WorkshopPublicationCleanupService | undefined;
   await pMap(batch.messages, async (message) => {
@@ -153,19 +173,42 @@ export async function handlePublicationCleanupBatch(
         case 'terminal':
           message.ack();
           return;
-        case 'continue':
-          message.retry();
+        case 'continue': {
+          await handoffPublicationContinuation(
+            message,
+            envelope,
+            sendQueueMessage,
+          );
           return;
-        case 'workflow_wait':
+        }
+        case 'workflow_wait': {
+          await handoffPublicationContinuation(
+            message,
+            envelope,
+            sendQueueMessage,
+            PUBLICATION_WORKFLOW_POLL_SECONDS,
+          );
+          return;
+        }
         case 'not_due':
-        case 'retryable':
-          message.retry({
-            delaySeconds: retryUntil(result.nextAttemptAt, now()),
-          });
+        case 'retryable': {
+          await handoffPublicationContinuation(
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.nextAttemptAt, now()),
+          );
           return;
-        case 'lease_held':
-          message.retry({ delaySeconds: retryUntil(result.retryAt, now()) });
+        }
+        case 'lease_held': {
+          await handoffPublicationContinuation(
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.retryAt, now()),
+          );
           return;
+        }
       }
     } catch (error) {
       reportConsumerFailure(error, 'publication', 'consume_publication_cleanup');
@@ -210,6 +253,7 @@ export async function routeWorkshopCleanupQueueBatch(
       batch,
       dependencies.getPublicationService,
       dependencies.now,
+      dependencies.sendQueueMessage,
     );
     return;
   }

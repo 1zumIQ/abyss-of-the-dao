@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   assetExpiryMessageCodec,
@@ -143,22 +143,117 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     const service: WorkshopPublicationCleanupService = {
       runCleanupById: async (cleanupBatchId) => cleanupBatchId === ids.cleanupBatch
         ? { status: 'continue' }
-        : {
-            status: 'workflow_wait',
-            nextAttemptAt: new Date(now + 2 * 60 * 60 * 1_000).toISOString(),
-          },
+        : { status: 'workflow_wait' },
     };
+    const send = vi.fn(async () => undefined);
 
     await handlePublicationCleanupBatch(
       queueBatch('publication', [continuation.message, workflowWait.message]),
       () => service,
       () => now,
+      send,
     );
 
-    expect(continuation.decisions).toEqual([{ kind: 'retry' }]);
-    expect(workflowWait.decisions).toEqual([{
+    expect(send).toHaveBeenCalledWith(
+      'publication_cleanup',
+      publicationCleanupMessageCodec.encode({
+        outboxId: ids.outbox,
+        cleanupBatchId: ids.cleanupBatch,
+      }),
+      {},
+    );
+    expect(send).toHaveBeenCalledWith(
+      'publication_cleanup',
+      publicationCleanupMessageCodec.encode({
+        outboxId: ids.outbox,
+        cleanupBatchId: ids.otherCleanupBatch,
+      }),
+      { delaySeconds: 60 },
+    );
+    expect(continuation.decisions).toEqual([{ kind: 'ack' }]);
+    expect(workflowWait.decisions).toEqual([{ kind: 'ack' }]);
+  });
+
+  it.each(['completed', 'terminal'] as const)(
+    'acknowledges a %s publication without scheduling duplicate work',
+    async (status) => {
+      const settled = queueMessage(publicationCleanupMessageCodec.encode({
+        outboxId: ids.outbox,
+        cleanupBatchId: ids.cleanupBatch,
+      }));
+      const send = vi.fn(async () => undefined);
+
+      await handlePublicationCleanupBatch(
+        queueBatch('publication', [settled.message]),
+        () => ({ runCleanupById: async () => ({ status }) }),
+        () => now,
+        send,
+      );
+
+      expect(send).not.toHaveBeenCalled();
+      expect(settled.decisions).toEqual([{ kind: 'ack' }]);
+    },
+  );
+
+  it.each([
+    [
+      'not_due' as const,
+      { status: 'not_due' as const, nextAttemptAt: new Date(now + 1_001).toISOString() },
+    ],
+    [
+      'retryable' as const,
+      { status: 'retryable' as const, nextAttemptAt: new Date(now + 1_001).toISOString() },
+    ],
+    [
+      'lease_held' as const,
+      { status: 'lease_held' as const, retryAt: new Date(now + 1_001).toISOString() },
+    ],
+  ])('reschedules the DB-authoritative %s result without spending Queue retries', async (
+    _status,
+    result,
+  ) => {
+    const delayed = queueMessage(publicationCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      cleanupBatchId: ids.cleanupBatch,
+    }));
+    const send = vi.fn(async () => undefined);
+
+    await handlePublicationCleanupBatch(
+      queueBatch('publication', [delayed.message]),
+      () => ({ runCleanupById: async () => result }),
+      () => now,
+      send,
+    );
+
+    expect(send).toHaveBeenCalledWith(
+      'publication_cleanup',
+      publicationCleanupMessageCodec.encode({
+        outboxId: ids.outbox,
+        cleanupBatchId: ids.cleanupBatch,
+      }),
+      { delaySeconds: 2 },
+    );
+    expect(delayed.decisions).toEqual([{ kind: 'ack' }]);
+  });
+
+  it('retries the current message when publication continuation self-send fails', async () => {
+    const continuation = queueMessage(publicationCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      cleanupBatchId: ids.cleanupBatch,
+    }));
+
+    await handlePublicationCleanupBatch(
+      queueBatch('publication', [continuation.message]),
+      () => ({ runCleanupById: async () => ({ status: 'continue' }) }),
+      () => now,
+      async () => {
+        throw new Error('Queue send unavailable');
+      },
+    );
+
+    expect(continuation.decisions).toEqual([{
       kind: 'retry',
-      delaySeconds: 2 * 60 * 60,
+      delaySeconds: 60,
     }]);
   });
 
