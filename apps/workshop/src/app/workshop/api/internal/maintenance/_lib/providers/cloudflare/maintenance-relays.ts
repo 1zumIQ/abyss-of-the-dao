@@ -6,9 +6,5 @@ function unsupportedPreviewRelay(_options?: unknown) {
   };
 }
 
-export const createWorkshopPreviewMaintenanceRelay =
-  unsupportedPreviewRelay;
-export const createWorkshopPublicationCleanupPreviewRelay =
-  unsupportedPreviewRelay;
 export const createWorkshopPreviewRegistryMaintenanceRelay =
   unsupportedPreviewRelay;

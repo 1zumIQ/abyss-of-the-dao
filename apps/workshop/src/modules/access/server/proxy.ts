@@ -29,7 +29,10 @@ export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
 export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
 
-const WORKSHOP_MAINTENANCE_PATH = '/workshop/api/internal/maintenance';
+const WORKSHOP_MAINTENANCE_PATHS = new Set([
+  '/workshop/api/internal/maintenance/consumer-cache',
+  '/workshop/api/internal/maintenance/registry',
+]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
@@ -79,7 +82,7 @@ export function classifyWorkshopAccessRequest(
   ) {
     return 'monitoring-machine';
   }
-  if (isPathOrDescendant(pathname, WORKSHOP_MAINTENANCE_PATH)) {
+  if (WORKSHOP_MAINTENANCE_PATHS.has(pathname)) {
     return 'maintenance-machine';
   }
   if (pathname === WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH) {

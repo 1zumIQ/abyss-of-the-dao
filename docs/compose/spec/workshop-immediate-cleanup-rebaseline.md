@@ -1,6 +1,6 @@
 ---
 feature: workshop-immediate-cleanup-rebaseline
-status: designed
+status: in-progress
 updated: 2026-08-26
 branch: preview-cf
 commits: pending
@@ -20,9 +20,10 @@ Workshop 的上传、规范化、挂载与清理改成一个 current-only、短�
 - Raw 声明字节只覆盖仍可能存在的 quarantine 对象；服务端写入已经结束后，targeted expiry cleanup 立即
   DELETE，再以 HEAD 确认不存在，随后原子释放 Raw reservation。不得再用 intent TTL 或固定轮询窗口
   代替 provider completion 与物理不存在证据。
-- normalization 的 8 MiB 峰值 headroom 只覆盖一次正在进行的规范化。取消或确定性规范化失败在状态事务
-  内立即释放它；可能晚到的 doomed canonical 对象继续由既有 planned → abandoning → abandoned GC、
-  3 分钟静默期、30 分钟 reconciliation 和 DELETE + HEAD 负责，但不再占用户可用额度。
+- normalization 的 8 MiB 峰值 headroom 只覆盖一次正在进行的规范化。创建 canonical plan 时已知精确
+  `byteLength`，同一事务把 8 MiB 峰值转换为 exact object allocation；取消或确定性失败立即释放仍存在的
+  headroom。可能晚到的 doomed canonical 对象继续由 planned → abandoning → abandoned GC、3 分钟静默期、
+  30 分钟 reconciliation 和 DELETE + HEAD 负责，其精确字节在最终物理核对完成前继续计量。
 - ready/attached 成功路径将 8 MiB headroom 转为真实 canonical byte allocation；Raw 删除确认后立即释放
   剩余 Raw reservation。所有额度投影仍由 profile ledger 与数据库 deferred validator 证明。
 - active canonical private object 首次变成零引用时，同一事务立即写 `asset_gc` Outbox，不再等待 24 小时；
@@ -72,12 +73,14 @@ Workshop 的上传、规范化、挂载与清理改成一个 current-only、短�
 
 - `reservedBytes` / profile reservation 的最终约束要明确区分 Raw 声明字节和 8 MiB normalization
   headroom 的生命周期，即使继续用一个求和字段，也不得再从状态组合反推出五小时或 24 小时 retention。
+  `planNormalizedImage` 首次冻结 exact `byteLength` 时，在同一事务从 intent/profile reservation 扣除完整
+  8 MiB，并将 exact bytes 计入 object-owned `unpublishedPrivateBlobBytes`；幂等重放不得重复转账。
 - cancel 可处理尚未完成 upload 的 `reserved` intent；terminal normalization failure 可处理
-  `processing` intent。两者都在稳定 package → usage → intent → permit → private-object 锁序中精确释放
-  8 MiB 一次，并立即调度 Raw expiry。已释放 headroom 的 doomed canonical physical bytes 不转成
-  unpublished allocation；它们只能进入 abandoning GC，不能再被挂载或激活。
-- normalization 成功原子地激活 canonical object、把其精确 `byteLength` 计入
-  `unpublishedPrivateBlobBytes`、释放 8 MiB headroom，并立即为初始零引用对象调度 GC。
+  `processing` intent。两者都在稳定 package → usage → intent → permit → private-object 锁序中精确释放尚未
+  转换的 8 MiB 一次，并立即调度 Raw expiry。已有 plan 时 headroom 已经转换为 exact object allocation；
+  failed object 只能进入 abandoning GC，不能再被挂载或激活，最终 reconciliation 精确释放 object bytes。
+- normalization 成功只激活已经按 exact bytes 计量的 canonical object，并立即为初始零引用对象调度 GC；
+  finalize 不再二次移动同一份额度。
 - active object 的最后一个 Draft/Submission 引用消失时，既有 allocation trigger 继续立即释放 logical
   quota；producer 在同一事务写 `availableAt = unreferencedAt` 的 `asset_gc` Outbox。旧消息与重新挂载竞态
   继续靠 row lock、reference count、state CAS 和 fail-closed attach 解决，不增加撤回消息机制。

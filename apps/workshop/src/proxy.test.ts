@@ -95,7 +95,8 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
-    ['/workshop/api/internal/maintenance/assets', 'POST', 'maintenance-machine'],
+    ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
+    ['/workshop/api/internal/maintenance/assets', 'POST', 'user'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST', 'blob-callback-machine'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET', 'session-read'],
     [WORKSHOP_AUTH_SESSION_PATH, 'POST', 'user'],
@@ -134,7 +135,7 @@ describe('Workshop access Proxy coverage', () => {
   it.each([
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
-    ['/workshop/api/internal/maintenance/assets', 'POST'],
+    ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
@@ -159,7 +160,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
-    ['/workshop/api/internal/maintenance/assets', 'POST'],
+    ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/flow`, 'POST'],
   ])('fails closed before any access I/O for disabled %s', async (
