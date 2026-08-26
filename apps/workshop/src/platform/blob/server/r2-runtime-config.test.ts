@@ -11,7 +11,6 @@ const baseEnvironment = Object.freeze({
   DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: 'a'.repeat(32),
   DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'r2-access-key-id',
   DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'r2-secret-access-key',
-  DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY: 'h'.repeat(32),
 });
 
 describe('Workshop R2 runtime configuration', () => {
@@ -19,7 +18,10 @@ describe('Workshop R2 runtime configuration', () => {
     ['development', 'daoyuan-workshop-preview'],
     ['preview', 'daoyuan-workshop-preview'],
     ['production', 'daoyuan-workshop'],
-  ] as const)('maps %s to isolated R2 buckets', (environment, prefix) => {
+  ] as const)('maps %s to isolated R2 buckets', (
+    environment,
+    prefix,
+  ) => {
     expect(resolveWorkshopR2RuntimeConfig({
       ...baseEnvironment,
       DAOYUAN_ENVIRONMENT: environment,

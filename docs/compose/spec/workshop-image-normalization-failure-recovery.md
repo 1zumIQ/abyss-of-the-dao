@@ -1,12 +1,17 @@
 ---
 feature: workshop-image-normalization-failure-recovery
-status: in-progress
+status: superseded
 updated: 2026-08-26
 branch: preview-cf
 commits: pending
 ---
 
 # Workshop Image Normalization Failure Recovery
+
+> Historical design record. Its quarantine, `abandoning`, provider-reconciliation,
+> and multi-hour Asset timing model is superseded by
+> [`workshop-immediate-cleanup-rebaseline.md`](./workshop-immediate-cleanup-rebaseline.md),
+> which is the current Asset lifecycle authority.
 
 ## [S1] Problem
 

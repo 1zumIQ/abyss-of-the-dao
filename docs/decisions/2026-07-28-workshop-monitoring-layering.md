@@ -1,5 +1,9 @@
 # ADR：分离 Workshop 监控职责并采用两小时维护周期
 
+> 本文的 Asset 5 小时 eligibility、24 小时 grace 等 Cron 时代时限已经由
+> [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
+> 取代；当前 Asset 生命周期以绝对 3 分钟 deadline 和 Queue 即时推进为准。两小时 Cron 仅保留为 reconciliation 兜底。
+
 > 状态：Accepted（代码、部署、L1 与状态页迁移已实施；L3 远端降频待
 > Better Stack MCP 支持）
 >

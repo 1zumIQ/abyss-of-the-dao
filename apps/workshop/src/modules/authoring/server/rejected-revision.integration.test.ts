@@ -93,14 +93,12 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
     await testDatabase.database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id,
-        package_record_id, draft_id, environment, quarantine_pathname,
-        declared_byte_length, reserved_bytes, private_object_id,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
+        package_record_id, draft_id, environment, declared_byte_length,
+        declared_media_type, reserved_bytes, private_object_id,
+        upload_deadline_at
       ) values (
-        $1, $2, $3, $4, $5, 'preview', $6, $7, $8, $9,
-        now() + interval '5 minutes',
-        now() + interval '6 hours',
-        now() + interval '6 hours'
+        $1, $2, $3, $4, $5, 'preview', $6, 'image/png', $7, $8,
+        now() + interval '3 minutes'
       )
     `, [
       uploadIntentId,
@@ -108,7 +106,6 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
       ownerProfileId,
       packageRecordId,
       sourceDraftId,
-      `quarantine/${uploadIntentId}/source`,
       declaredByteLength,
       reservedBytes,
       reservedObjectId,

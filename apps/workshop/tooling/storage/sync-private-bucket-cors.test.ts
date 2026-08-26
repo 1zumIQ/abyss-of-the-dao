@@ -37,15 +37,13 @@ describe('Workshop private bucket CORS synchronization', () => {
     });
   });
 
-  it('allows only the browser transfer methods, signed upload headers, and ETag', () => {
+  it('allows only signed browser reads', () => {
     expect(privateBucketCorsPolicy('production')).toEqual({
       rules: [{
         allowed: {
-          methods: ['GET', 'PUT'],
+          methods: ['GET'],
           origins: ['https://daoyuan.mayuworld.com'],
-          headers: ['Content-Type', 'If-None-Match'],
         },
-        exposeHeaders: ['ETag'],
       }],
     });
   });

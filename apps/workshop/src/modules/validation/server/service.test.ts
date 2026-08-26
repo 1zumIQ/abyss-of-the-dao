@@ -709,7 +709,10 @@ describe('Workshop validation service submission evidence', () => {
     const submission = submittedVersion(additiveCurrentVersionReportHash(report));
     const promoteSubmission = vi.fn<
       WorkshopValidationPersistence<null>['promoteSubmission']
-    >(async () => ({ ok: true, value: submission }));
+    >(async () => ({
+      ok: true,
+      value: { submission, cleanupOutboxIds: ['cleanup-outbox-id'] },
+    }));
     const persistence = persistenceMock({
       beginSubmission: async () => ({
         ok: true,
@@ -745,7 +748,10 @@ describe('Workshop validation service submission evidence', () => {
     });
 
     await expect(service.promoteValidatedSubmission(actor, null, command))
-      .resolves.toEqual({ outcome: 'submitted', submission, report });
+      .resolves.toEqual({
+        outcome: { outcome: 'submitted', submission, report },
+        cleanupOutboxIds: ['cleanup-outbox-id'],
+      });
     expect(promoteSubmission).toHaveBeenCalledTimes(1);
   });
 
@@ -770,7 +776,10 @@ describe('Workshop validation service submission evidence', () => {
     });
 
     await expect(service.promoteValidatedSubmission(actor, null, command))
-      .resolves.toEqual({ outcome: 'submitted', submission, report });
+      .resolves.toEqual({
+        outcome: { outcome: 'submitted', submission, report },
+        cleanupOutboxIds: [],
+      });
     expect(readRun).toHaveBeenCalledWith(null, {
       actor,
       validationRunId: submission.validationRunId,
@@ -803,7 +812,10 @@ describe('Workshop validation service submission evidence', () => {
     });
 
     await expect(service.promoteValidatedSubmission(actor, null, command))
-      .resolves.toEqual({ outcome: 'submitted', submission, report });
+      .resolves.toEqual({
+        outcome: { outcome: 'submitted', submission, report },
+        cleanupOutboxIds: [],
+      });
   });
 
   it.each([

@@ -1,5 +1,9 @@
 # ADR：Workshop cleanup 使用三条领域 Queue 与共享事务 Outbox
 
+> 本 ADR 中的 Asset 过期、Raw 生命周期与 24 小时 GC 策略已由
+> [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
+> 取代；当前时间与生命周期权威以新规格为准。三条 Queue 拓扑与 Cron reconciliation 角色仍然有效。
+
 > 状态：Accepted；设计已按用户指定的 T0/T1-only `grill-me` 边界收敛，尚未实施
 >
 > 日期：2026-08-16

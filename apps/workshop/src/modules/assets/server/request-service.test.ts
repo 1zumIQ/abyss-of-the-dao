@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+} from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type {
-  ServerOwnedBlobPathname,
-  WorkshopPrivateBlobStorePort,
-} from '@/platform/blob';
 
 import { createWorkshopImageAttachmentOperations } from './attachment-operations';
 import { createWorkshopImageUploadOperations } from './upload-operations';
@@ -25,8 +24,8 @@ const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37f05';
 const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f06';
 const expiryOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37f07';
 const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37f08';
-const uploadCallbackUrl =
-  'https://daoyuan.example/workshop/api/internal/blob/upload-completed';
+const createdAt = new Date('2026-08-13T12:00:00.000Z');
+const uploadDeadlineAt = new Date('2026-08-13T12:03:00.000Z');
 const request = new Request('https://daoyuan.example/workshop/api/assets/upload-intents', {
   method: 'POST',
 });
@@ -52,34 +51,14 @@ function requestIdentity(events: string[]): WorkshopRequestIdentity<typeof trans
   };
 }
 
-function privateStoreWith(
-  issueUploadGrant: WorkshopPrivateBlobStorePort['issueUploadGrant'] = async () => {
-    throw new Error('Unexpected upload grant');
-  },
-): WorkshopPrivateBlobStorePort {
-  const unused = async (): Promise<never> => {
-    throw new Error('Unexpected private Blob operation');
-  };
-  return {
-    access: 'private',
-    get: unused,
-    head: unused,
-    put: unused,
-    delete: unused,
-    issueUploadGrant,
-    handleUpload: unused,
-  };
-}
-
 describe('Workshop image asset request cleanup handoffs', () => {
-  it('defers the exact reserved-upload handoff after commit without changing its grant', async () => {
+  it('commits the three-minute reservation before deferring its exact expiry handoff', async () => {
     const events: string[] = [];
     const deferCleanupOutbox = vi.fn((outboxId: string) => {
       events.push(`deferred:${outboxId}`);
     });
     const beginUpload = vi.fn(async (_transaction, record) => {
       events.push('mutated');
-      const pathname = record.quarantinePathname as ServerOwnedBlobPathname;
       return {
         ok: true as const,
         value: {
@@ -90,35 +69,22 @@ describe('Workshop image asset request cleanup handoffs', () => {
             packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37f09',
             draftId: record.draftId,
             environment: record.environment,
-            quarantinePathname: pathname,
             declaredByteLength: record.declaredByteLength,
+            declaredMediaType: record.declaredMediaType,
             reservedBytes: record.reservedBytes,
-            uploadTokenExpiresAt: record.uploadTokenExpiresAt,
-            expiresAt: record.expiresAt,
+            uploadDeadlineAt: record.uploadDeadlineAt,
           },
           expiryOutboxId,
         },
       };
     });
-    const issueUploadGrant = vi.fn(async () => {
-      events.push('grant-issued');
-      return { type: 'blob.generate-client-token' as const, clientToken: 'opaque-client-token' };
-    });
     const generatedIds = [uploadIntentId, privateObjectId, expiryOutboxId];
     const operations = createWorkshopImageUploadOperations({
-      persistence: {
-        beginUpload,
-        authorizeUpload: vi.fn(),
-        getUploadCallbackDescriptor: vi.fn(),
-        recordUploadCallback: vi.fn(),
-      },
+      persistence: { beginUpload },
       requestIdentity: requestIdentity(events),
-      privateStore: privateStoreWith(issueUploadGrant),
       environment: 'preview',
-      uploadCallbackUrl,
-      runTransaction: operation => operation(transaction),
       generateId: () => generatedIds.shift()!,
-      now: () => new Date('2026-08-13T12:00:00.000Z'),
+      now: () => createdAt,
       deferCleanupOutbox,
     });
 
@@ -132,14 +98,27 @@ describe('Workshop image asset request cleanup handoffs', () => {
       },
     }, environment);
 
-    expect(response.data).toMatchObject({
-      uploadIntentId,
-      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-      uploadGrant: 'opaque-client-token',
+    expect(beginUpload).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      actor,
+      declaredByteLength: 128,
+      declaredMediaType: 'image/png',
+      reservedBytes: 128 + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      createdAt,
+      uploadDeadlineAt,
+      expiryOutboxId,
+    }));
+    expect(response).toEqual({
+      schemaVersion: 1,
+      data: {
+        uploadIntentId,
+        status: 'reserved',
+        uploadDeadlineAt: uploadDeadlineAt.toISOString(),
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      },
     });
     expect(response).not.toHaveProperty('expiryOutboxId');
     expect(events).toEqual([
-      'grant-issued',
       'mutated',
       'committed',
       `deferred:${expiryOutboxId}`,
@@ -185,6 +164,47 @@ describe('Workshop image asset request cleanup handoffs', () => {
     expect(response).toEqual({
       schemaVersion: 1,
       data: { draftId, assetId, revision: 2, status: 'attached' },
+    });
+    expect(response).not.toHaveProperty('gcOutboxId');
+    expect(events).toEqual(['mutated', 'committed', `deferred:${gcOutboxId}`]);
+  });
+
+  it('commits cancellation settlement before deferring canonical GC', async () => {
+    const events: string[] = [];
+    const deferCleanupOutbox = vi.fn((outboxId: string) => {
+      events.push(`deferred:${outboxId}`);
+    });
+    const cancelUpload = vi.fn(async () => {
+      events.push('mutated');
+      return {
+        ok: true as const,
+        value: { uploadIntentId, gcOutboxId },
+      };
+    });
+    const operations = createWorkshopImageAttachmentOperations({
+      persistence: { cancelUpload, attachImage: vi.fn() },
+      requestIdentity: requestIdentity(events),
+      environment: 'preview',
+      generateId: () => gcOutboxId,
+      now: () => createdAt,
+      deferCleanupOutbox,
+    });
+
+    const response = await operations.cancelUpload(request, {
+      schemaVersion: 1,
+      data: { uploadIntentId },
+    }, environment);
+
+    expect(cancelUpload).toHaveBeenCalledWith(transaction, {
+      actor,
+      environment: 'preview',
+      uploadIntentId,
+      cancelledAt: createdAt,
+      gcOutboxId,
+    });
+    expect(response).toEqual({
+      schemaVersion: 1,
+      data: { uploadIntentId, status: 'expired' },
     });
     expect(response).not.toHaveProperty('gcOutboxId');
     expect(events).toEqual(['mutated', 'committed', `deferred:${gcOutboxId}`]);

@@ -1,12 +1,18 @@
 ---
 feature: workshop-precommit-upload-grant
-status: delivered
-updated: 2026-08-13
+status: superseded
+updated: 2026-08-27
 branch: preview-cf
 commits: 3d8eaa44f53181e7afacd42d227dcb6542b72c88..b2f9492c2d392c4ab5c842154991040216478252
+superseded-by: workshop-immediate-cleanup-rebaseline
 ---
 
 # Workshop Precommit Upload Grant
+
+> 历史交付记录：其中的浏览器 presigned grant、`/workshop/api/assets/uploads`、provider callback 与 Raw
+> reconciliation horizon 已由
+> [`workshop-immediate-cleanup-rebaseline.md`](./workshop-immediate-cleanup-rebaseline.md) 的三分钟
+> same-origin server-owned upload 取代；本文后续内容只保留当时的设计与验证证据，不再是当前架构事实源。
 
 ## Report
 

@@ -11,6 +11,7 @@ import {
 import {
   commitWorkshopProfileMutation,
 } from '@/modules/identity/server/profile-persistence';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
@@ -40,6 +41,10 @@ export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationService<Transaction>,
   dispatcher: WorkshopValidationExecutionDispatcher,
+  deferCleanupOutbox: (
+    outboxId: string,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => void = deferWorkshopCleanupOutbox,
 ): WorkshopValidationRequestService {
   async function prepareAndEnqueue(
     request: Request,
@@ -71,14 +76,21 @@ export function createWorkshopValidationRequestService<Transaction>(
     command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<SubmitDraftOutcomeV1> {
-    const outcome = await requestIdentity.withMutationActor(
+    const mutation = await requestIdentity.withMutationActor(
       request,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await validation.promoteValidatedSubmission(actor, transaction, command),
       ),
       environment,
     );
-    return outcome.result;
+    for (const outboxId of mutation.result.cleanupOutboxIds) {
+      try {
+        deferCleanupOutbox(outboxId, environment ?? process.env);
+      } catch {
+        // The committed submission remains successful when fast Queue publication is unavailable.
+      }
+    }
+    return mutation.result.outcome;
   }
 
   return Object.freeze({

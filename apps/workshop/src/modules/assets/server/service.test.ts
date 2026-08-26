@@ -25,11 +25,12 @@ import {
 } from './maintenance-operations';
 import {
   createWorkshopImageNormalizationOperations,
+  type WorkshopImageNormalizer,
 } from './normalization-operations';
 import type {
+  NormalizeImageAdmission,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
-  ReservedImageClaim,
   WorkshopImageNormalizationPersistence,
 } from './persistence';
 import { createWorkshopImagePreviewOperations } from './preview-operations';
@@ -50,22 +51,15 @@ const claim: NormalizeImageClaim = Object.freeze({
   draftId: '019b1022-8a8e-7a86-96e8-3d458ac37205',
   privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37206',
   environment: 'preview',
-  quarantinePathname: (
-    'quarantine/019b1022-8a8e-7a86-96e8-3d458ac37201/source'
-  ) as ServerOwnedBlobPathname,
   declaredByteLength: 1,
-  uploadedByteLength: 1,
-  uploadedContentType: 'image/png',
-  uploadedEtag: 'source-etag',
-  expiresAt: new Date('2030-01-01T00:00:00.000Z'),
-  existingObject: null,
+  declaredMediaType: 'image/png',
+  uploadDeadlineAt: new Date('2030-01-01T00:00:00.000Z'),
 });
-const reservedClaim: ReservedImageClaim = Object.freeze({
-  kind: 'reserved',
+const admission: NormalizeImageAdmission = Object.freeze({
   uploadIntentId: claim.uploadIntentId,
-  environment: claim.environment,
-  quarantinePathname: claim.quarantinePathname,
   declaredByteLength: claim.declaredByteLength,
+  declaredMediaType: claim.declaredMediaType,
+  uploadDeadlineAt: claim.uploadDeadlineAt,
 });
 const request = new Request('https://workshop.example/workshop/api/assets/normalize', {
   method: 'POST',
@@ -106,7 +100,6 @@ const plannedObject: PersistedPrivateImageObject = Object.freeze({
   referenceCount: 0,
   quotaReleasedAt: null,
 });
-
 function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
   return {
     readActor: vi.fn(async () => actor),
@@ -126,27 +119,6 @@ function mutationIdentity(): WorkshopRequestIdentity<typeof transaction> {
   };
 }
 
-function rawRead() {
-  return {
-    metadata: {
-      pathname: claim.quarantinePathname,
-      url: 'https://private.example/source',
-      contentType: claim.uploadedContentType,
-      contentDisposition: 'inline',
-      cacheControl: 'private, no-store',
-      etag: claim.uploadedEtag,
-      size: claim.uploadedByteLength,
-      uploadedAt: new Date(0),
-    },
-    stream: new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(Uint8Array.of(1));
-        controller.close();
-      },
-    }),
-  };
-}
-
 function normalizationHarness(overrides: Readonly<{
   persistence?: Partial<WorkshopImageNormalizationPersistence<typeof transaction>>;
   privateStore?: Partial<WorkshopBlobStorePort<'private'>>;
@@ -154,16 +126,19 @@ function normalizationHarness(overrides: Readonly<{
     typeof transaction
   >>[0]['normalizeImage'];
   deferCleanupOutbox?: (outboxId: string) => void;
+  now?: () => Date;
 }> = {}) {
   const persistence: WorkshopImageNormalizationPersistence<typeof transaction> = {
-    recordUploadCallback: vi.fn(async () => ({ ok: true, value: undefined } as const)),
+    authorizeNormalization: vi.fn(async () => ({ ok: true, value: admission } as const)),
+    rejectNormalization: vi.fn(async () => ({
+      ok: true,
+      value: { gcOutboxId: null },
+    } as const)),
     claimNormalization: vi.fn(async () => ({ ok: true, value: claim } as const)),
     planNormalizedImage: vi.fn(async () => ({ ok: true, value: plannedObject } as const)),
-    renewNormalizationLease: vi.fn(async () => ({ ok: true, value: undefined } as const)),
-    releaseNormalization: vi.fn(async () => undefined),
     finalizeNormalization: vi.fn(async () => ({
       ok: true,
-      value: { metadata: normalizedMetadata, gcOutboxId: null },
+      value: { metadata: normalizedMetadata },
     } as const)),
     failNormalization: vi.fn(async () => ({
       ok: true,
@@ -173,7 +148,7 @@ function normalizationHarness(overrides: Readonly<{
   };
   const privateStore: WorkshopBlobStorePort<'private'> = {
     access: 'private',
-    get: vi.fn(async () => rawRead()),
+    get: vi.fn(async () => null),
     head: vi.fn(async () => null),
     put: vi.fn(async () => ({
       pathname: canonicalPathname,
@@ -199,107 +174,335 @@ function normalizationHarness(overrides: Readonly<{
         metadata: normalizedMetadata,
       })),
       generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37209',
-      now: () => new Date('2029-01-01T00:00:00.000Z'),
+      now: overrides.now ?? (() => new Date('2029-01-01T00:00:00.000Z')),
       deferCleanupOutbox: overrides.deferCleanupOutbox,
     }),
   };
 }
 
-describe('Workshop reserved upload reconciliation', () => {
-  it('confirms the server-owned quarantine object before advancing normalization', async () => {
-    const claimNormalization = vi.fn()
-      .mockResolvedValueOnce({ ok: true, value: reservedClaim } as const)
-      .mockResolvedValueOnce({ ok: true, value: claim } as const);
-    const recordUploadCallback = vi.fn(async () => ({
-      ok: true,
-      value: undefined,
-    } as const));
-    const head = vi.fn()
-      .mockResolvedValueOnce({
-        pathname: claim.quarantinePathname,
-        url: 'https://private.example/source',
-        contentType: 'image/png',
-        contentDisposition: 'inline',
-        cacheControl: 'private, no-store',
-        etag: 'source-etag',
-        size: 1,
-        uploadedAt: new Date(0),
-      })
-      .mockResolvedValueOnce(null);
-    const harness = normalizationHarness({
-      persistence: { claimNormalization, recordUploadCallback },
-      privateStore: { head },
-    });
+describe('Workshop image normalization admission', () => {
+  it('authorizes the current reserved intent before reading its binary body', async () => {
+    const harness = normalizationHarness();
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand))
-      .resolves.toMatchObject({ data: { uploadIntentId: claim.uploadIntentId, status: 'ready' } });
-    expect(recordUploadCallback).toHaveBeenCalledWith(transaction, {
+    await expect(harness.operations.authorizeNormalization(request, normalizeCommand))
+      .resolves.toEqual(admission);
+    expect(harness.persistence.authorizeNormalization).toHaveBeenCalledWith(transaction, {
+      actor,
       environment: 'preview',
       uploadIntentId: claim.uploadIntentId,
-      metadata: {
-        pathname: claim.quarantinePathname,
-        byteLength: 1,
-        contentType: 'image/png',
-        etag: 'source-etag',
-      },
-      uploadedAt: new Date('2029-01-01T00:00:00.000Z'),
+      authorizedAt: new Date('2029-01-01T00:00:00.000Z'),
     });
   });
 
-  it('rejects quarantine metadata drift before normalization starts', async () => {
+  it('durably rejects an admitted body and defers only committed GC work', async () => {
+    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
+    const deferCleanupOutbox = vi.fn();
     const harness = normalizationHarness({
       persistence: {
-        claimNormalization: vi.fn(async () => ({
+        rejectNormalization: vi.fn(async () => ({
           ok: true,
-          value: reservedClaim,
+          value: { gcOutboxId },
         } as const)),
       },
-      privateStore: {
-        head: vi.fn(async () => ({
-          pathname: claim.quarantinePathname,
-          url: 'https://private.example/source',
-          contentType: 'image/png',
-          contentDisposition: 'inline',
-          cacheControl: 'private, no-store',
-          etag: 'source-etag',
-          size: 2,
-          uploadedAt: new Date(0),
-        })),
-      },
+      deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand))
-      .rejects.toMatchObject({ code: 'UPLOAD_DECLARED_SIZE_MISMATCH' });
-  });
-});
-
-describe('Workshop image normalization lease fencing', () => {
-  it('finalizes an attested canonical write without a provider readback', async () => {
-    const get = vi.fn(async () => rawRead());
-    const harness = normalizationHarness({ privateStore: { get } });
-
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand))
-      .resolves.toMatchObject({ data: { status: 'ready', mimeType: 'image/webp' } });
-    expect(harness.privateStore.put).toHaveBeenCalledOnce();
-    expect(get).toHaveBeenCalledOnce();
-    expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
+    await expect(harness.operations.rejectNormalization(request, normalizeCommand))
+      .resolves.toBeUndefined();
+    expect(harness.persistence.rejectNormalization).toHaveBeenCalledWith(transaction, {
+      actor,
+      environment: 'preview',
+      uploadIntentId: claim.uploadIntentId,
+      rejectedAt: new Date('2029-01-01T00:00:00.000Z'),
+      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+    });
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
   });
 
-  it('does not start a canonical PUT after lease renewal loses ownership', async () => {
+  it('treats a concurrent authoritative terminal state as an idempotent rejection', async () => {
     const harness = normalizationHarness({
       persistence: {
-        renewNormalizationLease: vi.fn(async () => ({
+        rejectNormalization: vi.fn(async () => ({
           ok: false,
           code: 'UPLOAD_INTENT_STATE_CONFLICT',
         } as const)),
       },
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand))
-      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
-    expect(harness.privateStore.put).not.toHaveBeenCalled();
-    expect(harness.persistence.releaseNormalization).toHaveBeenCalledOnce();
+    await expect(harness.operations.rejectNormalization(request, normalizeCommand))
+      .resolves.toBeUndefined();
   });
+});
+
+describe('Workshop image normalization ownership', () => {
+  it('terminalizes the reserved intent when normalization capacity rejects the claim', async () => {
+    const deferCleanupOutbox = vi.fn();
+    const harness = normalizationHarness({
+      persistence: {
+        claimNormalization: vi.fn(async () => ({
+          ok: false,
+          code: 'NORMALIZATION_CAPACITY_EXCEEDED',
+        } as const)),
+      },
+      deferCleanupOutbox,
+    });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_CAPACITY_EXCEEDED' });
+    expect(harness.persistence.rejectNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
+    expect(harness.privateStore.put).not.toHaveBeenCalled();
+  });
+
+  it('finalizes an attested canonical write without a provider readback', async () => {
+    const normalizeImage = vi.fn(async () => ({
+      bytes: normalizedBytes,
+      metadata: normalizedMetadata,
+    }));
+    const harness = normalizationHarness({ normalizeImage });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).resolves.toMatchObject({
+      data: {
+        status: 'ready',
+        mimeType: 'image/webp',
+      },
+    });
+    expect(normalizeImage).toHaveBeenCalledWith({
+      bytes: Uint8Array.of(1),
+      declaredMediaType: 'image/png',
+    }, expect.objectContaining({
+      signal: expect.any(AbortSignal),
+      timeoutMs: expect.any(Number),
+    }));
+    expect(harness.persistence.claimNormalization).toHaveBeenCalledWith(transaction, {
+      actor,
+      environment: 'preview',
+      uploadIntentId: claim.uploadIntentId,
+      leaseId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+      claimedAt: new Date('2029-01-01T00:00:00.000Z'),
+      receivedByteLength: 1,
+      receivedMediaType: 'image/png',
+    });
+    expect(harness.privateStore.put).toHaveBeenCalledOnce();
+    expect(harness.privateStore.get).not.toHaveBeenCalled();
+    expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
+  });
+
+  it('finalizes a canonical write when the provider does not offer SHA attestation', async () => {
+    const harness = normalizationHarness({
+      privateStore: {
+        put: vi.fn(async () => ({
+          pathname: canonicalPathname,
+          url: 'https://private.example/canonical',
+          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+          contentDisposition: 'inline',
+          etag: 'canonical-etag',
+        })),
+      },
+    });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).resolves.toMatchObject({ data: { status: 'ready' } });
+    expect(harness.persistence.finalizeNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
+  });
+
+  it('passes one absolute signal to PUT and does not finalize after it aborts', async () => {
+    const abort = new AbortController();
+    const callerRequest = new Request(request, { signal: abort.signal });
+    let normalizerSignal: AbortSignal | undefined;
+    let putSignal: AbortSignal | undefined;
+    const normalizeImage = vi.fn<WorkshopImageNormalizer>(async (
+      _input,
+      options,
+    ) => {
+      normalizerSignal = options?.signal;
+      return { bytes: normalizedBytes, metadata: normalizedMetadata };
+    });
+    const put = vi.fn<WorkshopBlobStorePort<'private'>['put']>(async (input) => {
+      putSignal = input.signal;
+      abort.abort(new DOMException('caller disconnected', 'AbortError'));
+      return {
+        pathname: canonicalPathname,
+        url: 'https://private.example/canonical',
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+        contentDisposition: 'inline',
+        etag: 'canonical-etag',
+      };
+    });
+    const harness = normalizationHarness({
+      normalizeImage,
+      privateStore: { put },
+    });
+
+    await expect(harness.operations.normalizeUpload(
+      callerRequest,
+      normalizeCommand,
+      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+    )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(putSignal).toBe(normalizerSignal);
+    expect(putSignal?.aborted).toBe(true);
+    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+  });
+
+  it('settles a cancelled provider write as failure even after the upload deadline', async () => {
+    const startedAt = new Date('2029-01-01T00:00:00.000Z');
+    const uploadDeadlineAt = new Date(startedAt.getTime() + 3 * 60 * 1_000);
+    const clock = { value: startedAt };
+    const abort = new AbortController();
+    const callerRequest = new Request(request, { signal: abort.signal });
+    let settleProvider!: (
+      value: Awaited<ReturnType<WorkshopBlobStorePort<'private'>['put']>>,
+    ) => void;
+    const put = vi.fn<WorkshopBlobStorePort<'private'>['put']>(() => new Promise((resolve) => {
+      settleProvider = resolve;
+    }));
+    const lateClaim = Object.freeze({ ...claim, uploadDeadlineAt });
+    const harness = normalizationHarness({
+      persistence: {
+        claimNormalization: vi.fn(async () => ({ ok: true, value: lateClaim } as const)),
+      },
+      privateStore: { put },
+      now: () => new Date(clock.value),
+    });
+    const outcome = harness.operations.normalizeUpload(
+      callerRequest,
+      normalizeCommand,
+      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+    ).then(
+      value => ({ status: 'fulfilled' as const, value }),
+      error => ({ status: 'rejected' as const, error }),
+    );
+    await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+
+    abort.abort(new DOMException('caller disconnected', 'AbortError'));
+    await Promise.resolve();
+    expect(harness.persistence.failNormalization).not.toHaveBeenCalled();
+    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+
+    clock.value = new Date(uploadDeadlineAt.getTime() + 1);
+    settleProvider({
+      pathname: canonicalPathname,
+      url: 'https://private.example/canonical',
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      contentDisposition: 'inline',
+      etag: 'canonical-etag',
+      verifiedSha256: normalizedSha256,
+    });
+    await expect(outcome).resolves.toMatchObject({
+      status: 'rejected',
+      error: { code: 'NORMALIZATION_FAILED' },
+    });
+    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+    expect(harness.persistence.failNormalization).toHaveBeenCalledWith(transaction, {
+      claim: lateClaim,
+      failureCode: 'NORMALIZATION_FAILED',
+      failedAt: clock.value,
+      gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37209',
+    });
+  });
+
+  it('records failure without a provider readback when the canonical PUT fails', async () => {
+    const put = vi.fn(async () => {
+      throw new Error('provider rejected write');
+    });
+    const harness = normalizationHarness({
+      privateStore: { put },
+    });
+
+    await expect(harness.operations.normalizeUpload(
+      request,
+      normalizeCommand,
+      { bytes: Uint8Array.of(1), mediaType: 'image/png' },
+    )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(put).toHaveBeenCalledOnce();
+    expect(harness.privateStore.get).not.toHaveBeenCalled();
+    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+  });
+
+  it('preserves the provider failure when expiry has already settled the intent', async () => {
+    const providerFailure = new WorkshopImageError(
+      'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      'provider unavailable',
+    );
+    const harness = normalizationHarness({
+      persistence: {
+        failNormalization: vi.fn(async () => ({
+          ok: false,
+          code: 'UPLOAD_INTENT_STATE_CONFLICT',
+        } as const)),
+      },
+      privateStore: {
+        put: vi.fn(async () => { throw providerFailure; }),
+      },
+    });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).rejects.toBe(providerFailure);
+    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+    expect(harness.persistence.finalizeNormalization).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid provider write result without a provider readback', async () => {
+    const harness = normalizationHarness({
+      privateStore: {
+        put: vi.fn(async () => ({
+          pathname: canonicalPathname,
+          url: 'https://private.example/canonical',
+          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+          contentDisposition: 'inline',
+          etag: 'canonical-etag',
+          verifiedSha256: '0'.repeat(64),
+        })),
+      },
+    });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(harness.privateStore.put).toHaveBeenCalledOnce();
+    expect(harness.privateStore.get).not.toHaveBeenCalled();
+    expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+  });
+
+  it('releases the claim without planning when its absolute upload deadline has elapsed',
+    async () => {
+      const expiredClaim = Object.freeze({
+        ...claim,
+        uploadDeadlineAt: new Date('2028-12-31T23:59:59.999Z'),
+      });
+      const normalizeImage = vi.fn();
+      const harness = normalizationHarness({
+        persistence: {
+          claimNormalization: vi.fn(async () => ({
+            ok: true,
+            value: expiredClaim,
+          } as const)),
+        },
+        normalizeImage,
+      });
+
+      await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+        bytes: Uint8Array.of(1),
+        mediaType: 'image/png',
+      })).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+      expect(normalizeImage).not.toHaveBeenCalled();
+      expect(harness.persistence.planNormalizedImage).not.toHaveBeenCalled();
+      expect(harness.privateStore.put).not.toHaveBeenCalled();
+      expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
+    });
 
   it('records deterministic failure and defers only its committed cleanup handoff', async () => {
     const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37210';
@@ -317,10 +520,11 @@ describe('Workshop image normalization lease fencing', () => {
       deferCleanupOutbox,
     });
 
-    await expect(harness.operations.normalizeUpload(request, normalizeCommand))
-      .rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, {
+      bytes: Uint8Array.of(1),
+      mediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'SOURCE_DECODE_FAILED' });
     expect(harness.persistence.failNormalization).toHaveBeenCalledOnce();
-    expect(harness.persistence.releaseNormalization).not.toHaveBeenCalled();
     expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
     expect(harness.privateStore.delete).not.toHaveBeenCalled();
   });
@@ -460,7 +664,7 @@ describe('Workshop image preview streaming', () => {
             mimeType: 'image/webp',
             width: 1,
             height: 1,
-            byteLength: expected.byteLength,
+            byteLength: normalizedMetadata.byteLength,
             etag: 'etag',
           },
         } as const)),
@@ -485,41 +689,23 @@ describe('Workshop image preview streaming', () => {
 });
 
 describe('Workshop image maintenance liveness', () => {
-  it('claims one exact upload identity and settles only after delete plus HEAD', async () => {
-    const events: string[] = [];
-    const pathname = claim.quarantinePathname;
+  it('expires an intent in the database and defers only its committed GC handoff', async () => {
+    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37208';
+    const expireUpload = vi.fn(async () => ({
+      status: 'completed' as const,
+      gcOutboxId,
+    }));
+    const deferred: string[] = [];
     const privateStore = {
       access: 'private' as const,
       get: vi.fn(),
-      head: vi.fn(async () => {
-        events.push('head');
-        return null;
-      }),
+      head: vi.fn(),
       put: vi.fn(),
-      delete: vi.fn(async () => {
-        events.push('delete');
-      }),
+      delete: vi.fn(),
     };
-    const completeExpiredUpload = vi.fn(async () => {
-      events.push('settled');
-      return { status: 'completed' as const };
-    });
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
-        claimExpiredUpload: vi.fn(async () => ({
-          status: 'claimed' as const,
-          cleanup: {
-            uploadIntentId: claim.uploadIntentId,
-            cleanupLeaseId: claim.leaseId,
-            cleanupAttemptCount: 1,
-            ownerProfileId: actor.profileId,
-            quarantinePathname: pathname,
-            privateObject: null,
-          },
-          gcOutboxId: null,
-        })),
-        completeExpiredUpload,
-        failExpiredUpload: vi.fn(),
+        expireUpload,
         claimPrivateImageGc: vi.fn(),
         completePrivateImageGc: vi.fn(),
         failPrivateImageGc: vi.fn(),
@@ -529,33 +715,30 @@ describe('Workshop image maintenance liveness', () => {
       runTransaction: operation => operation(transaction),
       generateId: () => claim.leaseId,
       now: () => new Date('2029-01-01T00:00:00.000Z'),
+      deferCleanupOutbox: outboxId => deferred.push(outboxId),
     });
 
     await expect(operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
       status: 'completed',
     });
-    expect(events).toEqual(['delete', 'head', 'settled']);
+    expect(expireUpload).toHaveBeenCalledWith(transaction, {
+      environment: 'preview',
+      uploadIntentId: claim.uploadIntentId,
+      now: new Date('2029-01-01T00:00:00.000Z'),
+      gcOutboxId: claim.leaseId,
+    });
+    expect(deferred).toEqual([gcOutboxId]);
+    expect(privateStore.delete).not.toHaveBeenCalled();
+    expect(privateStore.head).not.toHaveBeenCalled();
   });
 
-  it('returns a provider retry only after the failure settlement commits', async () => {
+  it('returns an authoritative future deadline without touching provider storage', async () => {
     const retryAt = new Date('2029-01-01T00:01:00.000Z');
-    const failExpiredUpload = vi.fn(async () => ({ status: 'retryable' as const, retryAt }));
+    const expireUpload = vi.fn(async () => ({ status: 'not_due' as const, retryAt }));
+    const remove = vi.fn();
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
-        claimExpiredUpload: vi.fn(async () => ({
-          status: 'claimed' as const,
-          cleanup: {
-            uploadIntentId: claim.uploadIntentId,
-            cleanupLeaseId: claim.leaseId,
-            cleanupAttemptCount: 1,
-            ownerProfileId: actor.profileId,
-            quarantinePathname: claim.quarantinePathname,
-            privateObject: null,
-          },
-          gcOutboxId: null,
-        })),
-        completeExpiredUpload: vi.fn(),
-        failExpiredUpload,
+        expireUpload,
         claimPrivateImageGc: vi.fn(),
         completePrivateImageGc: vi.fn(),
         failPrivateImageGc: vi.fn(),
@@ -565,7 +748,7 @@ describe('Workshop image maintenance liveness', () => {
         get: vi.fn(),
         head: vi.fn(),
         put: vi.fn(),
-        delete: vi.fn(async () => { throw new Error('provider down'); }),
+        delete: remove,
       },
       environment: 'preview',
       runTransaction: operation => operation(transaction),
@@ -574,31 +757,26 @@ describe('Workshop image maintenance liveness', () => {
     });
 
     await expect(operations.runExpiryCleanup(claim.uploadIntentId)).resolves.toEqual({
-      status: 'retryable',
+      status: 'not_due',
       retryAt,
-      reason: 'provider_failure',
     });
-    expect(failExpiredUpload).toHaveBeenCalledOnce();
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('runs GC only for the pathname claimed by persistence', async () => {
     const pathname = canonicalPathname;
     const remove = vi.fn(async () => undefined);
+    const head = vi.fn(async () => null);
     const operations = createWorkshopImageAssetMaintenanceOperations({
       persistence: {
-        claimExpiredUpload: vi.fn(),
-        completeExpiredUpload: vi.fn(),
-        failExpiredUpload: vi.fn(),
+        expireUpload: vi.fn(),
         claimPrivateImageGc: vi.fn(async () => ({
           status: 'claimed' as const,
           cleanup: {
             privateObjectId: claim.privateObjectId,
             leaseId: claim.leaseId,
             pathname,
-            state: 'pending_delete' as const,
             deleteAttemptCount: 1,
-            pendingDeleteAt: new Date('2028-12-31T00:00:00.000Z'),
-            reconcileUntilAt: null,
           },
         })),
         completePrivateImageGc: vi.fn(async () => ({ status: 'completed' as const })),
@@ -607,7 +785,7 @@ describe('Workshop image maintenance liveness', () => {
       privateStore: {
         access: 'private',
         get: vi.fn(),
-        head: vi.fn(async () => null),
+        head,
         put: vi.fn(),
         delete: remove,
       },
@@ -622,6 +800,54 @@ describe('Workshop image maintenance liveness', () => {
     });
     expect(remove).toHaveBeenCalledWith(pathname, expect.objectContaining({
       signal: expect.any(AbortSignal),
+    }));
+    expect(head).toHaveBeenCalledWith(pathname, expect.objectContaining({
+      signal: expect.any(AbortSignal),
+    }));
+  });
+
+  it('keeps canonical GC retry authority when DELETE plus HEAD cannot be proven', async () => {
+    const retryAt = new Date('2029-01-01T00:01:00.000Z');
+    const failPrivateImageGc = vi.fn(async () => ({
+      status: 'retryable' as const,
+      retryAt,
+    }));
+    const operations = createWorkshopImageAssetMaintenanceOperations({
+      persistence: {
+        expireUpload: vi.fn(),
+        claimPrivateImageGc: vi.fn(async () => ({
+          status: 'claimed' as const,
+          cleanup: {
+            privateObjectId: claim.privateObjectId,
+            leaseId: claim.leaseId,
+            pathname: canonicalPathname,
+            deleteAttemptCount: 1,
+          },
+        })),
+        completePrivateImageGc: vi.fn(),
+        failPrivateImageGc,
+      },
+      privateStore: {
+        access: 'private',
+        get: vi.fn(),
+        head: vi.fn(async () => { throw new Error('provider down'); }),
+        put: vi.fn(),
+        delete: vi.fn(async () => undefined),
+      },
+      environment: 'preview',
+      runTransaction: operation => operation(transaction),
+      generateId: () => claim.leaseId,
+      now: () => new Date('2029-01-01T00:00:00.000Z'),
+    });
+
+    await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt,
+    });
+    expect(failPrivateImageGc).toHaveBeenCalledWith(transaction, expect.objectContaining({
+      privateObjectId: claim.privateObjectId,
+      leaseId: claim.leaseId,
+      failureCode: 'BLOB_DELETE_FAILED',
     }));
   });
 });

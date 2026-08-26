@@ -4,6 +4,8 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WorkshopImageError,
   attachNormalizedImageBodySchemaV1,
   attachNormalizedImageCommandSchemaV1,
   attachedNormalizedImageSchemaV1,
@@ -14,11 +16,11 @@ import {
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadBodySchemaV1,
   normalizeImageUploadCommandSchemaV1,
   normalizedImageUploadSchemaV1,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
+  workshopSourceImageMediaTypeSchema,
 } from '@/modules/assets/domain';
 import type {
   WorkshopImageAttachmentOperations,
@@ -50,57 +52,6 @@ import {
   projectWorkshopAssetError,
   workshopAssetError,
 } from './http';
-
-const uploadPathnameSchema = z.string().min(1).max(1_024).regex(/^[^\u0000\r\n]+$/u);
-const uploadProtocolTextSchema = z.string().max(4_096);
-const generateClientTokenBodyValidationSchema = z.strictObject({
-  type: z.literal('blob.generate-client-token'),
-  payload: z.strictObject({
-    pathname: uploadPathnameSchema,
-    clientPayload: uploadProtocolTextSchema.nullable(),
-    multipart: z.boolean(),
-    contentType: z.string().min(1).max(255).optional(),
-  }),
-});
-const uploadCompletedBodyValidationSchema = z.strictObject({
-  type: z.literal('blob.upload-completed'),
-  payload: z.strictObject({
-    blob: z.strictObject({
-      pathname: uploadPathnameSchema,
-      url: z.url(),
-      downloadUrl: z.url(),
-      contentType: z.string().min(1).max(255),
-      contentDisposition: z.string().min(1).max(1_024),
-      etag: z.string().min(1).max(1_024),
-    }),
-    tokenPayload: uploadProtocolTextSchema.min(1),
-  }),
-});
-// The Blob callback signature covers JSON.stringify(body), so validate the original
-// object without rebuilding its property order before the SDK verifies the signature.
-const generateClientTokenBodySchema = z.preprocess(
-  (value) => ({ original: value, candidate: value }),
-  z.strictObject({
-    original: z.unknown(),
-    candidate: generateClientTokenBodyValidationSchema,
-  }),
-).transform(({ original }) => original);
-const uploadCompletedBodySchema = z.preprocess(
-  (value) => ({ original: value, candidate: value }),
-  z.strictObject({
-    original: z.unknown(),
-    candidate: uploadCompletedBodyValidationSchema,
-  }),
-).transform(({ original }) => original);
-
-const generateClientTokenResultSchema = z.strictObject({
-  type: z.literal('blob.generate-client-token'),
-  clientToken: z.string().min(1).max(16_384),
-});
-const uploadCompletedResultSchema = z.strictObject({
-  type: z.literal('blob.upload-completed'),
-  response: z.literal('ok'),
-});
 
 const readableByteStreamSchema = z.custom<ReadableStream<Uint8Array>>(
   (value) => value instanceof ReadableStream,
@@ -149,6 +100,7 @@ type DynamicParameter = Readonly<Record<string, string>>;
 type WorkshopAssetHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   reportFailure?: WorkshopHttpFailureReporter;
+  now?: () => Date;
 }>;
 
 export type WorkshopAssetUploadHandlerDependencies =
@@ -246,10 +198,92 @@ function guardBrowserMutation(
     : workshopAssetError('FORBIDDEN', 403);
 }
 
+function parseExactContentLength(request: Request): number | null {
+  const value = request.headers.get('Content-Length');
+  if (value === null || !/^[1-9][0-9]*$/u.test(value)) return null;
+  const byteLength = Number(value);
+  return Number.isSafeInteger(byteLength) ? byteLength : null;
+}
+
+async function readWithAbort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  signal.throwIfAborted();
+  let rejectAbort: ((reason: unknown) => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAbort = reject;
+  });
+  const onAbort = () => rejectAbort?.(signal.reason);
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await Promise.race([reader.read(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function readExactNormalizationBody(
+  request: Request,
+  expectedByteLength: number,
+  deadlineAt: Date,
+  now: () => Date,
+): Promise<Uint8Array> {
+  const remainingMs = deadlineAt.getTime() - now().getTime();
+  if (remainingMs <= 0) {
+    throw new WorkshopImageError(
+      'UPLOAD_INTENT_EXPIRED',
+      'The image upload deadline has expired',
+    );
+  }
+  if (request.body === null) {
+    throw new WorkshopImageError(
+      'UPLOAD_DECLARED_SIZE_MISMATCH',
+      'The image upload body is missing',
+    );
+  }
+
+  const timeout = new AbortController();
+  const timeoutId = setTimeout(() => timeout.abort(new WorkshopImageError(
+    'UPLOAD_INTENT_EXPIRED',
+    'The image upload exceeded its deadline',
+  )), remainingMs);
+  const signal = AbortSignal.any([request.signal, timeout.signal]);
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(expectedByteLength);
+  let offset = 0;
+  try {
+    for (;;) {
+      const chunk = await readWithAbort(reader, signal);
+      if (chunk.done) break;
+      if (offset + chunk.value.byteLength > expectedByteLength) {
+        throw new WorkshopImageError(
+          'UPLOAD_DECLARED_SIZE_MISMATCH',
+          'The image upload body exceeds its declared byte length',
+        );
+      }
+      bytes.set(chunk.value, offset);
+      offset += chunk.value.byteLength;
+    }
+  } catch (error) {
+    await reader.cancel(error).catch(() => undefined);
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    reader.releaseLock();
+  }
+  if (offset !== expectedByteLength) {
+    throw new WorkshopImageError(
+      'UPLOAD_DECLARED_SIZE_MISMATCH',
+      'The image upload body is shorter than its declared byte length',
+    );
+  }
+  return bytes;
+}
+
 export function createWorkshopAssetUploadHttpHandlers(
   dependencies: WorkshopAssetUploadHandlerDependencies,
 ) {
-
   async function beginUpload(request: Request): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
@@ -271,54 +305,7 @@ export function createWorkshopAssetUploadHttpHandlers(
       return reportAssetFailure(dependencies, request, error, 'begin_upload');
     }
   }
-
-  async function generateUploadToken(request: Request): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    if (!hasNoQueryParameters(request)) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
-    const body = await parseWorkshopJson(
-      request,
-      generateClientTokenBodySchema,
-    );
-    if (!body.ok) return workshopAssetError(body.code, body.status);
-    try {
-      const result = await dependencies.getOperations().generateUploadToken(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(generateClientTokenResultSchema, result, {
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'generate_upload_token');
-    }
-  }
-
-  async function completeUpload(request: Request): Promise<Response> {
-    const unavailable = disabled(dependencies);
-    if (unavailable) return unavailable;
-    if (!hasNoQueryParameters(request)) {
-      return workshopAssetError('INVALID_REQUEST', 400);
-    }
-    const body = await parseWorkshopJson(request, uploadCompletedBodySchema);
-    if (!body.ok) return workshopAssetError(body.code, body.status);
-    try {
-      const result = await dependencies.getOperations().completeUpload(
-        request,
-        body.value,
-      );
-      return workshopBrowserJsonResponse(uploadCompletedResultSchema, result, {
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return reportAssetFailure(dependencies, request, error, 'complete_upload');
-    }
-  }
-
-  return Object.freeze({ beginUpload, generateUploadToken, completeUpload });
+  return Object.freeze({ beginUpload });
 }
 
 export function createWorkshopAssetNormalizationHttpHandler(
@@ -337,21 +324,93 @@ export function createWorkshopAssetNormalizationHttpHandler(
       uploadIntentParametersSchema,
     );
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
-    const { uploadIntentId } = parameters;
-    const parsed = await readCommand(
-      request,
-      normalizeImageUploadBodySchemaV1,
-    );
-    if (!parsed.ok) return parsed.response;
-    const command = assembleCommand(
-      normalizeImageUploadCommandSchemaV1,
-      parsed.command,
-      { uploadIntentId },
-    );
+    if (!hasNoQueryParameters(request)) {
+      return workshopAssetError('INVALID_REQUEST', 400);
+    }
+    const command = normalizeImageUploadCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: { uploadIntentId: parameters.uploadIntentId },
+    });
+    const operations = dependencies.getOperations();
+    let admission: Awaited<ReturnType<
+      WorkshopImageNormalizationOperations['authorizeNormalization']
+    >>;
     try {
-      const result = await dependencies.getOperations().normalizeUpload(
+      admission = await operations.authorizeNormalization(
         request,
         command,
+        dependencies.environment,
+      );
+    } catch (error) {
+      return reportAssetFailure(dependencies, request, error, 'normalize_upload');
+    }
+
+    const rejectAdmission = async (failure: Response | unknown): Promise<Response> => {
+      try {
+        await operations.rejectNormalization(
+          request,
+          command,
+          dependencies.environment,
+        );
+      } catch (error) {
+        return reportAssetFailure(
+          dependencies,
+          request,
+          error,
+          'reject_normalization',
+        );
+      }
+      return failure instanceof Response
+        ? failure
+        : reportAssetFailure(dependencies, request, failure, 'normalize_upload');
+    };
+
+    const contentLength = parseExactContentLength(request);
+    if (
+      contentLength === null
+      || request.headers.has('Transfer-Encoding')
+      || ![null, 'identity'].includes(request.headers.get('Content-Encoding'))
+    ) {
+      return rejectAdmission(workshopAssetError('INVALID_REQUEST', 400));
+    }
+    if (contentLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+      return rejectAdmission(workshopAssetError('PAYLOAD_TOO_LARGE', 413));
+    }
+    const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
+      request.headers.get('Content-Type'),
+    );
+    if (!mediaType.success) {
+      return rejectAdmission(workshopAssetError('UNSUPPORTED_MEDIA_TYPE', 415));
+    }
+    if (
+      contentLength !== admission.declaredByteLength
+      || mediaType.data !== admission.declaredMediaType
+    ) {
+      return rejectAdmission(new WorkshopImageError(
+        contentLength !== admission.declaredByteLength
+          ? 'UPLOAD_DECLARED_SIZE_MISMATCH'
+          : 'SOURCE_MEDIA_TYPE_MISMATCH',
+        'The source body does not match its upload intent declaration',
+      ));
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await readExactNormalizationBody(
+        request,
+        contentLength,
+        admission.uploadDeadlineAt,
+        dependencies.now ?? (() => new Date()),
+      );
+    } catch (error) {
+      return rejectAdmission(error);
+    }
+
+    try {
+      const result = await operations.normalizeUpload(
+        request,
+        command,
+        Object.freeze({ bytes, mediaType: mediaType.data }),
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
@@ -360,6 +419,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'normalize_upload');
     }
+
   };
 }
 

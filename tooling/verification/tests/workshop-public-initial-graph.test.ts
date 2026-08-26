@@ -332,7 +332,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'ordinary Assets requests and previews stay outside normalization and maintenance',
     entryFiles: [
       'apps/workshop/src/app/workshop/api/assets/upload-intents/route.ts',
-      'apps/workshop/src/app/workshop/api/assets/uploads/route.ts',
       'apps/workshop/src/app/workshop/api/assets/upload-intents/[uploadIntentId]/attach/route.ts',
       'apps/workshop/src/app/workshop/api/assets/upload-intents/[uploadIntentId]/cancel/route.ts',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route.ts',

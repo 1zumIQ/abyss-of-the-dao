@@ -19,7 +19,6 @@ export type WorkshopR2RuntimeConfig = Readonly<{
   privateBucketName: string;
   accessKeyId: string;
   secretAccessKey: string;
-  uploadCallbackHmacKey: string;
 }>;
 
 const VARIABLES = Object.freeze({
@@ -27,7 +26,6 @@ const VARIABLES = Object.freeze({
   accountId: 'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
   accessKeyId: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
   secretAccessKey: 'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-  uploadCallbackHmacKey: 'DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY',
 } as const);
 
 export type WorkshopR2ConfigurationVariable =
@@ -36,7 +34,6 @@ export type WorkshopR2ConfigurationVariable =
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const credentialSchema = z.string().min(16).max(4_096).regex(/^\S+$/u);
-const hmacKeySchema = z.string().min(32).max(4_096);
 const originSchema = z.string().max(2_048).refine((value) => {
   try {
     const url = new URL(value);
@@ -105,10 +102,5 @@ export function resolveWorkshopR2RuntimeConfig(
     privateBucketName: `${prefix}-private`,
     accessKeyId: required(credentialSchema, environment, VARIABLES.accessKeyId),
     secretAccessKey: required(credentialSchema, environment, VARIABLES.secretAccessKey),
-    uploadCallbackHmacKey: required(
-      hmacKeySchema,
-      environment,
-      VARIABLES.uploadCallbackHmacKey,
-    ),
   });
 }

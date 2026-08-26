@@ -678,17 +678,17 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 ### 9.2 资源约束
 
 - 作者只能上传图片二进制，不能为正式 release 填写任意第三方图片 URL。
-- 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
-- 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入；Cloudflare provider 经 Images binding 解码与校验，历史 Vercel provider 保留 sharp 实现。
+- 浏览器先创建一个绝对有效期为 3 分钟的 upload intent，再把 JPEG、PNG 或静态 WebP 作为同源 binary body 发送到该 intent 的 normalize endpoint。服务端在读取 body 前完成身份与 intent 校验，同时要求 exact `Content-Length`、声明 MIME 与实际流字节数一致；单次 source 上限固定为 10 MiB，不签发 provider PUT grant，也不允许跨小时恢复旧 intent。
+- 服务端只在完整有界读取 source bytes 后取得 normalization claim；source bytes 只存在于当前 invocation 内存，不写 Raw/quarantine 对象。服务端完整解码，并拒绝动画、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入；Cloudflare provider 经 Images binding 解码与校验，历史 Vercel provider 保留 sharp 实现。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
-- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。数据库以 `expiresAt` 的 6 小时 CHECK 约束 eligibility；已删除的 retention policy version 不再读取或持久化。
+- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化 plan 首次冻结 exact canonical bytes 时，把 8 MiB processing headroom 原子转换为该对象的 exact allocation；ready intent 短暂拥有初始零引用对象，attach 后清除这份 owner。plan 前失败、取消和 intent 到期立即释放未转换 reservation；plan 后失败统一把对象标记为 `pending_delete` 并立即交给 Asset GC Queue。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
 - 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；正式归档只写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
-- 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
+- 每个 profile 的 private Blob 创作配额为 128 MiB，按短期 upload reservation 与仍实际存在的不同 private canonical 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。对象失去最后 owner 后仍计量 exact bytes，直到 R2 `DELETE + HEAD` 成功结算；已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
-- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 24 小时保持零引用才进入垃圾回收。Production 资产维护任务每 2 小时复验并回收；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 26 小时`。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
-- 垃圾回收以 Neon 引用关系为事实源，使用 `active -> pending_delete -> deleted` 两阶段状态；标记后禁止建立新引用，删除前再次确认零引用，Blob 删除失败则保留 `pending_delete` 并重试。不得只根据 Blob `list()` 结果推断孤儿。
+- private 规范图片在失去最后一个 draft/submission 引用且没有未到期 ready intent owner 时记录 `unreferencedAt`，同一事务写立即可用的 `asset_gc` Outbox。Queue consumer 重新锁定对象并复验 owner、引用、环境、identity 与 lease 后才能删除；仍被任何可变草稿、不可变审核快照或短期 ready intent 引用的对象不是孤儿。
+- 垃圾回收以 Neon owner 与引用关系为事实源，对象状态固定为 `planned -> active | pending_delete -> deleted`；标记删除后禁止建立新引用，Queue consumer 在 provider I/O 前再次确认零 owner/引用，只有 R2 `DELETE + HEAD` 确认不存在后才释放 exact allocation。失败保留 `pending_delete` 并重试，不得只根据 Blob `list()` 结果推断孤儿。
 - release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到该 `packageRecordId/version` 前缀下的哈希 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
 - 管理员软删除整个 MOD/DLC 时，相关 release artifact、Blob 与引用全部保留，不进入清理流程。
@@ -829,7 +829,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 浏览器首次进入 Workshop 消费者界面时读取 signed RegistrySnapshot descriptor，以 Workshop 应用构建产物内置的 Production/Preview 公钥集合验签，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。运行时下载的 key registry 不能扩大浏览器信任根。
 - 目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享该浏览器会话固定的 `trustDomain + generation + indexSha256`。公开 SSR 可以独立读取当时的当前 Registry，但水合后的公共文案和交互必须重新投影到浏览器固定 Index；不通过 URL、Cookie、服务端 session 或页面 Lease 与 SSR 强制共享 generation。
 - 浏览器会话不追踪 `current.json`，Workshop 内部导航不换代；完整刷新才创建新会话。公开 publisher/作者页面仍属于消费者界面；authoring、review 和 admin 工作台不加入该会话。
-- descriptor 有效期固定 7 天。Cloudflare Production 与 Preview 各自的 Cron Trigger 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一幂等维护入口（三个 heavy maintenance 任务共用该周期，不附带 Workflow dispatch）；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。2 小时周期在最坏相位下提供约 11 次有效续签机会。两环境各自独立承担本环境维护，不存在 Production relay Preview。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
+- descriptor 有效期固定 7 天。Cloudflare Production 与 Preview 各自的 Cron Trigger 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行 Registry maintenance，并补发三条 cleanup lane 中已提交但尚未成功交接的 Outbox、观测 overdue；Cron 不扫描或执行 Asset/Publication cleanup。只有 descriptor 剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。2 小时周期在最坏相位下提供约 11 次有效续签机会。两环境各自独立承担本环境维护，不存在 Production relay Preview。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
 - 每个 trust domain 的专用公共 Cache Storage 最多保存一个已验证 descriptor+Index last-known-good，并在每次会话重新验证；它不保存 LocalSnapshot、actual/proposed、正文、内容 hash 或其它用户派生状态。ReleaseDocument 只使用普通 HTTP cache。
 - Index 包含全部受支持 CardManifest、每个公开 package/release 的求解事实和 ReleaseDocument/artifact 身份，不包含 PackageRelease entries/default/order/正文。版本求解得到精确 closure 后才按 hash 加载完整 ReleaseDocument。
 - Workshop 消费者 client layout 只拥有一个按需启动的 Worker，在共享会话中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
@@ -969,7 +969,10 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - 已发布 release 与审核提交快照不可变，不在数据库中原地迁移；可变草稿按既定 lazy migration 规则在下一次成功写操作中事务性保存为当前 schema。
 - 高频草稿保存保留整份 Draft Envelope 作为 immutable base，并以固定字段、relations、README、ordering、assets、单 entry 与单 style 为 owning slice；父行只推进全局 revision、materialized hash/bytes 与 updatedAt。初始 base hash/bytes 必须与初始内容身份相等；slice insert/update 必须和父行 CAS tuple 同属当前 PostgreSQL transaction，revision 与 updatedAt 必须匹配，既有地址只能递增，业务删除写 tombstone，只有父行级联删除才能物理删除 slice。父行 revision 的 deferred constraint trigger 要求提交前至少存在同事务 current-revision slice；ValidationSnapshot 在数据库门禁中从 base 加全部 slice 物化当前 Draft 后，才继续执行原 lineage、source hash、asset source 与 trusted catalog 检查。
 - 审核队列摘要是数据库拥有的有界派生投影，不是第二份 submission 内容事实。projection 引入前的历史行只允许在显式 phased backfill 中从仍受约束的 immutable submission content 执行一次 `NULL -> deterministic current envelope` 物化；该操作不得改写 content envelope、hash、snapshot/validation lineage 或其它 submission 字段，失败必须回滚并恢复 immutable trigger。projection 一旦存在即随 submission 不可变；未来版本由 reader 显式迁移，不能借 schema 升级重写历史 submission。
-- 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease 一一绑定并有两分钟 TTL，Blob fetch 与图片规范化计算只能在 permit admission 成功后开始。过期 permit 可回收，但任何最终状态写入仍须通过原 upload-intent lease fence。
+- 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease ID 一一绑定，
+  其有效性直接截止到该 intent 唯一的三分钟 `uploadDeadlineAt`，不再拥有独立 TTL 或续租策略。图片规范化计算与
+  canonical plan 只能在 permit admission 成功后开始；过期 permit 可按父 intent deadline 回收，任何最终状态写入仍须通过原
+  upload-intent lease ID 与同一个 deadline fence。
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
@@ -1039,14 +1042,19 @@ Cloudflare/Vercel 部署构建入口、应用启动、普通请求、`pnpm dev` 
 可缓存任务中隐式执行
 migration。
 
-Cloudflare consolidation cutover 只有两个固定环境的根入口：
+Workshop 当前基线收敛只有两个固定环境的根入口：
 `pnpm workshop:db:rebaseline:preview [--apply]` 与
 `pnpm workshop:db:rebaseline:production [--apply]`。workspace operator 归
 `apps/workshop/tooling/database` 所有；根脚本只通过对应的隔离 environment 精确转发，不在根
 workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、PostgreSQL、
 journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/deployment、
 对应环境两个 R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象 ledger 组合成
-一次 go/no-go 证据。两条命令都不能由 build、deploy、应用启动或 migration runner 隐式调用；
+一次 go/no-go 证据。无额外 operation flag 时，dry-run 与 `--apply` 都只指向同桶
+Asset 原地 rebaseline：精确删除并 HEAD 确认旧 Raw 对象不存在，保留非 Raw R2
+对象与 Registry/Publication 身份，然后原地应用当前 migration lineage。旧的全量 R2
+purge、database reset 与 Registry 重建只能通过额外显式的 `--destructive-reset`
+选择；该 flag 不是当前 Asset 收敛路径，也不能因缺省 flag 或旧 `--asset-in-place`
+语义进入。两条命令都不能由 build、deploy、应用启动或 migration runner 隐式调用；
 Production 入口存在不代表已获得 Production apply 或部署授权。
 
 operator 内部的证据采集、门禁判断、错误投影和步骤编排由环境无关的 rebaseline 模块实现；
@@ -1058,7 +1066,8 @@ Preview 完成验收后重新核验其资源、source fingerprint，并获得单
 Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 bucket 分别配置。
 operator 用数据库内版本化 control record、环境唯一 advisory lock、database default
 read-only 与 fresh-connection readback 持久化维护 fence；恢复运行必须匹配同一环境、endpoint、
-role、Cloudflare account/resource、migration tree、catalog 和初始 R2 inventory。它在破坏性
+role、Cloudflare account/resource、migration tree、catalog 和初始 R2 inventory。显式的
+`--destructive-reset` 分支在破坏性
 边界前紧邻确认 active Workflow、non-idle connection、open transaction 和数据库非终态 work
 均为 0，并完整分页枚举两个固定 bucket。对象先于数据库删除的顺序、partial failure、恢复
 checkpoint 与不可逆边界由
@@ -1120,11 +1129,10 @@ Workshop 对象存储 provider 固定为 Cloudflare R2（历史 Vercel 线仍以
 
 两个环境都以同名 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 注入当前环境 public bucket 的 canonical origin，但值必须分别指向各自 bucket；本地 development 只使用 Preview 值。它是用于构建计划冻结、公开 URL 编译与 artifact 闭包复验的运行时信任配置，必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。应用不得从 bucket/binding identity 或某个对象返回的 URL 推导该值，也不得在变量缺失或无效时跨环境回退。
 
-四个 bucket 分别挂载到对应环境的 Workshop Worker R2 binding（`WORKSHOP_PUBLIC_OBJECTS`/`WORKSHOP_PRIVATE_OBJECTS`）；public bucket 使用 R2 custom domain（Production 为 `workshop-objects.daoyuan.mayuworld.com`），不使用 `r2.dev`。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 release bucket。bucket 与 binding 凭据只存在于 Cloudflare Workers 环境配置，不写入仓库或架构文档。
+四个 bucket 分别挂载到对应环境的 Workshop Worker R2 binding（`WORKSHOP_PUBLIC_OBJECTS`/`WORKSHOP_PRIVATE_OBJECTS`）；public bucket 使用 R2 custom domain（Production 为 `workshop-objects.daoyuan.mayuworld.com`），不使用 `r2.dev`。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 release bucket。R2 访问凭据值只存在于 Cloudflare Workers 环境配置，不写入仓库或架构文档；运行时不支持 private bucket alias、fallback 或第二 binding。
 
 private Store 保存：
 
-- 短期 private quarantine 原始上传。
 - 草稿中新上传或替换后生成的规范 private 图片，以及 submission 对这些对象的不可变引用。
 - 必要的审核快照或派生预览资源。
 - Patch 1 目标中的正式签名 `.dymod`；当前 V1 public artifact 只保留到逐环境
@@ -1150,21 +1158,21 @@ private Store
 
 部署环境通过各自唯一的 bucket binding 选择物理 bucket，pathname 不再重复包含 `production/` 或 `preview/`，bucket identity 仍是对象身份的一部分。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
 
-客户端直传授权只能写入当前部署所连接 private bucket 的 quarantine 前缀；private bucket 的长期读写凭据只存在于 Worker binding，浏览器只能得到短期受限的 exact-object presigned PUT 令牌，public bucket 与 private bucket 不共用凭据。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
+private bucket 的写凭据只存在于 Worker binding。浏览器只把有界 source body 发送给当前环境的 Workshop Route Handler，不能取得 R2 PUT capability、bucket identity 或 pathname；private exact-object presigned capability 仅用于已经授权的读取。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
 
 Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取；正式图片发布到 Production public Store，Patch 1 正式 `.dymod` 发布到 Production private Store，Preview 同理。由于 Preview 与 Production Worker 只挂载各自环境的 bucket binding，Preview 运行时在凭证层无法读取或改写 Production 对象。
 
 Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私钥；bucket 隔离不能代替发布签名密钥隔离。
 
-按 package/release 前缀遍历适合运维核对和定位对象，但用量、配额和引用统计仍以 Neon 保存的 `byteLength` 与引用关系为事实源，不能仅靠对象存储 `list()` 结果计费或判断可删除性。作者上传通过 Workshop 授权端点取得受限客户端上传令牌，所有权、配额预留、大小、类型和最终引用仍由 Neon 记录与校验。
+按 package/release 前缀遍历适合运维核对和定位对象，但用量、配额和引用统计仍以 Neon 保存的 `byteLength` 与引用关系为事实源，不能仅靠对象存储 `list()` 结果计费或判断可删除性。作者上传通过 Workshop intent/normalize endpoints 完成，所有权、短期配额预留、大小、类型和最终引用均由 Neon 记录与校验。
 
 草稿区与正式发布区使用不同访问边界：
 
-- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
+- source upload 只在 Workshop invocation 内存中存在，intent 从创建起最多接收 3 分钟；完整 body admission 后立即释放 declared source reservation。plan 前取消或失败立即释放未转换的 8 MiB headroom；plan 后失败统一标记 `pending_delete` 并交给 Asset GC Queue，exact object bytes 持续计量到 R2 `DELETE + HEAD` 确认不存在后再释放。
 - 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
 - 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private bucket 对象；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
 - 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入 private Store 的同一逻辑前缀 `artifact.dymod`，再生成只引用这些新 public 图片 URL 的签名 manifest。
-- 零引用 private 规范草稿对象连续保留 24 小时后按 Neon 两阶段状态回收；资产维护每 2 小时运行，正常首轮回收不晚于 `unreferencedAt + 26 小时`。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
+- private 规范草稿对象失去最后引用和短期 ready owner 后立即进入 Neon 两阶段 GC；Queue consumer 在 provider I/O 前重新验证零引用与 identity。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
 ### 12.4 Redis
@@ -1209,7 +1217,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - 删除整个未发布 package 不新增 withdrawn 状态，也不保留审核墓碑或空 package shell；删除完成后释放该 owner 名下的 `slug`。
 - 数据库级联只删除 Neon 记录和 Blob 引用。private Blob 二进制仍由既有零引用标记与延迟垃圾回收处理，HTTP 删除请求不得同步遍历和删除对象存储。
 - 若首发 ReleasePublication 已经规划或写入 public 对象，硬删除事务必须先把其完整 ReleasePublicationObject 清单复制为独立 BlobCleanupBatch/BlobCleanupItem；cleanup 记录不以 package 为级联父记录，并保存环境/Store、pathname、已知哈希/长度及关联 `workflowRunId`，随后才能级联删除 package 领域记录并释放 slug。
-- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
+- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。Publication Queue 的正常 continuation 发送同一 current payload 后确认当前消息，active Workflow 每 60 秒检查一次；两小时 Cron 只补发已提交但尚未交接的 Outbox 并观测逾期，不决定正常清理时延。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
 - 硬删除与最终 PackageRelease 事务使用同一数据库互斥条件：正式 release 先创建则删除失败；删除先提交则旧 Workflow 永远不能再创建 release。已正式发布 public 对象不进入 cleanup，管理员软删除也不会触发 Blob 清理。
 
 ### 13.2 已发布 MOD/DLC 软删除
@@ -1254,7 +1262,7 @@ Workshop 页面：
 - 限制字段长度、文件数量、单文件大小、总展开大小和压缩比。
 - 验证 MIME 与真实解码结果，不信任扩展名和客户端 Content-Type。
 - 图片处理必须使用 `sharp` 作为 owning workspace 的显式直接依赖；不得依赖 Next.js 的传递依赖，也不得手写图片格式、EXIF 或编解码逻辑。
-- 草稿上传只接受 JPEG、PNG 与静态 WebP。原始上传在 private quarantine 中用 `sharp` 完整解码、拒绝动画或无法解码的输入、执行尺寸与像素上限，并先调用 `.autoOrient()` 将 EXIF 方向应用到像素，再缩放和编码为保留透明通道的静态 WebP。
+- 草稿上传只接受 JPEG、PNG 与静态 WebP。Workshop 对有界内存中的 source bytes 用 owning normalizer 完整解码、拒绝动画或无法解码的输入、执行尺寸与像素上限，并先调用 `.autoOrient()` 将 EXIF 方向应用到像素，再缩放和编码为保留透明通道的静态 WebP；source bytes 不写入对象存储。
 - 输出依赖 `sharp` 默认的 sRGB 转换与全元数据剥离；流水线禁止调用 `keepMetadata()`、`withMetadata()` 或其它保留/写回 EXIF、ICC、XMP、IPTC 的 API。
 - `blobId`、SHA-256、尺寸、媒体类型和字节数全部针对规范化后的 private WebP 计算；审核批准时只重新验证并复制相同字节，不再次转码。原始上传文件不进入 public Blob，也不提供公开下载。
 - 正式发布只允许 Workshop Blob 图片引用。

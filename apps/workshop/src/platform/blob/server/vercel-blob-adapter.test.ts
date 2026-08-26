@@ -1,5 +1,3 @@
-import { createHmac } from 'node:crypto';
-
 import { describe, expect, it, type MockedFunction, vi } from 'vitest';
 import {
   BlobNotFoundError,
@@ -8,14 +6,11 @@ import {
   type HeadBlobResult,
   type PutBlobResult,
 } from '@vercel/blob';
-import { getPayloadFromClientToken } from '@vercel/blob/client';
-
 import {
-  buildQuarantineBlobPathname,
+  buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
 } from '../pathnames';
 import { WorkshopBlobReadIntegrityError } from '../bounded-read';
-import type { WorkshopClientUploadRequest } from '../port';
 import {
   createVercelBlobPlatform,
   createVercelRegistryCurrentPointerStore,
@@ -24,7 +19,6 @@ import {
   WORKSHOP_BLOB_OPERATION_TIMEOUT_MS,
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,
-  WorkshopBlobProtocolError,
 } from './vercel-blob-adapter';
 
 const config = {
@@ -32,11 +26,13 @@ const config = {
   publicToken: 'public-token',
   privateToken: 'private-token',
 };
-const pathname = buildQuarantineBlobPathname({
-  uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac37f04',
+const pathname = buildPrivateImageBlobPathname({
+  packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+  draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f02',
+  privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37f03',
+  sha256: 'a'.repeat(64),
 });
 const registryCurrentPathname = buildRegistryCurrentBlobPathname();
-const completedNoop: NonNullable<WorkshopClientUploadRequest['completed']> = async () => undefined;
 
 const writeResult: PutBlobResult = {
   pathname,
@@ -91,23 +87,17 @@ function operationMocks(): {
   head: MockedFunction<VercelBlobOperations['head']>;
   put: MockedFunction<VercelBlobOperations['put']>;
   del: MockedFunction<VercelBlobOperations['del']>;
-  handleUpload: MockedFunction<VercelBlobOperations['handleUpload']>;
 } {
   const get = vi.fn<VercelBlobOperations['get']>().mockImplementation(async () => successfulGet());
   const head = vi.fn<VercelBlobOperations['head']>().mockResolvedValue(headResult);
   const put = vi.fn<VercelBlobOperations['put']>().mockResolvedValue(writeResult);
   const del = vi.fn<VercelBlobOperations['del']>().mockResolvedValue();
-  const handleUpload = vi.fn<VercelBlobOperations['handleUpload']>().mockResolvedValue({
-    type: 'blob.generate-client-token',
-    clientToken: 'client-token',
-  });
   return {
-    operations: { get, head, put, del, handleUpload },
+    operations: { get, head, put, del },
     get,
     head,
     put,
     del,
-    handleUpload,
   };
 }
 
@@ -191,7 +181,7 @@ describe('Vercel Blob adapter', () => {
     await read?.stream.cancel();
   });
 
-  it('makes every server write deterministic and non-overwriting', async () => {
+  it('keeps writes deterministic without fabricating provider SHA attestation', async () => {
     const mocks = operationMocks();
     const platform = createVercelBlobPlatform(config, mocks.operations);
     const body = Buffer.from([1, 2, 3]);
@@ -202,10 +192,12 @@ describe('Vercel Blob adapter', () => {
       contentType: 'image/webp',
       cacheControlMaxAge: 60,
       maximumSizeInBytes: 8 * 1024 * 1024,
+      expectedSha256: 'ab'.repeat(32),
     });
     expect(privateWrite).toMatchObject({ etag: 'etag', pathname });
     expect(privateWrite).toHaveProperty('url', 'https://blob.example/object');
     expect(privateWrite).not.toHaveProperty('downloadUrl');
+    expect(privateWrite).not.toHaveProperty('verifiedSha256');
 
     expect(mocks.put).toHaveBeenCalledWith(pathname, body, {
       access: 'private',
@@ -876,437 +868,4 @@ describe('Vercel Blob adapter', () => {
     );
   });
 
-  it('forces direct-upload tokens to the private store and exact non-overwriting path', async () => {
-    const mocks = operationMocks();
-    const validUntil = Date.now() + 10 * 60 * 1_000;
-    mocks.handleUpload.mockImplementationOnce(async (options) => {
-      const policy = await options.onBeforeGenerateToken(pathname, 'payload', false);
-      expect(options.token).toBe('private-token');
-      expect(policy).toEqual({
-        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maximumSizeInBytes: 10 * 1024 * 1024,
-        validUntil,
-        tokenPayload: 'signed-intent',
-        callbackUrl: 'https://example.test/workshop/api/assets/upload',
-        addRandomSuffix: false,
-        allowOverwrite: false,
-      });
-      return { type: 'blob.generate-client-token', clientToken: 'client-token' };
-    });
-    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>(async () => ({
-      pathname,
-      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maximumSizeInBytes: 10 * 1024 * 1024,
-      validUntil,
-      tokenPayload: 'signed-intent',
-      callbackUrl: 'https://example.test/workshop/api/assets/upload',
-    }));
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.generate-client-token',
-        payload: { pathname, clientPayload: 'payload', multipart: false },
-      },
-      authorize,
-      completed: completedNoop,
-    })).resolves.toEqual({
-      type: 'blob.generate-client-token',
-      clientToken: 'client-token',
-    });
-    expect(authorize).toHaveBeenCalledWith(
-      pathname,
-      'payload',
-      false,
-      { signal: expect.any(AbortSignal) },
-    );
-  });
-
-  it('reuses the provider token path for a preauthorized precommit grant', async () => {
-    const mocks = operationMocks();
-    const validUntil = Date.now() + 5 * 60 * 1_000;
-    mocks.handleUpload.mockImplementationOnce(async (options) => {
-      expect(options.body).toEqual({
-        type: 'blob.generate-client-token',
-        payload: {
-          pathname,
-          clientPayload: 'upload-intent',
-          multipart: false,
-        },
-      });
-      await expect(options.onBeforeGenerateToken(
-        pathname,
-        'upload-intent',
-        false,
-      )).resolves.toMatchObject({
-        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maximumSizeInBytes: 1_024,
-        validUntil,
-        tokenPayload: 'upload-intent',
-        addRandomSuffix: false,
-        allowOverwrite: false,
-      });
-      return { type: 'blob.generate-client-token', clientToken: 'precommit-token' };
-    });
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await expect(platform.privateStore.issueUploadGrant({
-      request: new Request('https://example.test/workshop/api/assets/upload-intents', {
-        method: 'POST',
-      }),
-      uploadPolicy: {
-        pathname,
-        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maximumSizeInBytes: 1_024,
-        validUntil,
-        tokenPayload: 'upload-intent',
-        callbackUrl: 'https://example.test/workshop/api/internal/blob/upload-completed',
-      },
-      contentType: 'image/webp',
-    })).resolves.toEqual({
-      type: 'blob.generate-client-token',
-      clientToken: 'precommit-token',
-    });
-  });
-
-  it('maps upload completion without exposing provider-specific result types', async () => {
-    const mocks = operationMocks();
-    mocks.handleUpload.mockImplementationOnce(async (options) => {
-      await options.onUploadCompleted?.({
-        blob: writeResult,
-        tokenPayload: 'intent-envelope',
-      });
-      return { type: 'blob.upload-completed', response: 'ok' };
-    });
-    const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
-      async () => undefined,
-    );
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.upload-completed',
-        payload: { blob: writeResult, tokenPayload: 'intent-envelope' },
-      },
-      authorize: async () => {
-        throw new Error('not reached');
-      },
-      completed,
-    });
-
-    expect(completed).toHaveBeenCalledWith(
-      {
-        blob: expect.objectContaining({
-          pathname,
-          etag: 'etag',
-          url: 'https://blob.example/object',
-        }),
-        tokenPayload: 'intent-envelope',
-      },
-      { signal: expect.any(AbortSignal) },
-    );
-    expect(completed.mock.calls[0]?.[0].blob).not.toHaveProperty('downloadUrl');
-  });
-
-  it('preserves provider JSON key order for real SDK callback HMAC verification', async () => {
-    const privateToken = 'vercel_blob_rw_privatestore_privatesecret';
-    const providerOrderedBody = {
-      type: 'blob.upload-completed' as const,
-      payload: {
-        blob: {
-          url: 'https://blob.example/provider-object',
-          downloadUrl: 'https://blob.example/provider-object?download=1',
-          pathname,
-          contentType: 'image/webp',
-          contentDisposition: 'inline',
-          etag: 'provider-etag',
-        },
-        tokenPayload: 'server-owned-provider-intent',
-      },
-    };
-    const signature = createHmac('sha256', privateToken)
-      .update(JSON.stringify(providerOrderedBody))
-      .digest('hex');
-    const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
-      async () => undefined,
-    );
-    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>();
-    const platform = createVercelBlobPlatform({
-      environment: 'preview',
-      publicToken: 'vercel_blob_rw_publicstore_publicsecret',
-      privateToken,
-    });
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', {
-        method: 'POST',
-        headers: { 'x-vercel-signature': signature },
-      }),
-      body: providerOrderedBody,
-      authorize,
-      completed,
-    })).resolves.toEqual({ type: 'blob.upload-completed', response: 'ok' });
-
-    expect(authorize).not.toHaveBeenCalled();
-    expect(completed).toHaveBeenCalledWith(
-      {
-        blob: {
-          pathname,
-          url: 'https://blob.example/provider-object',
-          contentType: 'image/webp',
-          contentDisposition: 'inline',
-          etag: 'provider-etag',
-        },
-        tokenPayload: 'server-owned-provider-intent',
-      },
-      { signal: expect.any(AbortSignal) },
-    );
-  });
-
-  it.each([
-    ['missing', undefined],
-    ['forged', 'not-a-valid-provider-signature'],
-  ])('rejects a %s callback signature before completing an upload', async (
-    _name,
-    signature,
-  ) => {
-    const privateToken = 'vercel_blob_rw_privatestore_privatesecret';
-    const providerBody = {
-      type: 'blob.upload-completed' as const,
-      payload: {
-        blob: {
-          url: 'https://blob.example/provider-object',
-          downloadUrl: 'https://blob.example/provider-object?download=1',
-          pathname,
-          contentType: 'image/webp',
-          contentDisposition: 'inline',
-          etag: 'provider-etag',
-        },
-        tokenPayload: 'server-owned-provider-intent',
-      },
-    };
-    const completed = vi.fn<
-      NonNullable<WorkshopClientUploadRequest['completed']>
-    >(async () => undefined);
-    const platform = createVercelBlobPlatform({
-      environment: 'preview',
-      publicToken: 'vercel_blob_rw_publicstore_publicsecret',
-      privateToken,
-    });
-    const headers = new Headers();
-    if (signature) headers.set('x-vercel-signature', signature);
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request(
-        'https://example.test/workshop/api/internal/blob/upload-completed',
-        { method: 'POST', headers },
-      ),
-      body: providerBody,
-      authorize: async () => {
-        throw new Error('not reached');
-      },
-      completed,
-    })).rejects.toBeInstanceOf(Error);
-    expect(completed).not.toHaveBeenCalled();
-  });
-
-  it('rejects malformed vendor events before invoking the SDK or authorization', async () => {
-    const mocks = operationMocks();
-    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>();
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.generate-client-token',
-        payload: { pathname, clientPayload: null, multipart: 'false' },
-      },
-      authorize,
-      completed: completedNoop,
-    })).rejects.toEqual(expect.objectContaining({
-      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-      boundary: 'request',
-    }));
-    expect(authorize).not.toHaveBeenCalled();
-    expect(mocks.handleUpload).not.toHaveBeenCalled();
-  });
-
-  it('requires a non-empty server-owned completion payload in every authorization policy', async () => {
-    const mocks = operationMocks();
-    mocks.handleUpload.mockImplementationOnce(async (options) => {
-      await options.onBeforeGenerateToken(pathname, null, false);
-      throw new Error('Expected policy rejection');
-    });
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.generate-client-token',
-        payload: { pathname, clientPayload: null, multipart: false },
-      },
-      authorize: async () => ({
-        pathname,
-        allowedContentTypes: ['image/webp'],
-        maximumSizeInBytes: 10,
-        validUntil: Date.now() + 60_000,
-      } as never),
-      completed: completedNoop,
-    })).rejects.toBeInstanceOf(WorkshopBlobProtocolError);
-  });
-
-  it('bounds stalled direct-upload authorization callbacks', async () => {
-    vi.useFakeTimers();
-    try {
-      const mocks = operationMocks();
-      mocks.handleUpload.mockImplementationOnce(async (options) => {
-        await options.onBeforeGenerateToken(pathname, null, false);
-        return { type: 'blob.generate-client-token', clientToken: 'not-reached' };
-      });
-      const platform = createVercelBlobPlatform(config, mocks.operations);
-      let callbackSignal: AbortSignal | undefined;
-
-      const result = platform.privateStore.handleUpload({
-        request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-        body: {
-          type: 'blob.generate-client-token',
-          payload: { pathname, clientPayload: null, multipart: false },
-        },
-        authorize: async (_pathname, _payload, _multipart, context) => {
-          callbackSignal = context?.signal;
-          return new Promise<never>(() => undefined);
-        },
-        completed: completedNoop,
-      });
-      const rejection = expect(result).rejects.toBeInstanceOf(WorkshopBlobOperationTimeoutError);
-      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
-
-      await rejection;
-      expect(callbackSignal).toMatchObject({
-        aborted: true,
-        reason: expect.any(WorkshopBlobOperationTimeoutError),
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('does not start a late provider completion callback after the deadline', async () => {
-    vi.useFakeTimers();
-    try {
-      const mocks = operationMocks();
-      mocks.handleUpload.mockImplementationOnce((options) => new Promise((resolve, reject) => {
-        setTimeout(() => {
-          options.onUploadCompleted?.({
-            blob: writeResult,
-            tokenPayload: 'late-provider-intent',
-          }).then(
-            () => resolve({ type: 'blob.upload-completed', response: 'ok' }),
-            reject,
-          );
-        }, WORKSHOP_BLOB_OPERATION_TIMEOUT_MS + 1);
-      }));
-      const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
-        async () => undefined,
-      );
-      const platform = createVercelBlobPlatform(config, mocks.operations);
-
-      const result = platform.privateStore.handleUpload({
-        request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-        body: {
-          type: 'blob.upload-completed',
-          payload: { blob: writeResult, tokenPayload: 'late-provider-intent' },
-        },
-        authorize: async () => {
-          throw new Error('not reached');
-        },
-        completed,
-      });
-      const rejection = expect(result).rejects.toBeInstanceOf(WorkshopBlobOperationTimeoutError);
-      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
-      await rejection;
-      await vi.advanceTimersByTimeAsync(1);
-
-      expect(completed).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('refuses to sign a client pathname that differs from the server-owned policy', async () => {
-    const mocks = operationMocks();
-    mocks.handleUpload.mockImplementationOnce(async (options) => {
-      await options.onBeforeGenerateToken('quarantine/client-selected/source', null, false);
-      throw new Error('Expected pathname rejection');
-    });
-    const platform = createVercelBlobPlatform(config, mocks.operations);
-
-    await expect(platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.generate-client-token',
-        payload: {
-          pathname: 'quarantine/client-selected/source',
-          clientPayload: null,
-          multipart: false,
-        },
-      },
-      authorize: async () => ({
-        pathname,
-        allowedContentTypes: ['image/jpeg'],
-        maximumSizeInBytes: 10,
-        validUntil: Date.now() + 60_000,
-        tokenPayload: 'server-owned-intent',
-      }),
-      completed: completedNoop,
-    })).rejects.toEqual(expect.objectContaining({
-      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-      boundary: 'policy',
-    }));
-  });
-
-  it('encodes the exact path and restrictions with the real Blob token helper', async () => {
-    const validUntil = Date.now() + 10 * 60 * 1_000;
-    const platform = createVercelBlobPlatform({
-      environment: 'preview',
-      publicToken: 'vercel_blob_rw_publicstore_publicsecret',
-      privateToken: 'vercel_blob_rw_privatestore_privatesecret',
-    });
-
-    const result = await platform.privateStore.handleUpload({
-      request: new Request('https://example.test/workshop/api/assets/upload', { method: 'POST' }),
-      body: {
-        type: 'blob.generate-client-token',
-        payload: { pathname, clientPayload: 'untrusted-client-value', multipart: false },
-      },
-      authorize: async () => ({
-        pathname,
-        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maximumSizeInBytes: 10 * 1024 * 1024,
-        validUntil,
-        tokenPayload: 'server-owned-intent',
-        callbackUrl: 'https://example.test/workshop/api/assets/upload',
-      }),
-      completed: completedNoop,
-    });
-
-    expect(result.type).toBe('blob.generate-client-token');
-    if (result.type !== 'blob.generate-client-token') throw new Error('Unexpected event result');
-    const payload = getPayloadFromClientToken(result.clientToken);
-    expect(payload).toEqual(expect.objectContaining({
-      pathname,
-      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maximumSizeInBytes: 10 * 1024 * 1024,
-      validUntil,
-      addRandomSuffix: false,
-      allowOverwrite: false,
-      onUploadCompleted: expect.objectContaining({
-        callbackUrl: 'https://example.test/workshop/api/assets/upload',
-        tokenPayload: 'server-owned-intent',
-      }),
-    }));
-    expect(JSON.stringify(payload)).not.toContain('untrusted-client-value');
-  });
 });

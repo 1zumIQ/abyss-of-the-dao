@@ -15,7 +15,6 @@ import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import { withWorkshopDb } from '@/platform/database/server/client';
 import {
   createWorkshopAssetNormalizationHttpHandler,
@@ -32,7 +31,6 @@ function loadWorkshopImageNormalizationOperations(): WorkshopImageNormalizationO
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
     blobPlatform,
     normalizeImage: normalizeWorkshopImage,
-    deferTask: deferWorkshopTask,
     runTransaction: operation => withWorkshopDb(
       database => database.transaction(operation),
       process.env,

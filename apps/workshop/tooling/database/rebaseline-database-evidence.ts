@@ -148,7 +148,7 @@ const nonTerminalRules = Object.freeze([
     subsystem: 'image',
     table: 'workshop_image_upload_intents',
     column: 'state',
-    statuses: Object.freeze(['reserved', 'uploaded', 'processing']),
+    statuses: Object.freeze(['reserved', 'uploaded', 'processing', 'ready']),
   }),
   Object.freeze({
     subsystem: 'image',

@@ -111,6 +111,7 @@ export type WorkshopRebaselineMode = 'apply' | 'dry-run';
 
 export type WorkshopRebaselineCommand = Readonly<{
   mode: WorkshopRebaselineMode;
+  operation: 'asset-in-place' | 'destructive-reset';
   allowRegistryUnready: boolean;
 }>;
 
@@ -204,25 +205,31 @@ export function parseWorkshopRebaselineArguments(
   const commandArguments = arguments_[0] === '--'
     ? arguments_.slice(1)
     : arguments_;
-  if (commandArguments.length === 0) {
-    return Object.freeze({ mode: 'dry-run', allowRegistryUnready: false });
-  }
-  if (commandArguments.length === 1 && commandArguments[0] === '--apply') {
-    return Object.freeze({ mode: 'apply', allowRegistryUnready: false });
-  }
-  if (
-    environment === 'production'
-    && commandArguments.length === 2
-    && commandArguments[0] === '--apply'
-    && commandArguments[1] === '--allow-registry-unready'
-  ) {
-    return Object.freeze({ mode: 'apply', allowRegistryUnready: true });
-  }
-  throw new Error(
-    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply${
+  const flags = new Set(commandArguments);
+  const invalid = flags.size !== commandArguments.length
+    || [...flags].some((flag) => ![
+      '--allow-registry-unready',
+      '--apply',
+      '--destructive-reset',
+    ].includes(flag))
+    || flags.has('--allow-registry-unready')
+      && (
+        environment !== 'production'
+        || !flags.has('--apply')
+        || !flags.has('--destructive-reset')
+      );
+  if (invalid) throw new Error(
+    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply] [--destructive-reset${
       environment === 'production' ? ' [--allow-registry-unready]' : ''
     }]`,
   );
+  return Object.freeze({
+    mode: flags.has('--apply') ? 'apply' : 'dry-run',
+    operation: flags.has('--destructive-reset')
+      ? 'destructive-reset'
+      : 'asset-in-place',
+    allowRegistryUnready: flags.has('--allow-registry-unready'),
+  });
 }
 
 function exactRows(
