@@ -416,16 +416,22 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
           ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
           sourceUploadIntentId: workshopPrivateImageObjects.sourceUploadIntentId,
           state: workshopPrivateImageObjects.state,
+          reconciledAt: workshopPrivateImageObjects.reconciledAt,
         })
         .from(workshopPrivateImageObjects)
         .where(eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId));
       if (!preliminaryObject) return null;
+      const reconcilesFailedNormalization = preliminaryObject.reconciledAt === null
+        && (
+          preliminaryObject.state === 'abandoning'
+          || preliminaryObject.state === 'abandoned'
+        );
       const ledgers = await lockMaintenanceLedgers(
         transaction,
         preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
-        preliminaryObject.state === 'abandoning' ? [preliminaryObject.ownerProfileId] : [],
+        reconcilesFailedNormalization ? [preliminaryObject.ownerProfileId] : [],
       );
-      const [intent] = preliminaryObject.state === 'abandoning'
+      const [intent] = reconcilesFailedNormalization
         ? await transaction
             .select()
             .from(workshopImageUploadIntents)
@@ -457,17 +463,6 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
       const nextIntentReservedBytes = intent?.rawReconciledAt === null
         ? intent.declaredByteLength
         : 0;
-      const releasedReservationBytes = object.state === 'abandoning' && intent !== undefined
-        ? intent.reservedBytes - nextIntentReservedBytes
-        : 0;
-      const releaseReservation = releasedReservationBytes > 0;
-      const usage = releaseReservation && intent
-        ? ledgers.get(intent.ownerProfileId)
-        : undefined;
-      if (
-        releaseReservation
-        && (!usage || usage.privateBlobReservedBytes < releasedReservationBytes)
-      ) return null;
       const reconcilesLateWrites = object.state === 'abandoning'
         || object.state === 'abandoned';
       const reconcileUntilAt = reconcilesLateWrites
@@ -478,6 +473,17 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
       const reconciliationComplete = reconcilesLateWrites
         && reconcileUntilAt !== null
         && record.completedAt >= reconcileUntilAt;
+      const releasedReservationBytes = reconciliationComplete && intent !== undefined
+        ? intent.reservedBytes - nextIntentReservedBytes
+        : 0;
+      const releaseReservation = releasedReservationBytes > 0;
+      const usage = releaseReservation && intent
+        ? ledgers.get(intent.ownerProfileId)
+        : undefined;
+      if (
+        releaseReservation
+        && (!usage || usage.privateBlobReservedBytes < releasedReservationBytes)
+      ) return null;
       const nextAttemptAt = reconcileUntilAt !== null && !reconciliationComplete
         ? new Date(Math.min(record.nextAttemptAt.getTime(), reconcileUntilAt.getTime()))
         : null;
