@@ -123,18 +123,3 @@ export function createPrivateWorkshopMaintenanceJsonResponse<Output>(
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
-
-export function createRetiredWorkshopMaintenanceHandler(
-  environment: WorkshopMaintenanceEnvironment,
-): (request: Request) => Promise<Response> {
-  return async function retiredWorkshopMaintenanceHandler(request) {
-    const authorization = authorizeWorkshopMaintenanceRequest(
-      request,
-      environment,
-    );
-    return new Response(null, {
-      status: authorization.ok ? 410 : authorization.status,
-      headers: WORKSHOP_API_NO_STORE_HEADERS,
-    });
-  };
-}
