@@ -27,9 +27,7 @@ export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
 
   async function sign(
     pathname: ServerOwnedBlobPathname | string,
-    method: 'GET' | 'PUT',
     validUntilMs: number,
-    headers?: HeadersInit,
   ): Promise<Request> {
     const now = Date.now();
     const expiresInSeconds = Math.ceil((validUntilMs - now) / 1_000);
@@ -43,8 +41,7 @@ export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
     const url = s3ObjectUrl(config, config.privateBucketName, pathname);
     url.searchParams.set('X-Amz-Expires', String(expiresInSeconds));
     return client.sign(url, {
-      method,
-      headers,
+      method: 'GET',
       aws: {
         allHeaders: true,
         signQuery: true,
@@ -60,17 +57,7 @@ export function createWorkshopR2Presigner(config: WorkshopR2RuntimeConfig) {
       pathname: ServerOwnedBlobPathname | string,
       validUntilMs: number,
     ) {
-      return sign(pathname, 'GET', validUntilMs);
-    },
-    signPut(
-      pathname: ServerOwnedBlobPathname | string,
-      contentType: string,
-      validUntilMs: number,
-    ) {
-      return sign(pathname, 'PUT', validUntilMs, {
-        'Content-Type': contentType,
-        'If-None-Match': '*',
-      });
+      return sign(pathname, validUntilMs);
     },
   });
 }

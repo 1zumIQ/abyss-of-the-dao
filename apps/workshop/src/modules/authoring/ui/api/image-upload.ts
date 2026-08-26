@@ -1,9 +1,7 @@
 'use client';
 
 import { v7 as uuidV7 } from 'uuid';
-import {
-  uploadWorkshopImage,
-} from '#workshop/provider/client-upload';
+import { z } from 'zod';
 
 import {
   attachedNormalizedImageSchemaV1,
@@ -24,9 +22,19 @@ import {
   jsonRequest,
   requestEnvelope,
   WorkshopAuthoringValidationError,
+  WorkshopAuthoringApiError,
 } from './request';
+import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
 
 const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
+
+const imageUploadErrorSchema = z.object({
+  schemaVersion: z.literal(1),
+  data: z.object({
+    code: z.string(),
+    message: z.string().min(1),
+  }),
+});
 
 async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void> {
   await requestEnvelope(
@@ -92,6 +100,70 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
   }
 }
 
+function normalizeImageUpload(
+  pathname: string,
+  file: File,
+  deadlineAt: string,
+  onProgress: ((percentage: number) => void) | undefined,
+): Promise<NormalizedImageUploadV1> {
+  const remainingMs = new Date(deadlineAt).getTime() - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return Promise.reject(new WorkshopAuthoringApiError(
+      410,
+      'UPLOAD_INTENT_EXPIRED',
+      'The image upload intent has expired',
+    ));
+  }
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', pathname);
+    request.withCredentials = true;
+    request.timeout = Math.max(1, Math.floor(remainingMs));
+    request.responseType = 'json';
+    request.setRequestHeader('Content-Type', file.type);
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(Math.min(100, (event.loaded / event.total) * 100));
+      }
+    });
+    request.addEventListener('error', () => reject(new DraftMutationRequestError(
+      '图片上传连接中断，正在终止本次上传',
+      true,
+    )));
+    request.addEventListener('abort', () => reject(new DraftMutationRequestError(
+      '图片上传已中断，正在终止本次上传',
+      true,
+    )));
+    request.addEventListener('timeout', () => reject(new DraftMutationRequestError(
+      '图片上传超过三分钟期限，正在终止本次上传',
+      true,
+    )));
+    request.addEventListener('load', () => {
+      if (request.status >= 200 && request.status < 300) {
+        const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
+        if (!parsed.success) {
+          reject(new DraftMutationRequestError('服务器返回了不兼容的图片响应', true));
+          return;
+        }
+        onProgress?.(100);
+        resolve(parsed.data);
+        return;
+      }
+      const error = imageUploadErrorSchema.safeParse(request.response);
+      const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
+      const message = error.success
+        ? error.data.data.message
+        : 'Workshop 图片服务暂时不可用';
+      if (request.status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE') {
+        reject(new DraftMutationRequestError(message, true));
+        return;
+      }
+      reject(new WorkshopAuthoringApiError(request.status, code, message));
+    });
+    request.send(file);
+  });
+}
+
 export async function uploadAndAttachImage(input: Readonly<{
   file: File;
   draftId: string;
@@ -120,35 +192,27 @@ export async function uploadAndAttachImage(input: Readonly<{
     }),
   );
   try {
-    await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
-      handleUploadUrl: '/workshop/api/assets/uploads',
-      clientPayload: begun.data.uploadIntentId,
-      uploadGrant: begun.data.uploadGrant,
-      onProgress: input.onProgress,
-    });
+    const normalized = await normalizeImageUpload(
+      `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
+      input.file,
+      begun.data.uploadDeadlineAt,
+      input.onProgress,
+    );
+    const attached = await requestEnvelope(
+      `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
+      attachedNormalizedImageSchemaV1,
+      jsonRequest('POST', {
+        schemaVersion: 1,
+        data: {
+          draftId: input.draftId,
+          expectedRevision: input.expectedRevision,
+          operation: input.operation,
+        },
+      }),
+    );
+    return { normalized: normalized.data, attached: attached.data };
   } catch (error) {
     await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
     throw error;
   }
-  const normalized: NormalizedImageUploadV1 = await requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-    normalizedImageUploadSchemaV1,
-    jsonRequest('POST', {
-      schemaVersion: 1,
-      data: {},
-    }),
-  );
-  const attached = await requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
-    attachedNormalizedImageSchemaV1,
-    jsonRequest('POST', {
-      schemaVersion: 1,
-      data: {
-        draftId: input.draftId,
-        expectedRevision: input.expectedRevision,
-        operation: input.operation,
-      },
-    }),
-  );
-  return { normalized: normalized.data, attached: attached.data };
 }

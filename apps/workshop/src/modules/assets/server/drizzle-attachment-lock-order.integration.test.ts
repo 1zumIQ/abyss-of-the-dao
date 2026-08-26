@@ -7,6 +7,7 @@ import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write
 import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
@@ -181,9 +182,15 @@ async function seedReadyPrivateImage(input: Readonly<{
   privateObjectId: string;
   leaseId: string;
   sha256: string;
+  uploadDeadlineAt?: Date;
 }>): Promise<void> {
   const peakReservationBytes = SOURCE_BYTES
     + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+  const uploadDeadlineAt = input.uploadDeadlineAt
+    ?? new Date(Date.now() + WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS);
+  const createdAt = new Date(
+    uploadDeadlineAt.getTime() - WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
+  );
   await database.exec(`
     begin;
     update workshop_profile_usage
@@ -191,19 +198,23 @@ async function seedReadyPrivateImage(input: Readonly<{
     where profile_id = '${input.ownerProfileId}';
     insert into workshop_image_upload_intents (
       upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-      environment, state, quarantine_pathname, declared_byte_length, uploaded_byte_length,
-      reserved_bytes, uploaded_content_type, uploaded_etag, private_object_id,
-      lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-      upload_token_expires_at, expires_at, raw_reconcile_until_at, uploaded_at
+      environment, state, declared_byte_length, declared_media_type,
+      reserved_bytes, private_object_id, upload_deadline_at, created_at, updated_at
     ) values (
       '${input.uploadIntentId}', '${input.clientRequestId}', '${input.ownerProfileId}',
-      '${packageRecordId}', '${draftId}', 'preview', 'processing',
-      'quarantine/${input.uploadIntentId}/source', ${SOURCE_BYTES}, ${SOURCE_BYTES},
-      ${peakReservationBytes}, 'image/png', 'source-etag', '${input.privateObjectId}',
-      '${input.leaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '5 hours',
-      now() + interval '5 hours', now()
+      '${packageRecordId}', '${draftId}', 'preview', 'reserved',
+      ${SOURCE_BYTES}, 'image/png', ${peakReservationBytes}, '${input.privateObjectId}',
+      '${uploadDeadlineAt.toISOString()}', '${createdAt.toISOString()}',
+      '${createdAt.toISOString()}'
     );
+    update workshop_image_upload_intents
+    set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
+        lease_id = '${input.leaseId}', lease_acquired_at = now(), attempt_count = 1,
+        updated_at = now()
+    where upload_intent_id = '${input.uploadIntentId}';
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = private_blob_reserved_bytes - ${SOURCE_BYTES}
+    where profile_id = '${input.ownerProfileId}';
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
@@ -220,15 +231,16 @@ async function seedReadyPrivateImage(input: Readonly<{
           - ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
         unpublished_private_blob_bytes = unpublished_private_blob_bytes + ${NORMALIZED_BYTES}
     where profile_id = '${input.ownerProfileId}';
+    update workshop_image_upload_intents
+    set reserved_bytes = 0, quota_released_at = now(), updated_at = now()
+    where upload_intent_id = '${input.uploadIntentId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = ${SOURCE_BYTES},
-        lease_id = null, lease_acquired_at = null, lease_expires_at = null,
-        ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
-        updated_at = now()
+    set state = 'ready', lease_id = null, lease_acquired_at = null,
+        ready_at = now(), updated_at = now()
     where upload_intent_id = '${input.uploadIntentId}';
     commit;
   `);
@@ -277,6 +289,71 @@ function createImageService(attachedAt: Date) {
 }
 
 describe('DLC private image reference lock order', () => {
+  it('rolls back attachment when the database deadline elapsed after its timestamp was captured',
+    async () => {
+      const attachedAt = new Date();
+      const uploadDeadlineAt = new Date(attachedAt.getTime() + 2_000);
+      await seedReadyPrivateImage({
+        ownerProfileId: profileId,
+        uploadIntentId: newUploadIntentId,
+        clientRequestId: newClientRequestId,
+        privateObjectId: newPrivateObjectId,
+        leaseId: newLeaseId,
+        sha256: '2'.repeat(64),
+        uploadDeadlineAt,
+      });
+      const readCommittedState = () => database.query(`
+        select
+          (select revision from workshop_authoring_drafts where draft_id = $1) as revision,
+          (select content_hash from workshop_authoring_drafts where draft_id = $1) as content_hash,
+          (select state from workshop_image_upload_intents
+            where upload_intent_id = $2) as intent_state,
+          (select attached_asset_id from workshop_image_upload_intents
+            where upload_intent_id = $2) as attached_asset_id,
+          (select count(*)::int from workshop_draft_private_image_references
+            where draft_id = $1 and asset_id = $3) as reference_count,
+          (select reference_count from workshop_private_image_objects
+            where private_object_id = $4) as object_reference_count,
+          (select count(*)::int from workshop_package_asset_identities
+            where package_record_id = $5 and asset_id = $3) as asset_identity_count
+      `, [
+        draftId,
+        newUploadIntentId,
+        assetRecordId,
+        newPrivateObjectId,
+        packageRecordId,
+      ], { rowMode: 'object' });
+      const before = await readCommittedState();
+      expect(before.rows).toMatchObject([{
+        revision: 0,
+        content_hash: expect.any(String),
+        intent_state: 'ready',
+        attached_asset_id: null,
+        reference_count: 0,
+        object_reference_count: 0,
+        asset_identity_count: 0,
+      }]);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.max(0, uploadDeadlineAt.getTime() - Date.now() + 10));
+      });
+
+      await expect(inTransaction((transaction) => createImageService(attachedAt).attachImage(
+        admin,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: {
+            draftId,
+            uploadIntentId: newUploadIntentId,
+            expectedRevision: 0,
+            operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
+          },
+        },
+      ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
+
+      await expect(readCommittedState()).resolves.toEqual(before);
+    });
+
   it('prelocks inverse old/new owners lexically before replacing the reference', async () => {
     await seedReadyPrivateImage({
       ownerProfileId: otherProfileId,
@@ -373,12 +450,12 @@ describe('DLC private image reference lock order', () => {
         {
           profile_id: profileId,
           unpublished_private_blob_bytes: NORMALIZED_BYTES,
-          private_blob_reserved_bytes: SOURCE_BYTES,
+          private_blob_reserved_bytes: 0,
         },
         {
           profile_id: otherProfileId,
-          unpublished_private_blob_bytes: 0,
-          private_blob_reserved_bytes: SOURCE_BYTES,
+          unpublished_private_blob_bytes: NORMALIZED_BYTES,
+          private_blob_reserved_bytes: 0,
         },
       ],
     });
@@ -392,7 +469,7 @@ describe('DLC private image reference lock order', () => {
         {
           private_object_id: oldPrivateObjectId,
           reference_count: 0,
-          quota_released_at: expect.any(Date),
+          quota_released_at: null,
         },
         {
           private_object_id: newPrivateObjectId,

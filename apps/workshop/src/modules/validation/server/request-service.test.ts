@@ -140,6 +140,10 @@ const submittedOutcome: SubmitDraftOutcomeV1 = {
   },
   report: passingRun.report,
 };
+const submittedMutation = Object.freeze({
+  outcome: submittedOutcome,
+  cleanupOutboxIds: Object.freeze(['01890d57-02d8-7cc1-98a1-123456789ade']),
+});
 
 function requestIdentity(): WorkshopRequestIdentity<typeof transaction> {
   return {
@@ -288,7 +292,8 @@ describe('Workshop validation request service submit outcomes', () => {
         'VALIDATION_RUN_STALE',
         'No reusable validation run',
       ))
-      .mockResolvedValueOnce(submittedOutcome);
+      .mockResolvedValueOnce(submittedMutation);
+    const deferCleanupOutbox = vi.fn();
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -300,11 +305,16 @@ describe('Workshop validation request service submit outcomes', () => {
         promoteValidatedSubmission,
       }),
       { enqueueValidationRun: vi.fn() },
+      deferCleanupOutbox,
     );
 
     await expect(service.submitDraft(request, command, environment))
       .resolves.toEqual(submittedOutcome);
     expect(promoteValidatedSubmission).toHaveBeenCalledTimes(2);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(
+      submittedMutation.cleanupOutboxIds[0],
+      environment,
+    );
   });
 
   it('turns a reusable blocked-run signal into the complete persisted run fact', async () => {

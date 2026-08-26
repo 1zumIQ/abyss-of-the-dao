@@ -39,10 +39,6 @@
       "cloudflare": "./src/platform/providers/cloudflare/database-config.ts",
       "default": "./src/platform/providers/vercel/database-config.ts"
     },
-    "#workshop/provider/client-upload": {
-      "cloudflare": "./src/platform/providers/client/cloudflare/client-upload.ts",
-      "default": "./src/platform/providers/client/vercel/client-upload.ts"
-    },
     "#workshop/provider/download-ranking-runtime": {
       "cloudflare": "./src/platform/providers/cloudflare/download-ranking-runtime.ts",
       "default": "./src/platform/providers/vercel/download-ranking-runtime.ts"

@@ -12,37 +12,21 @@ import {
   type WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
 import {
-  resolveWorkshopImageUploadCallbackUrl,
-} from '@/modules/assets/server/upload-configuration';
-import {
-  createWorkshopBlobPlatform,
-} from '#workshop/provider/blob';
-import {
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob-config';
-import { withWorkshopDb } from '@/platform/database/server/client';
-import {
   createWorkshopAssetUploadHttpHandlers,
 } from '@/app/workshop/api/assets/_lib/handlers';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
 
 let operations: WorkshopImageUploadOperations | undefined;
 
 /** Resolves request secrets only after the enabled handler accepts the request. */
 function loadWorkshopImageUploadOperations(): WorkshopImageUploadOperations {
   if (operations) return operations;
-  const config = resolveWorkshopBlobProviderConfig(process.env);
-  const blobPlatform = createWorkshopBlobPlatform(config);
+  const environment = resolveWorkshopDeploymentEnvironment(process.env);
   operations = createWorkshopImageUploadOperations({
     persistence: createDrizzleWorkshopImageUploadPersistence(),
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-    privateStore: blobPlatform.privateStore,
-    environment: blobPlatform.environment,
-    uploadCallbackUrl: resolveWorkshopImageUploadCallbackUrl(process.env),
-    runTransaction: operation => withWorkshopDb(
-      database => database.transaction(operation),
-      process.env,
-    ),
+    environment,
     deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
   });
   return operations;

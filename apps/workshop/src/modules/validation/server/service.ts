@@ -39,6 +39,11 @@ export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
+export type WorkshopValidationSubmissionMutation = Readonly<{
+  outcome: SubmitDraftOutcomeV1;
+  cleanupOutboxIds: readonly string[];
+}>;
+
 function createSubmittedOutcome(
   submission: SubmittedVersionV1,
   report: ValidationExecutionReportDataV1,
@@ -96,7 +101,7 @@ export type WorkshopValidationService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: SubmitDraftCommandV1,
-  ) => Promise<SubmitDraftOutcomeV1>;
+  ) => Promise<WorkshopValidationSubmissionMutation>;
 }>;
 
 export type WorkshopValidationExecutionAttemptResult =
@@ -417,11 +422,14 @@ export function createWorkshopValidationService<Transaction>(
             'A replayed Workshop submission is missing its immutable report',
           );
         }
-        return createSubmittedOutcome(
-          begun.submission,
-          boundRun.report,
-          boundRun.reportHash,
-        );
+        return Object.freeze({
+          outcome: createSubmittedOutcome(
+            begun.submission,
+            boundRun.report,
+            boundRun.reportHash,
+          ),
+          cleanupOutboxIds: Object.freeze([]),
+        });
       }
 
       const catalog = await options.catalog.readCurrent(transaction);
@@ -432,7 +440,7 @@ export function createWorkshopValidationService<Transaction>(
           registry: options.registry,
         }),
       );
-      const submission = unwrapValidationPersistenceResult(
+      const promoted = unwrapValidationPersistenceResult(
         await options.persistence.promoteSubmission(transaction, {
           actor,
           target: begun.target,
@@ -441,11 +449,14 @@ export function createWorkshopValidationService<Transaction>(
           content: candidate.content,
         }),
       );
-      return createSubmittedOutcome(
-        submission,
-        candidate.report,
-        candidate.reportHash,
-      );
+      return Object.freeze({
+        outcome: createSubmittedOutcome(
+          promoted.submission,
+          candidate.report,
+          candidate.reportHash,
+        ),
+        cleanupOutboxIds: promoted.cleanupOutboxIds,
+      });
     },
   });
 }

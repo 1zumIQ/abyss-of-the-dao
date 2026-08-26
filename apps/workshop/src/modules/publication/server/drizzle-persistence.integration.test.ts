@@ -635,11 +635,7 @@ function createBlobPlatform(
   return Object.freeze({
     environment: 'preview',
     publicStore,
-    privateStore: Object.freeze({
-      ...privateStore,
-      async issueUploadGrant() { throw new Error('Private publication test uploads are disabled'); },
-      async handleUpload() { throw new Error('Private publication test uploads are disabled'); },
-    }),
+    privateStore,
   });
 }
 

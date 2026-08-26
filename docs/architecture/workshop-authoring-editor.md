@@ -76,7 +76,7 @@ V1 不允许选择历史 release 作为新草稿基线，也不提供空白续�
 
 第一个固定卡片汇总当前账户的 Workshop 创作用量：
 
-- private Blob 已用字节数与 128 MiB 配额，包括仍计费的 quarantine，以及可变 draft 新增或替换后引用的不同 private 图片；从 `baseReleaseId` 继承的正式 public 图片不计入该配额。
+- private Blob 已用字节数与 128 MiB 配额，包括短期 upload reservation，以及仍物理存在、由 ready intent/draft/submission/GC settlement 拥有的不同 private canonical 图片；从 `baseReleaseId` 继承的正式 public 图片不计入该配额。
 - Neon 中作者可变草稿的规范 UTF-8 payload 字节数与 8 MiB 配额；该值不伪装成 Neon 账单级物理存储量。
 - 自有 MOD、当前 admin 有权管理的全部官方 DLC、可变草稿、待审版本和已发布 package 的基本数量。
 
@@ -313,7 +313,7 @@ background-image: url("./snow.webp");
 
 图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Worldbook/Character、README 或 CSS；实体条目中的共享编辑器另外维护 Image 的 theme/tags/comment 与顺序。新上传/替换资源的预览必须展示服务端规范化的最终 private WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
 
-V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。原始上传在规范化后按既定 quarantine 规则删除，不能作为可恢复编辑源。
+V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。source bytes 只在当前 3 分钟 upload invocation 内存中存在，不能作为可恢复编辑源。
 
 删除资源不因存在引用而被阻止。删除 mutation 使用当前 draft `expectedRevision`，在同一次原子保存中删除资源映射并清空全部当前引用：所有 Worldbook/Character Image 行保留 theme/tags/comment 但把 `assetId` 设为 `null`，README link/image destination 和 CSS `url(...)` 通过同一 AST 解析器改为空引用。清空后草稿仍可保存，但即时提示和完整校验必须精确标出这些待修复位置；存在空引用时不能提交。禁止用字符串搜索清引用，也不能顺带删除整段 Markdown、CSS declaration 或其它作者文本。
 

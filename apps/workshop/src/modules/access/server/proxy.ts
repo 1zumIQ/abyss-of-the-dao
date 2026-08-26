@@ -18,8 +18,6 @@ export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
 export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
   '/workshop/access-gate/denied';
-export const WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH =
-  '/workshop/api/internal/blob/upload-completed';
 export const WORKSHOP_AUTH_SESSION_PATH = '/workshop/api/auth/session';
 export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
@@ -29,7 +27,10 @@ export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
 export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
 
-const WORKSHOP_MAINTENANCE_PATH = '/workshop/api/internal/maintenance';
+const WORKSHOP_MAINTENANCE_PATHS = new Set([
+  '/workshop/api/internal/maintenance/consumer-cache',
+  '/workshop/api/internal/maintenance/registry',
+]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
@@ -50,7 +51,6 @@ export type WorkshopAccessRouteClass =
   | 'gate-display'
   | 'monitoring-machine'
   | 'maintenance-machine'
-  | 'blob-callback-machine'
   | 'session-read'
   | 'registry-cors-preflight'
   | 'registry-public-read'
@@ -79,11 +79,8 @@ export function classifyWorkshopAccessRequest(
   ) {
     return 'monitoring-machine';
   }
-  if (isPathOrDescendant(pathname, WORKSHOP_MAINTENANCE_PATH)) {
+  if (WORKSHOP_MAINTENANCE_PATHS.has(pathname)) {
     return 'maintenance-machine';
-  }
-  if (pathname === WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH) {
-    return 'blob-callback-machine';
   }
   if (pathname === WORKSHOP_AUTH_SESSION_PATH && method === 'GET') {
     return 'session-read';

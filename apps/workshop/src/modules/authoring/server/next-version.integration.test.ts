@@ -346,26 +346,19 @@ async function seedActivePrivateImage(): Promise<void> {
   try {
     await database.query(`
       update workshop_profile_usage
-      set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
-          unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
-      where profile_id = $2
-    `, [4096, ids.owner]);
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
+      where profile_id = $1
+    `, [ids.owner]);
     await database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id,
-        draft_id, environment, state, quarantine_pathname, declared_byte_length,
-        uploaded_byte_length, reserved_bytes, uploaded_content_type, uploaded_etag,
-        private_object_id, upload_token_expires_at, expires_at, uploaded_at,
-        ready_at, cleanup_next_attempt_at, raw_reconcile_until_at, created_at,
-        updated_at
+        draft_id, environment, state, declared_byte_length, declared_media_type,
+        reserved_bytes, private_object_id, upload_deadline_at, quota_released_at,
+        ready_at, created_at, updated_at
       ) values (
-        $1, $2, $3, $4, $5, 'preview', 'ready', $6, 4096, 4096, $7,
-        'image/png', 'private-upload-etag', $8,
-        statement_timestamp() + interval '5 minutes',
-        statement_timestamp() + interval '5 hours', statement_timestamp(),
-        statement_timestamp(), statement_timestamp() + interval '8 minutes',
-        statement_timestamp() + interval '5 hours', statement_timestamp(),
-        statement_timestamp()
+        $1, $2, $3, $4, $5, 'preview', 'ready', 4096, 'image/png', 0, $6,
+        statement_timestamp() + interval '3 minutes', statement_timestamp(),
+        statement_timestamp(), statement_timestamp(), statement_timestamp()
       )
     `, [
       ids.uploadIntent,
@@ -373,8 +366,6 @@ async function seedActivePrivateImage(): Promise<void> {
       ids.owner,
       ids.packageRecord,
       ids.draft,
-      `quarantine/${ids.uploadIntent}/source`,
-      4096,
       ids.privateObject,
     ]);
     await database.query(`
@@ -616,11 +607,13 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 2 },
       })
     ))).resolves.toMatchObject({
-      outcome: 'submitted',
-      submission: {
-        submissionId: ids.nextSubmission,
-        version: '10.0.1',
-        workItemStatus: 'awaiting_review',
+      outcome: {
+        outcome: 'submitted',
+        submission: {
+          submissionId: ids.nextSubmission,
+          version: '10.0.1',
+          workItemStatus: 'awaiting_review',
+        },
       },
     });
 
@@ -736,8 +729,10 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 1 },
       })
     ))).resolves.toMatchObject({
-      outcome: 'submitted',
-      submission: { version: '10.0.1', workItemStatus: 'awaiting_review' },
+      outcome: {
+        outcome: 'submitted',
+        submission: { version: '10.0.1', workItemStatus: 'awaiting_review' },
+      },
     });
 
     const state = await database.query<{

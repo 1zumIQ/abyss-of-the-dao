@@ -199,8 +199,6 @@ describe('publication artifact builder', () => {
       head: unsupported,
       put: putPrivate,
       delete: unsupported,
-      issueUploadGrant: unsupported,
-      handleUpload: unsupported,
     } satisfies WorkshopBlobPlatformPort['privateStore'];
     const transaction = Object.freeze({ test: 'artifact-prewrite' });
     const persistence = {
@@ -277,7 +275,6 @@ describe('publication artifact builder', () => {
         privateStore: {
           access: 'private', get: unsupported, head: unsupported,
           put: putPrivate, delete: unsupported,
-          issueUploadGrant: unsupported, handleUpload: unsupported,
         },
       },
       crypto: {

@@ -19,7 +19,9 @@ import {
 import { validationExecutionReportDataSchemaV1 } from '@/modules/validation/domain';
 import {
   workshopAuthoringDrafts,
+  workshopCleanupOutbox,
   workshopDraftPrivateImageReferences,
+  workshopImageUploadIntents,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
@@ -279,23 +281,22 @@ async function installActivePrivateAsset(input: Readonly<{
     where profile_id = '${profileId}';
     insert into workshop_image_upload_intents (
       upload_intent_id, client_request_id, owner_profile_id, package_record_id,
-      draft_id, environment, state, quarantine_pathname, declared_byte_length,
-      reserved_bytes, uploaded_byte_length, uploaded_content_type, uploaded_etag,
-      uploaded_at, private_object_id, lease_id, lease_acquired_at,
-      lease_expires_at, attempt_count, upload_token_expires_at, expires_at,
-      raw_reconcile_until_at
+      draft_id, environment, state, declared_byte_length, declared_media_type,
+      reserved_bytes, private_object_id, upload_deadline_at
     ) values (
       '${input.uploadIntentId}', '${input.clientRequestId}', '${profileId}',
       '${validationTestIds.packageRecordId}', '${validationTestIds.draftId}',
-      'preview', 'processing', 'quarantine/${input.uploadIntentId}/source',
-      4096, 8392704, 4096, 'image/png', 'raw-etag-${input.assetId}',
-      statement_timestamp(), '${input.privateObjectId}', '${input.leaseId}',
-      statement_timestamp(), statement_timestamp() + interval '5 minutes', 1,
-      statement_timestamp() + interval '5 minutes',
-      statement_timestamp() + interval '5 hours',
-      statement_timestamp() + interval '5 hours'
+      'preview', 'reserved', 4096, 'image/png', 8392704,
+      '${input.privateObjectId}', statement_timestamp() + interval '3 minutes'
     );
-    commit;
+    update workshop_image_upload_intents
+    set state = 'processing', reserved_bytes = 8388608,
+        lease_id = '${input.leaseId}', lease_acquired_at = statement_timestamp(),
+        attempt_count = 1, updated_at = statement_timestamp()
+    where upload_intent_id = '${input.uploadIntentId}';
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = private_blob_reserved_bytes - 4096
+    where profile_id = '${profileId}';
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id,
       package_record_id, environment, pathname, blob_id, sha256, mime_type,
@@ -307,21 +308,22 @@ async function installActivePrivateAsset(input: Readonly<{
       '${blobId}', '${input.sha256}', 'image/webp', 'static-lossless-webp-v3',
       64, 64, 4096, 'data:image/webp;base64,AAAA'
     );
-    begin;
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608,
         unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
     where profile_id = '${profileId}';
+    update workshop_image_upload_intents
+    set reserved_bytes = 0, quota_released_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+    where upload_intent_id = '${input.uploadIntentId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
         etag = 'etag-${input.assetId}', unreferenced_at = statement_timestamp(),
         updated_at = statement_timestamp()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = 4096,
-        lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+    set state = 'ready', lease_id = null, lease_acquired_at = null,
         ready_at = statement_timestamp(),
-        cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
         updated_at = statement_timestamp()
     where upload_intent_id = '${input.uploadIntentId}';
     commit;
@@ -1204,9 +1206,12 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(submitted).toMatchObject({
       ok: true,
       value: {
-        submissionId,
-        workItemStatus: 'awaiting_review',
-        changed: true,
+        submission: {
+          submissionId,
+          workItemStatus: 'awaiting_review',
+          changed: true,
+        },
+        cleanupOutboxIds: [],
       },
     });
 
@@ -1593,6 +1598,23 @@ describe('Drizzle Workshop validation persistence', () => {
             packageRecordId: validationTestIds.packageRecordId,
           },
         ]);
+        const attachedAt = new Date();
+        for (const [uploadIntentId, assetId, fingerprint] of [
+          [usedIntentId, usedAssetId, 'a'.repeat(64)],
+          [unusedIntentId, unusedAssetId, 'b'.repeat(64)],
+        ] as const) {
+          await transaction.update(workshopImageUploadIntents).set({
+            state: 'attached',
+            attachmentFingerprint: fingerprint,
+            attachedAssetId: assetId,
+            attachedDraftRevision: 8,
+            attachedAt,
+            updatedAt: attachedAt,
+          }).where(eq(
+            workshopImageUploadIntents.uploadIntentId,
+            uploadIntentId,
+          ));
+        }
       });
     } finally {
       await testDatabase.database.exec(`
@@ -1722,7 +1744,13 @@ describe('Drizzle Workshop validation persistence', () => {
     });
 
     const submitted = await promote();
-    expect(submitted).toMatchObject({ ok: true, value: { changed: true } });
+    expect(submitted).toMatchObject({
+      ok: true,
+      value: {
+        submission: { changed: true },
+        cleanupOutboxIds: [expect.any(String)],
+      },
+    });
 
     const state = await inTransaction(async (transaction) => ({
       draftReferences: await transaction.select().from(
@@ -1731,8 +1759,13 @@ describe('Drizzle Workshop validation persistence', () => {
       submissionReferences: await transaction.select().from(
         workshopSubmissionPrivateImageReferences,
       ),
+      cleanupOutbox: await transaction.select({
+        topic: workshopCleanupOutbox.topic,
+        aggregateId: workshopCleanupOutbox.aggregateId,
+      }).from(workshopCleanupOutbox),
       objects: await transaction.select({
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
+        state: workshopPrivateImageObjects.state,
         referenceCount: workshopPrivateImageObjects.referenceCount,
         mutableReferenceCount: workshopPrivateImageObjects.mutableReferenceCount,
         quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
@@ -1748,9 +1781,14 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(state.draftReferences).toHaveLength(0);
     expect(state.submissionReferences).toHaveLength(1);
     expect(state.submissionReferences[0]?.assetId).toBe(usedAssetId);
+    expect(state.cleanupOutbox).toEqual([{
+      topic: 'asset_gc',
+      aggregateId: unusedObjectId,
+    }]);
     expect(state.objects).toEqual([
       expect.objectContaining({
         privateObjectId: usedObjectId,
+        state: 'active',
         referenceCount: 1,
         mutableReferenceCount: 0,
         quotaReleasedAt: null,
@@ -1758,14 +1796,15 @@ describe('Drizzle Workshop validation persistence', () => {
       }),
       expect.objectContaining({
         privateObjectId: unusedObjectId,
+        state: 'pending_delete',
         referenceCount: 0,
         mutableReferenceCount: 0,
-        quotaReleasedAt: expect.any(Date),
+        quotaReleasedAt: null,
         unreferencedAt: expect.any(Date),
       }),
     ]);
     expect(state.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
-    expect(state.usage.unpublishedPrivateBlobBytes).toBe(4096);
+    expect(state.usage.unpublishedPrivateBlobBytes).toBe(8192);
 
     const imagePersistence = createDrizzleWorkshopImagePreviewPersistence();
     await expect(inTransaction((transaction) => (
