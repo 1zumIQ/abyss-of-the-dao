@@ -25,6 +25,7 @@ import {
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { createWorkshopPGliteTestDatabase } from '../database/local-pglite';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -68,7 +69,7 @@ async function createRequest(): Promise<Request> {
     username: 'profile',
     displayName: 'Autosave Profile',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environmentValues));
+  }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION);
   return new Request('https://daoyuan.example/workshop/api/authoring', {
     headers: { Cookie: `daoyuan-session-development=${token}` },
   });

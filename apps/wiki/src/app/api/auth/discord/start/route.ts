@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
               surface: 'embed' as const,
               mode: 'dpop' as const,
               returnTo: '/embed/applause' as const,
+              legalVersion: parsed.legalVersion,
               attempt,
               verifier: pkce.verifier,
             }

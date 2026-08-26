@@ -4,7 +4,6 @@ import {
   AUTH_SESSION_AUDIENCE,
   AUTH_SESSION_SCHEMA_VERSION,
   AUTH_SESSION_TTL_SECONDS,
-  LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
   inspectRequestSession,
@@ -13,6 +12,9 @@ import {
   toAuthSessionResponse,
 } from './session';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
+
+const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');
 
@@ -37,7 +39,12 @@ const identity = {
 
 describe('encrypted Discord session', () => {
   it('round-trips a fixed 30-day session without exposing the Discord id', async () => {
-    const created = await createDiscordSessionToken(identity, config(), NOW);
+    const created = await createDiscordSessionToken(
+      identity,
+      config(),
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      NOW,
+    );
     expect(created.token).not.toContain(identity.id);
     expect(created.session.expiresAt - created.session.issuedAt).toBe(AUTH_SESSION_TTL_SECONDS);
     await expect(decryptDiscordSessionToken(
@@ -60,7 +67,12 @@ describe('encrypted Discord session', () => {
   });
 
   it('writes current claims as an envelope under the stable audience', async () => {
-    const created = await createDiscordSessionToken(identity, config(), NOW);
+    const created = await createDiscordSessionToken(
+      identity,
+      config(),
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      NOW,
+    );
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config().sessionSecret), {
       issuer: 'daoyuan:development',
       audience: AUTH_SESSION_AUDIENCE,
@@ -76,13 +88,14 @@ describe('encrypted Discord session', () => {
         displayName: identity.displayName,
         avatarHash: identity.avatarHash,
         sessionKey: created.session.sessionKey,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       },
     });
     expect(payload).not.toHaveProperty('version');
     expect(payload).not.toHaveProperty('discordUserId');
   });
 
-  it('reads legacy claims and audience into the current normalized session', async () => {
+  it('rejects legacy claims without current legal consent', async () => {
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const token = await new EncryptJWT({
       version: 1,
@@ -99,13 +112,7 @@ describe('encrypted Discord session', () => {
       .setExpirationTime(issuedAt + AUTH_SESSION_TTL_SECONDS)
       .encrypt(new Uint8Array(config().sessionSecret));
 
-    await expect(decryptDiscordSessionToken(token, config(), NOW)).resolves.toEqual({
-      version: AUTH_SESSION_SCHEMA_VERSION,
-      ...identity,
-      sessionKey: 'legacy_session_key_1234',
-      issuedAt,
-      expiresAt: issuedAt + AUTH_SESSION_TTL_SECONDS,
-    });
+    await expect(decryptDiscordSessionToken(token, config(), NOW)).rejects.toThrow();
   });
 
   it('rejects unknown future claims instead of downgrading their legacy-looking fields', async () => {
@@ -131,8 +138,18 @@ describe('encrypted Discord session', () => {
   });
 
   it('keeps Wiki primary preference and explicit embed fallback', async () => {
-    const primary = await createDiscordSessionToken(identity, config(), NOW);
-    const embed = await createDiscordSessionToken({ ...identity, id: '987654321098765432' }, config(), NOW);
+    const primary = await createDiscordSessionToken(
+      identity,
+      config(),
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      NOW,
+    );
+    const embed = await createDiscordSessionToken(
+      { ...identity, id: '987654321098765432' },
+      config(),
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      NOW,
+    );
     const primaryRequest = new Request('http://127.0.0.1:3000/api/auth/session', {
       headers: { Cookie: `daoyuan-session-development=${primary.token}; daoyuan-embed-session-development=${embed.token}` },
     });

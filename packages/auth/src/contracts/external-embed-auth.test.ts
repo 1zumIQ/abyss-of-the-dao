@@ -30,7 +30,7 @@ describe('external embed Auth HTTP contracts', () => {
       attemptId,
       pollSecret,
       expiresAt: '2026-07-21T08:05:00.000Z',
-      startUrl: `https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+      startUrl: `https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=2026-08-26`,
     });
     const resultRequest = encodeExternalAuthAttemptResultRequest({ attemptId, pollSecret });
     const resultResponse = encodeExternalAuthAttemptResultResponse({ status: 'succeeded' });

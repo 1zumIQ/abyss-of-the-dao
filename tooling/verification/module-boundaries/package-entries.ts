@@ -84,6 +84,7 @@ const sources: ExportSource[] = [
     idMap: {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
+      './legal-consent.css': 'ui.legal-consent-styles',
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',

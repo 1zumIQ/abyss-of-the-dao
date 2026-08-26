@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
+} from './legal';
+
 export const AUTH_RETURN_TO_MAX_CHARS = 2_048;
 export const AUTH_RETURN_TO_MAX_PATHNAME_CHARS = 1_024;
 export const AUTH_RETURN_TO_MAX_SEARCH_CHARS = 1_536;
@@ -140,6 +144,7 @@ export function createDiscordAuthStartPath(input: DiscordAuthStartPathInput): st
     surface: parsed.surface,
     mode: parsed.mode,
     returnTo,
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
   });
   if (parsed.requestId) search.set('requestId', parsed.requestId);
   return `/api/auth/discord/start?${search.toString()}`;

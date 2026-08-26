@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
@@ -39,8 +40,14 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   jkt: 'j'.repeat(43),
 });
 
-function startRequest(query: Record<string, string>): NextRequest {
+function startRequest(
+  query: Record<string, string>,
+  includeLegalVersion = true,
+): NextRequest {
   const url = new URL('/api/auth/discord/start', ORIGIN);
+  if (includeLegalVersion) {
+    url.searchParams.set('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
+  }
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
   return new NextRequest(url);
 }
@@ -126,5 +133,23 @@ describe('/api/auth/discord/start external mode', () => {
     expect(response.status).toBe(400);
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('fails closed before OAuth when legal consent is missing or stale', async () => {
+    const query = {
+      surface: 'settings',
+      mode: 'redirect',
+      returnTo: '/v52',
+    };
+    const missing = await GET(startRequest(query, false));
+    const stale = await GET(startRequest({
+      ...query,
+      legalVersion: '2026-01-01',
+    }));
+
+    expect(missing.status).toBe(400);
+    expect(stale.status).toBe(400);
+    expect(missing.headers.get('set-cookie')).toBeNull();
+    expect(stale.headers.get('set-cookie')).toBeNull();
   });
 });

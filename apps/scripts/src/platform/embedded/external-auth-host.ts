@@ -1,4 +1,5 @@
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthOpenRequest,
   dpopAttemptIdSchema,
@@ -79,13 +80,15 @@ export function isAllowedExternalAuthStartUrl(href: string, appOrigin: string): 
     ) return false;
 
     if (url.searchParams.get('mode') === 'dpop') {
-      return hasExactQuery(url, ['mode', 'attemptId'])
+      return hasExactQuery(url, ['mode', 'attemptId', 'legalVersion'])
+        && url.searchParams.get('legalVersion') === DAOYUAN_WIKI_LEGAL_VERSION
         && dpopAttemptIdSchema.safeParse(url.searchParams.get('attemptId')).success;
     }
     if (
-      !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId'])
+      !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId', 'legalVersion'])
       || url.searchParams.get('surface') !== 'embed'
       || url.searchParams.get('mode') !== 'external'
+      || url.searchParams.get('legalVersion') !== DAOYUAN_WIKI_LEGAL_VERSION
     ) return false;
     const attemptId = url.searchParams.get('attemptId');
     const returnTo = url.searchParams.get('returnTo');

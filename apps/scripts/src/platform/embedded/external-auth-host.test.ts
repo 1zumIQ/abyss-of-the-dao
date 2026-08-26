@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
@@ -20,6 +21,7 @@ function startUrl(overrides?: Record<string, string>): string {
     mode: 'external',
     returnTo: '/embed/v52/characters/example',
     attemptId: ATTEMPT_ID,
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     ...overrides,
   };
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
@@ -31,6 +33,7 @@ function dpopStartUrl(overrides?: Record<string, string>): string {
   const params = {
     mode: 'dpop',
     attemptId: ATTEMPT_ID,
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     ...overrides,
   };
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
@@ -154,6 +157,10 @@ describe('external Auth start URL policy', () => {
     const duplicated = new URL(startUrl());
     duplicated.searchParams.append('attemptId', ATTEMPT_ID);
     expect(isAllowedExternalAuthStartUrl(duplicated.toString(), APP_ORIGIN)).toBe(false);
+    expect(isAllowedExternalAuthStartUrl(
+      startUrl({ legalVersion: '2026-01-01' }),
+      APP_ORIGIN,
+    )).toBe(false);
   });
 
   it('accepts only the bound DPoP attempt locator without client policy fields', () => {
@@ -170,5 +177,9 @@ describe('external Auth start URL policy', () => {
       .toBe(false);
     expect(isAllowedExternalAuthStartUrl(`${dpopStartUrl()}#fragment`, APP_ORIGIN))
       .toBe(false);
+    expect(isAllowedExternalAuthStartUrl(
+      dpopStartUrl({ legalVersion: '2026-01-01' }),
+      APP_ORIGIN,
+    )).toBe(false);
   });
 });

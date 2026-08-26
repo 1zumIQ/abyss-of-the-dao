@@ -9,6 +9,13 @@ import {
 } from '@daoyuan/catalog-data/server';
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
+const LEGAL_DOCUMENT_LAST_MODIFIED = new Date('2026-08-26T00:00:00+08:00');
+const LEGAL_DOCUMENT_PATHS = [
+  '/legal/terms',
+  '/legal/privacy',
+  '/legal/disclaimer',
+] as const;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;
 
@@ -38,6 +45,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: 'daily',
     priority: 1.0,
   });
+
+  for (const path of LEGAL_DOCUMENT_PATHS) {
+    entries.push({
+      url: `${baseUrl}${path}`,
+      lastModified: LEGAL_DOCUMENT_LAST_MODIFIED,
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    });
+  }
 
   // 3. Add version indices (e.g. /v51)
   for (const { version, generatedAt } of versionInfo) {

@@ -93,11 +93,17 @@ describe('WorkshopLoginAction', () => {
         </WorkshopBrowserAuthProvider>,
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    const login = screen.getByRole('button', { name: '使用 Discord 登录' });
+    expect(login).toBeDisabled();
+    expect(openMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    expect(login).toBeEnabled();
+    fireEvent.click(login);
 
     expect(openMock).toHaveBeenCalledTimes(1);
     const startUrl = new URL(String(openMock.mock.calls[0]?.[0]));
     expect(startUrl.searchParams.get('mode')).toBe('popup');
+    expect(startUrl.searchParams.get('legalVersion')).toBe('2026-08-26');
     expect(startUrl.searchParams.get('returnTo'))
       .toBe('/workshop/admin/packages?status=active#current');
     expect(fetchMock).toHaveBeenCalledTimes(1);

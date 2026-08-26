@@ -36,6 +36,11 @@ describe('Sitemap & Robots routing files', () => {
         changeFrequency: 'daily',
         priority: 1.0,
       });
+      expect(result).toEqual(expect.arrayContaining([
+        expect.objectContaining({ url: 'https://test-daoyuan.vercel.app/legal/terms' }),
+        expect.objectContaining({ url: 'https://test-daoyuan.vercel.app/legal/privacy' }),
+        expect.objectContaining({ url: 'https://test-daoyuan.vercel.app/legal/disclaimer' }),
+      ]));
 
       // Check version pages
       expect(result).toContainEqual({

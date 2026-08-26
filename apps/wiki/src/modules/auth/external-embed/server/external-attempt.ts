@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   externalAuthPollSecretSchema,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
@@ -42,6 +43,7 @@ function externalStartUrl(authOrigin: string, attemptId: string, returnTo: strin
   url.searchParams.set('mode', 'external');
   url.searchParams.set('returnTo', returnTo);
   url.searchParams.set('attemptId', attemptId);
+  url.searchParams.set('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
   return url.toString();
 }
 
