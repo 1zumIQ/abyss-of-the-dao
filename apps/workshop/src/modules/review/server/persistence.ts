@@ -5,7 +5,11 @@ import type {
   ContentDiffBaselinePort,
 } from '@/modules/content-diff/server';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
-import type { WorkshopActor, WorkshopRole } from '@/modules/identity/domain';
+import type {
+  WorkshopActor,
+  WorkshopProfileStatus,
+  WorkshopRole,
+} from '@/modules/identity/domain';
 import type {
   ListReviewQueueQueryV1,
   ReviewDecisionDetailsDataV1,
@@ -56,6 +60,7 @@ export type ReviewSubmissionRead = Readonly<{
 export type LockedReviewDecisionTarget = ReviewSubmissionRead & Readonly<{
   reviewerProfileId: string;
   reviewerEffectiveRole: WorkshopRole;
+  modOwnerProfileStatus: WorkshopProfileStatus | null;
 }>;
 
 export type LockReviewDecisionRecord = Readonly<{

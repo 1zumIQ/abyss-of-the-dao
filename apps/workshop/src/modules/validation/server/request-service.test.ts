@@ -205,7 +205,7 @@ describe('Workshop validation request service submit outcomes', () => {
     expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
-  it('does not turn an idempotent queued replay into implicit recovery', async () => {
+  it('explicitly dispatches an idempotent queued replay', async () => {
     const enqueueValidationRun = vi.fn(async () => ({
       workflowRunId: `validation:${validationRunId}`,
     }));
@@ -223,7 +223,8 @@ describe('Workshop validation request service submit outcomes', () => {
 
     await expect(service.validateDraft(request, command, environment))
       .resolves.toEqual(queuedRun);
-    expect(enqueueValidationRun).not.toHaveBeenCalled();
+    expect(enqueueValidationRun).toHaveBeenCalledOnce();
+    expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
   it.each([

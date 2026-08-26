@@ -53,14 +53,14 @@ export function createWorkshopValidationRequestService<Transaction>(
       ),
       environment,
     );
-    if (prepared.result.created && prepared.result.run.status === 'queued') {
+    if (prepared.result.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
       try {
         await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
       } catch {
-        // The queued row is the durable work item. A provider outage cannot
-        // roll back this committed command; an authorized reviewer must
-        // explicitly reset and restart it.
+        // Dispatch owns truthful terminalization of a claimed start failure.
+        // The committed run remains readable even if that fast path itself is
+        // temporarily unavailable to this request.
       }
     }
     return prepared.result.run;

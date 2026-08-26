@@ -101,7 +101,7 @@ export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion
   z.strictObject({
     ...validationIdentityShapeV1,
     status: z.literal('failed'),
-    startedAt: timestampSchema,
+    startedAt: timestampSchema.nullable(),
     failedAt: timestampSchema,
     failure: validationInfrastructureFailureSchemaV1,
     canSubmit: z.literal(false),
@@ -149,6 +149,18 @@ export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion
       code: 'custom',
       path: ['canSubmit'],
       message: 'Validation submission permission must match gate and freshness',
+    });
+  }
+  if (
+    run.status === 'failed'
+    && ((run.failure.code === 'workflow_start_failed') === (run.startedAt !== null))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['startedAt'],
+      message: run.failure.code === 'workflow_start_failed'
+        ? 'A Workflow start failure cannot have an execution start time'
+        : 'An execution failure requires its execution start time',
     });
   }
 });

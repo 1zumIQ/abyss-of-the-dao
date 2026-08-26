@@ -82,6 +82,7 @@ const ids = {
   publication: '019b1022-8a8e-7a86-96e8-3d458ac3810a',
   initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810b',
   retryAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810c',
+  supersedingAttempt: '019b1022-8a8e-7a86-96e8-3d458ac38115',
   plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac3810d',
   entry: '019b1022-8a8e-7a86-96e8-3d458ac3810e',
   artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3810f',
@@ -719,13 +720,13 @@ async function seedApprovedPublication(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        workflow_run_id, dispatch_acknowledged_at, next_dispatch_at,
+        workflow_run_id, dispatch_acknowledged_at,
         claim_token, claim_generation, attempt_count, claim_acquired_at,
         report_envelope, report_hash, error_count, warning_count, info_count,
         submission_candidate_envelope, submission_content_hash,
         submission_payload_bytes, created_by_profile_id, started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'publication-fixture', statement_timestamp(), null,
+        $1, $2, $3, 'completed', 'publication-fixture', statement_timestamp(),
         $4, 1, 1, statement_timestamp(), $5::jsonb, $6, 0, 0, 0,
         $7::jsonb, $8, $9, $10, statement_timestamp(), statement_timestamp()
       )
@@ -1668,6 +1669,114 @@ describe('Drizzle Workshop publication runtime', () => {
       {
         releasePublicationId: ids.publication,
         attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+  });
+
+  it('fences an acknowledged Workflow handoff before allowing supersession', async () => {
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const publication = createDrizzleWorkshopPublicationPersistence();
+
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: true } });
+    const claim = await inTransaction(
+      (transaction) => dispatch.claimPublication(transaction, ids.publication),
+    );
+    if (!claim) throw new TypeError('Expected publication dispatch claim');
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      claim,
+      'publication-integration-acknowledged-run',
+    ))).resolves.toEqual({ status: 'acknowledged' });
+    const [acknowledged] = (await testDatabase.database.query<{
+      retry_available_at: string;
+    }>(`
+      select to_char(
+        (dispatch_acknowledged_at + interval '30 seconds') at time zone 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      ) retry_available_at
+      from workshop_publication_attempts
+      where attempt_id = $1
+    `, [ids.retryAttempt])).rows;
+    if (!acknowledged) throw new TypeError('Expected acknowledged attempt');
+
+    // Exact idempotency replay wins before retry fencing and never supersedes
+    // its already-acknowledged attempt.
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toMatchObject({ ok: true, value: { changed: false } });
+
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: 'pending',
+        executable: false,
+        retryAvailableAt: acknowledged.retry_available_at,
+      },
+    });
+    await expect(inTransaction((transaction) => publication.listOperations(
+      transaction,
+      {
+        allowedPackageTypes: ['mod'],
+        query: { packageType: 'all', cursor: null, limit: 1 },
+      },
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          status: 'pending',
+          canRetry: false,
+          retryAvailableAt: acknowledged.retry_available_at,
+        }],
+      },
+    });
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.supersedingAttempt,
+        initiatedByProfileId: ids.profile,
+      },
+    ))).resolves.toEqual({ ok: false, code: 'state_conflict' });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set dispatch_acknowledged_at = statement_timestamp() - interval '31 seconds'
+        where attempt_id = $1
+      `, [ids.retryAttempt]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { status: 'pending', executable: true, retryAvailableAt: null },
+    });
+    await expect(inTransaction((transaction) => publication.registerManualRetry(
+      transaction,
+      {
+        releasePublicationId: ids.publication,
+        attemptId: ids.supersedingAttempt,
         initiatedByProfileId: ids.profile,
       },
     ))).resolves.toMatchObject({ ok: true, value: { changed: true } });

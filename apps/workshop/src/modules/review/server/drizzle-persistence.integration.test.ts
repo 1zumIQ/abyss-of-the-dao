@@ -34,15 +34,38 @@ import {
   hashPersistedReviewEnvelope,
 } from './canonical';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
+import { createWorkshopReviewDecisionOperation } from './decision-operation';
 import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
+import { projectReviewMutationToken } from './transport';
 
 function createTestReviewPersistence() {
   return Object.freeze({
     ...createDrizzleWorkshopReviewReadPersistence(),
     ...createDrizzleWorkshopReviewAssetPersistence(),
     ...createDrizzleWorkshopReviewDecisionPersistence(),
+  });
+}
+
+function createTestReviewDecisionOperation(generatedIds: readonly string[] = []) {
+  const persistence = createTestReviewPersistence();
+  const idsToGenerate = [...generatedIds];
+  return Object.freeze({
+    persistence,
+    decide: createWorkshopReviewDecisionOperation({
+      readPersistence: persistence,
+      decisionPersistence: persistence,
+      catalog: {
+        readCurrent: async () => ({
+          envelope: snapshot.trustedCatalog,
+          catalogHash: report.catalogHash,
+        }),
+      },
+      approvalPublicationPlan,
+      generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
+      now: () => '2026-07-19T00:00:30.000Z',
+    }),
   });
 }
 
@@ -213,14 +236,14 @@ async function seedAwaitingSubmission(): Promise<void> {
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version,
-        status, workflow_run_id, dispatch_acknowledged_at, next_dispatch_at,
+        status, workflow_run_id, dispatch_acknowledged_at,
         claim_token, claim_generation,
         attempt_count, claim_acquired_at, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes, created_by_profile_id,
         started_at, completed_at
       ) values (
-        $1, $2, $3, 'completed', 'review-queue-fixture', now(), null,
+        $1, $2, $3, 'completed', 'review-queue-fixture', now(),
         $4, 1, 1, now(), $5::jsonb, $6,
         0, 0, 0, $7::jsonb, $8, $9, $10,
         now(), now()
@@ -713,6 +736,101 @@ async function setApprovedPublicationState(
 }
 
 describe('Drizzle Workshop review persistence', () => {
+  it('blocks a banned MOD owner approval without side effects but still permits rejection', async () => {
+    await database.query(`
+      update workshop_publisher_profiles
+      set status = 'banned'
+      where profile_id = $1
+    `, [ids.owner]);
+    const operation = createTestReviewDecisionOperation([
+      ids.decision,
+      ids.decisionAudit,
+    ]);
+    const visible = await inTransaction((transaction) => (
+      operation.persistence.readSubmission(transaction, ids.submission)
+    ));
+    if (!visible.ok) throw new Error(visible.code);
+    const mutationToken = projectReviewMutationToken(visible.value.queueItem);
+
+    await expect(inTransaction((transaction) => operation.decide(
+      reviewer,
+      transaction,
+      {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'approve',
+        note: null,
+      },
+    ))).rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
+    const unchanged = await database.query<{
+      status: string;
+      decision_count: number;
+      audit_count: number;
+      publication_count: number;
+      attempt_count: number;
+      unpublished_content_bytes: number;
+      allocation_count: number;
+    }>(`
+      select workflow.status,
+        (select count(*)::int from workshop_review_decisions) decision_count,
+        (select count(*)::int from workshop_package_audit_events) audit_count,
+        (select count(*)::int from workshop_release_publications) publication_count,
+        (select count(*)::int from workshop_publication_attempts) attempt_count,
+        usage.unpublished_content_bytes::int,
+        (select count(*)::int from workshop_unpublished_quota_allocations)
+          allocation_count
+      from workshop_package_version_workflows workflow
+      inner join workshop_profile_usage usage on usage.profile_id = $1
+      where workflow.work_item_id = $2
+    `, [ids.owner, ids.workItem]);
+    expect(unchanged.rows).toEqual([{
+      status: 'awaiting_review',
+      decision_count: 0,
+      audit_count: 0,
+      publication_count: 0,
+      attempt_count: 0,
+      unpublished_content_bytes: encodedContent.payloadBytes,
+      allocation_count: 1,
+    }]);
+
+    await expect(inTransaction((transaction) => operation.decide(
+      reviewer,
+      transaction,
+      {
+        submissionId: ids.submission,
+        mutationToken,
+        action: 'reject',
+        reason: 'The owner is not currently eligible to publish.',
+        feedback: [],
+      },
+    ))).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+  });
+
+  it('replays an approved decision after its MOD owner becomes banned', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    await database.query(`
+      update workshop_publisher_profiles
+      set status = 'banned'
+      where profile_id = $1
+    `, [ids.owner]);
+    const operation = createTestReviewDecisionOperation();
+    const visible = await inTransaction((transaction) => (
+      operation.persistence.readSubmission(transaction, ids.submission)
+    ));
+    if (!visible.ok) throw new Error(visible.code);
+
+    await expect(inTransaction((transaction) => operation.decide(
+      reviewer,
+      transaction,
+      {
+        submissionId: ids.submission,
+        mutationToken: projectReviewMutationToken(visible.value.queueItem),
+        action: 'approve',
+        note: 'Reviewed.',
+      },
+    ))).resolves.toMatchObject({ changed: false, decision: { outcome: 'approved' } });
+  });
+
   it('keeps queue reads bounded while full content poison fails only detail', async () => {
     const persistence = createTestReviewPersistence();
     const queries: QueryLogEntry[] = [];

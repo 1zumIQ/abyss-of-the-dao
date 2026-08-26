@@ -621,7 +621,7 @@ V1 必须实现完整的校验框架和端到端工作流；“第一版规则�
 
 1. 只有作者明确执行“完整校验”或“提交审核”时，服务端才用 `expectedRevision` 冻结当前草稿并创建/复用 ValidationRun；自动保存绝不运行完整 ruleset。浏览器不能上传自称可信的 snapshot hash。
 2. 相同 `draftId + revision + snapshotHash + rulesetVersion` 的成功结果可以复用；基础设施失败保留为失败状态，不能把系统异常伪装成内容问题，也不由后台自动重试。
-3. 请求先持久化 run 和 snapshot，事务提交后立即启动 Validation Workflow；规则不在数据库事务内执行。启动失败保留 queued/failed 状态和脱敏失败信息，由拥有对应管理或审核权限的操作者人工重置并重新启动。
+3. 请求先持久化 run 和 snapshot，事务提交后立即启动 Validation Workflow；规则不在数据库事务内执行。首次启动持有 dispatch lease，provider 明确失败会把同一 run 终结为带完整身份的 `workflow_start_failed`。provider ACK 只建立 30 秒首步交接 fence，不冒充 Workflow 已经执行；作者对相同当前草稿显式“重试启动”时，fence 内精确复用且不重复启动，fence 超时后由同一 dispatch owner 持 lease 创建带独立 dispatch 身份的新 provider instance。重驱失败在 aggregate deadline 前保留旧 ACK；旧/新实例只有匹配当前 ACK 或在 ACK 前先取得 Neon 首步 CAS 的 winner 可以执行，迟到实例不能覆盖当前执行权。aggregate deadline 到期仍无人取得首步时才终结同一 run。该恢复不使用 scanner、successor run 或 reviewer 手工重启 route。
 4. 草稿 revision 或 active ruleset 改变后，旧 run 本身保持不可变，界面通过版本比较把它显示为过期；旧报告不得用于提交。
 5. 校验器只能读快照并返回报告，不能自动修复字段、改变依赖、重排条目、替换资源或创建 submission。
 6. 只有当前 draft revision 在当前 ruleset 下完成校验且没有 `error` 时，服务端才把完全相同的 ValidationSnapshot 原子提升为 submission；不能重新读取一份可能已经变化的草稿来冻结。
@@ -629,8 +629,8 @@ V1 必须实现完整的校验框架和端到端工作流；“第一版规则�
 Validation 与 Publication 不配置定时 Workflow dispatch Cron，三个独立 heavy maintenance
 Cron 继续使用 `10 */2 * * *` 且不得附带 dispatch。Better Stack 中会访问 Neon 的 Monitor
 保持 30 分钟周期，只承担可用性监控，不启动业务 Workflow。Validation 的 3 分钟 aggregate
-deadline 只约束一次实际执行预算，不是自动恢复 SLA；启动或执行失败保留原状态，等待
-管理员或审核员人工重置。
+deadline 只约束一次实际执行预算，不是自动恢复 SLA；启动或执行失败均终结为不可变的
+failed fact，作者从既有校验入口显式重试。Publication 仍由有权限的审核员从发布任务显式重试。
 
 编辑过程可以基于共享字段 Schema 和 locator 显示即时表单提示，并持续展示依赖图预解析，但这些临时提示不是持久化 run，也不能解锁提交。这样避免每次键入或自动保存都制造马上过期的快照和报告，同时保证完整门禁只有一套服务端事实。
 

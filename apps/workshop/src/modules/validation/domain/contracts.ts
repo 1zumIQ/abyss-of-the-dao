@@ -242,6 +242,7 @@ const validationRunStaleReasonsSchemaV1 = z.array(validationRunStaleReasonSchema
 
 export const validationInfrastructureFailureSchemaV1 = z.strictObject({
   code: z.enum([
+    'workflow_start_failed',
     'runner_input_invalid',
     'ruleset_integrity_failed',
     'rule_execution_failed',
@@ -361,7 +362,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
     ...validationRunReadIdentityShape,
     status: z.literal('failed'),
     queuedAt: z.iso.datetime({ offset: true }),
-    startedAt: z.iso.datetime({ offset: true }),
+    startedAt: z.iso.datetime({ offset: true }).nullable(),
     failedAt: z.iso.datetime({ offset: true }),
     report: failedValidationExecutionReportSchemaV1,
     canSubmit: z.literal(false),
@@ -398,6 +399,17 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
         message: 'Submission eligibility must come from a current completed report',
       });
     }
+    return;
+  }
+  const workflowStartFailed = run.report.failure.code === 'workflow_start_failed';
+  if (workflowStartFailed === (run.startedAt !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['startedAt'],
+      message: workflowStartFailed
+        ? 'A Workflow start failure cannot have an execution start time'
+        : 'An execution failure requires its execution start time',
+    });
   }
 });
 

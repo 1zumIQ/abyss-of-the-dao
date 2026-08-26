@@ -155,6 +155,14 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
       });
     }
 
+    if (
+      command.action === 'approve'
+      && target.queueItem.packageType === 'mod'
+      && target.modOwnerProfileStatus !== 'active'
+    ) {
+      throw reviewFailure('REVIEW_OWNER_INELIGIBLE');
+    }
+
     let approvalCatalog = null;
     if (command.action === 'approve') {
       const catalog = await options.catalog.readCurrent(transaction);

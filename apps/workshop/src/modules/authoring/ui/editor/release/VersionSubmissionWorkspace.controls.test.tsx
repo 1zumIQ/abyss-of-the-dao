@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
@@ -213,6 +212,8 @@ function deferred<Value>() {
 
 beforeEach(() => {
   navigation.push.mockReset();
+  api.startValidation.mockReset();
+  api.submitDraft.mockReset();
   api.createNextVersionDraft.mockReset();
   api.deleteUnpublishedPackage.mockReset();
 });
@@ -415,17 +416,41 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
-  it('locks both release actions while a validation run is queued or running', () => {
-    for (const status of ['queued', 'running'] as const) {
-      renderWorkspace(editorModel({
-        validation: readModelRun({ status, canSubmit: false }),
-      }));
+  it('reuses the author validation command for an explicit queued start retry', async () => {
+    api.startValidation.mockResolvedValue({
+      purpose: 'draft_gate',
+      validationRunId: runId,
+      revision: 7,
+      rulesetVersion: 'workshop-v1',
+      matchesDraftRevision: true,
+      staleReasons: [],
+      isStale: false,
+      status: 'queued',
+      canSubmit: false,
+    });
+    renderWorkspace(editorModel({
+      validation: readModelRun({ status: 'queued', canSubmit: false }),
+    }));
 
-      expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    const retry = screen.getByRole('button', { name: '重试启动' });
+    expect(retry).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    fireEvent.click(retry);
 
-      cleanup();
-    }
+    await waitFor(() => {
+      expect(api.startValidation).toHaveBeenCalledWith(draftId, 7);
+    });
+    expect(api.startValidation).toHaveBeenCalledOnce();
+    expect(api.submitDraft).not.toHaveBeenCalled();
+  });
+
+  it('locks both release actions while a validation run is running', () => {
+    renderWorkspace(editorModel({
+      validation: readModelRun({ status: 'running', canSubmit: false }),
+    }));
+
+    expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
   });
 
   it('re-enables the release actions once the run completes without submitting', async () => {

@@ -8,6 +8,17 @@ commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500
 
 # Workshop Authoring, Review, and Publication Simplification
 
+> 2026-08-26 current-only supersession：S8 中保留 Validation reviewer manual-restart route 的
+> 约束已废止。首次启动失败现在真实终结同一 run 为 `workflow_start_failed`；provider ACK 只拥有
+> 30 秒首步 handoff fence，queued 精确重放由作者既有校验命令显式 dispatch，超时后仍由同一 owner
+> 以新 dispatch 身份重驱。旧 route、successor/audit 与 Validation-only dispatch failure 字段已删除，
+> 无消费者的旧 Validation provider alias/dispatcher 也已删除；不另建 scanner、facade 或第二套恢复状态机。
+> 本地 current catalog 已原子刷新为 42 tables / 550 columns / 465 constraints / 198 indexes /
+> 83 functions / 100 triggers，raw/runtime manifest 分别为
+> `d42a53af5bccb038be7a881c6f6aa6597bda79365acc496518a1f550738a8136` 与
+> `29eb7ca5ba3fb5b52bc0d00341b5e85486d8b2bc9771523f365012826557184c`。下文旧 catalog hash、
+> compatibility tag 与 Preview cutover 仅保留为历史交付证据；本次 amendment 未执行远端 rebaseline/deploy。
+
 ## Report
 
 本规格的 T1–T15 已全部完成，状态为 `completed`。既有 T1–T11 与 Preview cutover 证据保持不变；后续增量

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
+import {
+  cloudflareValidationWorkflowInstanceId,
+  cloudflareWorkflowInstanceId,
+} from './workflow-instance-id';
 
 describe('Cloudflare Workflow instance IDs', () => {
   it('maps durable business IDs to provider-safe readable IDs', () => {
@@ -10,6 +13,12 @@ describe('Cloudflare Workflow instance IDs', () => {
       .toBe(`validation-${businessId}`);
     expect(cloudflareWorkflowInstanceId('publication', businessId))
       .toBe(`publication-${businessId}`);
+    expect(cloudflareValidationWorkflowInstanceId(
+      businessId,
+      '019fc38b-be1a-7018-84c3-142030d9be3f',
+    )).toBe(
+      `validation-${businessId}-019fc38b-be1a-7018-84c3-142030d9be3f`,
+    );
   });
 
   it.each(['contains:colon', '', 'x'.repeat(100)])(

@@ -212,11 +212,6 @@ function writeMinimalBuild(appRoot: string): void {
   );
   writeTrace(
     appRoot,
-    'workshop/api/review/validations/[validationRunId]/attempts/route',
-    { [WORKFLOW_MODULE]: 'workflow validation attempts' },
-  );
-  writeTrace(
-    appRoot,
     'workshop/api/review/submissions/[submissionId]/route',
     { [PLAIN_MODULE]: 'review submissions' },
   );
@@ -242,7 +237,7 @@ describe('Workshop Next build structural invariants', () => {
       'workshop/(consumer)/configurations/page',
       'workshop/(consumer)/page',
     ]);
-    expect(report.functionTraces).toHaveLength(18);
+    expect(report.functionTraces).toHaveLength(17);
     expect(report.functionTraces.find(({ route }) => (
       route === 'workshop/(consumer)/page'
     ))).toMatchObject({
@@ -306,7 +301,7 @@ describe('Workshop Next build structural invariants', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
 
-    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(18);
+    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(17);
 
     writeTrace(appRoot, 'workshop/api/assets/upload-intents/route', {
       [SHARP_MODULE]: 'sharp',

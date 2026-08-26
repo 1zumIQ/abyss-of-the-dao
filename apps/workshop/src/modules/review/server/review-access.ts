@@ -22,6 +22,7 @@ const failureMessages: Readonly<Record<WorkshopReviewErrorCode, string>> = {
   SUBMISSION_ALREADY_DECIDED: 'The Workshop submission already has a different decision',
   SUBMISSION_SNAPSHOT_CONFLICT: 'The Workshop submission snapshot is stale',
   REVIEW_FORBIDDEN: 'The Workshop reviewer does not have the required permission',
+  REVIEW_OWNER_INELIGIBLE: 'The Workshop MOD owner is not currently eligible to publish',
   REVIEW_DEPENDENCY_INVALID: 'The Workshop submission is no longer publishable',
   REVIEW_FEEDBACK_LOCATOR_INVALID: 'The Workshop review feedback locator is invalid',
   REVIEW_REVISION_CONFLICT: 'The rejected Workshop revision conflicts with current state',

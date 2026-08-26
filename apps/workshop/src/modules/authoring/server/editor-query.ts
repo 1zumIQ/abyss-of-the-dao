@@ -211,11 +211,12 @@ function decodeValidation(
     }
     return { model: { ...identity, status: 'queued', canSubmit: false }, report: null };
   }
-  if (!row.validationStartedAt) {
-    return integrityFailure('Started Workshop validation has no start timestamp');
-  }
   if (row.validationStatus === 'running') {
-    if (row.validationReportEnvelope !== null || row.validationCompletedAt !== null) {
+    if (
+      !row.validationStartedAt
+      || row.validationReportEnvelope !== null
+      || row.validationCompletedAt !== null
+    ) {
       return integrityFailure('Running Workshop validation carries terminal data');
     }
     return {
@@ -261,11 +262,17 @@ function decodeValidation(
   }
 
   if (report.status === 'failed') {
+    const workflowStartFailed = report.failure.code === 'workflow_start_failed';
+    if (workflowStartFailed === (row.validationStartedAt !== null)) {
+      return integrityFailure(
+        'Workshop validation failure start time does not match its failure class',
+      );
+    }
     return {
       model: {
         ...identity,
         status: 'failed',
-        startedAt: row.validationStartedAt.toISOString(),
+        startedAt: row.validationStartedAt?.toISOString() ?? null,
         failedAt: row.validationCompletedAt.toISOString(),
         failure: report.failure,
         canSubmit: false,
@@ -274,6 +281,8 @@ function decodeValidation(
     };
   }
   if (
+    !row.validationStartedAt
+    ||
     row.validationErrorCount !== report.summary.errorCount
     || row.validationWarningCount !== report.summary.warningCount
     || row.validationInfoCount !== report.summary.infoCount

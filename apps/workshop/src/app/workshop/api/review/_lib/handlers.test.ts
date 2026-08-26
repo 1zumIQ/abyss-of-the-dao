@@ -343,7 +343,7 @@ describe('Workshop review request transaction boundaries', () => {
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 
-  it('commits approval before dispatch and never dispatches an idempotent replay', async () => {
+  it('commits approval before dispatch', async () => {
     const events: string[] = [];
     mocks.withMutationActor.mockImplementation(async (
       _request: Request,
@@ -400,20 +400,59 @@ describe('Workshop review request transaction boundaries', () => {
       'transaction:commit',
       'workflow:dispatch',
     ]);
+    expect(mocks.dispatch).toHaveBeenCalledOnce();
+  });
 
-    mocks.decide.mockResolvedValue({ value: decision, decision, changed: false });
-    await workshopReviewDecisionHttpHandler(
+  it('re-drives fenced dispatch when an approval replay follows an unknown outcome', async () => {
+    const decision = {
+      reviewer: { role: 'moderator' as const, label: '审核员' as const },
+      decidedAt: '2026-07-19T00:10:00.000Z',
+      outcome: 'approved' as const,
+      note: null,
+      releasePublication: {
+        releasePublicationId: ids.publicationId,
+        status: 'pending' as const,
+      },
+    };
+    mocks.decide.mockResolvedValue({ value: decision, decision, changed: true });
+    mocks.dispatch.mockRejectedValueOnce(new Error('private provider detail'));
+
+    const response = await workshopReviewDecisionHttpHandler(
       mutationRequest(
         `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
         {
-        mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-        action: 'approve',
-        note: null,
+          mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+          action: 'approve',
+          note: null,
         },
       ),
       submissionParameters(),
     );
-    expect(mocks.dispatch).toHaveBeenCalledOnce();
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
+    });
+
+    mocks.decide.mockResolvedValue({ value: decision, decision, changed: false });
+    const replay = await workshopReviewDecisionHttpHandler(
+      mutationRequest(
+        `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
+        {
+          mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+          action: 'approve',
+          note: null,
+        },
+      ),
+      submissionParameters(),
+    );
+
+    expect(replay.status).toBe(200);
+    expect(mocks.dispatch).toHaveBeenCalledTimes(2);
+    expect(mocks.dispatch).toHaveBeenNthCalledWith(2, {
+      kind: 'publication',
+      releasePublicationId: ids.publicationId,
+    });
   });
 
   it('closes the identity transaction before Blob I/O and cancels invalid streams', async () => {

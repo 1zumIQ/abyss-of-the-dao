@@ -44,7 +44,10 @@ import {
   decodePersistedPublicationBuildPlan,
   decodePersistedPublicationFailure,
 } from '../canonical';
-import { publicationRetryAvailableAt } from '../retry-availability';
+import {
+  publicationAttemptRetryAvailableAt,
+  publicationRetryAvailableAt,
+} from '../retry-availability';
 import {
   canonicalHash,
   decodePlan,
@@ -395,12 +398,12 @@ export async function registerManualRetry(
   )).limit(1).for('update');
   if (active) {
     if (active.status === 'pending') {
+      const retryAvailableAt = publicationAttemptRetryAvailableAt();
       const [dispatching] = await transaction.select({
         attemptId: workshopPublicationAttempts.attemptId,
       }).from(workshopPublicationAttempts).where(and(
         eq(workshopPublicationAttempts.attemptId, active.attemptId),
-        sql`${workshopPublicationAttempts.dispatchLeaseExpiresAt}
-          > statement_timestamp()`,
+        sql`${retryAvailableAt} is not null`,
       )).limit(1);
       if (dispatching) return failure('state_conflict');
     }

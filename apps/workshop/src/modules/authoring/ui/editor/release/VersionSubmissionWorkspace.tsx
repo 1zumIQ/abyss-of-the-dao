@@ -449,9 +449,11 @@ export function VersionSubmissionWorkspace({
   }
 
   const submitReady = canSubmitValidation(validationState.validation, currentRevision);
-  const releaseLocked = editor.draft.frozen
-    || pending !== null
+  const mutationLocked = editor.draft.frozen || pending !== null;
+  const submissionLocked = mutationLocked
     || isAuthoringValidationRunActive(validationState.validation);
+  const validationRunning = validationState.validation?.purpose === 'draft_gate'
+    && validationState.validation.status === 'running';
   const isValidationStale = isAuthoringValidationStale(validationState.validation, currentRevision);
   const hasFindings = validationState.findings.length > 0;
   const findingsError = validationState.loadError;
@@ -612,16 +614,20 @@ export function VersionSubmissionWorkspace({
               actions={(
                 <>
                   <Button
-                    disabled={!editor.permissions.canValidate || releaseLocked}
+                    disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
                     onClick={() => void validate()}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {pending === 'validation' ? '正在校验…' : '开始校验'}
+                    {pending === 'validation'
+                      ? '正在校验…'
+                      : validationState.validation?.status === 'queued'
+                        ? '重试启动'
+                        : '开始校验'}
                   </Button>
                   <Button
-                    disabled={!editor.permissions.canSubmit || releaseLocked || !submitReady}
+                    disabled={!editor.permissions.canSubmit || submissionLocked || !submitReady}
                     onClick={() => void submit()}
                     size="sm"
                     type="button"

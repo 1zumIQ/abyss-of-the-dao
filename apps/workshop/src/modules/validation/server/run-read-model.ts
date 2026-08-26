@@ -58,12 +58,11 @@ export function projectPersistedValidationRun(
     });
   }
 
-  const startedAt = requireDate(run.startedAt, 'start time').toISOString();
   if (run.status === 'running') {
     return validationRunReadModelSchemaV1.parse({
       ...identity,
       status: 'running',
-      startedAt,
+      startedAt: requireDate(run.startedAt, 'start time').toISOString(),
       canSubmit: false,
     });
   }
@@ -86,7 +85,9 @@ export function projectPersistedValidationRun(
     return validationRunReadModelSchemaV1.parse({
       ...identity,
       status: 'failed',
-      startedAt,
+      startedAt: report.failure.code === 'workflow_start_failed'
+        ? null
+        : requireDate(run.startedAt, 'start time').toISOString(),
       failedAt: completedAt,
       report,
       canSubmit: false,
@@ -101,7 +102,7 @@ export function projectPersistedValidationRun(
   return validationRunReadModelSchemaV1.parse({
     ...identity,
     status: 'completed',
-    startedAt,
+    startedAt: requireDate(run.startedAt, 'start time').toISOString(),
     completedAt,
     report,
     canSubmit: report.summary.gate === 'passed' && staleReasons.length === 0,

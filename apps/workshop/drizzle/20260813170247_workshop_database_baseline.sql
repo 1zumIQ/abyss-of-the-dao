@@ -1870,11 +1870,8 @@ CREATE TABLE "workshop_validation_runs" (
 	"status" "workshop_validation_run_status" DEFAULT 'queued' NOT NULL,
 	"workflow_run_id" text,
 	"dispatch_attempt_count" integer DEFAULT 0 NOT NULL,
-	"next_dispatch_at" timestamp with time zone DEFAULT now(),
 	"dispatch_lease_token" uuid,
 	"dispatch_lease_expires_at" timestamp with time zone,
-	"dispatch_failure_envelope" jsonb,
-	"dispatch_failure_hash" text,
 	"dispatch_acknowledged_at" timestamp with time zone,
 	"dispatch_updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"claim_token" uuid,
@@ -1910,28 +1907,19 @@ CREATE TABLE "workshop_validation_runs" (
         and "workshop_validation_runs"."dispatch_lease_expires_at"
           <= "workshop_validation_runs"."dispatch_updated_at" + interval '30 seconds'
       ))
-      and ("workshop_validation_runs"."dispatch_failure_envelope" is null)
-        = ("workshop_validation_runs"."dispatch_failure_hash" is null)
-      and ("workshop_validation_runs"."dispatch_failure_hash" is null
-        or "workshop_validation_runs"."dispatch_failure_hash" ~ '^[0-9a-f]{64}$')
-      and ("workshop_validation_runs"."dispatch_failure_envelope" is null or (
-        (
-    jsonb_typeof("workshop_validation_runs"."dispatch_failure_envelope") = 'object'
-    and jsonb_typeof("workshop_validation_runs"."dispatch_failure_envelope" -> 'schemaVersion') = 'number'
-    and jsonb_typeof("workshop_validation_runs"."dispatch_failure_envelope" -> 'data') = 'object'
-  ) is true
-        and octet_length("workshop_validation_runs"."dispatch_failure_envelope"::text) <= 1024
-      ))
+      and (("workshop_validation_runs"."workflow_run_id" is null)
+        = ("workshop_validation_runs"."dispatch_acknowledged_at" is null))
       and ("workshop_validation_runs"."workflow_run_id" is null
-        or "workshop_validation_runs"."dispatch_acknowledged_at" is not null)
-      and ("workshop_validation_runs"."workflow_run_id" is null or (
-        "workshop_validation_runs"."next_dispatch_at" is null
-        and "workshop_validation_runs"."dispatch_lease_token" is null
-        and "workshop_validation_runs"."dispatch_failure_envelope" is null
+        or "workshop_validation_runs"."dispatch_lease_token" is null
+        or (
+          "workshop_validation_runs"."dispatch_acknowledged_at" + interval '30 seconds'
+            <= "workshop_validation_runs"."dispatch_updated_at"
+          or "workshop_validation_runs"."deadline_at"
+            <= "workshop_validation_runs"."dispatch_updated_at"
+        ))
+      and ("workshop_validation_runs"."dispatch_lease_token" is null or (
+        "workshop_validation_runs"."status" = 'queued'
       ))
-      and ("workshop_validation_runs"."workflow_run_id" is not null
-        or "workshop_validation_runs"."status" <> 'queued'
-        or "workshop_validation_runs"."next_dispatch_at" is not null)
       and "workshop_validation_runs"."dispatch_updated_at" >= "workshop_validation_runs"."created_at"),
 	CONSTRAINT "workshop_validation_runs_claim_shape" CHECK ("workshop_validation_runs"."claim_generation" >= 0 and "workshop_validation_runs"."attempt_count" >= 0
       and "workshop_validation_runs"."attempt_count" = "workshop_validation_runs"."claim_generation"
@@ -1991,10 +1979,20 @@ CREATE TABLE "workshop_validation_runs" (
       and "workshop_validation_runs"."deadline_at" > "workshop_validation_runs"."created_at"
       and "workshop_validation_runs"."deadline_at"
         <= "workshop_validation_runs"."created_at" + interval '180 seconds'
-      and (("workshop_validation_runs"."status" = 'queued') = ("workshop_validation_runs"."started_at" is null))
+      and (
+        ("workshop_validation_runs"."status" = 'queued' and "workshop_validation_runs"."started_at" is null)
+        or ("workshop_validation_runs"."status" in ('running', 'completed') and "workshop_validation_runs"."started_at" is not null)
+        or ("workshop_validation_runs"."status" = 'failed' and (
+          ("workshop_validation_runs"."report_envelope" #>> '{data,failure,code}'
+            is not distinct from 'workflow_start_failed')
+            = ("workshop_validation_runs"."started_at" is null)
+        ))
+      )
       and (("workshop_validation_runs"."status" in ('completed', 'failed')) = ("workshop_validation_runs"."completed_at" is not null))
       and ("workshop_validation_runs"."started_at" is null or "workshop_validation_runs"."started_at" >= "workshop_validation_runs"."created_at")
-      and ("workshop_validation_runs"."completed_at" is null or "workshop_validation_runs"."completed_at" >= "workshop_validation_runs"."started_at"))
+      and ("workshop_validation_runs"."completed_at" is null or "workshop_validation_runs"."completed_at" >= "workshop_validation_runs"."created_at")
+      and ("workshop_validation_runs"."started_at" is null or "workshop_validation_runs"."completed_at" is null
+        or "workshop_validation_runs"."completed_at" >= "workshop_validation_runs"."started_at"))
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_validation_snapshot_private_image_sources" (
@@ -2217,8 +2215,6 @@ CREATE UNIQUE INDEX "workshop_validation_runs_workflow_run_unique" ON "workshop_
 CREATE INDEX "workshop_validation_runs_snapshot_created_idx" ON "workshop_validation_runs" USING btree ("snapshot_id","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_validation_runs_profile_status_created_idx" ON "workshop_validation_runs" USING btree ("created_by_profile_id","status","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_validation_runs_claim_expiry_idx" ON "workshop_validation_runs" USING btree ("claim_expires_at") WHERE "workshop_validation_runs"."status" = 'running';--> statement-breakpoint
-CREATE INDEX "workshop_validation_runs_dispatch_due_idx" ON "workshop_validation_runs" USING btree ("next_dispatch_at","created_at","validation_run_id") WHERE "workshop_validation_runs"."status" = 'queued' and "workshop_validation_runs"."workflow_run_id" is null;--> statement-breakpoint
-CREATE INDEX "workshop_validation_runs_dispatch_reconcile_idx" ON "workshop_validation_runs" USING btree ("dispatch_acknowledged_at","validation_run_id") WHERE "workshop_validation_runs"."status" = 'queued' and "workshop_validation_runs"."workflow_run_id" is not null;--> statement-breakpoint
 CREATE INDEX "workshop_validation_snapshot_private_images_object_idx" ON "workshop_validation_snapshot_private_image_sources" USING btree ("private_object_id");--> statement-breakpoint
 CREATE INDEX "workshop_validation_snapshots_package_created_idx" ON "workshop_validation_snapshots" USING btree ("package_record_id","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_validation_snapshots_profile_created_idx" ON "workshop_validation_snapshots" USING btree ("created_by_profile_id","created_at");--> statement-breakpoint
@@ -2240,4 +2236,4 @@ CREATE VIEW "public"."workshop_release_publication_object_lineage" AS (select "w
     = "workshop_release_publication_objects"."package_record_id");--> statement-breakpoint
 CREATE VIEW "public"."workshop_submission_lineage" AS (select "workshop_submissions"."submission_id", "workshop_submissions"."package_record_id", "workshop_submissions"."package_id", "workshop_submissions"."work_item_id", "workshop_submissions"."validation_run_id", "workshop_submissions"."content_hash", "workshop_submissions"."review_queue_summary_envelope", "workshop_submissions"."version", "workshop_submissions"."submitted_by_profile_id", "workshop_submissions"."submitted_at", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."status", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_payload_bytes" from "workshop_submissions" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
     = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");--> statement-breakpoint
-CREATE VIEW "public"."workshop_validation_run_lineage" AS (select "workshop_validation_runs"."validation_run_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."status", "workshop_validation_runs"."workflow_run_id", "workshop_validation_runs"."dispatch_attempt_count", "workshop_validation_runs"."next_dispatch_at", "workshop_validation_runs"."dispatch_lease_token", "workshop_validation_runs"."dispatch_lease_expires_at", "workshop_validation_runs"."dispatch_failure_envelope", "workshop_validation_runs"."dispatch_failure_hash", "workshop_validation_runs"."dispatch_acknowledged_at", "workshop_validation_runs"."dispatch_updated_at", "workshop_validation_runs"."claim_token", "workshop_validation_runs"."claim_generation", "workshop_validation_runs"."attempt_count", "workshop_validation_runs"."claim_acquired_at", "workshop_validation_runs"."claim_expires_at", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."error_count", "workshop_validation_runs"."warning_count", "workshop_validation_runs"."info_count", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_content_hash", "workshop_validation_runs"."submission_payload_bytes", "workshop_validation_runs"."created_by_profile_id", "workshop_validation_runs"."created_at", "workshop_validation_runs"."deadline_at", "workshop_validation_runs"."started_at", "workshop_validation_runs"."completed_at", "workshop_validation_runs"."updated_at", "workshop_validation_snapshots"."package_record_id", "workshop_validation_snapshots"."work_item_id", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash" from "workshop_validation_runs" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");
+CREATE VIEW "public"."workshop_validation_run_lineage" AS (select "workshop_validation_runs"."validation_run_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."status", "workshop_validation_runs"."workflow_run_id", "workshop_validation_runs"."dispatch_attempt_count", "workshop_validation_runs"."dispatch_lease_token", "workshop_validation_runs"."dispatch_lease_expires_at", "workshop_validation_runs"."dispatch_acknowledged_at", "workshop_validation_runs"."dispatch_updated_at", "workshop_validation_runs"."claim_token", "workshop_validation_runs"."claim_generation", "workshop_validation_runs"."attempt_count", "workshop_validation_runs"."claim_acquired_at", "workshop_validation_runs"."claim_expires_at", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."error_count", "workshop_validation_runs"."warning_count", "workshop_validation_runs"."info_count", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_content_hash", "workshop_validation_runs"."submission_payload_bytes", "workshop_validation_runs"."created_by_profile_id", "workshop_validation_runs"."created_at", "workshop_validation_runs"."deadline_at", "workshop_validation_runs"."started_at", "workshop_validation_runs"."completed_at", "workshop_validation_runs"."updated_at", "workshop_validation_snapshots"."package_record_id", "workshop_validation_snapshots"."work_item_id", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash" from "workshop_validation_runs" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");

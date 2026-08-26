@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
   readPublicationStatus: vi.fn(),
@@ -120,7 +121,7 @@ describe('Workshop publication review operations', () => {
     expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
 
-  it('commits retry registration before Workflow dispatch and reads back status', async () => {
+  it('commits retry registration before Workflow dispatch and returns its durable receipt', async () => {
     const reviewer = actor(['moderator']);
     const transaction = {} as WorkshopDatabaseTransaction;
     let transactionOpen = false;
@@ -155,14 +156,18 @@ describe('Workshop publication review operations', () => {
         clientRequestId: ids.clientRequest,
       },
       {},
-    )).resolves.toMatchObject({ changed: true, value: { canRetry: true } });
+    )).resolves.toEqual({
+      releasePublicationId: ids.publication,
+      attemptId: ids.clientRequest,
+      changed: true,
+    });
     expect(mocks.registerManualRetry).toHaveBeenCalledWith(expect.objectContaining({
       actor: reviewer,
       transaction,
       releasePublicationId: ids.publication,
     }));
     expect(mocks.dispatch).toHaveBeenCalledOnce();
-    expect(mocks.readPublicationStatus).toHaveBeenCalledAfter(mocks.dispatch);
+    expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
 });
 
@@ -282,7 +287,7 @@ describe('Workshop publication request behavior', () => {
     expect(failed.attempts[0]).not.toHaveProperty('workflowRunId');
   });
 
-  it('does not dispatch replayed retries or read back after dispatch failure', async () => {
+  it('redrives a replayed ready attempt and marks post-commit failure as unknown', async () => {
     const reviewer = actor(['moderator']);
     const identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
       readActor: async () => reviewer,
@@ -312,9 +317,14 @@ describe('Workshop publication request behavior', () => {
       new Request('https://daoyuan.example/workshop/api/review/publications'),
       { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
       {},
-    )).resolves.toMatchObject({ changed: false });
-    expect(mocks.dispatch).not.toHaveBeenCalled();
+    )).resolves.toEqual({
+      releasePublicationId: ids.publication,
+      attemptId: ids.clientRequest,
+      changed: false,
+    });
+    expect(mocks.dispatch).toHaveBeenCalledOnce();
 
+    mocks.dispatch.mockClear();
     mocks.registerManualRetry.mockResolvedValue({
       changed: true,
       preparation: { status: 'ready' },
@@ -326,7 +336,7 @@ describe('Workshop publication request behavior', () => {
       new Request('https://daoyuan.example/workshop/api/review/publications'),
       { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
       {},
-    )).rejects.toThrow('dispatch persistence unavailable');
+    )).rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
     expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
 });

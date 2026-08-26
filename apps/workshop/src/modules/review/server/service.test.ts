@@ -382,6 +382,7 @@ describe('Workshop review operations authorization', () => {
           ...owned,
           reviewerProfileId: moderator.profileId,
           reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'active',
         },
       }),
       persistDecision,
@@ -463,6 +464,78 @@ describe('Workshop review operations authorization', () => {
 });
 
 describe('Workshop review decision operation', () => {
+  it('blocks only a fresh approval when the locked MOD owner is banned', async () => {
+    const fresh = submissionRead();
+    const freshPersist = vi.fn<TestReviewPersistence['persistDecision']>();
+    const freshReview = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: fresh }),
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: {
+          ...fresh,
+          reviewerProfileId: ids.reviewer,
+          reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'banned',
+        },
+      }),
+      persistDecision: freshPersist,
+    }));
+
+    await expect(freshReview.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: null,
+    })).rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
+    expect(freshPersist).not.toHaveBeenCalled();
+
+    const approved = approvedDecision(fresh);
+    const alreadyApproved = submissionRead({ decision: approved });
+    const replayReview = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: alreadyApproved }),
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: {
+          ...alreadyApproved,
+          reviewerProfileId: ids.reviewer,
+          reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'banned',
+        },
+      }),
+    }));
+    await expect(replayReview.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'approve',
+      note: null,
+    })).resolves.toMatchObject({ changed: false, decision: approved });
+
+    const rejectPersist = vi.fn<TestReviewPersistence['persistDecision']>(
+      async () => ({ ok: true, value: rejectedDecision(fresh) }),
+    );
+    const rejectReview = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: fresh }),
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: {
+          ...fresh,
+          reviewerProfileId: ids.reviewer,
+          reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'banned',
+        },
+      }),
+      persistDecision: rejectPersist,
+    }));
+    await expect(rejectReview.decide(actor(['moderator']), null, {
+      submissionId: ids.submission,
+      expectedSnapshotHash: report.snapshotHash,
+      action: 'reject',
+      reason: 'The owner cannot publish this submission.',
+      feedback: [],
+    })).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+    expect(rejectPersist).toHaveBeenCalledTimes(1);
+  });
+
   it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
     const currentCatalogData = trustedCatalogSnapshotDataSchemaV1.parse({
       ...createValidTrustedCatalog(),
@@ -526,6 +599,7 @@ describe('Workshop review decision operation', () => {
           ...target,
           reviewerProfileId: ids.reviewer,
           reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'active',
         },
       }),
       persistDecision,
@@ -590,6 +664,7 @@ describe('Workshop review decision operation', () => {
           ...target,
           reviewerProfileId: ids.reviewer,
           reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'active',
         },
       }),
       persistDecision,
@@ -657,6 +732,7 @@ describe('Workshop review decision operation', () => {
           ...target,
           reviewerProfileId: ids.reviewer,
           reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'active',
         },
       }),
       persistDecision,
@@ -710,6 +786,7 @@ describe('Workshop review decision operation', () => {
           ...target,
           reviewerProfileId: ids.reviewer,
           reviewerEffectiveRole: 'moderator',
+          modOwnerProfileStatus: 'active',
         },
       }),
       persistDecision,

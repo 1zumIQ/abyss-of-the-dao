@@ -6,21 +6,14 @@ import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import {
   releasePublicationIdSchema,
-  workshopPublicationRetryMutationSchemaV1,
+  workshopPublicationRetryReceiptSchemaV1,
 } from '@/modules/publication/domain';
-import {
-  getWorkshopPublicationAdministrationService,
-} from '@/modules/publication/server/administration-runtime';
 import {
   getWorkshopPublicationAdministrationMutationService,
 } from '@/modules/publication/server/request-orchestration-runtime';
 import { getWorkshopWorkflowDispatchService } from '@/platform/providers/workflow-dispatch-runtime';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-
-import {
-  projectPublicationStatus,
-  requirePublicationReviewCapability,
-} from './publication-read-operations';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -47,7 +40,7 @@ export async function retryWorkshopPublication(
   request: Request,
   input: WorkshopPublicationRetryRequest,
   environment: WorkshopEnvironment,
-): Promise<z.input<typeof workshopPublicationRetryMutationSchemaV1>> {
+): Promise<z.input<typeof workshopPublicationRetryReceiptSchemaV1>> {
   const mutation = await identity.withMutationActor(
     request,
     async (actor, transaction) => {
@@ -67,20 +60,19 @@ export async function retryWorkshopPublication(
     environment,
   );
   const registration = mutation.result;
-  if (registration.changed && registration.preparation.status === 'ready') {
-    await getWorkshopWorkflowDispatchService().dispatch({
-      kind: 'publication',
+  try {
+    if (registration.preparation.status === 'ready') {
+      await getWorkshopWorkflowDispatchService().dispatch({
+        kind: 'publication',
+        releasePublicationId: input.releasePublicationId,
+      });
+    }
+    return workshopPublicationRetryReceiptSchemaV1.parse({
       releasePublicationId: input.releasePublicationId,
+      attemptId: input.clientRequestId,
+      changed: registration.changed,
     });
+  } catch (error) {
+    throw new WorkshopMutationOutcomeUnknownError(error);
   }
-  const status = projectPublicationStatus(
-    await getWorkshopPublicationAdministrationService().readPublicationStatus(
-      input.releasePublicationId,
-    ),
-  );
-  requirePublicationReviewCapability(mutation.actor, status.packageId);
-  return workshopPublicationRetryMutationSchemaV1.parse({
-    value: status,
-    changed: registration.changed,
-  });
 }

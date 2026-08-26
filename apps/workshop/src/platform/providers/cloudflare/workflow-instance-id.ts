@@ -22,3 +22,13 @@ export function cloudflareWorkflowInstanceId(
   }
   return instanceId;
 }
+
+export function cloudflareValidationWorkflowInstanceId(
+  validationRunId: string,
+  dispatchId: string,
+): string {
+  return cloudflareWorkflowInstanceId(
+    'validation',
+    `${validationRunId}-${dispatchId}`,
+  );
+}

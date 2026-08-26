@@ -4,8 +4,10 @@ import {
   hasWorkshopReviewCapability,
   workshopActorSchema,
   type WorkshopActor,
+  type WorkshopProfileStatus,
   type WorkshopRole,
 } from '@/modules/identity/domain';
+import { compareBinaryText } from '@/modules/resolution/domain';
 import { publicationBuildPlanCodec } from '@/modules/publication/domain';
 import {
   reviewDecisionDetailsCodec,
@@ -32,6 +34,7 @@ import {
   and,
   asc,
   eq,
+  inArray,
   isNull,
   sql,
 } from 'drizzle-orm';
@@ -61,49 +64,90 @@ function reviewerRoleFor(
   return actor.roles.includes('admin') ? 'admin' : 'moderator';
 }
 
-async function lockCurrentReviewer(
+type PackageOwnerHint = Readonly<{
+  packageType: 'dlc' | 'mod';
+  ownerProfileId: string | null;
+  publisherId: string | null;
+}>;
+
+async function lockCurrentDecisionActors(
   transaction: WorkshopDatabaseTransaction,
   expectedActor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
+  packageHint: PackageOwnerHint,
 ): Promise<ReviewPersistenceResult<Readonly<{
   actor: WorkshopActor;
   effectiveRole: WorkshopRole;
+  modOwnerProfileStatus: WorkshopProfileStatus | null;
 }>>> {
-  const [profile] = await transaction.select({
+  if (
+    packageHint.packageType === 'mod'
+      ? packageHint.ownerProfileId === null || packageHint.publisherId === null
+      : packageHint.ownerProfileId !== null || packageHint.publisherId !== null
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const profileIds = [...new Set([
+    expectedActor.profileId,
+    ...(packageHint.ownerProfileId === null ? [] : [packageHint.ownerProfileId]),
+  ])].sort(compareBinaryText);
+  const profiles = await transaction.select({
     profileId: workshopPublisherProfiles.profileId,
     publisherId: workshopPublisherProfiles.publisherId,
     status: workshopPublisherProfiles.status,
-  }).from(workshopPublisherProfiles).where(eq(
+  }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
-    expectedActor.profileId,
-  )).for('update');
-  if (!profile || profile.publisherId !== expectedActor.publisherId) {
+    profileIds,
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for('update');
+  if (
+    profiles.length !== profileIds.length
+    || profiles.some((profile, index) => profile.profileId !== profileIds[index])
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const reviewerProfile = profiles.find(
+    ({ profileId }) => profileId === expectedActor.profileId,
+  );
+  if (!reviewerProfile || reviewerProfile.publisherId !== expectedActor.publisherId) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const modOwnerProfile = packageHint.ownerProfileId === null
+    ? null
+    : profiles.find(({ profileId }) => profileId === packageHint.ownerProfileId);
+  if (
+    packageHint.packageType === 'mod'
+    && (
+      !modOwnerProfile
+      || modOwnerProfile.publisherId !== packageHint.publisherId
+    )
+  ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
 
   const grants = await transaction.select({
     role: workshopRoleGrants.role,
   }).from(workshopRoleGrants).where(and(
-    eq(workshopRoleGrants.profileId, profile.profileId),
+    eq(workshopRoleGrants.profileId, reviewerProfile.profileId),
     isNull(workshopRoleGrants.revokedAt),
   )).orderBy(asc(workshopRoleGrants.role)).for('update');
 
   const parsed = workshopActorSchema.safeParse({
-    ...profile,
+    ...reviewerProfile,
     roles: grants.map(({ role }) => role),
   });
   if (!parsed.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  const effectiveRole = reviewerRoleFor(parsed.data, packageType);
+  const effectiveRole = reviewerRoleFor(parsed.data, packageHint.packageType);
   if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
   return reviewPersistenceSuccess(Object.freeze({
     actor: parsed.data,
     effectiveRole,
+    modOwnerProfileStatus: modOwnerProfile?.status ?? null,
   }));
 }
 
 type LockedSubmissionContext = ReviewSubmissionContextRows & Readonly<{
   reviewerProfileId: string;
   reviewerEffectiveRole: WorkshopRole;
+  modOwnerProfileStatus: WorkshopProfileStatus | null;
 }>;
 
 async function lockSubmissionContext(
@@ -122,16 +166,18 @@ async function lockSubmissionContext(
 
   const [packageHint] = await transaction.select({
     packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    publisherId: workshopPackages.publisherId,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
     address.packageRecordId,
   ));
   if (!packageHint) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
 
-  const reviewer = await lockCurrentReviewer(
+  const reviewer = await lockCurrentDecisionActors(
     transaction,
     actor,
-    packageHint.packageType,
+    packageHint,
   );
   if (!reviewer.ok) return reviewer;
 
@@ -140,6 +186,7 @@ async function lockSubmissionContext(
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
+    publisherId: workshopPackages.publisherId,
     deletedAt: workshopPackages.deletedAt,
   }).from(workshopPackages).where(eq(
     workshopPackages.packageRecordId,
@@ -147,6 +194,13 @@ async function lockSubmissionContext(
   )).for('update');
   if (!packageRow || packageRow.deletedAt !== null || packageRow.packageId === null) {
     return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  }
+  if (
+    packageRow.packageType !== packageHint.packageType
+    || packageRow.ownerProfileId !== packageHint.ownerProfileId
+    || packageRow.publisherId !== packageHint.publisherId
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
   const effectiveRole = reviewerRoleFor(
     reviewer.value.actor,
@@ -185,6 +239,7 @@ async function lockSubmissionContext(
     baseReleaseId: workflow.baseReleaseId,
     reviewerProfileId: reviewer.value.actor.profileId,
     reviewerEffectiveRole: effectiveRole,
+    modOwnerProfileStatus: reviewer.value.modOwnerProfileStatus,
   }));
 }
 
@@ -196,6 +251,10 @@ async function persistDecision(
   if (
     record.target.decision !== null
     || record.target.workflowStatus !== 'awaiting_review'
+    || (
+      (record.target.queueItem.packageType === 'mod')
+      !== (record.target.modOwnerProfileStatus !== null)
+    )
     || ((record.details.outcome === 'approved') !== (record.publication !== null))
     || (record.details.outcome === 'approved' && record.feedback.length !== 0)
     || (
@@ -207,6 +266,13 @@ async function persistDecision(
     )
   ) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  if (
+    record.details.outcome === 'approved'
+    && record.target.queueItem.packageType === 'mod'
+    && record.target.modOwnerProfileStatus !== 'active'
+  ) {
+    return reviewPersistenceFailure('REVIEW_OWNER_INELIGIBLE');
   }
   try {
     if (
@@ -399,6 +465,7 @@ WorkshopReviewDecisionPersistence<WorkshopDatabaseTransaction> {
         ...submission,
         reviewerProfileId: locked.value.reviewerProfileId,
         reviewerEffectiveRole: locked.value.reviewerEffectiveRole,
+        modOwnerProfileStatus: locked.value.modOwnerProfileStatus,
       });
       return reviewPersistenceSuccess(target);
     },
