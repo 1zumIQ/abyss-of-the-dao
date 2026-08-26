@@ -57,7 +57,7 @@ import type {
 
 const NORMALIZATION_LEASE_MS = 2 * 60 * 1_000;
 const NORMALIZATION_BLOB_BODY_TIMEOUT_MS = 45 * 1_000;
-const DETERMINISTIC_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorCode> = new Set([
+const TERMINAL_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorCode> = new Set([
   'UPLOAD_DECLARED_SIZE_MISMATCH',
   'SOURCE_SIZE_EXCEEDED',
   'SOURCE_MEDIA_TYPE_UNSUPPORTED',
@@ -69,6 +69,7 @@ const DETERMINISTIC_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorC
   'SOURCE_DECODE_FAILED',
   'NORMALIZED_SIZE_EXCEEDED',
   'NORMALIZATION_FAILED',
+  'NORMALIZATION_PROVIDER_UNAVAILABLE',
 ]);
 
 export type WorkshopImageNormalizer = (
@@ -207,6 +208,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The canonical private image metadata does not match its plan',
+        { phase: 'canonical_object_verification' },
       );
     }
     const bytes = await readWorkshopBlobWithinLimit(
@@ -218,6 +220,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The canonical private image bytes do not match their planned identity',
+        { phase: 'canonical_object_verification' },
       );
     }
     return Object.freeze({ url: stored.metadata.url, etag: stored.metadata.etag });
@@ -320,6 +323,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
         'The persisted image plan differs from the normalized bytes',
+        { phase: 'canonical_plan' },
       );
     }
 
@@ -366,6 +370,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         throw new WorkshopImageError(
           'NORMALIZATION_FAILED',
           'The canonical private image write metadata is invalid',
+          { phase: 'canonical_write_verification' },
         );
       }
       return Object.freeze({
@@ -415,7 +420,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     });
   }
 
-  async function persistDeterministicNormalizationFailure(
+  async function persistTerminalNormalizationFailure(
     claim: NormalizeImageClaim,
     error: WorkshopImageError,
   ): Promise<void> {
@@ -514,6 +519,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
                 throw new WorkshopImageError(
                   'NORMALIZATION_FAILED',
                   'A retried normalization does not match its persisted canonical plan',
+                  { phase: 'canonical_plan' },
                 );
               }
               prepared = await putOrVerifyNormalizedImage(
@@ -534,9 +540,9 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         } catch (error) {
           if (
             error instanceof WorkshopImageError
-            && DETERMINISTIC_NORMALIZATION_FAILURE_CODES.has(error.code)
+            && TERMINAL_NORMALIZATION_FAILURE_CODES.has(error.code)
           ) {
-            await persistDeterministicNormalizationFailure(claim, error);
+            await persistTerminalNormalizationFailure(claim, error);
             permitClosed = true;
           }
           throw error;

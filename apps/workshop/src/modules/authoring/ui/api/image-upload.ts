@@ -119,7 +119,6 @@ export async function uploadAndAttachImage(input: Readonly<{
       },
     }),
   );
-  let normalized: NormalizedImageUploadV1;
   try {
     await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
       handleUploadUrl: '/workshop/api/assets/uploads',
@@ -127,18 +126,18 @@ export async function uploadAndAttachImage(input: Readonly<{
       uploadGrant: begun.data.uploadGrant,
       onProgress: input.onProgress,
     });
-    normalized = await requestEnvelope(
-      `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-      normalizedImageUploadSchemaV1,
-      jsonRequest('POST', {
-        schemaVersion: 1,
-        data: {},
-      }),
-    );
   } catch (error) {
     await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
     throw error;
   }
+  const normalized: NormalizedImageUploadV1 = await requestEnvelope(
+    `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
+    normalizedImageUploadSchemaV1,
+    jsonRequest('POST', {
+      schemaVersion: 1,
+      data: {},
+    }),
+  );
   const attached = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
     attachedNormalizedImageSchemaV1,

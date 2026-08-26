@@ -44,6 +44,71 @@ describe('Workshop asset HTTP compatibility', () => {
     });
   });
 
+  it('projects only a validated normalization phase into structured logs', async () => {
+    const response = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'private provider detail',
+      {
+        cause: new Error('private provider cause'),
+        phase: 'main_transform',
+      },
+    ));
+
+    expect(response.status).toBe(422);
+    expect(response.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_FAILED',
+      phase: 'main_transform',
+    });
+    await expect(response.response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'NORMALIZATION_FAILED',
+        message: 'The source image could not be normalized',
+      },
+    });
+
+    const invalidPhase = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'private provider detail',
+      {
+        phase: 'private/provider/path',
+        reason: 'private/provider/reason',
+      } as never,
+    ));
+    expect(invalidPhase.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_FAILED',
+    });
+  });
+
+  it('returns provider unavailability as a committed upload failure', async () => {
+    const outcome = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      'private provider detail',
+      {
+        cause: new Error('private provider cause'),
+        phase: 'main_transform',
+        reason: 'provider_usage_limit',
+      },
+    ));
+
+    expect(outcome.status).toBe(503);
+    expect(outcome.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      phase: 'main_transform',
+      reason: 'provider_usage_limit',
+    });
+    await expect(outcome.response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+        message: 'Image normalization provider is temporarily unavailable',
+      },
+    });
+  });
+
   it('returns the generic 503 outcome for prototype-spoofing errors', async () => {
     const hostileErrors = [
       new Proxy({ boundary: 'request' }, {

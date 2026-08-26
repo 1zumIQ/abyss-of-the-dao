@@ -18,11 +18,12 @@ import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import type {
-  ServerOwnedBlobPathname,
-  WorkshopBlobMetadata,
-  WorkshopBlobPlatformPort,
-  WorkshopBlobRead,
+import {
+  buildPrivateImageBlobPathname,
+  type ServerOwnedBlobPathname,
+  type WorkshopBlobMetadata,
+  type WorkshopBlobPlatformPort,
+  type WorkshopBlobRead,
 } from '@/platform/blob';
 import {
   createWorkshopPGliteTestDatabase,
@@ -1644,7 +1645,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       generateId: () => ids.next().value!,
       now: () => new Date(currentTime),
       normalizeImage: async () => {
-        throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'invalid source');
+        throw new WorkshopImageError(
+          'NORMALIZATION_PROVIDER_UNAVAILABLE',
+          'provider unavailable',
+        );
       },
     });
     const source = Buffer.from([137]);
@@ -1670,12 +1674,26 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
-      code: 'SOURCE_DECODE_FAILED',
+      code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
     });
     const permitsAfterFailure = await database.query<{ count: bigint }>(`
       select count(*) as count from workshop_image_normalization_permits
     `, [], { rowMode: 'object' });
     expect(Number(permitsAfterFailure.rows[0]?.count)).toBe(0);
+    const failedReservation = await database.query<{
+      state: string;
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+    }>(`
+      select i.state, i.reserved_bytes,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [failedUploadIntentId], { rowMode: 'object' });
+    expect(failedReservation.rows[0]).toMatchObject({ state: 'failed' });
+    expect(Number(failedReservation.rows[0]!.reserved_bytes)).toBe(source.byteLength);
+    expect(Number(failedReservation.rows[0]!.usage_reserved)).toBe(source.byteLength);
 
     currentTime = new Date(currentTime.getTime() + 14 * 60 * 1_000);
     blob.failNextDelete();
@@ -1736,12 +1754,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       cleanup_attempt_count: 2,
       raw_deleted_at: null,
     });
-    expect(Number(swept.rows[0]!.reserved_bytes)).toBe(
-      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    );
-    expect(Number(swept.rows[0]!.usage_reserved)).toBe(
-      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    );
+    expect(Number(swept.rows[0]!.reserved_bytes)).toBe(source.byteLength);
+    expect(Number(swept.rows[0]!.usage_reserved)).toBe(source.byteLength);
     expect(swept.rows[0]!.cleanup_next_attempt_at).not.toBeNull();
 
     currentTime = new Date(failed.rows[0]!.expires_at);
@@ -1762,6 +1776,133 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         usage_reserved: 0,
       }],
     });
+  });
+
+  it('retains normalization headroom until a planned canonical object is deleted', async () => {
+    const plannedUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37401';
+    const plannedPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37402';
+    const plannedExpiryOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37403';
+    const plannedLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37404';
+    const plannedGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37405';
+    const plannedGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37406';
+    const ids = [
+      plannedUploadIntentId,
+      plannedPrivateObjectId,
+      plannedExpiryOutboxId,
+      plannedLeaseId,
+      plannedGcLeaseId,
+    ][Symbol.iterator]();
+    let currentTime = new Date(Date.now() - 1_000);
+    const blob = createMemoryBlobPlatform();
+    const service = createAssetTestOperations({
+      blobPlatform: blob.platform,
+      generateId: () => ids.next().value!,
+      now: () => new Date(currentTime),
+    });
+    const source = await sharp({
+      create: {
+        width: 3,
+        height: 2,
+        channels: 4,
+        background: { r: 12, g: 34, b: 56, alpha: 1 },
+      },
+    }).png().toBuffer();
+    const begun = await reserveImageUpload(service, actor, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37407',
+        declaredByteLength: source.byteLength,
+        declaredMediaType: 'image/png',
+      },
+    });
+    blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+    await service.recordUploadCallback({ uploadIntentId: plannedUploadIntentId });
+    const claim = await inTransaction((transaction) => service.claimNormalization(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { uploadIntentId: plannedUploadIntentId } },
+    ));
+    if (claim.kind !== 'claimed') throw new Error('Unexpected normalization claim');
+    const normalized = await normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+    });
+    const pathname = buildPrivateImageBlobPathname({
+      packageRecordId: claim.packageRecordId,
+      draftId: claim.draftId,
+      privateObjectId: claim.privateObjectId,
+      sha256: normalized.metadata.sha256,
+    });
+    await inTransaction(async (transaction) => {
+      unwrapImagePersistenceResult(await service.normalizationPersistence.planNormalizedImage(
+        transaction,
+        {
+          claim,
+          pathname,
+          metadata: normalized.metadata,
+          plannedAt: currentTime,
+        },
+      ));
+    });
+    blob.seed(pathname, normalized.bytes, normalized.metadata.mimeType);
+    await inTransaction(async (transaction) => {
+      unwrapImagePersistenceResult(await service.normalizationPersistence.failNormalization(
+        transaction,
+        {
+          claim,
+          failureCode: 'NORMALIZATION_FAILED',
+          failedAt: currentTime,
+          gcOutboxId: plannedGcOutboxId,
+        },
+      ));
+    });
+
+    const failed = await database.query<{
+      state: string;
+      object_state: string;
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+    }>(`
+      select i.state, o.state as object_state, i.reserved_bytes,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [plannedUploadIntentId], { rowMode: 'object' });
+    expect(failed.rows[0]).toMatchObject({
+      state: 'failed',
+      object_state: 'abandoning',
+    });
+    expect(Number(failed.rows[0]!.reserved_bytes)).toBe(
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    expect(Number(failed.rows[0]!.usage_reserved)).toBe(
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+
+    currentTime = new Date(currentTime.getTime() + 3 * 60 * 1_000);
+    await expect(service.runGcCleanup(plannedPrivateObjectId)).resolves.toMatchObject({
+      status: 'retryable',
+      reason: 'continuation',
+    });
+    expect(blob.has(pathname)).toBe(false);
+    const reconciled = await database.query<{
+      object_state: string;
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+    }>(`
+      select o.state as object_state, i.reserved_bytes,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [plannedUploadIntentId], { rowMode: 'object' });
+    expect(reconciled.rows[0]).toMatchObject({ object_state: 'abandoned' });
+    expect(Number(reconciled.rows[0]!.reserved_bytes)).toBe(source.byteLength);
+    expect(Number(reconciled.rows[0]!.usage_reserved)).toBe(source.byteLength);
   });
 
   it('fences late canonical writes behind abandoning quiescence and GC', async () => {

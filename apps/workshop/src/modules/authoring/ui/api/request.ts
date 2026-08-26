@@ -66,6 +66,10 @@ export function presentWorkshopAuthoringFailure(
       return '原始图片文件超过上传大小限制，请压缩后再试。';
     case 'NORMALIZED_SIZE_EXCEEDED':
       return '图片规范化后的文件仍超过大小限制，请降低尺寸或复杂度后再试。';
+    case 'NORMALIZATION_FAILED':
+      return '服务端未能完成图片规范化；上传预留会自动回收，请稍后重试。';
+    case 'NORMALIZATION_PROVIDER_UNAVAILABLE':
+      return '图片处理服务暂时不可用；本次上传预留会自动回收，请稍后重新上传。';
   }
   switch (error.status) {
     case 401:
@@ -116,6 +120,10 @@ async function readJson(response: Response, uncertain: boolean): Promise<unknown
 type DecodeResult<Value> =
   | Readonly<{ success: true; data: Value }>
   | Readonly<{ success: false }>;
+
+function isCommittedMutationFailure(code: string): boolean {
+  return code === 'NORMALIZATION_PROVIDER_UNAVAILABLE';
+}
 
 async function requestDecodedData<Value>(
   pathname: string,
@@ -177,7 +185,10 @@ async function requestDecodedData<Value>(
     ) {
       throw new DraftRevisionConflictError(message);
     }
-    if (response.status >= 500) {
+    if (
+      response.status >= 500
+      && !isCommittedMutationFailure(code)
+    ) {
       throw new DraftMutationRequestError(message, true);
     }
     throw new WorkshopAuthoringApiError(response.status, code, message);
@@ -282,7 +293,10 @@ export async function requestEnvelope<Value>(
     if (response.status === 409 && code === 'DRAFT_REVISION_CONFLICT') {
       throw new DraftRevisionConflictError(message);
     }
-    if (response.status >= 500) {
+    if (
+      response.status >= 500
+      && !isCommittedMutationFailure(code)
+    ) {
       throw new DraftMutationRequestError(message, true);
     }
     throw new WorkshopAuthoringApiError(response.status, code, message);

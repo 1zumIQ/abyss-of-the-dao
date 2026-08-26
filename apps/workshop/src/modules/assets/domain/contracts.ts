@@ -376,12 +376,39 @@ export const workshopImageErrorCodeSchema = z.enum([
   'NORMALIZED_SIZE_EXCEEDED',
   'NORMALIZATION_CAPACITY_EXCEEDED',
   'NORMALIZATION_FAILED',
+  'NORMALIZATION_PROVIDER_UNAVAILABLE',
   'PRIVATE_IMAGE_NOT_FOUND',
   'PRIVATE_IMAGE_NOT_AVAILABLE',
   'ASSET_NOT_FOUND',
   'ASSET_PATH_CONFLICT',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
+]);
+
+export const workshopImageFailurePhaseSchema = z.enum([
+  'compute_deadline',
+  'source_decode',
+  'source_provider_info',
+  'main_transform',
+  'main_output_validation',
+  'main_frame_projection',
+  'lqip_transform',
+  'lqip_output_validation',
+  'lqip_frame_projection',
+  'normalizer_output_validation',
+  'canonical_plan',
+  'canonical_object_verification',
+  'canonical_write_verification',
+]);
+
+export const workshopImageProviderFailureReasonSchema = z.enum([
+  'provider_invalid_input',
+  'provider_input_area_limit',
+  'provider_usage_limit',
+  'provider_binding_unavailable',
+  'provider_internal_error',
+  'provider_rejected',
+  'provider_exception',
 ]);
 
 export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
@@ -425,6 +452,17 @@ export type NormalizedPrivateImageMetadataV1 = z.infer<
   typeof normalizedPrivateImageMetadataSchemaV1
 >;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
+export type WorkshopImageFailurePhase = z.infer<
+  typeof workshopImageFailurePhaseSchema
+>;
+export type WorkshopImageProviderFailureReason = z.infer<
+  typeof workshopImageProviderFailureReasonSchema
+>;
+
+export type WorkshopImageErrorOptions = ErrorOptions & Readonly<{
+  phase?: WorkshopImageFailurePhase;
+  reason?: WorkshopImageProviderFailureReason;
+}>;
 
 export function sameNormalizedPrivateImageMetadata(
   expected: NormalizedPrivateImageMetadataV1,
@@ -443,13 +481,18 @@ export function sameNormalizedPrivateImageMetadata(
 const workshopImageErrorIdentities = new WeakSet<object>();
 
 export class WorkshopImageError extends Error {
+  readonly phase: WorkshopImageFailurePhase | undefined;
+  readonly reason: WorkshopImageProviderFailureReason | undefined;
+
   constructor(
     readonly code: WorkshopImageErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: WorkshopImageErrorOptions,
   ) {
     super(message, options);
     this.name = 'WorkshopImageError';
+    this.phase = options?.phase;
+    this.reason = options?.reason;
     workshopImageErrorIdentities.add(this);
   }
 }

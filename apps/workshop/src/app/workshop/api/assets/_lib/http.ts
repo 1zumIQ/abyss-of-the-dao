@@ -3,6 +3,8 @@ import 'server-only';
 import {
   isAuthenticWorkshopImageError,
   workshopImageErrorCodeSchema,
+  workshopImageFailurePhaseSchema,
+  workshopImageProviderFailureReasonSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
 import {
@@ -99,6 +101,7 @@ const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Obj
   NORMALIZED_SIZE_EXCEEDED: 'The normalized image is too large',
   NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization is busy; retry shortly',
   NORMALIZATION_FAILED: 'The source image could not be normalized',
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 'Image normalization provider is temporarily unavailable',
   PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is unavailable',
   ASSET_NOT_FOUND: 'The requested draft asset does not exist',
@@ -125,6 +128,7 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   NORMALIZED_SIZE_EXCEEDED: 413,
   NORMALIZATION_CAPACITY_EXCEEDED: 429,
   NORMALIZATION_FAILED: 422,
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 503,
   PRIVATE_IMAGE_NOT_FOUND: 404,
   PRIVATE_IMAGE_NOT_AVAILABLE: 404,
   ASSET_NOT_FOUND: 404,
@@ -176,12 +180,16 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
     if (isAuthenticWorkshopImageError(error)) {
       const parsedCode = workshopImageErrorCodeSchema.safeParse(error.code);
       if (!parsedCode.success) throw new Error('Invalid image error projection');
+      const parsedPhase = workshopImageFailurePhaseSchema.safeParse(error.phase);
+      const parsedReason = workshopImageProviderFailureReasonSchema.safeParse(error.reason);
       return Object.freeze({
         code: parsedCode.data,
         status: imageErrorStatuses[parsedCode.data],
         error: parseAssetProjection({
           kind: 'WorkshopImageError',
           code: parsedCode.data,
+          ...(parsedPhase.success ? { phase: parsedPhase.data } : {}),
+          ...(parsedReason.success ? { reason: parsedReason.data } : {}),
         }),
       });
     }

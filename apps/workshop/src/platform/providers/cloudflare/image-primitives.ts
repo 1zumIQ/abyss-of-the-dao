@@ -10,6 +10,8 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
+  type WorkshopImageFailurePhase,
+  type WorkshopImageProviderFailureReason,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 
@@ -19,9 +21,57 @@ export const CLOUDFLARE_LOSSLESS_WEBP_QUALITY = 100;
 export const LQIP_MAX_BYTES = Math.floor(
   (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
 );
+// Wrangler's ImagesError contract and Cloudflare's public error table own these codes.
+const CLOUDFLARE_IMAGES_INVALID_INPUT_CODE = 9412;
+const CLOUDFLARE_IMAGES_INPUT_AREA_LIMIT_CODE = 9413;
+const CLOUDFLARE_IMAGES_USAGE_LIMIT_CODE = 9422;
+const CLOUDFLARE_IMAGES_BINDING_UNAVAILABLE_CODE = 9432;
+const CLOUDFLARE_IMAGES_INTERNAL_ERROR_CODES = new Set([
+  9424,
+  9516,
+  9517,
+  9518,
+]);
 
 export function imageStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new Blob([Uint8Array.from(bytes)]).stream();
+}
+
+export type CloudflareImagesFailure = Readonly<{
+  inputFailure: 'invalid_image' | 'area_limit' | null;
+  reason: WorkshopImageProviderFailureReason;
+}>;
+
+export function classifyCloudflareImagesFailure(
+  error: unknown,
+): CloudflareImagesFailure {
+  let code: unknown;
+  try {
+    code = typeof error === 'object' && error !== null
+      ? Reflect.get(error, 'code')
+      : undefined;
+  } catch {
+    code = undefined;
+  }
+  if (code === CLOUDFLARE_IMAGES_INVALID_INPUT_CODE) {
+    return { inputFailure: 'invalid_image', reason: 'provider_invalid_input' };
+  }
+  if (code === CLOUDFLARE_IMAGES_INPUT_AREA_LIMIT_CODE) {
+    return { inputFailure: 'area_limit', reason: 'provider_input_area_limit' };
+  }
+  if (code === CLOUDFLARE_IMAGES_USAGE_LIMIT_CODE) {
+    return { inputFailure: null, reason: 'provider_usage_limit' };
+  }
+  if (code === CLOUDFLARE_IMAGES_BINDING_UNAVAILABLE_CODE) {
+    return { inputFailure: null, reason: 'provider_binding_unavailable' };
+  }
+  if (typeof code === 'number' && CLOUDFLARE_IMAGES_INTERNAL_ERROR_CODES.has(code)) {
+    return { inputFailure: null, reason: 'provider_internal_error' };
+  }
+  return {
+    inputFailure: null,
+    reason: typeof code === 'number' ? 'provider_rejected' : 'provider_exception',
+  };
 }
 
 export function signatureMediaType(bytes: Uint8Array): WorkshopSourceImageMediaType {
@@ -132,7 +182,10 @@ export function inspectWebpChunks(
 
 export function inspectNormalizedWebp(
   bytes: Uint8Array,
-  options: Readonly<{ lossless: boolean }>,
+  options: Readonly<{
+    lossless: boolean;
+    phase?: WorkshopImageFailurePhase;
+  }>,
 ): Readonly<{
   width: number;
   height: number;
@@ -164,7 +217,10 @@ export function inspectNormalizedWebp(
     throw new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Normalized image metadata is invalid',
-      { cause: error },
+      {
+        cause: error,
+        ...(options.phase === undefined ? {} : { phase: options.phase }),
+      },
     );
   }
 }
@@ -172,6 +228,7 @@ export function inspectNormalizedWebp(
 export async function boundedBytes(
   stream: ReadableStream<Uint8Array>,
   maximumSize: number,
+  phase?: WorkshopImageFailurePhase,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
@@ -186,6 +243,7 @@ export async function boundedBytes(
         throw new WorkshopImageError(
           'NORMALIZED_SIZE_EXCEEDED',
           'Normalized image exceeds its byte limit',
+          phase === undefined ? undefined : { phase },
         );
       }
       chunks.push(next.value);

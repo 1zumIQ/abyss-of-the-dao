@@ -4,7 +4,7 @@ function ascii(bytes: Uint8Array, offset: number): string {
 
 /**
  * Verifies the container-level invariants shared by every Workshop WebP.
- * Full pixel decoding remains the responsibility of each runtime adapter.
+ * Persistence consumers independently own any required full pixel decode.
  */
 export function assertWorkshopWebpContainer(
   bytes: Uint8Array,
