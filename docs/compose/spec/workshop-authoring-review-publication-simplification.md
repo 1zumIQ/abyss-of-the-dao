@@ -3,17 +3,18 @@ feature: workshop-authoring-review-publication-simplification
 status: in-progress
 updated: 2026-08-26
 branch: preview-cf
-commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500755cf140085, 3489d778c
+commits: 792ba49f03fef9c0bfe153a05ed8744af56fd207..78cadc98ef144b5f59d23d245a500755cf140085, 3489d778c, ef15060b1
 ---
 
 # Workshop Authoring, Review, and Publication Simplification
 
 ## Report
 
-本规格因交付后回归审查重新进入 `in-progress`。既有 T1–T11 与 Preview cutover 证据保持不变；本次增量只
-处理可复现的 validation report identity 错误、真实 Cloudflare 路由验收缺口、初始认证读取死锁，以及由
-前述重构明确留下的无消费者 facade/DTO 与目标路由过宽依赖闭包。不会重开数据库 rebaseline、发布
-Workflow 状态机或平台 provider 设计，也不会为了追求“纯净”执行全仓 barrel/dead-export 重写。
+本规格的 T1–T14 已全部完成；T15 实现、验证与独立复核也已结束，但在实现 commit 尚未记录到 frontmatter 前仍
+保持 `in-progress`。既有 T1–T11 与 Preview cutover 证据保持不变；后续增量处理了可复现的 validation report
+identity 错误、真实 Cloudflare 路由验收缺口、初始认证读取死锁、由前述重构留下的无消费者 facade/DTO 与目标
+路由过宽依赖闭包，以及独立于业务依赖图的本地 Cloudflare RSC loopback transport 回归。没有重开数据库
+rebaseline、发布 Workflow 状态机或平台 provider 设计，也没有为了追求“纯净”执行全仓 barrel/dead-export 重写。
 
 本轮 T1–T10 已全部交付，并保持 Workshop current-only v1：实现范围共修改 192 个文件，新增 3,347 行、
 删除 5,796 行，净删 2,449 行；只重写既有两份 consolidated migration，没有新增 migration、schema
@@ -444,7 +445,7 @@ consumer 拆开，不再由一个 provider barrel互相污染。
 显示真实 MOD form；有效格式但不存在的 editor Draft 进入受控 empty state；Review queue/detail均进入受控
 `FORBIDDEN`，因为当前 actor无 reviewer role。另用不携带 127.0.0.1 cookie 的 `localhost` host验证匿名 Dashboard
 direct URL + reload进入受控登录状态。匿名 Dashboard GET、Review queue GET、有效 Authoring basic PUT 分别返回受控
-401 JSON；全部页面/API无 `pageerror`、runtime exception、crash 或 500。独立 Workshop zone 的 root
+401 JSON；全部页面/API无 `pageerror`、console error、crash 或 HTTP 500。独立 Workshop zone 的 root
 `/api/auth/session` 404 后由 `/workshop/api/auth/session` 200 fallback接管，符合现有多 zone facade行为。当前 Preview
 没有可复用 Draft且 actor无 reviewer role，因此没有创建业务数据、授予角色或假称已验证登录后 mutation/detail。
 
@@ -461,6 +462,56 @@ finding 均在同轮关闭：G1/G3 page case 显式加入当前真实 root/priva
 test 改为复用同一个 production source-roots owner。修复后 graph 16/16、module boundaries 3,494 sources、verification
 workspace typecheck/lint均 exit 0；reviewer focused re-review确认 P0/P1/P2/P3 actionable findings全部关闭且无新问题。
 
+### [S10.8] Local Cloudflare RSC loopback transport regression
+
+T13/T14 交付后，fresh `pnpm dev:workshop:cloudflare` 在真实 soft navigation 中间歇记录
+`Network connection lost.`，并可能进一步投影为 Workshop `next-request` failure、Vinext server-render error 与 workerd
+`internal error; reference = …`。实际 CDP 时间线证明代表性 `/workshop?_rsc` 只有一条 live navigation request，已收到
+200 headers 与完整的 22,662 decoded bytes 后才被浏览器标记 `ERR_ABORTED`；不存在第二条 prefetch request，临时
+`optimizeDeps.exclude` 对照也不能消除问题，因此没有保留 optimizer、manual chunk、dynamic import 或 externalization
+配置。
+
+根因与 Cloudflare workers-sdk [#14848](https://github.com/cloudflare/workers-sdk/issues/14848) 已确认的
+Miniflare loopback keep-alive race 一致；官方在
+[#14850](https://github.com/cloudflare/workers-sdk/pull/14850) 关闭 keep-alive timeout，并由
+[#14898](https://github.com/cloudflare/workers-sdk/pull/14898) 发布对应版本。
+[#14851](https://github.com/cloudflare/workers-sdk/pull/14851) 的 module invoke retry 是同一故障面的相关防御，
+但 1.48.0 artifact 已经包含该三次 retry，不能算作本次 upgrade 的 before/after 差异。基线
+`@cloudflare/vite-plugin@1.48.0`、`miniflare@4.20260722.1`、`wrangler@4.115.0` 位于修复发布前；当 Node loopback
+server 按默认 5 秒关闭 idle socket 时，workerd 可能复用同一连接执行 `__VITE_INVOKE_MODULE__`，令 RSC/SSR child
+environment 的 module transport 失败。最小修复只把根 catalog 与 lockfile 对齐到首个包含官方修复的稳定版本：
+`@cloudflare/vite-plugin@1.49.0`、`miniflare@4.20260730.0`、`wrangler@4.116.0`。安装 artifact 明确新增
+`server.keepAliveTimeout = 0`，并继续保留既有的三次 transient module invoke retry；没有修改 Workshop production source、
+Vinext patch、Vite 配置、业务 route、schema、provider contract 或 capability graph。
+
+fresh optimizer cache 启动后不再出现 inconsistent-optimization warning。真实浏览器已完成 Dashboard direct URL/reload、
+create、Review 与多轮 configurations→root soft navigation；页面 title/受控状态正确，console error/warning 为空，HTTP
+无 500，且修复后的日志中没有再出现 Workshop `next-request` failure 或 Vinext server-render error。workerd 在高频 full-page
+cycle 或长 idle 后仍可能输出裸 `internal error; reference = …` 或裸 `Network connection lost.`；既有 transport retry
+在 keep-alive race 被关闭后的剩余 transient failure 上仍会吸收它们，未再污染 module-runner session 或使页面失败。
+这些原生 dev-runtime references 不能诚实表述为已经消失，
+也不能用错误字符串过滤或 Vinext report-suppression patch 掩盖。Vinext 的 `compile: 178771…s` 是把时间戳显示为时长的
+独立开发日志问题，不代表实际数十年编译时间，也不属于本轮业务依赖边界。
+
+T15 的最终验证证据：
+
+- `pnpm install` 与 `pnpm install --frozen-lockfile` 均 exit 0；后者确认 18 个 workspace 已是 lockfile 完整闭包。
+  `pnpm why` 只解析出一份 Vite plugin、Miniflare 与 Wrangler，分别为 1.49.0、4.20260730.0、4.116.0；对应
+  workerd 为 1.20260730.1，没有 5.x alpha、第二套 runtime 或额外业务 dependency。
+- Cloudflare development/deployment focused tests 为 3 files / 21 tests，exit 0；Workshop typecheck、lint 与
+  `pnpm validate:module-boundaries`（3,494 production sources）均 exit 0。
+- `pnpm --filter @daoyuan/workshop test` 最终为 Rust 7/7、unit 514 files / 3,878 tests、Workflow 8/8、
+  Cloudflare Workers 6 files / 18 tests，exit 0。根 `pnpm check` 为 47/47 tasks、31 cached，最终 exit 0。
+- 在显式移走旧 `.next`/`dist` 后，`pnpm build:cloudflare --force` 与 `pnpm build:vercel --force` 均为
+  5/5 tasks、0 cached、exit 0；Vercel build 完成 Workshop route compile/type/page gate 与 Wiki 9,072 个 static
+  pages。构建生成的 Catalog `generatedAt` 与其派生 modal revision noise 经逐文件 diff 确认后按 22 个明确路径恢复，
+  没有进入交付 diff。
+- fresh independent reviewer 首轮只发现一个 P3 文档因果错误：1.48.0 已有三次 module invoke retry，不能归为
+  本次新增修复。修正 S10.8/T15 后复核确认 P0/P1/P2/P3 actionable findings 全部为 0；版本闭包、最小性、
+  T13/T14 交互、两平台构建与 auth/CAS/Registry/Revision/Blob contract 均无回归 finding。
+- T15 没有修改 `apps/workshop/src` production/test source。交付增量只有 root catalog + lockfile 的等量版本替换和
+  本规格证据；没有 schema、migration、remote artifact、Preview/Production write、deployment 或 push。
+
 ## [S11] Out of Scope
 
 - 不重新设计审核权限、submission snapshot、mutation token/CAS、rejection feedback、自动 publication
@@ -474,7 +525,8 @@ workspace typecheck/lint均 exit 0；reviewer focused re-review确认 P0/P1/P2/P
   file 或 `describe` 容器来追求数量。
 - 不执行 Production 数据/对象/Registry/Worker/Workflow 操作，不 push、merge 或发布 Scripts/CDN。
 - 不通过修改 Vinext、Cloudflare Vite plugin、`sharp`、Sentry 或 Node compatibility flags 掩盖本次依赖图
-  错误；不为一个 owner import 建立新的 facade/barrel、bundle framework 或兼容路径。
+  错误；S10.8 的 Cloudflare 依赖升级只修复由官方 issue/patch 与版本对照独立证明的本地 transport bug，不替代
+  T13 transitive graph gate。仍不为一个 owner import 建立新的 facade/barrel、bundle framework 或兼容路径。
 - 不重构 Publication Workflow 的 Cloudflare/WDK durable graph、dispatch lease/CAS、binding/class/provider
   seam；审计已证明它们是平台约束下的必要复杂度，而非第二套业务状态机。
 - 不新增数据库 migration、schema version、列或远端 rebaseline；不以 exact chunk/byte budget、source-text
@@ -538,6 +590,13 @@ workspace typecheck/lint均 exit 0；reviewer focused re-review确认 P0/P1/P2/P
   证据；依赖闭包收窄有前后证据；fresh reviewer 无未解决 correctness/security/data-integrity/overdesign
   finding；不执行远端数据重置或 Production/push/merge (covers: S10, S10.3, S10.5, S11; depends: T12,
   T13)
+- [ ] T15: 收敛本地 Cloudflare RSC transport 回归 — acceptance: 最小升级到首个包含 Miniflare loopback
+  keep-alive 修复的稳定 Cloudflare 版本族，并保留基线已有的 module invoke retry；fresh cache 的真实 Workshop
+  soft navigation 不再升级为
+  `next-request`/Vinext render failure，Dashboard/create/Review 与匿名 API 保持受控；focused provider tests、
+  typecheck、lint、module boundaries、Workshop suite、root check、Cloudflare/Vercel fresh builds 与独立 reviewer
+  全部取得最终结果；不保留 bundler workaround，不执行部署、远端写、Production 或 push (covers: S10.8, S11;
+  depends: T14)
 
 ## Delivery Evidence
 
