@@ -19,4 +19,18 @@ describe('ReadmePreview', () => {
     expect(markup).toContain('<del>旧说明</del>');
     expect(markup).toContain('<table>');
   });
+
+  it('previews ordered, nested, and task lists with native semantics', () => {
+    const markup = renderToStaticMarkup(
+      <ReadmePreview
+        assets={[]}
+        value={'1. 第一步\n2. 第二步\n\n- 父项\n  - 嵌套项\n\n- [ ] 待办'}
+      />,
+    );
+
+    expect(markup).toMatch(/<ol>.*第一步.*第二步.*<\/ol>/su);
+    expect(markup).toMatch(/<ul(?: [^>]*)?>.*父项.*<ul>.*嵌套项.*<\/ul>.*<\/ul>/su);
+    expect(markup).toContain('type="checkbox"');
+    expect(markup).toContain('disabled');
+  });
 });
