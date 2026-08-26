@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 import {
   projectWorkshopReviewHttpError,
@@ -16,11 +17,12 @@ describe('Workshop review HTTP errors', () => {
       data: {
         code: 'INVALID_REQUEST',
         message: 'Invalid',
+        outcomeUnknown: false,
         internalDetail: 'private',
       },
     })).toEqual({
       schemaVersion: 1,
-      data: { code: 'INVALID_REQUEST', message: 'Invalid' },
+      data: { code: 'INVALID_REQUEST', message: 'Invalid', outcomeUnknown: false },
     });
     expect(workshopReviewHttpErrorSchemaV1.safeParse({
       schemaVersion: 2,
@@ -53,10 +55,29 @@ describe('Workshop review HTTP errors', () => {
       404,
       'SUBMISSION_NOT_FOUND',
     ],
+    [
+      'ineligible MOD owner',
+      new WorkshopReviewError('REVIEW_OWNER_INELIGIBLE', 'private owner detail'),
+      409,
+      'REVIEW_OWNER_INELIGIBLE',
+    ],
   ] as const)('maps %s to the public HTTP status', async (_label, error, status, code) => {
     const response = projectWorkshopReviewHttpError(error).response;
 
     expect(response.status).toBe(status);
-    await expect(response.json()).resolves.toMatchObject({ data: { code } });
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code, outcomeUnknown: false },
+    });
+  });
+
+  it('marks only a post-commit presentation failure as outcome-unknown', async () => {
+    const response = projectWorkshopReviewHttpError(
+      new WorkshopMutationOutcomeUnknownError(new Error('private dispatch detail')),
+    ).response;
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
+    });
   });
 });

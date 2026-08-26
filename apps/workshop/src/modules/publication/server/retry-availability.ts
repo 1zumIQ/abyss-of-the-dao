@@ -7,6 +7,42 @@ import {
   workshopRegistryPublicationRequests,
   workshopReleasePublications,
 } from '@/platform/database/schema';
+import {
+  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
+} from '@/platform/workflow-dispatch/policy';
+
+const acknowledgedHandoffInterval = sql.raw(
+  `interval '${WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS} seconds'`,
+);
+
+/**
+ * Returns the database-clock horizon of an active attempt dispatch or
+ * acknowledged Workflow handoff. This is the single retry-fence expression
+ * used by both projections and the locked retry mutation.
+ */
+export function publicationAttemptRetryAvailableAt() {
+  return sql<Date | null>`(
+    select max(blocker.retry_available_at)
+    from (values
+      (case
+        when ${workshopPublicationAttempts.status} = 'pending'
+          and ${workshopPublicationAttempts.dispatchLeaseExpiresAt}
+            > statement_timestamp()
+          then ${workshopPublicationAttempts.dispatchLeaseExpiresAt}
+        else null
+      end),
+      (case
+        when ${workshopPublicationAttempts.status} = 'pending'
+          and ${workshopPublicationAttempts.workflowRunId} is not null
+          and ${workshopPublicationAttempts.dispatchAcknowledgedAt}
+            + ${acknowledgedHandoffInterval} > statement_timestamp()
+          then ${workshopPublicationAttempts.dispatchAcknowledgedAt}
+            + ${acknowledgedHandoffInterval}
+        else null
+      end)
+    ) blocker(retry_available_at)
+  )`;
+}
 
 /**
  * Returns the latest database-clock fence that must expire before a reviewer
@@ -26,12 +62,11 @@ export function publicationRetryAvailableAt() {
         and registry_request.status = 'running'
         and registry_request.lease_expires_at > statement_timestamp()
       union all
-      select dispatch_attempt.dispatch_lease_expires_at as retry_available_at
-      from ${workshopPublicationAttempts} dispatch_attempt
-      where dispatch_attempt.release_publication_id
+      select ${publicationAttemptRetryAvailableAt()} as retry_available_at
+      from ${workshopPublicationAttempts}
+      where ${workshopPublicationAttempts.releasePublicationId}
         = ${workshopReleasePublications.releasePublicationId}
-        and dispatch_attempt.status = 'pending'
-        and dispatch_attempt.dispatch_lease_expires_at > statement_timestamp()
+        and ${publicationAttemptRetryAvailableAt()} is not null
     ) retry_blocker
   )`;
 }

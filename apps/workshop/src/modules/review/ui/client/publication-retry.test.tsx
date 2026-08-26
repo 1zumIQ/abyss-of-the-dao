@@ -159,7 +159,7 @@ describe('PublicationRetry command outcome', () => {
       .mockRejectedValueOnce(new WorkshopMutationError(
         '当前状态不允许重试',
         409,
-        'PUBLICATION_STATE_CONFLICT',
+        'PUBLICATION_NOT_RETRYABLE',
       ))
       .mockResolvedValueOnce({ schemaVersion: 1, data: {} });
     mocks.mutate.mockResolvedValueOnce(undefined);

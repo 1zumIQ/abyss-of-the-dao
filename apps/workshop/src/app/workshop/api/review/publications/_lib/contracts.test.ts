@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   retryWorkshopPublicationCommandSchemaV1,
+  workshopPublicationRetryResponseSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
 } from './contracts';
 
@@ -182,6 +183,22 @@ describe('Workshop publication HTTP contracts', () => {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
         clientRequestId: ids.clientRequest,
+      },
+    });
+
+    expect(workshopPublicationRetryResponseSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: false,
+      },
+    })).toEqual({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: false,
       },
     });
   });

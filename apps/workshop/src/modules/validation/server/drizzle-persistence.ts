@@ -56,6 +56,7 @@ import {
   inArray,
   isNull,
   lte,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -871,6 +872,21 @@ export function createDrizzleWorkshopValidationPersistence(
           ? success({ kind: 'settled' as const, run: settled })
           : failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
+      if (
+        run.workflowRunId !== null
+        && run.workflowRunId !== workflowRunId
+      ) {
+        const active = await decodePersistedRun(transaction, run);
+        return active
+          ? success({
+              kind: 'busy' as const,
+              run: active,
+              retryAfterSeconds: run.status === 'queued'
+                ? 1
+                : WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
+            })
+          : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
 
       const [snapshotRow] = await transaction.select({
         contentEnvelope: workshopValidationSnapshots.contentEnvelope,
@@ -905,10 +921,15 @@ export function createDrizzleWorkshopValidationPersistence(
         ? and(
             eq(workshopValidationRuns.validationRunId, validationRunId),
             eq(workshopValidationRuns.status, 'queued'),
+            or(
+              isNull(workshopValidationRuns.workflowRunId),
+              eq(workshopValidationRuns.workflowRunId, workflowRunId),
+            ),
           )
         : and(
             eq(workshopValidationRuns.validationRunId, validationRunId),
             eq(workshopValidationRuns.status, 'running'),
+            eq(workshopValidationRuns.workflowRunId, workflowRunId),
             eq(workshopValidationRuns.claimGeneration, run.claimGeneration),
             lte(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
           );
@@ -929,11 +950,8 @@ export function createDrizzleWorkshopValidationPersistence(
                 ${workshopValidationRuns.dispatchAcknowledgedAt},
                 statement_timestamp()
               )`,
-              nextDispatchAt: null,
               dispatchLeaseToken: null,
               dispatchLeaseExpiresAt: null,
-              dispatchFailureEnvelope: null,
-              dispatchFailureHash: null,
               dispatchUpdatedAt: sql`statement_timestamp()`,
               startedAt: sql`statement_timestamp()`,
             }

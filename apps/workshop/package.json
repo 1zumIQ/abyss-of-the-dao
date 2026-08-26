@@ -99,10 +99,6 @@
       "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/scheduled-maintenance.ts",
       "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/scheduled-maintenance.ts"
     },
-    "#workshop/provider/validation-workflow": {
-      "cloudflare": "./src/platform/providers/cloudflare/validation-workflow.ts",
-      "default": "./src/platform/providers/vercel/validation-workflow.ts"
-    },
     "#workshop/provider/workflow-machine-route": {
       "cloudflare": "./src/platform/providers/cloudflare/workflow-machine-route.ts",
       "default": "./src/platform/providers/vercel/workflow-machine-route.ts"

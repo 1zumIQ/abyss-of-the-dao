@@ -20,6 +20,7 @@ import {
 import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import { getWorkshopWorkflowDispatchService } from '@/platform/providers/workflow-dispatch-runtime';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
@@ -70,6 +71,7 @@ export async function workshopReviewDecisionHttpHandler(
     ...body.value.data,
   });
 
+  let committed = false;
   try {
     const mutation = await requestIdentity.withMutationActor(
       request,
@@ -78,8 +80,9 @@ export async function workshopReviewDecisionHttpHandler(
       ),
       process.env,
     );
+    committed = true;
     const result = mutation.result;
-    if (result.changed && result.decision.outcome === 'approved') {
+    if (result.decision.outcome === 'approved') {
       await getWorkshopWorkflowDispatchService().dispatch({
         kind: 'publication',
         releasePublicationId:
@@ -95,7 +98,7 @@ export async function workshopReviewDecisionHttpHandler(
     });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
-      error,
+      committed ? new WorkshopMutationOutcomeUnknownError(error) : error,
       'review',
       'decide_submission',
       projectWorkshopReviewHttpError,

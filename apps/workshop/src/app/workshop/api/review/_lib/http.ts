@@ -14,6 +14,7 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION =
@@ -39,6 +40,7 @@ export const workshopReviewHttpErrorSchemaV1 = createEnvelopeSchema(
   z.object({
     code: workshopReviewHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
+    outcomeUnknown: z.boolean(),
   }),
 );
 
@@ -106,6 +108,10 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
     REVIEW_FORBIDDEN: {
       message: 'The Workshop review operation is not permitted',
       status: 403,
+    },
+    REVIEW_OWNER_INELIGIBLE: {
+      message: 'The Workshop MOD owner is not currently eligible to publish',
+      status: 409,
     },
     REVIEW_DEPENDENCY_INVALID: {
       message: 'The Workshop submission dependencies are no longer publishable',
@@ -205,6 +211,7 @@ export function workshopReviewHeadResponse(
 export function workshopReviewHttpError(
   code: WorkshopReviewHttpErrorCode,
   status?: number,
+  outcomeUnknown = false,
 ): Response {
   const mapping = (
     reviewErrors as Readonly<Partial<
@@ -218,6 +225,7 @@ export function workshopReviewHttpError(
     data: {
       code,
       message: mapping.message,
+      outcomeUnknown,
     },
   }, {
     status: status ?? mapping.status,
@@ -229,6 +237,7 @@ export function projectWorkshopReviewHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
   let code: WorkshopReviewHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  const outcomeUnknown = error instanceof WorkshopMutationOutcomeUnknownError;
   if (error instanceof WorkshopReviewError) {
     const parsedCode = workshopReviewErrorCodeSchema.safeParse(error.code);
     if (parsedCode.success) code = parsedCode.data;
@@ -241,6 +250,6 @@ export function projectWorkshopReviewHttpError(
       code = 'FORBIDDEN';
     }
   }
-  const response = workshopReviewHttpError(code);
+  const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({ response, code, status: response.status });
 }

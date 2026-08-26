@@ -29,6 +29,7 @@ import {
 import {
   presentWorkshopMutationFailure,
   sendWorkshopMutation,
+  WorkshopMutationError,
 } from '@/modules/shell/ui/client-http';
 import {
   HighRiskConfirmDialog,
@@ -139,10 +140,16 @@ export function ReviewDecisionForm({
 
     if (outcome.status === 'failed') {
       submissionPending.current = false;
-      setMessage(presentWorkshopMutationFailure(
-        outcome.error,
-        '审核决定未完成，请重新读取后重试',
-      ));
+      setMessage(
+        outcome.error instanceof WorkshopMutationError
+          && outcome.error.status === 409
+          && outcome.error.code === 'REVIEW_OWNER_INELIGIBLE'
+          ? 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。'
+          : presentWorkshopMutationFailure(
+              outcome.error,
+              '审核决定未完成，请重新读取后重试',
+            ),
+      );
       return;
     }
 
@@ -235,7 +242,7 @@ export function ReviewDecisionForm({
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-decision-title">审核决定</h2>
         <p className="c-panel__meta">
-          提交时会重新校验角色、提交版本与依赖状态。
+          提交时会重新校验角色、MOD 作者资格、提交版本与依赖状态。
         </p>
       </div>
 

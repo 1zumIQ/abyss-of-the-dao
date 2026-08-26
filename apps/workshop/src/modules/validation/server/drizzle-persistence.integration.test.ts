@@ -33,6 +33,9 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
+import {
+  createDrizzleWorkshopWorkflowDispatchPersistence,
+} from '@/platform/workflow-dispatch';
 import { asc, eq } from 'drizzle-orm';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
@@ -43,9 +46,6 @@ import {
 } from './canonical';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
-import {
-  createDrizzleWorkshopValidationManualRestartPersistence,
-} from './manual-restart-persistence';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidTrustedCatalog,
@@ -229,6 +229,23 @@ async function claimOwnerRun(token = claimToken) {
   ));
 }
 
+async function ageValidationDispatchAcknowledgement(): Promise<void> {
+  await testDatabase.database.exec(`
+    alter table workshop_validation_runs disable trigger user;
+  `);
+  try {
+    await testDatabase.database.query(`
+      update workshop_validation_runs
+      set dispatch_acknowledged_at = statement_timestamp() - interval '31 seconds'
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId]);
+  } finally {
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs enable trigger user;
+    `);
+  }
+}
+
 async function setAcceptedCountForTest(acceptedCount: number): Promise<void> {
   await testDatabase.database.exec(`
     alter table workshop_validation_admission_windows disable trigger user;
@@ -373,91 +390,350 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop validation persistence', () => {
-  it('retires queued work and creates one audited manual successor', async () => {
-    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac4';
-    const successorValidationRunId =
-      '01890d57-02d8-7cc1-98a1-123456789ac5';
-    await testDatabase.database.exec(`
-      insert into workshop_role_grants (
-        role_grant_id, profile_id, role, grant_source
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ac6',
-        '${profileId}', 'moderator', 'operator'
-      );
-    `);
-    await expect(prepareOwnerRun()).resolves.toMatchObject({
+  it('truthfully fails a queued run when its claimed Workflow start fails', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const snapshot = createValidValidationSnapshot();
+    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const claim = await inTransaction((transaction) => dispatch.claimValidation(
+      transaction,
+      validationTestIds.validationRunId,
+    ));
+    if (claim === null) throw new Error('Expected a validation dispatch claim');
+
+    const reportWithoutFailureCode = {
+      schemaVersion: 1,
+      data: {
+        validationRunId: validationTestIds.validationRunId,
+        snapshotId: validationTestIds.snapshotId,
+        draftId: snapshot.draftId,
+        revision: snapshot.revision,
+        sourceDraftHash: snapshot.sourceDraftHash,
+        snapshotHash,
+        catalogHash: snapshot.catalogHash,
+        rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+        status: 'failed',
+        failure: {
+          message: 'Validation Workflow could not start',
+          retryable: true,
+        },
+      },
+    };
+    await expect(testDatabase.database.query(`
+      update workshop_validation_runs
+      set status = 'failed',
+        dispatch_lease_token = null,
+        dispatch_lease_expires_at = null,
+        dispatch_updated_at = statement_timestamp(),
+        report_envelope = $1::jsonb,
+        report_hash = $2,
+        completed_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+      where validation_run_id = $3
+    `, [
+      JSON.stringify(reportWithoutFailureCode),
+      'a'.repeat(64),
+      validationTestIds.validationRunId,
+    ])).rejects.toThrow();
+
+    await expect(inTransaction((transaction) => dispatch.failValidation(
+      transaction,
+      claim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    ))).resolves.toBe(true);
+
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toMatchObject({
       ok: true,
       value: {
-        validationRunId: validationTestIds.validationRunId,
-        created: true,
+        status: 'failed',
+        startedAt: null,
+        completedAt: expect.any(Date),
+        report: {
+          validationRunId: validationTestIds.validationRunId,
+          snapshotId: validationTestIds.snapshotId,
+          draftId: validationTestIds.draftId,
+          revision: 7,
+          sourceDraftHash: snapshot.sourceDraftHash,
+          snapshotHash,
+          catalogHash: snapshot.catalogHash,
+          rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+          status: 'failed',
+          failure: {
+            code: 'workflow_start_failed',
+            message: 'Validation Workflow could not start',
+            retryable: true,
+          },
+        },
       },
     });
+    await expect(testDatabase.database.query<{ active_count: number }>(`
+      select count(*)::int as active_count
+      from workshop_validation_runs
+      where created_by_profile_id = $1
+        and status in ('queued', 'running')
+    `, [profileId])).resolves.toMatchObject({ rows: [{ active_count: 0 }] });
+  });
 
-    const manual = createDrizzleWorkshopValidationManualRestartPersistence();
-    const moderator = Object.freeze({
-      ...actor,
-      roles: ['moderator' as const],
+  it('does not overwrite a Workflow first-step winner with a start failure', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const dispatchClaim = await inTransaction(
+      (transaction) => dispatch.claimValidation(
+        transaction,
+        validationTestIds.validationRunId,
+      ),
+    );
+    if (dispatchClaim === null) throw new Error('Expected a validation dispatch claim');
+
+    await expect(claimOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'claimed' },
     });
-    const record = {
-      actor: moderator,
-      sourceValidationRunId: validationTestIds.validationRunId,
-      clientRequestId,
-      successorValidationRunId,
-    };
-    await expect(inTransaction(
-      (transaction) => manual.registerManualRestart(transaction, record),
-    )).resolves.toEqual({
+    await expect(inTransaction((transaction) => dispatch.failValidation(
+      transaction,
+      dispatchClaim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    ))).resolves.toBe(false);
+
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toMatchObject({
+      ok: true,
       value: {
-        sourceValidationRunId: validationTestIds.validationRunId,
-        validationRunId: successorValidationRunId,
-        action: 'successor_created',
+        status: 'running',
+        startedAt: expect.any(Date),
+        report: null,
       },
-      changed: true,
-      dispatch: true,
     });
-    await expect(inTransaction(
-      (transaction) => manual.registerManualRestart(transaction, record),
-    )).resolves.toMatchObject({ changed: false, dispatch: false });
+  });
 
-    const rows = await testDatabase.database.query<{
-      validation_run_id: string;
+  it('re-drives an acknowledged queued run after the handoff fence expires', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const initial = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (initial === null) throw new Error('Expected the initial dispatch claim');
+    expect(initial).toMatchObject({
+      expectedWorkflowRunId: null,
+      work: {
+        kind: 'validation',
+        validationRunId: validationTestIds.validationRunId,
+        dispatchId: initial.leaseToken,
+      },
+    });
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      initial,
+      'validation-provider-a',
+    ))).resolves.toEqual({ status: 'acknowledged' });
+    await expect(inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ))).resolves.toBeNull();
+
+    await ageValidationDispatchAcknowledgement();
+    const firstRedrive = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (firstRedrive === null) throw new Error('Expected a stale ACK redrive');
+    expect(firstRedrive).toMatchObject({
+      expectedWorkflowRunId: 'validation-provider-a',
+      work: {
+        kind: 'validation',
+        dispatchId: firstRedrive.leaseToken,
+      },
+    });
+    expect(firstRedrive.leaseToken).not.toBe(initial.leaseToken);
+
+    await expect(inTransaction((transaction) => dispatch.failValidation(
+      transaction,
+      firstRedrive,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    ))).resolves.toBe(true);
+    await expect(testDatabase.database.query<{
       status: string;
       workflow_run_id: string | null;
-      report_code: string | null;
+      dispatch_lease_token: string | null;
     }>(`
-      select validation_run_id, status, workflow_run_id,
-        report_envelope #>> '{data,failure,code}' as report_code
+      select status, workflow_run_id, dispatch_lease_token
       from workshop_validation_runs
-      order by created_at, validation_run_id
-    `);
-    expect(rows.rows).toEqual([
-      {
-        validation_run_id: validationTestIds.validationRunId,
-        status: 'failed',
-        workflow_run_id: `manual-reset:${clientRequestId}`,
-        report_code: 'rule_execution_timed_out',
-      },
-      {
-        validation_run_id: successorValidationRunId,
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
+      rows: [{
         status: 'queued',
-        workflow_run_id: null,
-        report_code: null,
+        workflow_run_id: 'validation-provider-a',
+        dispatch_lease_token: null,
+      }],
+    });
+
+    const replacement = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (replacement === null) throw new Error('Expected the replacement dispatch');
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      replacement,
+      'validation-provider-b',
+    ))).resolves.toEqual({ status: 'acknowledged' });
+
+    await expect(inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationTestIds.validationRunId,
+      'validation-provider-a',
+      staleClaimToken,
+    ))).resolves.toMatchObject({ ok: true, value: { kind: 'busy' } });
+    await expect(inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationTestIds.validationRunId,
+      'validation-provider-b',
+      claimToken,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        kind: 'claimed',
+        value: { claim: { workflowRunId: 'validation-provider-b' } },
       },
-    ]);
-    const audits = await testDatabase.database.query<{
-      count: number;
-      target: string;
+    });
+    await expect(inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationTestIds.validationRunId,
+      'validation-provider-a',
+      staleClaimToken,
+    ))).resolves.toMatchObject({ ok: true, value: { kind: 'busy' } });
+  });
+
+  it('lets an acknowledged Workflow first step win a concurrent redrive', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const initial = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (initial === null) throw new Error('Expected the initial dispatch claim');
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      initial,
+      'validation-provider-a',
+    ))).resolves.toEqual({ status: 'acknowledged' });
+    await ageValidationDispatchAcknowledgement();
+    const redrive = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (redrive === null) throw new Error('Expected a stale ACK redrive');
+
+    await expect(inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationTestIds.validationRunId,
+      'validation-provider-a',
+      claimToken,
+    ))).resolves.toMatchObject({ ok: true, value: { kind: 'claimed' } });
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      redrive,
+      'validation-provider-b',
+    ))).resolves.toEqual({ status: 'lost' });
+    await expect(testDatabase.database.query<{
+      status: string;
+      workflow_run_id: string;
     }>(`
-      select count(*)::int as count,
-        max(details_envelope #>> '{data,targetValidationRunId}') as target
-      from workshop_package_audit_events
-      where event_id = $1
-        and event_type = 'validation_manual_restart'
-    `, [clientRequestId]);
-    expect(audits.rows).toEqual([{
-      count: 1,
-      target: successorValidationRunId,
-    }]);
+      select status, workflow_run_id
+      from workshop_validation_runs
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
+      rows: [{
+        status: 'running',
+        workflow_run_id: 'validation-provider-a',
+      }],
+    });
+  });
+
+  it('terminalizes an acknowledged run when its redrive reaches the aggregate deadline', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const initial = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (initial === null) throw new Error('Expected the initial dispatch claim');
+    await expect(inTransaction((transaction) => dispatch.acknowledge(
+      transaction,
+      initial,
+      'validation-provider-stalled',
+    ))).resolves.toEqual({ status: 'acknowledged' });
+
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+    `);
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs
+        set created_at = statement_timestamp() - interval '181 seconds',
+          deadline_at = statement_timestamp() - interval '1 second'
+        where validation_run_id = $1
+      `, [validationTestIds.validationRunId]);
+    } finally {
+      await testDatabase.database.exec(`
+        alter table workshop_validation_runs enable trigger user;
+      `);
+    }
+
+    const redrive = await inTransaction((transaction) => (
+      dispatch.claimValidation(transaction, validationTestIds.validationRunId)
+    ));
+    if (redrive === null) throw new Error('Expected the deadline redrive claim');
+    await expect(inTransaction((transaction) => dispatch.failValidation(
+      transaction,
+      redrive,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    ))).resolves.toBe(true);
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        status: 'failed',
+        startedAt: null,
+        report: {
+          status: 'failed',
+          failure: {
+            code: 'workflow_start_failed',
+            retryable: true,
+          },
+        },
+      },
+    });
+    await expect(testDatabase.database.query<{
+      workflow_run_id: string | null;
+      dispatch_acknowledged_at: Date | null;
+    }>(`
+      select workflow_run_id, dispatch_acknowledged_at
+      from workshop_validation_runs
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
+      rows: [{
+        workflow_run_id: null,
+        dispatch_acknowledged_at: null,
+      }],
+    });
   });
 
   it('consumes rate admission only when a new run is created', async () => {

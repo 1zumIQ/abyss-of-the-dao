@@ -175,15 +175,11 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   status: workshopValidationRunStatus('status').notNull().default('queued'),
   workflowRunId: text('workflow_run_id'),
   dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
-  nextDispatchAt: timestamp('next_dispatch_at', { withTimezone: true, mode: 'date' })
-    .defaultNow(),
   dispatchLeaseToken: uuid('dispatch_lease_token'),
   dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', {
     withTimezone: true,
     mode: 'date',
   }),
-  dispatchFailureEnvelope: jsonb('dispatch_failure_envelope').$type<unknown>(),
-  dispatchFailureHash: text('dispatch_failure_hash'),
   dispatchAcknowledgedAt: timestamp('dispatch_acknowledged_at', {
     withTimezone: true,
     mode: 'date',
@@ -245,24 +241,19 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
             sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
           } seconds'
       ))
-      and (${table.dispatchFailureEnvelope} is null)
-        = (${table.dispatchFailureHash} is null)
-      and (${table.dispatchFailureHash} is null
-        or ${sha256Check(table.dispatchFailureHash)})
-      and (${table.dispatchFailureEnvelope} is null or (
-        ${versionedObjectEnvelopeCheck(table.dispatchFailureEnvelope)}
-        and octet_length(${table.dispatchFailureEnvelope}::text) <= 1024
-      ))
+      and ((${table.workflowRunId} is null)
+        = (${table.dispatchAcknowledgedAt} is null))
       and (${table.workflowRunId} is null
-        or ${table.dispatchAcknowledgedAt} is not null)
-      and (${table.workflowRunId} is null or (
-        ${table.nextDispatchAt} is null
-        and ${table.dispatchLeaseToken} is null
-        and ${table.dispatchFailureEnvelope} is null
+        or ${table.dispatchLeaseToken} is null
+        or (
+          ${table.dispatchAcknowledgedAt} + interval '${
+            sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
+          } seconds' <= ${table.dispatchUpdatedAt}
+          or ${table.deadlineAt} <= ${table.dispatchUpdatedAt}
+        ))
+      and (${table.dispatchLeaseToken} is null or (
+        ${table.status} = 'queued'
       ))
-      and (${table.workflowRunId} is not null
-        or ${table.status} <> 'queued'
-        or ${table.nextDispatchAt} is not null)
       and ${table.dispatchUpdatedAt} >= ${table.createdAt}`,
   ),
   check(
@@ -328,10 +319,20 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
         <= ${table.createdAt} + interval '${
           sql.raw(String(WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS))
         } seconds'
-      and ((${table.status} = 'queued') = (${table.startedAt} is null))
+      and (
+        (${table.status} = 'queued' and ${table.startedAt} is null)
+        or (${table.status} in ('running', 'completed') and ${table.startedAt} is not null)
+        or (${table.status} = 'failed' and (
+          (${table.reportEnvelope} #>> '{data,failure,code}'
+            is not distinct from 'workflow_start_failed')
+            = (${table.startedAt} is null)
+        ))
+      )
       and ((${table.status} in ('completed', 'failed')) = (${table.completedAt} is not null))
       and (${table.startedAt} is null or ${table.startedAt} >= ${table.createdAt})
-      and (${table.completedAt} is null or ${table.completedAt} >= ${table.startedAt})`,
+      and (${table.completedAt} is null or ${table.completedAt} >= ${table.createdAt})
+      and (${table.startedAt} is null or ${table.completedAt} is null
+        or ${table.completedAt} >= ${table.startedAt})`,
   ),
   foreignKey({
     name: 'workshop_validation_runs_snapshot_fk',
@@ -360,12 +361,6 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   index('workshop_validation_runs_claim_expiry_idx')
     .on(table.claimExpiresAt)
     .where(sql`${table.status} = 'running'`),
-  index('workshop_validation_runs_dispatch_due_idx')
-    .on(table.nextDispatchAt, table.createdAt, table.validationRunId)
-    .where(sql`${table.status} = 'queued' and ${table.workflowRunId} is null`),
-  index('workshop_validation_runs_dispatch_reconcile_idx')
-    .on(table.dispatchAcknowledgedAt, table.validationRunId)
-    .where(sql`${table.status} = 'queued' and ${table.workflowRunId} is not null`),
 ]);
 
 export const workshopValidationSnapshotPrivateImageSources = pgTable(

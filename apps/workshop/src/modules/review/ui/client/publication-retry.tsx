@@ -6,15 +6,11 @@ import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
 
 import {
   retryWorkshopPublicationCommandSchemaV1,
+  workshopPublicationRetryResponseSchemaV1,
 } from '@/modules/publication/domain/browser-transport';
-import {
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
-} from '@/modules/publication/domain/release-publication';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
@@ -33,14 +29,6 @@ import {
   RefreshActionButton,
 } from '@/modules/shell/ui/RefreshActionButton';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
-
-const retryResponseSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({
-    releasePublicationId: releasePublicationIdSchema,
-    status: releasePublicationStatusSchema,
-  }),
-});
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
@@ -94,7 +82,7 @@ export function PublicationRetry({
       return sendWorkshopMutation({
         pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
         body: command,
-        responseSchema: retryResponseSchema,
+        responseSchema: workshopPublicationRetryResponseSchemaV1,
       });
     });
     setPending(false);
@@ -110,7 +98,7 @@ export function PublicationRetry({
       setMessage(
         outcome.error instanceof WorkshopMutationError
           && outcome.error.status === 409
-          && outcome.error.code === 'PUBLICATION_STATE_CONFLICT'
+          && outcome.error.code === 'PUBLICATION_NOT_RETRYABLE'
           ? '当前状态不允许重试'
           : presentWorkshopMutationFailure(
               outcome.error,

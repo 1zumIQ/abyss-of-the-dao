@@ -16,8 +16,10 @@ const validationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
   work: Object.freeze({
     kind: 'validation' as const,
     validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+    dispatchId: '019b1022-8a8e-7a86-96e8-3d458ac37111',
   }),
-  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37111',
+  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37115',
+  expectedWorkflowRunId: null,
   deadlineAt: new Date('2030-01-01T00:03:00.000Z'),
 });
 const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
@@ -27,6 +29,7 @@ const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
     attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37113',
   }),
   leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37114',
+  expectedWorkflowRunId: null,
   deadlineAt: null,
 });
 
@@ -37,7 +40,7 @@ function createPersistence(
     claimValidation: vi.fn(async () => validationClaim),
     claimPublication: vi.fn(async () => null),
     acknowledge: vi.fn(async () => ({ status: 'acknowledged' as const })),
-    recordFailure: vi.fn(async () => true),
+    failValidation: vi.fn(async () => true),
     failPublication: vi.fn(async () => true),
     ...overrides,
   };
@@ -171,7 +174,7 @@ describe('Workshop explicit Workflow dispatch', () => {
     })).resolves.toEqual({ claimed: true, acknowledged: false });
 
     expect(provider.start).toHaveBeenCalledOnce();
-    expect(persistence.recordFailure).toHaveBeenCalledWith(
+    expect(persistence.failValidation).toHaveBeenCalledWith(
       transaction,
       validationClaim,
       {
@@ -210,7 +213,7 @@ describe('Workshop explicit Workflow dispatch', () => {
         retryable: true,
       },
     );
-    expect(persistence.recordFailure).not.toHaveBeenCalled();
+    expect(persistence.failValidation).not.toHaveBeenCalled();
     expect(persistence.acknowledge).not.toHaveBeenCalled();
   });
 
@@ -237,7 +240,7 @@ describe('Workshop explicit Workflow dispatch', () => {
         : '',
     })).resolves.toEqual({ claimed: true, acknowledged: false });
 
-    expect(persistence.recordFailure).toHaveBeenCalledWith(
+    expect(persistence.failValidation).toHaveBeenCalledWith(
       transaction,
       validationClaim,
       {

@@ -336,10 +336,16 @@ export const retryWorkshopPublicationCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const workshopPublicationRetryMutationSchemaV1 = z.strictObject({
-  value: workshopPublicationStatusDataSchemaV1,
+export const workshopPublicationRetryReceiptSchemaV1 = z.strictObject({
+  releasePublicationId: releasePublicationIdSchema,
+  attemptId: publicationAttemptIdSchema,
   changed: z.boolean(),
 });
+
+export const workshopPublicationRetryResponseSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  workshopPublicationRetryReceiptSchemaV1,
+);
 
 export type WorkshopPublicationStatusDataV1 = z.infer<
   typeof workshopPublicationStatusDataSchemaV1
@@ -363,3 +369,6 @@ export type RetryWorkshopPublicationCommandV1 = z.infer<
 >;
 export type RetryWorkshopPublicationInputV1 =
   RetryWorkshopPublicationCommandV1['data'];
+export type WorkshopPublicationRetryReceiptV1 = z.infer<
+  typeof workshopPublicationRetryReceiptSchemaV1
+>;

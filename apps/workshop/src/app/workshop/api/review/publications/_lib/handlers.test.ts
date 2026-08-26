@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),
@@ -108,7 +109,11 @@ beforeEach(() => {
   mocks.readActor.mockResolvedValue(actor);
   mocks.readStatus.mockResolvedValue(status());
   mocks.listOperations.mockResolvedValue({ items: [], nextCursor: null });
-  mocks.retry.mockResolvedValue({ value: status(), changed: true });
+  mocks.retry.mockResolvedValue({
+    releasePublicationId: ids.publication,
+    attemptId: ids.clientRequest,
+    changed: true,
+  });
 });
 
 afterEach(() => {
@@ -197,16 +202,7 @@ describe('Workshop publication HTTP handlers', () => {
     expect(mocks.retry).not.toHaveBeenCalled();
   });
 
-  it('creates or replays a path-bound retry and strips additive operation fields', async () => {
-    const additive = {
-      ...status(),
-      privateExecutionClaim: 'must-not-escape',
-      attempts: [{
-        ...status().attempts[0],
-        workflowRunId: 'must-not-escape',
-      }],
-    };
-    mocks.retry.mockResolvedValue({ value: additive, changed: true });
+  it('creates or replays a path-bound retry with a durable receipt', async () => {
     const created = await workshopPublicationRetryHttpHandler(
       retryRequest({ clientRequestId: ids.clientRequest }),
       publicationParameters(),
@@ -214,8 +210,14 @@ describe('Workshop publication HTTP handlers', () => {
     const createdBody = await created.json();
 
     expect(created.status).toBe(201);
-    expect(createdBody.data).not.toHaveProperty('privateExecutionClaim');
-    expect(createdBody.data.attempts[0]).not.toHaveProperty('workflowRunId');
+    expect(createdBody).toEqual({
+      schemaVersion: 1,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: true,
+      },
+    });
     expect(mocks.retry).toHaveBeenCalledWith(
       expect.anything(),
       expect.any(Request),
@@ -223,12 +225,51 @@ describe('Workshop publication HTTP handlers', () => {
       process.env,
     );
 
-    mocks.retry.mockResolvedValue({ value: status(), changed: false });
+    mocks.retry.mockResolvedValue({
+      releasePublicationId: ids.publication,
+      attemptId: ids.clientRequest,
+      changed: false,
+    });
     const replay = await workshopPublicationRetryHttpHandler(
       retryRequest({ clientRequestId: ids.clientRequest }),
       publicationParameters(),
     );
     expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({
+      schemaVersion: 1,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: false,
+      },
+    });
+  });
+
+  it('marks post-commit dispatch and receipt presentation failures as unknown', async () => {
+    mocks.retry.mockRejectedValueOnce(
+      new WorkshopMutationOutcomeUnknownError(new Error('dispatch unavailable')),
+    );
+    const dispatchFailure = await workshopPublicationRetryHttpHandler(
+      retryRequest({ clientRequestId: ids.clientRequest }),
+      publicationParameters(),
+    );
+    expect(dispatchFailure.status).toBe(503);
+    expect(await dispatchFailure.json()).toMatchObject({
+      data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
+    });
+
+    mocks.retry.mockResolvedValueOnce({
+      releasePublicationId: ids.publication,
+      changed: true,
+    });
+    const presentationFailure = await workshopPublicationRetryHttpHandler(
+      retryRequest({ clientRequestId: ids.clientRequest }),
+      publicationParameters(),
+    );
+    expect(presentationFailure.status).toBe(503);
+    expect(await presentationFailure.json()).toMatchObject({
+      data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
+    });
   });
 
   it('fails closed when a read operation returns an invalid known projection', async () => {

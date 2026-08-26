@@ -2850,16 +2850,14 @@ BEGIN
 	IF OLD.status = 'queued' AND NEW.status = 'queued' THEN
 		IF (
 			to_jsonb(NEW) - ARRAY[
-				'workflow_run_id', 'dispatch_attempt_count', 'next_dispatch_at',
+				'workflow_run_id', 'dispatch_attempt_count',
 				'dispatch_lease_token', 'dispatch_lease_expires_at',
-				'dispatch_failure_envelope', 'dispatch_failure_hash',
 				'dispatch_acknowledged_at', 'dispatch_updated_at', 'updated_at'
 			]::text[]
 		) IS DISTINCT FROM (
 			to_jsonb(OLD) - ARRAY[
-				'workflow_run_id', 'dispatch_attempt_count', 'next_dispatch_at',
+				'workflow_run_id', 'dispatch_attempt_count',
 				'dispatch_lease_token', 'dispatch_lease_expires_at',
-				'dispatch_failure_envelope', 'dispatch_failure_hash',
 				'dispatch_acknowledged_at', 'dispatch_updated_at', 'updated_at'
 			]::text[]
 		) THEN
@@ -2870,6 +2868,8 @@ BEGIN
 	END IF;
 	IF OLD.status = 'queued' AND NEW.status = 'running' THEN
 		IF NEW.workflow_run_id IS NULL
+			OR (OLD.workflow_run_id IS NOT NULL
+				AND NEW.workflow_run_id IS DISTINCT FROM OLD.workflow_run_id)
 			OR NEW.dispatch_acknowledged_at IS NULL
 			OR NEW.claim_token IS NULL
 			OR NEW.claim_generation <> 1
@@ -2884,7 +2884,32 @@ BEGIN
 		END IF;
 		RETURN NEW;
 	END IF;
-	IF OLD.status = 'running' AND NEW.status IN ('completed', 'failed') THEN
+	IF OLD.status = 'queued' AND NEW.status = 'failed' THEN
+		IF OLD.dispatch_lease_token IS NULL
+			OR OLD.dispatch_lease_expires_at IS NULL
+			OR OLD.dispatch_lease_expires_at <= statement_timestamp()
+			OR (OLD.workflow_run_id IS NOT NULL
+				AND OLD.deadline_at > statement_timestamp())
+			OR NEW.workflow_run_id IS NOT NULL
+			OR NEW.dispatch_attempt_count <> OLD.dispatch_attempt_count
+			OR NEW.dispatch_lease_token IS NOT NULL
+			OR NEW.dispatch_lease_expires_at IS NOT NULL
+			OR NEW.dispatch_acknowledged_at IS NOT NULL
+			OR NEW.dispatch_updated_at IS DISTINCT FROM statement_timestamp()
+			OR NEW.updated_at IS DISTINCT FROM statement_timestamp()
+			OR NEW.claim_token IS NOT NULL
+			OR NEW.claim_generation <> 0
+			OR NEW.attempt_count <> 0
+			OR NEW.claim_acquired_at IS NOT NULL
+			OR NEW.claim_expires_at IS NOT NULL
+			OR NEW.started_at IS NOT NULL
+			OR NEW.completed_at IS DISTINCT FROM statement_timestamp()
+			OR NEW.report_envelope IS NULL
+			OR NEW.report_hash IS NULL THEN
+			RAISE EXCEPTION 'Workshop validation Workflow start failure lost its dispatch fence'
+				USING ERRCODE = '23514';
+		END IF;
+	ELSIF OLD.status = 'running' AND NEW.status IN ('completed', 'failed') THEN
 		IF OLD.claim_expires_at <= statement_timestamp()
 			OR NEW.workflow_run_id IS DISTINCT FROM OLD.workflow_run_id
 			OR NEW.claim_token IS DISTINCT FROM OLD.claim_token
@@ -2898,7 +2923,11 @@ BEGIN
 			RAISE EXCEPTION 'Workshop validation run finalization lost its claim fence'
 				USING ERRCODE = '23514';
 		END IF;
-		SELECT snapshot.*
+	ELSE
+		RAISE EXCEPTION 'Invalid Workshop validation run state transition'
+			USING ERRCODE = '23514';
+	END IF;
+	SELECT snapshot.*
 		INTO snapshot_row
 		FROM workshop_validation_snapshots AS snapshot
 		WHERE snapshot.snapshot_id = NEW.snapshot_id;
@@ -2931,7 +2960,29 @@ BEGIN
 				OR NEW.info_count IS NOT NULL
 				OR NEW.submission_candidate_envelope IS NOT NULL
 				OR jsonb_typeof(NEW.report_envelope #> '{data,failure}')
-					IS DISTINCT FROM 'object' THEN
+					IS DISTINCT FROM 'object'
+				OR (
+					(OLD.status = 'queued')
+					IS DISTINCT FROM (
+						NEW.report_envelope #>> '{data,failure,code}'
+							IS NOT DISTINCT FROM 'workflow_start_failed'
+					)
+				)
+				OR (
+					OLD.status = 'queued'
+					AND (
+						jsonb_typeof(NEW.report_envelope #> '{data,failure,message}')
+							IS DISTINCT FROM 'string'
+						OR char_length(NEW.report_envelope #>> '{data,failure,message}')
+							NOT BETWEEN 1 AND 512
+						OR jsonb_typeof(NEW.report_envelope #> '{data,failure,retryable}')
+							IS DISTINCT FROM 'boolean'
+						OR (NEW.report_envelope #> '{data,failure}')
+							- ARRAY['code', 'message', 'retryable']::text[]
+							<> '{}'::jsonb
+					)
+				)
+			THEN
 				RAISE EXCEPTION 'Failed Workshop validation reports require an infrastructure failure'
 					USING ERRCODE = '23514';
 			END IF;
@@ -2981,10 +3032,7 @@ BEGIN
 			RAISE EXCEPTION 'Blocked Workshop validation cannot freeze a submission candidate'
 				USING ERRCODE = '23514';
 		END IF;
-		RETURN NEW;
-	END IF;
-	RAISE EXCEPTION 'Invalid Workshop validation run state transition'
-		USING ERRCODE = '23514';
+	RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
@@ -2995,6 +3043,9 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_validation_run_execution()
 AS $function$
 DECLARE
 	active_count integer;
+	reclaims_stale_ack boolean;
+	acknowledges_redrive boolean;
+	terminalizes_dispatch boolean;
 BEGIN
 	IF TG_OP = 'INSERT' THEN
 		PERFORM 1 FROM workshop_publisher_profiles
@@ -3027,9 +3078,51 @@ BEGIN
 		RAISE EXCEPTION 'Workshop validation run history is immutable'
 			USING ERRCODE = '23514';
 	END IF;
+	reclaims_stale_ack :=
+		OLD.status = 'queued'
+		AND NEW.status = 'queued'
+		AND OLD.workflow_run_id IS NOT NULL
+		AND NEW.workflow_run_id IS NOT DISTINCT FROM OLD.workflow_run_id
+		AND OLD.dispatch_acknowledged_at IS NOT NULL
+		AND NEW.dispatch_acknowledged_at IS NOT DISTINCT FROM OLD.dispatch_acknowledged_at
+		AND (OLD.dispatch_acknowledged_at
+				<= statement_timestamp() - interval '30 seconds'
+			OR OLD.deadline_at <= statement_timestamp())
+		AND NEW.dispatch_attempt_count = OLD.dispatch_attempt_count + 1
+		AND NEW.dispatch_lease_token IS NOT NULL
+		AND NEW.dispatch_lease_expires_at
+			= statement_timestamp() + interval '30 seconds'
+		AND (OLD.dispatch_lease_expires_at IS NULL
+			OR OLD.dispatch_lease_expires_at <= statement_timestamp())
+		AND NEW.dispatch_updated_at = statement_timestamp()
+		AND NEW.updated_at = statement_timestamp();
+	acknowledges_redrive :=
+		OLD.status = 'queued'
+		AND NEW.status = 'queued'
+		AND OLD.workflow_run_id IS NOT NULL
+		AND NEW.workflow_run_id IS NOT NULL
+		AND OLD.dispatch_acknowledged_at IS NOT NULL
+		AND OLD.dispatch_lease_token IS NOT NULL
+		AND OLD.dispatch_lease_expires_at > statement_timestamp()
+		AND NEW.dispatch_attempt_count = OLD.dispatch_attempt_count
+		AND NEW.dispatch_lease_token IS NULL
+		AND NEW.dispatch_lease_expires_at IS NULL
+		AND NEW.dispatch_acknowledged_at = statement_timestamp()
+		AND NEW.dispatch_updated_at = statement_timestamp()
+		AND NEW.updated_at = statement_timestamp();
+	terminalizes_dispatch :=
+		OLD.status = 'queued'
+		AND NEW.status = 'failed'
+		AND OLD.dispatch_lease_token IS NOT NULL
+		AND OLD.dispatch_lease_expires_at > statement_timestamp()
+		AND OLD.deadline_at <= statement_timestamp()
+		AND NEW.workflow_run_id IS NULL
+		AND NEW.dispatch_acknowledged_at IS NULL;
 	IF NEW.dispatch_attempt_count < OLD.dispatch_attempt_count
 		OR (OLD.dispatch_acknowledged_at IS NOT NULL
-			AND NEW.dispatch_acknowledged_at IS DISTINCT FROM OLD.dispatch_acknowledged_at)
+			AND NEW.dispatch_acknowledged_at IS DISTINCT FROM OLD.dispatch_acknowledged_at
+			AND NOT acknowledges_redrive
+			AND NOT terminalizes_dispatch)
 		OR NEW.dispatch_updated_at < OLD.dispatch_updated_at THEN
 		RAISE EXCEPTION 'Workshop validation dispatch history is immutable'
 			USING ERRCODE = '23514';
@@ -3037,12 +3130,14 @@ BEGIN
 	IF OLD.status = 'queued' AND NEW.status = 'queued' THEN
 		IF OLD.workflow_run_id IS NOT NULL
 			AND NEW.workflow_run_id IS NOT NULL
-			AND NEW.workflow_run_id IS DISTINCT FROM OLD.workflow_run_id THEN
+			AND NEW.workflow_run_id IS DISTINCT FROM OLD.workflow_run_id
+			AND NOT acknowledges_redrive THEN
 			RAISE EXCEPTION 'Workshop validation dispatch acknowledgement is fenced'
 				USING ERRCODE = '23514';
 		END IF;
 		IF NEW.dispatch_lease_token IS NOT NULL AND (
-			NEW.workflow_run_id IS NOT NULL
+			(NEW.workflow_run_id IS NOT NULL AND NOT reclaims_stale_ack)
+			OR NEW.dispatch_lease_token IS NOT DISTINCT FROM OLD.dispatch_lease_token
 			OR NEW.dispatch_attempt_count <> OLD.dispatch_attempt_count + 1
 			OR (OLD.dispatch_lease_expires_at IS NOT NULL
 				AND OLD.dispatch_lease_expires_at > statement_timestamp())

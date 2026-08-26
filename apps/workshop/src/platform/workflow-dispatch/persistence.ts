@@ -7,6 +7,7 @@ import {
   and,
   asc,
   eq,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -18,10 +19,16 @@ import {
   publicationFailureCodec,
   publicationFailureDataSchemaV1,
 } from '@/modules/publication/domain';
+import {
+  validationExecutionReportCodec,
+  validationExecutionReportDataSchemaV1,
+  validationSnapshotCodec,
+} from '@/modules/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopPublicationAttempts,
   workshopValidationRuns,
+  workshopValidationSnapshots,
 } from '@/platform/database/schema';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
@@ -36,6 +43,7 @@ import {
 export type WorkshopWorkflowDispatchClaim = Readonly<{
   work: WorkshopWorkflowDispatchWork;
   leaseToken: string;
+  expectedWorkflowRunId: string | null;
   deadlineAt: Date | null;
 }>;
 
@@ -57,7 +65,7 @@ export interface WorkshopWorkflowDispatchPersistence<Transaction> {
     claim: WorkshopWorkflowDispatchClaim,
     workflowRunId: string,
   ): Promise<WorkshopWorkflowDispatchAcknowledgement>;
-  recordFailure(
+  failValidation(
     transaction: Transaction,
     claim: WorkshopWorkflowDispatchClaim,
     failure: WorkshopWorkflowDispatchFailure,
@@ -84,6 +92,8 @@ const dispatchLeaseInterval = sql.raw(
   `interval '${WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS} seconds'`,
 );
 
+const acknowledgedHandoffInterval = dispatchLeaseInterval;
+
 async function claimValidation(
   transaction: WorkshopDatabaseTransaction,
   validationRunId: string,
@@ -98,8 +108,6 @@ async function claimValidation(
   }).where(and(
     eq(workshopValidationRuns.validationRunId, validationRunId),
     eq(workshopValidationRuns.status, 'queued'),
-    isNull(workshopValidationRuns.workflowRunId),
-    lte(workshopValidationRuns.nextDispatchAt, sql`statement_timestamp()`),
     or(
       isNull(workshopValidationRuns.dispatchLeaseExpiresAt),
       lte(
@@ -107,16 +115,35 @@ async function claimValidation(
         sql`statement_timestamp()`,
       ),
     ),
+    or(
+      isNull(workshopValidationRuns.workflowRunId),
+      and(
+        isNotNull(workshopValidationRuns.workflowRunId),
+        or(
+          lte(
+            workshopValidationRuns.dispatchAcknowledgedAt,
+            sql`statement_timestamp() - ${acknowledgedHandoffInterval}`,
+          ),
+          lte(
+            workshopValidationRuns.deadlineAt,
+            sql`statement_timestamp()`,
+          ),
+        ),
+      ),
+    ),
   )).returning({
     deadlineAt: workshopValidationRuns.deadlineAt,
+    expectedWorkflowRunId: workshopValidationRuns.workflowRunId,
   });
   if (!claimed) return null;
   return Object.freeze({
     work: Object.freeze({
       kind: 'validation' as const,
       validationRunId,
+      dispatchId: leaseToken,
     }),
     leaseToken,
+    expectedWorkflowRunId: claimed.expectedWorkflowRunId,
     deadlineAt: claimed.deadlineAt,
   });
 }
@@ -176,6 +203,7 @@ async function claimPublication(
       attemptId: claimed.attemptId,
     }),
     leaseToken,
+    expectedWorkflowRunId: null,
     deadlineAt: null,
   });
 }
@@ -188,21 +216,16 @@ async function acknowledge(
   if (claim.work.kind === 'validation') {
     const [updated] = await transaction.update(workshopValidationRuns).set({
       workflowRunId,
-      dispatchAcknowledgedAt: sql`coalesce(
-        ${workshopValidationRuns.dispatchAcknowledgedAt},
-        statement_timestamp()
-      )`,
-      nextDispatchAt: null,
+      dispatchAcknowledgedAt: sql`statement_timestamp()`,
       dispatchLeaseToken: null,
       dispatchLeaseExpiresAt: null,
-      dispatchFailureEnvelope: null,
-      dispatchFailureHash: null,
       dispatchUpdatedAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     }).where(and(
       eq(workshopValidationRuns.validationRunId, claim.work.validationRunId),
       eq(workshopValidationRuns.status, 'queued'),
-      isNull(workshopValidationRuns.workflowRunId),
+      sql`${workshopValidationRuns.workflowRunId}
+        is not distinct from ${claim.expectedWorkflowRunId}`,
       eq(workshopValidationRuns.dispatchLeaseToken, claim.leaseToken),
       sql`${workshopValidationRuns.dispatchLeaseExpiresAt}
         > statement_timestamp()`,
@@ -234,44 +257,108 @@ async function acknowledge(
   return Object.freeze({ status: updated ? 'acknowledged' : 'lost' });
 }
 
-async function recordFailure(
+async function failValidation(
   transaction: WorkshopDatabaseTransaction,
   claim: WorkshopWorkflowDispatchClaim,
   failure: WorkshopWorkflowDispatchFailure,
 ): Promise<boolean> {
-  const encoded = encodedDispatchFailure(failure);
-  if (claim.work.kind === 'validation') {
-    const [updated] = await transaction.update(workshopValidationRuns).set({
-      nextDispatchAt: sql`statement_timestamp()`,
+  if (claim.work.kind !== 'validation') return false;
+  if (claim.expectedWorkflowRunId !== null) {
+    const [released] = await transaction.update(workshopValidationRuns).set({
       dispatchLeaseToken: null,
       dispatchLeaseExpiresAt: null,
-      dispatchFailureEnvelope: encoded.envelope,
-      dispatchFailureHash: encoded.hash,
       dispatchUpdatedAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     }).where(and(
       eq(workshopValidationRuns.validationRunId, claim.work.validationRunId),
       eq(workshopValidationRuns.status, 'queued'),
-      isNull(workshopValidationRuns.workflowRunId),
+      eq(
+        workshopValidationRuns.workflowRunId,
+        claim.expectedWorkflowRunId,
+      ),
       eq(workshopValidationRuns.dispatchLeaseToken, claim.leaseToken),
+      sql`${workshopValidationRuns.dispatchLeaseExpiresAt}
+        > statement_timestamp()`,
+      sql`${workshopValidationRuns.deadlineAt} > statement_timestamp()`,
     )).returning({ validationRunId: workshopValidationRuns.validationRunId });
-    return updated !== undefined;
+    if (released) return true;
   }
+  const [identity] = await transaction.select({
+    snapshotId: workshopValidationRuns.snapshotId,
+    contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+    payloadBytes: workshopValidationSnapshots.payloadBytes,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
+    rulesetVersion: workshopValidationRuns.rulesetVersion,
+  }).from(workshopValidationRuns).innerJoin(
+    workshopValidationSnapshots,
+    eq(
+      workshopValidationSnapshots.snapshotId,
+      workshopValidationRuns.snapshotId,
+    ),
+  ).where(and(
+    eq(workshopValidationRuns.validationRunId, claim.work.validationRunId),
+    eq(workshopValidationRuns.status, 'queued'),
+    sql`${workshopValidationRuns.workflowRunId}
+      is not distinct from ${claim.expectedWorkflowRunId}`,
+    eq(workshopValidationRuns.dispatchLeaseToken, claim.leaseToken),
+    sql`${workshopValidationRuns.dispatchLeaseExpiresAt}
+      > statement_timestamp()`,
+  ));
+  if (!identity) return false;
 
-  const [updated] = await transaction.update(workshopPublicationAttempts).set({
-    nextDispatchAt: sql`statement_timestamp()`,
+  let reportEnvelope: ReturnType<typeof validationExecutionReportCodec.encode>;
+  try {
+    const canonicalSnapshot = requireCanonicalJson(identity.contentEnvelope);
+    if (
+      createHash('sha256').update(canonicalSnapshot, 'utf8').digest('hex')
+        !== identity.snapshotHash
+      || Buffer.byteLength(canonicalSnapshot, 'utf8') !== identity.payloadBytes
+    ) return false;
+    const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
+    if (canonicalHash(snapshot.trustedCatalog) !== snapshot.catalogHash) return false;
+    reportEnvelope = validationExecutionReportCodec.encode(
+      validationExecutionReportDataSchemaV1.parse({
+        validationRunId: claim.work.validationRunId,
+        snapshotId: identity.snapshotId,
+        draftId: snapshot.draftId,
+        revision: snapshot.revision,
+        sourceDraftHash: snapshot.sourceDraftHash,
+        snapshotHash: identity.snapshotHash,
+        catalogHash: snapshot.catalogHash,
+        rulesetVersion: identity.rulesetVersion,
+        status: 'failed',
+        failure: {
+          code: 'workflow_start_failed',
+          message: failure.retryable
+            ? 'Validation Workflow could not start'
+            : 'Validation Workflow configuration is invalid',
+          retryable: failure.retryable,
+        },
+      }),
+    );
+  } catch {
+    return false;
+  }
+  const [updated] = await transaction.update(workshopValidationRuns).set({
+    status: 'failed',
+    workflowRunId: null,
+    dispatchAcknowledgedAt: null,
     dispatchLeaseToken: null,
     dispatchLeaseExpiresAt: null,
-    dispatchFailureEnvelope: encoded.envelope,
-    dispatchFailureHash: encoded.hash,
     dispatchUpdatedAt: sql`statement_timestamp()`,
+    reportEnvelope,
+    reportHash: canonicalHash(reportEnvelope),
+    completedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
-    eq(workshopPublicationAttempts.attemptId, claim.work.attemptId),
-    eq(workshopPublicationAttempts.status, 'pending'),
-    isNull(workshopPublicationAttempts.workflowRunId),
-    eq(workshopPublicationAttempts.dispatchLeaseToken, claim.leaseToken),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+    eq(workshopValidationRuns.validationRunId, claim.work.validationRunId),
+    eq(workshopValidationRuns.status, 'queued'),
+    sql`${workshopValidationRuns.workflowRunId}
+      is not distinct from ${claim.expectedWorkflowRunId}`,
+    eq(workshopValidationRuns.dispatchLeaseToken, claim.leaseToken),
+    sql`${workshopValidationRuns.dispatchLeaseExpiresAt}
+      > statement_timestamp()`,
+  )).returning({ validationRunId: workshopValidationRuns.validationRunId });
   return updated !== undefined;
 }
 
@@ -329,7 +416,7 @@ WorkshopWorkflowDispatchPersistence<WorkshopDatabaseTransaction> {
     claimValidation,
     claimPublication,
     acknowledge,
-    recordFailure,
+    failValidation,
     failPublication,
   });
 }

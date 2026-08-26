@@ -9,8 +9,12 @@ export const workshopMutationErrorSchema = z.object({
   data: z.object({
     code: z.string().min(1).max(96).optional(),
     message: z.string().min(1).max(256),
+    outcomeUnknown: z.boolean().optional(),
   }),
 });
+
+const mutationOutcomeUnknownMessage =
+  '操作已经发送，但结果尚未确认；请重新读取状态，并使用相同内容重试';
 
 export class WorkshopMutationError extends Error {
   constructor(
@@ -109,20 +113,31 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
   try {
     payload = await response.json();
   } catch {
+    const outcomeUnknown = response.ok || response.status >= 500;
     throw new WorkshopMutationError(
-      '服务器返回了无法识别的响应，请重新读取状态',
+      outcomeUnknown
+        ? mutationOutcomeUnknownMessage
+        : '服务器返回了无法识别的响应，请重新读取状态',
       response.status,
       null,
-      response.ok,
+      outcomeUnknown,
     );
   }
 
   if (!response.ok) {
     const error = workshopMutationErrorSchema.safeParse(payload);
+    const outcomeUnknown = error.success
+      ? error.data.data.outcomeUnknown === true
+      : response.status >= 500;
     throw new WorkshopMutationError(
-      error.success ? error.data.data.message : `${label}未完成，请重新读取状态`,
+      outcomeUnknown
+        ? mutationOutcomeUnknownMessage
+        : error.success
+          ? error.data.data.message
+          : `${label}未完成，请重新读取状态`,
       response.status,
       error.success ? error.data.data.code ?? null : null,
+      outcomeUnknown,
     );
   }
 

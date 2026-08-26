@@ -12,7 +12,7 @@ import {
 import {
   getWorkshopPublicationStatusCommandSchemaV1,
   retryWorkshopPublicationCommandSchemaV1,
-  workshopPublicationStatusResponseSchemaV1,
+  workshopPublicationRetryResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
 } from '@/modules/publication/domain/browser-transport';
 import {
@@ -20,6 +20,7 @@ import {
   workshopPublicationRetryRequestSchema,
 } from '@/modules/review/server/publication-retry-operation';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
@@ -80,13 +81,17 @@ export async function workshopPublicationRetryHttpHandler(
       command,
       process.env,
     );
-    return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: result.value,
-    }, {
-      status: result.changed ? 201 : 200,
-      headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
-    });
+    try {
+      return workshopBrowserJsonResponse(workshopPublicationRetryResponseSchemaV1, {
+        schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+        data: result,
+      }, {
+        status: result.changed ? 201 : 200,
+        headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      throw new WorkshopMutationOutcomeUnknownError(error);
+    }
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
       error,

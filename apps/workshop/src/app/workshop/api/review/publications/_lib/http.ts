@@ -9,6 +9,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from './contracts';
@@ -36,6 +37,7 @@ export const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
   z.object({
     code: workshopPublicationTransportErrorCodeSchema,
     message: z.string().min(1).max(256),
+    outcomeUnknown: z.boolean(),
   }),
 );
 
@@ -69,11 +71,12 @@ export const WORKSHOP_PUBLICATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADE
 export function workshopPublicationHttpError(
   code: WorkshopPublicationHttpErrorCode,
   status?: number,
+  outcomeUnknown = false,
 ): Response {
   const [message, defaultStatus] = errorMappings[code];
   return workshopBrowserJsonResponse(workshopPublicationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-    data: { code, message },
+    data: { code, message, outcomeUnknown },
   }, {
     status: status ?? defaultStatus,
     headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
@@ -84,6 +87,7 @@ export function projectWorkshopPublicationHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
   let code: WorkshopPublicationHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  const outcomeUnknown = error instanceof WorkshopMutationOutcomeUnknownError;
   if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
       code = 'AUTHENTICATION_REQUIRED';
@@ -110,6 +114,6 @@ export function projectWorkshopPublicationHttpError(
       }
     }
   }
-  const response = workshopPublicationHttpError(code);
+  const response = workshopPublicationHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({ response, code, status: response.status });
 }

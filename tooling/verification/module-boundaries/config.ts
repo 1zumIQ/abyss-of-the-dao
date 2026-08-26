@@ -3133,18 +3133,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/validation/server/manual-restart-persistence.ts',
-        importPath:
-          '@/modules/validation/server/manual-restart-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/manual-restart-request-service.ts',
-        importPath:
-          '@/modules/validation/server/manual-restart-request-service',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/validation/server/published-catalog.ts',
         importPath: '@/modules/validation/server/published-catalog',
       },
@@ -3178,11 +3166,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/validation/workflow/index.ts',
     importPath: '@/modules/validation/workflow',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/workflow/dispatcher.ts',
-        importPath: '@/modules/validation/workflow/dispatcher',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/validation/workflow/operations.ts',
@@ -3317,6 +3300,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.mutation-outcome',
+    sourceRoot: 'apps/workshop/src/platform/mutation-outcome.ts',
+    entryFile: 'apps/workshop/src/platform/mutation-outcome.ts',
+    importPath: '@/platform/mutation-outcome',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.workflow-dispatch.policy',
     sourceRoot:
       'apps/workshop/src/platform/workflow-dispatch/policy.ts',
@@ -3447,11 +3437,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
         importPath: '#workshop/provider/runtime-environment',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/validation-workflow.ts',
-        importPath: '#workshop/provider/validation-workflow',
       },
       {
         entryFile:
@@ -4443,6 +4428,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.server', to: 'workshop.identity.server' },
   { from: 'workshop.review.server', to: 'workshop.publication.domain' },
   { from: 'workshop.review.server', to: 'workshop.publication.server' },
+  { from: 'workshop.review.server', to: 'workshop.mutation-outcome' },
   { from: 'workshop.review.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.review.server', to: 'workshop.review.domain' },
   { from: 'workshop.review.server', to: 'workshop.validation.domain' },
@@ -4730,6 +4716,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.publication.server', to: 'workshop.validation.domain' },
   { from: 'workshop.publication.server', to: 'workshop.validation.server' },
+  {
+    from: 'workshop.publication.server',
+    to: 'workshop.workflow-dispatch.policy',
+  },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },

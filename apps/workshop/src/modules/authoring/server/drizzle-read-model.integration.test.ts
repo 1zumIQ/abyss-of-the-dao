@@ -483,14 +483,14 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   await database.query(`
     insert into workshop_validation_runs (
       validation_run_id, snapshot_id, ruleset_version, status,
-      next_dispatch_at, claim_token, claim_generation, attempt_count,
+      claim_token, claim_generation, attempt_count,
       claim_acquired_at, report_envelope, report_hash,
       error_count, warning_count, info_count,
       submission_candidate_envelope, submission_content_hash,
       submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
       started_at, completed_at, updated_at
     ) values (
-      $1, $2, 'authoring-read-v1', 'completed', null, $3, 1, 1,
+      $1, $2, 'authoring-read-v1', 'completed', $3, 1, 1,
       '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
       $6::jsonb, $5, $7, $8, '2026-07-19T02:00:00Z',
       '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
@@ -1146,13 +1146,13 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          next_dispatch_at, dispatch_updated_at,
+          dispatch_updated_at,
           claim_token, claim_generation, attempt_count,
           claim_acquired_at, report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
           created_at, deadline_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v1', 'completed', null,
+          $1, $2, 'authoring-read-v1', 'completed',
           '2026-07-19T02:00:00Z', $3, 1, 1,
           statement_timestamp(), $4::jsonb, $5,
           1, 0, 0, $6, '2026-07-19T02:00:00Z',
@@ -1365,12 +1365,12 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          next_dispatch_at, dispatch_updated_at,
+          dispatch_updated_at,
           claim_token, claim_generation, attempt_count,
           claim_acquired_at, report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v2', 'failed', null,
+          $1, $2, 'authoring-read-v2', 'failed',
           statement_timestamp() + interval '1 second', $3, 1, 1,
           statement_timestamp() + interval '1 second', $4::jsonb, $5,
           $6, statement_timestamp() + interval '1 second',

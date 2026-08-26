@@ -48,6 +48,7 @@ export type WorkshopWorkflowDispatchWork =
   | Readonly<{
       kind: 'validation';
       validationRunId: string;
+      dispatchId: string;
     }>
   | Readonly<{
       kind: 'publication';

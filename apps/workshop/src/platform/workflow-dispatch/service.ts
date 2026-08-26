@@ -113,7 +113,7 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
   ): Promise<void> {
     await options.runTransaction((transaction) => (
       claim.work.kind === 'validation'
-        ? options.persistence.recordFailure(transaction, claim, failure)
+        ? options.persistence.failValidation(transaction, claim, failure)
         : options.persistence.failPublication(transaction, claim, failure)
     ));
   }
