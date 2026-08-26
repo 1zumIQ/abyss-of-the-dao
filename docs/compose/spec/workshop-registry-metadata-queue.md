@@ -35,8 +35,9 @@ Workshop-only 当前版本 envelope，只有四种唤醒事实：
 
 消息不是第二份工作状态。请求顺序、单写者锁、lease、代际分配、immutable source、failure lineage、
 R2 current-pointer CAS 与数据库最终提交继续完全由现有 Registry publication request/snapshot/head ledger
-拥有。消费者只解码消息，然后通过现有 Registry service 认领 ledger；重复、乱序或旧 request 唤醒均
-退化为幂等空消费。`release_published` 继续只由 Publication Workflow 执行，因为 core publication 与
+拥有。消费者只解码消息，然后通过现有 Registry service 认领 ledger 当前 FIFO head；消息中的
+`requestId` 只用于 correlation，重复、乱序或旧 wake 不创建第二份任务，也不会重复执行已终结 request。
+`release_published` 继续只由 Publication Workflow 执行，因为 core publication 与
 Registry ledger 必须在同一事务最终提交；metadata consumer 遇到 release writer 时按其 lease 重试，
 不接管 release 请求。
 
@@ -82,8 +83,9 @@ Scripts Read/Write，因此不增加新的 build secret 或 Queue ID 配置。
 
 删除 `/workshop/api/internal/maintenance/registry` Route Handler、maintenance summary transport、Preview
 relay、provider maintenance-target 分叉、Cloudflare synthetic Registry request、Vercel Cron 配置和旧
-`registry:publish:*` HTTP CLI。consumer-cache 内部 route 继续服务 Publication Workflow，不与 Registry
-历史入口一并删除。Next route budget、access proxy allowlist、README、Workers Builds 架构文档、Queue
+`registry:publish:*` HTTP CLI，以及只 reset 不等待 signed snapshot 的 standalone
+`registry:rebuild-empty:*` operator。consumer-cache 内部 route 继续服务 Publication Workflow，不与 Registry
+历史入口一并删除。空 Registry 初始化只由 database rebaseline 通过同一 Queue 发布和认证。Next route budget、access proxy allowlist、README、Workers Builds 架构文档、Queue
 rebaseline/readback 合同与旧 cleanup Queue 决策的 supersession 标记同步到唯一当前拓扑。
 
 ## [S6] Complexity budget
@@ -115,5 +117,5 @@ deployment、Git push、数据库/R2/Registry 远端写入均不在本次授权�
 - [ ] T2: 把 Registry metadata 执行迁移到 Queue — acceptance: governance/profile 事务提交后发送精确 request 唤醒，consumer 通过现有 ledger 有界 drain、续传、blocked/reconciliation retry、terminal failure 诊断和 cache refresh，release Workflow 所有权不变 (covers: S2, S3; depends: T1)
 - [ ] T3: 收敛 Cron 为补偿与 descriptor 续期触发 — acceptance: Cron 保留三条 cleanup reconcile/overdue 与一条 scheduled Registry 消息，不再加载 CardManifest 或直接执行 Registry publication (covers: S1, S3; depends: T2)
 - [ ] T4: 接入两条 active Cloudflare deployment hook — acceptance: 本地非 dry-run deploy 与 Workers Builds deploy 在只读 Queue preflight 后、成功部署后发送 CardManifest 消息；upload、prepare 和 dry-run 不发送，API 失败不会被报告为完整部署成功 (covers: S4; depends: T1, T2)
-- [ ] T5: 删除历史 Registry maintenance 控制面 — acceptance: HTTP route/summary、relay/target providers、synthetic Registry request、Vercel Cron 和旧 publish CLI 及其无主 contracts/tests/config 全部删除，consumer-cache 路径保留 (covers: S5; depends: T2, T3, T4)
+- [ ] T5: 删除历史 Registry maintenance 控制面 — acceptance: HTTP route/summary、relay/target providers、synthetic Registry request、Vercel Cron、旧 publish CLI、standalone reset-only empty-Registry operator 及其无主 contracts/tests/config 全部删除；consumer-cache 路径保留，空 Registry 只由 database rebaseline 经 Queue 发布并认证 (covers: S5; depends: T2, T3, T4)
 - [ ] T6: 完成全链验证与独立复杂度审查 — acceptance: 定向、静态、Workshop 全门禁和 Cloudflare build 通过；fresh reviewer 分别确认规格、正确性、代码库一致性与复杂度合理性，无未处理 critical/high 或可操作 overdesign finding (covers: S6, S7; depends: T1, T2, T3, T4, T5)

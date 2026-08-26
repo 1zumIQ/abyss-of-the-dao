@@ -34,11 +34,3 @@ WorkshopRegistryPublicationRuntime {
 export function getWorkshopRegistryPublicationWorkflowStepService() {
   return getWorkshopPublicationRegistryRuntime().stepService;
 }
-
-export function getWorkshopRegistryMetadataQueueDrainer() {
-  return getWorkshopPublicationRegistryRuntime().metadataQueueDrainer;
-}
-
-export function getWorkshopRegistryMaintenanceService() {
-  return getWorkshopPublicationRegistryRuntime().maintenanceService;
-}

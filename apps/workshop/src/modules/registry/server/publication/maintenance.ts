@@ -97,15 +97,8 @@ export type RegistryMaintenanceExecutionV1 = Readonly<{
         requestId: string;
         generation: string;
         recovery: 'committed' | 'recovered';
-      }>;
+    }>;
 }>;
-
-export function didWorkshopRegistryMaintenanceCommitGeneration(
-  execution: RegistryMaintenanceExecutionV1,
-): boolean {
-  return execution.initialDrain.succeededCount > 0
-    || execution.action.kind !== 'none';
-}
 
 export type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_QUEUE_BLOCKED'

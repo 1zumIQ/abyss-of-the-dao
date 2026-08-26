@@ -7,6 +7,13 @@ import type {
 
 export type WorkshopRebaselineEnvironment = 'preview' | 'production';
 
+export const workshopRebaselineRegistryTableNames = Object.freeze([
+  'workshop_registry_heads',
+  'workshop_registry_objects',
+  'workshop_registry_publication_requests',
+  'workshop_registry_snapshots',
+] as const);
+
 export type WorkshopRebaselineTarget = Readonly<{
   environment: WorkshopRebaselineEnvironment;
   platform: 'cloudflare';
@@ -72,7 +79,7 @@ export function createWorkshopRebaselineApplySequence(
     'fresh-apply-current-lineage',
     'verify-journal-idempotence-and-catalog',
     `require-compatible-${environment}-worker-version`,
-    'rebuild-empty-registry',
+    'publish-and-certify-empty-registry',
     'reverify-database-registry-and-objects',
     'health-readiness-registry-and-log-smoke',
     `release-${environment}-write-fence-after-smoke`,
@@ -93,7 +100,7 @@ export function createWorkshopRebaselineFailureBoundaries(
       action: `keep-${environment}-stopped-and-forbid-deployment`,
     }),
     Object.freeze({
-      after: 'registry-rebuild-failure',
+      after: 'registry-publication-failure',
       action: `keep-${environment}-stopped`,
     }),
     Object.freeze({
@@ -182,7 +189,6 @@ export type WorkshopRebaselineGateInput = Readonly<{
   }>;
   capabilities: Readonly<{
     exactPurgeInventory: 'unavailable' | 'verified';
-    emptyRegistryRebuild: 'available' | 'unavailable';
   }>;
   expected: Readonly<{
     targetJournalRows: readonly FullRecordedMigrationJournalRow[];
@@ -448,11 +454,6 @@ export function evaluateWorkshopRebaselineGates(
       blockers,
       input.capabilities.exactPurgeInventory !== 'verified',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
-    );
-    pushIf(
-      blockers,
-      input.capabilities.emptyRegistryRebuild !== 'available',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
     );
   }
 

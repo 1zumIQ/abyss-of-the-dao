@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
 import {
   authorizeWorkshopMaintenanceRequest,
-  createPrivateWorkshopMaintenanceJsonResponse,
 } from './transport';
 
 const cronSecret = 'cHJvZHVjdGlvbi1jcm9uLXNlY3JldA';
@@ -89,20 +87,4 @@ describe('Workshop maintenance transport', () => {
       productionEnvironment(),
     )).toEqual({ ok: true, executionEnvironment: 'production' });
   });
-
-  it('emits only schema-decoded private no-store JSON', async () => {
-    const response = createPrivateWorkshopMaintenanceJsonResponse(
-      z.object({ schemaVersion: z.literal(1) }),
-      { schemaVersion: 1, ignored: true },
-      503,
-    );
-
-    expect(response.status).toBe(503);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
-    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1 });
-  });
-
 });

@@ -76,6 +76,7 @@ async function handleDrainResult(
 ): Promise<void> {
   switch (result.status) {
     case 'empty':
+      await dependencies.refreshConsumerPages();
       message.ack();
       return;
     case 'blocked':
@@ -101,10 +102,11 @@ async function handleDrainResult(
         result.requestId,
         result.failure.retryable,
       );
+      await dependencies.refreshConsumerPages();
       message.ack();
       return;
     case 'succeeded':
-      if (result.changed) await dependencies.refreshConsumerPages();
+      await dependencies.refreshConsumerPages();
       if (result.hasMore) {
         await handoffContinuation(
           message,
@@ -126,12 +128,7 @@ async function handleMaintenanceMessage(
   const execution = envelope.data.kind === 'card_manifest_reconciliation'
     ? await service.runCardManifestReconciliation()
     : await service.runScheduledMaintenance();
-  if (
-    execution.initialDrain.succeededCount > 0
-    || execution.action.kind !== 'none'
-  ) {
-    await dependencies.refreshConsumerPages();
-  }
+  await dependencies.refreshConsumerPages();
   if (execution.initialDrain.hasMore) {
     await handoffContinuation(
       message,
