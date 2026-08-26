@@ -1,7 +1,7 @@
 # ADR：Workshop PackageRelease 增加公开封面
 
-> 状态：Accepted（D-001 至 D-031 已确认；D-022 取代 D-012、D-013，D-031 取代
-> D-009、D-017 的目录几何）
+> 状态：Accepted（D-001 至 D-031 已确认；D-022 取代 D-012、D-013，D-030 取代
+> D-003 的编码差异与 D-010 的有损 profile，D-031 取代 D-009、D-017 的目录几何）
 >
 > 日期：2026-07-26
 >
@@ -24,7 +24,7 @@ ID 与发布者。
 产品需要为公开目录增加封面：
 
 - 显式封面固定使用 `assets/cover.webp`；
-- 只有封面启用高质量有损 WebP，普通图片继续无损；
+- 封面与普通图片使用同一无损 WebP profile，封面身份只由固定路径表达；
 - 没有显式封面时稳定回退到第一张图片，完全没有图片时回退到标题；
 - 编辑器在“基本信息”中提供高密度、紧凑的封面设置。
 
@@ -35,7 +35,7 @@ ID 与发布者。
 ## Decision drivers
 
 - 保持固定、可预测的 PackageRelease 资源路径；
-- 只让封面承担目录传输优化，不改变其它图片的无损契约；
+- 让目录响应式优化变体承担传输优化，不改变任一 package asset 的无损内容身份；
 - 复用现有编辑器交互和设计语言，同时保持基本信息紧凑；
 - 没有封面也能得到确定、无需额外作者配置的目录表现；
 - 不引入图片派生图、来源关系、作者排序或图片编辑能力；
@@ -54,11 +54,14 @@ ID 与发布者。
 作者分别上传两次。接受重复上传带来的少量操作与存储成本，以避免建立资源派生关系和
 额外转换流程。
 
-### D-003：只有封面使用高质量有损 WebP
+### D-003：只有封面使用高质量有损 WebP（已由 D-030 取代）
 
 普通图片继续使用 `lossless: true, effort: 6`。封面固定使用
 `quality: 90, effort: 6`；两者共享现有自动方向校正、最长边 4096、禁止放大、
 元数据移除和输入/输出资源限制。
+
+该编码差异是历史决定；D-030 已把所有 managed image 收敛到同一个无损 WebP
+profile，不再存在封面专属 normalizer 或有损输出。
 
 ### D-004：缺少显式封面时使用稳定回退
 
@@ -106,9 +109,9 @@ D-031 保留“视觉裁切属于展示、不改变图片身份”的原则，�
 
 ### D-010：封面仍是可复用的普通 asset
 
-除固定路径和有损规范化 profile 外，封面不形成新的资源类型。它继续出现在普通图片
-库中，可以被 Character 肖像、README 和 CSS 引用，并沿用普通资源预览、计数、发布
-与删除后的引用清理语义。
+除固定路径和公开缩略图选择优先级外，封面不形成新的资源类型。它与普通图片使用 D-030
+统一的无损规范化 profile，继续出现在普通图片库中，可以被 Character 肖像、README
+和 CSS 引用，并沿用普通资源预览、计数、发布与删除后的引用清理语义。
 
 “设置封面不能选择已有图片”只限制封面的创建/替换入口，不禁止其它内容使用已经上传
 的封面。基本信息独占 `assets/cover.webp` 的创建、替换与删除，普通资源 mutation
@@ -168,13 +171,13 @@ normalizer 枚举并接受新的 cover normalizer 字面量。旧 wire 继续受
 标题占位 SVG。不自动重试，不把失败写入客户端持久状态、Registry 或服务端，也不把
 一个卡片的失败传播到其它卡片。后续页面加载仍按正常 URL 重新请求。
 
-### D-017：整卡保持单链接并使用 Next Image
+### D-017：整卡保持单链接并使用 Next Image（目录几何已由 D-031 更新）
 
 媒体位与标题沿用现有覆盖整张 `PackageCard` 的同一个 package 详情链接，不创建两个
 相同目的地的链接或重复键盘焦点。真实 thumbnail 使用 Next.js `Image` 组件：
 
-- 在相对定位的 `16:9` 媒体容器内使用 `fill` 与 `object-fit: cover`；
-- 提供匹配目录一列、两列、三列布局的 `sizes`；
+- 在当前相对定位的左侧全高响应式媒体容器内使用 `fill` 与 `object-fit: cover`；
+- 提供匹配目录响应式栅格及媒体位宽度的 `sizes`；
 - 使用空 `alt`，由同一链接中的可见 package 标题提供可访问名称；
 - 远程 URL 只允许匹配构建时 Registry public origin 下的 immutable release asset
   路径；
@@ -201,19 +204,20 @@ Workshop 是独立 Multi-Zone，优化端点固定为
 真实 thumbnail 使用 Next Image 的 `placeholder="blur"`，不使用空白、shimmer 或
 加载阶段的标题占位 SVG。远程图片必须显式提供受信任的 `blurDataURL`。
 
-### D-021：Sharp 规范化同步生成真实 LQIP
+### D-021：图片规范化同步生成真实 LQIP
 
-`blurDataURL` 必须来自实际被展示的图片。普通图片与显式封面都在现有 Sharp 规范化
-过程中，从同一份已经自动校正方向的像素输入生成最长边约 10px 的小图并编码为 Base64
-data URL。这样首图回退不需要另一套流程，也不在发布或目录请求时二次下载新图片。
+`blurDataURL` 必须来自实际被展示的图片。普通图片与显式封面都在同一次服务端规范化
+中，从已经自动校正方向的完整主图生成最长边约 10px 的小图并编码为 Base64 data
+URL。当前 Cloudflare adapter 由 Images binding 生成并校验主图与 LQIP；Sharp
+adapter 在本地 pipeline 中完成相同产物。这样首图回退不需要另一套流程，也不在发布
+或目录请求时二次下载新图片。
 
 LQIP 作为有长度上限的 metadata 随私有规范图片和不可变 release asset 冻结，不创建
 额外 Blob、pathname、内容引用或清理生命周期。Registry 只把最终被选中的一项复制到
 `thumbnail.blurDataURL`；其它 assets 的 LQIP 不进入 Index。
 
-该方案采用 Vercel `with-vercel-blob` 示例的边界：Sharp 生成约 10px 的真实 Base64
-预览，Next Image 负责响应式正式图片；不同点是 DaoYuan 在已有规范化阶段生成，无需
-重新获取 Blob。
+该方案沿用“服务端生成约 10px 真实 Base64 预览、Next Image 负责公开响应式正式图片”
+的边界；DaoYuan 在已有规范化阶段生成，无需重新获取 Blob。
 
 ### D-022：上线前清空所有旧图片与历史 release
 
@@ -226,10 +230,10 @@ LQIP 作为有长度上限的 metadata 随私有规范图片和不可变 release
 
 ### D-023：LQIP 统一编码为 WebP
 
-普通图片和显式封面的 LQIP 最长边均不超过 10px，固定使用 Sharp WebP
-`quality: 70`、`effort: 6`，并保存为 `data:image/webp;base64,...`。不沿用参考
-示例的 JPEG 编码；统一 WebP 与现有图片管线一致，并保留透明通道，无需增加透明图片
-分支。
+普通图片和显式封面的 LQIP 最长边均不超过 10px，固定使用 WebP `quality: 70` 并保存
+为 `data:image/webp;base64,...`；Sharp adapter 另配置 `effort: 6`，Cloudflare
+adapter 由 Images binding 完成同一输出契约。不沿用参考示例的 JPEG 编码；统一 WebP
+与现有图片管线一致，并保留透明通道，无需增加透明图片分支。
 
 ### D-024：LQIP 失败复用统一上传失败清理
 
@@ -391,8 +395,8 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
 
 ### 使用通用颜色作为 blurDataURL
 
-拒绝。加载占位必须预览真实图片；通用颜色虽然更小，却不能满足该视觉语义。现有 Sharp
-规范化已经持有解码像素，可以在不增加网络读取或 Blob 的前提下生成真实 LQIP。
+拒绝。加载占位必须预览真实图片；通用颜色虽然更小，却不能满足该视觉语义。现有服务端
+规范化已经持有主图输入，可以在不增加网络读取或 Blob 的前提下生成真实 LQIP。
 
 ### 为 LQIP 创建独立 Blob
 

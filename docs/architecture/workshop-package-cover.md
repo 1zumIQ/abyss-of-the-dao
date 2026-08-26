@@ -126,11 +126,11 @@ PackageRelease 或封面 asset 的固定比例。真实图片继续使用默认�
 `blurDataURL` 必须是真实 thumbnail 的低清预览，不能用通用颜色、标题占位图或未验证
 URL 的浏览器响应代替。
 
-普通图片和显式封面都在现有 Sharp 规范化过程中，从同一份已校正方向的像素输入顺带
-生成最长边不超过 `10px` 的 LQIP。LQIP 固定使用 WebP `quality: 70`、`effort: 6`，
-并编码为 `data:image/webp;base64,...`。所有图片都生成是因为任意普通 asset 都可能
-成为稳定首图回退。主 WebP 与 LQIP 在同一服务端处理内完成，不在发布或目录读取时
-重新下载图片。
+普通图片和显式封面都在同一次服务端规范化中，从已校正方向的完整主图生成最长边不超过
+`10px` 的 LQIP，并编码为 `data:image/webp;base64,...`。当前 Cloudflare adapter
+由 Images binding 以 WebP `quality: 70` 生成并校验主图与 LQIP；Sharp adapter 使用
+同一质量并配置 `effort: 6`。所有图片都生成是因为任意普通 asset 都可能成为稳定首图
+回退。两项产物不在发布或目录读取时重新下载生成。
 
 `blurDataURL` 是最长 `2_048` 个字符的图片 metadata：随规范化结果进入私有图片对象，
 并在发布后随对应 release asset metadata 冻结。它不创建第二个 Blob，不拥有 pathname、

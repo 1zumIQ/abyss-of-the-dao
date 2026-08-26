@@ -27,6 +27,18 @@ const lossyWebp = Buffer.from(
   'base64',
 );
 
+function losslessWebpFixture(width: number, height: number): Buffer {
+  const fixture = Buffer.from(normalizedWebp);
+  const dimensions = (width - 1) | ((height - 1) << 14);
+  fixture.writeUInt32LE(dimensions, 21);
+  return fixture;
+}
+
+const scaleDownRoundedWebp = losslessWebpFixture(4_096, 2_049);
+const scaleDownDistortedWebp = losslessWebpFixture(4_096, 2_050);
+const scaleDownUndersizedWebp = losslessWebpFixture(4_094, 2_048);
+const projectedLqipWebp = losslessWebpFixture(10, 5);
+
 function transformationResult(bytes: Uint8Array): ImageTransformationResult {
   return {
     response: () => new Response(new Blob([Uint8Array.from(bytes)])),
@@ -187,6 +199,51 @@ describe('Cloudflare image normalization', () => {
     })).resolves.toMatchObject({
       metadata: { width: 8, height: 10 },
     });
+  });
+
+  it('accepts bounded scale-down rounding for the main image and its LQIP', async () => {
+    const provider = imagesBinding([
+      scaleDownRoundedWebp,
+      projectedLqipWebp,
+      scaleDownRoundedWebp,
+      projectedLqipWebp,
+    ], {
+      format: 'image/png',
+      fileSize: sourcePng.byteLength,
+      width: 8_191,
+      height: 4_096,
+    }, [
+      { width: 4_096, height: 2_049 },
+      { width: 10, height: 5 },
+    ]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).resolves.toMatchObject({
+      metadata: { width: 4_096, height: 2_049 },
+    });
+  });
+
+  it.each([
+    ['distorts one axis beyond the rounding tolerance', scaleDownDistortedWebp],
+    ['does not reach the maximum bounded edge', scaleDownUndersizedWebp],
+  ])('rejects a provider scale-down that %s', async (_reason, providerWebp) => {
+    const provider = imagesBinding([providerWebp], {
+      format: 'image/png',
+      fileSize: sourcePng.byteLength,
+      width: 8_191,
+      height: 4_096,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(provider.transform).toHaveBeenCalledTimes(1);
+    expect(provider.output).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an LQIP that does not preserve the normalized frame', async () => {
