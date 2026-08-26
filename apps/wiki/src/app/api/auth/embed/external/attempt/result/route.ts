@@ -4,7 +4,7 @@ import {
   externalAuthAttemptResultResponseCodec,
   type ExternalAuthAttemptResultResponse,
 } from '@daoyuan/auth/contracts';
-import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   createRuntimeExternalEmbedAttemptRepository,
   parseExternalAuthAttemptResultRequest,
@@ -30,7 +30,7 @@ function resultJson(result: ExternalAuthAttemptResultResponse): Response {
 }
 
 export async function POST(request: Request) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {
