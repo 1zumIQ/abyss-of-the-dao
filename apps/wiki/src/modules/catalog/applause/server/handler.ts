@@ -337,7 +337,9 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const route = 'write' as const;
     // Browser attestation before body read / Redis: reject cross-origin and
     // header-less scripts without spending parse or Upstash budget.
-    if (!evaluateBrowserWriteAttestation(request).ok) {
+    if (!evaluateBrowserWriteAttestation(request, {
+      additionalAllowedOrigins: process.env.APPLAUSE_ALLOWED_ORIGINS?.split(','),
+    }).ok) {
       return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
     }
     const resolved = getServices(deps, route, request.method, false);

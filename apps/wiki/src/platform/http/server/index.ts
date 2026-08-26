@@ -29,6 +29,11 @@ export type BrowserWriteAttestationResult =
       reason: 'missing-origin' | 'invalid-origin' | 'origin-not-allowed' | 'sec-fetch-site';
     };
 
+export type BrowserWriteAttestationOptions = {
+  env?: Record<string, string | undefined>;
+  additionalAllowedOrigins?: readonly string[];
+};
+
 type RequestOriginOptions = {
   fallbackUrl: string | URL;
   env?: Record<string, string | undefined>;
@@ -88,21 +93,24 @@ export function parseBrowserOriginHeader(value: string | null): string | null {
 }
 
 /**
- * Origins allowed by the existing Wiki write policy. This includes the
- * request deployment, configured public/legacy deployments, and the current
- * `APPLAUSE_ALLOWED_ORIGINS` override used by the original write endpoint.
+ * Origins allowed by the shared Wiki write policy. Domain-owned endpoints may
+ * add their own explicitly scoped origins without widening every consumer.
  */
 export function getBrowserWriteAllowedOrigins(
   request: Request,
-  env: Record<string, string | undefined> = process.env,
+  {
+    env = process.env,
+    additionalAllowedOrigins = [],
+  }: BrowserWriteAttestationOptions = {},
 ): ReadonlySet<string> {
   const origins = new Set<string>();
 
   const selfOrigin = normalizeOrigin(getRequestOrigin(request));
   if (selfOrigin) origins.add(selfOrigin);
 
-  for (const origin of parseOriginList(env.APPLAUSE_ALLOWED_ORIGINS)) {
-    origins.add(origin);
+  for (const value of additionalAllowedOrigins) {
+    const origin = normalizeOrigin(value);
+    if (origin) origins.add(origin);
   }
 
   for (const key of [
@@ -130,7 +138,7 @@ export function getBrowserWriteAllowedOrigins(
  */
 export function evaluateBrowserWriteAttestation(
   request: Request,
-  env: Record<string, string | undefined> = process.env,
+  options: BrowserWriteAttestationOptions = {},
 ): BrowserWriteAttestationResult {
   const originHeader = readHeader(request.headers, 'origin');
   if (originHeader == null) return { ok: false, reason: 'missing-origin' };
@@ -138,7 +146,7 @@ export function evaluateBrowserWriteAttestation(
   const origin = parseBrowserOriginHeader(originHeader);
   if (!origin) return { ok: false, reason: 'invalid-origin' };
 
-  const allowed = getBrowserWriteAllowedOrigins(request, env);
+  const allowed = getBrowserWriteAllowedOrigins(request, options);
   if (!allowed.has(origin)) return { ok: false, reason: 'origin-not-allowed' };
 
   const secFetchSite = readHeader(request.headers, 'sec-fetch-site');
