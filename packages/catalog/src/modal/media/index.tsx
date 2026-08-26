@@ -101,6 +101,7 @@ type PreviewDrag = {
 
 const MAX_WARM_IMAGES = 3;
 const PREVIEW_EXIT_MS = 220;
+const MEDIA_PRESENTATION_DEADLINE_MS = 1_000;
 const MEDIA_TRANSITION_FALLBACK_MS = 1_000;
 const claimedModalMediaTouchEvents = new WeakSet<Event>();
 
@@ -155,13 +156,26 @@ export function ModalMedia<Image extends ModalMediaImage>({
     current?: Image;
     outgoing?: Image;
     presentationReady: boolean;
-  }>(() => ({ current: selectedImage, presentationReady: false }));
+    originalDeferred: boolean;
+  }>(() => ({
+    current: selectedImage,
+    presentationReady: false,
+    originalDeferred: false,
+  }));
   if (transition.current?.url !== selectedImage?.url) {
     const outgoing = transition.outgoing ?? transition.current;
+    const shouldTransition = Boolean(
+      selectedImage && outgoing && !prefersReducedMotion(),
+    );
     setTransition({
       current: selectedImage,
-      outgoing: selectedImage && !prefersReducedMotion() ? outgoing : undefined,
+      outgoing: shouldTransition ? outgoing : undefined,
       presentationReady: false,
+      originalDeferred: Boolean(
+        shouldTransition
+        && selectedImage
+        && !presentedUrls.has(selectedImage.url),
+      ),
     });
   }
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -337,10 +351,40 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const clearOutgoing = useCallback(() => {
     setTransition((current) => (
       current.outgoing
-        ? { current: current.current, presentationReady: false }
+        ? {
+            current: current.current,
+            presentationReady: false,
+            originalDeferred: false,
+          }
         : current
     ));
   }, []);
+
+  const releaseOriginal = useCallback(() => {
+    setTransition((current) => (
+      current.outgoing && current.originalDeferred && !current.presentationReady
+        ? { ...current, originalDeferred: false }
+        : current
+    ));
+  }, []);
+
+  useEffect(() => {
+    if (
+      !transition.outgoing
+      || transition.presentationReady
+      || !transition.originalDeferred
+    ) return undefined;
+    const timeout = window.setTimeout(
+      releaseOriginal,
+      MEDIA_PRESENTATION_DEADLINE_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [
+    releaseOriginal,
+    transition.originalDeferred,
+    transition.outgoing,
+    transition.presentationReady,
+  ]);
 
   useEffect(() => {
     if (!transition.outgoing || !transition.presentationReady) return undefined;
@@ -547,9 +591,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
               image: selectedImage,
               alt: selectedAlt,
               presentation: 'main',
-              deferOriginal: Boolean(
-                transition.outgoing && !presentedUrls.has(selectedImage.url),
-              ),
+              deferOriginal: transition.originalDeferred,
               className: joinClassNames('c-modal-media__image', imageClassName),
               draggable: false,
               onPresentationReady: () => markPresentationReady(selectedImage.url),

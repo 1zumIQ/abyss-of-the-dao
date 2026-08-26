@@ -38,6 +38,25 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
   );
 }
 
+function renderImageWithPendingBacking(request: ModalMediaRenderRequest<TestImage>) {
+  return (
+    <>
+      <span role="img" aria-label={request.alt || undefined} />
+      {request.alt && !request.deferOriginal ? (
+        <img
+          src={request.image.url}
+          alt={`完整 ${request.alt}`}
+          onLoad={() => {
+            request.onPresentationReady();
+            request.onLoad();
+          }}
+          onError={request.onError}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function renderMedia(onRequestClose = vi.fn()) {
   return render(
     <ModalFrame ariaLabel="云海访客" onRequestClose={onRequestClose}>
@@ -53,6 +72,7 @@ function renderMedia(onRequestClose = vi.fn()) {
 
 describe('ModalMedia', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -150,5 +170,54 @@ describe('ModalMedia', () => {
     expect([...mainRequests].reverse().find((request) => (
       request.url === groups[0].images[1].url
     ))?.deferOriginal).toBe(false);
+  });
+
+  it('starts the full image when a selected backing remains pending', () => {
+    vi.useFakeTimers();
+    const warmImages = vi.fn();
+
+    render(
+      <ModalFrame ariaLabel="云海访客" onRequestClose={vi.fn()}>
+        <ModalMedia
+          label="云海访客"
+          groups={groups}
+          renderImage={renderImageWithPendingBacking}
+          warmImages={warmImages}
+          fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
+        />
+      </ModalFrame>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+
+    expect(screen.queryByRole('img', { name: '完整 第二张' })).not.toBeInTheDocument();
+    act(() => vi.runOnlyPendingTimers());
+    expect(screen.getByRole('img', { name: '完整 第二张' })).toBeInTheDocument();
+    expect(warmImages).not.toHaveBeenCalled();
+
+    fireEvent.load(screen.getByRole('img', { name: '完整 第二张' }));
+    act(() => vi.runOnlyPendingTimers());
+    act(() => vi.runOnlyPendingTimers());
+
+    expect(warmImages).toHaveBeenCalled();
+  });
+
+  it('falls back when the full image fails after a pending backing', () => {
+    vi.useFakeTimers();
+
+    render(
+      <ModalFrame ariaLabel="云海访客" onRequestClose={vi.fn()}>
+        <ModalMedia
+          label="云海访客"
+          groups={groups}
+          renderImage={renderImageWithPendingBacking}
+          fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
+        />
+      </ModalFrame>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    act(() => vi.runOnlyPendingTimers());
+    fireEvent.error(screen.getByRole('img', { name: '完整 第二张' }));
+
+    expect(screen.getByRole('img', { name: '云海访客图片不可用' })).toBeInTheDocument();
   });
 });
