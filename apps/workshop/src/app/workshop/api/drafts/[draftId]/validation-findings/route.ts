@@ -1,6 +1,6 @@
 import {
-  workshopAuthoringReadHttpHandlers,
-} from '../../../_lib/authoring-read-runtime-handlers';
+  getWorkshopAuthoringValidationFindings,
+} from '../../../_lib/authoring-validation-findings-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,5 +13,5 @@ export function GET(
   request: Request,
   context: DraftValidationFindingsRouteContext,
 ): Promise<Response> {
-  return workshopAuthoringReadHttpHandlers.getValidationFindings(request, context.params);
+  return getWorkshopAuthoringValidationFindings(request, context.params);
 }

@@ -3,7 +3,6 @@ import 'server-only';
 import {
   submitDraftOutcomeSchemaV1,
   WorkshopValidationError,
-  type GetValidationRunCommandV1,
   type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
   type ValidateDraftCommandV1,
@@ -22,11 +21,6 @@ export type WorkshopValidationRequestService = Readonly<{
   validateDraft: (
     request: Request,
     command: ValidateDraftCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<ValidationRunReadModelV1>;
-  getValidationRun: (
-    request: Request,
-    command: GetValidationRunCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<ValidationRunReadModelV1>;
   submitDraft: (
@@ -89,25 +83,6 @@ export function createWorkshopValidationRequestService<Transaction>(
 
   return Object.freeze({
     validateDraft: prepareAndEnqueue,
-
-    async getValidationRun(request, command, environment) {
-      const outcome = await requestIdentity.withExistingActor(
-        request,
-        (actor, transaction) => validation.readValidationRun(
-          actor,
-          transaction,
-          command.data.validationRunId,
-        ),
-        environment,
-      );
-      if (!outcome) {
-        throw new WorkshopValidationError(
-          'VALIDATION_RUN_NOT_FOUND',
-          'The requested Workshop validation run does not exist',
-        );
-      }
-      return outcome.result;
-    },
 
     async submitDraft(request, command, environment) {
       try {

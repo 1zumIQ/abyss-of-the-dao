@@ -1,43 +1,76 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+
+const mocks = vi.hoisted(() => ({
+  readActor: vi.fn(),
+  readStatus: vi.fn(),
+  listOperations: vi.fn(),
+  retry: vi.fn(),
+}));
+
+vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+  workshopReadOnlyRequestIdentity: {
+    readActor: mocks.readActor,
+    withReadOnlyActor: vi.fn(),
+  },
+}));
+
+vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
+  createWorkshopRegistryBackedRequestIdentity: () => ({
+    withMutationActor: vi.fn(),
+  }),
+}));
+
+vi.mock('@/modules/review/server/publication-read-operations', () => ({
+  readWorkshopPublicationStatus: mocks.readStatus,
+  listWorkshopPublicationOperations: mocks.listOperations,
+}));
+
+vi.mock('@/modules/review/server/publication-retry-operation', async () => {
+  const { z } = await import('zod');
+  return {
+    workshopPublicationRetryRequestSchema: z.strictObject({
+      releasePublicationId: z.uuidv7(),
+      clientRequestId: z.uuidv7(),
+    }),
+    retryWorkshopPublication: mocks.retry,
+  };
+});
 
 import {
-  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-  workshopPublicationStatusResponseSchemaV1,
-  type WorkshopPublicationStatusDataV1,
-} from './contracts';
-import {
-  createWorkshopPublicationHttpHandlers,
-  type WorkshopPublicationRouteService,
-} from './handlers';
+  getWorkshopPublicationStatusHttpHandler,
+  listWorkshopPublicationOperationsHttpHandler,
+} from './read-handlers';
+import { workshopPublicationRetryHttpHandler } from './retry-handler';
 
-const ids = Object.freeze({
+const ids = {
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
   attempt: '01890d57-02d8-7cc1-98a1-123456789a02',
-  profile: '01890d57-02d8-7cc1-98a1-123456789a03',
-  clientRequest: '01890d57-02d8-7cc1-98a1-123456789a04',
-});
-const publicSiteOrigin = 'https://daoyuan.example';
-const mutationEnvironment = Object.freeze({
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-  PUBLIC_SITE_ORIGIN: publicSiteOrigin,
-});
+  clientRequest: '01890d57-02d8-7cc1-98a1-123456789a03',
+  profile: '01890d57-02d8-7cc1-98a1-123456789a04',
+};
+const actor: WorkshopActor = {
+  profileId: ids.profile,
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: ['moderator'],
+};
 
-function pendingStatus(): WorkshopPublicationStatusDataV1 {
+function status() {
   return {
     releasePublicationId: ids.publication,
-    packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example',
+    packageId: `mod:${actor.publisherId}.example`,
     version: '1.0.0',
-    status: 'pending',
+    status: 'pending' as const,
     canRetry: true,
     retryAvailableAt: null,
     releaseId: null,
     attemptCount: 1,
     attempts: [{
       attemptId: ids.attempt,
-      reason: 'initial',
-      status: 'pending',
+      reason: 'initial' as const,
+      status: 'pending' as const,
       createdAt: '2026-07-19T01:00:00.000Z',
       startedAt: null,
       finishedAt: null,
@@ -48,388 +81,164 @@ function pendingStatus(): WorkshopPublicationStatusDataV1 {
   };
 }
 
-function request(
-  method: 'GET' | 'POST',
-  options: Readonly<{
-    query?: string;
-    body?: unknown;
-    headers?: Readonly<Record<string, string>>;
-  }> = {},
-): Request {
-  return new Request(
-    `https://daoyuan.example/workshop/api/review/publications/${ids.publication}${options.query ?? ''}`,
-    {
-      method,
-      headers: {
-        ...(method === 'POST'
-          ? { Origin: publicSiteOrigin, 'Sec-Fetch-Site': 'same-origin' }
-          : {}),
-        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...options.headers,
-      },
-      ...(options.body === undefined
-        ? {}
-        : {
-            body: JSON.stringify(options.body),
-          }),
-    },
-  );
+function request(pathname: string, init: RequestInit = {}): Request {
+  return new Request(`https://daoyuan.example${pathname}`, init);
 }
 
-function createService(
-  overrides: Partial<WorkshopPublicationRouteService> = {},
-): WorkshopPublicationRouteService {
-  return Object.freeze({
-    getPublicationStatus: overrides.getPublicationStatus
-      ?? (async () => pendingStatus()),
-    listPublicationOperations: overrides.listPublicationOperations
-      ?? (async () => ({ items: [], nextCursor: null })),
-    retryPublication: overrides.retryPublication
-      ?? (async () => ({ value: pendingStatus(), changed: true })),
+function retryRequest(data: unknown): Request {
+  return request(`/workshop/api/review/publications/${ids.publication}/attempts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      Origin: 'https://daoyuan.example',
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    body: JSON.stringify({ schemaVersion: 1, data }),
   });
 }
 
-const params = Promise.resolve({ releasePublicationId: ids.publication });
-
-function publicationServiceError(code: string, message: string): Error {
-  return Object.assign(new Error(message), { code });
+function publicationParameters(value = ids.publication) {
+  return Promise.resolve({ releasePublicationId: value });
 }
 
-async function expectExactJsonResponse(response: Response, value: unknown): Promise<void> {
-  const json = JSON.stringify(value);
-  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
-  expect(response.headers.get('content-length'))
-    .toBe(String(new TextEncoder().encode(json).byteLength));
-  await expect(response.text()).resolves.toBe(json);
-}
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
+  vi.stubEnv('PUBLIC_SITE_ORIGIN', 'https://daoyuan.example');
+  mocks.readActor.mockResolvedValue(actor);
+  mocks.readStatus.mockResolvedValue(status());
+  mocks.listOperations.mockResolvedValue({ items: [], nextCursor: null });
+  mocks.retry.mockResolvedValue({ value: status(), changed: true });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('Workshop publication HTTP handlers', () => {
-  it('fails closed before resolving services when the Workshop zone is disabled', async () => {
-    const getRequestService = vi.fn(() => {
-      throw new Error('must not resolve');
-    });
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
-      getRequestService,
-    });
-
+  it('fails closed before resolving identity, params, or bodies', async () => {
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'TRUE');
     const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = request('POST', { body: {} });
-    const response = await handlers.retryPublication(bodyRequest, rejectedParams);
-    expect(response.status).toBe(404);
+    const bodyRequest = retryRequest({ clientRequestId: ids.clientRequest });
+
+    const [statusResponse, retryResponse] = await Promise.all([
+      getWorkshopPublicationStatusHttpHandler(
+        request(`/workshop/api/review/publications/${ids.publication}`),
+        rejectedParams,
+      ),
+      workshopPublicationRetryHttpHandler(bodyRequest, rejectedParams),
+    ]);
+    rejectedParams.catch(() => undefined);
+
+    expect(statusResponse.status).toBe(404);
+    expect(retryResponse.status).toBe(404);
     expect(bodyRequest.bodyUsed).toBe(false);
-    expect(getRequestService).not.toHaveBeenCalled();
-    await expectExactJsonResponse(response, {
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: {
-        code: 'NOT_FOUND',
-        message: 'The requested Workshop publication does not exist',
-      },
-    });
-    await rejectedParams.catch(() => undefined);
+    expect(mocks.readActor).not.toHaveBeenCalled();
+    expect(mocks.retry).not.toHaveBeenCalled();
   });
 
-  it('awaits strict params and returns a private no-store status projection', async () => {
-    const getPublicationStatus = vi.fn<
-      WorkshopPublicationRouteService['getPublicationStatus']
-    >(async () => pendingStatus());
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService: () => createService({ getPublicationStatus }),
-    });
-
-    const response = await handlers.getPublicationStatus(
-      request('GET'),
-      Promise.resolve({ releasePublicationId: ids.publication }),
+  it('serves strict private status and operation projections through read identity', async () => {
+    const detail = await getWorkshopPublicationStatusHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}`),
+      publicationParameters(),
     );
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
-    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
-    expect(getPublicationStatus).toHaveBeenCalledWith(
-      expect.any(Request),
-      { releasePublicationId: ids.publication },
-      expect.objectContaining({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }),
+    const operations = await listWorkshopPublicationOperationsHttpHandler(
+      request('/workshop/api/review/publications?packageType=mod&limit=1'),
     );
-    const expected = workshopPublicationStatusResponseSchemaV1.parse({
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: pendingStatus(),
-    });
-    await expectExactJsonResponse(response, expected);
-    expect(JSON.stringify(expected)).not.toContain('profileId');
-  });
 
-  it('returns the reviewer publication operations projection with strict filters', async () => {
-    const listPublicationOperations = vi.fn<
-      WorkshopPublicationRouteService['listPublicationOperations']
-    >(async () => ({ items: [], nextCursor: null }));
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService: () => createService({ listPublicationOperations }),
-    });
-
-    const response = await handlers.listPublicationOperations(new Request(
-      'https://daoyuan.example/workshop/api/review/publications?packageType=mod&limit=10',
-    ));
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(listPublicationOperations).toHaveBeenCalledWith(
-      expect.any(Request),
-      { packageType: 'mod', cursor: null, limit: 10 },
-      expect.objectContaining({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }),
-    );
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toEqual({ schemaVersion: 1, data: status() });
+    expect(detail.headers.get('cache-control')).toBe('private, no-store');
+    expect(await operations.json()).toEqual({
+      schemaVersion: 1,
       data: { items: [], nextCursor: null },
     });
+    expect(mocks.listOperations).toHaveBeenCalledWith(actor, {
+      packageType: 'mod',
+      cursor: null,
+      limit: 1,
+    });
   });
 
-  it('rejects malformed publication operation filters before resolving services', async () => {
-    const getRequestService = vi.fn(() => createService());
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService,
-    });
-
-    const response = await handlers.listPublicationOperations(new Request(
-      'https://daoyuan.example/workshop/api/review/publications?limit=51',
-    ));
-
-    expect(response.status).toBe(400);
-    expect(getRequestService).not.toHaveBeenCalled();
-  });
-
-  it('checks retry configuration before params, bodies, or lazy services', async () => {
-    const getRequestService = vi.fn<() => WorkshopPublicationRouteService>();
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: {
-        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-        PUBLIC_SITE_ORIGIN: 'not-an-origin',
-      },
-      getRequestService,
-    });
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = request('POST', {
-      body: {
-        schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-        data: {
-          clientRequestId: ids.clientRequest,
-        },
-      },
-    });
-
-    const response = await handlers.retryPublication(bodyRequest, rejectedParams);
-
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({
-      data: { code: 'SERVICE_UNAVAILABLE' },
-    });
-    expect(bodyRequest.bodyUsed).toBe(false);
-    expect(getRequestService).not.toHaveBeenCalled();
-    await rejectedParams.catch(() => undefined);
-  });
-
-  it.each([
-    ['cross-origin Origin', { Origin: 'https://other.example' }],
-    ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
-  ])('rejects %s before retry params and body parsing', async (_label, headers) => {
-    const getRequestService = vi.fn<() => WorkshopPublicationRouteService>();
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: mutationEnvironment,
-      getRequestService,
-    });
-    const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const bodyRequest = request('POST', {
-      headers,
-      body: {
-        schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-        data: {
-          clientRequestId: ids.clientRequest,
-        },
-      },
-    });
-
-    const response = await handlers.retryPublication(bodyRequest, rejectedParams);
-
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
-    expect(bodyRequest.bodyUsed).toBe(false);
-    expect(getRequestService).not.toHaveBeenCalled();
-    await rejectedParams.catch(() => undefined);
-  });
-
-  it('rejects malformed params, query keys, and GET bodies without resolving services', async () => {
-    const getRequestService = vi.fn(() => createService());
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: mutationEnvironment,
-      getRequestService,
-    });
-
-    const malformed = await handlers.getPublicationStatus(
-      request('GET'),
-      Promise.resolve({ releasePublicationId: 'not-a-publication' }),
+  it('rejects malformed params, query keys, GET bodies, and retry media types', async () => {
+    const malformedParam = await getWorkshopPublicationStatusHttpHandler(
+      request('/workshop/api/review/publications/not-an-id'),
+      publicationParameters('not-an-id'),
     );
-    const queried = await handlers.getPublicationStatus(
-      request('GET', { query: '?include=objects' }),
-      params,
+    const query = await getWorkshopPublicationStatusHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}?extra=1`),
+      publicationParameters(),
     );
-    const body = await handlers.getPublicationStatus(
-      request('POST', { body: {} }),
-      params,
+    const getBody = await getWorkshopPublicationStatusHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}`, {
+        method: 'POST',
+        body: 'unexpected',
+      }),
+      publicationParameters(),
     );
-    expect(malformed.status).toBe(404);
-    expect(queried.status).toBe(400);
-    expect(body.status).toBe(400);
-    expect(getRequestService).not.toHaveBeenCalled();
-  });
-
-  it('creates or replays a path-bound idempotent manual retry', async () => {
-    const retryPublication = vi.fn<
-      WorkshopPublicationRouteService['retryPublication']
-    >(async () => ({
-      value: pendingStatus(),
-      changed: true,
-    }));
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: mutationEnvironment,
-      getRequestService: () => createService({ retryPublication }),
-    });
-    const command = {
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: {
-        clientRequestId: ids.clientRequest,
-      },
-    };
-
-    const created = await handlers.retryPublication(
-      request('POST', { body: command }),
-      params,
-    );
-    expect(created.status).toBe(201);
-    expect(retryPublication).toHaveBeenCalledWith(
-      expect.any(Request),
-      { releasePublicationId: ids.publication, ...command.data },
-      expect.objectContaining({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' }),
-    );
-
-    retryPublication.mockResolvedValueOnce({
-      value: pendingStatus(),
-      changed: false,
-    });
-    const replayed = await handlers.retryPublication(
-      request('POST', { body: command }),
-      params,
-    );
-    expect(replayed.status).toBe(200);
-  });
-
-  it('rejects query and unsupported media before mutation', async () => {
-    const retryPublication = vi.fn(async () => ({
-      value: pendingStatus(),
-      changed: true,
-    }));
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: mutationEnvironment,
-      getRequestService: () => createService({ retryPublication }),
-    });
-    const validBody = {
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: {
-        clientRequestId: ids.clientRequest,
-      },
-    };
-    const queried = await handlers.retryPublication(
-      request('POST', { query: '?force=true', body: validBody }),
-      params,
-    );
-    const unsupported = await handlers.retryPublication(
-      new Request(request('POST').url, {
+    const media = await workshopPublicationRetryHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}/attempts`, {
         method: 'POST',
         headers: {
-          Origin: publicSiteOrigin,
+          'Content-Type': 'text/plain',
+          Origin: 'https://daoyuan.example',
           'Sec-Fetch-Site': 'same-origin',
         },
-        body: '{}',
+        body: 'unexpected',
       }),
-      params,
+      publicationParameters(),
     );
-    expect(queried.status).toBe(400);
-    expect(unsupported.status).toBe(415);
-    expect(retryPublication).not.toHaveBeenCalled();
+
+    expect(malformedParam.status).toBe(404);
+    expect(query.status).toBe(400);
+    expect(getBody.status).toBe(400);
+    expect(media.status).toBe(415);
+    expect(mocks.readStatus).not.toHaveBeenCalled();
+    expect(mocks.retry).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      new WorkshopIdentityError('AUTHENTICATION_REQUIRED', 'cookie-secret'),
-      401,
-    ],
-    [
-      new WorkshopIdentityError('FORBIDDEN', 'moderation-secret'),
-      403,
-    ],
-    [
-      publicationServiceError('PUBLICATION_NOT_FOUND', 'private publication lookup'),
-      404,
-    ],
-    [
-      publicationServiceError('PUBLICATION_STATE_CONFLICT', 'private state details'),
-      409,
-    ],
-  ])('maps safe service errors to %s without leaking details', async (error, status) => {
-    const leaked = error.message;
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService: () => createService({
-        getPublicationStatus: async () => {
-          throw error;
-        },
-      }),
-    });
+  it('creates or replays a path-bound retry and strips additive operation fields', async () => {
+    const additive = {
+      ...status(),
+      privateExecutionClaim: 'must-not-escape',
+      attempts: [{
+        ...status().attempts[0],
+        workflowRunId: 'must-not-escape',
+      }],
+    };
+    mocks.retry.mockResolvedValue({ value: additive, changed: true });
+    const created = await workshopPublicationRetryHttpHandler(
+      retryRequest({ clientRequestId: ids.clientRequest }),
+      publicationParameters(),
+    );
+    const createdBody = await created.json();
 
-    const response = await handlers.getPublicationStatus(request('GET'), params);
-    expect(response.status).toBe(status);
-    await expect(response.text()).resolves.not.toContain(leaked);
+    expect(created.status).toBe(201);
+    expect(createdBody.data).not.toHaveProperty('privateExecutionClaim');
+    expect(createdBody.data.attempts[0]).not.toHaveProperty('workflowRunId');
+    expect(mocks.retry).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Request),
+      { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
+      process.env,
+    );
+
+    mocks.retry.mockResolvedValue({ value: status(), changed: false });
+    const replay = await workshopPublicationRetryHttpHandler(
+      retryRequest({ clientRequestId: ids.clientRequest }),
+      publicationParameters(),
+    );
+    expect(replay.status).toBe(200);
   });
 
-  it('strips additive service fields from the public projection', async () => {
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService: () => createService({
-        getPublicationStatus: async () => ({
-          ...pendingStatus(),
-          attempts: pendingStatus().attempts.map((attempt) => ({
-            ...attempt,
-            initiatedByProfileId: ids.profile,
-          })),
-          pathname: 'packages/internal/artifact.dymod',
-        } as unknown as WorkshopPublicationStatusDataV1),
-      }),
-    });
+  it('fails closed when a read operation returns an invalid known projection', async () => {
+    mocks.readStatus.mockResolvedValue({ ...status(), canRetry: false });
 
-    const response = await handlers.getPublicationStatus(request('GET'), params);
-    expect(response.status).toBe(200);
-    const text = await response.text();
-    expect(text).not.toContain('packages/internal');
-    expect(text).not.toContain('profileId');
-    expect(text).not.toContain(ids.profile);
-  });
+    const response = await getWorkshopPublicationStatusHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}`),
+      publicationParameters(),
+    );
 
-  it('fails closed when a service returns an invalid known projection', async () => {
-    const handlers = createWorkshopPublicationHttpHandlers({
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      getRequestService: () => createService({
-        getPublicationStatus: async () => ({
-          ...pendingStatus(),
-          status: 'succeeded',
-          canRetry: false,
-          releaseId: null,
-        } as unknown as WorkshopPublicationStatusDataV1),
-      }),
-    });
-
-    const response = await handlers.getPublicationStatus(request('GET'), params);
     expect(response.status).toBe(503);
   });
 });

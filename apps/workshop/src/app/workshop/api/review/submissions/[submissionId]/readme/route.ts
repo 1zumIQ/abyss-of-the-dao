@@ -1,5 +1,5 @@
 import { createWorkshopReviewHeadHandler } from '../../../_lib/head';
-import { workshopReviewHttpHandlers } from '../../../_lib/runtime-handlers';
+import { workshopReviewReadHttpHandlers } from '../../../_lib/read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ export function GET(
   request: Request,
   context: ReviewReadmeRouteContext,
 ): Promise<Response> {
-  return workshopReviewHttpHandlers.getSubmissionReadme(request, context.params);
+  return workshopReviewReadHttpHandlers.getSubmissionReadme(request, context.params);
 }
 
 export const HEAD = createWorkshopReviewHeadHandler(GET);

@@ -6,7 +6,7 @@ import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 import {
   readWorkshopBlobWithinLimit,
-  type WorkshopBlobPlatformPort,
+  type WorkshopBlobReadPlatformPort,
 } from '@/platform/blob';
 
 import type { ReviewAssetPreviewPort } from './persistence';
@@ -42,7 +42,7 @@ function streamVerifiedBytes(
  * object whose frozen content identity has not been proven in this request.
  */
 export function createWorkshopReviewAssetPreviewPort(
-  blobPlatform: WorkshopBlobPlatformPort,
+  blobPlatform: WorkshopBlobReadPlatformPort,
 ): ReviewAssetPreviewPort {
   return Object.freeze({
     async open(source, options) {

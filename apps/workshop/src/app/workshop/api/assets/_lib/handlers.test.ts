@@ -8,10 +8,74 @@ import {
   type CancelledImageUploadV1,
   type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
-import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
+import type {
+  WorkshopImageAttachmentOperations,
+} from '@/modules/assets/server/attachment-operations';
+import type {
+  WorkshopImageNormalizationOperations,
+} from '@/modules/assets/server/normalization-operations';
+import type {
+  WorkshopImagePreviewOperations,
+} from '@/modules/assets/server/preview-operations';
+import type {
+  WorkshopImageUploadOperations,
+} from '@/modules/assets/server/upload-operations';
+import type { WorkshopHttpFailureReporter } from '@/platform/observability';
 import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
 
-import { createWorkshopAssetHttpHandlers } from './handlers';
+import {
+  createWorkshopAssetAttachmentHttpHandlers,
+  createWorkshopAssetNormalizationHttpHandler,
+  createWorkshopAssetPreviewHttpHandlers,
+  createWorkshopAssetUploadHttpHandlers,
+} from './handlers';
+
+type WorkshopImageAssetTestOperations = WorkshopImageUploadOperations
+  & WorkshopImageAttachmentOperations
+  & WorkshopImageNormalizationOperations
+  & Omit<WorkshopImagePreviewOperations, 'getPrivatePreview'>
+  & Readonly<{
+    getPreview: WorkshopImagePreviewOperations['getPrivatePreview'];
+  }>;
+
+type TestHandlerDependencies = Readonly<{
+  getRequestService: () => WorkshopImageAssetTestOperations;
+  environment: Readonly<Record<string, string | undefined>>;
+  reportFailure?: WorkshopHttpFailureReporter;
+}>;
+
+function createWorkshopAssetHttpHandlers(dependencies: TestHandlerDependencies) {
+  const common = {
+    environment: dependencies.environment,
+    ...(dependencies.reportFailure === undefined
+      ? {}
+      : { reportFailure: dependencies.reportFailure }),
+  };
+  return Object.freeze({
+    ...createWorkshopAssetUploadHttpHandlers({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    ...createWorkshopAssetAttachmentHttpHandlers({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    normalizeUpload: createWorkshopAssetNormalizationHttpHandler({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    ...createWorkshopAssetPreviewHttpHandlers({
+      ...common,
+      getOperations: () => {
+        const operations = dependencies.getRequestService();
+        return {
+          getPrivatePreview: operations.getPreview,
+          getDraftAssetPreview: operations.getDraftAssetPreview,
+        };
+      },
+    }),
+  });
+}
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -88,8 +152,8 @@ function requestWith(
 }
 
 function serviceWith(
-  overrides: Partial<WorkshopImageAssetRequestService> = {},
-): WorkshopImageAssetRequestService {
+  overrides: Partial<WorkshopImageAssetTestOperations> = {},
+): WorkshopImageAssetTestOperations {
   const unused = async (): Promise<never> => {
     throw new Error('Unexpected Workshop asset request operation');
   };
@@ -116,7 +180,7 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
 
 describe('Workshop asset HTTP handlers', () => {
   it('fails closed before resolving runtime services when the zone is disabled', async () => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -136,7 +200,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('fails closed on invalid origin configuration before query, body, or services', async () => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: {
@@ -167,7 +231,7 @@ describe('Workshop asset HTTP handlers', () => {
     ['cross-origin Origin', { Origin: 'https://attacker.example' }],
     ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
   ])('rejects %s before params, query, body, or services', async (_label, headers) => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment,
@@ -196,7 +260,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('accepts current commands, rejects unknown versions, and validates the current response', async () => {
-    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(
+    const beginUpload = vi.fn<WorkshopImageAssetTestOperations['beginUpload']>(
       async () => begun,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -261,7 +325,7 @@ describe('Workshop asset HTTP handlers', () => {
       type: 'blob.generate-client-token' as const,
     };
     const generateUploadToken = vi.fn<
-      WorkshopImageAssetRequestService['generateUploadToken']
+      WorkshopImageAssetTestOperations['generateUploadToken']
     >(
       async (request, body) => {
         expect(request.bodyUsed).toBe(true);
@@ -333,7 +397,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('assembles cancellation identity from the upload-intent path', async () => {
-    const cancelUpload = vi.fn<WorkshopImageAssetRequestService['cancelUpload']>(
+    const cancelUpload = vi.fn<WorkshopImageAssetTestOperations['cancelUpload']>(
       async () => cancelled,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -405,7 +469,7 @@ describe('Workshop asset HTTP handlers', () => {
       type: 'blob.upload-completed' as const,
     };
     const completeUpload = vi.fn<
-      WorkshopImageAssetRequestService['completeUpload']
+      WorkshopImageAssetTestOperations['completeUpload']
     >(async (request, body) => {
       expect(request.bodyUsed).toBe(true);
       expect(request.headers.get('cookie')).toBeNull();
@@ -433,10 +497,10 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('keeps token and callback event schemas mutually exclusive', async () => {
     const generateUploadToken = vi.fn<
-      WorkshopImageAssetRequestService['generateUploadToken']
+      WorkshopImageAssetTestOperations['generateUploadToken']
     >();
     const completeUpload = vi.fn<
-      WorkshopImageAssetRequestService['completeUpload']
+      WorkshopImageAssetTestOperations['completeUpload']
     >();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService: () => serviceWith({
@@ -474,10 +538,10 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('assembles normalize and attach commands from the URL upload intent', async () => {
-    const normalizeUpload = vi.fn<WorkshopImageAssetRequestService['normalizeUpload']>(
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>(
       async () => normalized,
     );
-    const attachImage = vi.fn<WorkshopImageAssetRequestService['attachImage']>(
+    const attachImage = vi.fn<WorkshopImageAssetTestOperations['attachImage']>(
       async () => attached,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -532,7 +596,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('streams authorized private bytes without redirecting or exposing storage metadata', async () => {
     const bytes = new Uint8Array([82, 73, 70, 70]);
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new Blob([bytes]).stream(),
       metadata: { size: bytes.byteLength, etag: 'preview-etag' },
     }));
@@ -563,7 +627,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('preserves an already quoted strong HTTP ETag', async () => {
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new Blob([new Uint8Array([1])]).stream(),
       metadata: { size: 1, etag: '"already-quoted"' },
     }));
@@ -583,7 +647,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('rejects an unsafe provider ETag and cancels its stream', async () => {
     let cancelled = false;
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new ReadableStream<Uint8Array>({
         cancel() {
           cancelled = true;
@@ -608,7 +672,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('serves the unified authorized Draft asset preview without storage identifiers', async () => {
     const getDraftAssetPreview = vi.fn<
-      WorkshopImageAssetRequestService['getDraftAssetPreview']
+      WorkshopImageAssetTestOperations['getDraftAssetPreview']
     >(async () => ({
       stream: new Blob([new Uint8Array([1, 2, 3])]).stream(),
       metadata: { size: 3, etag: 'asset-etag' },
@@ -649,7 +713,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {
-    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(async () => {
+    const beginUpload = vi.fn<WorkshopImageAssetTestOperations['beginUpload']>(async () => {
       throw new WorkshopImageError(
         'UPLOAD_INTENT_NOT_FOUND',
         'private pathname: quarantine/secret; token: secret',

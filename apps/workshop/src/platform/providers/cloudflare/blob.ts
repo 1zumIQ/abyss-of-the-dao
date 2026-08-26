@@ -7,17 +7,13 @@ import {
   createWorkshopR2RegistryCurrentPointerStore,
   createWorkshopR2RegistryReadinessBlobPort,
 } from '@/platform/blob/server/r2-blob-adapter';
-import {
-  isAuthenticWorkshopR2ConfigurationError,
-  resolveWorkshopR2RuntimeConfig,
-  WorkshopR2ConfigurationError,
-} from '@/platform/blob/server/r2-runtime-config';
+import { resolveWorkshopR2RuntimeConfig } from '@/platform/blob/server/r2-runtime-config';
 
-export const resolveWorkshopBlobProviderConfig = resolveWorkshopR2RuntimeConfig;
-export const WorkshopBlobProviderRuntimeConfigurationError =
-  WorkshopR2ConfigurationError;
-export const isAuthenticWorkshopBlobProviderRuntimeConfigurationError =
-  isAuthenticWorkshopR2ConfigurationError;
+export {
+  isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
+  resolveWorkshopBlobProviderConfig,
+  WorkshopBlobProviderRuntimeConfigurationError,
+} from './blob-config';
 
 function buckets() {
   return Object.freeze({
@@ -27,19 +23,19 @@ function buckets() {
 }
 
 export function createWorkshopBlobPlatform(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopR2RuntimeConfig(),
 ) {
   return createWorkshopR2BlobPlatform(config, buckets());
 }
 
 export function createWorkshopRegistryCurrentPointerStore(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopR2RuntimeConfig(),
 ) {
   return createWorkshopR2RegistryCurrentPointerStore(config, buckets().private);
 }
 
 export function createWorkshopRegistryReadinessBlobPort(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopR2RuntimeConfig(),
 ) {
   return createWorkshopR2RegistryReadinessBlobPort(config, buckets());
 }

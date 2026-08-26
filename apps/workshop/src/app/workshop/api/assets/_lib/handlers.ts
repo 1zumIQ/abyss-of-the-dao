@@ -21,8 +21,17 @@ import {
   workshopPrivateImageObjectIdSchema,
 } from '@/modules/assets/domain';
 import type {
-  WorkshopImageAssetRequestService,
-} from '@/modules/assets/server/request-service';
+  WorkshopImageAttachmentOperations,
+} from '@/modules/assets/server/attachment-operations';
+import type {
+  WorkshopImageNormalizationOperations,
+} from '@/modules/assets/server/normalization-operations';
+import type {
+  WorkshopImagePreviewOperations,
+} from '@/modules/assets/server/preview-operations';
+import type {
+  WorkshopImageUploadOperations,
+} from '@/modules/assets/server/upload-operations';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
@@ -137,11 +146,30 @@ function previewEtagHeader(etag: string): string {
 }
 
 type DynamicParameter = Readonly<Record<string, string>>;
-export type WorkshopAssetHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopImageAssetRequestService;
+type WorkshopAssetHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   reportFailure?: WorkshopHttpFailureReporter;
 }>;
+
+export type WorkshopAssetUploadHandlerDependencies =
+  WorkshopAssetHandlerDependencies & Readonly<{
+    getOperations: () => WorkshopImageUploadOperations;
+  }>;
+
+export type WorkshopAssetNormalizationHandlerDependencies =
+  WorkshopAssetHandlerDependencies & Readonly<{
+    getOperations: () => WorkshopImageNormalizationOperations;
+  }>;
+
+export type WorkshopAssetAttachmentHandlerDependencies =
+  WorkshopAssetHandlerDependencies & Readonly<{
+    getOperations: () => WorkshopImageAttachmentOperations;
+  }>;
+
+export type WorkshopAssetPreviewHandlerDependencies =
+  WorkshopAssetHandlerDependencies & Readonly<{
+    getOperations: () => WorkshopImagePreviewOperations;
+  }>;
 
 function reportAssetFailure(
   dependencies: WorkshopAssetHandlerDependencies,
@@ -198,35 +226,39 @@ function assembleCommand<Command>(
   });
 }
 
-export function createWorkshopAssetHttpHandlers(
-  dependencies: WorkshopAssetHandlerDependencies,
-) {
-  function disabled(): Response | null {
-    return isWorkshopEnabled(dependencies.environment)
-      ? null
-      : workshopAssetError('NOT_FOUND', 404);
-  }
+function disabled(dependencies: WorkshopAssetHandlerDependencies): Response | null {
+  return isWorkshopEnabled(dependencies.environment)
+    ? null
+    : workshopAssetError('NOT_FOUND', 404);
+}
 
-  function guardBrowserMutation(request: Request): Response | null {
-    const result = evaluateWorkshopBrowserMutation(
-      request,
-      dependencies.environment,
-    );
-    if (result.ok) return null;
-    return result.reason === 'CONFIGURATION_INVALID'
-      ? workshopAssetError('SERVICE_UNAVAILABLE', 503)
-      : workshopAssetError('FORBIDDEN', 403);
-  }
+function guardBrowserMutation(
+  request: Request,
+  dependencies: WorkshopAssetHandlerDependencies,
+): Response | null {
+  const result = evaluateWorkshopBrowserMutation(
+    request,
+    dependencies.environment,
+  );
+  if (result.ok) return null;
+  return result.reason === 'CONFIGURATION_INVALID'
+    ? workshopAssetError('SERVICE_UNAVAILABLE', 503)
+    : workshopAssetError('FORBIDDEN', 403);
+}
+
+export function createWorkshopAssetUploadHttpHandlers(
+  dependencies: WorkshopAssetUploadHandlerDependencies,
+) {
 
   async function beginUpload(request: Request): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request);
+    const denied = guardBrowserMutation(request, dependencies);
     if (denied) return denied;
     const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
     try {
-      const result = await dependencies.getRequestService().beginUpload(
+      const result = await dependencies.getOperations().beginUpload(
         request,
         parsed.command,
         dependencies.environment,
@@ -241,7 +273,7 @@ export function createWorkshopAssetHttpHandlers(
   }
 
   async function generateUploadToken(request: Request): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
@@ -252,7 +284,7 @@ export function createWorkshopAssetHttpHandlers(
     );
     if (!body.ok) return workshopAssetError(body.code, body.status);
     try {
-      const result = await dependencies.getRequestService().generateUploadToken(
+      const result = await dependencies.getOperations().generateUploadToken(
         request,
         body.value,
         dependencies.environment,
@@ -266,7 +298,7 @@ export function createWorkshopAssetHttpHandlers(
   }
 
   async function completeUpload(request: Request): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
@@ -274,7 +306,7 @@ export function createWorkshopAssetHttpHandlers(
     const body = await parseWorkshopJson(request, uploadCompletedBodySchema);
     if (!body.ok) return workshopAssetError(body.code, body.status);
     try {
-      const result = await dependencies.getRequestService().completeUpload(
+      const result = await dependencies.getOperations().completeUpload(
         request,
         body.value,
       );
@@ -286,13 +318,19 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
-  async function normalizeUpload(
+  return Object.freeze({ beginUpload, generateUploadToken, completeUpload });
+}
+
+export function createWorkshopAssetNormalizationHttpHandler(
+  dependencies: WorkshopAssetNormalizationHandlerDependencies,
+) {
+  return async function normalizeUpload(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request);
+    const denied = guardBrowserMutation(request, dependencies);
     if (denied) return denied;
     const parameters = await readParameters(
       params,
@@ -311,7 +349,7 @@ export function createWorkshopAssetHttpHandlers(
       { uploadIntentId },
     );
     try {
-      const result = await dependencies.getRequestService().normalizeUpload(
+      const result = await dependencies.getOperations().normalizeUpload(
         request,
         command,
         dependencies.environment,
@@ -322,15 +360,19 @@ export function createWorkshopAssetHttpHandlers(
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'normalize_upload');
     }
-  }
+  };
+}
 
+export function createWorkshopAssetAttachmentHttpHandlers(
+  dependencies: WorkshopAssetAttachmentHandlerDependencies,
+) {
   async function attachImage(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request);
+    const denied = guardBrowserMutation(request, dependencies);
     if (denied) return denied;
     const parameters = await readParameters(
       params,
@@ -349,7 +391,7 @@ export function createWorkshopAssetHttpHandlers(
       { uploadIntentId },
     );
     try {
-      const result = await dependencies.getRequestService().attachImage(
+      const result = await dependencies.getOperations().attachImage(
         request,
         command,
         dependencies.environment,
@@ -366,9 +408,9 @@ export function createWorkshopAssetHttpHandlers(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
-    const denied = guardBrowserMutation(request);
+    const denied = guardBrowserMutation(request, dependencies);
     if (denied) return denied;
     const parameters = await readParameters(params, uploadIntentParametersSchema);
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
@@ -380,7 +422,7 @@ export function createWorkshopAssetHttpHandlers(
       parameters,
     );
     try {
-      const result = await dependencies.getRequestService().cancelUpload(
+      const result = await dependencies.getOperations().cancelUpload(
         request,
         command,
         dependencies.environment,
@@ -393,11 +435,17 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
+  return Object.freeze({ attachImage, cancelUpload });
+}
+
+export function createWorkshopAssetPreviewHttpHandlers(
+  dependencies: WorkshopAssetPreviewHandlerDependencies,
+) {
   async function getPrivatePreview(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
@@ -413,7 +461,7 @@ export function createWorkshopAssetHttpHandlers(
       data: { privateObjectId },
     });
     try {
-      const rawPreview = await dependencies.getRequestService().getPreview(
+      const rawPreview = await dependencies.getOperations().getPrivatePreview(
         request,
         command,
         dependencies.environment,
@@ -444,7 +492,7 @@ export function createWorkshopAssetHttpHandlers(
     request: Request,
     params: Promise<DynamicParameter>,
   ): Promise<Response> {
-    const unavailable = disabled();
+    const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
     if (
       request.method !== 'GET'
@@ -460,7 +508,7 @@ export function createWorkshopAssetHttpHandlers(
       data: parameters,
     });
     try {
-      const rawPreview = await dependencies.getRequestService().getDraftAssetPreview(
+      const rawPreview = await dependencies.getOperations().getDraftAssetPreview(
         request,
         command,
         dependencies.environment,
@@ -487,14 +535,5 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
-  return Object.freeze({
-    beginUpload,
-    generateUploadToken,
-    completeUpload,
-    normalizeUpload,
-    cancelUpload,
-    attachImage,
-    getDraftAssetPreview,
-    getPrivatePreview,
-  });
+  return Object.freeze({ getDraftAssetPreview, getPrivatePreview });
 }

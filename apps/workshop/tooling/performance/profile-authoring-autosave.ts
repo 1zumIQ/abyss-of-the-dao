@@ -6,17 +6,21 @@ import {
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
 } from '@/modules/authoring/domain';
 import {
-  createDrizzleAuthoringPersistence,
-  createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
-  createWorkshopAuthoringRequestService,
-  createWorkshopAuthoringService,
   type DraftUpdateProfilePhase,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/drizzle-draft-write';
+import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
+import {
+  createWorkshopDraftEntry,
+  createWorkshopDraftStyle,
+  updateWorkshopDraftEntry,
+  updateWorkshopDraftReadme,
+} from '@/modules/authoring/server/section-mutations';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
+  commitWorkshopProfileMutation,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -123,49 +127,62 @@ async function main(): Promise<void> {
       () => profileIds.next().value ?? profileId,
       () => new Date('2026-08-25T08:00:00.000Z'),
     );
-    const persistence = createDrizzleAuthoringPersistence(
-      undefined,
-      (phase, durationMs) => {
+    const profileDraftUpdate = (phase: DraftUpdateProfilePhase, durationMs: number) => {
         if (activeOperation !== null) record(activeOperation, phase, durationMs);
-      },
-    );
-    const authoring = createWorkshopAuthoringRequestService(
-      createWorkshopRequestIdentity(identity),
-      createWorkshopAuthoringService(
-        persistence,
-        () => authoringIds.next().value ?? entryRecordId,
-      ),
-      createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
-    );
+    };
+    const requestIdentity = createWorkshopRequestIdentity(identity);
+    const generateAuthoringId = () => authoringIds.next().value ?? entryRecordId;
+    const sectionMutationOptions = Object.freeze({
+      generateEntryId: generateAuthoringId,
+      profile: profileDraftUpdate,
+    });
     const request = await createRequest();
     const environmentValues = environment();
-    await authoring.createMod(request, {
-      schemaVersion: 1,
-      data: { displayName: 'Autosave Profile', slug: 'autosave_profile' },
-    }, environmentValues);
+    await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await createWorkshopPackageDraft(actor, transaction, 'mod', {
+          schemaVersion: 1,
+          data: { displayName: 'Autosave Profile', slug: 'autosave_profile' },
+        }, generateAuthoringId),
+      ),
+      environmentValues,
+    );
 
     let revision = 0;
     for (let index = 0; index < styleCount; index += 1) {
-      const saved = await authoring.createStyle(request, {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          expectedRevision: revision,
-          path: `assets/profile-${String(index).padStart(2, '0')}.css`,
-          content: 's'.repeat(styleBytes),
-        },
-      }, environmentValues);
+      const saved = (await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await createWorkshopDraftStyle(actor, transaction, {
+            schemaVersion: 1,
+            data: {
+              draftId,
+              expectedRevision: revision,
+              path: `assets/profile-${String(index).padStart(2, '0')}.css`,
+              content: 's'.repeat(styleBytes),
+            },
+          }, sectionMutationOptions),
+        ),
+        environmentValues,
+      )).result;
       revision = saved.revision;
     }
-    const created = await authoring.createEntry(request, {
-      schemaVersion: 1,
-      data: {
-        draftId,
-        expectedRevision: revision,
-        type: 'worldbook',
-        label: 'Profile entry',
-      },
-    }, environmentValues);
+    const created = (await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await createWorkshopDraftEntry(actor, transaction, {
+          schemaVersion: 1,
+          data: {
+            draftId,
+            expectedRevision: revision,
+            type: 'worldbook',
+            label: 'Profile entry',
+          },
+        }, sectionMutationOptions),
+      ),
+      environmentValues,
+    )).result;
     revision = created.revision;
     const blankEntry = createDraftEntry(
       createBlankAuthoringDraft('Autosave Profile'),
@@ -177,15 +194,27 @@ async function main(): Promise<void> {
     ).draft.entries[entryId];
     if (!blankEntry) throw new Error('Profile entry fixture was not created');
     let currentEntry = withEntryContent(blankEntry, 'e'.repeat(entryBytes));
-    let saved = await authoring.updateEntry(request, {
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
-    }, environmentValues);
+    let saved = (await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await updateWorkshopDraftEntry(actor, transaction, {
+          schemaVersion: 1,
+          data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
+        }, sectionMutationOptions),
+      ),
+      environmentValues,
+    )).result;
     revision = saved.revision;
-    saved = await authoring.updateReadme(request, {
-      schemaVersion: 1,
-      data: { draftId, expectedRevision: revision, readme: 'r'.repeat(readmeBytes) },
-    }, environmentValues);
+    saved = (await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await updateWorkshopDraftReadme(actor, transaction, {
+          schemaVersion: 1,
+          data: { draftId, expectedRevision: revision, readme: 'r'.repeat(readmeBytes) },
+        }, sectionMutationOptions),
+      ),
+      environmentValues,
+    )).result;
     revision = saved.revision;
 
     const fixturePayloadBytes = saved.payloadBytes;
@@ -194,14 +223,20 @@ async function main(): Promise<void> {
       const startedAt = performance.now();
       try {
         if (operation === 'readme') {
-          const result = await authoring.updateReadme(request, {
-            schemaVersion: 1,
-            data: {
-              draftId,
-              expectedRevision: revision,
-              readme: (variant % 2 === 0 ? 'r' : 'q').repeat(readmeBytes),
-            },
-          }, environmentValues);
+          const result = (await requestIdentity.withMutationActor(
+            request,
+            async (actor, transaction) => commitWorkshopProfileMutation(
+              await updateWorkshopDraftReadme(actor, transaction, {
+                schemaVersion: 1,
+                data: {
+                  draftId,
+                  expectedRevision: revision,
+                  readme: (variant % 2 === 0 ? 'r' : 'q').repeat(readmeBytes),
+                },
+              }, sectionMutationOptions),
+            ),
+            environmentValues,
+          )).result;
           revision = result.revision;
           return;
         }
@@ -209,10 +244,16 @@ async function main(): Promise<void> {
           currentEntry,
           (variant % 2 === 0 ? 'e' : 'f').repeat(entryBytes),
         );
-        const result = await authoring.updateEntry(request, {
-          schemaVersion: 1,
-          data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
-        }, environmentValues);
+        const result = (await requestIdentity.withMutationActor(
+          request,
+          async (actor, transaction) => commitWorkshopProfileMutation(
+            await updateWorkshopDraftEntry(actor, transaction, {
+              schemaVersion: 1,
+              data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
+            }, sectionMutationOptions),
+          ),
+          environmentValues,
+        )).result;
         revision = result.revision;
       } finally {
         record(operation, 'request-total', performance.now() - startedAt);

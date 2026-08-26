@@ -26,6 +26,7 @@ import {
   registryCardManifestSchemaV1,
   registryIndexWireSchemaV1,
   registryPackageSchemaV1,
+  projectRegistryWithdrawnPackageV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV1,
@@ -390,21 +391,6 @@ function overlayReleaseAvailability(
     )),
   };
   return { ...previous, packages };
-}
-
-export function projectRegistryWithdrawnPackageV1(
-  pkg: RegistryAvailablePackageV1,
-): Extract<RegistryPackageV1, { availability: 'withdrawn' }> {
-  return {
-    packageId: pkg.packageId,
-    availability: 'withdrawn',
-    releases: pkg.releases.map((release) => ({
-      version: release.version,
-      artifact: { sha256: release.artifact.sha256 },
-      dependencies: release.dependencies,
-      conflicts: release.conflicts,
-    })),
-  };
 }
 
 function exactPackageProjection(

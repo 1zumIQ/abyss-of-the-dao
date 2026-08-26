@@ -5,7 +5,6 @@ import {
   buildFeedbackLocator,
   buildRejectCommand,
   createEmptyFeedbackDraft,
-  retryPublicationUiCommandSchema,
 } from './commands';
 
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
@@ -86,21 +85,4 @@ describe('review UI command projections', () => {
     });
   });
 
-  it('normalizes additive retry fields and rejects future command versions', () => {
-    const command = {
-      schemaVersion: 1 as const,
-      data: {
-        clientRequestId: '01890d57-02d8-7cc1-98a1-123456789a04',
-      },
-    };
-    expect(retryPublicationUiCommandSchema.parse({
-      ...command,
-      extension: true,
-      data: { ...command.data, extension: true },
-    })).toEqual(command);
-    expect(retryPublicationUiCommandSchema.safeParse({
-      ...command,
-      schemaVersion: 2,
-    }).success).toBe(false);
-  });
 });

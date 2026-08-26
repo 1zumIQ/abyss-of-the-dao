@@ -1,6 +1,7 @@
 import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from '@/modules/identity/server';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import {
+  commitWorkshopProfileMutation,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
@@ -13,10 +14,8 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
-import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
-import { createWorkshopAuthoringRequestService } from './request-service';
-import { createWorkshopAuthoringService } from './service';
+import { createWorkshopPackageDraft } from './package-create';
+import { createWorkshopDraftEntry } from './section-mutations';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -85,15 +84,38 @@ function createRequestService() {
     () => profileIds.next().value ?? profileId,
     () => new Date('2026-07-18T08:00:00.000Z'),
   );
-  const authoring = createWorkshopAuthoringService(
-    createDrizzleAuthoringPersistence(),
-    () => authoringIds.next().value ?? entryRecordId,
-  );
-  return createWorkshopAuthoringRequestService(
-    createWorkshopRequestIdentity(identity),
-    authoring,
-    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
-  );
+  const requestIdentity = createWorkshopRequestIdentity(identity);
+  const generateAuthoringId = () => authoringIds.next().value ?? entryRecordId;
+  return Object.freeze({
+    async createMod(request: Request, command: Parameters<typeof createWorkshopPackageDraft>[3], environmentValues: Readonly<Record<string, string | undefined>>) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await createWorkshopPackageDraft(
+            actor,
+            transaction,
+            'mod',
+            command,
+            generateAuthoringId,
+          ),
+        ),
+        environmentValues,
+      );
+      return outcome.result;
+    },
+    async createEntry(request: Request, command: Parameters<typeof createWorkshopDraftEntry>[2], environmentValues: Readonly<Record<string, string | undefined>>) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await createWorkshopDraftEntry(actor, transaction, command, {
+            generateEntryId: generateAuthoringId,
+          }),
+        ),
+        environmentValues,
+      );
+      return outcome.result;
+    },
+  });
 }
 
 describe('authenticated Workshop authoring transaction composition', () => {

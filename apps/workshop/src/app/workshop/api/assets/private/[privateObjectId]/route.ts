@@ -1,4 +1,6 @@
-import { workshopAssetHttpHandlers } from '../../_lib/runtime-handlers';
+import {
+  workshopAssetPreviewHttpHandlers,
+} from '@/app/workshop/api/_lib/image-asset-preview-operations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +10,5 @@ type PrivateImageRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: PrivateImageRouteContext): Promise<Response> {
-  return workshopAssetHttpHandlers.getPrivatePreview(request, context.params);
+  return workshopAssetPreviewHttpHandlers.getPrivatePreview(request, context.params);
 }

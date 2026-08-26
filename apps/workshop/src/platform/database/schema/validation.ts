@@ -44,7 +44,7 @@ import {
 } from './validation-limits';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from '@/platform/maintenance';
+} from '@/platform/workflow-dispatch/policy';
 
 export const workshopValidationAdmissionWindows = pgTable(
   'workshop_validation_admission_windows',

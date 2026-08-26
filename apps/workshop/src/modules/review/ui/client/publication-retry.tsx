@@ -9,12 +9,14 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import {
+  retryWorkshopPublicationCommandSchemaV1,
+} from '@/modules/publication/domain/browser-transport';
+import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
-} from '@/modules/publication/domain';
+} from '@/modules/publication/domain/release-publication';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
-import { retryPublicationUiCommandSchema } from './commands';
 import {
   executeReviewCommand,
   refreshReviewProjection,
@@ -85,7 +87,7 @@ export function PublicationRetry({
     setMessage(null);
     setRefreshFailed(false);
     const outcome = await executeReviewCommand(async () => {
-      const command = retryPublicationUiCommandSchema.parse({
+      const command = retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,
         data: { clientRequestId },
       });

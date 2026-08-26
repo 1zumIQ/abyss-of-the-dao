@@ -1,0 +1,40 @@
+import 'server-only';
+
+import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
+import {
+  workshopDraftIdSchema,
+  workshopPackageRecordIdSchema,
+  workshopWorkItemIdSchema,
+  type CreatePackageDraftCommandV1,
+  type CreatedPackageDraft,
+} from '@/modules/authoring/domain/contracts';
+import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
+import {
+  requireWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { v7 as uuidV7 } from 'uuid';
+
+import { persistWorkshopPackageDraft } from './drizzle-package-create';
+import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
+
+export async function createWorkshopPackageDraft(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  type: 'dlc' | 'mod',
+  command: CreatePackageDraftCommandV1,
+  generateId: () => string = uuidV7,
+): Promise<CreatedPackageDraft> {
+  requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
+  const draft = createBlankAuthoringDraft(command.data.displayName);
+  return unwrapWorkshopAuthoringPersistenceResult(await persistWorkshopPackageDraft(transaction, {
+    actor,
+    type,
+    slug: command.data.slug,
+    packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
+    workItemId: workshopWorkItemIdSchema.parse(generateId()),
+    draftId: workshopDraftIdSchema.parse(generateId()),
+    encodedDraft: encodeAuthoringDraftForStorage(draft),
+  }));
+}

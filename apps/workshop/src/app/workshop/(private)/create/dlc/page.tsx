@@ -5,14 +5,14 @@ import {
   PackageCreateForm,
 } from '@/modules/authoring/ui/create/PackageCreateForm';
 
-import { loadAuthoringDashboard } from '../../../_lib/authoring-page';
+import { loadAuthoringCreatePermissions } from '../../../_lib/authoring-create-page';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '创建官方 DLC · DaoYuan Workshop' };
 
 export default async function CreateDlcPage() {
-  const dashboard = await loadAuthoringDashboard();
-  if (!dashboard?.permissions.canCreateDlc) notFound();
+  const permissions = await loadAuthoringCreatePermissions();
+  if (!permissions.canCreateDlc) notFound();
   return (
     <div className="c-create-page">
       <header className="c-page-head">

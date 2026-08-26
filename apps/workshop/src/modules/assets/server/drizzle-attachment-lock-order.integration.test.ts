@@ -1,17 +1,15 @@
+import { createHash } from 'node:crypto';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 
-import {
-  applyDraftUpdate,
-  createDrizzleAuthoringPersistence,
-  createWorkshopAuthoringService,
-} from '@/modules/authoring/server';
+import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
+import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import type { WorkshopBlobPlatformPort } from '@/platform/blob';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
 import {
@@ -19,8 +17,10 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
-import { createWorkshopImageAssetService } from './service';
+import {
+  createDrizzleWorkshopImageAttachmentPersistence,
+} from './drizzle-attachment-persistence';
+import { unwrapImagePersistenceResult } from './operation-primitives';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
@@ -79,14 +79,12 @@ beforeEach(async () => {
       ('${profileId}'), ('${otherProfileId}');
   `);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
-  const authoring = createWorkshopAuthoringService(
-    createDrizzleAuthoringPersistence(),
-    () => authoringIds.next().value!,
-  );
-  await inTransaction((transaction) => authoring.createDlc(
+  await inTransaction((transaction) => createWorkshopPackageDraft(
     admin,
     transaction,
+    'dlc',
     { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+    () => authoringIds.next().value!,
   ));
 });
 
@@ -237,14 +235,44 @@ async function seedReadyPrivateImage(input: Readonly<{
 }
 
 function createImageService(attachedAt: Date) {
-  return createWorkshopImageAssetService({
-    persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
-    blobPlatform: { environment: 'preview' } as WorkshopBlobPlatformPort,
-    uploadCallbackUrl:
-      'https://workshop.example/workshop/api/internal/blob/upload-completed',
-    runTransaction: inTransaction,
-    generateId: () => assetRecordId,
-    now: () => new Date(attachedAt),
+  const persistence = createDrizzleWorkshopImageAttachmentPersistence(draftUpdates);
+  return Object.freeze({
+    async attachImage(
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: Readonly<{
+        schemaVersion: 1;
+        data: Readonly<{
+          draftId: string;
+          uploadIntentId: string;
+          expectedRevision: number;
+          operation:
+            | Readonly<{ kind: 'create'; label: string; path: string }>
+            | Readonly<{ kind: 'replace'; assetId: string }>;
+        }>;
+      }>,
+    ) {
+      const operation = command.data.operation.kind === 'create'
+        ? { ...command.data.operation, assetId: `asset_${assetRecordId}` }
+        : command.data.operation;
+      const persisted = unwrapImagePersistenceResult(await persistence.attachImage(
+        transaction,
+        {
+          actor,
+          environment: 'preview',
+          draftId: command.data.draftId,
+          uploadIntentId: command.data.uploadIntentId,
+          expectedRevision: command.data.expectedRevision,
+          operation,
+          mutationFingerprint: createHash('sha256')
+            .update(JSON.stringify(command.data))
+            .digest('hex'),
+          attachedAt: new Date(attachedAt),
+          gcOutboxId: assetRecordId,
+        },
+      ));
+      return { schemaVersion: 1 as const, data: persisted.attachment };
+    },
   });
 }
 

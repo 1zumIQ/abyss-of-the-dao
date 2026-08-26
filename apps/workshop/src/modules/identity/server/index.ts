@@ -41,6 +41,7 @@ export {
   type WorkshopPublisherPublicProjectionProducer,
   type WorkshopReadOnlyProfileCallback,
   type WorkshopReadOnlyProfileOutcome,
+  type WorkshopReadOnlyProfilePersistence,
   type WorkshopReadOnlyProfileResolution,
 } from './profile-persistence';
 export {

@@ -14,11 +14,13 @@ import {
 import {
   createWorkshopRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
+  type WorkshopRequestIdentity,
 } from './request-actor';
 
 export type WorkshopIdentityRuntime = Readonly<{
   identityService: WorkshopIdentityService<WorkshopDatabaseTransaction>;
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+    & WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
 }>;
 
 /**

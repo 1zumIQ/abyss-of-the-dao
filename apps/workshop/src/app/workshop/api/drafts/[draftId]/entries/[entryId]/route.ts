@@ -1,9 +1,9 @@
 import {
-  workshopAuthoringHttpHandlers,
-} from '../../../../_lib/authoring-runtime-handlers';
+  workshopAuthoringSectionMutationHandlers,
+} from '../../../../_lib/authoring-section-mutation-handlers';
 import {
-  workshopAuthoringReadHttpHandlers,
-} from '../../../../_lib/authoring-read-runtime-handlers';
+  workshopAuthoringSectionReadHandlers,
+} from '../../../../_lib/authoring-section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,13 +13,13 @@ type DraftEntryRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftEntryRouteContext): Promise<Response> {
-  return workshopAuthoringReadHttpHandlers.getEntry(request, context.params);
+  return workshopAuthoringSectionReadHandlers.getEntry(request, context.params);
 }
 
 export function PUT(request: Request, context: DraftEntryRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.updateEntry(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.updateEntry(request, context.params);
 }
 
 export function DELETE(request: Request, context: DraftEntryRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.deleteEntry(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.deleteEntry(request, context.params);
 }

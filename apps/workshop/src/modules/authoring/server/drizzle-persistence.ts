@@ -6,7 +6,6 @@ import {
   renameDraftAsset,
   requireWorkshopAuthoringDraftSectionSizes,
   type CreatedNextVersionDraft,
-  type CreatedPackageDraft,
   type DeletedUnpublishedPackage,
 } from '@/modules/authoring/domain';
 import {
@@ -30,7 +29,6 @@ import {
 } from '@/modules/identity/domain';
 import type {
   CreateNextVersionDraftRecord,
-  CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
@@ -47,7 +45,6 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopProfileUsage,
   workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -67,6 +64,7 @@ import {
   applyDraftUpdate,
   type DraftUpdateProfileRecorder,
 } from './drizzle-draft-write';
+import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 import {
   lockPublicationCleanupHandoff,
@@ -89,17 +87,6 @@ function requireDatabaseDate(value: Date | string | null): Date {
 }
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
-
-class PackageDraftCreationRollback extends Error {
-  constructor(readonly code: PersistenceFailure['code']) {
-    super(`Workshop package Draft creation rolled back: ${code}`);
-    this.name = 'PackageDraftCreationRollback';
-  }
-}
-
-function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
-  throw new PackageDraftCreationRollback(code);
-}
 
 function assetMutationChangedSlices(
   current: ReadonlyAuthoringDraftDataV1,
@@ -140,87 +127,6 @@ export function createDrizzleAuthoringPersistence(
   WorkshopDatabaseTransaction
 > {
   return Object.freeze({
-    async createPackageDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: CreatePackageDraftRecord,
-    ) {
-      const { actor, encodedDraft } = record;
-      try {
-        return await transaction.transaction(async (savepoint) => {
-          /*
-           * Package deletion locks package -> usage. Insert first here as well: the
-           * uncommitted package row and slug unique-index entry establish the same
-           * package/slug serialization boundary before this mutation locks usage.
-           */
-          const [createdPackage] = await savepoint.insert(workshopPackages).values({
-            packageRecordId: record.packageRecordId,
-            type: record.type,
-            slug: record.slug,
-            ownerProfileId: record.type === 'mod' ? actor.profileId : null,
-            publisherId: record.type === 'mod' ? actor.publisherId : null,
-            createdByProfileId: actor.profileId,
-          }).returning({ packageId: workshopPackages.packageId });
-          if (!createdPackage?.packageId) {
-            throw new Error('Workshop package insert did not return its generated identity');
-          }
-
-          if (record.type === 'mod') {
-            const [usage] = await savepoint
-              .select({
-                unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-              })
-              .from(workshopProfileUsage)
-              .where(eq(workshopProfileUsage.profileId, actor.profileId))
-              .for('update');
-            if (!usage) rollbackPackageDraftCreation('PROFILE_USAGE_NOT_FOUND');
-
-            const nextUnpublishedContentBytes = usage.unpublishedContentBytes
-              + encodedDraft.payloadBytes;
-            if (nextUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
-              rollbackPackageDraftCreation('MUTABLE_DRAFT_QUOTA_EXCEEDED');
-            }
-          }
-
-          await savepoint.insert(workshopPackageVersionWorkflows).values({
-            workItemId: record.workItemId,
-            packageRecordId: record.packageRecordId,
-            status: 'draft',
-            createdByProfileId: actor.profileId,
-          });
-          await savepoint.insert(workshopAuthoringDrafts).values({
-            draftId: record.draftId,
-            workItemId: record.workItemId,
-            revision: 0,
-            contentEnvelope: encodedDraft.envelope,
-            contentHash: encodedDraft.contentHash,
-            payloadBytes: encodedDraft.payloadBytes,
-            baseContentHash: encodedDraft.contentHash,
-            basePayloadBytes: encodedDraft.payloadBytes,
-            createdByProfileId: actor.profileId,
-            updatedByProfileId: actor.profileId,
-          });
-          await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
-            packageRecordId: record.packageRecordId,
-            workItemId: record.workItemId,
-            contentOwnerProfileId: record.type === 'mod' ? actor.profileId : null,
-            contentBytes: record.type === 'mod' ? encodedDraft.payloadBytes : 0,
-          });
-
-          const value: CreatedPackageDraft = {
-            packageRecordId: record.packageRecordId,
-            packageId: createdPackage.packageId,
-            workItemId: record.workItemId,
-            draftId: record.draftId,
-            revision: 0,
-          };
-          return { ok: true as const, value };
-        });
-      } catch (error) {
-        if (error instanceof PackageDraftCreationRollback) return failure(error.code);
-        throw error;
-      }
-    },
-
     async createNextVersionDraft(
       transaction: WorkshopDatabaseTransaction,
       record: CreateNextVersionDraftRecord,
@@ -413,15 +319,7 @@ export function createDrizzleAuthoringPersistence(
       transaction: WorkshopDatabaseTransaction,
       record: MutateAuthoringDraftRecord<Result>,
     ) {
-      return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-        const mutation = record.reduce(lockedDraft.draft);
-        return {
-          draft: mutation.draft,
-          changedSlices: mutation.changedSlices,
-          identityDelta: mutation.identityDelta,
-          result: mutation.result,
-        };
-      }, profileDraftUpdate);
+      return persistWorkshopDraftMutation(transaction, record, profileDraftUpdate);
     },
 
     async mutateAsset(

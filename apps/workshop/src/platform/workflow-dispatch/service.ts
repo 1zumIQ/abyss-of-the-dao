@@ -4,7 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { withWorkshopDb } from '@/platform/database/server';
 import {
   WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS,
-} from '@/platform/maintenance';
+} from '@/platform/workflow-dispatch/policy';
 
 import {
   workshopWorkflowDispatchFailureDataSchemaV1,

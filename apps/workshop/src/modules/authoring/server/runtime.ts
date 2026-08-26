@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type {
-  WorkshopReadOnlyRequestIdentity,
+  WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
   loadPublishedWorkshopRegistryCardCatalog,
@@ -30,12 +30,11 @@ import {
 } from './service';
 
 function createWorkshopAuthoringRequestRuntime(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopAuthoringRequestService> {
   const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
   const service = createWorkshopAuthoringService(
     createDrizzleAuthoringPersistence(),
-    undefined,
     undefined,
     undefined,
     createWorkshopAuthoringRegistryRelationCatalog(
@@ -53,7 +52,7 @@ function createWorkshopAuthoringRequestRuntime(
 let runtime: ReturnType<typeof createWorkshopAuthoringRequestService> | undefined;
 
 export function getWorkshopAuthoringRequestService(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
 ): ReturnType<typeof createWorkshopAuthoringRequestService> {
   runtime ??= createWorkshopAuthoringRequestRuntime(requestIdentity);
   return runtime;

@@ -7,10 +7,10 @@ import {
 } from '@/modules/assets/domain';
 import {
   isAuthenticWorkshopImageRequestProtocolError,
-} from '@/modules/assets/server/request-service';
+} from '@/modules/assets/server/upload-operations';
 import {
-  isAuthenticWorkshopImageAssetRuntimeConfigurationError,
-} from '@/modules/assets/server/runtime';
+  isAuthenticWorkshopImageUploadConfigurationError,
+} from '@/modules/assets/server/upload-configuration';
 import {
   isAuthenticWorkshopIdentityError,
   workshopIdentityErrorCodeSchema,
@@ -21,7 +21,7 @@ import {
 } from '@/platform/blob/server/errors';
 import {
   isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
-} from '#workshop/provider/blob';
+} from '#workshop/provider/blob-config';
 import {
   isAuthenticWorkshopDatabaseConfigurationError,
 } from '@/platform/database/contract';
@@ -229,15 +229,15 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
         }),
       });
     }
-    if (isAuthenticWorkshopImageAssetRuntimeConfigurationError(error)) {
+    if (isAuthenticWorkshopImageUploadConfigurationError(error)) {
       const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
       if (!variable.success) throw new Error('Invalid image configuration projection');
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
         status: 503,
         error: parseAssetProjection({
-          kind: 'WorkshopImageAssetRuntimeConfigurationError',
-          code: 'WORKSHOP_IMAGE_ASSET_RUNTIME_CONFIGURATION_INVALID',
+          kind: 'WorkshopImageUploadConfigurationError',
+          code: 'WORKSHOP_IMAGE_UPLOAD_CONFIGURATION_INVALID',
           variableName: variable.data,
         }),
       });

@@ -407,6 +407,21 @@ export type DecodedRegistryIndex = Readonly<{
   current: RegistryIndex;
 }>;
 
+export function projectRegistryWithdrawnPackageV1(
+  pkg: RegistryAvailablePackageV1,
+): Extract<RegistryPackageV1, { availability: 'withdrawn' }> {
+  return {
+    packageId: pkg.packageId,
+    availability: 'withdrawn',
+    releases: pkg.releases.map((release) => ({
+      version: release.version,
+      artifact: { sha256: release.artifact.sha256 },
+      dependencies: release.dependencies,
+      conflicts: release.conflicts,
+    })),
+  };
+}
+
 export function decodeRegistryAvailablePackage(
   input: unknown,
 ): RegistryAvailablePackageV1 {

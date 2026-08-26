@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   WorkshopDraftResolutionPreviewError,
   type WorkshopDraftResolutionPreviewRequestService,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/draft-resolution-preview';
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,

@@ -139,7 +139,7 @@ export type ReviewAssetPreviewPort = Readonly<{
   ) => Promise<ReviewAssetPreviewStream>;
 }>;
 
-export interface WorkshopReviewPersistence<Transaction> {
+export interface WorkshopReviewReadPersistence<Transaction> {
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
@@ -150,11 +150,17 @@ export interface WorkshopReviewPersistence<Transaction> {
     transaction: Transaction,
     submissionId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionRead>>;
+}
+
+export interface WorkshopReviewAssetPersistence<Transaction> {
   readSubmissionAsset(
     transaction: Transaction,
     submissionId: string,
     assetId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>>;
+}
+
+export interface WorkshopReviewDecisionPersistence<Transaction> {
   lockDecisionTarget(
     transaction: Transaction,
     record: LockReviewDecisionRecord,

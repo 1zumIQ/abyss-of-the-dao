@@ -4,8 +4,9 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchemaV1,
 } from '@/modules/content/domain';
-import { applyDraftUpdate } from '@/modules/authoring/server';
-import { createDrizzleWorkshopImageAssetPersistence } from '@/modules/assets/server';
+import {
+  createDrizzleWorkshopImagePreviewPersistence,
+} from '@/modules/assets/server/drizzle-preview-persistence';
 import { DYMOD_MAX_CSS_FILE_BYTES } from '@/modules/dymod/domain';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -1490,9 +1491,7 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(state.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
     expect(state.usage.unpublishedPrivateBlobBytes).toBe(4096);
 
-    const imagePersistence = createDrizzleWorkshopImageAssetPersistence({
-      apply: applyDraftUpdate,
-    });
+    const imagePersistence = createDrizzleWorkshopImagePreviewPersistence();
     await expect(inTransaction((transaction) => (
       imagePersistence.getDraftAssetPreviewDescriptor(transaction, {
         actor,

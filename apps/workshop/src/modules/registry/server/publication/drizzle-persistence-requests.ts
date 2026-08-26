@@ -12,8 +12,10 @@ import type { z } from 'zod';
 
 import {
   registryAvailablePackageSchemaV1,
-  type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-index';
+import type {
+  RegistrySnapshotPublicationSourceReadData,
+} from '@/modules/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   workshopPackageReleaseLineage,

@@ -1,6 +1,6 @@
 import {
-  workshopAuthoringReadHttpHandlers,
-} from '../../../_lib/authoring-read-runtime-handlers';
+  getWorkshopAuthoringEditor,
+} from '../../../_lib/authoring-editor-read-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,5 +10,5 @@ type DraftEditorRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftEditorRouteContext): Promise<Response> {
-  return workshopAuthoringReadHttpHandlers.getEditorShell(request, context.params);
+  return getWorkshopAuthoringEditor(request, context.params);
 }

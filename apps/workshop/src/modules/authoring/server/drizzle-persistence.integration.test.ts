@@ -18,6 +18,7 @@ import {
   type CreatedPackageDraft,
 } from '@/modules/authoring/domain';
 import {
+  WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
@@ -25,10 +26,7 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type {
-  WorkshopDatabaseTransaction,
-  WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildCodec,
@@ -38,6 +36,7 @@ import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domai
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import {
@@ -49,12 +48,29 @@ import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 import { canReadWorkshopAuthoringCurrentDraft } from './current-draft-source';
 import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { applyDraftUpdate } from './drizzle-draft-write';
-import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
+import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
+import { persistWorkshopPackageDraft } from './drizzle-package-create';
 import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
 } from './persistence';
+import { createWorkshopPackageDraft } from './package-create';
 import { createWorkshopAuthoringRequestService } from './request-service';
+import {
+  convertWorkshopDraftEntry,
+  createWorkshopDraftEntry,
+  createWorkshopDraftStyle,
+  deleteWorkshopDraftEntry,
+  deleteWorkshopDraftStyle,
+  importWorkshopDraftEntries,
+  reorderWorkshopDraftEntries,
+  reorderWorkshopDraftStyles,
+  updateWorkshopDraftBasic,
+  updateWorkshopDraftEntry,
+  updateWorkshopDraftReadme,
+  updateWorkshopDraftStyle,
+  type WorkshopSectionMutationOptions,
+} from './section-mutations';
 import {
   createWorkshopAuthoringService,
   type WorkshopAuthoringService,
@@ -114,6 +130,8 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 let service: WorkshopAuthoringService<WorkshopDatabaseTransaction>;
 let persistence: ReturnType<typeof createDrizzleAuthoringPersistence>;
+let generateAuthoringId: () => string;
+let sectionMutationOptions: WorkshopSectionMutationOptions;
 const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
 
 type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
@@ -145,9 +163,11 @@ beforeEach(async () => {
     assetGcOutboxId,
   ][Symbol.iterator]();
   persistence = createDrizzleAuthoringPersistence();
+  generateAuthoringId = () => generatedIds.next().value!;
+  sectionMutationOptions = Object.freeze({ generateEntryId: generateAuthoringId });
   service = createWorkshopAuthoringService(
     persistence,
-    () => generatedIds.next().value!,
+    generateAuthoringId,
   );
 });
 
@@ -203,7 +223,13 @@ function inLoggedTransaction<Result>(
 }
 
 async function createInitialDraft(): Promise<CreatedPackageDraft> {
-  return inTransaction((transaction) => service.createMod(actor, transaction, createCommand));
+  return inTransaction((transaction) => createWorkshopPackageDraft(
+    actor,
+    transaction,
+    'mod',
+    createCommand,
+    generateAuthoringId,
+  ));
 }
 
 async function readDraft() {
@@ -949,7 +975,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       for each row execute function workshop_test_remove_usage_after_package_insert();
     `);
 
-    await expect(inTransaction((transaction) => persistence.createPackageDraft(
+    await expect(inTransaction((transaction) => persistWorkshopPackageDraft(
       transaction,
       initialPackageDraftRecord(),
     ))).resolves.toEqual({ ok: false, code: 'PROFILE_USAGE_NOT_FOUND' });
@@ -979,7 +1005,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       for each row execute function workshop_test_fill_quota_after_package_insert();
     `);
 
-    await expect(inTransaction((transaction) => persistence.createPackageDraft(
+    await expect(inTransaction((transaction) => persistWorkshopPackageDraft(
       transaction,
       initialPackageDraftRecord(),
     ))).resolves.toEqual({ ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' });
@@ -998,10 +1024,12 @@ describe('Drizzle Workshop authoring persistence', () => {
       delete from workshop_profile_usage where profile_id = '${profileId}';
     `);
 
-    await expect(inTransaction((transaction) => service.createDlc(
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
       { ...actor, roles: ['admin'] },
       transaction,
+      'dlc',
       { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+      generateAuthoringId,
     ))).resolves.toMatchObject({ packageId: 'dlc:daoyuan.official', revision: 0 });
     await expect(readInitialAggregateState()).resolves.toMatchObject({
       packages: 1,
@@ -1019,7 +1047,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       summary: string,
       queryLog?: QueryLogEntry[],
     ) => {
-      const operation = (transaction: WorkshopDatabaseTransaction) => service.updateBasic(
+      const operation = (transaction: WorkshopDatabaseTransaction) => updateWorkshopDraftBasic(
         actor,
         transaction,
         {
@@ -1095,11 +1123,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       persistence,
       undefined,
       undefined,
-      undefined,
       { areAvailableTargets: async () => true },
     );
 
-    await inTransaction((transaction) => relationService.updateBasic(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1118,11 +1145,11 @@ describe('Drizzle Workshop authoring persistence', () => {
         conflicts: {},
       },
     }));
-    await inTransaction((transaction) => relationService.updateReadme(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftReadme(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 2, readme: '# Snowfall\n' },
     }));
-    await inTransaction((transaction) => relationService.createStyle(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1131,7 +1158,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         content: 'body { color: white; }',
       },
     }));
-    await inTransaction((transaction) => relationService.createStyle(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1140,7 +1167,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         content: '.accent { color: blue; }',
       },
     }));
-    await inTransaction((transaction) => relationService.reorderStyles(actor, transaction, {
+    await inTransaction((transaction) => reorderWorkshopDraftStyles(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1148,7 +1175,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         styleOrder: ['assets/accent.css', 'assets/theme.css'],
       },
     }));
-    await inTransaction((transaction) => relationService.updateStyle(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1157,7 +1184,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         content: 'body { color: snow; }',
       },
     }));
-    await inTransaction((transaction) => relationService.deleteStyle(actor, transaction, {
+    await inTransaction((transaction) => deleteWorkshopDraftStyle(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 7, path: 'assets/accent.css' },
     }));
@@ -1180,7 +1207,7 @@ describe('Drizzle Workshop authoring persistence', () => {
   it('persists every entry mutation through its declared slice footprint', async () => {
     await createInitialDraft();
 
-    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1188,8 +1215,8 @@ describe('Drizzle Workshop authoring persistence', () => {
         type: 'worldbook',
         label: 'Lore',
       },
-    }));
-    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+    }, sectionMutationOptions));
+    await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1197,8 +1224,8 @@ describe('Drizzle Workshop authoring persistence', () => {
         type: 'character',
         label: 'Hero',
       },
-    }));
-    await inTransaction((transaction) => service.reorderEntries(actor, transaction, {
+    }, sectionMutationOptions));
+    await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1211,7 +1238,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const beforeUpdate = await readDraft();
     const lore = beforeUpdate.draft.entries[entryId];
     if (!lore || lore.type !== 'worldbook') throw new Error('Expected Worldbook entry');
-    await inTransaction((transaction) => service.updateEntry(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1231,7 +1258,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         },
       },
     }));
-    await inTransaction((transaction) => service.convertEntry(actor, transaction, {
+    await inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1240,7 +1267,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         targetType: 'character',
       },
     }));
-    await inTransaction((transaction) => service.deleteEntry(actor, transaction, {
+    await inTransaction((transaction) => deleteWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 5, entryId: otherEntryId },
     }));
@@ -1258,7 +1285,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       })),
     });
     if (!preview.canImport) throw new Error('Expected valid Tavern import fixture');
-    await inTransaction((transaction) => service.importEntries(actor, transaction, {
+    await inTransaction((transaction) => importWorkshopDraftEntries(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1266,7 +1293,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         mode: 'append',
         entries: [...preview.entries],
       },
-    }));
+    }, sectionMutationOptions));
 
     const importedEntryId = `entry_${assetGcOutboxId}`;
     await expect(readDraft()).resolves.toMatchObject({
@@ -1292,7 +1319,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('rejects complete entry updates beyond the exact canonical section limit', async () => {
     await createInitialDraft();
-    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1300,7 +1327,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         type: 'character',
         label: 'Xiaoguang',
       },
-    }));
+    }, sectionMutationOptions));
     const withCharacter = await readDraft();
     const character = withCharacter.draft.entries[entryId];
     if (!character || character.type !== 'character') throw new Error('Expected Character');
@@ -1318,7 +1345,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(workshopAuthoringCanonicalDocumentByteLength(exactCharacter)).toBe(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );
-    await expect(inTransaction((transaction) => service.updateEntry(actor, transaction, {
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1328,7 +1355,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     }))).resolves.toMatchObject({ revision: 2, changed: true });
 
-    await expect(inTransaction((transaction) => service.updateEntry(actor, transaction, {
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1400,7 +1427,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       value: { savedDraft: { revision: 1, changed: true } },
     });
 
-    await expect(inTransaction((transaction) => service.updateReadme(actor, transaction, {
+    await expect(inTransaction((transaction) => updateWorkshopDraftReadme(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1428,7 +1455,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     await expect(rename(1)).rejects.toMatchObject({
       code: 'AUTHORING_SECTION_TOO_LARGE',
     });
-    await expect(inTransaction((transaction) => service.updateReadme(actor, transaction, {
+    await expect(inTransaction((transaction) => updateWorkshopDraftReadme(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1453,7 +1480,7 @@ describe('Drizzle Workshop authoring persistence', () => {
   it('invokes a trusted reducer only after the locked revision matches', async () => {
     await createInitialDraft();
     const loaded = await readDraft();
-    await inTransaction((transaction) => service.updateBasic(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1669,7 +1696,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('renames and deletes a private asset with CAS, lock order and trigger-ledger integrity', async () => {
     await createInitialDraft();
-    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1677,7 +1704,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         type: 'character',
         label: 'Xiaoguang',
       },
-    }));
+    }, sectionMutationOptions));
     const withCharacter = await readDraft();
     const character = withCharacter.draft.entries[entryId];
     if (!character || character.type !== 'character') throw new Error('Expected Character');
@@ -1890,6 +1917,82 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({ rows: [{ asset_id: assetId.slice('asset_'.length) }] });
   });
 
+  it('requires the cover mutation and releases its private image reference', async () => {
+    await createInitialDraft();
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          assets: {
+            ...lockedDraft.draft.assets,
+            [assetId]: {
+              ...createDraftAsset(),
+              path: WORKSHOP_COVER_ASSET_PATH,
+            },
+          },
+        },
+        changedSlices: [{ kind: 'assets', itemKey: '' }],
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [assetId],
+          deletedAssetIds: [],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 1, changed: true } },
+    });
+    await seedActivePrivateAssetReference();
+
+    const references = {
+      sourcePath: WORKSHOP_COVER_ASSET_PATH,
+      readme: '',
+      styles: {},
+    };
+    const deletionService = createWorkshopAuthoringService(
+      persistence,
+      () => assetGcOutboxId,
+    );
+    await expect(inTransaction((transaction) => deletionService.deleteAsset(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: { draftId, assetId, expectedRevision: 1 },
+      },
+      references,
+    ))).rejects.toMatchObject({ code: 'ASSET_PATH_CONFLICT' });
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 1,
+      draft: { assets: { [assetId]: { path: WORKSHOP_COVER_ASSET_PATH } } },
+    });
+
+    await expect(inTransaction((transaction) => deletionService.deleteCover(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: { draftId, assetId, expectedRevision: 1 },
+      },
+      references,
+    ))).resolves.toMatchObject({
+      response: { draftId, assetId, revision: 2, changed: true },
+      cleanupOutboxIds: [assetGcOutboxId],
+    });
+    await expect(readDraft()).resolves.toMatchObject({ revision: 2, draft: { assets: {} } });
+    await expect(readPrivateAssetState()).resolves.toMatchObject({
+      revision: 2,
+      unpublishedPrivateBlobBytes: 0,
+      referenceCount: 0,
+      quotaReleasedAt: expect.any(Date),
+      referenceRows: 0,
+    });
+  });
+
   it('mutates inherited assets without requiring a private reference row', async () => {
     await createInitialDraft();
     await expect(inTransaction((transaction) => applyDraftUpdate(
@@ -2083,7 +2186,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('converts Worldbook and Character entries through the dedicated mutation', async () => {
     await createInitialDraft();
-    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+    await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -2091,8 +2194,8 @@ describe('Drizzle Workshop authoring persistence', () => {
         type: 'worldbook',
         label: 'Lore',
       },
-    }));
-    await expect(inTransaction((transaction) => service.convertEntry(actor, transaction, {
+    }, sectionMutationOptions));
+    await expect(inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -2113,7 +2216,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     });
 
-    await expect(inTransaction((transaction) => service.convertEntry(actor, transaction, {
+    await expect(inTransaction((transaction) => convertWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 2, entryId, targetType: 'worldbook' },
     }))).resolves.toMatchObject({ revision: 3, changed: true });
@@ -2128,7 +2231,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const source = await readDraft();
     expect(canReadWorkshopAuthoringCurrentDraft(otherActor, source)).toBe(false);
 
-    await expect(inTransaction((transaction) => service.updateBasic(otherActor, transaction, {
+    await expect(inTransaction((transaction) => updateWorkshopDraftBasic(otherActor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -2243,14 +2346,12 @@ describe('Drizzle Workshop authoring persistence', () => {
     );
     expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBe(0);
     const replacementIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
-    const replacement = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => replacementIds.next().value!,
-    );
-    await expect(inTransaction((transaction) => replacement.createMod(
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
       actor,
       transaction,
+      'mod',
       createCommand,
+      () => replacementIds.next().value!,
     ))).resolves.toMatchObject({ packageId: before.packageId });
   });
 

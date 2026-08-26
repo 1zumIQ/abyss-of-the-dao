@@ -2,14 +2,12 @@ import 'server-only';
 
 import {
   buildRegistryCurrentBlobPathname,
-  workshopPublicDownloadUrl,
   type PutWorkshopBlobInput,
   type ServerOwnedBlobPathname,
   type WorkshopBlobAccess,
   type WorkshopBlobBody,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
-  type WorkshopBlobRead,
   type WorkshopBlobReadOptions,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
@@ -18,58 +16,17 @@ import {
   type WorkshopRegistryReadinessBlobPort,
 } from '@/platform/blob';
 import {
-  WorkshopBlobBodyTimeoutError,
-  WorkshopBlobOperationTimeoutError,
   WorkshopBlobPreconditionFailedError,
   WorkshopBlobProtocolError,
 } from './errors';
 import { createWorkshopR2ClientUploadHandler } from './r2-client-upload';
-import { createWorkshopR2Presigner } from './r2-presigner';
+import {
+  createWorkshopR2ReadStore,
+  mapWorkshopR2Metadata,
+  runWorkshopR2Bounded,
+  type WorkshopR2Buckets,
+} from './r2-blob-read';
 import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
-
-export const WORKSHOP_R2_OPERATION_TIMEOUT_MS = 30_000;
-
-export type WorkshopR2Buckets = Readonly<{
-  public: R2Bucket;
-  private: R2Bucket;
-}>;
-
-function timeoutHandle(callback: () => void, milliseconds: number) {
-  const handle = setTimeout(callback, milliseconds);
-  if (typeof handle === 'object' && 'unref' in handle) handle.unref();
-  return handle;
-}
-
-function abortError(signal: AbortSignal): Error {
-  return signal.reason instanceof Error
-    ? signal.reason
-    : new DOMException('Operation aborted', 'AbortError');
-}
-
-async function runBounded<Result>(
-  signal: AbortSignal | undefined,
-  operation: () => Promise<Result>,
-): Promise<Result> {
-  if (signal?.aborted) throw abortError(signal);
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let abort: (() => void) | undefined;
-  const boundary = new Promise<never>((_, reject) => {
-    timeout = timeoutHandle(
-      () => reject(new WorkshopBlobOperationTimeoutError()),
-      WORKSHOP_R2_OPERATION_TIMEOUT_MS,
-    );
-    if (signal) {
-      abort = () => reject(abortError(signal));
-      signal.addEventListener('abort', abort, { once: true });
-    }
-  });
-  try {
-    return await Promise.race([operation(), boundary]);
-  } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-    if (signal && abort) signal.removeEventListener('abort', abort);
-  }
-}
 
 function bodySize(body: WorkshopBlobBody): number {
   if (typeof body === 'string') return new TextEncoder().encode(body).byteLength;
@@ -98,52 +55,6 @@ function requireWriteSize(input: PutWorkshopBlobInput): void {
 
 function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
   return `${access === 'public' ? 'public' : 'private'}, max-age=${seconds}`;
-}
-
-function publicObjectUrl(config: WorkshopR2RuntimeConfig, pathname: string): string {
-  return new URL(`/${pathname}`, `${config.publicOrigin}/`).toString();
-}
-
-function mapMetadata<Access extends WorkshopBlobAccess>(
-  object: R2Object,
-  access: Access,
-  config: WorkshopR2RuntimeConfig,
-  expectedPathname: ServerOwnedBlobPathname,
-): WorkshopBlobMetadata<Access> {
-  const contentType = object.httpMetadata?.contentType;
-  if (
-    object.key !== expectedPathname
-    || typeof contentType !== 'string'
-    || contentType.length === 0
-    || !Number.isSafeInteger(object.size)
-    || object.size < 0
-    || typeof object.etag !== 'string'
-    || object.etag.length === 0
-    || !(object.uploaded instanceof Date)
-    || !Number.isFinite(object.uploaded.getTime())
-  ) {
-    throw new WorkshopBlobProtocolError('provider');
-  }
-  const presigner = createWorkshopR2Presigner(config);
-  const url = access === 'public'
-    ? publicObjectUrl(config, expectedPathname)
-    : presigner.privateObjectUrl(expectedPathname);
-  const common = Object.freeze({
-    pathname: expectedPathname,
-    url,
-    contentType,
-    contentDisposition: object.httpMetadata?.contentDisposition ?? 'inline',
-    cacheControl: object.httpMetadata?.cacheControl ?? cacheControl(access, 0),
-    etag: object.etag,
-    size: object.size,
-    uploadedAt: object.uploaded,
-  });
-  return (access === 'public'
-    ? Object.freeze({
-        ...common,
-        downloadUrl: workshopPublicDownloadUrl(url),
-      })
-    : common) as unknown as WorkshopBlobMetadata<Access>;
 }
 
 function mapWrite<Access extends WorkshopBlobAccess>(
@@ -180,98 +91,17 @@ function requireVerifiedSha256(object: R2Object, expectedSha256: string): string
   return actual;
 }
 
-function monitorBody(
-  source: ReadableStream<Uint8Array>,
-  expectedBytes: number,
-  signal: AbortSignal | undefined,
-  bodyTimeoutMs: number | undefined,
-): ReadableStream<Uint8Array> {
-  if (
-    bodyTimeoutMs !== undefined
-    && (!Number.isSafeInteger(bodyTimeoutMs) || bodyTimeoutMs <= 0)
-  ) {
-    throw new RangeError('bodyTimeoutMs must be a positive safe integer');
-  }
-  const reader = source.getReader();
-  let bytes = 0;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      const fail = (error: Error) => {
-        controller.error(error);
-        void reader.cancel(error);
-      };
-      if (signal?.aborted) fail(abortError(signal));
-      else if (signal) {
-        signal.addEventListener('abort', () => fail(abortError(signal)), { once: true });
-      }
-      if (bodyTimeoutMs !== undefined) {
-        timeout = timeoutHandle(
-          () => fail(new WorkshopBlobBodyTimeoutError(bodyTimeoutMs)),
-          bodyTimeoutMs,
-        );
-      }
-    },
-    async pull(controller) {
-      try {
-        const next = await reader.read();
-        if (next.done) {
-          if (bytes !== expectedBytes) {
-            controller.error(new WorkshopBlobProtocolError('provider'));
-          } else {
-            controller.close();
-          }
-          if (timeout !== undefined) clearTimeout(timeout);
-          reader.releaseLock();
-          return;
-        }
-        bytes += next.value.byteLength;
-        if (bytes > expectedBytes) {
-          const error = new WorkshopBlobProtocolError('provider');
-          controller.error(error);
-          await reader.cancel(error);
-          return;
-        }
-        controller.enqueue(next.value);
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      if (timeout !== undefined) clearTimeout(timeout);
-      await reader.cancel(reason);
-    },
-  });
-}
-
 function createStore<Access extends WorkshopBlobAccess>(
   access: Access,
   bucket: R2Bucket,
   config: WorkshopR2RuntimeConfig,
 ): WorkshopBlobStorePort<Access> {
+  const readStore = createWorkshopR2ReadStore(access, bucket, config);
   const store: WorkshopBlobStorePort<Access> = Object.freeze({
-    access,
-    async head(pathname, options) {
-      const object = await runBounded(options?.signal, () => bucket.head(pathname));
-      return object === null ? null : mapMetadata(object, access, config, pathname);
-    },
-    async get(pathname, options) {
-      const object = await runBounded(options?.signal, () => bucket.get(pathname));
-      if (object === null) return null;
-      const metadata = mapMetadata(object, access, config, pathname);
-      return Object.freeze({
-        metadata,
-        stream: monitorBody(
-          object.body as ReadableStream<Uint8Array>,
-          object.size,
-          options?.signal,
-          options?.bodyTimeoutMs,
-        ),
-      }) as WorkshopBlobRead<Access>;
-    },
+    ...readStore,
     async put(input) {
       requireWriteSize(input);
-      const object = await runBounded(input.signal, () => bucket.put(
+      const object = await runWorkshopR2Bounded(input.signal, () => bucket.put(
         input.pathname,
         input.body,
         {
@@ -291,19 +121,19 @@ function createStore<Access extends WorkshopBlobAccess>(
         ? undefined
         : requireVerifiedSha256(object, input.expectedSha256);
       return mapWrite(
-        mapMetadata(object, access, config, input.pathname),
+        mapWorkshopR2Metadata(object, access, config, input.pathname),
         verifiedSha256,
       );
     },
     async delete(pathname, options) {
       if (options?.ifMatch !== undefined) {
-        const current = await runBounded(options.signal, () => bucket.head(pathname));
+        const current = await runWorkshopR2Bounded(options.signal, () => bucket.head(pathname));
         if (current === null) return;
         if (current.etag !== options.ifMatch.replace(/^"|"$/gu, '')) {
           throw new WorkshopBlobPreconditionFailedError();
         }
       }
-      await runBounded(options?.signal, () => bucket.delete(pathname));
+      await runWorkshopR2Bounded(options?.signal, () => bucket.delete(pathname));
     },
   });
   return store;
@@ -323,7 +153,7 @@ async function putPointer(
 ) {
   const pathname = buildRegistryCurrentBlobPathname();
   requireWriteSize({ ...input, pathname });
-  const object = await runBounded(input.signal, () => bucket.put(
+  const object = await runWorkshopR2Bounded(input.signal, () => bucket.put(
     pathname,
     input.body,
     {
@@ -339,7 +169,7 @@ async function putPointer(
   ));
   return object === null
     ? null
-    : mapWrite(mapMetadata(object, 'private', config, pathname));
+    : mapWrite(mapWorkshopR2Metadata(object, 'private', config, pathname));
 }
 
 export function createWorkshopR2RegistryCurrentPointerStore(

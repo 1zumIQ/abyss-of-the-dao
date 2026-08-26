@@ -176,7 +176,6 @@ function serviceWith(
     executeValidationAttempt: unused,
     settleValidationRun: unused,
     executeValidationRun: unused,
-    readValidationRun: unused,
     promoteValidatedSubmission: unused,
     ...overrides,
   };

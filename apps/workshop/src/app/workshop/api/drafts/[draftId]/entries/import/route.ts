@@ -1,4 +1,4 @@
-import { workshopAuthoringHttpHandlers } from '../../../../_lib/authoring-runtime-handlers';
+import { workshopAuthoringSectionMutationHandlers } from '../../../../_lib/authoring-section-mutation-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +8,5 @@ type RouteContext = Readonly<{
 }>;
 
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.importEntries(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.importEntries(request, context.params);
 }

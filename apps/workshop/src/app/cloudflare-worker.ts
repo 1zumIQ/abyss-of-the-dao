@@ -5,8 +5,8 @@ import {
   runWorkshopScheduledMaintenance,
 } from '#workshop/provider/scheduled-maintenance';
 import {
-  getWorkshopImageAssetMaintenanceService,
-} from '@/app/workshop/api/_lib/image-asset-runtime';
+  loadWorkshopImageAssetMaintenanceOperations,
+} from '@/app/workshop/api/_lib/image-asset-maintenance-operations';
 import {
   getWorkshopPublicationCleanupService,
 } from '@/modules/publication/server/cleanup-runtime';
@@ -42,7 +42,7 @@ const workshopCloudflareHandler = {
   async queue(batch, workerEnv) {
     registerWorkshopObservability();
     await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
-      getAssetService: getWorkshopImageAssetMaintenanceService,
+      getAssetService: loadWorkshopImageAssetMaintenanceOperations,
       getPublicationService: getWorkshopPublicationCleanupService,
     });
   },

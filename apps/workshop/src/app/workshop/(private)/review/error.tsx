@@ -1,6 +1,6 @@
 'use client';
 
-import { WorkshopRouteError } from '@/modules/shell/ui';
+import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
 export default function WorkshopReviewError({
   error,

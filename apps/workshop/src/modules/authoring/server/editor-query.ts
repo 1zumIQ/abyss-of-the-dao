@@ -1,0 +1,728 @@
+import 'server-only';
+
+import {
+  WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
+  workshopAuthoringEditorReadModelSchemaV1,
+  workshopAuthoringValidationFindingsPageSchemaV1,
+  type WorkshopAuthoringValidationReadModelV1,
+} from '@/modules/authoring/domain/editor-read-model';
+import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
+import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
+import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
+import type { ValidationExecutionReportDataV1 } from '@/modules/validation/domain/contracts';
+import {
+  decodeValidationExecutionReport,
+  sha256CanonicalJson,
+} from '@/modules/validation/server/canonical';
+import type {
+  WorkshopValidationCatalogPort,
+} from '@/modules/validation/server/catalog';
+import {
+  createDrizzleWorkshopValidationCatalogPort,
+} from '@/modules/validation/server/drizzle-catalog';
+import {
+  ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+} from '@/modules/validation/server/ruleset-version';
+import {
+  workshopAuthoringDrafts,
+  workshopPackageVersionWorkflows,
+} from '@/platform/database/schema/authoring';
+import { workshopReleasePublications } from '@/platform/database/schema/publication';
+import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
+import { workshopReviewDecisions } from '@/platform/database/schema/review';
+import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import { and, eq, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import {
+  authoringReadIntegrityFailure as integrityFailure,
+  authoringReleaseDescriptor as releaseDescriptor,
+  boundedAuthoringResponse as boundedResponse,
+  canMutateAuthoringPackage as canMutatePackage,
+  loadAuthoringDraftContext as loadDraftContext,
+  type AuthoringDraftContextRow as DraftContextRow,
+  type LoadedAuthoringDraftContext as LoadedDraftContext,
+} from './draft-read-context';
+import {
+  authoringPublicationEvidenceSelection as publicationEvidenceSelection,
+  latestAuthoringPublicationAttemptSubquery as latestAttemptSubquery,
+  latestAuthoringValidationSubquery as latestValidationSubquery,
+  projectAuthoringPublication as projectPublication,
+  type AuthoringPublicationEvidenceRow as PublicationEvidenceRow,
+} from './publication-read-evidence';
+import { projectAuthorPublicationStage } from './publication-projection';
+import { decodeAuthoringRejection as decodeRejection } from './rejection-read-evidence';
+import {
+  projectAuthoringAssets as readAssets,
+  projectAuthoringEditorBasic as readEditorBasic,
+  projectAuthoringEditorRelations as readEditorRelations,
+  projectAuthoringEntry as readEntry,
+  projectAuthoringEntryList as readEntryList,
+  projectAuthoringReadme as readReadme,
+  projectAuthoringStyle as readStyle,
+  projectAuthoringStyleList as readStyleList,
+} from './section-read-query';
+import {
+  WorkshopAuthoringReadModelError,
+  type WorkshopAuthoringEditorPageBundle,
+} from './read-model';
+
+type EditorEvidenceRow = Readonly<{
+  validationRunId: string | null;
+  validationSnapshotId: string | null;
+  validationRevision: number | null;
+  validationRulesetVersion: string | null;
+  validationSnapshotHash: string | null;
+  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
+  validationReportEnvelope: unknown;
+  validationReportHash: string | null;
+  validationErrorCount: number | null;
+  validationWarningCount: number | null;
+  validationInfoCount: number | null;
+  validationCreatedAt: Date | null;
+  validationStartedAt: Date | null;
+  validationCompletedAt: Date | null;
+  persistedSnapshotHash: string | null;
+  persistedSnapshotSourceDraftHash: string | null;
+  snapshotPackageRecordId: string | null;
+  snapshotPackageId: string | null;
+  snapshotPackageType: string | null;
+  snapshotWorkItemId: string | null;
+  snapshotDraftId: string | null;
+  snapshotRevision: string | null;
+  snapshotSourceDraftHash: string | null;
+  snapshotCatalogHash: string | null;
+  snapshotBaseReleaseId: string | null;
+  snapshotBaseReleaseVersion: string | null;
+  decisionId: string | null;
+  decisionOutcome: 'approved' | 'rejected' | null;
+  decisionDetailsEnvelope: unknown;
+  decisionDetailsHash: string | null;
+  decidedAt: Date | null;
+  revisedSubmissionId: string | null;
+  revisedDecisionId: string | null;
+  revisedDecisionOutcome: 'approved' | 'rejected' | null;
+  revisedDecisionDetailsEnvelope: unknown;
+  revisedDecisionDetailsHash: string | null;
+  revisedDecidedAt: Date | null;
+}> & PublicationEvidenceRow;
+
+type EditorContextRow = DraftContextRow & EditorEvidenceRow;
+
+type LoadedEditorContext = Readonly<{
+  actor: WorkshopActor;
+  row: EditorContextRow;
+  draft: AuthoringDraftDataV1;
+  validation: Readonly<{
+    model: WorkshopAuthoringValidationReadModelV1;
+    report: ValidationExecutionReportDataV1 | null;
+  }> | null;
+}>;
+
+type CurrentValidationIdentity = Readonly<{
+  rulesetVersion: string;
+  catalogHash: string;
+}>;
+
+function decodeValidation(
+  row: EditorContextRow,
+  draft: AuthoringDraftDataV1,
+  current: CurrentValidationIdentity | null,
+): LoadedEditorContext['validation'] {
+  if (row.validationRunId === null) return null;
+  const purpose = row.workflowStatus === 'draft' ? 'draft_gate' : 'submission_evidence';
+  if (purpose === 'draft_gate' && !current) {
+    return integrityFailure('Current Workshop validation identity is missing');
+  }
+  if (
+    !row.validationSnapshotId
+    || row.validationRevision === null
+    || !row.validationRulesetVersion
+    || !row.validationSnapshotHash
+    || !row.validationStatus
+    || !row.validationCreatedAt
+    || !row.persistedSnapshotHash
+    || !row.persistedSnapshotSourceDraftHash
+    || !row.snapshotPackageRecordId
+    || !row.snapshotPackageId
+    || !row.snapshotPackageType
+    || !row.snapshotWorkItemId
+    || !row.snapshotDraftId
+    || !row.snapshotRevision
+    || !row.snapshotSourceDraftHash
+    || !row.snapshotCatalogHash
+  ) {
+    return integrityFailure('Workshop validation identity is incomplete');
+  }
+
+  if (
+    row.persistedSnapshotHash !== row.validationSnapshotHash
+    || row.snapshotPackageRecordId !== row.packageRecordId
+    || row.snapshotPackageId !== row.packageId
+    || row.snapshotPackageType !== row.packageType
+    || row.snapshotWorkItemId !== row.workItemId
+    || row.snapshotDraftId !== row.draftId
+    || row.snapshotRevision !== String(row.validationRevision)
+    || row.snapshotSourceDraftHash !== row.persistedSnapshotSourceDraftHash
+    || row.validationRevision > row.revision
+    || (
+      row.validationRevision === row.revision
+      && row.snapshotSourceDraftHash !== row.contentHash
+    )
+    || row.snapshotBaseReleaseId !== row.baseReleaseId
+    || row.snapshotBaseReleaseVersion !== row.baseReleaseVersion
+  ) {
+    return integrityFailure('Workshop validation snapshot does not match its relational lineage');
+  }
+
+  const staleReasons: Array<
+    'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
+  > = [];
+  if (purpose === 'draft_gate') {
+    if (!current) return integrityFailure('Current Workshop validation identity is missing');
+    if (row.validationRevision !== row.revision) staleReasons.push('revision_changed');
+    if (row.validationRulesetVersion !== current.rulesetVersion) {
+      staleReasons.push('ruleset_changed');
+    }
+    if (row.snapshotCatalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
+    if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
+  }
+  const isStale = staleReasons.length > 0;
+  const identity = {
+    purpose,
+    validationRunId: row.validationRunId,
+    revision: row.validationRevision,
+    rulesetVersion: row.validationRulesetVersion,
+    matchesDraftRevision: row.validationRevision === row.revision,
+    staleReasons,
+    isStale,
+    queuedAt: row.validationCreatedAt.toISOString(),
+  } as const;
+
+  if (purpose === 'submission_evidence' && row.validationStatus !== 'completed') {
+    return integrityFailure('Workshop submission is not bound to a completed validation report');
+  }
+
+  if (row.validationStatus === 'queued') {
+    if (row.validationReportEnvelope !== null || row.validationStartedAt !== null) {
+      return integrityFailure('Queued Workshop validation carries terminal data');
+    }
+    return { model: { ...identity, status: 'queued', canSubmit: false }, report: null };
+  }
+  if (!row.validationStartedAt) {
+    return integrityFailure('Started Workshop validation has no start timestamp');
+  }
+  if (row.validationStatus === 'running') {
+    if (row.validationReportEnvelope !== null || row.validationCompletedAt !== null) {
+      return integrityFailure('Running Workshop validation carries terminal data');
+    }
+    return {
+      model: {
+        ...identity,
+        status: 'running',
+        startedAt: row.validationStartedAt.toISOString(),
+        canSubmit: false,
+      },
+      report: null,
+    };
+  }
+  if (
+    row.validationReportEnvelope === null
+    || !row.validationReportHash
+    || !row.validationCompletedAt
+  ) {
+    return integrityFailure('Terminal Workshop validation report is incomplete');
+  }
+
+  let report: ValidationExecutionReportDataV1;
+  try {
+    report = decodeValidationExecutionReport(
+      row.validationReportEnvelope,
+      row.validationReportHash,
+    ).envelope.data;
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Workshop validation report is not current-readable');
+  }
+  if (
+    report.status !== row.validationStatus
+    || report.validationRunId !== row.validationRunId
+    || report.snapshotId !== row.validationSnapshotId
+    || report.draftId !== row.draftId
+    || report.revision !== row.validationRevision
+    || report.snapshotHash !== row.validationSnapshotHash
+    || report.rulesetVersion !== row.validationRulesetVersion
+    || report.sourceDraftHash !== row.snapshotSourceDraftHash
+    || report.catalogHash !== row.snapshotCatalogHash
+  ) {
+    return integrityFailure('Workshop validation report does not match its run lineage');
+  }
+
+  if (report.status === 'failed') {
+    return {
+      model: {
+        ...identity,
+        status: 'failed',
+        startedAt: row.validationStartedAt.toISOString(),
+        failedAt: row.validationCompletedAt.toISOString(),
+        failure: report.failure,
+        canSubmit: false,
+      },
+      report,
+    };
+  }
+  if (
+    row.validationErrorCount !== report.summary.errorCount
+    || row.validationWarningCount !== report.summary.warningCount
+    || row.validationInfoCount !== report.summary.infoCount
+  ) {
+    return integrityFailure('Workshop validation finding counts do not match the report');
+  }
+  if (purpose === 'submission_evidence' && report.summary.gate !== 'passed') {
+    return integrityFailure('Workshop submission is not bound to a passing validation report');
+  }
+  // Keeping the decoded Draft live here makes the integrity dependency explicit:
+  // no report reaches a browser unless the source Draft also decoded successfully.
+  void draft;
+  return {
+    model: {
+      ...identity,
+      status: 'completed',
+      startedAt: row.validationStartedAt.toISOString(),
+      completedAt: row.validationCompletedAt.toISOString(),
+      summary: report.summary,
+      canSubmit: purpose === 'draft_gate' && report.summary.gate === 'passed' && !isStale,
+    },
+    report,
+  };
+}
+
+function projectRejection(row: EditorContextRow) {
+  if (row.revisedFromSubmissionId) {
+    if (row.revisedSubmissionId !== row.revisedFromSubmissionId) {
+      return integrityFailure('Workshop revision source submission is missing');
+    }
+    return decodeRejection({
+      submissionId: row.revisedSubmissionId,
+      decisionId: row.revisedDecisionId,
+      outcome: row.revisedDecisionOutcome,
+      detailsEnvelope: row.revisedDecisionDetailsEnvelope,
+      detailsHash: row.revisedDecisionDetailsHash,
+      decidedAt: row.revisedDecidedAt,
+    });
+  }
+  if (row.decisionId === null && row.decisionOutcome === null) return null;
+  if (row.decisionOutcome !== 'rejected') return null;
+  return decodeRejection({
+    submissionId: row.submissionId,
+    decisionId: row.decisionId,
+    outcome: row.decisionOutcome,
+    detailsEnvelope: row.decisionDetailsEnvelope,
+    detailsHash: row.decisionDetailsHash,
+    decidedAt: row.decidedAt,
+  });
+}
+
+function assertApprovedDecision(row: EditorContextRow): void {
+  if (
+    !row.submissionId
+    || !row.decisionId
+    || row.decisionOutcome !== 'approved'
+    || row.decisionDetailsEnvelope === null
+    || !row.decisionDetailsHash
+    || !row.decidedAt
+  ) {
+    return integrityFailure('Approved Workshop decision lineage is incomplete');
+  }
+  try {
+    if (
+      sha256CanonicalJson(row.decisionDetailsEnvelope).sha256
+      !== row.decisionDetailsHash
+      || reviewDecisionDetailsCodec.decode(row.decisionDetailsEnvelope).data.outcome
+        !== 'approved'
+    ) {
+      return integrityFailure('Approved Workshop decision details do not match');
+    }
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Approved Workshop decision is not current-readable');
+  }
+}
+
+function assertEditorLineageByStatus(row: EditorContextRow): void {
+  const hasSubmission = row.submissionId !== null;
+  const hasDecision = row.decisionId !== null || row.decisionOutcome !== null;
+  const hasPublication = row.releasePublicationId !== null;
+
+  if (row.workflowStatus === 'draft') {
+    if (hasSubmission || hasDecision || hasPublication) {
+      return integrityFailure('Editable Workshop workflow carries terminal evidence');
+    }
+    return;
+  }
+  if (!hasSubmission) {
+    return integrityFailure('Non-draft Workshop workflow has no submission');
+  }
+  if (row.workflowStatus === 'awaiting_review') {
+    if (hasDecision || hasPublication) {
+      return integrityFailure('Pending Workshop review carries a decision');
+    }
+    return;
+  }
+  if (row.workflowStatus === 'rejected') {
+    if (row.decisionOutcome !== 'rejected' || hasPublication) {
+      return integrityFailure('Rejected Workshop workflow lineage is inconsistent');
+    }
+    void projectRejection(row);
+    return;
+  }
+
+  assertApprovedDecision(row);
+  const publication = projectPublication(row);
+  if (!hasPublication || !publication) {
+    return integrityFailure('Approved Workshop publication state is inconsistent');
+  }
+  try {
+    projectAuthorPublicationStage(row.workflowStatus, publication.status);
+  } catch {
+    return integrityFailure('Approved Workshop publication state is inconsistent');
+  }
+}
+
+async function loadEditorEvidence(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+): Promise<EditorEvidenceRow> {
+  const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
+  const revisedDecision = alias(workshopReviewDecisions, 'authoring_revised_decision');
+  const latestValidation = latestValidationSubquery(transaction);
+  const latestAttempt = latestAttemptSubquery(transaction);
+
+  const [row] = await transaction.select({
+    validationRunId: latestValidation.validationRunId,
+    validationSnapshotId: latestValidation.snapshotId,
+    validationRevision: latestValidation.revision,
+    validationRulesetVersion: latestValidation.rulesetVersion,
+    validationSnapshotHash: latestValidation.snapshotHash,
+    validationStatus: latestValidation.status,
+    validationReportEnvelope: latestValidation.reportEnvelope,
+    validationReportHash: latestValidation.reportHash,
+    validationErrorCount: latestValidation.errorCount,
+    validationWarningCount: latestValidation.warningCount,
+    validationInfoCount: latestValidation.infoCount,
+    validationCreatedAt: latestValidation.createdAt,
+    validationStartedAt: latestValidation.startedAt,
+    validationCompletedAt: latestValidation.completedAt,
+    persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
+    persistedSnapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    snapshotPackageRecordId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageRecordId}'
+    `,
+    snapshotPackageId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageId}'
+    `,
+    snapshotPackageType: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageType}'
+    `,
+    snapshotWorkItemId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,workItemId}'
+    `,
+    snapshotDraftId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,draftId}'
+    `,
+    snapshotRevision: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,revision}'
+    `,
+    snapshotSourceDraftHash: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,sourceDraftHash}'
+    `,
+    snapshotCatalogHash: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,catalogHash}'
+    `,
+    snapshotBaseReleaseId: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,releaseId}'
+    `,
+    snapshotBaseReleaseVersion: sql<string | null>`
+      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,version}'
+    `,
+    decisionId: workshopReviewDecisions.decisionId,
+    decisionOutcome: workshopReviewDecisions.outcome,
+    decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
+    decisionDetailsHash: workshopReviewDecisions.detailsHash,
+    decidedAt: workshopReviewDecisions.decidedAt,
+    revisedSubmissionId: revisedSubmission.submissionId,
+    revisedDecisionId: revisedDecision.decisionId,
+    revisedDecisionOutcome: revisedDecision.outcome,
+    revisedDecisionDetailsEnvelope: revisedDecision.detailsEnvelope,
+    revisedDecisionDetailsHash: revisedDecision.detailsHash,
+    revisedDecidedAt: revisedDecision.decidedAt,
+    ...publicationEvidenceSelection(latestAttempt),
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopAuthoringDrafts.workItemId,
+    ),
+  ).leftJoin(
+    latestValidation,
+    context.row.submissionValidationRunId
+      ? eq(latestValidation.validationRunId, context.row.submissionValidationRunId)
+      : and(
+          eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
+          eq(latestValidation.selectionRank, 1),
+        ),
+  ).leftJoin(
+    workshopValidationSnapshots,
+    eq(workshopValidationSnapshots.snapshotId, latestValidation.snapshotId),
+  ).leftJoin(
+    workshopSubmissionLineage,
+    eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
+  ).leftJoin(
+    workshopReviewDecisions,
+    eq(workshopReviewDecisions.submissionId, workshopSubmissionLineage.submissionId),
+  ).leftJoin(
+    revisedSubmission,
+    eq(
+      revisedSubmission.submissionId,
+      workshopPackageVersionWorkflows.revisedFromSubmissionId,
+    ),
+  ).leftJoin(
+    revisedDecision,
+    eq(revisedDecision.submissionId, revisedSubmission.submissionId),
+  ).leftJoin(
+    workshopReleasePublications,
+    eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
+  ).leftJoin(
+    latestAttempt,
+    and(
+      eq(
+        latestAttempt.releasePublicationId,
+        workshopReleasePublications.releasePublicationId,
+      ),
+      eq(latestAttempt.selectionRank, 1),
+    ),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, context.row.draftId),
+    eq(workshopPackageVersionWorkflows.workItemId, context.row.workItemId),
+  )).limit(1);
+
+  if (!row) return integrityFailure('Workshop editor evidence source is missing');
+  return row as EditorEvidenceRow;
+}
+
+async function loadEditorContext(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+): Promise<LoadedEditorContext | null> {
+  const context = await loadDraftContext(transaction, actor, draftId);
+  if (!context) return null;
+  const evidence = await loadEditorEvidence(transaction, context);
+  const row: EditorContextRow = { ...context.row, ...evidence };
+  assertEditorLineageByStatus(row);
+  if (
+    row.submissionId !== null
+    && (
+      row.validationRunId !== row.submissionValidationRunId
+      || row.validationSnapshotId !== row.submissionSnapshotId
+      || row.validationRevision !== row.submissionRevision
+      || row.validationSnapshotHash !== row.submissionSnapshotHash
+      || row.validationRulesetVersion !== row.submissionRulesetVersion
+      || row.validationReportHash !== row.submissionReportHash
+      || row.submissionDraftId !== row.draftId
+      || row.submissionRevision !== row.revision
+    )
+  ) {
+    return integrityFailure('Workshop submission validation evidence does not match its bound run');
+  }
+  const currentValidation = row.workflowStatus === 'draft' && row.validationRunId
+    ? {
+        rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+        catalogHash: (await validationCatalog.readCurrent(transaction)).catalogHash,
+      }
+    : null;
+  return {
+    ...context,
+    row,
+    validation: decodeValidation(row, context.draft, currentValidation),
+  };
+}
+
+function editorPermissions(context: LoadedDraftContext) {
+  const { actor, row } = context;
+  const removed = row.deletedAt !== null;
+  const canMutate = canMutatePackage(actor, row.packageType);
+  const editable = !removed
+    && row.workflowStatus === 'draft'
+    && row.frozenAt === null
+    && canMutate;
+  return {
+    canEdit: editable,
+    canValidate: editable,
+    canSubmit: editable && hasWorkshopCapability(
+      actor,
+      row.packageType === 'dlc' ? 'manage_dlc' : 'submit_owned_mod',
+    ),
+    canDeletePackage: canMutate && !removed && row.firstPublishedAt === null,
+    canCreateRejectedRevision: !removed
+      && canMutate
+      && row.workflowStatus === 'rejected'
+      && row.activeWorkItemId === null,
+    canCreateNextVersion: !removed
+      && canMutate
+      && context.row.latestReleaseId !== null
+      && row.activeWorkItemId === null,
+    canViewPrivateAssets: true,
+  };
+}
+
+function submissionDescriptor(row: EditorContextRow) {
+  if (row.submissionId === null) return null;
+  if (!row.submissionVersion || !row.submittedAt) {
+    return integrityFailure('Workshop submission descriptor is incomplete');
+  }
+  return {
+    submissionId: row.submissionId,
+    version: row.submissionVersion,
+    submittedAt: row.submittedAt.toISOString(),
+  };
+}
+
+function readEditorShell(context: LoadedEditorContext) {
+  const { row, draft } = context;
+  if (!row.packageId) return integrityFailure('Workshop package ID is missing');
+  const stage = row.workflowStatus === 'approved' || row.workflowStatus === 'published'
+    ? projectAuthorPublicationStage(
+        row.workflowStatus,
+        projectPublication(row)?.status
+          ?? integrityFailure('Approved Workshop editor has no publication'),
+      )
+    : row.workflowStatus;
+  return boundedResponse('editor shell', workshopAuthoringEditorReadModelSchemaV1.parse({
+    package: {
+      packageRecordId: row.packageRecordId,
+      packageId: row.packageId,
+      packageType: row.packageType,
+      slug: row.slug,
+      removedAt: row.deletedAt?.toISOString() ?? null,
+    },
+    stage,
+    draft: {
+      draftId: row.draftId,
+      revision: row.revision,
+      frozen: row.frozenAt !== null,
+      updatedAt: row.draftUpdatedAt.toISOString(),
+    },
+    contentSummary: {
+      dependencyCount: Object.keys(draft.dependencies).length,
+      conflictCount: Object.keys(draft.conflicts).length,
+      entryCount: Object.keys(draft.entries).length,
+      assetCount: Object.keys(draft.assets).length,
+      styleCount: Object.keys(draft.styles).length,
+      hasReadme: draft.readme !== null,
+    },
+    baseRelease: releaseDescriptor(
+      row.baseReleaseId,
+      row.baseReleaseVersion,
+      row.baseReleasePublishedAt,
+    ),
+    latestRelease: releaseDescriptor(
+      row.latestReleaseId,
+      row.latestReleaseVersion,
+      row.latestReleasePublishedAt,
+    ),
+    validation: context.validation?.model ?? null,
+    submission: submissionDescriptor(row),
+    rejection: projectRejection(row),
+    publication: projectPublication(row),
+    permissions: editorPermissions(context),
+  }));
+}
+
+export type AuthoringEditorQueryOptions = Readonly<{
+  validationCatalog?: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+}>;
+
+function validationCatalog(
+  options: AuthoringEditorQueryOptions,
+): WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
+  return options.validationCatalog ?? createDrizzleWorkshopValidationCatalogPort();
+}
+
+export async function readAuthoringEditorShell(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  options: AuthoringEditorQueryOptions = {},
+) {
+  const context = await loadEditorContext(
+    transaction,
+    actor,
+    draftId,
+    validationCatalog(options),
+  );
+  return context ? readEditorShell(context) : null;
+}
+
+export async function readAuthoringEditorPageBundle(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  options: AuthoringEditorQueryOptions = {},
+): Promise<WorkshopAuthoringEditorPageBundle | null> {
+  const context = await loadEditorContext(
+    transaction,
+    actor,
+    draftId,
+    validationCatalog(options),
+  );
+  if (!context) return null;
+  return Object.freeze({
+    editor: readEditorShell(context),
+    assets: await readAssets(transaction, context),
+    getBasic: () => readEditorBasic(context),
+    getRelations: () => readEditorRelations(context),
+    getEntryList: () => readEntryList(context),
+    getEntry: (entryId: string) => readEntry(context, entryId),
+    getReadme: () => readReadme(context),
+    getStyleList: () => readStyleList(context),
+    getStyle: (path: string) => readStyle(context, path),
+  });
+}
+
+export async function readAuthoringValidationFindings(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  address: Readonly<{ draftId: string; offset: number }>,
+  options: AuthoringEditorQueryOptions = {},
+) {
+  if (!Number.isSafeInteger(address.offset) || address.offset < 0) return null;
+  const context = await loadEditorContext(
+    transaction,
+    actor,
+    address.draftId,
+    validationCatalog(options),
+  );
+  if (!context) return null;
+  const report = context.validation?.report;
+  if (!report || report.status !== 'completed') return null;
+  const findings = report.findings.slice(
+    address.offset,
+    address.offset + WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
+  );
+  const nextOffset = address.offset + findings.length < report.findings.length
+    ? address.offset + findings.length
+    : null;
+  return boundedResponse(
+    'validation findings',
+    workshopAuthoringValidationFindingsPageSchemaV1.parse({
+      validationRunId: report.validationRunId,
+      findings,
+      total: report.findings.length,
+      nextOffset,
+    }),
+  );
+}

@@ -1,0 +1,138 @@
+import 'server-only';
+
+import type { WorkshopActor } from '@/modules/identity/domain';
+import {
+  requirePublicationRetryCapability,
+  reviewSubmissionIdSchema,
+  submissionRejectionReadModelSchemaV1,
+  WorkshopReviewError,
+  type SubmissionRejectionReadModelV1,
+  type WorkshopReviewErrorCode,
+} from '@/modules/review/domain';
+
+import type {
+  ReviewPersistenceResult,
+  ReviewSubmissionRead,
+  WorkshopReviewReadPersistence,
+} from './persistence';
+
+const failureMessages: Readonly<Record<WorkshopReviewErrorCode, string>> = {
+  SUBMISSION_NOT_FOUND: 'The requested Workshop submission does not exist',
+  SUBMISSION_NOT_REVIEWABLE: 'The Workshop submission is not awaiting review',
+  SUBMISSION_ALREADY_DECIDED: 'The Workshop submission already has a different decision',
+  SUBMISSION_SNAPSHOT_CONFLICT: 'The Workshop submission snapshot is stale',
+  REVIEW_FORBIDDEN: 'The Workshop reviewer does not have the required permission',
+  REVIEW_DEPENDENCY_INVALID: 'The Workshop submission is no longer publishable',
+  REVIEW_FEEDBACK_LOCATOR_INVALID: 'The Workshop review feedback locator is invalid',
+  REVIEW_REVISION_CONFLICT: 'The rejected Workshop revision conflicts with current state',
+  REVIEW_DATA_INTEGRITY_FAILED: 'Persisted Workshop review data is inconsistent',
+  REVIEW_INFRASTRUCTURE_FAILED: 'Workshop review could not complete',
+};
+
+export function reviewFailure(
+  code: WorkshopReviewErrorCode,
+  message = failureMessages[code],
+): WorkshopReviewError {
+  return new WorkshopReviewError(code, message);
+}
+
+export function unwrapReviewPersistence<Value>(
+  result: ReviewPersistenceResult<Value>,
+): Value {
+  if (result.ok) return result.value;
+  throw reviewFailure(result.code);
+}
+
+export function canReviewPackageType(
+  actor: WorkshopActor,
+  packageType: 'dlc' | 'mod',
+): boolean {
+  try {
+    requirePublicationRetryCapability(actor, packageType);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function allowedReviewPackageTypes(
+  actor: WorkshopActor,
+): readonly ('dlc' | 'mod')[] {
+  return (['dlc', 'mod'] as const).filter((packageType) => (
+    canReviewPackageType(actor, packageType)
+  ));
+}
+
+export function canReviewSubmission(
+  actor: WorkshopActor,
+  submission: ReviewSubmissionRead,
+): boolean {
+  return canReviewPackageType(actor, submission.queueItem.packageType);
+}
+
+export function requireVisibleReviewAccess(
+  actor: WorkshopActor,
+  submission: ReviewSubmissionRead,
+): void {
+  if (!canReviewSubmission(actor, submission)) {
+    throw reviewFailure('SUBMISSION_NOT_FOUND');
+  }
+}
+
+export async function readReviewSubmission<Transaction>(
+  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>,
+  transaction: Transaction,
+  rawSubmissionId: unknown,
+): Promise<ReviewSubmissionRead> {
+  const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
+  return unwrapReviewPersistence(
+    await persistence.readSubmission(transaction, submissionId),
+  );
+}
+
+export function canReadSubmissionDiff(
+  actor: WorkshopActor,
+  submission: ReviewSubmissionRead,
+): boolean {
+  if (actor.status !== 'active') return false;
+  return submission.queueItem.packageType === 'mod'
+    && submission.queueItem.ownerProfileId === actor.profileId
+    || canReviewSubmission(actor, submission);
+}
+
+export async function readReviewSubmissionRejection<Transaction>(
+  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>,
+  actor: WorkshopActor,
+  transaction: Transaction,
+  rawSubmissionId: unknown,
+): Promise<SubmissionRejectionReadModelV1> {
+  const submission = await readReviewSubmission(
+    persistence,
+    transaction,
+    rawSubmissionId,
+  );
+  if (!canReadSubmissionDiff(actor, submission)) {
+    throw reviewFailure('SUBMISSION_NOT_FOUND');
+  }
+  const decision = submission.decision;
+  if (decision?.outcome !== 'rejected') {
+    throw reviewFailure('SUBMISSION_NOT_REVIEWABLE');
+  }
+  return submissionRejectionReadModelSchemaV1.parse({
+    decisionId: decision.decisionId,
+    submissionId: decision.submissionId,
+    packageRecordId: decision.packageRecordId,
+    workItemId: decision.workItemId,
+    snapshotId: decision.snapshotId,
+    snapshotHash: decision.snapshotHash,
+    validationRunId: decision.validationRunId,
+    rulesetVersion: decision.rulesetVersion,
+    reportHash: decision.reportHash,
+    contentHash: decision.contentHash,
+    packageId: decision.packageId,
+    version: decision.version,
+    reason: decision.reason,
+    feedback: decision.feedback,
+    decidedAt: decision.decidedAt,
+  });
+}

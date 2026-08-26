@@ -14,6 +14,14 @@
       "cloudflare": "./src/platform/providers/cloudflare/blob.ts",
       "default": "./src/platform/providers/vercel/blob.ts"
     },
+    "#workshop/provider/blob-config": {
+      "cloudflare": "./src/platform/providers/cloudflare/blob-config.ts",
+      "default": "./src/platform/providers/vercel/blob-config.ts"
+    },
+    "#workshop/provider/blob-read": {
+      "cloudflare": "./src/platform/providers/cloudflare/blob-read.ts",
+      "default": "./src/platform/providers/vercel/blob-read.ts"
+    },
     "#workshop/provider/cache-headers": {
       "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
       "default": "./src/platform/providers/vercel/cache-headers.ts"
@@ -39,9 +47,13 @@
       "cloudflare": "./src/platform/providers/cloudflare/download-ranking-runtime.ts",
       "default": "./src/platform/providers/vercel/download-ranking-runtime.ts"
     },
-    "#workshop/provider/image": {
-      "cloudflare": "./src/platform/providers/cloudflare/image.ts",
-      "default": "./src/platform/providers/vercel/image.ts"
+    "#workshop/provider/image-normalizer": {
+      "cloudflare": "./src/platform/providers/cloudflare/image-normalizer.ts",
+      "default": "./src/platform/providers/vercel/image-normalizer.ts"
+    },
+    "#workshop/provider/publication-image-verifier": {
+      "cloudflare": "./src/platform/providers/cloudflare/publication-image-verifier.ts",
+      "default": "./src/platform/providers/vercel/publication-image-verifier.ts"
     },
     "#workshop/provider/maintenance-relays": {
       "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/maintenance-relays.ts",

@@ -2,7 +2,6 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopImageNormalizerVersionSchema } from '@/modules/assets/domain';
-import { sha256Schema } from '@/modules/content/domain';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';
@@ -70,6 +69,11 @@ import {
   sha256CanonicalJson,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
+import {
+  decodePersistedValidationRun as decodePersistedRun,
+  readDrizzleValidationRun,
+  readValidationRunRow as readRunRow,
+} from './drizzle-run-read';
 import type {
   ValidationReleaseAuthoringSnapshotDecoder,
 } from './inherited-release-source';
@@ -79,7 +83,6 @@ import type {
   ClaimedValidationRun,
   EncodedSubmissionContent,
   LockedSubmissionTarget,
-  PersistedValidationRunRead,
   PreparedValidationRun,
   ValidationPersistenceResult,
   ValidationRunPreparationAdmissionInput,
@@ -112,84 +115,6 @@ function exactCanonicalValue(left: unknown, right: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-type RunRow = typeof workshopValidationRuns.$inferSelect;
-
-async function decodePersistedRun(
-  transaction: WorkshopDatabaseTransaction,
-  run: RunRow,
-): Promise<PersistedValidationRunRead | null> {
-  const [lineage] = await transaction.select({
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
-    draftId: workshopValidationSnapshots.draftId,
-    revision: workshopValidationSnapshots.revision,
-    catalogHash: sql<string>`${workshopValidationSnapshots.contentEnvelope}
-      #>> '{data,catalogHash}'`,
-    currentRevision: workshopAuthoringDrafts.revision,
-    currentWorkflowStatus: workshopPackageVersionWorkflows.status,
-    draftFrozenAt: workshopAuthoringDrafts.frozenAt,
-  }).from(workshopValidationSnapshots).innerJoin(
-    workshopAuthoringDrafts,
-    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
-  ).innerJoin(
-    workshopPackageVersionWorkflows,
-    eq(
-      workshopPackageVersionWorkflows.workItemId,
-      workshopValidationSnapshots.workItemId,
-    ),
-  ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId));
-  if (!lineage) return null;
-
-  try {
-    const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
-    const catalogHash = sha256Schema.parse(lineage.catalogHash);
-    let reportHash: string | null = null;
-    let report: ValidationExecutionReportDataV1 | null = null;
-    if (run.reportEnvelope !== null) {
-      if (run.reportHash === null) return null;
-      reportHash = sha256Schema.parse(run.reportHash);
-      report = decodeValidationExecutionReport(
-        run.reportEnvelope,
-        reportHash,
-      ).envelope.data;
-    } else if (run.reportHash !== null) {
-      return null;
-    }
-    return Object.freeze({
-      validationRunId: run.validationRunId,
-      snapshotId: run.snapshotId,
-      draftId: lineage.draftId,
-      revision: lineage.revision,
-      snapshotHash,
-      catalogHash,
-      rulesetVersion: run.rulesetVersion,
-      status: run.status,
-      createdAt: run.createdAt,
-      startedAt: run.startedAt,
-      completedAt: run.completedAt,
-      reportHash,
-      report,
-      currentRevision: lineage.currentRevision,
-      currentWorkflowStatus: lineage.currentWorkflowStatus,
-      draftFrozen: lineage.draftFrozenAt !== null,
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function readRunRow(
-  transaction: WorkshopDatabaseTransaction,
-  validationRunId: string,
-  lock = false,
-): Promise<RunRow | undefined> {
-  const query = transaction.select().from(workshopValidationRuns).where(eq(
-    workshopValidationRuns.validationRunId,
-    validationRunId,
-  ));
-  const rows = lock ? await query.for('update') : await query;
-  return rows[0];
 }
 
 function verifyEncodedSubmissionContent(
@@ -1163,44 +1088,7 @@ export function createDrizzleWorkshopValidationPersistence(
         : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
 
-    async readRun(transaction, record) {
-      const [visibility] = await transaction.select({
-        packageType: workshopPackages.type,
-        ownerProfileId: workshopPackages.ownerProfileId,
-      }).from(workshopValidationRuns).innerJoin(
-        workshopValidationSnapshots,
-        eq(
-          workshopValidationSnapshots.snapshotId,
-          workshopValidationRuns.snapshotId,
-        ),
-      ).innerJoin(
-        workshopPackages,
-        eq(
-          workshopPackages.packageRecordId,
-          workshopValidationSnapshots.packageRecordId,
-        ),
-      ).where(and(
-        eq(workshopValidationRuns.validationRunId, record.validationRunId),
-        isNull(workshopPackages.deletedAt),
-      ));
-      if (
-        !visibility
-        || !hasWorkshopPackageMutationCapability(
-          record.actor,
-          visibility.packageType,
-          visibility.ownerProfileId,
-          'submit_owned_mod',
-        )
-      ) {
-        return failure('VALIDATION_RUN_NOT_FOUND');
-      }
-      const run = await readRunRow(transaction, record.validationRunId);
-      if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
-      const persisted = await decodePersistedRun(transaction, run);
-      return persisted
-        ? success(persisted)
-        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
-    },
+    readRun: readDrizzleValidationRun,
 
     async beginSubmission(transaction, record) {
       const [lookup] = await transaction.select({

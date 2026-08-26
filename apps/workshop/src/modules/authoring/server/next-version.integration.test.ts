@@ -7,7 +7,7 @@ import {
   WorkshopAuthoringError,
 } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@/modules/publication/domain/release-authoring-snapshot';
@@ -31,6 +31,7 @@ import {
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
+import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopAuthoringService } from './service';
 
 const ids = {
@@ -556,7 +557,7 @@ describe('Workshop next-version Draft persistence', () => {
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
     const loaded = await readCurrentDraft(ids.draft);
-    await expect(inTransaction((transaction) => authoring.updateBasic(
+    await expect(inTransaction((transaction) => updateWorkshopDraftBasic(
       owner,
       transaction,
       {
@@ -786,7 +787,7 @@ describe('Workshop next-version Draft persistence', () => {
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
     const loaded = await readCurrentDraft(ids.draft);
-    await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
       schemaVersion: 1,
       data: {
         draftId: ids.draft,
@@ -850,7 +851,7 @@ describe('Workshop next-version Draft persistence', () => {
         { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
       ));
       const loaded = await readCurrentDraft(ids.draft);
-      await inTransaction((transaction) => authoring.updateBasic(owner, transaction, {
+      await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
         schemaVersion: 1,
         data: {
           draftId: ids.draft,

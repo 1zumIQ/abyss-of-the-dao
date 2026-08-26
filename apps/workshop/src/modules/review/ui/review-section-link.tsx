@@ -1,3 +1,5 @@
+'use client';
+
 import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 
 import type { ReviewSubmissionSectionQueryV1 } from '@/modules/review/domain';

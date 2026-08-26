@@ -3,11 +3,13 @@
 import type {
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { RefreshActionButton } from '@/modules/shell/ui';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 import {
   ReviewEntryView,
   reviewEntryTypeLabels,
-} from '@/modules/review/ui';
+} from '@/modules/review/ui/display/ReviewEntryView';
 
 import { useReviewSubmissionEntry } from './hooks';
 

@@ -1,8 +1,10 @@
-import { workshopPublicationHttpHandlers } from './_lib/runtime-handlers';
+import {
+  listWorkshopPublicationOperationsHttpHandler,
+} from './_lib/read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request): Promise<Response> {
-  return workshopPublicationHttpHandlers.listPublicationOperations(request);
+  return listWorkshopPublicationOperationsHttpHandler(request);
 }

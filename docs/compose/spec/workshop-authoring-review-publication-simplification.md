@@ -1,7 +1,7 @@
 ---
 feature: workshop-authoring-review-publication-simplification
 status: in-progress
-updated: 2026-08-25
+updated: 2026-08-26
 branch: preview-cf
 commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac, 6f3514b44
 ---
@@ -330,6 +330,137 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   私有页加载时无用户意图地预取公开目录。保留 href、可访问名称与正常点击导航行为，不新增 prefetch
   配置层或特殊 runtime 分支。
 
+### [S10.6] T13 Phase A: route capability graph and ownership baseline
+
+2026-08-26 在任何 production source 修改前，以 `39f8beb7b` 为基线重新核对 T12–T14，而不是依赖旧
+checkbox。开场 `git status --short` 只报告一个空的 `apps/workshop/src/platform/canonical-json/` 中间目录；
+`git diff --stat`、`git diff` 与 `git ls-files --others --exclude-standard` 均无内容。逐项确认该目录为空后仅以
+显式路径移除，随后 `git status --short --untracked-files=all` 为空。审计期间另一个并发工作把根
+`AGENTS.md` 改为新的 guardrails；该修改不是本任务产生，必须原样保护、排除于本任务统计和提交。
+
+源码证据复用 `tooling/verification/module-boundaries/graph.ts`，从仓库 production source roots 建图并只遍历
+`!typeOnly && !dynamic` 的本地静态边；Next 隐式 layouts 作为额外 seed，Cloudflare/Vercel 的真实第三方
+bundle/trace 仍分别由 fresh build artifact 补证。下表中的模块数量只用于定位 baseline，不作为测试阈值；
+回归 gate 只断言具体 forbidden capability 不再可达，并在失败时报告首条最短链。
+
+| 入口 | 实际需要的能力 | 当前业务 owner | 当前不合理的传递层 | 当前 forbidden closure | 计划后的唯一 owner |
+| --- | --- | --- | --- | --- | --- |
+| G1 `dashboard/page.tsx`、`api/authoring/dashboard/route.ts` | verified session、read-only actor、Dashboard query | `identity/server/drizzle-profile-persistence.ts` 的只读事务；`authoring/server/drizzle-read-model.ts:1472` | `authoring-page` / read handler → 通用 `request-identity-runtime` | `request-identity-runtime.ts:8` → Registry governance barrel → publication governance runtime/完整 mutation persistence；page 另经 broad domain barrel 到 publication build-plan | 一个真正只暴露 `readActor`/`withReadOnlyActor` 的 Identity leaf；Dashboard query 保持单一 owner并从 mixed read model 移出 |
+| G2 `api/validation-runs/[runId]/route.ts` | read-only actor、run row/visibility、current catalog/version、status projection | `validation/server/drizzle-persistence.ts:1166` 的 DB read；`service.ts:112` 的 projection | route → aggregate handlers → `read-runtime` → full request/execution service；`executionRuntimeRequired` throwing stub | `execution-runtime.ts`、active executable rules、runner、mixed writer persistence，以及 Registry publication identity | 一个 Validation run-status query/handler leaf；persisted-run decoder/read 与 projection 各保留一份共享低层 owner，POST execution 反向复用 |
+| G3 Dashboard/create/editor pages 与 dashboard/create/editor API | Dashboard projection；package-create authorization/mutation；editor workspace query，三者按真实页面分开 | Dashboard 与 editor 目前同在 2,183 行 `drizzle-read-model.ts`；create client operation 在 mixed `ui/api/packages.ts` | 12-method read model → mirror request service → `read-runtime`；create API 经 20-method authoring runtime；create page为权限加载完整 Dashboard | create API 到 Registry relation catalog、asset rewrite、cleanup、package deletion、PostCSS；create client 到 Review/delete；Dashboard/create/editor UI 本身当前已互不误带 | 独立 Dashboard query、package-create operation、editor query；共享现有 materialization/SQL primitives，移动后删除旧 method body与 aggregates |
+| G4 basic/readme/style/entry `route.ts`（同文件含 GET 与 PUT/DELETE） | ordinary section read；一组共享的 section mutation；identity、transaction、CAS、quota、materialization | 读投影在 `drizzle-read-model.ts:1773` 起；mutation orchestration 在 `authoring/server/service.ts:331` 起；reducers 与 `applyDraftUpdate` 已是低层 owner | route 同时经 full read handlers/read runtime 与 full mutation handlers/runtime/request service/service | Registry relation/card catalog、resource-reference rewrite、cleanup/GC、package deletion、Review/Validation evidence、PostCSS；首边为 `authoring-runtime-handlers.ts:5` → `authoring/server/runtime.ts` | 一个 ordinary section read owner和一个 basic/readme/style/entry mutation owner；直接复用 `applyDraftUpdate`/slice materialization，删除 aggregate methods/wrappers |
+| G5 Review queue/detail/section/rejection 与 asset preview；decision；publication GET/retry | DB-only reads；两阶段 DB→Blob preview；精确 mutation；publication read/retry | SQL/projection 分散在 mixed Review persistence/service；preview owner为 `review/server/asset-preview.ts`；publication read/retry分别已有 administration/request-orchestration owner | 11-method route service → request service → full Review service；两份 runtime/两份 rejected-revision locator；publication status full service + retry stub | DB reads误带 executable rules、full Blob upload/write adapter、rejected-revision/decision、Registry mutation persistence；decision也误带 asset preview；publication GET有 Registry mutation和 retry stub | DB-only Review read query group；独立 Blob preview leaf；现有 decision/rejected-revision/publication owners按真实依赖直接组合；删除 operational/full runtimes、locators与 stubs |
+| G6 `ReviewQueueData`、`ReviewSubmissionData`、`ReviewPublicationData` 与 Review error boundary | 页面实际渲染的具体 display、form、retry、failure、navigation hooks/components | 现有 concrete component/hook 文件 | route-facing Client Component 又导入 `review/ui`、`review/ui/client`、`shell/ui` broad barrels；retry 借 mixed commands/domain barrel | submission/publication 到 Tavern controls、无关 diff/decision/forms、publication build-plan；queue 到 approve/reject/build-plan。确认 Overlay 对 retry/decision 是真实依赖，不作粗粒度禁止 | 直接导入现有 concrete component/hook/canonical protocol leaves；删除零消费者 Review UI barrels，`shell/ui` 仅缩小本组消费者 |
+| G7 upload/begin/callback/attach/cancel/preview、normalize 与 Cloudflare Queue maintenance | request operations；Blob-backed preview；normalization；expiry/GC maintenance | 全部混在 `assets/server/service.ts` 与 `drizzle-persistence.ts`；低层 bounded read 为 `platform/blob/bounded-read.ts` | route → all-handler → `image-asset-runtime` → full `WorkshopImageAssetRuntime`；normalization又构造第二个 full runtime | ordinary request 到 normalization、expiry/GC、reconciliation、full Blob/Registry provider；`Pick<FullService>` 与 `unavailableImageNormalizer` throwing stub；normalize 到 publication image verifier | 按真实依赖集合移动现有 request/preview/normalization/maintenance operations与 persistence；Queue只组合 maintenance；删除 full runtime、Pick、stub和 all-handler/request-service |
+
+首条污染边与重复 owner 审计的关键事实：
+
+- G1/G2/G5 普通读的共同首边是 `app/workshop/_lib/request-identity-runtime.ts:8`；它总是实例化
+  Registry publication governance producer。`WorkshopReadOnlyRequestIdentity` 当前反而扩展 mutation identity，
+  不是静态只读边界。
+- G2 的 `validation/server/read-runtime.ts` 与 G5 的 `review/server/operational-runtime.ts`、
+  `publication-status-runtime.ts` 明确存在 full service + throwing stub，必须删除而不是换名。
+- G3 Dashboard projection、G4 section reducer/orchestration当前都只有一份业务实现；本轮必须 move-and-delete，
+  不允许复制后保留 12/20-method aggregate。G4 route 是文件级 GET+mutation closure，不能伪称按 method tree-shake。
+- G5 的 section/readme/style/entry 当前先构造完整 submission detail，实际重复执行 catalog/resolution/diff；拆分同时
+  删除这段不需要的运行时工作。asset preview 必须保留“读事务关闭后再打开 Blob”的生命周期。
+- G6 broad Review UI barrels的 production consumers已闭合；`shell/ui` 仍有其他模块消费者，不能做全应用 barrel sweep。
+  Queue/decision retry 的确认 Overlay 是真实依赖，测试必须按 entry × forbidden target 精确判断。
+- G7 普通请求在 Cloudflare baseline 未加载 Sharp，但静态包含完整 normalization/maintenance；Vercel normalize 还会因
+  image provider re-export 同时装入 publication verifier。Outbox exact-row handoff 是 correctness contract，只有 scheduled
+  reconciliation 应从 request closure 移出。
+
+T12 基线代码审计显示原始 report envelope 已在 persistence read 时验证并返回 persisted `reportHash`，submission
+outcome 已使用该 verified hash；因此 T12 不阻塞 T13 的结构实施。仍需先用现有 additive-field 首次提交/replay与
+hash-mismatch focused tests取得实际 exit status，成功后才更新 checkbox，不另行重写 Validation contract。
+
+### [S10.7] T13/T14 final route boundaries and runtime evidence
+
+2026-08-26 的实施没有修改 persisted/cross-process schema、wire codec、migration 或公开 URL。结构变更遵循
+move-and-delete：先确定唯一业务 owner，再迁移全部消费者并删除旧 aggregate method/runtime/barrel；新增 leaf 只表达
+真实静态 import 边界、HTTP transport 或 provider/transaction lifecycle，没有 endpoint-specific
+service → request-service → runtime → handler 栈。
+
+下表以 S10.6 的真实 baseline 入口为 before，使用同一套 `!typeOnly && !dynamic` transitive graph 作为 after。
+after gate 不断言模块总数、chunk 字节或文件名形状；每个 case 只禁止真实无关 capability，并在失败时输出首条最短
+污染链。12 个 capability-group case 连同既有 public graph gate 共 16/16 通过，所有列出的 forbidden capability
+可达数均为 0。
+
+| 组 | 代表入口 | before 不合理闭包 | after 实际依赖与唯一 owner | after 证据 |
+| --- | --- | --- | --- | --- |
+| G1 | Dashboard page/API | read actor 经完整 Registry governance/publication mutation identity | `read-only-identity.ts` + `drizzle-read-only-profile-persistence.ts`；真正 mutation 仍走 Registry-backed identity | Registry governance producer、publication mutation/persistence 0 可达 |
+| G2 | `validation-runs/[runId]` GET | full Validation request/execution service、throwing executor stub、rules/runner/writer/Workflow | `run-read.ts` + `drizzle-run-read.ts` + status handler；只读 row/visibility、current catalog 与 projection | executor、rules、mixed writer persistence、Workflow/Worker/WASM 0 可达 |
+| G3 | Dashboard/create/editor page/API | 2,183-line read aggregate、12/20-method mirrors、relations/rewrite/cleanup/PostCSS 与其他页面 UI | `dashboard-query.ts`、`package-create.ts`、`editor-query.ts`；共享 `draft-read-context.ts`/`read-sql.ts` | Dashboard/create 到 editor operational、Registry relation、rewrite/cleanup/PostCSS/Review 0 可达；editor 到 Dashboard/create/Review 0 可达 |
+| G4 | basic/readme/style/entry routes | full Authoring runtime/request service/service，带 relation、resource rewrite、cleanup、delete 与 PostCSS | grouped `section-mutations.ts` + `persistWorkshopDraftMutation`；HTTP 只做 guard/decode/identity/error/response | 旧 aggregate、relation catalog、rewrite/cleanup/package deletion/PostCSS 0 可达 |
+| G5 | Review queue/detail/section/diff/rejection、asset preview、decision/publication | full Review service/request-service/runtime、operational stub、full Blob 与 Validation/Publication | DB reads=`read-operations.ts`；Blob preview=`asset-preview.ts`；decision/publication/rejected revision 各用已有精确 operation | DB reads 到 Blob/executor/Publication/Registry mutation 0 可达；preview 到 maintenance/normalizer/decision/publication 0 可达；mutation 到旧 operational stack 0 可达 |
+| G6 | Review queue/submission/publication Client Components 与 error boundary | `review/ui`、`review/ui/client`、`review/ui/data`、`shell/ui` broad barrels，带 Tavern/editor/无关 Review UI | route-facing component/hook 直接 import concrete display/form/retry/navigation leaf | broad Review/Shell barrels、Tavern controls、editor/local-preview UI 0 可达；fresh 两平台 build 通过 |
+| G7 | upload/token/callback/attach/cancel/preview、normalize、Cloudflare maintenance | full `WorkshopImageAssetRuntime`、`Pick<FullService>`、normalizer stub、maintenance/GC/reconciliation/full provider | upload、attachment、preview、normalization、maintenance 按真实依赖集合分组；Blob read、normalizer、publication verifier 为真实 provider leaf | ordinary request 到 normalizer/maintenance/reconciliation/Sharp 0 可达；normalize 到 maintenance/full runtime 0 可达；maintenance 反向到 request/normalize operations 0 可达 |
+
+最终 owner 与删除关系如下；表中的 factory 只出现在需要 transaction/provider/lifecycle 组合的边界，并且直接返回承载
+业务行为的 operation，不存在镜像 interface 或只传递调用的 request-service/runtime。
+
+| 业务行为 | 最终唯一 owner | 共享 primitive | 删除的旧 owner/wrapper |
+| --- | --- | --- | --- |
+| read-only actor/session | `identity/server/read-only-identity.ts` | 既有 session decode、authorization、profile transaction | mixed read/mutation identity body；read path 的 Registry composition |
+| Validation run/status read | `validation/server/run-read.ts`、`drizzle-run-read.ts` | persisted run decoder、result/status projection | `read-runtime.ts`、GET runtime handler、executor throwing stub |
+| Dashboard/editor/section read | `dashboard-query.ts`、`editor-query.ts`、`section-read-query.ts` | `draft-read-context.ts`、`read-sql.ts`、publication/rejection evidence | `drizzle-read-model.ts`、read-model request service/runtime、server barrel、broad page helper |
+| package create | `package-create.ts` + `drizzle-package-create.ts` | mutation identity、transaction、quota/current Draft primitives | aggregate create methods、mixed client package API import |
+| basic/readme/style/entry mutation | `section-mutations.ts` | existing reducers、`applyDraftUpdate`、CAS/quota/materialization/hash | aggregate methods、request mutation facade、writer ports/factories与 runtime handlers |
+| Review DB reads | `review/server/read-operations.ts` + `drizzle-read-persistence.ts` | visibility、catalog baseline、transport projection | Review service/request-service/runtime/operational runtime、mixed Drizzle persistence |
+| Review Blob preview | `review/server/asset-preview.ts` + `drizzle-asset-persistence.ts` | low-level Blob read、bounded read、metadata/hash verification | full Review runtime/full Blob platform/stub |
+| Review decision/publication/rejected revision | `decision-operation.ts`、`publication-*-operation.ts`、`authoring/server/rejected-revision.ts` | mutation identity、transaction/token/lock、Registry/revision/workflow owners | publication request/status runtimes、retry stub、rejected-revision locators |
+| Assets request/preview/normalize/maintenance | grouped `*-operations.ts` + matching Drizzle persistence | transaction、identity、Blob/provider、outbox、draft CAS | Assets service/request-service/runtime/index、aggregate Drizzle persistence、`WorkshopImageAssetRuntime`、normalizer stub |
+| cleanup reconciliation | `cleanup/server/reconciliation.ts` | single-row publisher、outbox page read、failure projection | reconciliation body从 `publisher.ts` 删除；row publisher仍只有一份 |
+
+本轮删除了 Review client/data/display/root barrels，所有 route-facing consumer 改为 concrete imports；删除了 Validation
+read runtime、Authoring broad read/page composition、Review full operational composition、Assets full runtime，以及相应的
+throwing/no-op stubs和只转发 wrappers。`projectRegistryWithdrawnPackageV1` 从 publication index composer 移到中性的
+Registry snapshot owner并删除旧 body；Blob read、image normalizer、publication image verifier provider surface也按真实
+consumer 拆开，不再由一个 provider barrel互相污染。
+
+本地 gate 的最终结果：
+
+- T12 focused identity gate：`service.test.ts` + `drizzle-persistence.integration.test.ts`，26/26，exit 0；覆盖
+  additive-field 首次提交/replay、verified `reportHash` 与 hash mismatch fail-closed，因此 T12 是已交付代码的 stale
+  checkbox，而不是需要新 contract 的 blocker。
+- capability graph：`pnpm --filter @daoyuan/verification exec vitest run
+  tests/workshop-public-initial-graph.test.ts --reporter=dot`，16/16，exit 0。
+- 首轮 changed focused suite：41 files / 331 tests，exit 0；另有 Cloudflare image normalizer Workers 6/6，exit 0。
+- `pnpm --filter @daoyuan/workshop typecheck`，四份 TypeScript config 全部 exit 0；
+  `pnpm --filter @daoyuan/workshop lint`，exit 0。
+- `pnpm validate:module-boundaries`，3,494 production source files，exit 0。
+- `pnpm --filter @daoyuan/workshop test` 的第一次 unit stage 只有 scheduled-maintenance 的两条旧 mock path 失败；将
+  mock 指向 move 后的唯一 reconciliation owner 后，focused 3/3 通过，完整 rerun 为 Rust 7/7、unit 514 files /
+  3,878 tests、Workflow 8/8、Cloudflare Workers 6 files / 18 tests，最终 exit 0。
+- `pnpm check` 初次为 47/47 tasks（24 cached、23 executed）；reviewer finding修复后的最终 rerun为
+  47/47（26 cached、21 executed），两次均 exit 0。
+- 删除旧 `.next`/`dist` 后运行 `pnpm build:cloudflare --force`，5/5、0 cached，exit 0；清除该产物后运行
+  `pnpm build:vercel --force`，5/5、0 cached，Workshop Next compile/type/page route与 Wiki 9,072 static pages全部
+  完成，exit 0。构建生成的 Catalog timestamp/modal manifest 差异逐项确认为本地生成噪声后显式恢复，没有进入任务
+  变更。
+
+真实运行时使用 `pnpm dev:workshop:cloudflare`，并以 `lsof`/进程 cwd 和 `X-Daoyuan-Zone: workshop` 证明 3001
+监听属于当前 worktree。现有已登录 session 下，Dashboard direct URL + reload 均 200 并渲染完整空 Dashboard；create
+显示真实 MOD form；有效格式但不存在的 editor Draft 进入受控 empty state；Review queue/detail均进入受控
+`FORBIDDEN`，因为当前 actor无 reviewer role。另用不携带 127.0.0.1 cookie 的 `localhost` host验证匿名 Dashboard
+direct URL + reload进入受控登录状态。匿名 Dashboard GET、Review queue GET、有效 Authoring basic PUT 分别返回受控
+401 JSON；全部页面/API无 `pageerror`、runtime exception、crash 或 500。独立 Workshop zone 的 root
+`/api/auth/session` 404 后由 `/workshop/api/auth/session` 200 fallback接管，符合现有多 zone facade行为。当前 Preview
+没有可复用 Draft且 actor无 reviewer role，因此没有创建业务数据、授予角色或假称已验证登录后 mutation/detail。
+
+本次不需要远端 artifact 才能证明 leaf/import 结构，因此没有部署，也没有主动访问部署后的 Preview 域名；没有修改
+Preview Worker、Workflow、R2、Registry 或数据库，没有执行 Production、push、merge 或业务 publication。开发服务在验收
+后以 SIGINT 停止并确认 3001 无监听。
+
+最终 `numstat`（含尚未 staging 的 task-owned new files）：production `+15,191/-15,010`，净 `+181`，新增 75 / 删除 43 files；tests `+3,935/-5,355`，净 `-1,420`；docs `+135/-4`，净 `+131`。
+package/module-boundary/performance tooling 为 `+586/-150`，净 `+436`；其中 graph gate 和行为测试计入 tests，不存在 generated diff。
+
+fresh independent reviewer 对完整 diff 的结论为：代码行为与 ownership 无 P0–P2；没有重复 owner、endpoint-specific
+capability stack、伪 DI/locator、full service + stub 或关键 integrity contract 回归。Reviewer 提出的两个 gate 完整性
+finding 均在同轮关闭：G1/G3 page case 显式加入当前真实 root/private/segment layout seeds；module-boundary CLI 与 graph
+test 改为复用同一个 production source-roots owner。修复后 graph 16/16、module boundaries 3,494 sources、verification
+workspace typecheck/lint均 exit 0；reviewer focused re-review确认 P0/P1/P2/P3 actionable findings全部关闭且无新问题。
+
 ## [S11] Out of Scope
 
 - 不重新设计审核权限、submission snapshot、mutation token/CAS、rejection feedback、自动 publication
@@ -394,14 +525,14 @@ workflow-dispatch 并存，Cloudflare/WDK 又复制业务 operation；mutation U
   读取所需 helper，Cloudflare Authoring/RSC 闭包不再包含 `sharp` 及其 `node:module.createRequire` 链；真实本地
   Vinext dashboard/create/API 与已登录 Preview dashboard 均不再在模块加载阶段失败，并由 fresh reviewer
   确认没有 externalization、兼容层或新的过度设计 (covers: S10.1, S11; depends: T10)
-- [ ] T12: 修复 Validation report 的原始 wire identity 绑定 — acceptance: persistence read 返回已验证原始
+- [x] T12: 修复 Validation report 的原始 wire identity 绑定 — acceptance: persistence read 返回已验证原始
   `reportHash`，首次提交与 replay 均以该 identity 校验；current-v1 additive fields 成功且 hash mismatch
   失败关闭；无 schema/migration/version/compatibility 变化 (covers: S10.2)
-- [ ] T13: 收窄目标路由的 runtime/client capability graph 并删除精确残留 — acceptance: Authoring route
+- [x] T13: 收窄目标路由的 runtime/client capability graph 并删除精确残留 — acceptance: Authoring route
   不再依赖全能力 runtime locator，目标 Authoring/Review UI 使用 owner leaf；零消费者 DTO/fallback/mapper/
   parser alias 删除，所有 route/public entry/module-boundary consumer 闭合，外部行为不变 (covers: S10.3,
   S10.4; depends: T12)
-- [ ] T14: 完成真实 artifact 验收与 fresh review — acceptance: focused behavior/route tests、typecheck、lint、
+- [x] T14: 完成真实 artifact 验收与 fresh review — acceptance: focused behavior/route tests、typecheck、lint、
   module boundaries、Workshop suites、Cloudflare/Vercel builds 与 fresh Cloudflare+Wrangler browser gate 均有
   最终 exit status；Provider 初始 session 读取、fallback、私有页面受控状态和无意图品牌预取均有真实行为
   证据；依赖闭包收窄有前后证据；fresh reviewer 无未解决 correctness/security/data-integrity/overdesign

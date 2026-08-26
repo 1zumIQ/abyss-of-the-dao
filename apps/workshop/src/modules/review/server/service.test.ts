@@ -7,9 +7,11 @@ import {
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 import {
   reviewDecisionReadModelSchemaV1,
+  type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
 } from '@/modules/review/domain';
 import {
+  ResolverVersion,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
@@ -29,11 +31,22 @@ import {
 } from './test-fixtures';
 
 import type {
+  ReviewAssetPreviewPort,
+  ReviewSubmissionAssetRead,
   ReviewSubmissionRead,
-  WorkshopReviewPersistence,
+  WorkshopReviewAssetPersistence,
+  WorkshopReviewDecisionPersistence,
+  WorkshopReviewReadPersistence,
 } from './persistence';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
-import { createWorkshopReviewService } from './service';
+import { createWorkshopReviewDecisionOperation } from './decision-operation';
+import { createWorkshopReviewReadOperations } from './read-operations';
+import {
+  readReviewSubmission,
+  requireVisibleReviewAccess,
+  unwrapReviewPersistence,
+} from './review-access';
+import { projectReviewMutationToken } from './transport';
 
 const ids = {
   reviewer: '019b1022-8a8e-7a86-96e8-3d458ac37001',
@@ -203,9 +216,13 @@ function rejectedDecision(submission = submissionRead()): ReviewDecisionReadMode
   });
 }
 
+type TestReviewPersistence = WorkshopReviewReadPersistence<null>
+  & WorkshopReviewDecisionPersistence<null>
+  & WorkshopReviewAssetPersistence<null>;
+
 function persistenceMock(
-  overrides: Partial<WorkshopReviewPersistence<null>> = {},
-): WorkshopReviewPersistence<null> {
+  overrides: Partial<TestReviewPersistence> = {},
+): TestReviewPersistence {
   const unused = async () => {
     throw new Error('Unexpected review persistence operation');
   };
@@ -216,7 +233,33 @@ function persistenceMock(
     lockDecisionTarget: unused,
     persistDecision: unused,
     ...overrides,
-  } as WorkshopReviewPersistence<null>;
+  } as TestReviewPersistence;
+}
+
+function createAssetPreviewOperationsForTest(
+  persistence: TestReviewPersistence,
+  preview: ReviewAssetPreviewPort,
+) {
+  return {
+    async prepare(
+      reviewActor: WorkshopActor,
+      transaction: null,
+      input: Readonly<{ submissionId: string; assetId: string }>,
+    ) {
+      const submission = await readReviewSubmission(
+        persistence,
+        transaction,
+        input.submissionId,
+      );
+      requireVisibleReviewAccess(reviewActor, submission);
+      return unwrapReviewPersistence(await persistence.readSubmissionAsset(
+        transaction,
+        input.submissionId,
+        input.assetId,
+      ));
+    },
+    open: (asset: ReviewSubmissionAssetRead) => preview.open(asset.source),
+  };
 }
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
@@ -225,7 +268,7 @@ function frozenCatalog(value = createValidTrustedCatalog()) {
 }
 
 function service(
-  persistence: WorkshopReviewPersistence<null>,
+  persistence: TestReviewPersistence,
   options: Readonly<{
     catalog?: ReturnType<typeof frozenCatalog>;
     generatedIds?: readonly string[];
@@ -239,20 +282,24 @@ function service(
     ids.plannedRelease,
     ids.attempt,
   ])];
-  return createWorkshopReviewService({
-    persistence,
-    baseline: { readBaseline: async () => null },
-    catalog: { readCurrent: async () => options.catalog ?? frozenCatalog() },
-    assetPreview: {
-      open: async (source) => ({
-        stream: new Blob(['test']).stream(),
-        metadata: { size: 4, contentType: source.mimeType },
-      }),
-    },
-    createRejectedRevisionDraft: async () => ({
-      ok: false,
-      code: 'REJECTED_REVISION_CONFLICT',
+  const baseline = { readBaseline: async () => null };
+  const catalog = { readCurrent: async () => options.catalog ?? frozenCatalog() };
+  const preview: ReviewAssetPreviewPort = {
+    open: async (source) => ({
+      stream: new Blob(['test']).stream(),
+      metadata: { size: 4, contentType: source.mimeType },
     }),
+  };
+  const read = createWorkshopReviewReadOperations({
+    persistence,
+    baseline,
+    catalog,
+    currentRulesetVersion: options.currentRulesetVersion ?? report.rulesetVersion,
+  });
+  const decide = createWorkshopReviewDecisionOperation({
+    readPersistence: persistence,
+    decisionPersistence: persistence,
+    catalog,
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
       environment: 'preview',
       trustDomain: 'preview',
@@ -261,9 +308,36 @@ function service(
       publicOrigin: 'https://workshop-preview.public.blob.example.test',
       buildProfile: PUBLICATION_BUILD_PROFILE_V1,
     }),
-    currentRulesetVersion: options.currentRulesetVersion ?? report.rulesetVersion,
     generateId: () => generated.shift() ?? ids.audit,
     now: () => '2026-07-19T00:00:30.000Z',
+  });
+  const assetPreview = createAssetPreviewOperationsForTest(persistence, preview);
+  return Object.freeze({
+    ...read,
+    async decide(
+      reviewActor: WorkshopActor,
+      transaction: null,
+      command: ReviewDecisionCommandV1,
+    ) {
+      const persisted = await persistence.readSubmission(
+        transaction,
+        command.submissionId,
+      );
+      if (!persisted.ok) throw new Error('Expected decision submission fixture');
+      return decide(reviewActor, transaction, {
+        submissionId: command.submissionId,
+        mutationToken: projectReviewMutationToken(persisted.value.queueItem),
+        ...(command.action === 'approve'
+          ? { action: command.action, note: command.note }
+          : {
+              action: command.action,
+              reason: command.reason,
+              feedback: command.feedback,
+            }),
+      });
+    },
+    prepareAssetPreview: assetPreview.prepare,
+    openAssetPreview: assetPreview.open,
   });
 }
 
@@ -272,7 +346,7 @@ const queueQuery = {
   data: { packageType: 'all' as const, cursor: null, limit: 30 },
 };
 
-describe('Workshop review service authorization', () => {
+describe('Workshop review operations authorization', () => {
   it('enforces publisher, moderator, admin, and banned queue permissions', async () => {
     const seen: Array<readonly ('dlc' | 'mod')[]> = [];
     const review = service(persistenceMock({
@@ -295,12 +369,13 @@ describe('Workshop review service authorization', () => {
     const moderator = actor(['moderator']);
     const owned = submissionRead({ ownerProfileId: moderator.profileId });
     const persistDecision = vi.fn<
-      WorkshopReviewPersistence<null>['persistDecision']
+      TestReviewPersistence['persistDecision']
     >(async () => ({
       ok: true as const,
       value: approvedDecision(owned, 'Looks good.'),
     }));
     const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: owned }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -331,7 +406,7 @@ describe('Workshop review service authorization', () => {
     const moderator = actor(['moderator']);
     const dlc = submissionRead({ packageType: 'dlc' });
     const readSubmissionAsset = vi.fn<
-      WorkshopReviewPersistence<null>['readSubmissionAsset']
+      TestReviewPersistence['readSubmissionAsset']
     >(async () => ({ ok: false, code: 'SUBMISSION_NOT_FOUND' }));
     const review = service(persistenceMock({
       readSubmission: async () => ({ ok: true, value: dlc }),
@@ -387,7 +462,7 @@ describe('Workshop review service authorization', () => {
   });
 });
 
-describe('Workshop review decision idempotency and current facts', () => {
+describe('Workshop review decision operation', () => {
   it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
     const currentCatalogData = trustedCatalogSnapshotDataSchemaV1.parse({
       ...createValidTrustedCatalog(),
@@ -412,24 +487,14 @@ describe('Workshop review decision idempotency and current facts', () => {
       ids.submission,
     );
 
-    expect(detail.resolutionEvidence).toMatchObject({
+    expect(detail.resolution).toEqual({
+      resolverVersion: ResolverVersion,
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
-      attempts: [{
-        coreVersion: '5.2.0',
-        status: 'resolved',
-        loadOrder: [
-          { kind: 'component', id: 'daoyuan.core' },
-          { kind: 'package', id: content.package.id },
-        ],
-        dependencyPath: [{
-          declaredById: content.package.id,
-          targetId: 'daoyuan.core',
-          range: '^5.2.0',
-        }],
-      }],
+      attemptCount: 1,
+      failedAttemptCount: 0,
     });
-    expect(detail.validationEvidence).toEqual({
+    expect(detail.validation.evidence).toEqual({
       isStale: true,
       staleReasons: ['ruleset_changed', 'catalog_changed'],
     });
@@ -438,7 +503,7 @@ describe('Workshop review decision idempotency and current facts', () => {
   it('accepts harmless catalog drift and freezes exact current catalog B', async () => {
     const target = submissionRead({ baseReleaseId: ids.baseRelease });
     const persistDecision = vi.fn<
-      WorkshopReviewPersistence<null>['persistDecision']
+      TestReviewPersistence['persistDecision']
     >(async () => ({
       ok: true as const,
       value: approvedDecision(target),
@@ -454,6 +519,7 @@ describe('Workshop review decision idempotency and current facts', () => {
     const catalog = frozenCatalog(currentCatalog);
     expect(catalog.catalogHash).not.toBe(snapshot.catalogHash);
     const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -514,9 +580,10 @@ describe('Workshop review decision idempotency and current facts', () => {
     const existing = rejectedDecision();
     const target = submissionRead({ decision: existing });
     const persistDecision = vi.fn<
-      WorkshopReviewPersistence<null>['persistDecision']
+      TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -539,7 +606,7 @@ describe('Workshop review decision idempotency and current facts', () => {
       }],
     };
     await expect(review.decide(actor(['moderator']), null, command))
-      .resolves.toEqual({ decision: existing, changed: false });
+      .resolves.toMatchObject({ decision: existing, changed: false });
     await expect(review.decide(actor(['moderator']), null, {
       ...command,
       reason: 'A different reason.',
@@ -580,9 +647,10 @@ describe('Workshop review decision idempotency and current facts', () => {
   ) => {
     const target = submissionRead();
     const persistDecision = vi.fn<
-      WorkshopReviewPersistence<null>['persistDecision']
+      TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -632,9 +700,10 @@ describe('Workshop review decision idempotency and current facts', () => {
     });
     const target = submissionRead();
     const persistDecision = vi.fn<
-      WorkshopReviewPersistence<null>['persistDecision']
+      TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -656,7 +725,7 @@ describe('Workshop review decision idempotency and current facts', () => {
   });
 });
 
-describe('Workshop review integrity and previews', () => {
+describe('Workshop review read and preview operations', () => {
   it('fails closed when queue or detail persistence detects poisoned data', async () => {
     const review = service(persistenceMock({
       listQueue: async () => ({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' }),
@@ -678,57 +747,6 @@ describe('Workshop review integrity and previews', () => {
     });
     const url = `https://workshop-preview.public.blob.example.test/${pathname}`;
     const submission = submissionRead();
-    const review = createWorkshopReviewService({
-      persistence: persistenceMock({
-        readSubmission: async () => ({ ok: true, value: submission }),
-        readSubmissionAsset: async () => ({
-          ok: true,
-          value: {
-            submissionId: ids.submission,
-            assetId: validationTestIds.assetId,
-            source: {
-              kind: 'inherited_release',
-              environment: 'preview',
-              releaseId: ids.publication,
-              assetId: validationTestIds.assetId,
-              access: 'public',
-              storeIdentity: 'workshop-preview-blob-public',
-              pathname,
-              url,
-              downloadUrl: `${url}?download=1`,
-              etag: 'verified-etag',
-              blobId: `sha256:${sha256}`,
-              sha256,
-              mimeType: 'image/webp',
-              byteLength,
-              width: 1,
-              height: 1,
-            },
-          },
-        }),
-      }),
-      baseline: { readBaseline: async () => null },
-      catalog: { readCurrent: async () => frozenCatalog() },
-      assetPreview: {
-        open: async () => ({
-          stream,
-          metadata: { size: byteLength, contentType: 'image/webp' },
-        }),
-      },
-      createRejectedRevisionDraft: async () => ({
-        ok: false,
-        code: 'REJECTED_REVISION_CONFLICT',
-      }),
-      approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
-        environment: 'preview',
-        trustDomain: 'preview',
-        activeKeyId: 'workshop-preview-review-tests-v1',
-        publicStoreIdentity: 'workshop-preview-blob-public',
-        publicOrigin: 'https://workshop-preview.public.blob.example.test',
-        buildProfile: PUBLICATION_BUILD_PROFILE_V1,
-      }),
-      currentRulesetVersion: report.rulesetVersion,
-    });
     let pullCount = 0;
     const chunk = new Uint8Array(64 * 1024);
     const stream = new ReadableStream<Uint8Array>({
@@ -737,18 +755,55 @@ describe('Workshop review integrity and previews', () => {
         controller.enqueue(chunk);
       },
     }, { highWaterMark: 0 });
-    const descriptor = await review.prepareAssetPreview(
+    const persistence = persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+      readSubmissionAsset: async () => ({
+        ok: true,
+        value: {
+          submissionId: ids.submission,
+          assetId: validationTestIds.assetId,
+          source: {
+            kind: 'inherited_release',
+            environment: 'preview',
+            releaseId: ids.publication,
+            assetId: validationTestIds.assetId,
+            access: 'public',
+            storeIdentity: 'workshop-preview-blob-public',
+            pathname,
+            url,
+            downloadUrl: `${url}?download=1`,
+            etag: 'verified-etag',
+            blobId: `sha256:${sha256}`,
+            sha256,
+            mimeType: 'image/webp',
+            byteLength,
+            width: 1,
+            height: 1,
+          },
+        },
+      }),
+    });
+    const preview = createAssetPreviewOperationsForTest(
+      persistence,
+      {
+        open: async () => ({
+          stream,
+          metadata: { size: byteLength, contentType: 'image/webp' },
+        }),
+      },
+    );
+    const descriptor = await preview.prepare(
       actor(['moderator']),
       null,
       { submissionId: ids.submission, assetId: validationTestIds.assetId },
     );
-    const preview = await review.openAssetPreview(descriptor);
-    expect(preview).toEqual({
+    const opened = await preview.open(descriptor);
+    expect(opened).toEqual({
       stream,
       metadata: { size: byteLength, contentType: 'image/webp' },
     });
-    expect(preview.stream).toBe(stream);
+    expect(opened.stream).toBe(stream);
     expect(pullCount).toBe(0);
-    await preview.stream.cancel();
+    await opened.stream.cancel();
   });
 });

@@ -10,10 +10,10 @@ import {
 
 import '@/modules/authoring/ui/editor/readme/readme.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: 'README · Workshop 编辑器' };
 
@@ -25,7 +25,7 @@ export default async function DraftReadmePage({ params, searchParams }: {
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
-  const props = assertAuthoringBrowserProps({
+  const props = assertWorkshopBrowserJsonSize({
     initial: bundle.getReadme(),
     assets: bundle.assets.assets,
     editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,

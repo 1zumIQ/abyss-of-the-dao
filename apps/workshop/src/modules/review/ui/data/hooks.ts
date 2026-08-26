@@ -11,7 +11,9 @@ import {
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV1,
 } from '@/modules/review/domain';
-import type { WorkshopPublicationOperationsQuery } from '@/modules/publication/domain';
+import type {
+  WorkshopPublicationOperationsQuery,
+} from '@/modules/publication/domain/browser-transport';
 
 import {
   getReviewPublication,

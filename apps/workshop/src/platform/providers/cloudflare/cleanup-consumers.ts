@@ -8,8 +8,8 @@ import {
   publicationCleanupMessageCodec,
 } from '@/modules/cleanup/domain';
 import type {
-  WorkshopImageAssetMaintenanceService,
-} from '@/modules/assets/server';
+  WorkshopImageAssetMaintenanceOperations,
+} from '@/modules/assets/server/maintenance-operations';
 import type {
   WorkshopPublicationCleanupService,
 } from '@/modules/publication/server';
@@ -38,7 +38,7 @@ export type WorkshopCleanupQueueBatch = Readonly<{
 }>;
 
 type WorkshopCleanupConsumerDependencies = Readonly<{
-  getAssetService: () => WorkshopImageAssetMaintenanceService;
+  getAssetService: () => WorkshopImageAssetMaintenanceOperations;
   getPublicationService: () => WorkshopPublicationCleanupService;
   now?: () => number;
 }>;
@@ -75,10 +75,10 @@ export function retryUntil(targetAt: Date | string, now = Date.now()): number {
 
 export async function handleAssetExpiryBatch(
   batch: WorkshopCleanupQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceService,
+  getService: () => WorkshopImageAssetMaintenanceOperations,
   now: () => number = Date.now,
 ): Promise<void> {
-  let service: WorkshopImageAssetMaintenanceService | undefined;
+  let service: WorkshopImageAssetMaintenanceOperations | undefined;
   await pMap(batch.messages, async (message) => {
     try {
       const envelope = assetExpiryMessageCodec.decode(message.body);
@@ -106,10 +106,10 @@ export async function handleAssetExpiryBatch(
 
 export async function handleAssetGcBatch(
   batch: WorkshopCleanupQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceService,
+  getService: () => WorkshopImageAssetMaintenanceOperations,
   now: () => number = Date.now,
 ): Promise<void> {
-  let service: WorkshopImageAssetMaintenanceService | undefined;
+  let service: WorkshopImageAssetMaintenanceOperations | undefined;
   await pMap(batch.messages, async (message) => {
     try {
       const envelope = assetGcMessageCodec.decode(message.body);

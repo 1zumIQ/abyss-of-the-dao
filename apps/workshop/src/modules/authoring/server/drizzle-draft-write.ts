@@ -1,24 +1,28 @@
 import 'server-only';
 
-import {
-  requireWorkshopAuthoringChangedSliceSizes,
-  type SavedAuthoringDraft,
-} from '@/modules/authoring/domain';
+import type { SavedAuthoringDraft } from '@/modules/authoring/domain/contracts';
+import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/domain/section-size';
 import {
   assetIdSchema,
-  authoringDraftSliceAddressSchemaV1,
   entryIdSchema,
+} from '@/modules/content/domain/primitives';
+import {
+  authoringDraftSliceAddressSchemaV1,
   readAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV1,
-  type AuthoringDraftDataV1,
-  type ReadonlyAuthoringDraftDataV1,
-} from '@/modules/content/domain';
+} from '@/modules/content/domain/draft-slices';
+import type {
+  AuthoringDraftDataV1,
+  ReadonlyAuthoringDraftDataV1,
+} from '@/modules/content/domain/draft';
 import {
   encodeAuthoringDraftSliceForStorage,
+  type AuthoringDraftSliceWrite,
+} from '@/modules/content/server/draft-slice-storage';
+import {
   encodeValidatedAuthoringDraftForStorage,
   parseAuthoringDraftForStorage,
-  type AuthoringDraftSliceWrite,
-} from '@/modules/content/server';
+} from '@/modules/content/server/draft-storage';
 import {
   persistAuthoringDraftSlices,
   readMaterializedAuthoringDraft,
@@ -28,16 +32,22 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopAuthoringDrafts,
+  workshopPackageVersionWorkflows,
+} from '@/platform/database/schema/authoring';
+import {
   workshopPackageAssetIdentities,
   workshopPackageEntryIdentities,
   workshopPackages,
-  workshopPackageVersionWorkflows,
+} from '@/platform/database/schema/packages';
+import {
   workshopProfileUsage,
+} from '@/platform/database/schema/profiles';
+import {
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema';
+} from '@/platform/database/schema/quota';
 import {
   and,
   asc,
@@ -48,6 +58,7 @@ import {
 
 import type {
   AuthoringDraftIdentityDelta,
+  MutateAuthoringDraftRecord,
   MutatedAuthoringDraft,
   PersistenceFailure,
   PersistenceResult,
@@ -556,4 +567,20 @@ export async function applyDraftUpdate<Result>(
       result: proposal.result,
     },
   };
+}
+
+export async function persistWorkshopDraftMutation<Result>(
+  transaction: WorkshopDatabaseTransaction,
+  record: MutateAuthoringDraftRecord<Result>,
+  profile?: DraftUpdateProfileRecorder,
+): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
+  return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
+    const mutation = record.reduce(lockedDraft.draft);
+    return {
+      draft: mutation.draft,
+      changedSlices: mutation.changedSlices,
+      identityDelta: mutation.identityDelta,
+      result: mutation.result,
+    };
+  }, profile);
 }

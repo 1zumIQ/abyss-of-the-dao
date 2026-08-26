@@ -6,19 +6,15 @@ import {
 } from '@/modules/authoring/ui/create/PackageCreateForm';
 
 import {
-  loadAuthoringDashboard,
-  loadAuthoringSessionPresence,
-} from '../../_lib/authoring-page';
+  loadAuthoringCreatePermissions,
+} from '../../_lib/authoring-create-page';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '创建 MOD · DaoYuan Workshop' };
 
 export default async function CreateModPage() {
-  const [dashboard, hasPrimarySession] = await Promise.all([
-    loadAuthoringDashboard(),
-    loadAuthoringSessionPresence(),
-  ]);
-  if (!(dashboard?.permissions.canCreateMod ?? hasPrimarySession)) notFound();
+  const permissions = await loadAuthoringCreatePermissions();
+  if (!permissions.canCreateMod) notFound();
   return (
     <div className="c-create-page">
       <header className="c-page-head">

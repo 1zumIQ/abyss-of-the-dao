@@ -10,10 +10,10 @@ import {
 
 import '@/modules/authoring/ui/editor/relations/relations.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: '依赖与冲突 · Workshop 编辑器' };
 
@@ -31,7 +31,7 @@ export default async function DraftRelationsPage({
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
   const { editor } = bundle;
-  const props = assertAuthoringBrowserProps({
+  const props = assertWorkshopBrowserJsonSize({
     initial: bundle.getRelations(),
     editable: editor.permissions.canEdit && !editor.draft.frozen,
     packageId: editor.package.packageId,
