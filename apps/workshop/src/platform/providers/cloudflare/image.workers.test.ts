@@ -18,6 +18,10 @@ const normalizedWebp = Buffer.from(
   'UklGRh4AAABXRUJQVlA4TBEAAAAvB0ACEAdQoIIUrICBiOh/AAA=',
   'base64',
 );
+const squareWebp = Buffer.from(
+  'UklGRh4AAABXRUJQVlA4TBEAAAAvCUACEAdQkEIUqICBiOh/AAA=',
+  'base64',
+);
 const lossyWebp = Buffer.from(
   'UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JQBOgMVfyZMQ51mAAP76kqALgUTW7cyTtS34M/0JtsqtW/GrBLoE2S+0atPYpIR9n8PZ4WPbpa+oDHvYM3z9DAgAAA==',
   'base64',
@@ -44,6 +48,13 @@ function imagesBinding(
     width: 8,
     height: 10,
   },
+  decoded: readonly Readonly<{
+    width: number;
+    height: number;
+  }>[] = [
+    { width: 8, height: 10 },
+    { width: 8, height: 10 },
+  ],
 ) {
   const output = vi.fn<ImageTransformer['output']>();
   for (const bytes of outputs) {
@@ -54,27 +65,21 @@ function imagesBinding(
     draw: vi.fn(() => transformer),
     output,
   };
-  const info = vi.fn<ImagesBinding['info']>()
-    .mockResolvedValueOnce(source)
-    // The old implementation remotely inspected the normalized output too.
-    .mockResolvedValueOnce({
+  const info = vi.fn<ImagesBinding['info']>().mockResolvedValueOnce(source);
+  for (const dimensions of decoded) {
+    info.mockResolvedValueOnce({
       format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       fileSize: normalizedWebp.byteLength,
-      width: 8,
-      height: 10,
-    })
-    .mockResolvedValueOnce({
-      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      fileSize: normalizedWebp.byteLength,
-      width: 8,
-      height: 10,
+      ...dimensions,
     });
+  }
   const input = vi.fn<ImagesBinding['input']>(() => transformer);
   return {
     binding: { info, input } as unknown as ImagesBinding,
     info,
     input,
     output,
+    transform: transformer.transform,
   };
 }
 
@@ -118,6 +123,16 @@ describe('Cloudflare image normalization', () => {
     expect(provider.info).toHaveBeenCalledTimes(3);
     expect(provider.input).toHaveBeenCalledTimes(4);
     expect(provider.output).toHaveBeenCalledTimes(4);
+    expect(provider.transform).toHaveBeenNthCalledWith(1, {
+      width: 4_096,
+      height: 4_096,
+      fit: 'scale-down',
+    });
+    expect(provider.transform).toHaveBeenNthCalledWith(2, {
+      width: 10,
+      height: 10,
+      fit: 'scale-down',
+    });
     expect(provider.output).toHaveBeenNthCalledWith(1, {
       format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
       quality: 100,
@@ -128,6 +143,68 @@ describe('Cloudflare image normalization', () => {
       quality: 70,
       anim: false,
     });
+  });
+
+  it('rejects a provider result that does not preserve the complete source frame', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+    ], {
+      format: 'image/png',
+      fileSize: sourcePng.byteLength,
+      width: 16,
+      height: 9,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(provider.transform).toHaveBeenCalledTimes(1);
+    expect(provider.output).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a complete source frame transposed by automatic orientation', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+      normalizedWebp,
+    ], {
+      format: 'image/png',
+      fileSize: sourcePng.byteLength,
+      width: 10,
+      height: 8,
+    });
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).resolves.toMatchObject({
+      metadata: { width: 8, height: 10 },
+    });
+  });
+
+  it('rejects an LQIP that does not preserve the normalized frame', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      squareWebp,
+      normalizedWebp,
+      squareWebp,
+    ], undefined, [
+      { width: 8, height: 10 },
+      { width: 10, height: 10 },
+    ]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(normalizeWorkshopImage({
+      bytes: sourcePng,
+      declaredMediaType: 'image/png',
+    })).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
   });
 
   it('rejects lossy or provider-undecodable normalized output before freezing', async () => {
