@@ -54,4 +54,18 @@ describe('Workshop Registry maintenance v1 transport', () => {
       },
     }).success).toBe(false);
   });
+
+  it('rejects unknown fields at the current-only transport boundary', () => {
+    expect(workshopRegistryMaintenanceSummaryCodec.safeDecode({
+      ...current,
+      unexpectedRoot: true,
+    }).success).toBe(false);
+    expect(workshopRegistryMaintenanceSummaryCodec.safeDecode({
+      ...current,
+      data: {
+        ...current.data,
+        unexpectedData: true,
+      },
+    }).success).toBe(false);
+  });
 });

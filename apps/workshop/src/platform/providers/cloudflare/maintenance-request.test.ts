@@ -120,6 +120,24 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
 
   it.each([
     ['invalid schema', { unexpected: true }],
+    ['unexpected root field', {
+      schemaVersion: 1,
+      unexpectedRoot: true,
+      data: {
+        environment: 'preview',
+        local: execution,
+        relayedPreview: null,
+      },
+    }],
+    ['unexpected data field', {
+      schemaVersion: 1,
+      data: {
+        environment: 'preview',
+        local: execution,
+        relayedPreview: null,
+        unexpectedData: true,
+      },
+    }],
     ['wrong environment', {
       schemaVersion: 1,
       data: {
