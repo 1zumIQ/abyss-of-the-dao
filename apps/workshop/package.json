@@ -178,8 +178,6 @@
     "env:run:production": "tsx tooling/environment/run-vercel-workshop-command.ts production",
     "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
-    "registry:rebuild-empty:cloudflare:preview": "node --conditions=react-server --import tsx tooling/registry/rebuild-empty-cloudflare-registry.ts preview",
-    "registry:rebuild-empty:cloudflare:production": "node --conditions=react-server --import tsx tooling/registry/rebuild-empty-cloudflare-registry.ts production",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
     "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
     "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",

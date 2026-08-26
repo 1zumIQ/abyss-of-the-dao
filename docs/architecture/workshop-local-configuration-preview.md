@@ -331,7 +331,7 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 
 消费者每次有界处理最多四条 metadata mutation，`hasMore` 时发送 `continuation`。日常 CardManifest 漂移只由成功的 active Cloudflare deployment 发送 `card_manifest_reconciliation` 触发；显式空库 rebaseline 复用同一重建操作。descriptor 续期只由 Cron 的 scheduled message 检查。只有 descriptor 进入 24 小时续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
 
-Cloudflare Production 与 Preview 各自拥有独立 Queue、ledger 和存储，不存在跨环境 relay。旧 Registry maintenance HTTP endpoint 与 `registry:publish:*` CLI 已删除。显式空 Registry 重建仍是独立的 destructive、target-scoped operator：默认 dry-run，只有获准的 `--apply` 才会重置派生状态，并通过同一 Queue 等待首个 signed RegistrySnapshot；它不是日常发布或强制重建入口。
+Cloudflare Production 与 Preview 各自拥有独立 Queue、ledger 和存储，不存在跨环境 relay。旧 Registry maintenance HTTP endpoint、`registry:publish:*` CLI 和 reset-only `registry:rebuild-empty:*` operator 已删除。空 Registry 初始化只属于对应环境的 database rebaseline：它在持久只读 fence 内通过同一 Queue 发送 reconciliation，等待并精确验签首个 RegistrySnapshot 后才允许释放 fence，不存在第二条 destructive Registry 入口。
 
 `/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 

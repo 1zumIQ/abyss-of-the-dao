@@ -2,10 +2,7 @@ import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { z } from 'zod';
-
 import {
-  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   hasNoRequestBody,
 } from '@/app/workshop/api/_lib/http';
@@ -108,16 +105,5 @@ export function authorizeWorkshopMaintenanceRequest(
   return Object.freeze({
     ok: true,
     executionEnvironment,
-  });
-}
-
-export function createPrivateWorkshopMaintenanceJsonResponse<Output>(
-  schema: z.ZodType<Output>,
-  value: unknown,
-  status?: number,
-): Response {
-  return Response.json(schema.parse(value), {
-    ...(status === undefined ? {} : { status }),
-    headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }

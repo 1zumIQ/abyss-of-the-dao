@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,6 @@ import WebSocket from 'ws';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import { prepareWorkshopRegistryDeploymentHook } from '../deployment/registry-metadata-hook';
-import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
 import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
@@ -56,6 +55,7 @@ import {
   evaluateWorkshopRebaselineGates,
   parseWorkshopRebaselineArguments,
   workshopRebaselineReadinessContract,
+  workshopRebaselineRegistryTableNames,
   workshopRebaselineEnvironmentVariables,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -72,7 +72,6 @@ import {
   projectWorkshopRebaselineError,
   withWorkshopRebaselineStage,
   WorkshopRebaselineError,
-  wrapWorkshopRebaselineError,
 } from './rebaseline-errors';
 import {
   readWorkshopRemoteCatalogSnapshotDuringRebaseline,
@@ -316,25 +315,6 @@ async function readRepositoryEvidence() {
   });
 }
 
-async function canRebuildEmptyRegistry(): Promise<boolean> {
-  try {
-    const metadata = await stat(resolve(
-      workshopRoot,
-      'tooling/registry/rebuild-empty-cloudflare-registry.ts',
-    ));
-    return metadata.isFile();
-  } catch (error) {
-    if (
-      error instanceof Error
-      && 'code' in error
-      && error.code === 'ENOENT'
-    ) return false;
-    throw wrapWorkshopRebaselineError(error, {
-      code: 'EMPTY_REGISTRY_REBUILD_CAPABILITY_CHECK_FAILED',
-    });
-  }
-}
-
 async function readRuntimePreflightEvidence(
   target: WorkshopRebaselineTarget,
   environment: Readonly<Record<string, string | undefined>>,
@@ -464,7 +444,7 @@ function countWorkshopBusinessRows(
   rowCounts: readonly Readonly<{ table: string; count: string }>[],
 ): number {
   const registryTables = new Set<string>(
-    emptyCloudflareRegistryRebuildTableNames,
+    workshopRebaselineRegistryTableNames,
   );
   const count = rowCounts.reduce((total, row) => (
     total + (registryTables.has(row.table) ? 0 : Number(row.count))
@@ -728,9 +708,6 @@ export async function runWorkshopRebaseline(
     const exactPurgeInventory = bucketsResolvedExactly
       ? 'verified' as const
       : 'unavailable' as const;
-    const emptyRegistryRebuild = await canRebuildEmptyRegistry()
-      ? 'available' as const
-      : 'unavailable' as const;
     const counterpartProjectId = environment[counterpartVariables.project];
     const counterpartIdentityCollision = counterpartProjectId === projectId;
     const cloudflareReadbackExact = cloudflareProvider !== null
@@ -836,7 +813,6 @@ export async function runWorkshopRebaseline(
       },
       capabilities: {
         exactPurgeInventory,
-        emptyRegistryRebuild,
       },
       expected: {
         targetJournalRows: expectedTargetJournal,
@@ -853,16 +829,13 @@ export async function runWorkshopRebaseline(
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
       'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
       'DATABASE_HAS_OPEN_TRANSACTIONS',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
     ]);
-    const assetBlockers = baseGate.blockers.filter((blocker) => (
-      !assetMode || (
-        blocker !== 'EMPTY_REGISTRY_REBUILD_UNAVAILABLE'
-        && (!assetTargetVerifyOnly
-          || !assetTargetIrrelevantBlockers.has(blocker))
-      )
-    ));
+    const assetBlockers = baseGate.blockers.filter(
+      (blocker) => !assetMode
+        || !assetTargetVerifyOnly
+        || !assetTargetIrrelevantBlockers.has(blocker),
+    );
     const assetLineageUnsafe = assetMode && (
       repository.migrations.at(-1)?.phase !== 'rebaseline'
       || (!exactJournalRows(database.journalRows, expectedTargetJournal)
@@ -1107,7 +1080,6 @@ export async function runWorkshopRebaseline(
             guardTriggerCount: fence.guardTriggerCount,
           }),
           exactPurgeInventory,
-          emptyRegistryRebuild,
           irreversibleBoundary: `Only the explicit ${command.operation} plan may mutate ${target.environment} R2 or database state.`,
           recoveryBoundary: `Keep ${target.environment} stopped after a failed mutation; never recover from ${counterpart} or another database.`,
         }),

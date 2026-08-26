@@ -765,8 +765,6 @@ pnpm test:workflow   # 只执行 Workshop Local World integration suite
 pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
-pnpm workshop:registry:rebuild-empty:cloudflare:preview [-- --apply]
-pnpm workshop:registry:rebuild-empty:cloudflare:production [-- --apply]
 pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
 pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
 pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
@@ -783,13 +781,11 @@ CardManifest drift wake-up。双小时 Cron 仅补偿未成功交接的持久 le
 续期检查，不跨环境 relay，也不直接执行 Registry publication。Queue 消息不是第二份任务状态；
 FIFO、writer lease、失败 lineage 与 generation/CAS 继续由 Registry ledger 拥有。
 
-Cloudflare Preview 与 Production 的空 Registry 重建使用显式 target-scoped 运维命令。
-命令默认 dry-run，只有显式 `--apply` 才会写入；执行前与事务锁内都要求目标核心业务表
-为 `0` 行、目标 public/private R2 均为 `0` 对象、Registry 没有 active work 或非
-bootstrap history。
-它只清理 Registry 派生表并重置 Registry generation/queue 序列，不修改 schema、
-migration lineage 或其它业务表；重置后仍由正常 maintenance 生成 signed Registry，
-不能把该命令用于非空 Registry 或常规发布。
+Cloudflare Preview 与 Production 的空 Registry 初始化只属于对应环境的 database rebaseline。
+rebaseline 在持久只读 fence 内清理并重建当前数据库 lineage，确认目标 Worker 与 Registry metadata
+Queue 配置兼容后发送 `card_manifest_reconciliation`，等待并精确验签首个空 RegistrySnapshot，完成
+runtime probes 后才释放 fence。旧的 standalone `registry:rebuild-empty:*` reset-only 命令已经删除，
+避免出现成功清空派生表却没有生成 signed Registry 的第二条破坏性入口。
 
 Cloudflare environment 文件使用 `dotenv` 解析并与进程环境按显式优先级合并；禁止通过
 shell `source`/`eval` 读取 JSON keyring、public-key registry 或 HMAC 值，避免引号、空格

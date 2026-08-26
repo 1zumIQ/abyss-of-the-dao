@@ -698,7 +698,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
   Worker static asset 为 `200`；未授权 maintenance 为 `401`，Preview `readyz` 按契约
   为 `404`。
 - Preview 核心业务表经逐表核对均为 `0` 行，两只 Preview R2 bucket 均为 `0` 对象；
-  受保护的 `workshop:registry:rebuild-empty:cloudflare:preview` 命令只在这些条件成立且没有 active
+  当时使用、现已退役的 standalone empty-Registry operator 只在这些条件成立且没有 active
   Registry work/non-bootstrap history 时，事务锁内清理 5 张 Registry 派生表并重置
   generation/queue 序列。执行结果为旧派生账本 `7 -> 0`，没有修改 schema、migration
   lineage 或核心业务数据。
@@ -708,6 +708,9 @@ idempotency、fencing、retry、recovery 与失败关闭。
   `current.json`、Index 和 `/workshop` 均为 `200`，Index `packages` 为 `0`；重复
   maintenance 返回 `descriptor_fresh`，没有产生重复对象或账本。
 - 本轮没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS 或部署 Production。
+
+当前实现不再保留这个 reset-only operator；空 Registry 初始化由 database rebaseline 在只读 fence
+内通过 Registry metadata Queue 发布并完成精确认证，不能从上述历史事实推断旧命令仍受支持。
 
 ## 16. Production 正式部署事实（2026-08-03）
 

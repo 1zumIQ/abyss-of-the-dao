@@ -117,8 +117,9 @@ maintenance secret，也不引入 Queue ID 配置。
 - 对应 access allowlist、route budget 与 module-boundary registrations。
 
 Publication Workflow 需要的 consumer-cache revalidation route 保留；它不是 Registry maintenance
-入口。显式空 Registry rebaseline 也保留为单独的 destructive operator，但改为向同一 Registry Queue
-发送 reconciliation message 并等待新的精确 Registry 状态，不能恢复旧 HTTP 控制面。
+入口。空 Registry 初始化只由现有 database rebaseline 拥有：在持久只读 fence 内向同一 Registry Queue
+发送 reconciliation message，等待并精确认证新的 Registry 状态后才释放 fence。旧的 reset-only
+`registry:rebuild-empty:*` operator 一并删除，不能恢复旧 HTTP 控制面或第二条 destructive 入口。
 
 ## Complexity assessment
 
