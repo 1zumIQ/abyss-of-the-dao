@@ -764,14 +764,14 @@ describe('Drizzle Workshop immediate asset maintenance', () => {
     await expect(maintenance.operations.runGcCleanup(privateObjectId)).resolves.toEqual({
       status: 'terminal',
     });
-    await seedPersistedRows(async (database) => {
-      await database.update(workshopPrivateImageObjects).set({
-        state: 'pending_delete',
-        pendingDeleteAt: uploadDeadlineAt,
-        deleteNextAttemptAt: uploadDeadlineAt,
-        updatedAt: uploadDeadlineAt,
-      }).where(eq(workshopPrivateImageObjects.privateObjectId, privateObjectId));
-    });
+    await testDatabase.database.exec(`
+      update workshop_private_image_objects
+      set state = 'pending_delete',
+        pending_delete_at = timestamptz '2030-01-01 00:02:59.123456+00',
+        delete_next_attempt_at = timestamptz '2030-01-01 00:02:59.123456+00',
+        updated_at = timestamptz '2030-01-01 00:03:00+00'
+      where private_object_id = '${privateObjectId}'
+    `);
     await expect(maintenance.operations.runGcCleanup(privateObjectId)).resolves.toEqual({
       status: 'completed',
     });
