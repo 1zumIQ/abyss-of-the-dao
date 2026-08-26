@@ -213,4 +213,41 @@ describe('Drizzle Workshop cleanup administration', () => {
       plannedAt: cleanupDueAt.toISOString(),
     });
   });
+
+  it('projects Workflow continuation after one minute without a two-hour domain wait', async () => {
+    const updatedAt = new Date('2030-01-01T09:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopBlobCleanupBatches).values({
+        cleanupBatchId: ids.cleanupBatch,
+        sourcePackageRecordId: ids.sourcePackage,
+        environment: 'preview',
+        store: 'public',
+        storeIdentity: 'workshop-preview-blob-public',
+        status: 'waiting_for_workflows',
+        sourcePublicationCount: 1,
+        itemCount: 0,
+        deletedItemCount: 0,
+        runCount: 1,
+        terminatedRunCount: 0,
+        requestedAt: updatedAt,
+        updatedAt,
+      });
+    });
+
+    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const result = await inTransaction((transaction) => (
+      persistence.listPublicationCleanup(
+        transaction,
+        'preview',
+        new Date('2030-01-01T12:00:00.000Z'),
+        { cursor: null, limit: 30 },
+      )
+    ));
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      cleanupBatchId: ids.cleanupBatch,
+      plannedAt: '2030-01-01T09:01:00.000Z',
+    });
+  });
 });

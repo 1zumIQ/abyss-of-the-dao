@@ -1289,7 +1289,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - 每个 WorkshopPackage 创建时生成内部 UUIDv7 `packageRecordId`，正式 Blob 固定写入 `packages/{packageRecordId}/releases/{version}/`。公开 `packageId` 与 `.dymod` 身份规则不变；内部 UUID 只作为签名 Blob URL 中可见的存储地址，不参与鉴权。
 - Workflow 在任何 public 写入前建立完整 ReleasePublicationObject 账本，记录所有规划 pathname、环境/Store、对象类型、状态及已知内容身份；写入前后中断都能按同一账本重试或清理。
-- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。这些记录不能随 package 外键级联丢失。
+- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠删除；Publication Queue 的正常 continuation 发送同一 current payload 后确认当前消息，active Workflow 每 60 秒检查一次。两小时 Cron 只负责 committed Outbox reconciliation 与逾期观测，不决定正常清理时延。这些记录不能随 package 外键级联丢失。
 - 重新使用相同 publisher/slug 会获得新的 `packageRecordId`，不会与旧残留对象冲突。已经进入 PackageRelease 的 public 对象永久保留，管理员软删除也不触发该清理流程。
 
 ### DYM53：V1 ZIP 使用唯一 STORE profile

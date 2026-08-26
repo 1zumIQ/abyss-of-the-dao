@@ -150,7 +150,7 @@ function publicationPlannedAt() {
   const failedItemDueAt = failedPublicationItemDueAt();
   return sql<Date>`date_trunc('milliseconds', case
     when ${workshopBlobCleanupBatches.status} = 'waiting_for_workflows'
-      then ${workshopBlobCleanupBatches.updatedAt} + interval '2 hours'
+      then ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute'
     when ${workshopBlobCleanupBatches.status} = 'pending'
       then ${workshopBlobCleanupBatches.updatedAt}
     when ${workshopBlobCleanupBatches.status} = 'running'
