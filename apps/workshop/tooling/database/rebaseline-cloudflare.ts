@@ -40,12 +40,23 @@ const r2ObjectListSchema = z.looseObject({
     is_truncated: z.boolean().optional(),
   }).optional(),
 });
-const r2ObjectDeleteSchema = z.looseObject({
+const r2ObjectDeleteSuccessSchema = z.looseObject({
   success: z.literal(true),
   result: z.looseObject({
     key: z.string().min(1).max(1_024).optional(),
   }),
 });
+const r2ObjectDeleteMissingSchema = z.looseObject({
+  success: z.literal(false),
+  result: z.null(),
+  errors: z.array(z.looseObject({
+    code: z.literal(10_007),
+  })).min(1),
+});
+const r2ObjectDeleteSchema = z.union([
+  r2ObjectDeleteSuccessSchema,
+  r2ObjectDeleteMissingSchema,
+]);
 const r2ObjectUploadSchema = z.looseObject({
   success: z.literal(true),
   result: z.looseObject({
@@ -940,13 +951,13 @@ export async function deleteWorkshopRebaselineCloudflareBucketObjects(
   const bucketName = input.inventory.name;
   let deletedObjectCount = 0;
   for (const object of input.inventory.objects) {
-    await deleteWorkshopRebaselineCloudflareObject({
+    const deleted = await deleteWorkshopRebaselineCloudflareObject({
       accountId,
       apiToken,
       bucketName,
       objectKey: object.key,
     }, fetchImplementation);
-    deletedObjectCount += 1;
+    if (deleted) deletedObjectCount += 1;
   }
   return Object.freeze({ deletedObjectCount });
 }
@@ -959,7 +970,7 @@ async function deleteWorkshopRebaselineCloudflareObject(
     objectKey: string;
   }>,
   fetchImplementation: FetchImplementation,
-): Promise<void> {
+): Promise<boolean> {
   const payload = r2ObjectDeleteSchema.parse(await cloudflareJson(
     `r2/buckets/${encodeURIComponent(input.bucketName)}/objects/${
       encodeR2ObjectKey(input.objectKey)
@@ -969,12 +980,14 @@ async function deleteWorkshopRebaselineCloudflareObject(
     fetchImplementation,
     'DELETE',
   ));
+  if (!payload.success) return false;
   if (
     payload.result.key !== undefined
     && payload.result.key !== input.objectKey
   ) {
     throw new Error('Workshop Cloudflare R2 deletion target differed');
   }
+  return true;
 }
 
 export async function deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent(
@@ -1000,7 +1013,7 @@ export async function deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent(
   let deletedObjectCount = 0;
   for (const objectKey of input.objectKeys) {
     const encodedKey = encodeR2ObjectKey(objectKey);
-    await deleteWorkshopRebaselineCloudflareObject({
+    const deleted = await deleteWorkshopRebaselineCloudflareObject({
       accountId,
       apiToken,
       bucketName: input.bucketName,
@@ -1030,7 +1043,7 @@ export async function deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent(
         causeCodes: [`CLOUDFLARE_R2_HEAD_${response.status}`],
       });
     }
-    deletedObjectCount += 1;
+    if (deleted) deletedObjectCount += 1;
   }
   return Object.freeze({ deletedObjectCount });
 }
