@@ -1,13 +1,71 @@
 ---
 feature: shared-embed-modal-foundation
-status: in-progress
+status: delivered
 updated: 2026-08-26
 branch: dev-cf
+commits: 93084caf33615bfb84257ed2d9b41099021be8a3..79d8be5a827dc15d3fc456f484cacdb32f89b71d
 ---
 
 # Wiki / Workshop 共享 Embed Modal 基础层
 
 ## Report
+
+### What built
+
+本次修订完成了共享 Modal 迁移后的完整 consumer/owner 审计，而不是只关闭 Wiki 首次打开时的一段
+动画。审计确认两个直接回归来自同一个 `ModalMedia` 所有权缺口：共享 stage 内的 preview trigger
+没有填充高度，导致桌面 Wiki 与 Workshop 结构都可能把绝对定位图片压缩到零高；每个 provider image
+layer 又无条件执行 reveal，使首次 handoff、thumbnail 和 original 都从半透明状态淡入。既有移动端
+Wiki CSS 只遮住了其中一个 viewport，迁移前的 `CrossfadingPortraitImage`、旧 preview CSS 与失效的
+presented-pixel test hook 则留下了第二套不可达所有权。
+
+最终由 Catalog 的 `ModalMedia` 完整拥有 `media → stage → preview trigger` 填充几何和唯一 selection
+transition。初次打开没有 outgoing，已有 handoff/thumbnail/original 立即以不透明像素呈现；真正切图
+才保留稳定 outgoing。image renderer port 现在区分 presentation-ready 与 full-quality load：Wiki
+`ProgressiveImage` 在 handoff、thumbnail 或 original 首个可绘制层就报告前者，Workshop 原生图片在
+load 时同时报告两者。动画只由一次 selection transition 驱动，reduced-motion、明确失败、fallback、
+快速连续选择和预热都从同一状态闭包派生。
+
+独立审查进一步发现渐进 backing 若既不 load 也不 error，会让 `deferOriginal` 永久为真。最终状态机把
+“允许完整原图开始”和“允许 outgoing 退出”拆成两个阶段：有界 presentation deadline 只解除原图延迟，
+继续保留旧图；thumbnail 或完整原图真正 ready 后才 reveal 并清理 outgoing，完整原图失败才进入既有
+fallback。这样既恢复悬挂请求的自愈能力，也不以超时制造空白帧。不可达 Wiki crossfade component、
+专用 transition/preview CSS 和死路径测试已删除；仍被 loading surface 使用的 `ModalBackdrop` 保留。
+`ModalFrame`、共享 `EmbedModalBridge`、ModalAsset v4、Wiki/Workshop URL、消息协议、访问控制与 iframe
+安全边界均未改变。
+
+### Verification
+
+测试先在未修复实现上证明回归：桌面 preview trigger/图片为零高度；初始 handoff 存在两个运行中的
+image animation；旧 E2E 因已删除 hook 无法进入像素断言。审查补充的悬挂请求回归也先以 2 项失败证明
+原图永远不会开始，修复后 Catalog Media 为 7/7，Wiki 渐进图片与 Modal adapter 为 12/12，目标
+presented-pixel Playwright 为 8/8。Catalog、UI、Wiki、Workshop 的相关 typecheck/lint 均通过，模块
+边界覆盖 3478 个 production sources；根 `pnpm check` 为 47/47 tasks，Cloudflare 与 Vercel build
+各为 5/5 tasks。最终审查修复提交的 pre-commit affected gate 为 38/38 tasks，其中 Catalog 217、
+Wiki 1588、Scripts 508，以及 Workshop affected、Workflow 与 Cloudflare Workflow suites 全部通过。
+
+浏览器在 Wiki character route-modal 的 `1280×800` 与 `390×844` viewport 验证了非零 Media/trigger
+几何、初始图片完整不透明且无 selection animation、大图预览、Escape/click 关闭和触发器焦点恢复；
+character embed 也保持非零几何与稳定像素。Lore 链接实测进入 canonical 页面并呈现正文，lore Modal
+Frame/close/focus 由代表性组件测试覆盖。独立 reviewer 首轮提出 1 项 High（渐进 backing 永久 pending
+时的等待环），失败回归与两阶段 deadline 修复后复核为 resolved，最终无未解决 Critical/High。
+
+没有可用的 exact Workshop Registry fixture，因此没有伪造发布数据；Workshop 真实 iframe、真实 Tavern
+宿主和目标设备触屏/GPU 验收仍未执行。全程未部署、未 push、未写入 Preview/Production、Registry、
+R2 或 CDN。
+
+### Journey
+
+1. 从 Wiki route/embed、Workshop embed 的 Media consumer 反向追踪到 shared CSS、renderer port 和旧
+   Wiki crossfade，分别建立 Media、Frame、Bridge 的迁移基线。
+2. 先修正语义 E2E 的失效定位，再用桌面/移动几何和浏览器 animation records 固定零高度与首次闪烁，
+   避免把视觉回归压成私有 DOM 或精确 CSS 断言。
+3. 让共享 Media 接管填充几何和 presentation lifecycle，升级 Wiki/Workshop 两个窄 renderer adapter，
+   删除不可达 transition/preview owner，而不移动 Wiki 业务样式或复制 Workshop 状态机。
+4. 完成 focused、根检查、双平台 build 和桌面/移动/embed 浏览器验证后提交实现；独立审查随后暴露
+   pending-without-event 边界。
+5. 用 fake-timer port 回归证明 deadline 前原图仍延迟、deadline 后原图开始但 outgoing 仍阻止预热，
+   并分别验证 full image load 与 error 能结束 transition；提交钩子和 reviewer 复核最终闭环。
 
 ## [S1] Problem
 
@@ -262,7 +320,9 @@ selection transition。只有图片 identity 真正变化且保留了 outgoing l
 image-renderer port 明确区分“已有可呈现像素”和“完整原图已加载”。Wiki ProgressiveImage 在
 handoff/thumbnail/original 首个可绘制层就报告 presentation ready，Workshop 原生图片在 load 时
 同时报告两者；共享 Media 等待 presentation ready 后再结束 outgoing handoff，并在结束后才允许
-首次原图工作继续，避免用 DOM mount 或任意内部 image animation 猜测像素就绪。
+首次原图工作继续，避免用 DOM mount 或任意内部 image animation 猜测像素就绪。若渐进 backing 在
+有界期限内既不 load 也不 error，deadline 只解除完整原图的延迟并继续保留 outgoing；thumbnail 或
+完整原图任一真正 ready 后才进入 reveal/清理，完整原图失败则进入当前图片 fallback。
 
 ### [S4.4] 唯一 production owner
 
@@ -297,6 +357,6 @@ handoff/thumbnail/original 首个可绘制层就报告 presentation ready，Work
 - [x] T8: 更新稳定架构并完成工程验证 — acceptance: schema/project structure 与最终 ownership/lifecycle 一致；focused suites、相关 workspace typecheck/lint、module boundaries、`pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING，未执行部署或远端写入 (covers: S2.8, S3; depends: T2-T7)
 - [x] T9: 完成 fresh independent review 并处理发现 — acceptance: reviewer 对全部 acceptance criteria、correctness/security/data integrity、route closure、codebase consistency 与测试缺口无未解决 critical finding；修复后重跑受影响验证并记录最终 range (covers: S1-S3; depends: T8)
 - [x] T10: 建立完整迁移审计与失败回归 — acceptance: consumer/owner matrix 覆盖 Media/Frame/Bridge；当前代码至少在首次呈现稳定性、桌面非零 Media/preview 几何和 stale presented-pixel gate 上失败，Frame/Bridge 代表性路径有基线结果 (covers: S4.1-S4.5)
-- [x] T11: 收敛共享 Media 的几何与 presentation lifecycle — acceptance: shared stage/trigger 在 Wiki/Workshop 结构中自行填满容器；首次呈现不触发 selection fade，切图只在 presentation ready 后结束 outgoing，reduced-motion/失败/fallback 不等待动画事件；两个 app 使用同一 port (covers: S4.1-S4.3; depends: T10)
+- [x] T11: 收敛共享 Media 的几何与 presentation lifecycle — acceptance: shared stage/trigger 在 Wiki/Workshop 结构中自行填满容器；首次呈现不触发 selection fade，切图只在 presentation ready 后结束 outgoing；渐进 backing 永久 pending 时有界 deadline 只启动完整原图而不清 outgoing；reduced-motion/失败/fallback 不等待动画事件；两个 app 使用同一 port (covers: S4.1-S4.3; depends: T10)
 - [x] T12: 清除迁移遗留的重复 owner 并闭合回归门 — acceptance: 不可达 Wiki crossfade 与旧 preview overlay 路径被移除，loading backdrop 保留；语义 E2E 覆盖桌面/移动 Media 像素、preview open/Escape/focus restore，既有切图 presented-pixel 与 Frame/Bridge suites 通过 (covers: S4.4-S4.5; depends: T11)
-- [ ] T13: 完成跨消费者验证与 fresh independent review — acceptance: Catalog/UI/Wiki/Workshop focused suites、typecheck/lint/boundaries、根 check 与两条 build 记录结果；浏览器覆盖 Wiki character/lore route 与 embed，reviewer 无未解决 critical/high finding，未执行部署或远端写入 (covers: S4-S5; depends: T10-T12)
+- [x] T13: 完成跨消费者验证与 fresh independent review — acceptance: Catalog/UI/Wiki/Workshop focused suites、typecheck/lint/boundaries、根 check 与两条 build 记录结果；浏览器覆盖 Wiki character/lore route 与 embed，reviewer 无未解决 critical/high finding，未执行部署或远端写入 (covers: S4-S5; depends: T10-T12)
