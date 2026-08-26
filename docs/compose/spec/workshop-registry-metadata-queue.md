@@ -1,9 +1,9 @@
 ---
 feature: workshop-registry-metadata-queue
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: preview-cf
-commits: pending
+commits: a332ba247..b36d8217d
 ---
 
 # Workshop Registry Metadata Queue
@@ -113,9 +113,28 @@ deployment、Git push、数据库/R2/Registry 远端写入均不在本次授权�
 
 ## Tasks
 
-- [ ] T1: 建立当前 Registry Queue contract 与 Cloudflare topology — acceptance: Preview/Production 各恰好新增一条 metadata Queue/DLQ，严格消息 codec、native/Development producer、Wrangler 与 rebaseline/readback 合同一致，未新增持久状态或兼容 reader (covers: S2, S6)
-- [ ] T2: 把 Registry metadata 执行迁移到 Queue — acceptance: governance/profile 事务提交后发送精确 request 唤醒，consumer 通过现有 ledger 有界 drain、续传、blocked/reconciliation retry、terminal failure 诊断和 cache refresh，release Workflow 所有权不变 (covers: S2, S3; depends: T1)
-- [ ] T3: 收敛 Cron 为补偿与 descriptor 续期触发 — acceptance: Cron 保留三条 cleanup reconcile/overdue 与一条 scheduled Registry 消息，不再加载 CardManifest 或直接执行 Registry publication (covers: S1, S3; depends: T2)
-- [ ] T4: 接入两条 active Cloudflare deployment hook — acceptance: 本地非 dry-run deploy 与 Workers Builds deploy 在只读 Queue preflight 后、成功部署后发送 CardManifest 消息；upload、prepare 和 dry-run 不发送，API 失败不会被报告为完整部署成功 (covers: S4; depends: T1, T2)
-- [ ] T5: 删除历史 Registry maintenance 控制面 — acceptance: HTTP route/summary、relay/target providers、synthetic Registry request、Vercel Cron、旧 publish CLI、standalone reset-only empty-Registry operator 及其无主 contracts/tests/config 全部删除；consumer-cache 路径保留，空 Registry 只由 database rebaseline 经 Queue 发布并认证 (covers: S5; depends: T2, T3, T4)
-- [ ] T6: 完成全链验证与独立复杂度审查 — acceptance: 定向、静态、Workshop 全门禁和 Cloudflare build 通过；fresh reviewer 分别确认规格、正确性、代码库一致性与复杂度合理性，无未处理 critical/high 或可操作 overdesign finding (covers: S6, S7; depends: T1, T2, T3, T4, T5)
+- [x] T1: 建立当前 Registry Queue contract 与 Cloudflare topology — acceptance: Preview/Production 各恰好新增一条 metadata Queue/DLQ，严格消息 codec、native/Development producer、Wrangler 与 rebaseline/readback 合同一致，未新增持久状态或兼容 reader (covers: S2, S6)
+- [x] T2: 把 Registry metadata 执行迁移到 Queue — acceptance: governance/profile 事务提交后发送精确 request 唤醒，consumer 通过现有 ledger 有界 drain、续传、blocked/reconciliation retry、terminal failure 诊断和 cache refresh，release Workflow 所有权不变 (covers: S2, S3; depends: T1)
+- [x] T3: 收敛 Cron 为补偿与 descriptor 续期触发 — acceptance: Cron 保留三条 cleanup reconcile/overdue 与一条 scheduled Registry 消息，不再加载 CardManifest 或直接执行 Registry publication (covers: S1, S3; depends: T2)
+- [x] T4: 接入两条 active Cloudflare deployment hook — acceptance: 本地非 dry-run deploy 与 Workers Builds deploy 在只读 Queue preflight 后、成功部署后发送 CardManifest 消息；upload、prepare 和 dry-run 不发送，API 失败不会被报告为完整部署成功 (covers: S4; depends: T1, T2)
+- [x] T5: 删除历史 Registry maintenance 控制面 — acceptance: HTTP route/summary、relay/target providers、synthetic Registry request、Vercel Cron、旧 publish CLI、standalone reset-only empty-Registry operator 及其无主 contracts/tests/config 全部删除；consumer-cache 路径保留，空 Registry 只由 database rebaseline 经 Queue 发布并认证 (covers: S5; depends: T2, T3, T4)
+- [x] T6: 完成全链验证与独立复杂度审查 — acceptance: 定向、静态、Workshop 全门禁和 Cloudflare build 通过；fresh reviewer 分别确认规格、正确性、代码库一致性与复杂度合理性，无未处理 critical/high 或可操作 overdesign finding (covers: S6, S7; depends: T1, T2, T3, T4, T5)
+
+## Delivery report
+
+- Runtime：Preview/Production 各自只有一条 Registry metadata Queue lane；Queue 仅唤醒现有 ledger，
+  没有新增表、第二任务状态、历史 reader、dual write 或 HTTP fallback。Consumer Pages 刷新失败时消息
+  不确认，重投即使看到空 ledger/current drift 也会先重试刷新。
+- Deployment：本地 active Cloudflare deploy 与 Workers Builds `cloudflare-builds:deploy` 共用
+  Queue preflight 和 post-deploy CardManifest reconciliation；upload、prepare、dry-run 与 Vercel 路径不发送。
+- Rebaseline：reset-only standalone operator 已删除；database rebaseline 在持久只读 fence 内执行
+  `unfence → Queue push → exact certify → refence`。行为测试覆盖 push/wait/refence 失败及双失败原因保留。
+- Verification：最终 implementation commit 的 pre-commit 门禁为 50/50 tasks；Workshop 509/509 test files、
+  3895/3895 tests，Workflow 8/8，workerd 33/33，module boundaries 3478 sources；随后
+  `pnpm build:cloudflare` 5/5 tasks 通过。Workshop typecheck、lint 与定向 Queue/rebaseline/deployment
+  tests 亦通过。
+- Independent review：fresh reviewer 对最终实现确认先前 cache refresh、旧 standalone operator、
+  orphan surface、rebaseline fence lifecycle 与规格措辞 findings 均已关闭；新增的四操作 lifecycle
+  primitive 不持久化状态、不构成第二状态机，复杂度与破坏性 rebaseline 风险相称。
+- External boundary：未创建远端 Queue/DLQ，未修改 Workers Builds Dashboard/GitHub integration，未执行
+  Preview/Production rebaseline、deploy、push 或任何数据库/R2/Registry 远端写入。
