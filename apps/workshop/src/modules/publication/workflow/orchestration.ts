@@ -39,6 +39,7 @@ export type PublicationWorkflowSteps = Readonly<{
   prepareRegistry(input: unknown): Promise<unknown>;
   publishRegistry(input: unknown): Promise<unknown>;
   recordFailure(input: unknown): Promise<unknown>;
+  refreshConsumerPages(): Promise<void>;
 }>;
 
 function decodeDurableWorkflowBoundary<Data>(
@@ -139,6 +140,9 @@ export async function runReleasePublicationWorkflow(
     }, claim, steps);
   }
   if (claim.value.status === 'terminal') {
+    if (claim.value.publicationStatus === 'succeeded') {
+      await steps.refreshConsumerPages();
+    }
     return publicationWorkflowResultCodec.encode({
       status: 'terminal',
       publicationStatus: claim.value.publicationStatus,
@@ -244,6 +248,8 @@ export async function runReleasePublicationWorkflow(
         steps,
       )
     : published.value;
+
+  await steps.refreshConsumerPages();
 
   return publicationWorkflowResultCodec.encode({
     status: 'succeeded',

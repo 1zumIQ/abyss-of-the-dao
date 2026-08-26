@@ -71,6 +71,10 @@
       "cloudflare": "./src/platform/providers/cloudflare/production-access.ts",
       "default": "./src/platform/providers/vercel/production-access.ts"
     },
+    "#workshop/provider/public-directory-request": {
+      "cloudflare": "./src/platform/providers/cloudflare/public-directory-request.ts",
+      "default": "./src/platform/providers/vercel/public-directory-request.ts"
+    },
     "#workshop/provider/request-lifecycle": {
       "cloudflare": "./src/platform/providers/cloudflare/request-lifecycle.ts",
       "default": "./src/platform/providers/vercel/request-lifecycle.ts"

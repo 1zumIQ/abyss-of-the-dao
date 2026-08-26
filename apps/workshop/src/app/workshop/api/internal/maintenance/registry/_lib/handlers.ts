@@ -3,8 +3,9 @@ import 'server-only';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import type {
-  WorkshopRegistryMaintenanceService,
+import {
+  didWorkshopRegistryMaintenanceCommitGeneration,
+  type WorkshopRegistryMaintenanceService,
 } from '@/modules/registry/server/publication/maintenance';
 
 import {
@@ -49,6 +50,7 @@ export type WorkshopRegistryMaintenanceHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
   relayPreviewMaintenance: WorkshopPreviewRegistryMaintenanceRelay;
+  refreshConsumerPages: () => void | Promise<void>;
   reportFailure: WorkshopMaintenanceFailureReporter;
 }>;
 
@@ -75,7 +77,13 @@ export function createWorkshopRegistryMaintenanceHttpHandlers(
       const service = dependencies.getMaintenanceService();
       const targets = await runWorkshopMaintenanceTargets(
         authorization.executionEnvironment,
-        () => service.runMaintenance(),
+        async () => {
+          const execution = await service.runMaintenance();
+          if (didWorkshopRegistryMaintenanceCommitGeneration(execution)) {
+            await dependencies.refreshConsumerPages();
+          }
+          return execution;
+        },
         dependencies.relayPreviewMaintenance,
       );
       return createPrivateWorkshopMaintenanceJsonResponse(

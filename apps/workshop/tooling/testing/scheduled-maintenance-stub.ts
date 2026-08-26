@@ -6,6 +6,9 @@
 export async function runWorkshopScheduledMaintenance(
   _scheduledTime: number,
   _environment: CloudflareEnv['DAOYUAN_ENVIRONMENT'],
+  _dependencies: Readonly<{
+    runRegistryMaintenance: () => Promise<unknown>;
+  }>,
 ): Promise<never> {
   throw new Error(
     'Scheduled maintenance is not available in Workflow entrypoint tests',

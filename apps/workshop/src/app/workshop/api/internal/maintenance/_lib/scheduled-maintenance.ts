@@ -9,9 +9,9 @@ import {
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
 } from '@/modules/administration/server/drizzle-cleanup-administration';
-import {
-  getWorkshopRegistryMaintenanceService,
-} from '@/modules/publication/server/registry-publication-runtime';
+import type {
+  RegistryMaintenanceExecutionV1,
+} from '@/modules/registry/server/publication/maintenance';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -25,9 +25,11 @@ export type WorkshopScheduledMaintenanceResult = Readonly<{
   assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  registry: PromiseSettledResult<Awaited<ReturnType<
-    ReturnType<typeof getWorkshopRegistryMaintenanceService>['runMaintenance']
-  >>>;
+  registry: PromiseSettledResult<RegistryMaintenanceExecutionV1>;
+}>;
+
+export type WorkshopScheduledMaintenanceDependencies = Readonly<{
+  runRegistryMaintenance: () => Promise<RegistryMaintenanceExecutionV1>;
 }>;
 
 function requireDeployedEnvironment(
@@ -103,6 +105,7 @@ async function reconcileCleanupLane(
 export async function runWorkshopScheduledMaintenance(
   scheduledAt: number,
   runtimeEnvironment: WorkshopRuntimeEnvironment,
+  dependencies: WorkshopScheduledMaintenanceDependencies,
 ): Promise<WorkshopScheduledMaintenanceResult> {
   const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
   const environment = Object.freeze({
@@ -142,7 +145,7 @@ export async function runWorkshopScheduledMaintenance(
       )
     )),
     runBranch('registry', 'run_registry_maintenance', () => (
-      getWorkshopRegistryMaintenanceService().runMaintenance()
+      dependencies.runRegistryMaintenance()
     )),
   ]);
 
