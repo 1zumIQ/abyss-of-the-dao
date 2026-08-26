@@ -34,7 +34,7 @@
     "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
     "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
-    "test": "vitest run",
+    "test:unit": "vitest run",
     "test:watch": "vitest",
     "generate:redis-scripts": "tsx tooling/applause/generate-redis-scripts.ts",
     "validate:redis-scripts": "tsx tooling/applause/generate-redis-scripts.ts --check",

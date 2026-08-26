@@ -8,9 +8,6 @@ type PackageJson = Readonly<{
 }>;
 
 type TurboConfig = Readonly<{
-  futureFlags?: Readonly<{
-    affectedUsingTaskInputs?: boolean;
-  }>;
   globalDependencies?: readonly string[];
   globalEnv?: readonly string[];
   tasks?: Readonly<Record<string, Readonly<{
@@ -41,6 +38,19 @@ const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
 const devToolingPackage = readJson<PackageJson>('tooling/dev/package.json');
+const unitTestPackages = [
+  'apps/check-ip/package.json',
+  'apps/scripts/package.json',
+  'apps/wiki/package.json',
+  'packages/auth/package.json',
+  'packages/catalog/package.json',
+  'packages/catalog-data/package.json',
+  'packages/cloudflare-waf/package.json',
+  'packages/monitoring/package.json',
+  'packages/schema/package.json',
+  'packages/search/package.json',
+  'tooling/verification/package.json',
+].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
 const appTurbo = {
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
@@ -431,6 +441,19 @@ describe('monorepo operational safety', () => {
 
   it('keeps affected checks precise without weakening full verification', () => {
     const affected = rootPackage.scripts?.['check:affected'] ?? '';
+    const complete = rootPackage.scripts?.check ?? '';
+    const testTasks = [
+      'test:unit',
+      'test:resolver-wasm',
+      'test:workflow',
+      'test:workflow:cloudflare',
+    ];
+    const gateTasks = [
+      'typecheck',
+      'lint',
+      ...testTasks,
+      'validate:module-boundaries',
+    ].join(' ');
     const preCommitHook = readFileSync(
       resolve(root, '.husky/pre-commit'),
       'utf8',
@@ -440,13 +463,10 @@ describe('monorepo operational safety', () => {
     expect(affected).toContain(
       'TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)"',
     );
-    expect(affected).toContain('test:affected:fingerprint');
-    expect(affected).toContain('export TURBO_SCM_BASE TURBO_SCM_STATE');
-    expect(affected).toContain(
-      'turbo run typecheck lint test:affected test:resolver-wasm test:workflow test:workflow:cloudflare validate:module-boundaries --affected --output-logs=new-only',
-    );
+    expect(affected).toContain('export TURBO_SCM_BASE');
+    expect(affected).toContain(`turbo run ${gateTasks} --affected --output-logs=new-only`);
+    expect(complete).toBe(`turbo run ${gateTasks} --output-logs=new-only`);
     expect(affected).not.toContain('pnpm validate:module-boundaries');
-    expect(turbo.futureFlags?.affectedUsingTaskInputs).toBe(true);
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
     expect(turbo.tasks?.lint).toMatchObject({
@@ -485,40 +505,51 @@ describe('monorepo operational safety', () => {
     });
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
-    expect(turbo.tasks?.['test:affected']?.dependsOn).toEqual(['test']);
-    expect(workshopPackage.scripts?.['test:affected']).toContain(
-      'vitest run --config vitest.config.ts --changed "$TURBO_SCM_BASE"',
-    );
-    expect(appTurbo.workshop.tasks?.['test:affected']).toMatchObject({
-      cache: true,
+    expect(turbo.tasks).not.toHaveProperty('test:affected');
+    expect(turbo.tasks).not.toHaveProperty('test:full');
+    expect(turbo.tasks?.['test:unit']).toMatchObject({
       dependsOn: ['^typecheck'],
-      env: expect.arrayContaining(['TURBO_SCM_STATE']),
-      passThroughEnv: ['TURBO_SCM_BASE'],
+      env: ['CI', 'NODE_ENV'],
+      inputs: expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        '$TURBO_ROOT$/packages/config/testing/**',
+      ]),
     });
-    expect(appTurbo.workshop.tasks?.['test:affected']?.env)
-      .not.toContain('TURBO_SCM_BASE');
+    for (const unitTestPackage of unitTestPackages) {
+      expect(unitTestPackage.scripts?.['test:unit']).toBeTruthy();
+      expect(unitTestPackage.scripts).not.toHaveProperty('test');
+    }
+    expect(workshopPackage.scripts).not.toHaveProperty('test:affected');
+    expect(workshopPackage.scripts).not.toHaveProperty('test:affected:plan');
+    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:affected');
+    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:full');
+    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:runtime-inputs');
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
-    expect(appTurbo.workshop.tasks?.['test:runtime-inputs']?.inputs).toEqual(
-      expect.arrayContaining([
+    expect(appTurbo.workshop.tasks?.['test:unit']).toMatchObject({
+      dependsOn: ['^typecheck'],
+      env: ['CI', 'NODE_ENV'],
+      inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
-        '!solver/target/**',
-        '!src/**/ui/**',
-        '!src/**/*.css',
+        '$TURBO_ROOT$/packages/config/testing/**',
       ]),
-    );
+    });
     for (const taskName of ['test:workflow', 'test:workflow:cloudflare']) {
-      expect(appTurbo.workshop.tasks?.[taskName]?.dependsOn).toEqual(
-        expect.arrayContaining(['test:runtime-inputs', '^typecheck']),
-      );
+      expect(appTurbo.workshop.tasks?.[taskName]).toMatchObject({
+        dependsOn: ['^typecheck'],
+        env: ['CI', 'NODE_ENV'],
+        inputs: expect.arrayContaining([
+          '$TURBO_DEFAULT$',
+          '$TURBO_ROOT$/packages/config/testing/**',
+        ]),
+      });
     }
     expect(rootPackage.scripts).toMatchObject({
-      test: 'turbo run test --output-logs=new-only',
+      test: `turbo run ${testTasks.join(' ')} --output-logs=new-only`,
       typecheck: 'turbo run typecheck --output-logs=new-only',
       lint: 'turbo run lint --output-logs=new-only',
-      check:
-        'turbo run typecheck lint test validate:module-boundaries --output-logs=new-only',
+      check: `turbo run ${gateTasks} --output-logs=new-only`,
     });
     expect(rootPackage.scripts?.check).not.toContain('check:root');
     expect(affected).not.toContain('check:root');
@@ -590,6 +621,6 @@ describe('monorepo operational safety', () => {
     expect(audit).toContain('pnpm audit --prod --audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
     expect(readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim())
-      .toBe('pnpm verify:local');
+      .toBe('unset GIT_DIR\npnpm verify:local');
   });
 });
