@@ -11,7 +11,6 @@ import {
   type WorkshopBlobReadOptions,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
-  type WorkshopPrivateBlobStorePort,
   type WorkshopRegistryCurrentPointerStorePort,
   type WorkshopRegistryReadinessBlobPort,
 } from '@/platform/blob';
@@ -19,7 +18,6 @@ import {
   WorkshopBlobPreconditionFailedError,
   WorkshopBlobProtocolError,
 } from './errors';
-import { createWorkshopR2ClientUploadHandler } from './r2-client-upload';
 import {
   createWorkshopR2ReadStore,
   mapWorkshopR2Metadata,
@@ -153,20 +151,23 @@ async function putPointer(
 ) {
   const pathname = buildRegistryCurrentBlobPathname();
   requireWriteSize({ ...input, pathname });
-  const object = await runWorkshopR2Bounded(input.signal, () => bucket.put(
-    pathname,
-    input.body,
-    {
-      onlyIf: input.expectedEtag === undefined
-        ? { etagDoesNotMatch: '*' }
-        : { etagMatches: input.expectedEtag.replace(/^"|"$/gu, '') },
-      httpMetadata: {
-        contentType: input.contentType,
-        contentDisposition: 'inline',
-        cacheControl: cacheControl('private', input.cacheControlMaxAge),
+  const object = await runWorkshopR2Bounded(
+    input.signal,
+    () => bucket.put(
+      pathname,
+      input.body,
+      {
+        onlyIf: input.expectedEtag === undefined
+          ? { etagDoesNotMatch: '*' }
+          : { etagMatches: input.expectedEtag.replace(/^"|"$/gu, '') },
+        httpMetadata: {
+          contentType: input.contentType,
+          contentDisposition: 'inline',
+          cacheControl: cacheControl('private', input.cacheControlMaxAge),
+        },
       },
-    },
-  ));
+    ),
+  );
   return object === null
     ? null
     : mapWrite(mapWorkshopR2Metadata(object, 'private', config, pathname));
@@ -200,48 +201,7 @@ export function createWorkshopR2BlobPlatform(
   buckets: WorkshopR2Buckets,
 ): WorkshopBlobPlatformPort {
   const publicStore = createStore('public', buckets.public, config);
-  const privateBase = createStore('private', buckets.private, config);
-  const handleUpload = createWorkshopR2ClientUploadHandler({
-    config,
-    head: (pathname) => privateBase.head(pathname as ServerOwnedBlobPathname),
-  });
-  const privateStore: WorkshopPrivateBlobStorePort = Object.freeze({
-    ...privateBase,
-    access: 'private',
-    async issueUploadGrant(input) {
-      const result = await handleUpload({
-        request: input.request,
-        body: {
-          type: 'blob.generate-client-token',
-          payload: {
-            pathname: input.uploadPolicy.pathname,
-            clientPayload: input.uploadPolicy.tokenPayload,
-            multipart: false,
-            contentType: input.contentType,
-          },
-        },
-        async authorize(pathname, clientPayload, multipart) {
-          if (
-            multipart
-            || pathname !== input.uploadPolicy.pathname
-            || clientPayload !== input.uploadPolicy.tokenPayload
-          ) {
-            throw new WorkshopBlobProtocolError('request');
-          }
-          return input.uploadPolicy;
-        },
-        async completed() {
-          throw new WorkshopBlobProtocolError('request');
-        },
-        signal: input.signal,
-      });
-      if (result.type !== 'blob.generate-client-token') {
-        throw new WorkshopBlobProtocolError('provider');
-      }
-      return result;
-    },
-    handleUpload,
-  });
+  const privateStore = createStore('private', buckets.private, config);
   return Object.freeze({
     environment: config.environment,
     publicStore,

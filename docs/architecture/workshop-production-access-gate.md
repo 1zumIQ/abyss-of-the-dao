@@ -154,7 +154,6 @@ provider error、target、rule 或 identity。
 - provider-specific Workflow machine routes；
 - `/workshop/api/healthz` 与 `/workshop/api/readyz/**`；
 - `/workshop/api/internal/maintenance/**`；
-- 精确的 `/workshop/api/internal/blob/upload-completed`；
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
 - 精确的 `GET|HEAD /workshop/api/registry/packages`；
 - framework/static assets 与 Workshop 之外的路径。

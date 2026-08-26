@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WorkshopImageError,
 } from '@/modules/assets/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
@@ -11,15 +10,15 @@ import {
   workshopDraftPrivateImageReferences,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
-  workshopProfileUsage,
 } from '@/platform/database/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
+import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
+import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 import {
   failure,
   hasSameReferenceOwner,
-  lockMaintenanceLedgers,
   mapAuthoringFailure,
   readAttachmentReplay,
   success,
@@ -28,88 +27,25 @@ import type {
   CancelImageUploadRecord,
   WorkshopImageAttachmentPersistence,
 } from './persistence';
-import {
-  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-  WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
-} from './retention-policy';
 
 export function createDrizzleWorkshopImageAttachmentPersistence(
   draftUpdates: WorkshopImageDraftUpdatePort,
 ): WorkshopImageAttachmentPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async cancelUpload(transaction, record: CancelImageUploadRecord) {
-      const [preliminaryIntent] = await transaction
-        .select()
-        .from(workshopImageUploadIntents)
-        .where(and(
-          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
-          eq(workshopImageUploadIntents.environment, record.environment),
-        ));
-      if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      const ledgers = await lockMaintenanceLedgers(
-        transaction,
-        preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
-        [preliminaryIntent.ownerProfileId],
-      );
-      const [intent] = await transaction
-        .select()
-        .from(workshopImageUploadIntents)
-        .where(and(
-          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
-          eq(workshopImageUploadIntents.environment, record.environment),
-        ))
-        .for('update');
-      if (!intent) return failure('UPLOAD_INTENT_NOT_FOUND');
-      if (intent.state === 'expired') {
-        if (intent.reservedBytes !== 0 && intent.reservedBytes !== intent.declaredByteLength) {
-          return failure('UPLOAD_INTENT_EXPIRED');
-        }
-        return success(Object.freeze({
-          uploadIntentId: intent.uploadIntentId,
-          reservationReleaseAfter: intent.rawReconcileUntilAt,
-        }));
-      }
-      if (intent.state !== 'reserved' && intent.state !== 'uploaded') {
-        return failure('UPLOAD_INTENT_STATE_CONFLICT');
-      }
-      if (
-        intent.reservedBytes
-          !== intent.declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-      ) {
-        throw new Error('Workshop upload reservation ledger is inconsistent');
-      }
-      const usage = ledgers.get(intent.ownerProfileId);
-      if (
-        !usage
-        || usage.privateBlobReservedBytes < WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
-      ) {
-        throw new Error('Workshop private image usage ledger is inconsistent');
-      }
-      const cleanupStartsAt = new Date(Math.max(
-        record.cancelledAt.getTime(),
-        intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-      ));
-      const nextPrivateBlobReservedBytes = usage.privateBlobReservedBytes
-        - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-      await transaction.update(workshopProfileUsage).set({
-        privateBlobReservedBytes: nextPrivateBlobReservedBytes,
-        updatedAt: record.cancelledAt,
-      }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
-      await transaction.update(workshopImageUploadIntents).set({
-        state: 'expired',
-        reservedBytes: intent.declaredByteLength,
-        expiredAt: record.cancelledAt,
-        cleanupNextAttemptAt: cleanupStartsAt,
-        updatedAt: record.cancelledAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        inArray(workshopImageUploadIntents.state, ['reserved', 'uploaded']),
-      ));
+      const result = await expireDrizzleWorkshopImageUpload(transaction, {
+        environment: record.environment,
+        uploadIntentId: record.uploadIntentId,
+        now: record.cancelledAt,
+        gcOutboxId: record.gcOutboxId,
+        cause: 'cancel',
+        ownerProfileId: record.actor.profileId,
+      });
+      if (result.status === 'not_found') return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (result.status !== 'completed') return failure('UPLOAD_INTENT_STATE_CONFLICT');
       return success(Object.freeze({
-        uploadIntentId: intent.uploadIntentId,
-        reservationReleaseAfter: intent.rawReconcileUntilAt,
+        uploadIntentId: result.uploadIntentId,
+        gcOutboxId: result.gcOutboxId,
       }));
     },
 
@@ -171,10 +107,12 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
           'UPLOAD_INTENT_STATE_CONFLICT',
           'The normalized image upload is not ready to attach',
         );
-        if (intent.expiresAt <= record.attachedAt) throw new WorkshopImageError(
-          'UPLOAD_INTENT_EXPIRED',
-          'The normalized image upload has expired before attachment',
-        );
+        if (intent.uploadDeadlineAt <= record.attachedAt) {
+          throw new WorkshopImageError(
+            'UPLOAD_INTENT_EXPIRED',
+            'The normalized image upload has expired before attachment',
+          );
+        }
         const [object] = await readTransaction
           .select()
           .from(workshopPrivateImageObjects)
@@ -186,7 +124,13 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
             eq(workshopPrivateImageObjects.environment, record.environment),
           ))
           .for('update');
-        if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
+        if (
+          !object
+          || object.state !== 'active'
+          || object.referenceCount !== 0
+          || object.quotaReleasedAt !== null
+          || intent.quotaReleasedAt === null
+        ) {
           throw new WorkshopImageError(
             'PRIVATE_IMAGE_NOT_AVAILABLE',
             'The normalized private image is not referenceable',
@@ -338,13 +282,18 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
                 && oldObject.referenceCount === 0
                 && oldObject.unreferencedAt !== null
               ) {
+                const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+                  writeTransaction,
+                  oldReference.privateObjectId,
+                  record.attachedAt,
+                );
+                if (!pendingDelete) {
+                  throw new Error('Replaced Workshop private image could not enter GC');
+                }
                 const gcHandoff = await scheduleAssetGcCleanup(writeTransaction, {
                   outboxId: record.gcOutboxId,
-                  privateObjectId: oldReference.privateObjectId,
-                  availableAt: new Date(
-                    oldObject.unreferencedAt.getTime()
-                      + WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
-                  ),
+                  privateObjectId: pendingDelete.privateObjectId,
+                  availableAt: pendingDelete.pendingDeleteAt,
                 });
                 gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
               }
@@ -362,10 +311,11 @@ export function createDrizzleWorkshopImageAttachmentPersistence(
               eq(workshopImageUploadIntents.privateObjectId, object.privateObjectId),
               eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
               eq(workshopImageUploadIntents.draftId, record.draftId),
+              sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
             )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
             if (!attached) throw new WorkshopImageError(
-              'UPLOAD_INTENT_STATE_CONFLICT',
-              'The normalized image was attached concurrently',
+              'UPLOAD_INTENT_EXPIRED',
+              'The normalized image upload expired before the attachment committed',
             );
 
           },

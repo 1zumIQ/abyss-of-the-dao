@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildPrivateImageBlobPathname,
-  buildQuarantineBlobPathname,
   buildRegistryCurrentBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
@@ -12,7 +11,6 @@ import {
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37f02';
 const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37f03';
-const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const sha256 = 'a'.repeat(64);
 
 describe('Workshop Blob pathname policy', () => {
@@ -22,10 +20,7 @@ describe('Workshop Blob pathname policy', () => {
     );
   });
 
-  it('builds isolated private quarantine and canonical object paths', () => {
-    expect(buildQuarantineBlobPathname({ uploadIntentId })).toBe(
-      `quarantine/${uploadIntentId}/source`,
-    );
+  it('builds the isolated canonical private object path', () => {
     expect(buildPrivateImageBlobPathname({
       packageRecordId,
       draftId,
@@ -76,8 +71,11 @@ describe('Workshop Blob pathname policy', () => {
   );
 
   it('rejects unknown fields instead of silently accepting future pathname inputs', () => {
-    expect(() => buildQuarantineBlobPathname({
-      uploadIntentId,
+    expect(() => buildPrivateImageBlobPathname({
+      packageRecordId,
+      draftId,
+      privateObjectId,
+      sha256,
       pathname: 'caller/selected',
     } as never)).toThrow();
   });

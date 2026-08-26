@@ -6,6 +6,7 @@ import type {
   WorkshopRebaselineCloudflareBucketInventory,
 } from './rebaseline-cloudflare';
 import type {
+  WorkshopRebaselineCommand,
   WorkshopRebaselineEnvironment,
   WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -69,6 +70,20 @@ const inventorySchema = z.object({
     });
   }
 });
+const operationSchema = z.enum(['asset-in-place', 'destructive-reset']);
+const objectKeysSchema = z.array(objectKeySchema).max(1_000_000).superRefine(
+  (keys, context) => {
+    if (
+      new Set(keys).size !== keys.length
+      || JSON.stringify(keys) !== JSON.stringify([...keys].sort())
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Invalid R2 object key set',
+      });
+    }
+  },
+);
 
 export const workshopRebaselineControlPhaseSchema = z.enum([
   'preparing-fence',
@@ -84,9 +99,10 @@ export type WorkshopRebaselineControlPhase = z.infer<
   typeof workshopRebaselineControlPhaseSchema
 >;
 
-export const workshopRebaselineControlSchemaV1 = z.object({
-  schemaVersion: z.literal(1),
+export const workshopRebaselineControlSchemaV2 = z.object({
+  schemaVersion: z.literal(2),
   operationId: z.uuid(),
+  operation: operationSchema,
   environment: z.enum(['preview', 'production']),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -110,10 +126,21 @@ export const workshopRebaselineControlSchemaV1 = z.object({
     public: inventorySchema,
     private: inventorySchema,
   }).strict(),
-}).strict();
+  assetRawObjectKeys: objectKeysSchema.nullable(),
+}).strict().superRefine((control, context) => {
+  if (
+    control.operation === 'destructive-reset'
+    && control.assetRawObjectKeys !== null
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Destructive rebaseline cannot own Asset Raw keys',
+    });
+  }
+});
 
 export type WorkshopRebaselineControl = z.infer<
-  typeof workshopRebaselineControlSchemaV1
+  typeof workshopRebaselineControlSchemaV2
 >;
 
 const controlPresenceSchema = z.object({ exists: z.boolean() }).strict();
@@ -128,6 +155,9 @@ function freezeControl(
 ): WorkshopRebaselineControl {
   return Object.freeze({
     ...control,
+    assetRawObjectKeys: control.assetRawObjectKeys === null
+      ? null
+      : Object.freeze([...control.assetRawObjectKeys]),
     target: Object.freeze({ ...control.target }),
     initialStorage: Object.freeze({
       public: Object.freeze({
@@ -164,7 +194,7 @@ WHERE singleton = true
     throw new Error('Workshop rebaseline control state is incomplete');
   }
   const payload = controlPayloadSchema.parse(result.rows[0]).payload;
-  return freezeControl(workshopRebaselineControlSchemaV1.parse(payload));
+  return freezeControl(workshopRebaselineControlSchemaV2.parse(payload));
 }
 
 function projectInventory(
@@ -184,6 +214,7 @@ function projectInventory(
 
 export function createWorkshopRebaselineControl(
   input: Readonly<{
+    operation: WorkshopRebaselineCommand['operation'];
     target: WorkshopRebaselineTarget;
     endpointId: string;
     roleName: string;
@@ -198,9 +229,10 @@ export function createWorkshopRebaselineControl(
 ): WorkshopRebaselineControl {
   const now = (input.now ?? new Date()).toISOString();
   const operationId = input.operationId ?? randomUUID();
-  return freezeControl(workshopRebaselineControlSchemaV1.parse({
-    schemaVersion: 1,
+  return freezeControl(workshopRebaselineControlSchemaV2.parse({
+    schemaVersion: 2,
     operationId,
+    operation: input.operation,
     environment: input.target.environment,
     createdAt: now,
     updatedAt: now,
@@ -222,12 +254,14 @@ export function createWorkshopRebaselineControl(
       public: projectInventory(input.publicInventory),
       private: projectInventory(input.privateInventory),
     },
+    assetRawObjectKeys: null,
   }));
 }
 
 export function assertWorkshopRebaselineControlTarget(
   control: WorkshopRebaselineControl,
   input: Readonly<{
+    operation: WorkshopRebaselineCommand['operation'];
     target: WorkshopRebaselineTarget;
     endpointId: string;
     roleName: string;
@@ -249,11 +283,25 @@ export function assertWorkshopRebaselineControlTarget(
     targetCatalogManifestSha256: input.targetCatalogManifestSha256,
   };
   if (
+    control.operation !== input.operation
+    ||
     control.environment !== input.target.environment
     || JSON.stringify(control.target) !== JSON.stringify(expected)
   ) {
     throw new Error('Workshop rebaseline control target does not match');
   }
+}
+
+export function requireWorkshopRebaselineAssetRawObjectKeys(
+  control: WorkshopRebaselineControl,
+): readonly string[] {
+  if (
+    control.operation !== 'asset-in-place'
+    || control.assetRawObjectKeys === null
+  ) {
+    throw new Error('Workshop Asset rebaseline Raw inventory is missing');
+  }
+  return control.assetRawObjectKeys;
 }
 
 export function inventoryIsAuthorizedSubset(
@@ -300,7 +348,7 @@ export async function updateWorkshopRebaselineControlPhase(
   phase: WorkshopRebaselineControlPhase,
   now: Date = new Date(),
 ): Promise<WorkshopRebaselineControl> {
-  const next = freezeControl(workshopRebaselineControlSchemaV1.parse({
+  const next = freezeControl(workshopRebaselineControlSchemaV2.parse({
     ...control,
     phase,
     updatedAt: now.toISOString(),
@@ -311,6 +359,45 @@ SET payload = $1::jsonb,
     updated_at = statement_timestamp()
 WHERE singleton = true
   AND payload->>'operationId' = $2
+RETURNING singleton
+`, [JSON.stringify(next), control.operationId]);
+  if (result.rows.length !== 1) {
+    throw new Error('Workshop rebaseline control state changed concurrently');
+  }
+  return next;
+}
+
+export async function recordWorkshopRebaselineAssetRawObjectKeys(
+  session: WorkshopRebaselineControlSession,
+  control: WorkshopRebaselineControl,
+  objectKeys: readonly string[],
+  now: Date = new Date(),
+): Promise<WorkshopRebaselineControl> {
+  if (control.operation !== 'asset-in-place') {
+    throw new Error('Workshop rebaseline operation does not own Asset Raw keys');
+  }
+  const parsedKeys = objectKeysSchema.parse([...objectKeys]);
+  if (control.assetRawObjectKeys !== null) {
+    if (
+      JSON.stringify(control.assetRawObjectKeys)
+      !== JSON.stringify(parsedKeys)
+    ) {
+      throw new Error('Workshop Asset rebaseline Raw inventory changed');
+    }
+    return control;
+  }
+  const next = freezeControl(workshopRebaselineControlSchemaV2.parse({
+    ...control,
+    assetRawObjectKeys: parsedKeys,
+    updatedAt: now.toISOString(),
+  }));
+  const result = await session.query(`
+UPDATE workshop_rebaseline.control
+SET payload = $1::jsonb,
+    updated_at = statement_timestamp()
+WHERE singleton = true
+  AND payload->>'operationId' = $2
+  AND payload->'assetRawObjectKeys' = 'null'::jsonb
 RETURNING singleton
 `, [JSON.stringify(next), control.operationId]);
   if (result.rows.length !== 1) {

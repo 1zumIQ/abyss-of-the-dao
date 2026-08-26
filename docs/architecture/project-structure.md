@@ -860,10 +860,11 @@ owning test 必须使用真实 minimatch 覆盖一级、多级和含 `/` 分支�
 Git push 创建 deployment，不停止或回滚现有 deployment，也不暂停其 Cron 或
 其它运行时写入。恢复任一项目前，必须完成质量门禁；
 Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
-并由用户显式批准恢复。Registry、asset cleanup 与 publication cleanup 的
-Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployment
-尚未存在或未运行时，Registry 初始化和维护依赖显式 Preview 命令，不能仅凭
-仓库中的 Cron 配置推断远端状态。
+并由用户显式批准恢复。历史 Vercel 配置只保留 Registry Cron；Asset expiry、
+Asset GC 与 Publication cleanup 的当前正常执行面是 Cloudflare 三条 Queue，
+两小时 Cloudflare Cron 仅补发 committed pending Outbox、观测 overdue 并运行
+Registry maintenance。在目标 deployment 尚未存在或未运行时，Registry 初始化
+和维护依赖显式 Preview 命令，不能仅凭仓库配置推断远端状态。
 
 四个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的对应端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 

@@ -141,8 +141,8 @@ Registry Index。生成结果超过上限视为规范化失败。
 LQIP 是图片规范化成功的必要产物。主 WebP 已生成但 LQIP 生成或校验失败时，整个
 normalization 以既有 `NORMALIZATION_FAILED` 失败，不产生可 attach 的 ready image。
 该失败复用统一上传失败收口：upload intent 标记为 failed 并撤销 normalization lease，
-quarantine 原图交给既有 leased upload cleanup，已规划但未引用的规范图片交给既有
-private image GC。请求内不另做立即删除，不增加 LQIP 专用补偿任务；替换上传在 attach
+source bytes 随当前 invocation 释放，未转换 headroom 在失败事务立即结算，已规划但未引用的
+canonical 图片交给既有 private image GC。不增加 LQIP 专用补偿任务；替换上传在 attach
 前失败，因此原 Draft asset 保持不变。
 
 真实缩略图在当前卡片中加载失败时，立即改为同一套标题占位 SVG。该回退只属于本次

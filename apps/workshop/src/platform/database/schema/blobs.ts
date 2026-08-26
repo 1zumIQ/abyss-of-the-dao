@@ -29,7 +29,7 @@ import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
-const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const WORKSHOP_IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
@@ -42,53 +42,23 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   draftId: uuid('draft_id'),
   environment: workshopBlobEnvironment('environment').notNull(),
   state: workshopImageUploadIntentState('state').notNull().default('reserved'),
-  quarantinePathname: text('quarantine_pathname').notNull(),
   declaredByteLength: bigint('declared_byte_length', { mode: 'number' }).notNull(),
-  uploadedByteLength: bigint('uploaded_byte_length', { mode: 'number' }),
+  declaredMediaType: text('declared_media_type').notNull(),
   reservedBytes: bigint('reserved_bytes', { mode: 'number' }).notNull(),
-  uploadedContentType: text('uploaded_content_type'),
-  uploadedEtag: text('uploaded_etag'),
   privateObjectId: uuid('private_object_id').notNull(),
   leaseId: uuid('lease_id'),
   leaseAcquiredAt: timestamp('lease_acquired_at', { withTimezone: true, mode: 'date' }),
-  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true, mode: 'date' }),
   attemptCount: integer('attempt_count').notNull().default(0),
   failureCode: text('failure_code'),
-  cleanupLeaseId: uuid('cleanup_lease_id'),
-  cleanupLeaseAcquiredAt: timestamp('cleanup_lease_acquired_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  cleanupLeaseExpiresAt: timestamp('cleanup_lease_expires_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  cleanupAttemptCount: integer('cleanup_attempt_count').notNull().default(0),
-  cleanupFailureCode: text('cleanup_failure_code'),
-  cleanupNextAttemptAt: timestamp('cleanup_next_attempt_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
-  uploadTokenExpiresAt: timestamp('upload_token_expires_at', {
+  uploadDeadlineAt: timestamp('upload_deadline_at', {
     withTimezone: true,
     mode: 'date',
   }).notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
-  uploadedAt: timestamp('uploaded_at', { withTimezone: true, mode: 'date' }),
   readyAt: timestamp('ready_at', { withTimezone: true, mode: 'date' }),
   attachmentFingerprint: text('attachment_fingerprint'),
   attachedAssetId: uuid('attached_asset_id'),
   attachedDraftRevision: bigint('attached_draft_revision', { mode: 'number' }),
   attachedAt: timestamp('attached_at', { withTimezone: true, mode: 'date' }),
-  rawDeletedAt: timestamp('raw_deleted_at', { withTimezone: true, mode: 'date' }),
-  rawReconcileUntilAt: timestamp('raw_reconcile_until_at', {
-    withTimezone: true,
-    mode: 'date',
-  }).notNull(),
-  rawReconciledAt: timestamp('raw_reconciled_at', {
-    withTimezone: true,
-    mode: 'date',
-  }),
   quotaReleasedAt: timestamp('quota_released_at', { withTimezone: true, mode: 'date' }),
   failedAt: timestamp('failed_at', { withTimezone: true, mode: 'date' }),
   expiredAt: timestamp('expired_at', { withTimezone: true, mode: 'date' }),
@@ -103,96 +73,38 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     sql`${table.leaseId} is null or ${uuidV7Check(table.leaseId)}`,
   ),
   check(
-    'workshop_upload_intents_quarantine_path',
-    sql`${table.quarantinePathname}
-      = 'quarantine/' || ${table.uploadIntentId}::text || '/source'`,
-  ),
-  check(
     'workshop_upload_intents_declared_bytes_range',
     sql`${table.declaredByteLength} between 1
-      and ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))}`,
+      and ${sql.raw(String(WORKSHOP_IMAGE_UPLOAD_MAX_BYTES))}`,
   ),
   check(
-    'workshop_upload_intents_uploaded_bytes_range',
-    sql`${table.uploadedByteLength} is null
-      or ${table.uploadedByteLength} between 1
-        and ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))}
-      and (${table.uploadedByteLength} is null
-        or ${table.uploadedByteLength} = ${table.declaredByteLength})`,
+    'workshop_upload_intents_declared_mime',
+    sql`${table.declaredMediaType} in ('image/jpeg', 'image/png', 'image/webp')`,
   ),
   check(
     'workshop_upload_intents_reserved_bytes_range',
     sql`(${table.state} = 'reserved'
         and ${table.reservedBytes}
           = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
-      or (${table.state} in ('uploaded', 'processing')
-        and ${table.reservedBytes}
-          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
-      or (${table.state} in ('ready', 'attached') and (
-        (${table.rawReconciledAt} is null
-          and ${table.reservedBytes} = ${table.declaredByteLength})
-        or (${table.rawReconciledAt} is not null and ${table.reservedBytes} = 0)
-      ))
-      or (${table.state} in ('failed', 'expired') and (
-        ${table.reservedBytes} = 0
-        or ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
-        or ${table.reservedBytes} = ${table.declaredByteLength}
-        or ${table.reservedBytes}
-          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
-      ))`,
-  ),
-  check(
-    'workshop_upload_intents_uploaded_mime',
-    sql`${table.uploadedContentType} is null
-      or ${table.uploadedContentType} in ('image/jpeg', 'image/png', 'image/webp')`,
-  ),
-  check(
-    'workshop_upload_intents_uploaded_metadata_shape',
-    sql`(${table.uploadedByteLength} is null)
-      = (${table.uploadedContentType} is null)
-      and (${table.uploadedByteLength} is null)
-      = (${table.uploadedEtag} is null)
-      and (${table.uploadedByteLength} is null)
-      = (${table.uploadedAt} is null)`,
+      or (${table.state} = 'processing'
+        and ${table.reservedBytes} in (
+          0,
+          ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
+        ))
+      or (${table.state} in ('ready', 'attached', 'failed', 'expired')
+        and ${table.reservedBytes} = 0)`,
   ),
   check(
     'workshop_upload_intents_lease_shape',
     sql`(${table.leaseId} is null) = (${table.leaseAcquiredAt} is null)
-      and (${table.leaseId} is null) = (${table.leaseExpiresAt} is null)
       and ((${table.state} = 'processing') = (${table.leaseId} is not null))
-      and (${table.leaseExpiresAt} is null
-        or ${table.leaseExpiresAt} > ${table.leaseAcquiredAt})`,
+      and (${table.leaseAcquiredAt} is null
+        or ${table.leaseAcquiredAt} < ${table.uploadDeadlineAt})`,
   ),
   check(
     'workshop_upload_intents_attempt_count',
     sql`${table.attemptCount} >= 0
       and (${table.state} <> 'processing' or ${table.attemptCount} > 0)`,
-  ),
-  check(
-    'workshop_upload_intents_cleanup_lease_id_v7',
-    sql`${table.cleanupLeaseId} is null or ${uuidV7Check(table.cleanupLeaseId)}`,
-  ),
-  check(
-    'workshop_upload_intents_cleanup_shape',
-    sql`(${table.cleanupLeaseId} is null) = (${table.cleanupLeaseAcquiredAt} is null)
-      and (${table.cleanupLeaseId} is null) = (${table.cleanupLeaseExpiresAt} is null)
-      and (${table.cleanupLeaseId} is null or (
-        ${table.state} in ('ready', 'attached', 'failed', 'expired')
-        and ${table.rawReconciledAt} is null
-        and ${table.cleanupNextAttemptAt} is not null
-      ))
-      and (${table.cleanupLeaseExpiresAt} is null
-        or ${table.cleanupLeaseExpiresAt} > ${table.cleanupLeaseAcquiredAt})
-      and ${table.cleanupAttemptCount} >= 0
-      and (${table.cleanupLeaseId} is null or ${table.cleanupAttemptCount} > 0)
-      and (${table.cleanupFailureCode} is null or (
-        ${table.state} in ('ready', 'attached', 'failed', 'expired')
-        and ${table.rawReconciledAt} is null
-        and ${table.cleanupFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
-      ))
-      and ((${table.state} in ('ready', 'attached', 'failed', 'expired')
-        and ${table.rawReconciledAt} is null)
-        = (${table.cleanupNextAttemptAt} is not null))`,
   ),
   check(
     'workshop_upload_intents_failure_shape',
@@ -203,7 +115,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   check(
     'workshop_upload_intents_completion_shape',
     sql`(${table.state} not in ('ready', 'attached') or ${table.readyAt} is not null)
-      and (${table.state} not in ('reserved', 'uploaded', 'processing')
+      and (${table.state} not in ('reserved', 'processing')
         or ${table.readyAt} is null)
       and ((${table.state} = 'expired') = (${table.expiredAt} is not null))`,
   ),
@@ -220,46 +132,26 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         or ${jsSafePositiveIntegerCheck(table.attachedDraftRevision)})`,
   ),
   check(
-    'workshop_upload_intents_state_metadata',
-    sql`(${table.state} <> 'reserved' or ${table.uploadedAt} is null)
-      and (${table.state} not in ('uploaded', 'processing', 'ready', 'attached')
-        or ${table.uploadedAt} is not null)`,
-  ),
-  check(
-    'workshop_upload_intents_ttl',
-    sql`${table.uploadTokenExpiresAt} > ${table.createdAt}
-      and ${table.uploadTokenExpiresAt} <= ${table.createdAt} + interval '10 minutes'
-      and ${table.expiresAt} >= ${table.uploadTokenExpiresAt}
-      and ${table.expiresAt} <= ${table.createdAt} + interval '6 hours'`,
+    'workshop_upload_intents_deadline',
+    sql`${table.uploadDeadlineAt} = ${table.createdAt} + interval '3 minutes'
+      and (${table.readyAt} is null
+        or ${table.readyAt} < ${table.uploadDeadlineAt})
+      and (${table.attachedAt} is null
+        or ${table.attachedAt} < ${table.uploadDeadlineAt})`,
   ),
   check(
     'workshop_upload_intents_quota_release_shape',
-    sql`(${table.reservedBytes} = 0) = (${table.quotaReleasedAt} is not null)
-      and (${table.quotaReleasedAt} is null or ${table.rawReconciledAt} is not null)
-      and (${table.rawDeletedAt} is null or ${table.rawReconciledAt} is not null)
-      and (${table.rawReconciledAt} is null or ${table.rawDeletedAt} is not null)
-      and ${table.rawReconcileUntilAt} = ${table.expiresAt}`,
+    sql`(${table.reservedBytes} = 0) = (${table.quotaReleasedAt} is not null)`,
   ),
   check(
     'workshop_upload_intents_timestamp_order',
     sql`${table.updatedAt} >= ${table.createdAt}
-      and (${table.uploadedAt} is null or ${table.uploadedAt} >= ${table.createdAt})
-      and (${table.readyAt} is null or ${table.readyAt} >= ${table.uploadedAt})
-      and (${table.readyAt} is null or ${table.readyAt} <= ${table.expiresAt})
+      and (${table.readyAt} is null or ${table.readyAt} >= ${table.createdAt})
       and (${table.attachedAt} is null or ${table.attachedAt} >= ${table.readyAt})
-      and (${table.rawDeletedAt} is null
-        or ${table.rawDeletedAt} >= ${table.rawReconcileUntilAt})
-      and (${table.rawReconciledAt} is null
-        or ${table.rawReconciledAt} >= ${table.rawDeletedAt})
       and (${table.quotaReleasedAt} is null
-        or ${table.quotaReleasedAt} >= ${table.rawDeletedAt})
+        or ${table.quotaReleasedAt} >= ${table.createdAt})
       and (${table.failedAt} is null or ${table.failedAt} >= ${table.createdAt})
-      and (${table.expiredAt} is null or ${table.expiredAt} >= ${table.createdAt})
-      and (${table.cleanupNextAttemptAt} is null
-        or ${table.cleanupNextAttemptAt}
-          >= ${table.uploadTokenExpiresAt} + interval '3 minutes')
-      and (${table.cleanupLeaseAcquiredAt} is null
-        or ${table.cleanupLeaseAcquiredAt} >= ${table.cleanupNextAttemptAt})`,
+      and (${table.expiredAt} is null or ${table.expiredAt} >= ${table.createdAt})`,
   ),
   foreignKey({
     name: 'workshop_upload_intents_owner_fk',
@@ -276,8 +168,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     columns: [table.draftId],
     foreignColumns: [workshopAuthoringDrafts.draftId],
   }).onDelete('set null'),
-  unique('workshop_upload_intents_environment_path_unique')
-    .on(table.environment, table.quarantinePathname),
   unique('workshop_upload_intents_owner_request_unique')
     .on(table.ownerProfileId, table.clientRequestId),
   unique('workshop_upload_intents_private_object_unique').on(table.privateObjectId),
@@ -299,16 +189,9 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   index('workshop_upload_intents_draft_state_idx')
     .on(table.draftId, table.state),
   index('workshop_upload_intents_package_idx').on(table.packageRecordId),
-  index('workshop_upload_intents_expiry_idx')
-    .on(table.expiresAt)
-    .where(sql`${table.state} not in ('attached', 'failed', 'expired')`),
-  index('workshop_upload_intents_lease_idx')
-    .on(table.leaseExpiresAt)
-    .where(sql`${table.state} = 'processing'`),
-  index('workshop_upload_intents_cleanup_retry_idx')
-    .on(table.cleanupNextAttemptAt, table.cleanupLeaseExpiresAt)
-    .where(sql`${table.state} in ('ready', 'attached', 'failed', 'expired')
-      and ${table.rawReconciledAt} is null`),
+  index('workshop_upload_intents_deadline_idx')
+    .on(table.uploadDeadlineAt)
+    .where(sql`${table.state} in ('reserved', 'processing', 'ready')`),
 ]);
 
 /**
@@ -316,8 +199,8 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
  *
  * Slot ordinals turn both limits into unique constraints, so independent
  * function instances cannot over-admit work after reading the same capacity
- * snapshot. Expired rows are safe to reap because every normalization write is
- * still fenced by the matching upload-intent lease.
+ * snapshot. Capacity is reclaimed from the parent upload intent's absolute
+ * deadline, so permits do not introduce a second lifetime policy.
  */
 export const workshopImageNormalizationPermits = pgTable(
   'workshop_image_normalization_permits',
@@ -329,7 +212,6 @@ export const workshopImageNormalizationPermits = pgTable(
     globalSlot: smallint('global_slot').notNull(),
     ownerSlot: smallint('owner_slot').notNull(),
     acquiredAt: timestamp('acquired_at', { withTimezone: true, mode: 'date' }).notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
   },
   (table) => [
     check('workshop_image_normalization_permits_id_v7', uuidV7Check(table.permitId)),
@@ -342,11 +224,6 @@ export const workshopImageNormalizationPermits = pgTable(
       'workshop_image_normalization_permits_owner_slot',
       sql`${table.ownerSlot} between 1
         and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY))}`,
-    ),
-    check(
-      'workshop_image_normalization_permits_ttl',
-      sql`${table.expiresAt} > ${table.acquiredAt}
-        and ${table.expiresAt} <= ${table.acquiredAt} + interval '2 minutes'`,
     ),
     foreignKey({
       name: 'workshop_image_normalization_permits_intent_fk',
@@ -364,8 +241,6 @@ export const workshopImageNormalizationPermits = pgTable(
       .on(table.environment, table.globalSlot),
     unique('workshop_image_normalization_permits_owner_slot_unique')
       .on(table.environment, table.ownerProfileId, table.ownerSlot),
-    index('workshop_image_normalization_permits_expiry_idx')
-      .on(table.expiresAt),
   ],
 );
 
@@ -408,8 +283,6 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   }),
   quotaReleasedAt: timestamp('quota_released_at', { withTimezone: true, mode: 'date' }),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
-  reconcileUntilAt: timestamp('reconcile_until_at', { withTimezone: true, mode: 'date' }),
-  reconciledAt: timestamp('reconciled_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
@@ -473,53 +346,40 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   ),
   check(
     'workshop_private_images_storage_shape',
-    sql`((${table.state} in ('planned', 'abandoning', 'abandoned'))
-        = (${table.blobUrl} is null))
-      and ((${table.state} in ('planned', 'abandoning', 'abandoned'))
-        = (${table.etag} is null))`,
+    sql`((${table.blobUrl} is null) = (${table.etag} is null))
+      and (${table.state} <> 'planned' or ${table.blobUrl} is null)
+      and (${table.state} <> 'active' or ${table.blobUrl} is not null)`,
   ),
   check(
     'workshop_private_images_reference_shape',
     sql`${table.referenceCount} >= 0
       and ${table.mutableReferenceCount} between 0 and ${table.referenceCount}
-      and (${table.state} not in ('planned', 'abandoning', 'abandoned') or (
+      and (${table.state} = 'active' or (
         ${table.referenceCount} = 0
         and ${table.mutableReferenceCount} = 0
-        and ${table.unreferencedAt} is null
       ))
-      and (${table.state} in ('planned', 'abandoning', 'abandoned') or (
-        ((${table.referenceCount} = 0) = (${table.unreferencedAt} is not null))
-      ))
+      and (${table.state} <> 'planned' or ${table.unreferencedAt} is null)
+      and (${table.state} <> 'active'
+        or ((${table.referenceCount} = 0) = (${table.unreferencedAt} is not null)))
+      and (${table.state} not in ('pending_delete', 'deleted')
+        or ${table.blobUrl} is null
+        or ${table.unreferencedAt} is not null)
       and (${table.state} = 'active' or ${table.referenceCount} = 0)
       and (${table.mutableReferenceCount} = 0 or ${table.quotaReleasedAt} is null)`,
   ),
   check(
     'workshop_private_images_deletion_shape',
-    sql`((${table.state} in ('pending_delete', 'deleted', 'abandoning', 'abandoned'))
+    sql`((${table.state} in ('pending_delete', 'deleted'))
         = (${table.pendingDeleteAt} is not null))
-      and ((${table.state} in ('deleted', 'abandoned'))
-        = (${table.deletedAt} is not null))
-      and (${table.state} not in ('pending_delete', 'deleted')
-        or ${table.pendingDeleteAt} >= ${table.unreferencedAt} + interval '24 hours')
-      and (${table.state} <> 'abandoning' or ${table.deleteLeaseAcquiredAt} is null
-        or ${table.deleteLeaseAcquiredAt}
-          >= ${table.pendingDeleteAt} + interval '3 minutes')
-      and (${table.state} <> 'abandoned'
-        or ${table.deletedAt} >= ${table.pendingDeleteAt} + interval '3 minutes')
-      and ((${table.state} = 'abandoned') = (${table.reconcileUntilAt} is not null))
-      and (${table.reconciledAt} is null or ${table.state} = 'abandoned')
-      and (${table.reconcileUntilAt} is null
-        or ${table.reconcileUntilAt} = ${table.pendingDeleteAt} + interval '30 minutes')
-      and (${table.reconciledAt} is null
-        or ${table.reconciledAt} >= ${table.reconcileUntilAt})`,
+      and ((${table.state} = 'deleted')
+        = (${table.deletedAt} is not null))`,
   ),
   check(
     'workshop_private_images_delete_lease_shape',
     sql`(${table.deleteLeaseId} is null) = (${table.deleteLeaseAcquiredAt} is null)
       and (${table.deleteLeaseId} is null) = (${table.deleteLeaseExpiresAt} is null)
       and (${table.deleteLeaseId} is null
-        or ${table.state} in ('pending_delete', 'abandoning')
-        or (${table.state} = 'abandoned' and ${table.reconciledAt} is null))
+        or ${table.state} = 'pending_delete')
       and (${table.deleteLeaseExpiresAt} is null
         or ${table.deleteLeaseExpiresAt} > ${table.deleteLeaseAcquiredAt})`,
   ),
@@ -527,25 +387,21 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     'workshop_private_images_delete_attempt_shape',
     sql`${table.deleteAttemptCount} >= 0
       and (${table.deleteLeaseId} is null or ${table.deleteAttemptCount} > 0)
-      and (${table.state} in ('pending_delete', 'deleted', 'abandoning', 'abandoned')
+      and (${table.state} in ('pending_delete', 'deleted')
         or ${table.deleteAttemptCount} = 0)
-      and (${table.state} not in ('deleted', 'abandoned')
+      and (${table.state} <> 'deleted'
         or ${table.deleteAttemptCount} > 0)
       and (${table.deleteFailureCode} is null or (
-        (${table.state} in ('pending_delete', 'abandoning')
-          or (${table.state} = 'abandoned' and ${table.reconciledAt} is null))
+        ${table.state} = 'pending_delete'
         and ${table.deleteFailureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$'
       ))
-      and ((${table.state} in ('pending_delete', 'abandoning')
-          or (${table.state} = 'abandoned' and ${table.reconciledAt} is null))
+      and ((${table.state} = 'pending_delete')
         = (${table.deleteNextAttemptAt} is not null))`,
   ),
   check(
     'workshop_private_images_quota_release_shape',
-    sql`(${table.state} not in ('planned', 'abandoning', 'abandoned')
-        or ${table.quotaReleasedAt} is null)
-      and (${table.state} not in ('pending_delete', 'deleted')
-        or ${table.quotaReleasedAt} is not null)`,
+    sql`(${table.quotaReleasedAt} is not null)
+      = (${table.state} = 'deleted')`,
   ),
   check(
     'workshop_private_images_timestamp_order',
@@ -562,9 +418,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
       and (${table.quotaReleasedAt} is null
         or ${table.quotaReleasedAt} >= ${table.createdAt})
       and (${table.deletedAt} is null
-        or ${table.deletedAt} >= coalesce(${table.pendingDeleteAt}, ${table.createdAt}))
-      and (${table.reconciledAt} is null
-        or ${table.reconciledAt} >= ${table.reconcileUntilAt})`,
+        or ${table.deletedAt} >= coalesce(${table.pendingDeleteAt}, ${table.createdAt}))`,
   ),
   foreignKey({
     name: 'workshop_private_images_stable_source_fk',
@@ -607,8 +461,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     .where(sql`${table.state} = 'active' and ${table.referenceCount} = 0`),
   index('workshop_private_images_delete_lease_idx')
     .on(table.deleteNextAttemptAt, table.deleteLeaseExpiresAt)
-    .where(sql`${table.state} in ('pending_delete', 'abandoning')
-      or (${table.state} = 'abandoned' and ${table.reconciledAt} is null)`),
+    .where(sql`${table.state} = 'pending_delete'`),
 ]);
 
 export const workshopDraftPrivateImageReferences = pgTable(

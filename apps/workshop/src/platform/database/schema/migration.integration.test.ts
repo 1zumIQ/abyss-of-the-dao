@@ -60,7 +60,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(2);
+    expect(migrations.rows[0]?.count).toBe(3);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -486,6 +486,68 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('workshop_role_grants_bootstrap_once_unique');
   });
 
+  it('uses the absolute upload deadline as the only normalization lifetime', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+          environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+          private_object_id, lease_id, lease_acquired_at, attempt_count,
+          upload_deadline_at, created_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a31',
+          '01890d57-02d8-7cc1-98a1-123456789a32', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview', 'processing', 1024, 'image/png',
+          ${normalizedImageReservationBytes},
+          '01890d57-02d8-7cc1-98a1-123456789a33',
+          '01890d57-02d8-7cc1-98a1-123456789a34',
+          statement_timestamp() + interval '3 minutes', 1,
+          statement_timestamp() + interval '3 minutes', statement_timestamp()
+        )
+      `)).rejects.toThrow('workshop_upload_intents_lease_shape');
+
+      await expect(database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+          environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          quota_released_at, created_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a35',
+          '01890d57-02d8-7cc1-98a1-123456789a36', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview', 'ready', 1024, 'image/png', 0,
+          '01890d57-02d8-7cc1-98a1-123456789a37', 1,
+          statement_timestamp() + interval '3 minutes',
+          statement_timestamp() + interval '3 minutes', statement_timestamp(),
+          statement_timestamp()
+        )
+      `)).rejects.toThrow('workshop_upload_intents_deadline');
+
+      await expect(database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+          environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+          private_object_id, attempt_count, upload_deadline_at, ready_at,
+          attachment_fingerprint, attached_asset_id, attached_draft_revision, attached_at,
+          quota_released_at, created_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a38',
+          '01890d57-02d8-7cc1-98a1-123456789a39', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview', 'attached', 1024, 'image/png', 0,
+          '01890d57-02d8-7cc1-98a1-123456789a3a', 1,
+          statement_timestamp() + interval '3 minutes',
+          statement_timestamp() + interval '2 minutes', '${'a'.repeat(64)}',
+          '01890d57-02d8-7cc1-98a1-123456789a3b', 1,
+          statement_timestamp() + interval '3 minutes', statement_timestamp(),
+          statement_timestamp()
+        )
+      `)).rejects.toThrow('workshop_upload_intents_deadline');
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+  });
+
   it('keeps private image metadata, references, and quota counters consistent', async () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ad0';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ad1';
@@ -497,23 +559,19 @@ describe('Workshop PostgreSQL foundation', () => {
       begin;
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, state, quarantine_pathname, declared_byte_length, reserved_bytes,
-        uploaded_byte_length, uploaded_content_type, uploaded_etag, uploaded_at,
-        private_object_id, lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
-        'preview', 'processing', 'quarantine/${uploadIntentId}/source',
-        1024, ${imageUploadPeakReservationBytes(1024)},
-        1024, 'image/png', 'raw-etag-1', now(),
+        'preview', 'processing', 1024, 'image/png', ${normalizedImageReservationBytes},
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ad9',
-        now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        now(), 1,
+        now() + interval '3 minutes'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)}
+      set private_blob_reserved_bytes = ${normalizedImageReservationBytes}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -527,19 +585,22 @@ describe('Workshop PostgreSQL foundation', () => {
         1024, 2048, 4096, 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 1024,
+      set private_blob_reserved_bytes = 0,
           unpublished_private_blob_bytes = 4096
       where profile_id = '${profileId}';
+      update workshop_image_upload_intents
+      set reserved_bytes = 0, quota_released_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+      where upload_intent_id = '${uploadIntentId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
           etag = 'etag-1', unreferenced_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 1024,
-          lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+      set state = 'ready',
+          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
-          cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
       commit;
@@ -577,7 +638,8 @@ describe('Workshop PostgreSQL foundation', () => {
       update workshop_image_upload_intents
       set state = 'attached', attachment_fingerprint = '${attachmentFingerprint}',
           attached_asset_id = '${assetId}', attached_draft_revision = 1,
-          attached_at = statement_timestamp(), updated_at = statement_timestamp()
+          attached_at = statement_timestamp(),
+          updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}'
     `);
     await expect(database.exec(`
@@ -589,16 +651,14 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
-        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ad6', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
-        'preview', 'quarantine/01890d57-02d8-7cc1-98a1-123456789ad6/source',
-        1024, ${imageUploadPeakReservationBytes(1024)},
+        'preview', 1024, 'image/png', ${imageUploadPeakReservationBytes(1024)},
         '01890d57-02d8-7cc1-98a1-123456789ad7',
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        now() + interval '3 minutes'
       )
     `)).rejects.toThrow('workshop_upload_intents_owner_request_unique');
 
@@ -670,99 +730,16 @@ describe('Workshop PostgreSQL foundation', () => {
       where object.private_object_id = $1
     `, [privateObjectId]);
     expect(released.rows).toEqual([{
-      unpublished_private_blob_bytes: 0,
+      unpublished_private_blob_bytes: 4096,
       reference_count: 0,
       mutable_reference_count: 0,
-      quota_released_at: expect.any(Date),
-    }]);
-
-    await database.exec(`
-      begin;
-      with reservations as (
-        select ordinal,
-          format('01890d57-02d8-7cc1-98a1-123456789e0%s', ordinal)::uuid
-            as upload_intent_id,
-          format('01890d57-02d8-7cc1-98a1-123456789f0%s', ordinal)::uuid
-            as client_request_id,
-          format('01890d57-02d8-7cc1-98a1-123456789d0%s', ordinal)::uuid
-            as private_object_id
-        from generate_series(0, 7) as series(ordinal)
-      )
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id,
-        package_record_id, draft_id, environment, quarantine_pathname,
-        declared_byte_length, reserved_bytes, private_object_id,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
-      )
-      select upload_intent_id, client_request_id, '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/' || upload_intent_id::text || '/source',
-        8388480, 16777088, private_object_id,
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
-      from reservations;
-      update workshop_profile_usage set private_blob_reserved_bytes = 134217728
-      where profile_id = '${profileId}';
-      commit;
-    `);
-    await expect(database.exec(`
-      insert into workshop_draft_private_image_references (
-        draft_id, asset_id, private_object_id, package_record_id
-      ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
-    `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
-    await database.exec(`
-      begin;
-      delete from workshop_image_upload_intents
-      where upload_intent_id in (
-        select format(
-          '01890d57-02d8-7cc1-98a1-123456789e0%s', ordinal
-        )::uuid
-        from generate_series(0, 7) as series(ordinal)
-      );
-      update workshop_profile_usage set private_blob_reserved_bytes = 1024
-      where profile_id = '${profileId}';
-      commit;
-      insert into workshop_draft_private_image_references (
-        draft_id, asset_id, private_object_id, package_record_id
-      ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}');
-    `);
-    const reReferenced = await database.query<{
-      unpublished_private_blob_bytes: number;
-      reference_count: number;
-      mutable_reference_count: number;
-      quota_released_at: Date | null;
-    }>(`
-      select usage.unpublished_private_blob_bytes::int,
-             object.reference_count::int,
-             object.mutable_reference_count::int, object.quota_released_at
-      from workshop_profile_usage as usage
-      join workshop_private_image_objects as object
-        on object.owner_profile_id = usage.profile_id
-      where object.private_object_id = $1
-    `, [privateObjectId]);
-    expect(reReferenced.rows).toEqual([{
-      unpublished_private_blob_bytes: 4096,
-      reference_count: 1,
-      mutable_reference_count: 1,
       quota_released_at: null,
     }]);
 
     await database.exec(`
-      delete from workshop_draft_private_image_references
-      where draft_id = '${draftId}' and asset_id = '${assetId}';
-    `);
-    await expect(database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete', pending_delete_at = unreferenced_at,
           delete_next_attempt_at = unreferenced_at,
-          updated_at = clock_timestamp()
-      where private_object_id = '${privateObjectId}';
-    `)).rejects.toThrow('workshop_private_images_deletion_shape');
-    await database.exec(`
-      update workshop_private_image_objects
-      set state = 'pending_delete',
-          pending_delete_at = unreferenced_at + interval '24 hours',
-          delete_next_attempt_at = unreferenced_at + interval '24 hours',
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
     `);
@@ -786,18 +763,25 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${privateObjectId}'
     `)).rejects.toThrow('current delete lease');
     await database.exec(`
+      begin;
       update workshop_private_image_objects
       set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789ad8',
           delete_lease_acquired_at = pending_delete_at + interval '1 second',
           delete_lease_expires_at = pending_delete_at + interval '5 minutes',
           delete_attempt_count = 1, updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
+      update workshop_profile_usage
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
+          updated_at = clock_timestamp()
+      where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'deleted', deleted_at = pending_delete_at + interval '1 minute',
+          quota_released_at = pending_delete_at + interval '1 minute',
           delete_lease_id = null, delete_lease_acquired_at = null,
           delete_lease_expires_at = null, delete_next_attempt_at = null,
           updated_at = clock_timestamp()
-      where private_object_id = '${privateObjectId}'
+      where private_object_id = '${privateObjectId}';
+      commit;
     `);
     await expect(database.exec(`
       delete from workshop_private_image_objects
@@ -820,17 +804,15 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
-        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ba3',
         '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba3/source',
-        1024, ${imageUploadPeakReservationBytes(1024)},
+        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
+        ${imageUploadPeakReservationBytes(1024)},
         '01890d57-02d8-7cc1-98a1-123456789ba5',
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        now() + interval '3 minutes'
       )
     `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
 
@@ -838,15 +820,13 @@ describe('Workshop PostgreSQL foundation', () => {
       begin;
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
-        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/${uploadIntentId}/source',
-        1024, ${imageUploadPeakReservationBytes(1024)}, '${privateObjectId}',
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
+        ${imageUploadPeakReservationBytes(1024)}, '${privateObjectId}',
+        now() + interval '3 minutes'
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)},
@@ -856,20 +836,20 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     const retained = await database.query<{
       declared_byte_length: number;
-      retention_hours: number;
-      raw_reconcile_matches_expiry: boolean;
+      declared_media_type: string;
+      admission_seconds: number;
     }>(`
       select declared_byte_length::int,
-        extract(epoch from (expires_at - created_at))::int / 3600
-          as retention_hours,
-        raw_reconcile_until_at = expires_at as raw_reconcile_matches_expiry
+        declared_media_type,
+        extract(epoch from (upload_deadline_at - created_at))::int
+          as admission_seconds
       from workshop_image_upload_intents
       where upload_intent_id = $1
     `, [uploadIntentId]);
     expect(retained.rows).toEqual([{
       declared_byte_length: 1024,
-      retention_hours: 6,
-      raw_reconcile_matches_expiry: true,
+      declared_media_type: 'image/png',
+      admission_seconds: 180,
     }]);
 
     await expect(database.exec(`
@@ -881,35 +861,31 @@ describe('Workshop PostgreSQL foundation', () => {
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
-        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ba6',
         '01890d57-02d8-7cc1-98a1-123456789ba7', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba6/source',
-        1024, 1024, '01890d57-02d8-7cc1-98a1-123456789ba8',
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
+        1024, '01890d57-02d8-7cc1-98a1-123456789ba8',
+        now() + interval '3 minutes'
       )
     `)).rejects.toThrow('workshop_upload_intents_reserved_bytes_range');
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
-        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789ba9',
         '01890d57-02d8-7cc1-98a1-123456789baa', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba9/source',
-        1024, ${imageUploadPeakReservationBytes(1024)},
+        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
+        ${imageUploadPeakReservationBytes(1024)},
         '01890d57-02d8-7cc1-98a1-123456789bab',
-        now() + interval '5 minutes', now() + interval '6 hours 1 minute',
-        now() + interval '6 hours 1 minute'
+        now() + interval '3 minutes 1 second'
       )
-    `)).rejects.toThrow('workshop_upload_intents_ttl');
+    `)).rejects.toThrow('workshop_upload_intents_deadline');
   });
 
   it('retains private cleanup facts when an unpublished package is deleted', async () => {
@@ -922,23 +898,19 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, state, quarantine_pathname, declared_byte_length, reserved_bytes,
-        uploaded_byte_length, uploaded_content_type, uploaded_etag, uploaded_at,
-        private_object_id, lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
-        'preview', 'processing', 'quarantine/${uploadIntentId}/source',
-        2048, ${imageUploadPeakReservationBytes(2048)},
-        2048, 'image/webp', 'raw-etag-2', now(),
+        'preview', 'processing', 2048, 'image/webp', ${normalizedImageReservationBytes},
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ae9',
-        now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        now(), 1,
+        now() + interval '3 minutes'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(2048)}
+      set private_blob_reserved_bytes = ${normalizedImageReservationBytes}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -953,19 +925,22 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 2048,
+      set private_blob_reserved_bytes = 0,
           unpublished_private_blob_bytes = 2048
       where profile_id = '${profileId}';
+      update workshop_image_upload_intents
+      set reserved_bytes = 0, quota_released_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+      where upload_intent_id = '${uploadIntentId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
           etag = 'etag-2', unreferenced_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 2048,
-          lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+      set state = 'ready',
+          lease_id = null, lease_acquired_at = null,
           ready_at = statement_timestamp(),
-          cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
           updated_at = statement_timestamp()
       where upload_intent_id = '${uploadIntentId}';
       commit;
@@ -977,27 +952,23 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     const plannedUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789af0';
     const plannedPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789af1';
-    const plannedReservation = imageUploadPeakReservationBytes(4096);
     const plannedSha256 = '8'.repeat(64);
     await database.exec(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, state, quarantine_pathname, declared_byte_length, reserved_bytes,
-        uploaded_byte_length, uploaded_content_type, uploaded_etag, uploaded_at,
-        private_object_id, lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
+        environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, lease_id, lease_acquired_at, attempt_count,
+        upload_deadline_at
       ) values (
         '${plannedUploadIntentId}', '01890d57-02d8-7cc1-98a1-123456789af5', '${profileId}',
         '${packageRecordId}', '${draftId}', 'preview', 'processing',
-        'quarantine/${plannedUploadIntentId}/source', 4096, ${plannedReservation},
-        4096, 'image/png', 'raw-etag-planned', now(),
+        4096, 'image/png', ${normalizedImageReservationBytes},
         '${plannedPrivateObjectId}', '01890d57-02d8-7cc1-98a1-123456789af9',
-        now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
+        now(), 1,
+        now() + interval '3 minutes'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${plannedReservation + 2048}
+      set private_blob_reserved_bytes = ${normalizedImageReservationBytes}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -1010,6 +981,14 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${plannedSha256}', '${plannedSha256}', 'image/webp',
         'static-lossless-webp-v3', 256, 256, 4096, 'data:image/webp;base64,AAAA'
       );
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = 0,
+          unpublished_private_blob_bytes = 6144
+      where profile_id = '${profileId}';
+      update workshop_image_upload_intents
+      set reserved_bytes = 0, quota_released_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+      where upload_intent_id = '${plannedUploadIntentId}';
     `);
     await database.exec(
       `delete from workshop_packages where package_record_id = '${packageRecordId}'`,
@@ -1029,7 +1008,7 @@ describe('Workshop PostgreSQL foundation', () => {
       package_record_id: null,
       reference_count: 0,
       unreferenced_at: expect.any(Date),
-      quota_released_at: expect.any(Date),
+      quota_released_at: null,
     }]);
 
     const retainedIntent = await database.query<{
@@ -1049,10 +1028,13 @@ describe('Workshop PostgreSQL foundation', () => {
       package_record_id: string | null;
       state: string;
       reserved_bytes: number;
+      unpublished_private_blob_bytes: number;
       private_blob_reserved_bytes: number;
     }>(`
       select object.package_record_id, object.state,
-             intent.reserved_bytes::int, usage.private_blob_reserved_bytes::int
+             intent.reserved_bytes::int,
+             usage.unpublished_private_blob_bytes::int,
+             usage.private_blob_reserved_bytes::int
       from workshop_private_image_objects as object
       join workshop_image_upload_intents as intent
         on intent.upload_intent_id = object.source_upload_intent_id
@@ -1063,8 +1045,9 @@ describe('Workshop PostgreSQL foundation', () => {
     expect(retainedPlanned.rows).toEqual([{
       package_record_id: null,
       state: 'planned',
-      reserved_bytes: plannedReservation,
-      private_blob_reserved_bytes: plannedReservation + 2048,
+      reserved_bytes: 0,
+      unpublished_private_blob_bytes: 6144,
+      private_blob_reserved_bytes: 0,
     }]);
 
     await expect(database.exec(`
@@ -1077,55 +1060,43 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       begin;
       update workshop_private_image_objects
-      set state = 'abandoning', pending_delete_at = statement_timestamp(),
+      set state = 'pending_delete', pending_delete_at = statement_timestamp(),
           delete_next_attempt_at = statement_timestamp(), updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
       update workshop_image_upload_intents
       set state = 'expired', lease_id = null, lease_acquired_at = null,
-          lease_expires_at = null, expired_at = statement_timestamp(),
-          cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
+          expired_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where upload_intent_id = '${plannedUploadIntentId}';
       commit;
     `);
     await expect(database.exec(`
-      update workshop_image_upload_intents
-      set reserved_bytes = 0, quota_released_at = statement_timestamp(),
-          cleanup_next_attempt_at = null
-      where upload_intent_id = '${plannedUploadIntentId}'
-    `)).rejects.toThrow('Workshop image quota cannot be released before canonical cleanup');
-    await expect(database.exec(`
       update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af8',
-          delete_lease_acquired_at = pending_delete_at + interval '2 minutes',
-          delete_lease_expires_at = pending_delete_at + interval '7 minutes',
-          delete_attempt_count = 1
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow('workshop_private_images_deletion_shape');
-    await database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af8',
-          delete_lease_acquired_at = pending_delete_at + interval '3 minutes',
-          delete_lease_expires_at = pending_delete_at + interval '8 minutes',
-          delete_attempt_count = 1
-      where private_object_id = '${plannedPrivateObjectId}';
-      update workshop_private_image_objects
-      set state = 'abandoned', deleted_at = pending_delete_at + interval '3 minutes 1 second',
-          reconcile_until_at = pending_delete_at + interval '30 minutes',
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null,
-          delete_next_attempt_at = pending_delete_at + interval '15 minutes',
+      set state = 'deleted', deleted_at = statement_timestamp(),
+          quota_released_at = statement_timestamp(), delete_next_attempt_at = null,
           updated_at = statement_timestamp()
-      where private_object_id = '${plannedPrivateObjectId}';
-    `);
+      where private_object_id = '${plannedPrivateObjectId}'
+    `)).rejects.toThrow('current delete lease');
     await database.exec(`
+      update workshop_private_image_objects
+      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af8',
+          delete_lease_acquired_at = pending_delete_at,
+          delete_lease_expires_at = pending_delete_at + interval '5 minutes',
+          delete_attempt_count = 1
+      where private_object_id = '${plannedPrivateObjectId}';
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes - 4096,
+          updated_at = clock_timestamp()
       where profile_id = '${profileId}';
-      update workshop_image_upload_intents
-      set reserved_bytes = 4096, updated_at = statement_timestamp()
-      where upload_intent_id = '${plannedUploadIntentId}';
+      update workshop_private_image_objects
+      set state = 'deleted', deleted_at = statement_timestamp(),
+          quota_released_at = statement_timestamp(),
+          delete_lease_id = null, delete_lease_acquired_at = null,
+          delete_lease_expires_at = null, delete_failure_code = null,
+          delete_next_attempt_at = null,
+          updated_at = statement_timestamp()
+      where private_object_id = '${plannedPrivateObjectId}';
       commit;
     `);
     const cleanupLedger = await database.query<{
@@ -1133,13 +1104,14 @@ describe('Workshop PostgreSQL foundation', () => {
       reserved_bytes: number;
       unpublished_private_blob_bytes: number;
       private_blob_reserved_bytes: number;
-      reconciled_at: Date | null;
+      quota_released_at: Date | null;
       delete_next_attempt_at: Date | null;
     }>(`
       select object.state, intent.reserved_bytes::int,
              usage.unpublished_private_blob_bytes::int,
              usage.private_blob_reserved_bytes::int,
-             object.reconciled_at, object.delete_next_attempt_at
+             object.quota_released_at,
+             object.delete_next_attempt_at
       from workshop_private_image_objects as object
       join workshop_image_upload_intents as intent
         on intent.upload_intent_id = object.source_upload_intent_id
@@ -1148,62 +1120,19 @@ describe('Workshop PostgreSQL foundation', () => {
       where object.private_object_id = $1
     `, [plannedPrivateObjectId]);
     expect(cleanupLedger.rows).toEqual([{
-      state: 'abandoned',
-      reserved_bytes: 4096,
-      unpublished_private_blob_bytes: 0,
-      private_blob_reserved_bytes: 6144,
-      reconciled_at: null,
-      delete_next_attempt_at: expect.any(Date),
-    }]);
-
-    // Model a canonical PUT that becomes visible only after the logical terminal
-    // transition: the abandoned tombstone must remain lease-claimable until the
-    // final post-horizon delete + HEAD reconciliation succeeds.
-    await database.exec(`
-      update workshop_private_image_objects
-      set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af7',
-          delete_lease_acquired_at = reconcile_until_at,
-          delete_lease_expires_at = reconcile_until_at + interval '5 minutes',
-          delete_attempt_count = 2
-      where private_object_id = '${plannedPrivateObjectId}'
-    `);
-    await expect(database.exec(`
-      update workshop_private_image_objects
-      set reconciled_at = reconcile_until_at - interval '1 second',
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_next_attempt_at = null
-      where private_object_id = '${plannedPrivateObjectId}'
-    `)).rejects.toThrow();
-    await database.exec(`
-      update workshop_private_image_objects
-      set reconciled_at = reconcile_until_at + interval '1 second',
-          delete_lease_id = null, delete_lease_acquired_at = null,
-          delete_lease_expires_at = null, delete_failure_code = null,
-          delete_next_attempt_at = null, updated_at = statement_timestamp()
-      where private_object_id = '${plannedPrivateObjectId}'
-    `);
-    const reconciled = await database.query<{
-      state: string;
-      reconcile_until_at: Date | null;
-      reconciled_at: Date | null;
-      delete_next_attempt_at: Date | null;
-    }>(`
-      select state, reconcile_until_at, reconciled_at, delete_next_attempt_at
-      from workshop_private_image_objects
-      where private_object_id = $1
-    `, [plannedPrivateObjectId]);
-    expect(reconciled.rows).toEqual([{
-      state: 'abandoned',
-      reconcile_until_at: expect.any(Date),
-      reconciled_at: expect.any(Date),
+      state: 'deleted',
+      reserved_bytes: 0,
+      unpublished_private_blob_bytes: 2048,
+      private_blob_reserved_bytes: 0,
+      quota_released_at: expect.any(Date),
       delete_next_attempt_at: null,
     }]);
     await expect(database.exec(`
       update workshop_private_image_objects
       set delete_lease_id = '01890d57-02d8-7cc1-98a1-123456789af6',
-          delete_lease_acquired_at = reconciled_at + interval '1 minute',
-          delete_lease_expires_at = reconciled_at + interval '6 minutes',
-          delete_attempt_count = 3
+          delete_lease_acquired_at = deleted_at + interval '1 minute',
+          delete_lease_expires_at = deleted_at + interval '6 minutes',
+          delete_attempt_count = 2
       where private_object_id = '${plannedPrivateObjectId}'
     `)).rejects.toThrow('workshop_private_images_delete_lease_shape');
   });

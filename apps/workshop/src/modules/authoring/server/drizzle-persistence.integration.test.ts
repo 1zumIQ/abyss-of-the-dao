@@ -323,19 +323,21 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     where profile_id = '${profileId}';
     insert into workshop_image_upload_intents (
       upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-      environment, state, quarantine_pathname, declared_byte_length, uploaded_byte_length,
-      reserved_bytes, uploaded_content_type, uploaded_etag, private_object_id,
-      lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-      upload_token_expires_at, expires_at, raw_reconcile_until_at, uploaded_at
+      environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+      private_object_id, upload_deadline_at, created_at, updated_at
     ) values (
       '${privateUploadIntentId}', '${privateClientRequestId}', '${profileId}',
-      '${packageRecordId}', '${draftId}', 'preview', 'processing',
-      'quarantine/${privateUploadIntentId}/source', 1024, 1024,
-      ${peakReservationBytes}, 'image/png', 'source-etag', '${privateObjectId}',
-      '${privateLeaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '5 hours',
-      now() + interval '5 hours', now()
+      '${packageRecordId}', '${draftId}', 'preview', 'reserved', 1024, 'image/png',
+      ${peakReservationBytes}, '${privateObjectId}', now() + interval '3 minutes', now(), now()
     );
+    update workshop_image_upload_intents
+    set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
+        lease_id = '${privateLeaseId}', lease_acquired_at = now(), attempt_count = 1,
+        updated_at = now()
+    where upload_intent_id = '${privateUploadIntentId}';
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES}
+    where profile_id = '${profileId}';
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
@@ -348,25 +350,37 @@ async function seedActivePrivateAssetReference(): Promise<void> {
       , 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
-    set private_blob_reserved_bytes = 1024,
+    set private_blob_reserved_bytes = 0,
         unpublished_private_blob_bytes = 4096
     where profile_id = '${profileId}';
+    update workshop_image_upload_intents
+    set reserved_bytes = 0, quota_released_at = now(), updated_at = now()
+    where upload_intent_id = '${privateUploadIntentId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = 1024,
-        lease_id = null, lease_acquired_at = null, lease_expires_at = null,
-        ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
-        updated_at = now()
+    set state = 'ready', lease_id = null, lease_acquired_at = null,
+        ready_at = now(), updated_at = now()
     where upload_intent_id = '${privateUploadIntentId}';
+    commit;
+    begin;
     insert into workshop_draft_private_image_references (
       draft_id, asset_id, private_object_id, package_record_id
     ) values (
       '${draftId}', '${assetId.slice('asset_'.length)}',
       '${privateObjectId}', '${packageRecordId}'
     );
+    update workshop_image_upload_intents
+    set state = 'attached', attachment_fingerprint = '${'e'.repeat(64)}',
+        attached_asset_id = '${assetId.slice('asset_'.length)}',
+        attached_draft_revision = (
+          select greatest(revision, 1)
+          from workshop_authoring_drafts where draft_id = '${draftId}'
+        ),
+        attached_at = now(), updated_at = now()
+    where upload_intent_id = '${privateUploadIntentId}';
     commit;
   `);
 }
@@ -1888,10 +1902,10 @@ describe('Drizzle Workshop authoring persistence', () => {
     const deletedPrivateAsset = await readPrivateAssetState();
     expect(deletedPrivateAsset).toMatchObject({
       revision: 4,
-      unpublishedPrivateBlobBytes: 0,
+      unpublishedPrivateBlobBytes: 4096,
       referenceCount: 0,
       unreferencedAt: expect.any(Date),
-      quotaReleasedAt: expect.any(Date),
+      quotaReleasedAt: null,
       referenceRows: 0,
     });
     await expect(database.query<{
@@ -1906,9 +1920,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       rows: [{
         outbox_id: assetGcOutboxId,
         aggregate_id: privateObjectId,
-        available_at: new Date(
-          deletedPrivateAsset.unreferencedAt!.getTime() + 24 * 60 * 60 * 1_000,
-        ),
+        available_at: deletedPrivateAsset.unreferencedAt,
       }],
     });
     await expect(database.query(
@@ -1986,9 +1998,9 @@ describe('Drizzle Workshop authoring persistence', () => {
     await expect(readDraft()).resolves.toMatchObject({ revision: 2, draft: { assets: {} } });
     await expect(readPrivateAssetState()).resolves.toMatchObject({
       revision: 2,
-      unpublishedPrivateBlobBytes: 0,
+      unpublishedPrivateBlobBytes: 4096,
       referenceCount: 0,
-      quotaReleasedAt: expect.any(Date),
+      quotaReleasedAt: null,
       referenceRows: 0,
     });
   });
@@ -2392,21 +2404,27 @@ describe('Drizzle Workshop authoring persistence', () => {
       package_record_id: string | null;
       reference_count: number;
       unreferenced_at: Date;
+      quota_released_at: Date | null;
+      unpublished_private_blob_bytes: bigint;
       outbox_id: string;
       available_at: Date;
     }>(`
       select o.package_record_id, o.reference_count, o.unreferenced_at,
+        o.quota_released_at, usage.unpublished_private_blob_bytes,
         x.outbox_id, x.available_at
       from workshop_private_image_objects o
       join workshop_cleanup_outbox x on x.aggregate_id = o.private_object_id
+      join workshop_profile_usage usage on usage.profile_id = o.owner_profile_id
       where o.private_object_id = $1 and x.topic = 'asset_gc'
     `, [privateObjectId], { rowMode: 'object' })).rows;
     expect(orphaned).toMatchObject({
       package_record_id: null,
       reference_count: 0,
+      quota_released_at: null,
       outbox_id: packageGcOutboxId,
-      available_at: new Date(orphaned!.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000),
+      available_at: orphaned!.unreferenced_at,
     });
+    expect(Number(orphaned!.unpublished_private_blob_bytes)).toBe(4096);
   });
 
   it.each([
@@ -2939,7 +2957,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({ rows: [] });
   });
 
-  it('releases private image references and quota before aggregate deletion', async () => {
+  it('schedules private image GC without releasing exact quota before provider settlement', async () => {
     await createInitialDraft();
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ad0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ad1';
@@ -2956,18 +2974,21 @@ describe('Drizzle Workshop authoring persistence', () => {
       where profile_id = '${profileId}';
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, state, quarantine_pathname, declared_byte_length, uploaded_byte_length,
-        reserved_bytes, uploaded_content_type, uploaded_etag, private_object_id,
-        lease_id, lease_acquired_at, lease_expires_at, attempt_count,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at, uploaded_at
+        environment, state, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at, created_at, updated_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}', '${packageRecordId}',
-        '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
-        1024, 1024, ${peakReservationBytes}, 'image/png', 'source-etag',
-        '${imageObjectId}', '${normalizationLeaseId}', now(), now() + interval '2 minutes', 1,
-        now() + interval '5 minutes', now() + interval '5 hours',
-        now() + interval '5 hours', now()
+        '${draftId}', 'preview', 'reserved', 1024, 'image/png', ${peakReservationBytes},
+        '${imageObjectId}', now() + interval '3 minutes', now(), now()
       );
+      update workshop_image_upload_intents
+      set state = 'processing', reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
+          lease_id = '${normalizationLeaseId}', lease_acquired_at = now(), attempt_count = 1,
+          updated_at = now()
+      where upload_intent_id = '${uploadIntentId}';
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES}
+      where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, normalizer_version,
@@ -2980,49 +3001,81 @@ describe('Drizzle Workshop authoring persistence', () => {
         , 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 1024,
+      set private_blob_reserved_bytes = 0,
           unpublished_private_blob_bytes = 4096
       where profile_id = '${profileId}';
+      update workshop_image_upload_intents
+      set reserved_bytes = 0, quota_released_at = now(), updated_at = now()
+      where upload_intent_id = '${uploadIntentId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${imageObjectId}',
           etag = 'image-etag', unreferenced_at = now(), updated_at = now()
       where private_object_id = '${imageObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 1024,
-          lease_id = null, lease_acquired_at = null, lease_expires_at = null,
-          ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
-          updated_at = now()
+      set state = 'ready', lease_id = null, lease_acquired_at = null,
+          ready_at = now(), updated_at = now()
       where upload_intent_id = '${uploadIntentId}';
+      commit;
+      begin;
       insert into workshop_package_asset_identities (asset_id, package_record_id)
       values ('${imageAssetId}', '${packageRecordId}');
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
       ) values ('${draftId}', '${imageAssetId}', '${imageObjectId}', '${packageRecordId}');
+      update workshop_image_upload_intents
+      set state = 'attached', attachment_fingerprint = '${'f'.repeat(64)}',
+          attached_asset_id = '${imageAssetId}',
+          attached_draft_revision = (
+            select greatest(revision, 1)
+            from workshop_authoring_drafts where draft_id = '${draftId}'
+          ),
+          attached_at = now(), updated_at = now()
+      where upload_intent_id = '${uploadIntentId}';
       commit;
     `);
 
-    await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
+    const generatedIds = [cleanupBatchId, cleanupOutboxId, assetGcOutboxId][Symbol.iterator]();
+    const deletionService = createWorkshopAuthoringService(
+      persistence,
+      () => generatedIds.next().value!,
+    );
+    await expect(inTransaction((transaction) => deletionService.deleteUnpublishedPackage(
       actor,
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
-    ))).resolves.toMatchObject({ response: { packageRecordId } });
+    ))).resolves.toMatchObject({
+      response: { packageRecordId },
+      cleanupOutboxIds: [assetGcOutboxId],
+    });
 
     const usage = await database.query<{ unpublished_private_blob_bytes: bigint }>(
       'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',
       [profileId],
       { rowMode: 'object' },
     );
-    expect(Number(usage.rows[0]?.unpublished_private_blob_bytes)).toBe(0);
-    await expect(database.query(`
-      select package_record_id, reference_count, unreferenced_at, quota_released_at
-      from workshop_private_image_objects where private_object_id = $1
-    `, [imageObjectId], { rowMode: 'object' })).resolves.toMatchObject({
-      rows: [{
-        package_record_id: null,
-        reference_count: 0,
-        unreferenced_at: expect.any(Date),
-        quota_released_at: expect.any(Date),
-      }],
+    expect(Number(usage.rows[0]?.unpublished_private_blob_bytes)).toBe(4096);
+    const [orphaned] = (await database.query<{
+      package_record_id: string | null;
+      reference_count: number;
+      unreferenced_at: Date;
+      quota_released_at: Date | null;
+      outbox_id: string;
+      available_at: Date;
+    }>(`
+      select object.package_record_id, object.reference_count, object.unreferenced_at,
+        object.quota_released_at, outbox.outbox_id, outbox.available_at
+      from workshop_private_image_objects object
+      join workshop_cleanup_outbox outbox
+        on outbox.aggregate_id = object.private_object_id and outbox.topic = 'asset_gc'
+      where object.private_object_id = $1
+    `, [imageObjectId], { rowMode: 'object' })).rows;
+    expect(orphaned).toMatchObject({
+      package_record_id: null,
+      reference_count: 0,
+      unreferenced_at: expect.any(Date),
+      quota_released_at: null,
+      outbox_id: assetGcOutboxId,
+      available_at: orphaned!.unreferenced_at,
     });
     await expect(database.query(
       'select 1 from workshop_draft_private_image_references',

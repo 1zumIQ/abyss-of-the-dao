@@ -8,6 +8,7 @@ import {
   type CreatedNextVersionDraft,
   type DeletedUnpublishedPackage,
 } from '@/modules/authoring/domain';
+import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
 import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV1,
@@ -33,6 +34,7 @@ import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
   PersistenceFailure,
+  PrivateImageGcHandoff,
   SchedulePrivateImageGcHandoffRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
@@ -52,10 +54,8 @@ import {
   and,
   asc,
   eq,
-  gt,
   inArray,
   isNull,
-  sql,
 } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
@@ -76,15 +76,6 @@ import {
   persistRegistryCleanupHandoff,
 } from './drizzle-registry-cleanup';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
-
-function requireDatabaseDate(value: Date | string | null): Date {
-  if (value === null) throw new Error('Workshop private image GC time is missing');
-  const parsed = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error('Workshop private image GC time is invalid');
-  }
-  return parsed;
-}
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -474,9 +465,6 @@ export function createDrizzleAuthoringPersistence(
                 state: workshopPrivateImageObjects.state,
                 referenceCount: workshopPrivateImageObjects.referenceCount,
                 unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-                availableAt: sql<Date | string | null>`${
-                  workshopPrivateImageObjects.unreferencedAt
-                } + interval '24 hours'`,
               }).from(workshopPrivateImageObjects).where(eq(
                 workshopPrivateImageObjects.privateObjectId,
                 lockedReference.privateObjectId,
@@ -488,11 +476,18 @@ export function createDrizzleAuthoringPersistence(
                 finalObject.state === 'active'
                 && finalObject.referenceCount === 0
                 && finalObject.unreferencedAt !== null
-                && finalObject.availableAt !== null
               ) {
+                const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+                  writeTransaction,
+                  finalObject.privateObjectId,
+                  finalObject.unreferencedAt,
+                );
+                if (!pendingDelete) {
+                  throw new Error('Draft private image could not enter GC');
+                }
                 gcHandoffs = Object.freeze([Object.freeze({
-                  privateObjectId: finalObject.privateObjectId,
-                  availableAt: requireDatabaseDate(finalObject.availableAt),
+                  privateObjectId: pendingDelete.privateObjectId,
+                  availableAt: pendingDelete.pendingDeleteAt,
                 })]);
               }
             },
@@ -654,7 +649,7 @@ export function createDrizzleAuthoringPersistence(
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
       }).from(workshopPrivateImageObjects).where(and(
         eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
-        gt(workshopPrivateImageObjects.referenceCount, 0),
+        inArray(workshopPrivateImageObjects.state, ['planned', 'active']),
       )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
 
       let hasCleanupBatch = false;
@@ -706,24 +701,30 @@ export function createDrizzleAuthoringPersistence(
             state: workshopPrivateImageObjects.state,
             referenceCount: workshopPrivateImageObjects.referenceCount,
             unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-            availableAt: sql<Date | string | null>`${
-              workshopPrivateImageObjects.unreferencedAt
-            } + interval '24 hours'`,
           }).from(workshopPrivateImageObjects).where(inArray(
             workshopPrivateImageObjects.privateObjectId,
             affectedPrivateObjectIds,
           )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
-      const gcHandoffs = Object.freeze(finalPrivateObjects.flatMap((object) => (
-        object.state === 'active'
-        && object.referenceCount === 0
-        && object.unreferencedAt !== null
-        && object.availableAt !== null
-          ? [Object.freeze({
-              privateObjectId: object.privateObjectId,
-              availableAt: requireDatabaseDate(object.availableAt),
-            })]
-          : []
-      )));
+      const gcHandoffs: PrivateImageGcHandoff[] = [];
+      for (const object of finalPrivateObjects) {
+        if (
+          object.referenceCount !== 0
+          || (object.state === 'active' && object.unreferencedAt === null)
+          || !['planned', 'active'].includes(object.state)
+        ) continue;
+        const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+          transaction,
+          object.privateObjectId,
+          object.unreferencedAt ?? new Date(record.requestedAt),
+        );
+        if (!pendingDelete) {
+          throw new Error('Deleted package private image could not enter GC');
+        }
+        gcHandoffs.push(Object.freeze({
+          privateObjectId: pendingDelete.privateObjectId,
+          availableAt: pendingDelete.pendingDeleteAt,
+        }));
+      }
 
       const response: DeletedUnpublishedPackage = {
         packageRecordId: record.packageRecordId,
@@ -733,7 +734,7 @@ export function createDrizzleAuthoringPersistence(
       };
       return {
         ok: true as const,
-        value: Object.freeze({ response, cleanupOutboxId, gcHandoffs }),
+        value: Object.freeze({ response, cleanupOutboxId, gcHandoffs: Object.freeze(gcHandoffs) }),
       };
     },
   });

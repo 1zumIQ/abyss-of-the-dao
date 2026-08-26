@@ -32,7 +32,6 @@ export const workshopImageUploadIntentState = pgEnum(
   'workshop_image_upload_intent_state',
   [
     'reserved',
-    'uploaded',
     'processing',
     'ready',
     'attached',
@@ -43,7 +42,7 @@ export const workshopImageUploadIntentState = pgEnum(
 
 export const workshopPrivateImageObjectState = pgEnum(
   'workshop_private_image_object_state',
-  ['planned', 'active', 'pending_delete', 'deleted', 'abandoning', 'abandoned'],
+  ['planned', 'active', 'pending_delete', 'deleted'],
 );
 
 export const workshopValidationSeverity = pgEnum(
