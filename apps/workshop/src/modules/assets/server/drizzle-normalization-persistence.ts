@@ -419,9 +419,14 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
     },
 
     async failNormalization(transaction, record) {
-      if (!await lockClaimLineage(transaction, record.claim)) {
+      let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
+      if (!await lockClaimLineage(transaction, record.claim, async () => {
+        usage = await lockUsage(transaction, record.claim.ownerProfileId);
+        return usage !== undefined;
+      })) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
+      if (!usage) return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       const intent = await lockClaimIntent(
         transaction,
         record.claim,
@@ -432,9 +437,55 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!await lockNormalizationPermit(transaction, record.claim, record.failedAt)) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
+      const [plannedObject] = await transaction
+        .select({
+          privateObjectId: workshopPrivateImageObjects.privateObjectId,
+          ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+          packageRecordId: workshopPrivateImageObjects.packageRecordId,
+          environment: workshopPrivateImageObjects.environment,
+          state: workshopPrivateImageObjects.state,
+          referenceCount: workshopPrivateImageObjects.referenceCount,
+          quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+        })
+        .from(workshopPrivateImageObjects)
+        .where(eq(
+          workshopPrivateImageObjects.privateObjectId,
+          record.claim.privateObjectId,
+        ))
+        .for('update');
+      if (
+        plannedObject
+        && (
+          plannedObject.ownerProfileId !== record.claim.ownerProfileId
+          || plannedObject.packageRecordId !== record.claim.packageRecordId
+          || plannedObject.environment !== record.claim.environment
+          || plannedObject.state !== 'planned'
+          || plannedObject.referenceCount !== 0
+          || plannedObject.quotaReleasedAt !== null
+        )
+      ) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
+      const releasedNormalizationHeadroom = plannedObject
+        ? 0
+        : WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+      if (
+        intent.reservedBytes < releasedNormalizationHeadroom
+        || usage.privateBlobReservedBytes < releasedNormalizationHeadroom
+      ) {
+        return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
+      }
+      if (releasedNormalizationHeadroom > 0) {
+        await transaction.update(workshopProfileUsage).set({
+          privateBlobReservedBytes:
+            usage.privateBlobReservedBytes - releasedNormalizationHeadroom,
+          updatedAt: record.failedAt,
+        }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+      }
       const [failed] = await transaction.update(workshopImageUploadIntents).set({
         state: 'failed',
         failureCode: record.failureCode,
+        reservedBytes: intent.reservedBytes - releasedNormalizationHeadroom,
         failedAt: record.failedAt,
         leaseId: null,
         leaseAcquiredAt: null,
@@ -464,15 +515,6 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!releasedPermit) {
         throw new Error('Workshop normalization failure lost its permit');
       }
-      const [plannedObject] = await transaction
-        .select({ privateObjectId: workshopPrivateImageObjects.privateObjectId })
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, record.claim.privateObjectId),
-          eq(workshopPrivateImageObjects.state, 'planned'),
-          eq(workshopPrivateImageObjects.referenceCount, 0),
-        ))
-        .for('update');
       let gcOutboxId: string | null = null;
       if (plannedObject) {
         const deleteNextAttemptAt = new Date(

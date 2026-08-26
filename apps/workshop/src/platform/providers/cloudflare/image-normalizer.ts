@@ -17,6 +17,7 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
+  type WorkshopImageFailurePhase,
 } from '@/modules/assets/domain';
 import {
   type NormalizedWorkshopImage,
@@ -28,9 +29,11 @@ import {
 } from '@/modules/assets/server/image-normalization-policy';
 
 import {
+  boundedBytes,
   CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
   LQIP_MAX_BYTES,
   WEBP_DATA_URL_PREFIX,
+  classifyCloudflareImagesFailure,
   imageStream,
   inspectNormalizedWebp,
   inspectWebpChunks,
@@ -38,8 +41,6 @@ import {
   requireRasterInfo,
   signatureMediaType,
   sha256,
-  verifyProviderDecode,
-  boundedBytes,
 } from './image-primitives';
 
 function checkDimensions(width: number, height: number): void {
@@ -92,6 +93,7 @@ function requireBoundedScaleDownProjection(
   source: ImageDimensions,
   actual: ImageDimensions,
   maximumEdge: number,
+  phase: WorkshopImageFailurePhase,
   allowOrientationTranspose = false,
 ): void {
   if (
@@ -108,6 +110,7 @@ function requireBoundedScaleDownProjection(
   throw new WorkshopImageError(
     'NORMALIZATION_FAILED',
     'Image provider did not preserve the complete source frame',
+    { phase },
   );
 }
 
@@ -140,8 +143,33 @@ function assertBudget(budget: Readonly<{
     throw new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Source image normalization exceeded its compute deadline',
+      { phase: 'compute_deadline' },
     );
   }
+}
+
+function sourceProviderFailure(
+  error: unknown,
+  phase: WorkshopImageFailurePhase,
+  unavailableMessage: string,
+): WorkshopImageError {
+  const failure = classifyCloudflareImagesFailure(error);
+  if (failure.inputFailure !== null) {
+    return new WorkshopImageError(
+      failure.inputFailure === 'area_limit'
+        ? 'SOURCE_PIXEL_LIMIT_EXCEEDED'
+        : 'SOURCE_DECODE_FAILED',
+      failure.inputFailure === 'area_limit'
+        ? 'Source image exceeds the provider pixel limit'
+        : 'Source image could not be decoded',
+      { cause: error, phase, reason: failure.reason },
+    );
+  }
+  return new WorkshopImageError(
+    'NORMALIZATION_PROVIDER_UNAVAILABLE',
+    unavailableMessage,
+    { cause: error, phase, reason: failure.reason },
+  );
 }
 
 async function transform(
@@ -150,22 +178,61 @@ async function transform(
   height: number,
   quality: number,
   maximumSize: number,
+  phases: Readonly<{
+    transform: WorkshopImageFailurePhase;
+    outputValidation: WorkshopImageFailurePhase;
+  }>,
 ): Promise<Uint8Array> {
-  const output = await env.IMAGES
-    .input(imageStream(bytes))
-    .transform({ width, height, fit: 'scale-down' })
-    .output({
-      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      quality,
-      anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
-    });
-  if (output.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
+  let output: ImageTransformationResult;
+  try {
+    output = await env.IMAGES
+      .input(imageStream(bytes))
+      .transform({ width, height, fit: 'scale-down' })
+      .output({
+        format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+        quality,
+        anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
+      });
+  } catch (error) {
+    throw sourceProviderFailure(
+      error,
+      phases.transform,
+      'Image provider could not transform the source image',
+    );
+  }
+
+  let contentType: string;
+  try {
+    contentType = output.contentType();
+  } catch (error) {
+    throw sourceProviderFailure(
+      error,
+      phases.outputValidation,
+      'Image provider could not describe transformed bytes',
+    );
+  }
+  if (contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
     throw new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Image provider returned an unexpected media type',
+      { phase: phases.outputValidation },
     );
   }
-  return boundedBytes(output.image(), maximumSize);
+
+  try {
+    return await boundedBytes(
+      output.image(),
+      maximumSize,
+      phases.outputValidation,
+    );
+  } catch (error) {
+    if (error instanceof WorkshopImageError) throw error;
+    throw sourceProviderFailure(
+      error,
+      phases.outputValidation,
+      'Image provider could not stream transformed bytes',
+    );
+  }
 }
 
 export async function normalizeWorkshopImage(
@@ -224,57 +291,61 @@ export async function normalizeWorkshopImage(
     }
   } catch (error) {
     if (error instanceof WorkshopImageError) throw error;
-    throw new WorkshopImageError(
-      'SOURCE_DECODE_FAILED',
-      'Source image could not be decoded',
-      { cause: error },
+    throw sourceProviderFailure(
+      error,
+      'source_provider_info',
+      'Image provider could not inspect the source image',
     );
   }
   assertBudget(budget);
   checkDimensions(sourceInfo.width, sourceInfo.height);
 
-  let normalized: Uint8Array;
-  try {
-    normalized = await transform(
+  const [normalized, lqip] = await Promise.all([
+    transform(
       input.bytes,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
       CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
       WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    );
-  } catch (error) {
-    if (error instanceof WorkshopImageError) throw error;
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Source image could not be normalized to static WebP',
-      { cause: error },
-    );
-  }
-  assertBudget(budget);
-
-  const normalizedInfo = inspectNormalizedWebp(normalized, { lossless: true });
-  requireBoundedScaleDownProjection(
-    sourceInfo,
-    normalizedInfo,
-    WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-    true,
-  );
-  const [lqip, digest] = await Promise.all([
+      {
+        transform: 'main_transform',
+        outputValidation: 'main_output_validation',
+      },
+    ),
     transform(
-      normalized,
+      input.bytes,
       WORKSHOP_IMAGE_LQIP_MAX_EDGE,
       WORKSHOP_IMAGE_LQIP_MAX_EDGE,
       70,
       LQIP_MAX_BYTES,
+      {
+        transform: 'lqip_transform',
+        outputValidation: 'lqip_output_validation',
+      },
     ),
-    sha256(normalized),
   ]);
   assertBudget(budget);
-  const lqipInfo = inspectNormalizedWebp(lqip, { lossless: false });
+
+  const normalizedInfo = inspectNormalizedWebp(normalized, {
+    lossless: true,
+    phase: 'main_output_validation',
+  });
+  requireBoundedScaleDownProjection(
+    sourceInfo,
+    normalizedInfo,
+    WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+    'main_frame_projection',
+    true,
+  );
+  const lqipInfo = inspectNormalizedWebp(lqip, {
+    lossless: false,
+    phase: 'lqip_output_validation',
+  });
   requireBoundedScaleDownProjection(
     normalizedInfo,
     lqipInfo,
     WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+    'lqip_frame_projection',
   );
   if (
     lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
@@ -283,24 +354,10 @@ export async function normalizeWorkshopImage(
     throw new WorkshopImageError(
       'NORMALIZATION_FAILED',
       'Normalized image LQIP dimensions are invalid',
+      { phase: 'lqip_output_validation' },
     );
   }
-  try {
-    await Promise.all([
-      verifyProviderDecode(
-        normalized,
-        normalizedInfo,
-        WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-      ),
-      verifyProviderDecode(lqip, lqipInfo, LQIP_MAX_BYTES),
-    ]);
-  } catch (error) {
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Image provider returned undecodable normalized bytes',
-      { cause: error },
-    );
-  }
+  const digest = await sha256(normalized);
   assertBudget(budget);
 
   const metadata = normalizedPrivateImageMetadataSchemaV1.parse({

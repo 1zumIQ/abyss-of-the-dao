@@ -25,6 +25,7 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   NORMALIZED_SIZE_EXCEEDED: 'The normalized image exceeds the size limit',
   NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization capacity is temporarily exhausted',
   NORMALIZATION_FAILED: 'The image could not be normalized safely',
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 'The image normalization provider is temporarily unavailable',
   PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
   ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',

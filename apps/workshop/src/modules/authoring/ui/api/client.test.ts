@@ -82,7 +82,9 @@ describe('Workshop authoring failure presentation', () => {
     ['PRIVATE_BLOB_QUOTA_EXCEEDED', '图片空间'],
     ['SOURCE_SIZE_EXCEEDED', '原始图片文件'],
     ['NORMALIZED_SIZE_EXCEEDED', '规范化后的文件'],
-  ])('distinguishes the %s quota or size failure', (code, visibleGuidance) => {
+    ['NORMALIZATION_FAILED', '服务端未能完成图片规范化'],
+    ['NORMALIZATION_PROVIDER_UNAVAILABLE', '图片处理服务暂时不可用'],
+  ])('distinguishes the %s authoring failure', (code, visibleGuidance) => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(413, code, 'private server detail'),
       '操作未完成',
@@ -266,6 +268,88 @@ describe('Workshop authoring image upload preflight', () => {
     expect(blob.upload).not.toHaveBeenCalled();
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/uploads'))).toBe(false);
+  });
+
+  it('leaves normalization failure recovery to the server without cancelling', async () => {
+    blob.put.mockResolvedValue({});
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope('opaque-precommit-grant')), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/normalize')) {
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            code: 'NORMALIZATION_FAILED',
+            message: 'Image normalization failed',
+          },
+        }), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+    })).rejects.toMatchObject({
+      name: 'WorkshopAuthoringApiError',
+      code: 'NORMALIZATION_FAILED',
+      status: 422,
+    });
+
+    expect(blob.put).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/normalize'))).toBe(true);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(false);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach'))).toBe(false);
+  });
+
+  it('treats provider unavailability as a committed server failure without cancelling', async () => {
+    blob.put.mockResolvedValue({});
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope('opaque-precommit-grant')), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/normalize')) {
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+            message: 'Image normalization provider is temporarily unavailable',
+          },
+        }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+    })).rejects.toMatchObject({
+      name: 'WorkshopAuthoringApiError',
+      code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      status: 503,
+    });
+
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(false);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach'))).toBe(false);
   });
 
   it('rejects a begin response without the required precommit grant', async () => {

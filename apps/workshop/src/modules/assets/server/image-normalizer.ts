@@ -73,6 +73,7 @@ function normalizationDeadlineError(): WorkshopImageError {
   return new WorkshopImageError(
     'NORMALIZATION_FAILED',
     'Source image normalization exceeded its compute deadline',
+    { phase: 'compute_deadline' },
   );
 }
 
@@ -135,15 +136,18 @@ function sourceDecodeError(error: unknown): WorkshopImageError {
   return new WorkshopImageError(
     'SOURCE_DECODE_FAILED',
     'Source image could not be fully decoded',
-    { cause: error },
+    { cause: error, phase: 'source_decode' },
   );
 }
 
-function normalizationError(error: unknown): WorkshopImageError {
+function normalizationError(
+  error: unknown,
+  phase: 'main_transform' | 'normalizer_output_validation',
+): WorkshopImageError {
   return new WorkshopImageError(
     'NORMALIZATION_FAILED',
     'Source image could not be normalized to static WebP',
-    { cause: error },
+    { cause: error, phase },
   );
 }
 
@@ -337,7 +341,7 @@ export async function normalizeWorkshopImage(
       );
     } catch (error) {
       if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
-      throw normalizationError(error);
+      throw normalizationError(error, 'main_transform');
     }
 
     if (normalized.bytes.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
@@ -362,7 +366,7 @@ export async function normalizeWorkshopImage(
         blurDataURL: normalized.metadata.blurDataURL,
       });
     } catch (error) {
-      throw normalizationError(error);
+      throw normalizationError(error, 'normalizer_output_validation');
     }
 
     return Object.freeze({ bytes, metadata: Object.freeze(metadata) });
