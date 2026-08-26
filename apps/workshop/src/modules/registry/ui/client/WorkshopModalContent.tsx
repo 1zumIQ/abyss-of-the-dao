@@ -42,7 +42,10 @@ function renderWorkshopImage(request: ModalMediaRenderRequest<WorkshopModalImage
       draggable={request.draggable}
       decoding="async"
       referrerPolicy="no-referrer"
-      onLoad={request.onLoad}
+      onLoad={() => {
+        request.onPresentationReady();
+        request.onLoad();
+      }}
       onError={request.onError}
       onMouseDown={request.onMouseDown}
       onMouseMove={request.onMouseMove}

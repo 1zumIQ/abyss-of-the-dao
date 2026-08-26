@@ -1,58 +1,13 @@
 ---
 feature: shared-embed-modal-foundation
-status: delivered
+status: in-progress
 updated: 2026-08-26
 branch: dev-cf
-commits: 39f8beb7b0edcdb6e3a58e662205798832f578d0..9aa9f2a886d6c366f3eeb02354dc4c105d9abc7e
 ---
 
 # Wiki / Workshop 共享 Embed Modal 基础层
 
 ## Report
-
-**What was built** — `packages/catalog` 现在拥有严格的 ModalAsset v4 wiki/workshop union、
-ModalFrame、ModalMedia、共享样式和唯一 EmbedModalBridge。Wiki 的人物静态 Modal 资源已从 v3
-current-only 重建为 v4 内容寻址闭包，人物/世界书的站内 route-modal 与 embed 继续保留原有路由、
-历史关闭和 Wiki 全功能内容，同时复用共享 Frame/Bridge；人物图片区也迁移到共享 Media。共享
-Media 覆盖图片切换、渐进加载/fallback、预热、全屏预览、焦点恢复、键盘和触摸操作，并在 Wiki
-移动端明确协调图片 swipe 与外层人物 swipe。
-
-Workshop 新增精确只读路由
-`/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]`。其窄 server leaf 从固定
-Registry generation 读取并完整校验 exact ReleaseDocument，只把目标 character/worldbook 投影成
-ModalAsset v4；renderer 仅显示语义 badge、displayName、共享图片区、SafeMarkdown 正文和可选 exact
-release 链接，不引入 realm、点赞、分享、收藏、安装或作者管理系统。loading/error/not-found surface
-均可通过同一 bridge 关闭，页面保留 Workshop access 边界并设置 embed noindex 与 frame policy。
-
-**Verification** —
-
-- PASS — Catalog ModalMedia focused suite：1 file / 4 tests；Catalog full suite：36 files / 214 tests；
-  Catalog typecheck 与 lint。
-- PASS — Wiki CharacterModalShell focused suite：1 file / 82 tests；Wiki typecheck、lint 与
-  `verify:route-runtime-boundaries`（所有受保护 route closure 符合预期）。
-- PASS — Workshop route/projector/content/header/access focused suites、typecheck、lint 与 module
-  boundaries；新鲜 Vercel `.next` 上的 build budget/static chunk closure：2 files / 9 tests。
-- PASS — 根 `pnpm check`：47/47 tasks；`pnpm build:cloudflare`：5/5 tasks；
-  `pnpm build:vercel`：5/5 tasks。两套构建均识别 exact Workshop embed 动态路由。
-- PASS — 修复提交 pre-commit：50/50 tasks；其中 Workshop affected suite 为 517 files / 3973 tests。
-- PASS — fresh independent review 覆盖全部 acceptance criteria、correctness/security/data integrity、
-  route closure 与 codebase consistency；复审发现的 3 个 Wiki Media 高优先级回归均已修复并复核，
-  最终无未解决 critical/high finding。
-- NOT RUN — 真实浏览器/触屏视觉走查：本机 3001 端口属于另一 worktree，当前 worktree 也没有可用的
-  exact Registry fixture；没有抢占该进程或伪造远端数据。未执行部署、push、CDN/R2/数据库或其他远端写入。
-
-**Journey log** —
-
-- ModalAsset v4 按同 checkout 原子重建处理 Wiki v3，不增加历史 reader、alias、双写或迁移；
-  ReleaseDocument 保持独立 schema lineage。
-- 独立复审发现全屏预览仍受 Wiki media 容器裁切；最终由共享 Media portal 到 `document.body`，让
-  Frame overlay/focus ownership 与视觉 stacking boundary 一致。
-- 图片横滑和 Wiki 外层人物横滑原本会消费同一手势；最终由共享 Media 在 capture 阶段只认领确实可
-  切换的手势，Wiki shell 读取该 claim，边界图片手势仍可自然落回人物导航。
-- Cloudflare/Vercel 构建仅改写 20 个 catalog `generatedAt`；逐项确认没有内容差异后恢复时间戳噪声，
-  保持交付 diff 只包含本功能。
-- 浏览器验证仍需要在拥有当前 worktree Workshop server 与 exact Registry fixture 的环境中补做，重点
-  观察真实触屏 zoom/pan、preview Tab 圈定和 Tavern iframe close/focus 往返。
 
 ## [S1] Problem
 
@@ -270,6 +225,66 @@ Workshop composition ownership。不得在 AGENTS、临时注释或第二份 ADR
 - 不改变 iframe sandbox、Permissions Policy、referrer policy、auth/external-attempt 协议、Workshop
   access policy、admin anti-framing、Wiki route URL 或 production deployment。
 
+## [S4] Shared Modal 迁移回归修订
+
+本修订只处理共享 Modal 迁移造成的行为回归，并以迁移前 Wiki 的已验证可观察行为为基线。审计必须
+覆盖所有新 owner 及其实际消费者，而不是只修复最先被报告的闪烁：ModalMedia 覆盖 Wiki route/embed
+与 Workshop embed；ModalFrame 覆盖 Wiki character/lore route/embed 与 Workshop 正常、loading、
+error、not-found surface；EmbedModalBridge 覆盖两边 iframe lifecycle。
+
+### [S4.1] 迁移审计闭包
+
+当前迁移审计确认以下同源问题：
+
+- 共享 CSS 把 `flex: 1` 同时赋给纵向 Media stage 和 stage 内部的 preview trigger，但没有给 trigger
+  跨轴高度。Wiki 的渐进图片为绝对定位，因此桌面 trigger 与图片高度收缩为零；后续补丁只在 Wiki
+  移动断点补了高度，既遗漏桌面，也没有修复 Workshop 的共享结构。
+- `modal-media-reveal` 无条件施加到每一个 main image layer。首次打开时不存在 outgoing image，却仍
+  把已解码 handoff、thumbnail 与 original 从半透明状态淡入，造成可见闪烁；切图动画也因此由图片
+  provider 的内部 layer 数量偶然驱动，而不是由一次 Media selection transition 驱动。
+- 迁移前 `CrossfadingPortraitImage` 的 production consumer 已移除，但组件、专用 transition CSS 和
+  自证测试仍然存在；旧全屏预览 CSS 又通过遗留 class 混入共享 preview。当前形成了“共享状态机 +
+  不可达旧状态机 + 仍生效旧样式”的分裂所有权。
+- 既有 presented-pixel E2E 仍定位迁移前的 `modal-resolved-portrait` hook，已经不能到达最终像素断言；
+  Playwright 只有移动 viewport，因而没有守住桌面 Media 的非零几何和大图预览入口。
+
+### [S4.2] 共享填充几何
+
+`ModalMedia` 自己拥有 `media -> stage -> preview trigger` 的完整填充几何；app CSS 只决定 Media
+容器尺寸，不为共享内部节点补断点特例。该结构对 Wiki 与 Workshop、桌面与移动端一致。
+
+### [S4.3] 单一 presentation lifecycle
+
+首次呈现没有 outgoing layer，必须立即以完整不透明度显示可用的 handoff/thumbnail/original，不运行
+selection transition。只有图片 identity 真正变化且保留了 outgoing layer 时才进入一次 transition；
+动画、reduced-motion、失败与 fallback 都由 Media transition owner 收口。
+
+image-renderer port 明确区分“已有可呈现像素”和“完整原图已加载”。Wiki ProgressiveImage 在
+handoff/thumbnail/original 首个可绘制层就报告 presentation ready，Workshop 原生图片在 load 时
+同时报告两者；共享 Media 等待 presentation ready 后再结束 outgoing handoff，并在结束后才允许
+首次原图工作继续，避免用 DOM mount 或任意内部 image animation 猜测像素就绪。
+
+### [S4.4] 唯一 production owner
+
+迁移后只保留一个 production transition/preview owner。删除不可达的 Wiki crossfade component、
+对应专用 layer CSS 与只验证该死路径的测试；移除旧 preview class 适配和已无消费者的 overlay CSS。
+仍被 loading surface 使用的 Wiki ModalBackdrop 及其样式不属于死路径，必须保留。
+
+### [S4.5] 可观察回归门
+
+回归门使用 role/name/focus、URL/history/message protocol、非零可点击几何与 presented pixels；不恢复
+私有 DOM test hook，不断言 class、内部 layer 数量或精确 CSS 值。至少覆盖代表性桌面与移动 viewport，
+并保持 Frame 的 character/lore close/focus 与 Bridge lifecycle 既有测试通过。
+
+## [S5] 修订范围外
+
+- 不修改 ModalAsset v4、ReleaseDocument、Embed message、term index 或任何持久化/跨进程 schema。
+- 不改 Wiki/Workshop URL、route ownership、auth/access、iframe security policy 或 Workshop 文档投影。
+- 不重做 Modal 视觉设计，不增加第二套 image cache/transition framework，也不把 Wiki 业务 CSS 移入
+  shared package。
+- 本地浏览器可以验证 Wiki route/embed；没有 exact Registry fixture 时，Workshop 真实 iframe 与
+  Tavern 触屏验收仍明确记录为未执行，不伪造发布数据或进行远端写入。
+
 ## Tasks
 
 - [x] T1: 以失败回归固定共享 contract 与交互边界 — acceptance: tests 在当前代码上分别证明缺少 ModalAsset v4 wiki/workshop union、共享 bridge、Frame close/focus 和 Media selection/preview，并只断言用户可观察结果 (covers: S2.2-S2.5)
@@ -281,3 +296,7 @@ Workshop composition ownership。不得在 AGENTS、临时注释或第二份 ADR
 - [x] T7: 实现 WorkshopModalContent 与 embed scoped states/headers — acceptance: 页面只显示语义 badge、displayName、共享 Media、SafeMarkdown content 与可选 exact release link；无 Wiki realm/点赞/分享/收藏或 Workshop install actions，error/not-found 可关闭且 noindex/frame policy 正确 (covers: S2.4, S2.5, S2.7; depends: T6)
 - [x] T8: 更新稳定架构并完成工程验证 — acceptance: schema/project structure 与最终 ownership/lifecycle 一致；focused suites、相关 workspace typecheck/lint、module boundaries、`pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING，未执行部署或远端写入 (covers: S2.8, S3; depends: T2-T7)
 - [x] T9: 完成 fresh independent review 并处理发现 — acceptance: reviewer 对全部 acceptance criteria、correctness/security/data integrity、route closure、codebase consistency 与测试缺口无未解决 critical finding；修复后重跑受影响验证并记录最终 range (covers: S1-S3; depends: T8)
+- [x] T10: 建立完整迁移审计与失败回归 — acceptance: consumer/owner matrix 覆盖 Media/Frame/Bridge；当前代码至少在首次呈现稳定性、桌面非零 Media/preview 几何和 stale presented-pixel gate 上失败，Frame/Bridge 代表性路径有基线结果 (covers: S4.1-S4.5)
+- [x] T11: 收敛共享 Media 的几何与 presentation lifecycle — acceptance: shared stage/trigger 在 Wiki/Workshop 结构中自行填满容器；首次呈现不触发 selection fade，切图只在 presentation ready 后结束 outgoing，reduced-motion/失败/fallback 不等待动画事件；两个 app 使用同一 port (covers: S4.1-S4.3; depends: T10)
+- [x] T12: 清除迁移遗留的重复 owner 并闭合回归门 — acceptance: 不可达 Wiki crossfade 与旧 preview overlay 路径被移除，loading backdrop 保留；语义 E2E 覆盖桌面/移动 Media 像素、preview open/Escape/focus restore，既有切图 presented-pixel 与 Frame/Bridge suites 通过 (covers: S4.4-S4.5; depends: T11)
+- [ ] T13: 完成跨消费者验证与 fresh independent review — acceptance: Catalog/UI/Wiki/Workshop focused suites、typecheck/lint/boundaries、根 check 与两条 build 记录结果；浏览器覆盖 Wiki character/lore route 与 embed，reviewer 无未解决 critical/high finding，未执行部署或远端写入 (covers: S4-S5; depends: T10-T12)

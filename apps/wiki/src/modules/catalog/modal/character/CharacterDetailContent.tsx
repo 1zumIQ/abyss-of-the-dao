@@ -151,6 +151,7 @@ function CharacterPortraitMedia({
       fallback={null}
       style={request.style}
       draggable={request.draggable}
+      onPresentationReady={() => request.onPresentationReady()}
       onLoad={() => request.onLoad()}
       onError={() => request.onError()}
       onMouseDown={request.onMouseDown}
@@ -184,7 +185,6 @@ function CharacterPortraitMedia({
       )}
       className="c-character-modal__media"
       imageClassName="c-character-modal__media-image"
-      previewImageClassName="c-image-preview-overlay__img"
       action={mediaAction}
       previewCloseSignal={mediaPreviewCloseSignal}
       onActiveImageChange={onActivePortraitChange}

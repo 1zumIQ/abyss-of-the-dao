@@ -41,7 +41,7 @@
 @import "../modules/catalog/gallery/ui/mobile.css";
 @import "../modules/catalog/modal/ui/responsive.css";
 @import "../modules/catalog/modal/ui/portrait-preview.css";
-@import "../modules/catalog/modal/ui/media-preview.css";
+@import "../modules/catalog/modal/ui/modal-navigation.css";
 @import "../modules/catalog/sharing/ui/share-dialog.css";
 @import "../modules/catalog/modal/ui/transitions.css";
 @import "../modules/catalog/character-detail/ui/navigation.css";

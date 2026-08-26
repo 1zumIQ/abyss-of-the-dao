@@ -93,8 +93,7 @@
   background: var(--panel-soft, rgb(0 0 0 / 12%));
 }
 
-.c-modal-media__stage,
-.c-modal-media__preview-trigger {
+.c-modal-media__stage {
   z-index: 1;
   position: relative;
   display: flex;
@@ -103,6 +102,7 @@
   justify-content: center;
   min-block-size: 0;
   inline-size: 100%;
+  block-size: 100%;
   overflow: hidden;
 }
 
@@ -119,18 +119,33 @@
 }
 
 .c-modal-media__preview-trigger {
+  z-index: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
   padding: 0;
   border: 0;
+  overflow: hidden;
   color: inherit;
   background: transparent;
   cursor: zoom-in;
+}
+
+.c-modal-media__preview-trigger.is-transition-pending {
+  opacity: 0.58;
+}
+
+.c-modal-media__preview-trigger.is-transitioning {
+  animation: modal-media-reveal 0.22s ease both;
 }
 
 .c-modal-media__image {
   inline-size: 100%;
   block-size: 100%;
   object-fit: contain;
-  animation: modal-media-reveal 0.22s ease both;
 }
 
 .c-modal-media__fallback {
@@ -334,20 +349,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-modal-media__image,
-  .c-modal-media__preview {
-    animation: none;
-  }
-
-  .c-modal-media__preview-image {
-    transition: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
   .c-modal-frame__dialog,
   .c-modal-frame__close,
-  .c-modal-media__image,
+  .c-modal-media__preview-trigger,
+  .c-modal-media__preview,
   .c-modal-media__preview-image {
     scroll-behavior: auto;
     animation: none;

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { ModalMedia, type ModalMediaRenderRequest } from './index';
@@ -23,7 +23,10 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
       className={request.className}
       style={request.style}
       draggable={request.draggable}
-      onLoad={request.onLoad}
+      onLoad={() => {
+        request.onPresentationReady();
+        request.onLoad();
+      }}
       onError={request.onError}
       onMouseDown={request.onMouseDown}
       onMouseMove={request.onMouseMove}
@@ -49,6 +52,10 @@ function renderMedia(onRequestClose = vi.fn()) {
 }
 
 describe('ModalMedia', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('switches images with controls, arrow keys, and horizontal touch gestures', () => {
     renderMedia();
     expect(screen.getByRole('img', { name: '第一张' })).toBeInTheDocument();
@@ -113,5 +120,35 @@ describe('ModalMedia', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not defer the selected image when reduced motion is requested', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    const mainRequests: Array<{ deferOriginal: boolean; url: string }> = [];
+    const observedRenderImage = (request: ModalMediaRenderRequest<TestImage>) => {
+      if (request.presentation === 'main' && request.alt) {
+        mainRequests.push({
+          deferOriginal: request.deferOriginal,
+          url: request.image.url,
+        });
+      }
+      return renderImage(request);
+    };
+
+    render(
+      <ModalFrame ariaLabel="云海访客" onRequestClose={vi.fn()}>
+        <ModalMedia
+          label="云海访客"
+          groups={groups}
+          renderImage={observedRenderImage}
+          fallback={<span role="img" aria-label="云海访客图片不可用">云海</span>}
+        />
+      </ModalFrame>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+
+    expect([...mainRequests].reverse().find((request) => (
+      request.url === groups[0].images[1].url
+    ))?.deferOriginal).toBe(false);
   });
 });

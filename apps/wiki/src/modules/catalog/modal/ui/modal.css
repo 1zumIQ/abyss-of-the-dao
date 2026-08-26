@@ -173,14 +173,6 @@
   object-fit: contain;
 }
 
-.c-character-modal__media-image-layer {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-local-fg);
-  contain: layout paint;
-  pointer-events: none;
-}
-
 .c-character-modal__media [data-image-layer='thumbnail'] {
   z-index: var(--z-local-bg);
 }
@@ -189,29 +181,6 @@
   z-index: var(--z-local-fg);
   /* Incoming portrait fades in over its thumbnail once decoded. */
   transition: opacity var(--modal-media-fade-motion);
-}
-
-/* Keep the retained decoded portrait below the incoming layer. Starting the
- * new layer partly visible makes the selection perceptible in the first
- * presented frame instead of hiding it until the old layer is nearly gone. */
-.c-character-modal__media-image-layer--leaving {
-  z-index: var(--z-local-fg);
-}
-
-.c-character-modal__media-image-layer--entering {
-  z-index: calc(var(--z-local-fg) + 1);
-  animation: modal-portrait-enter var(--modal-media-fade-motion) forwards;
-  will-change: opacity;
-}
-
-@keyframes modal-portrait-enter {
-  from {
-    opacity: 0.58;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
@@ -346,11 +315,6 @@
 
   .c-character-modal__media [data-image-layer='original'] {
     transition: none;
-  }
-
-  .c-character-modal__media-image-layer--entering {
-    animation: none;
-    opacity: 1;
   }
 
   .c-portrait-switch__thumb {
