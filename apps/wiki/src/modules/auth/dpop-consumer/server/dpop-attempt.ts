@@ -2,7 +2,6 @@ import 'server-only';
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  DAOYUAN_WIKI_LEGAL_VERSION,
   boundDpopAttemptCodec,
   dpopCompactJwtSchema,
   dpopPollSecretSchema,
@@ -45,14 +44,14 @@ function bindingsEqual(
   return left.schemaVersion === right.schemaVersion
     && left.data.attemptId === right.data.attemptId
     && left.data.consumerPolicyId === right.data.consumerPolicyId
-    && left.data.jkt === right.data.jkt;
+    && left.data.jkt === right.data.jkt
+    && left.data.legalVersion === right.data.legalVersion;
 }
 
 function dpopStartUrl(authOrigin: string, attemptId: string): string {
   const url = new URL('/api/auth/discord/start', authOrigin);
   url.searchParams.set('mode', 'dpop');
   url.searchParams.set('attemptId', attemptId);
-  url.searchParams.set('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
   return url.toString();
 }
 

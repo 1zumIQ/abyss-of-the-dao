@@ -49,6 +49,7 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   attemptId: ATTEMPT_ID,
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {

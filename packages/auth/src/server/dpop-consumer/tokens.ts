@@ -3,11 +3,13 @@ import 'server-only';
 import { hkdfSync } from 'node:crypto';
 import {
   consumerPolicyIdSchema,
+  daoyuanWikiLegalVersionSchema,
   dpopJwkThumbprintSchema,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
   type ConsumerPolicyId,
+  type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
 import {
   authEnvironmentSchema,
@@ -21,15 +23,15 @@ import {
   type DpopConsumerPolicy,
 } from './policy';
 
-export const DPOP_ACCESS_TOKEN_SCHEMA_VERSION = 1 as const;
+export const DPOP_ACCESS_TOKEN_SCHEMA_VERSION = 2 as const;
 export const DPOP_ACCESS_TOKEN_TYPE = 'daoyuan-dpop-access+jwt' as const;
 export {
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
 };
-export const DPOP_GRANT_KEY_SALT = 'daoyuan-dpop-grant-key:v1' as const;
-export const DPOP_ACCESS_TOKEN_KEY_SALT = 'daoyuan-dpop-access-key:v1' as const;
+export const DPOP_GRANT_KEY_SALT = 'daoyuan-dpop-grant-key:v2' as const;
+export const DPOP_ACCESS_TOKEN_KEY_SALT = 'daoyuan-dpop-access-key:v2' as const;
 
 const pseudonymousSubjectSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const accessTokenIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32}$/u);
@@ -64,6 +66,7 @@ export const dpopGrantClaimsSchema = z.strictObject({
   sub: pseudonymousSubjectSchema,
   iat: z.number().int().nonnegative(),
   exp: z.number().int().positive(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
   consumerPolicyIds: sortedConsumerPolicyIdsSchema,
   cnf: z.strictObject({
     jkt: dpopJwkThumbprintSchema,
@@ -77,6 +80,7 @@ export const dpopAccessTokenClaimsSchema = z.strictObject({
   sub: pseudonymousSubjectSchema,
   iat: z.number().int().nonnegative(),
   exp: z.number().int().positive(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
   jti: accessTokenIdSchema,
   consumerPolicyId: consumerPolicyIdSchema,
   scope: z.string(),
@@ -97,6 +101,7 @@ export type VerifiedDpopGrant = Readonly<{
   subject: string;
   jkt: string;
   consumerPolicyIds: readonly ConsumerPolicyId[];
+  legalVersion: DaoyuanWikiLegalVersion;
   issuedAt: number;
   expiresAt: number;
 }>;
@@ -105,6 +110,7 @@ export type VerifiedDpopAccessToken = Readonly<{
   subject: string;
   jkt: string;
   policyId: ConsumerPolicyId;
+  legalVersion: DaoyuanWikiLegalVersion;
   tokenId: string;
   issuedAt: number;
   expiresAt: number;
@@ -159,6 +165,7 @@ export function createDpopGrantClaims(input: Readonly<{
   subject: string;
   jkt: string;
   consumerPolicyIds: readonly ConsumerPolicyId[];
+  legalVersion: DaoyuanWikiLegalVersion;
   config: DpopTokenKeyConfig;
   now: Date;
 }>): DpopGrantClaims {
@@ -170,6 +177,7 @@ export function createDpopGrantClaims(input: Readonly<{
     sub: input.subject,
     iat: issuedAt,
     exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+    legalVersion: input.legalVersion,
     consumerPolicyIds: [...new Set(input.consumerPolicyIds)].sort(),
     cnf: { jkt: input.jkt },
   });
@@ -179,6 +187,7 @@ export function createDpopAccessTokenClaims(input: Readonly<{
   subject: string;
   jkt: string;
   tokenId: string;
+  legalVersion: DaoyuanWikiLegalVersion;
   policy: DpopConsumerPolicy;
   config: DpopTokenKeyConfig;
   now: Date;
@@ -191,6 +200,7 @@ export function createDpopAccessTokenClaims(input: Readonly<{
     sub: input.subject,
     iat: issuedAt,
     exp: issuedAt + input.policy.tokenTtlSeconds,
+    legalVersion: input.legalVersion,
     jti: input.tokenId,
     consumerPolicyId: input.policy.id,
     scope: input.policy.scope,
@@ -226,6 +236,7 @@ export async function verifyDpopGrant(
       subject: payload.sub,
       jkt: payload.cnf.jkt,
       consumerPolicyIds: Object.freeze([...payload.consumerPolicyIds]),
+      legalVersion: payload.legalVersion,
       issuedAt: payload.iat,
       expiresAt: payload.exp,
     });
@@ -272,6 +283,7 @@ export async function verifyDpopAccessToken(
       subject: payload.sub,
       jkt: payload.cnf.jkt,
       policyId: payload.consumerPolicyId,
+      legalVersion: payload.legalVersion,
       tokenId: payload.jti,
       issuedAt: payload.iat,
       expiresAt: payload.exp,

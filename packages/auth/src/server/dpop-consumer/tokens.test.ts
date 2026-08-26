@@ -1,5 +1,6 @@
 import { hkdfSync } from 'node:crypto';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
@@ -68,6 +69,7 @@ describe('shared DPoP token primitives', () => {
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       config: CONFIG,
       now: NOW,
     });
@@ -85,6 +87,7 @@ describe('shared DPoP token primitives', () => {
       subject: SUBJECT,
       jkt: JKT,
       consumerPolicyIds: claims.consumerPolicyIds,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       issuedAt: claims.iat,
       expiresAt: claims.exp,
     });
@@ -103,6 +106,7 @@ describe('shared DPoP token primitives', () => {
       subject: SUBJECT,
       jkt: JKT,
       tokenId: 't'.repeat(32),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       config: CONFIG,
       now: NOW,
@@ -120,11 +124,64 @@ describe('shared DPoP token primitives', () => {
       subject: SUBJECT,
       jkt: JKT,
       policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       tokenId: 't'.repeat(32),
     });
     await expect(verifyDpopAccessToken(
       accessToken,
       WIKI_APPLAUSE_CONSUMER_POLICY,
+      CONFIG,
+      CLOCK,
+    )).resolves.toBeNull();
+  });
+
+  it('rejects pre-consent grants and access tokens signed by the prior lineage', async () => {
+    const issuedAt = Math.floor(NOW.getTime() / 1_000);
+    const legacyGrantKey = new Uint8Array(hkdfSync(
+      'sha256',
+      CONFIG.sessionSecret,
+      Buffer.from('daoyuan-dpop-grant-key:v1', 'utf8'),
+      Buffer.from('environment:preview', 'utf8'),
+      32,
+    ));
+    const legacyGrant = await new SignJWT({
+      schemaVersion: 1,
+      iss: 'daoyuan:preview',
+      aud: 'urn:daoyuan:auth:dpop-grant:v1',
+      sub: SUBJECT,
+      iat: issuedAt,
+      exp: issuedAt + 30 * 24 * 60 * 60,
+      consumerPolicyIds: [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
+      cnf: { jkt: JKT },
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE })
+      .sign(legacyGrantKey);
+    await expect(verifyDpopGrant(legacyGrant, CONFIG, CLOCK)).resolves.toBeNull();
+
+    const legacyAccessKey = new Uint8Array(hkdfSync(
+      'sha256',
+      CONFIG.sessionSecret,
+      Buffer.from('daoyuan-dpop-access-key:v1', 'utf8'),
+      Buffer.from('environment:preview', 'utf8'),
+      32,
+    ));
+    const legacyAccessToken = await new SignJWT({
+      schemaVersion: 1,
+      iss: 'daoyuan:preview',
+      aud: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.audience,
+      sub: SUBJECT,
+      iat: issuedAt,
+      exp: issuedAt + WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.tokenTtlSeconds,
+      jti: 't'.repeat(32),
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      scope: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.scope,
+      cnf: { jkt: JKT },
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: DPOP_ACCESS_TOKEN_TYPE })
+      .sign(legacyAccessKey);
+    await expect(verifyDpopAccessToken(
+      legacyAccessToken,
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       CONFIG,
       CLOCK,
     )).resolves.toBeNull();

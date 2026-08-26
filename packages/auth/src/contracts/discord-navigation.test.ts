@@ -5,8 +5,12 @@ import {
   AUTH_RETURN_TO_MAX_HASH_CHARS,
   AUTH_RETURN_TO_MAX_PATHNAME_CHARS,
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
+  DISCORD_AUTH_START_SCHEMA_VERSION,
   authReturnToPathSchema,
-  createDiscordAuthStartPath,
+  decodeDiscordAuthStartRequest,
+  decodeDiscordAuthStartResponse,
+  encodeDiscordAuthStartRequest,
+  encodeDiscordAuthStartResponse,
   normalizeAuthReturnTo,
   normalizeAuthReturnToLocation,
 } from './discord-navigation';
@@ -65,46 +69,62 @@ describe('browser-safe Discord auth navigation', () => {
     expect(normalizeAuthReturnTo('/workshop/review', origin)).toBeNull();
   });
 
-  it('encodes one returnTo query layer without changing its path semantics', () => {
+  it('encodes one explicit current-version consent request', () => {
     const returnTo = '/workshop/admin/publishers/pub_v1_example?role=admin&name=道渊#roles';
     const normalizedReturnTo = normalizeAuthReturnTo(returnTo);
     if (normalizedReturnTo === null) throw new TypeError('Expected a valid return path');
-    const path = createDiscordAuthStartPath({
-      surface: 'prompt',
-      mode: 'redirect',
-      returnTo: normalizedReturnTo,
-    });
-    const url = new URL(path, 'https://daoyuan.example');
-
-    expect(url.pathname).toBe('/api/auth/discord/start');
-    expect(Object.fromEntries(url.searchParams)).toEqual({
+    const request = encodeDiscordAuthStartRequest({
       surface: 'prompt',
       mode: 'redirect',
       returnTo: normalizedReturnTo,
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
-    expect(normalizeAuthReturnTo(url.searchParams.get('returnTo')))
-      .toBe(normalizedReturnTo);
+    expect(request).toEqual({
+      schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
+      data: {
+        surface: 'prompt',
+        mode: 'redirect',
+        returnTo: normalizedReturnTo,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      },
+    });
+    expect(decodeDiscordAuthStartRequest(request)).toEqual(request.data);
+    const response = encodeDiscordAuthStartResponse({
+      authorizeUrl: 'https://discord.com/oauth2/authorize?state=current',
+    });
+    expect(decodeDiscordAuthStartResponse(response)).toEqual(response.data);
   });
 
   it('validates request identity and embedded popup coupling', () => {
     const requestId = 'a'.repeat(32);
-    expect(createDiscordAuthStartPath({
+    expect(encodeDiscordAuthStartRequest({
       surface: 'embed',
       mode: 'popup',
       returnTo: '/embed/v52/characters/example',
       requestId,
-    })).toContain(`requestId=${requestId}`);
-    expect(() => createDiscordAuthStartPath({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }).data.requestId).toBe(requestId);
+    expect(() => encodeDiscordAuthStartRequest({
       surface: 'embed',
       mode: 'redirect',
       returnTo: '/embed/v52/characters/example',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     })).toThrow();
-    expect(() => createDiscordAuthStartPath({
+    expect(() => encodeDiscordAuthStartRequest({
       surface: 'prompt',
       mode: 'popup',
       returnTo: '/v52',
       requestId: 'short',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     })).toThrow();
+    expect(decodeDiscordAuthStartRequest({
+      schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
+      data: {
+        surface: 'prompt',
+        mode: 'popup',
+        returnTo: '/v52',
+        legalVersion: '2026-01-01',
+      },
+    })).toBeNull();
   });
 });

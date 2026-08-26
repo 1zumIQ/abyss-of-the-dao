@@ -2,6 +2,7 @@ import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
@@ -26,6 +27,7 @@ describe('DPoP consumer access token', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY,
       SUBJECT,
       JKT,
+      DAOYUAN_WIKI_LEGAL_VERSION,
       CONFIG,
       NOW,
       () => Buffer.alloc(24, 6),
@@ -43,6 +45,7 @@ describe('DPoP consumer access token', () => {
       sub: SUBJECT,
       consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       scope: WIKI_APPLAUSE_CONSUMER_POLICY.scope,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       cnf: { jkt: JKT },
       iat: NOW.getTime() / 1_000,
       exp: NOW.getTime() / 1_000 + WIKI_APPLAUSE_CONSUMER_POLICY.tokenTtlSeconds,
@@ -59,6 +62,7 @@ describe('DPoP consumer access token', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY,
       SUBJECT,
       JKT,
+      DAOYUAN_WIKI_LEGAL_VERSION,
       CONFIG,
       NOW,
     );
@@ -72,6 +76,7 @@ describe('DPoP consumer access token', () => {
       subject: SUBJECT,
       jkt: JKT,
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const [header, payload, signature] = minted.accessToken.split('.');
     const tampered = `${header}.${payload}.`

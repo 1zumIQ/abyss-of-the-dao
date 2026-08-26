@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
+import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
 
 import { LegalDocument } from '../_components/LegalDocument';
 
+const document = getDaoyuanWikiLegalDocument('terms');
+
 export const metadata: Metadata = {
-  title: '道渊 WIKI 用户协议',
+  title: document.title,
   description: '道渊 WIKI 与 Workshop 共用的用户协议。',
 };
 
 export default function TermsPage() {
   return (
     <LegalDocument
-      title="道渊 WIKI 用户协议"
+      document={document}
       summary="本协议同时适用于道渊 WIKI 与同一账户下的 Workshop。勾选确认并继续登录，即表示你已阅读、理解并同意本协议、隐私政策和免责声明的同一当前版本。"
     >
       <section>
@@ -65,7 +68,7 @@ export default function TermsPage() {
           服务自身的程序、界面、编排与标识受适用法律保护；仓库中另有开源许可的部分按相应许可执行。资料、角色、图片、名称、商标和用户作品可能分别属于原作者、投稿者或其他权利人，页面展示不改变其权利归属。
         </p>
         <p>
-          如你认为内容侵犯合法权益，请通过本页联系渠道提供身份与权利证明、具体链接、侵权说明及可验证的联系方式。维护者将在核实后采取适当措施。
+          如你认为内容侵犯合法权益，请通过道渊 WIKI 正式页面公布的联系渠道提供身份与权利证明、具体链接、侵权说明及可验证的联系方式。维护者将在核实后采取适当措施。
         </p>
       </section>
 

@@ -16,6 +16,7 @@ import {
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from './external-embed-auth';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from './legal';
 
 const attemptId = 'a'.repeat(32);
 const pollSecret = 's'.repeat(43);
@@ -25,12 +26,13 @@ describe('external embed Auth HTTP contracts', () => {
   it('round-trips only current strict envelopes', () => {
     const createRequest = encodeExternalAuthAttemptCreateRequest({
       returnTo: '/embed/v52/characters/example?tab=profile#detail',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const createResponse = encodeExternalAuthAttemptCreateResponse({
       attemptId,
       pollSecret,
       expiresAt: '2026-07-21T08:05:00.000Z',
-      startUrl: `https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=2026-08-26`,
+      startUrl: `https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
     });
     const resultRequest = encodeExternalAuthAttemptResultRequest({ attemptId, pollSecret });
     const resultResponse = encodeExternalAuthAttemptResultResponse({ status: 'succeeded' });
@@ -92,6 +94,9 @@ describe('external embed Auth bridge contracts', () => {
       ...capability,
       data: { ...capability.data, extra: true },
     })).toBeNull();
-    expect(decodeExternalAuthHostCapability({ ...capability, schemaVersion: 2 })).toBeNull();
+    expect(decodeExternalAuthHostCapability({
+      ...capability,
+      schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION + 1,
+    })).toBeNull();
   });
 });

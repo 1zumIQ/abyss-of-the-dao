@@ -22,6 +22,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 const GRANT = 'grant.payload.signature';
 
@@ -85,7 +86,7 @@ describe('bound DPoP consumer attempt', () => {
       attempt: ATTEMPT,
       pollSecret: Buffer.alloc(32, 7).toString('base64url'),
       expiresAt: '2026-07-23T08:05:00.000Z',
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.data.attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.data.attemptId}`,
     });
     expect(created.startUrl).not.toContain('scope');
     expect(created.startUrl).not.toContain('audience');

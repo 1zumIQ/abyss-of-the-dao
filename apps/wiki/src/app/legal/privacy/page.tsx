@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
+import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
 
 import { LegalDocument } from '../_components/LegalDocument';
 
+const document = getDaoyuanWikiLegalDocument('privacy');
+
 export const metadata: Metadata = {
-  title: '道渊WIKI 隐私政策',
+  title: document.title,
   description: '道渊 WIKI 与 Workshop 共用的隐私政策。',
 };
 
 export default function PrivacyPage() {
   return (
     <LegalDocument
-      title="道渊WIKI 隐私政策"
+      document={document}
       summary="本政策说明道渊 WIKI 与 Workshop 在共用登录、公开浏览、点赞和内容创作过程中如何处理个人信息。我们坚持目的明确、范围最小和安全优先。"
     >
       <section>

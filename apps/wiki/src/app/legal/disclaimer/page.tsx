@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
+import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
 
 import { LegalDocument } from '../_components/LegalDocument';
 
+const document = getDaoyuanWikiLegalDocument('disclaimer');
+
 export const metadata: Metadata = {
-  title: '道渊 WIKI 免责声明',
+  title: document.title,
   description: '道渊 WIKI 与 Workshop 共用的免责声明。',
 };
 
 export default function DisclaimerPage() {
   return (
     <LegalDocument
-      title="道渊 WIKI 免责声明"
+      document={document}
       summary="请在使用资料、用户作品、MOD、脚本或第三方链接前阅读本文件。以下风险提示同时适用于道渊 WIKI 与 Workshop。"
     >
       <section className="c-legal-notice">
@@ -26,7 +29,7 @@ export default function DisclaimerPage() {
           Wiki 资料可能来自公开信息、社区整理或合理推断，受版本更新、翻译、录入和上下文差异影响，可能存在遗漏、延迟或错误。请以相关权利人正式发布的信息为准。
         </p>
         <p>
-          Workshop 内容主要由用户创建并由相应投稿者负责。维护者可进行技术校验、审核与下架，但无法事先发现所有侵权、恶意或不兼容内容。发现问题时请停止使用并通过本页渠道反馈。
+          Workshop 内容主要由用户创建并由相应投稿者负责。维护者可进行技术校验、审核与下架，但无法事先发现所有侵权、恶意或不兼容内容。发现问题时请停止使用并通过道渊 WIKI 正式页面公布的联系渠道反馈。
         </p>
       </section>
 

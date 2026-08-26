@@ -4,9 +4,11 @@ import {
   DPOP_GRANT_TTL_SECONDS,
   DPOP_GRANT_TYPE,
   consumerPolicyIdSchema,
+  daoyuanWikiLegalVersionSchema,
   dpopCompactJwtSchema,
   dpopJwkThumbprintSchema,
   type ConsumerPolicyId,
+  type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
@@ -22,7 +24,7 @@ export const DPOP_DATABASE_NAME = 'daoyuan-auth-dpop';
 export const DPOP_DATABASE_VERSION = 1;
 export const DPOP_STATE_STORE_NAME = 'state';
 export const DPOP_ACTIVE_STATE_KEY = 'active';
-export const DPOP_PERSISTENT_STATE_SCHEMA_VERSION = 1 as const;
+export const DPOP_PERSISTENT_STATE_SCHEMA_VERSION = 2 as const;
 
 const generationSchema = z.string().uuid();
 const publicP256JwkSchema = z.strictObject({
@@ -57,6 +59,7 @@ const dpopGrantPayloadSchema = z.strictObject({
   sub: z.string().regex(/^[a-f0-9]{64}$/u),
   iat: z.number().int().nonnegative(),
   exp: z.number().int().positive(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
   consumerPolicyIds: sortedPolicyIdsSchema,
   cnf: z.strictObject({
     jkt: dpopJwkThumbprintSchema,
@@ -68,6 +71,7 @@ export type DpopGrantMetadata = Readonly<{
   issuedAt: number;
   expiresAt: number;
   consumerPolicyIds: readonly ConsumerPolicyId[];
+  legalVersion: DaoyuanWikiLegalVersion;
 }>;
 
 type PersistentAdapterOptions = Readonly<{
@@ -139,6 +143,7 @@ export function decodeDpopGrantMetadata(
     issuedAt: payload.data.iat,
     expiresAt: payload.data.exp,
     consumerPolicyIds: Object.freeze([...payload.data.consumerPolicyIds]),
+    legalVersion: payload.data.legalVersion,
   });
 }
 
@@ -221,7 +226,7 @@ async function validateCredential(
       false,
       ['verify'],
     );
-    const challenge = new TextEncoder().encode('daoyuan-dpop-persistent-key:v1');
+    const challenge = new TextEncoder().encode('daoyuan-dpop-persistent-key:v2');
     const signature = await crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' },
       credential.privateKey,

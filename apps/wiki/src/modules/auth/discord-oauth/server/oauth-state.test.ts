@@ -143,6 +143,7 @@ describe('OAuth state and PKCE', () => {
       attemptId: 'a'.repeat(32),
       consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       jkt: 'j'.repeat(43),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const created = await createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
