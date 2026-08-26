@@ -90,6 +90,10 @@
   list-style-type: "✦  ";
 }
 
+.c-markdown ol {
+  list-style-type: decimal;
+}
+
 .c-markdown li {
   padding-inline-start: 0.15rem;
 }
