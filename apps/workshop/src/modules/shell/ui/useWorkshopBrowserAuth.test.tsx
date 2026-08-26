@@ -243,6 +243,7 @@ describe('Workshop browser Auth provider', () => {
       .toBeInTheDocument();
     expect(facade.startConsumerLogin).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     expect(facade.startConsumerLogin).toHaveBeenCalledWith(
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

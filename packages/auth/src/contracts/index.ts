@@ -24,6 +24,7 @@ export {
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
+export * from './legal';
 
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,

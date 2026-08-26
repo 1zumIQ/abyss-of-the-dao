@@ -10,6 +10,7 @@ import {
   normalizeAuthReturnTo,
   normalizeAuthReturnToLocation,
 } from './discord-navigation';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from './legal';
 
 describe('browser-safe Discord auth navigation', () => {
   it.each([
@@ -80,6 +81,7 @@ describe('browser-safe Discord auth navigation', () => {
       surface: 'prompt',
       mode: 'redirect',
       returnTo: normalizedReturnTo,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     expect(normalizeAuthReturnTo(url.searchParams.get('returnTo')))
       .toBe(normalizedReturnTo);

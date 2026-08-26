@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-07-23 单一权威规格。共享 browser facade、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
+状态：2026-08-26 单一权威规格。共享 browser facade、统一法律文本确认、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 ## 1. 目标与边界
 
@@ -24,6 +24,7 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - 不渲染尚未实现的占位分区。
 - 已连接时显示 Discord 头像、展示名、连接状态、`赞数`、剩余额度数字、辅助说明“每天 0 点（北京时间）刷新”和退出按钮。
 - 未连接时显示权限说明与“使用 Discord 登录”。
+- Wiki 与 Workshop 的所有登录入口都展示同一当前版本的《道渊 WIKI 用户协议》、《道渊WIKI 隐私政策》和《道渊 WIKI 免责声明》。原生 checkbox 默认未选中，未确认时登录动作禁用；确认后才可在同一次用户激活中启动现有认证流程。checkbox 不持久化，每次新登录都重新确认。
 - 权限说明必须明确：只使用 Discord 的基础资料确认账户；不读取或保存服务器列表；不记录单次点赞事件或长期个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
 - 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
@@ -321,7 +322,7 @@ Cookie 不能回传
 
 Wiki 与 Workshop 是 `@daoyuan/auth/browser` 的两个真实消费者。该显式 browser-safe 子路径内部按 `policy`、`coordinator`、`failure-presenter`、`ports/adapters` 和 public facade 分责，但只公开一个高层流程入口、不可变状态/结果与最小 port types；禁止 filesystem deep import，也不提供可以任意拼装状态转换的根 barrel、插件注册表或 service locator。core 不依赖 React、Next、Discord、Redis、Cookie API 或 Workshop 数据库；所有 I/O 只能通过窄 port 进入。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 只复用 `@daoyuan/ui/account-settings-dialog` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 复用 `@daoyuan/ui/account-settings-dialog` 与 `@daoyuan/ui/legal-consent` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。当前法律版本和三个规范页面 metadata 由 `@daoyuan/auth/contracts` 唯一导出，页面正文由 Wiki 认证 owner 在 `/legal/**` 公开；Workshop 不复制第二套条款或同意状态。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
 
 Wiki 与通过主域名 `/workshop/**` 进入的 Workshop 是同一浏览器 origin 下的两个 Multi-Zone delivery unit，不是跨 origin 应用。目标入口不得为了跨 zone 调用而硬导航或重新加载当前 Workshop document；Workshop iframe、其中的内存状态和当前顶层 Cookie 分区保持不变。若流程需要建立 embed Cookie，最终 bootstrap/确认请求必须落在原 Workshop iframe 所在的顶层分区中。认证完成后，Workshop 重新权威读取共享会话，然后使用自己的 profile/RBAC 生成 actor；登录成功本身不授予任何 Workshop 角色。直接 Workshop upstream origin 不属于这条同源用户入口契约，也不共享主域名 `__Host-` Cookie。
 
@@ -394,14 +395,14 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 external Auth Envelope v1，`data` 只包含规范化的内部 `/embed/**` `returnTo`。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
 2. 服务端在环境隔离的 Redis 中创建固定 5 分钟 TTL 的 `created` attempt，返回 `201` Envelope v1：公开 `attemptId`、只能留在 iframe 内存的 `pollSecret`、绝对 `expiresAt` 和服务端构造的 `startUrl`。`pollSecret` 不得进入 URL、bridge、Web Storage、Analytics 或日志。
-3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。它不返回任何 secret，也不把 Auth bridge 变成通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
-4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 先严格校验参数，在服务端内存中生成 PKCE verifier/challenge 与 OAuth state v4，并原子把对应 attempt 从 `created` 认领为 `started`；只有认领成功才以 `302` 导航 Discord 并把 state Cookie 写入浏览器。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，external state 记录 `attemptId` 但不记录 `pollSecret`；DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。
+3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId`、精确当前 `legalVersion` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。它不返回任何 secret，也不把 Auth bridge 变成通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
+4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 先要求 URL 精确携带当前法律版本，再在服务端内存中生成 PKCE verifier/challenge 与 current-only OAuth state v5，并原子把对应 attempt 从 `created` 认领为 `started`；只有认领成功才以 `302` 导航 Discord 并把 state Cookie 写入浏览器。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，所有 state 都签入 `legalVersion`；external state 记录 `attemptId` 但不记录 `pollSecret`，DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。缺失、重复、旧版或未知 `legalVersion` 的 start 请求，以及 v1-v4/flat 旧 state，全部失败关闭并要求重新发起登录。
 5. Discord 授权请求仍使用 `identify guilds`、PKCE S256 和一次性 state；重复、过期或状态错误的 attempt 不得再进入 Discord。
 
 #### 3.5.3 callback 与两个 Cookie jar
 
 1. Discord 回到 `/api/auth/discord/callback` 后，Wiki 同时验证 query `state`、对应 state Cookie、JWE issuer/audience/时效、PKCE verifier 与内部 `returnTo`。state Cookie 在可恢复的 callback 成功或失败响应中都立即清除。
-2. 用户取消会向 attempt 写入 `cancelled`；Discord 错误、code 交换失败、User DTO 非法或接力存储失败写入 `failed`。成功时 callback 用 code + PKCE 交换 token，只调用一次 `/users/@me`，创建 30 天固定到期的会话 JWE，并以“第一份结果获胜”写入 `started` attempt。
+2. 用户取消会向 attempt 写入 `cancelled`；Discord 错误、code 交换失败、User DTO 非法或接力存储失败写入 `failed`。成功时 callback 用 code + PKCE 交换 token，只调用一次 `/users/@me`，并只从已验证 state 取得当前 `legalVersion`，创建 30 天固定到期的 current-only Envelope v3 会话 JWE，再以“第一份结果获胜”写入 `started` attempt。
 3. callback 同时在**系统默认浏览器的 Cookie jar** 写入主会话 Cookie。external callback 页只显示“返回 TauriTavern”的静态结果，不依赖 opener、`postMessage`、BroadcastChannel、Web Storage 或 `window.close()`。
 4. 原 TauriTavern iframe 位于 **WebView 的 Cookie jar 及当前顶层分区**，不能假设看到系统浏览器在 callback 中写入的主 Cookie。两个 Cookie jar 之间不复制 Cookie；服务端 attempt 只以不暴露 JWE 的方式把同一会话结果接回原 iframe。
 
@@ -424,35 +425,37 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 ### 4.1 会话内容
 
-会话是服务端加密且认证的固定 30 天 JWE。当前 JWE claims 的实际 wire 是 **Envelope v2**，不是顶层 `{ version: 1, ... }`：
+会话是服务端加密且认证的固定 30 天 JWE。当前 JWE claims 的实际 wire 是 **current-only Envelope v3**，不是顶层 `{ version: 1, ... }`：
 
 ```ts
-type DiscordSessionClaimsEnvelopeV2 = {
-  schemaVersion: 2;
+type DiscordSessionClaimsEnvelopeV3 = {
+  schemaVersion: 3;
   data: {
     discordUserId: string;
     username: string;
     displayName: string;
     avatarHash: string | null;
     sessionKey: string;
+    legalVersion: "2026-08-26";
   };
 };
 
-// 解密、迁移并合并 JWE iat/exp 后的服务端视图，不是 wire shape。
+// 解密、验证并合并 JWE iat/exp 后的服务端视图，不是 wire shape。
 type DiscordSession = {
-  version: 2;
+  version: 3;
   id: string;
   username: string;
   displayName: string;
   avatarHash: string | null;
   sessionKey: string;
+  legalVersion: "2026-08-26";
   issuedAt: number;
   expiresAt: number;
 };
 ```
 
 - JWE 受保护头固定约束 `alg=dir`、`enc=A256GCM`、`typ=daoyuan-session+jwe`；`iss`按环境隔离，`aud`、`iat` 和 `exp` 都必须通过验证。
-- reader 可以把已签发的 legacy v1 claims 迁移为当前服务端视图，但 writer 只签发 Envelope v2；未知未来版本必须拒绝。
+- writer 和 reader 都只接受当前 Envelope v3 与精确当前 `legalVersion`。v1/v2、flat legacy、缺少/旧版法律版本及未知未来版本均无当前同意证据，按无效会话处理并要求重新登录；不保留迁移、别名或双写。
 - `discordUserId` 只允许存在于加密会话内部和当前服务端请求内。
 - `sessionKey` 是每次登录生成的随机、非账户标识值，用于把当前标签页额度缓存绑定到当前会话；不得从 Discord ID 派生。
 - 会话不滚动续期。访问、点赞、Storage Access 与跨标签页同步都不得延长 30 天到期时间。
@@ -736,7 +739,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | 方法与路径 | 身份 | 作用 |
 | --- | --- | --- |
 | `GET /api/auth/session` | 可选 | 懒加载当前会话快照 |
-| `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
+| `GET /api/auth/discord/start` | 当前 `legalVersion` | 严格验证登录参数，创建含当前法律版本的 OAuth state 并跳转 Discord |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
 | `POST /api/auth/embed/cookie-probe` | 无身份、同源浏览器 | 以 Envelope v1 发出 60 秒无权限随机 challenge Cookie，再确认当前嵌入上下文是否精确回传并立即清除 |
@@ -922,12 +925,13 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 以下是当前流程回归与目标迁移完成后的联合验收要求，不表示某个远程环境已经完成真机验证。至少覆盖：
 
-- OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏。
+- OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏；缺失、重复、旧版 `legalVersion` 与旧 state 全部失败关闭。
+- Wiki 轻量登录 Dialog、Wiki/Workshop 账户设置和 Workshop 页内登录动作的 checkbox 默认未选中，确认前不能启动 OAuth；三个规范页面使用同一版本和固定产品名称。
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
 - 官方 Tauri host capability 的精确 source/origin/bridge/URL 校验、applause 与 term-widget 共用 adapter、external attempt 单次认领/完成/消费，以及 external 失败不退回 WebView popup。
-- external Auth HTTP/bridge Envelope v1、session JWE claims Envelope v2 与 browser session Envelope v2 的 round-trip、legacy 迁移与未知未来版本 fail closed。
+- external Auth HTTP/bridge Envelope v1、current-only session JWE claims Envelope v3 与 browser session Envelope v2 的 round-trip；旧 session 无当前同意证据，和未知未来版本一样 fail closed。
 - external 授权成功后必须再次确认 `/api/auth/session`；断网、非 `2xx`、无效 JSON/schema、Cookie 缺失、session 无效/未知和绝对超时显示第 8 节对应的不同文案。
 - Safari 第三方页面无 embed 会话但主站已登录时，可以在 Storage Access 授权后同步并使用主会话完成 applause；顶层页面刷新、活动 Storage Access 重置后，仍能通过同一顶层分区的 fallback 恢复会话。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。

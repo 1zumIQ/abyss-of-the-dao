@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   boundDpopAttemptCodec,
   dpopCompactJwtSchema,
   dpopPollSecretSchema,
@@ -51,6 +52,7 @@ function dpopStartUrl(authOrigin: string, attemptId: string): string {
   const url = new URL('/api/auth/discord/start', authOrigin);
   url.searchParams.set('mode', 'dpop');
   url.searchParams.set('attemptId', attemptId);
+  url.searchParams.set('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
   return url.toString();
 }
 

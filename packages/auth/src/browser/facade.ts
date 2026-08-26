@@ -1,5 +1,6 @@
 import {
   AUTH_POPUP_MESSAGE_TYPE,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   decodeBoundDpopAttempt,
   encodeDpopTokenExchangeError,
   encodeBoundDpopAttempt,
@@ -266,9 +267,10 @@ function exactDpopStartUrl(
       && url.username === ''
       && url.password === ''
       && url.pathname === '/api/auth/discord/start'
-      && url.searchParams.size === 2
+      && url.searchParams.size === 3
       && url.searchParams.get('mode') === 'dpop'
       && url.searchParams.get('attemptId') === attemptId
+      && url.searchParams.get('legalVersion') === DAOYUAN_WIKI_LEGAL_VERSION
       && url.hash === '';
   } catch {
     return false;

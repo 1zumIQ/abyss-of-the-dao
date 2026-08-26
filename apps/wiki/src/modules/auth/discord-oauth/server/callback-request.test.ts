@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { readOAuthCallbackContext } from './callback-request';
 import { createOAuthState, oauthStateCookieName } from './oauth-state';
@@ -19,6 +20,7 @@ const CONFIG: DiscordOAuthRuntimeConfig = {
 describe('OAuth callback context', () => {
   it('restores a server-validated state while tolerating extension parameters', async () => {
     const oauth = await createOAuthState({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       surface: 'settings',
       mode: 'popup',
       returnTo: '/v52',
@@ -38,7 +40,12 @@ describe('OAuth callback context', () => {
     expect(context).toMatchObject({
       cookieName,
       query: { kind: 'success', state: oauth.value.state, code: 'discord-code' },
-      state: { surface: 'settings', mode: 'popup', returnTo: '/v52' },
+      state: {
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        surface: 'settings',
+        mode: 'popup',
+        returnTo: '/v52',
+      },
     });
   });
 

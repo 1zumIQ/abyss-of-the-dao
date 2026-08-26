@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+} from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
@@ -44,6 +48,8 @@ export function CatalogAccountSettingsDialog({
         onOpenChange={settings.onOpenChange}
         providerLabel="Discord"
         loading={settings.status === 'loading' || settings.status === 'unknown'}
+        legalDocuments={DAOYUAN_WIKI_LEGAL_DOCUMENTS}
+        legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
         account={settings.session ? {
           identityKey: settings.session.sessionKey,
           avatarUrl: settings.session.profile.avatarUrl,

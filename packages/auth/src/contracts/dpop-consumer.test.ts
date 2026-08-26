@@ -54,7 +54,7 @@ describe('DPoP consumer contracts', () => {
       attempt: binding,
       pollSecret: POLL_SECRET,
       expiresAt: '2026-07-23T08:05:00.000Z',
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.attemptId}`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.attemptId}&legalVersion=2026-08-26`,
     });
     const resultRequest = encodeDpopAttemptResultRequest({
       attempt: binding,

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TTL_SECONDS,
@@ -52,6 +53,7 @@ const REPLACEMENT_SESSION = {
 } as const satisfies AuthSessionResponse;
 
 const AUTH_ATTEMPT_TIMEOUT_MS = 5 * 60 * 1_000;
+const EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${'a'.repeat(32)}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`;
 const UNAUTHENTICATED_SESSION = {
   authenticated: false,
   reason: 'cookie-missing',
@@ -157,7 +159,7 @@ function createHarness() {
     attemptId: 'a'.repeat(32),
     pollSecret: 's'.repeat(43),
     expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-    startUrl: 'https://wiki.example/api/auth/discord/start?mode=external',
+    startUrl: EXTERNAL_AUTH_START_URL,
   } satisfies ExternalAuthAttemptCreateResponse));
   const pollExternalAttempt = vi.fn<
     BrowserAuthPorts['http']['pollExternalAttempt']
@@ -170,7 +172,7 @@ function createHarness() {
     attempt,
     pollSecret: 'p'.repeat(43),
     expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-    startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}`,
+    startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
   } satisfies DpopAttemptCreateResponse));
   const pollDpopAttempt = vi.fn<
     BrowserAuthPorts['http']['pollDpopAttempt']
@@ -865,7 +867,7 @@ describe('browser Auth facade characterization', () => {
     expect(harness.createExternalAttempt).toHaveBeenCalledTimes(1);
     expect(harness.openExternal).toHaveBeenCalledWith(
       bridge,
-      'https://wiki.example/api/auth/discord/start?mode=external',
+      EXTERNAL_AUTH_START_URL,
     );
     expect(harness.pollExternalAttempt).toHaveBeenCalledWith(
       'a'.repeat(32),
@@ -1799,7 +1801,7 @@ describe('browser Auth facade characterization', () => {
       }),
       pollSecret: 'p'.repeat(43),
       expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
     }));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
@@ -1854,7 +1856,7 @@ describe('browser Auth facade characterization', () => {
       }),
       pollSecret: 'p'.repeat(43),
       expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${'o'.repeat(32)}`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${'o'.repeat(32)}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
     }));
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();

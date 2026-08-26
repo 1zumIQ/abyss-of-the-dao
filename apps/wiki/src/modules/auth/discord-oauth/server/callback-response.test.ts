@@ -3,6 +3,7 @@ import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
@@ -38,6 +39,7 @@ describe('OAuth callback recovery response', () => {
 
   it('closes embed popups so Storage Access polling can recover without a result channel', async () => {
     const response = createOAuthCallbackResponse(CONFIG, {
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
       verifier: 'v'.repeat(48),
       surface: 'embed',
@@ -60,6 +62,7 @@ describe('OAuth callback recovery response', () => {
 
   it('keeps main-site popup results visible when no return channel succeeds', async () => {
     const response = createOAuthCallbackResponse(CONFIG, {
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
       verifier: 'v'.repeat(48),
       surface: 'settings',
@@ -75,6 +78,7 @@ describe('OAuth callback recovery response', () => {
 
   it('renders an external completion page without opener or browser storage transport', async () => {
     const response = createOAuthCallbackResponse(CONFIG, {
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
       verifier: 'v'.repeat(48),
       surface: 'embed',

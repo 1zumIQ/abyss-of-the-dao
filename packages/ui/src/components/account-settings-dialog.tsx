@@ -18,6 +18,11 @@ import {
 
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import {
+  LegalConsent,
+  LegalDocumentLinks,
+  type LegalDocumentLink,
+} from '@daoyuan/ui/legal-consent';
 
 export type AccountSettingsIdentity = Readonly<{
   identityKey: string;
@@ -55,6 +60,8 @@ type AccountSettingsDialogCommonProps = Readonly<{
   accountSupplement?: ReactNode;
   disconnectedDescription: ReactNode;
   privacyDescription: ReactNode;
+  legalDocuments: readonly LegalDocumentLink[];
+  legalVersion: string;
   error?: string;
   errorAction?: ReactNode;
   logoutPending?: boolean;
@@ -106,11 +113,19 @@ function AccountPrivacyDisclosure({ children }: { children: ReactNode }) {
   );
 }
 
+type LoginActionProps = Readonly<{
+  children: ReactNode;
+  disabled: boolean;
+  loginHref?: string;
+  onLogin?: () => void;
+}>;
+
 function LoginAction({
   loginHref,
   onLogin,
+  disabled,
   children,
-}: Pick<AccountSettingsDialogProps, 'loginHref' | 'onLogin'> & { children: ReactNode }) {
+}: LoginActionProps) {
   const className = 'c-settings-account__action c-settings-account__action--primary';
   const content = (
     <>
@@ -121,13 +136,66 @@ function LoginAction({
   );
 
   return loginHref === undefined ? (
-    <button type="button" className={className} onClick={onLogin}>
+    <button type="button" className={className} disabled={disabled} onClick={onLogin}>
       {content}
     </button>
   ) : (
-    <a className={className} href={loginHref}>
+    <a
+      aria-disabled={disabled}
+      className={className}
+      href={disabled ? undefined : loginHref}
+      onClick={(event) => {
+        if (disabled) event.preventDefault();
+      }}
+    >
       {content}
     </a>
+  );
+}
+
+function DisconnectedAccount({
+  disconnectedDescription,
+  legalDocuments,
+  legalVersion,
+  loginHref,
+  loginLabel,
+  onLogin,
+  privacyDescription,
+  providerLabel,
+}: Readonly<{
+  disconnectedDescription: ReactNode;
+  legalDocuments: readonly LegalDocumentLink[];
+  legalVersion: string;
+  loginHref?: string;
+  loginLabel?: ReactNode;
+  onLogin?: () => void;
+  privacyDescription: ReactNode;
+  providerLabel: string;
+}>) {
+  const [legalAccepted, setLegalAccepted] = useState(false);
+
+  return (
+    <div className="c-settings-account c-settings-account--disconnected">
+      <p>{disconnectedDescription}</p>
+      <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+      <LegalConsent
+        checked={legalAccepted}
+        documents={legalDocuments}
+        version={legalVersion}
+        onCheckedChange={setLegalAccepted}
+      />
+      <LoginAction
+        disabled={!legalAccepted}
+        loginHref={loginHref}
+        onLogin={() => {
+          if (!legalAccepted) return;
+          setLegalAccepted(false);
+          onLogin?.();
+        }}
+      >
+        {loginLabel ?? `使用 ${providerLabel} 登录`}
+      </LoginAction>
+    </div>
   );
 }
 
@@ -140,6 +208,8 @@ export function AccountSettingsDialog({
   accountSupplement,
   disconnectedDescription,
   privacyDescription,
+  legalDocuments,
+  legalVersion,
   error,
   errorAction,
   logoutPending = false,
@@ -215,59 +285,63 @@ export function AccountSettingsDialog({
               {activeSection.content}
             </section>
           ) : (
-          <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
-            <div className="c-settings-dialog__section-heading">
-              <div className="c-settings-dialog__section-title">
-                <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
-                <div className="c-settings-dialog__section-title-row">
-                  <h2 id={accountTitleId}>{providerLabel} 账户</h2>
-                  {account ? (
-                    <span className="c-settings-account__status">
-                      <CircleCheck aria-hidden="true" />
-                      {connectedLabel}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-            {loading ? (
-              <div className="c-settings-account__loading" role="status">
-                <LoaderCircle aria-hidden="true" />
-                {loadingLabel}
-              </div>
-            ) : account ? (
-              <div className="c-settings-account">
-                <div className="c-settings-account__identity">
-                  <AccountSettingsAvatar key={account.identityKey} account={account} />
-                  <div>
-                    <strong>{account.displayName}</strong>
-                    <span>{account.secondaryLabel}</span>
+            <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
+              <div className="c-settings-dialog__section-heading">
+                <div className="c-settings-dialog__section-title">
+                  <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
+                  <div className="c-settings-dialog__section-title-row">
+                    <h2 id={accountTitleId}>{providerLabel} 账户</h2>
+                    {account ? (
+                      <span className="c-settings-account__status">
+                        <CircleCheck aria-hidden="true" />
+                        {connectedLabel}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-                {accountSupplement}
-                <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
-                <button
-                  type="button"
-                  className="c-settings-account__action c-settings-account__action--secondary"
-                  disabled={logoutPending}
-                  onClick={onLogout}
-                >
-                  <LogOut aria-hidden="true" />
-                  {logoutPending ? '正在退出' : logoutLabel}
-                </button>
               </div>
-            ) : (
-              <div className="c-settings-account c-settings-account--disconnected">
-                <p>{disconnectedDescription}</p>
-                <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
-                <LoginAction loginHref={loginHref} onLogin={onLogin}>
-                  {loginLabel ?? `使用 ${providerLabel} 登录`}
-                </LoginAction>
-              </div>
-            )}
-            {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
-            {errorAction}
-          </section>
+              {loading ? (
+                <div className="c-settings-account__loading" role="status">
+                  <LoaderCircle aria-hidden="true" />
+                  {loadingLabel}
+                </div>
+              ) : account ? (
+                <div className="c-settings-account">
+                  <div className="c-settings-account__identity">
+                    <AccountSettingsAvatar key={account.identityKey} account={account} />
+                    <div>
+                      <strong>{account.displayName}</strong>
+                      <span>{account.secondaryLabel}</span>
+                    </div>
+                  </div>
+                  {accountSupplement}
+                  <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+                  <LegalDocumentLinks documents={legalDocuments} version={legalVersion} />
+                  <button
+                    type="button"
+                    className="c-settings-account__action c-settings-account__action--secondary"
+                    disabled={logoutPending}
+                    onClick={onLogout}
+                  >
+                    <LogOut aria-hidden="true" />
+                    {logoutPending ? '正在退出' : logoutLabel}
+                  </button>
+                </div>
+              ) : (
+                <DisconnectedAccount
+                  disconnectedDescription={disconnectedDescription}
+                  legalDocuments={legalDocuments}
+                  legalVersion={legalVersion}
+                  loginHref={loginHref}
+                  loginLabel={loginLabel}
+                  onLogin={onLogin}
+                  privacyDescription={privacyDescription}
+                  providerLabel={providerLabel}
+                />
+              )}
+              {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
+              {errorAction}
+            </section>
           )}
         </div>
       </DialogContent>

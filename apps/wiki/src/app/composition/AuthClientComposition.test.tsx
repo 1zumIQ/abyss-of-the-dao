@@ -24,6 +24,7 @@ import {
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
@@ -300,6 +301,21 @@ function renderProvider(
   );
 }
 
+async function clickDiscordLogin(): Promise<void> {
+  const consent = screen.queryByRole('checkbox', {
+    name: '我已阅读并同意',
+  }) ?? await screen.findByRole('checkbox', {
+    name: '我已阅读并同意',
+  });
+  const login = screen.queryByRole('button', {
+    name: /使用 Discord 登录/u,
+  }) ?? await screen.findByRole('button', {
+    name: /使用 Discord 登录/u,
+  });
+  fireEvent.click(consent);
+  fireEvent.click(login);
+}
+
 function advertiseExternalAuthCapability(parent: Window, bridgeId: string): void {
   act(() => {
     window.dispatchEvent(new MessageEvent('message', {
@@ -377,7 +393,15 @@ describe('AuthProvider', () => {
     expect(
       within(screen.getByRole('navigation', { name: '设置分区' })).getByText('账户'),
     ).toHaveAttribute('aria-current', 'page');
-    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeInTheDocument();
+    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
+    expect(login).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '我已阅读并同意' })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+      .toHaveAttribute('href', '/legal/terms');
+    expect(screen.getByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+      .toHaveAttribute('href', '/legal/privacy');
+    expect(screen.getByRole('link', { name: '《道渊 WIKI 免责声明》' }))
+      .toHaveAttribute('href', '/legal/disclaimer');
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',
       credentials: 'include',
@@ -421,7 +445,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(window.open).toHaveBeenCalledWith(
       expect.stringContaining('/api/auth/discord/start?surface=settings&mode=popup'),
@@ -466,7 +490,10 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
+    expect(login).toBeDisabled();
+    expect(window.open).not.toHaveBeenCalled();
+    await clickDiscordLogin();
 
     expect(window.open).toHaveBeenCalledWith(
       expect.stringContaining('/api/auth/discord/start?surface=embed&mode=popup'),
@@ -528,9 +555,7 @@ describe('AuthProvider', () => {
       await Promise.resolve();
     });
 
-    await userEvent.click(await screen.findByRole('button', {
-      name: /使用 Discord 登录/u,
-    }));
+    await clickDiscordLogin();
 
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(
@@ -614,7 +639,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, bridgeId);
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(await screen.findByText(
       '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
@@ -709,6 +734,7 @@ describe('AuthProvider', () => {
           startUrl: (
             `http://localhost:3000/api/auth/discord/start?mode=dpop`
             + `&attemptId=${createdAttempt.data.attemptId}`
+            + `&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`
           ),
         }), { status: 201 });
       }
@@ -740,9 +766,7 @@ describe('AuthProvider', () => {
       await userEvent.click(screen.getByRole('button', {
         name: 'require applause consumer',
       }));
-      await userEvent.click(await screen.findByRole('button', {
-        name: /使用 Discord 登录/u,
-      }));
+      await clickDiscordLogin();
 
       await waitFor(() => {
         expect(screen.getByTestId('consumer-authorizations')).toHaveTextContent('1');
@@ -854,7 +878,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -870,7 +894,7 @@ describe('AuthProvider', () => {
       advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
       await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
       await waitFor(() => expect(resolveResult).toBeDefined());
 
       await act(async () => {
@@ -936,7 +960,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -949,7 +973,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
     await act(async () => {
       await finalSessionStarted;
     });
@@ -1060,7 +1084,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -1072,7 +1096,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(await screen.findByText(expectedMessage, {}, { timeout: 3_000 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
@@ -1105,7 +1129,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(await screen.findByText('登录服务暂时不可用，请稍后再试。')).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
@@ -1133,7 +1157,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -1145,7 +1169,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
@@ -1169,7 +1193,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -1182,7 +1206,7 @@ describe('AuthProvider', () => {
     advertiseExternalAuthCapability(parent, 'b'.repeat(32));
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
     await screen.findByText(
       '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
     );
@@ -1211,7 +1235,7 @@ describe('AuthProvider', () => {
           attemptId,
           pollSecret: 's'.repeat(43),
           expiresAt: new Date(Date.now() + 1_000).toISOString(),
-          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
         }), { status: 201 });
       }
       if (url === '/api/auth/embed/external/attempt/result') {
@@ -1235,7 +1259,7 @@ describe('AuthProvider', () => {
         fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
         await Promise.resolve();
       });
-      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
       await act(async () => {
         await Promise.resolve();
         await vi.advanceTimersByTimeAsync(1_001);
@@ -1264,7 +1288,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     const message = new MessageEvent('message', {
       data: {
@@ -1308,7 +1332,7 @@ describe('AuthProvider', () => {
       });
       expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
       popup.closed = true;
 
       await act(async () => {
@@ -1368,7 +1392,7 @@ describe('AuthProvider', () => {
         fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
         await Promise.resolve();
       });
-      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
       popup.closed = true;
 
       await act(async () => {
@@ -1407,7 +1431,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     const message = new MessageEvent('message', {
       data: {
@@ -1453,7 +1477,7 @@ describe('AuthProvider', () => {
 
     try {
       await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
 
       expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
       const authUrl = new URL((window.open as Mock).mock.calls[0][0] as string);
@@ -1522,7 +1546,7 @@ describe('AuthProvider', () => {
 
     try {
       await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+      await clickDiscordLogin();
 
       expect(popup.focus).toHaveBeenCalledTimes(1);
       await waitFor(() => {
@@ -1602,7 +1626,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
     await waitFor(() => {
       expect(synchronizedAccounts).toEqual(['old']);
     });
@@ -1666,7 +1690,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
     expect(synchronizedAccounts).toEqual(['replacement']);
@@ -1709,7 +1733,7 @@ describe('AuthProvider', () => {
     const firstPage = renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
@@ -1792,7 +1816,7 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await clickDiscordLogin();
 
     const message = new MessageEvent('message', {
       data: {

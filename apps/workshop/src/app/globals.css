@@ -5,6 +5,7 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
+@import "@daoyuan/ui/legal-consent.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "../modules/shell/ui/workshop-overlay.css";
 @import "../modules/shell/ui/primitives.css";

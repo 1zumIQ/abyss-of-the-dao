@@ -213,7 +213,8 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | :--- | :--- | :--- | :--- |
 | Applause HTTP、Runtime Cache | Envelope v3 | flat v1、Envelope v2 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
-| Auth OAuth state | Envelope v4 | Envelope v3、v2 / 无版本 legacy | `apps/wiki/src/modules/auth/discord-oauth/server` |
+| Auth session JWE claims | current-only Envelope v3，包含精确当前 `legalVersion` | v1/v2 与未知未来版本失败关闭；旧会话无当前法律文本同意证据，必须重新登录 | `@daoyuan/auth/session/server` |
+| Auth OAuth state | current-only Envelope v5，包含精确当前 `legalVersion` | v1-v4、无版本 legacy 与未知未来版本失败关闭；旧 state 必须重新发起登录 | `apps/wiki/src/modules/auth/discord-oauth/server` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
 | Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
 | Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | Envelope v1 | 首版无历史版本；flat 输入拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |

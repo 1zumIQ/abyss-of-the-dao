@@ -1,5 +1,6 @@
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   decodeAuthSessionResponse,
 } from '@daoyuan/auth/contracts';
 import {
@@ -31,7 +32,7 @@ describe('Workshop session introspection handler', () => {
       embedCookieName: 'daoyuan-embed-session-development',
       oauthCookiePrefix: 'daoyuan-oauth-development-',
       secureCookies: false,
-    }, now);
+    }, DAOYUAN_WIKI_LEGAL_VERSION, now);
     const handler = createWorkshopSessionHandler({ environment, now: () => now });
 
     const response = await handler(new Request(sessionUrl, {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type {
   ExternalEmbedAttemptCompletion,
   ExternalEmbedAttemptRepository,
@@ -80,6 +81,7 @@ describe('external embed Auth attempt', () => {
     expect(startUrl.searchParams.get('mode')).toBe('external');
     expect(startUrl.searchParams.get('surface')).toBe('embed');
     expect(startUrl.searchParams.get('attemptId')).toBe(created.attemptId);
+    expect(startUrl.searchParams.get('legalVersion')).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     expect(created.startUrl).not.toContain(created.pollSecret);
     expect(repository.attempts.get(created.attemptId)).toEqual({
       status: 'created',

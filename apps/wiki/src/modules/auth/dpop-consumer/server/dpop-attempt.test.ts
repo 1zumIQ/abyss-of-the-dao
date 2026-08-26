@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
@@ -84,7 +85,7 @@ describe('bound DPoP consumer attempt', () => {
       attempt: ATTEMPT,
       pollSecret: Buffer.alloc(32, 7).toString('base64url'),
       expiresAt: '2026-07-23T08:05:00.000Z',
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.data.attemptId}`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.data.attemptId}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
     });
     expect(created.startUrl).not.toContain('scope');
     expect(created.startUrl).not.toContain('audience');
