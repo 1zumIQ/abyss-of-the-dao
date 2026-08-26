@@ -13,12 +13,6 @@ vi.mock('@/modules/cleanup/server/reconciliation', () => ({
   reconcileWorkshopCleanupOutbox: mocks.reconcile,
 }));
 
-vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
-  getWorkshopRegistryMaintenanceService: () => ({
-    runMaintenance: mocks.registry,
-  }),
-}));
-
 vi.mock('@/modules/administration/server/drizzle-cleanup-administration', () => ({
   readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
   readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
@@ -39,6 +33,20 @@ vi.mock('@/platform/observability/server/reporter', () => ({
 
 import { runWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
+const registryExecution = Object.freeze({
+  initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+  action: { kind: 'none' as const, reason: 'descriptor_fresh' as const },
+});
+
+function runScheduled(
+  scheduledAt: number,
+  environment: 'development' | 'preview' | 'production',
+) {
+  return runWorkshopScheduledMaintenance(scheduledAt, environment, {
+    runRegistryMaintenance: mocks.registry,
+  });
+}
+
 describe('Workshop scheduled maintenance', () => {
   beforeEach(() => {
     mocks.reconcile.mockReset();
@@ -50,7 +58,7 @@ describe('Workshop scheduled maintenance', () => {
   });
 
   it('fails closed before composing any branch in development', async () => {
-    await expect(runWorkshopScheduledMaintenance(0, 'development'))
+    await expect(runScheduled(0, 'development'))
       .rejects.toThrow(/disabled in development/u);
     expect(mocks.reconcile).not.toHaveBeenCalled();
     expect(mocks.registry).not.toHaveBeenCalled();
@@ -61,14 +69,15 @@ describe('Workshop scheduled maintenance', () => {
       if (topic === 'asset_gc') throw new Error('GC Outbox unavailable');
       return { topic };
     });
-    mocks.registry.mockResolvedValue({ status: 'completed' });
+    mocks.registry.mockResolvedValue(registryExecution);
 
-    const result = await runWorkshopScheduledMaintenance(0, 'preview');
+    const result = await runScheduled(0, 'preview');
 
     expect(result.assetExpiry.status).toBe('fulfilled');
     expect(result.assetGc.status).toBe('rejected');
     expect(result.publicationCleanup.status).toBe('fulfilled');
     expect(result.registry.status).toBe('fulfilled');
+    expect(mocks.registry).toHaveBeenCalledOnce();
     expect(mocks.reconcile.mock.calls.map(([topic]) => topic)).toEqual([
       'asset_expiry',
       'asset_gc',
@@ -86,10 +95,10 @@ describe('Workshop scheduled maintenance', () => {
 
   it('reports domain overdue evidence without creating recovery work', async () => {
     mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
-    mocks.registry.mockResolvedValue({ status: 'completed' });
+    mocks.registry.mockResolvedValue(registryExecution);
     mocks.overdueUpload.mockResolvedValue({ overdue: true });
 
-    const result = await runWorkshopScheduledMaintenance(0, 'production');
+    const result = await runScheduled(0, 'production');
 
     expect(result.assetExpiry.status).toBe('fulfilled');
     expect(mocks.overdueUpload).toHaveBeenCalledOnce();
@@ -100,6 +109,29 @@ describe('Workshop scheduled maintenance', () => {
         boundary: 'scheduled',
         subsystem: 'assets',
         operation: 'observe_overdue_asset_expiry',
+      }),
+    );
+  });
+
+  it('settles and reports a rejected Registry route independently', async () => {
+    mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
+    mocks.registry.mockRejectedValue(new Error('Registry route returned 503'));
+
+    const result = await runScheduled(0, 'preview');
+
+    expect(result.assetExpiry.status).toBe('fulfilled');
+    expect(result.assetGc.status).toBe('fulfilled');
+    expect(result.publicationCleanup.status).toBe('fulfilled');
+    expect(result.registry).toMatchObject({
+      status: 'rejected',
+      reason: expect.objectContaining({ message: 'Registry route returned 503' }),
+    });
+    expect(mocks.report).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        boundary: 'scheduled',
+        subsystem: 'registry',
+        operation: 'run_registry_maintenance',
       }),
     );
   });

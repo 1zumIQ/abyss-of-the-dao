@@ -15,18 +15,29 @@ import {
   installPublicationWorkflowTestContext,
   publicationWorkflowTestAssetObjectIds,
   publicationWorkflowTestInput,
+  publicationWorkflowTestReleaseId,
   publicationWorkflowTestRetryableFailure,
 } from '../../../../../tooling/testing/publication-workflow-fixture';
 import {
   resetWorkshopPublicationWorkflowStepService,
 } from '../../../../../tooling/testing/workflow-step-service';
+import {
+  installVinextFetchHandlerStub,
+  resetVinextFetchHandlerStub,
+} from '../../../../../tooling/testing/vinext-fetch-handler-stub';
 
 const instanceId = 'wf-publication-workers-test';
+const previewMaintenanceSecret =
+  'cHJldmlldy1wdWJsaWNhdGlvbi1jYWNoZS1yZWZyZXNoLXNlY3JldA';
 
 function createWorkflow() {
   return new WorkshopReleasePublicationWorkflow(
     createWorkflowEntrypointTestContext(),
-    {} as CloudflareEnv,
+    {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewMaintenanceSecret,
+    } as unknown as CloudflareEnv,
   );
 }
 
@@ -42,6 +53,7 @@ function createWorkflowEvent(
 }
 
 afterEach(() => {
+  resetVinextFetchHandlerStub();
   resetWorkshopPublicationWorkflowStepService();
 });
 
@@ -67,6 +79,7 @@ it('executes the publication step sequence', async () => {
     ),
     'prepare registry publication',
     'publish registry snapshot',
+    'refresh workshop consumer pages',
   ]);
   expect(order).toEqual([
     'register_attempt',
@@ -81,6 +94,161 @@ it('executes the publication step sequence', async () => {
     expect(call.attempts).toBe(1);
     expect(call.delays).toEqual([]);
   }
+});
+
+it('refreshes after a recovered publish even when changed is false', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  installVinextFetchHandlerStub(fetch);
+  const { registryService } = installPublicationWorkflowTestContext();
+  registryService.publishRegistrySnapshot.mockResolvedValue({
+    releaseId: publicationWorkflowTestReleaseId,
+    changed: false,
+    recovery: 'recovered',
+  });
+  const harness = createRecordingWorkflowStep();
+
+  const result = await createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  );
+
+  expect(result).toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded', changed: false },
+  });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(harness.stepNames().at(-1)).toBe(
+    'refresh workshop consumer pages',
+  );
+});
+
+it('refreshes after failure recording recovers an already committed publish', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  installVinextFetchHandlerStub(fetch);
+  const publishFailure = new Error('lost Registry publish response');
+  const { registryService } = installPublicationWorkflowTestContext();
+  registryService.publishRegistrySnapshot.mockRejectedValue(publishFailure);
+  registryService.classifyFailure.mockReturnValue({
+    failure: {
+      code: 'REGISTRY_POINTER_RESULT_AMBIGUOUS',
+      classification: 'infrastructure',
+      retryable: false,
+      safeMessage: 'Registry publication outcome requires reconciliation',
+    },
+  });
+  registryService.recordExecutionFailure.mockResolvedValue({
+    status: 'recovered_succeeded',
+    value: {
+      releaseId: publicationWorkflowTestReleaseId,
+      changed: false,
+      recovery: 'recovered',
+    },
+  });
+  const harness = createRecordingWorkflowStep();
+
+  const result = await createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  );
+
+  expect(result).toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded', changed: false },
+  });
+  expect(harness.stepNames()).toContain('record publication failure');
+  expect(harness.stepNames().at(-1)).toBe(
+    'refresh workshop consumer pages',
+  );
+  expect(registryService.recordExecutionFailure).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('refreshes a terminal succeeded claim and skips a terminated claim', async () => {
+  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  installVinextFetchHandlerStub(fetch);
+  installPublicationWorkflowTestContext({
+    claim: { status: 'terminal', publicationStatus: 'succeeded' },
+  });
+  const succeededHarness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    succeededHarness.step,
+  )).resolves.toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'terminal', publicationStatus: 'succeeded' },
+  });
+  expect(succeededHarness.stepNames()).toEqual([
+    'register publication attempt',
+    'refresh workshop consumer pages',
+  ]);
+  expect(fetch).toHaveBeenCalledOnce();
+
+  installPublicationWorkflowTestContext({
+    claim: { status: 'terminal', publicationStatus: 'terminated' },
+  });
+  const terminatedHarness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    terminatedHarness.step,
+  )).resolves.toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'terminal', publicationStatus: 'terminated' },
+  });
+  expect(terminatedHarness.stepNames()).toEqual([
+    'register publication attempt',
+  ]);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('retries only the consumer refresh after Registry publication succeeds', async () => {
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new Error('transient consumer cache failure'))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  installVinextFetchHandlerStub(fetch);
+  const { registryService } = installPublicationWorkflowTestContext();
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  )).resolves.toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded' },
+  });
+
+  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const refreshCall = harness.calls.find(
+    (call) => call.name === 'refresh workshop consumer pages',
+  );
+  expect(refreshCall?.attempts).toBe(2);
+  expect(refreshCall?.delays).toEqual([1_000]);
+});
+
+it('does not record publication failure when consumer refresh retries exhaust', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  installVinextFetchHandlerStub(fetch);
+  const { service, registryService } = installPublicationWorkflowTestContext();
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  )).rejects.toThrow();
+
+  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledTimes(4);
+  const refreshCall = harness.calls.find(
+    (call) => call.name === 'refresh workshop consumer pages',
+  );
+  expect(refreshCall?.attempts).toBe(4);
+  expect(refreshCall?.delays).toEqual([1_000, 1_000, 1_000]);
+  expect(service.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(consoleError).toHaveBeenCalled();
 });
 
 it('maps a boundary failure to a non-retryable step error', async () => {

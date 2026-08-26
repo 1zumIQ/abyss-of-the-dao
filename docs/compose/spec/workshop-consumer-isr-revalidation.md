@@ -1,6 +1,6 @@
 ---
 feature: workshop-consumer-isr-revalidation
-status: designed
+status: in-progress
 updated: 2026-08-26
 branch: dev-cf
 commits: 7f39132f8b87759bdd97db8f6e74a6ecfa684dcd..7f39132f8b87759bdd97db8f6e74a6ecfa684dcd
