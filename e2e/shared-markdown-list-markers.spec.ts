@@ -39,9 +39,15 @@ test('shared Markdown lists keep visible native markers after the global reset',
     };
   });
 
-  expect(listPresentation.ordered.listStyleType).not.toBe('none');
-  expect(listPresentation.ordered.itemDisplays).not.toContain('block');
-  expect(listPresentation.unordered.listStyleType).not.toBe('none');
-  expect(listPresentation.unordered.itemDisplays).not.toContain('block');
+  expect(listPresentation.ordered.listStyleType).toBe('decimal');
+  expect(listPresentation.ordered.itemDisplays.length).toBeGreaterThan(0);
+  expect(
+    listPresentation.ordered.itemDisplays.every((display) => display === 'list-item'),
+  ).toBe(true);
+  expect(listPresentation.unordered.listStyleType).toContain('✦');
+  expect(listPresentation.unordered.itemDisplays.length).toBeGreaterThan(0);
+  expect(
+    listPresentation.unordered.itemDisplays.every((display) => display === 'list-item'),
+  ).toBe(true);
   expect(listPresentation.horizontalOverflow).toBeLessThanOrEqual(1);
 });
