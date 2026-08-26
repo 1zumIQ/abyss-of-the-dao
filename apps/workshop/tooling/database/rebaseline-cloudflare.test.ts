@@ -622,6 +622,33 @@ describe('Workshop rebaseline Cloudflare R2 inventory', () => {
     expect(methods).toEqual(['DELETE', 'HEAD']);
   });
 
+  it('accepts an already absent Raw key only after a signed HEAD 404', async () => {
+    const methods: string[] = [];
+    const key = 'quarantine/01890d57-02d8-7cc1-98a1-123456789abc/source';
+    const result = await deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
+      accountId: 'a'.repeat(32),
+      apiToken: 'token',
+      accessKeyId: 'access-key',
+      secretAccessKey: 'secret-key',
+      bucketName: 'daoyuan-workshop-preview-private',
+      objectKeys: [key],
+    }, async (input, init) => {
+      const request = new Request(input, init);
+      methods.push(request.method);
+      if (request.method === 'HEAD') {
+        return new Response(null, { status: 404 });
+      }
+      return jsonResponse({
+        success: false,
+        result: null,
+        errors: [{ code: 10_007, message: 'NoSuchKey' }],
+      });
+    });
+
+    expect(result).toEqual({ deletedObjectCount: 0 });
+    expect(methods).toEqual(['DELETE', 'HEAD']);
+  });
+
   it('rejects migration evidence while a deleted Raw key still answers HEAD', async () => {
     const key = 'quarantine/01890d57-02d8-7cc1-98a1-123456789abc/source';
     await expect(deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
