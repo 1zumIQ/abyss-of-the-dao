@@ -2435,6 +2435,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/server/consumer-page-cache.ts',
+        importPath:
+          '@/modules/registry/server/consumer-page-cache',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/server/artifact-download-runtime.ts',
         importPath:
           '@/modules/registry/server/artifact-download-runtime',
@@ -3400,6 +3406,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts',
+        importPath: '@/platform/providers/cloudflare/maintenance-request',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
         importPath: '#workshop/provider/publication-image-verifier',
       },
@@ -3422,6 +3433,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/production-access.ts',
         importPath: '#workshop/provider/production-access',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/public-directory-request.ts',
+        importPath: '#workshop/provider/public-directory-request',
       },
       {
         entryFile:

@@ -7,6 +7,7 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
+import handler from 'vinext/server/fetch-handler';
 
 import {
   runReleasePublicationWorkflow,
@@ -27,6 +28,9 @@ import {
   registerPublicationAttemptOperation,
   type PublicationWorkflowOperationContext,
 } from '@/modules/publication/workflow/operations';
+import {
+  refreshWorkshopConsumerPages,
+} from '@/platform/providers/cloudflare/maintenance-request';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
@@ -134,6 +138,23 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           recordPublicationExecutionFailureOperation,
         ),
+        refreshConsumerPages: async () => {
+          await step.do(
+            'refresh workshop consumer pages',
+            { retries: RETRIES },
+            async () => {
+              await refreshWorkshopConsumerPages(
+                async (request) => handler.fetch(
+                  request,
+                  this.env,
+                  this.ctx,
+                ),
+                this.env,
+              );
+              return null;
+            },
+          );
+        },
       });
     } catch (error) {
       reportWorkshopFailure(error, {
