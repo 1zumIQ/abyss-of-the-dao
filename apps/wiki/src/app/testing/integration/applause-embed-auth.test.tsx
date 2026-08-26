@@ -389,7 +389,9 @@ describe('ApplauseEmbedClient', () => {
       ), parent);
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    fireEvent.click(login);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
     });

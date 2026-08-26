@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
   encodeDpopAttemptResultRequest,
@@ -14,6 +15,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 function jsonRequest(body: unknown, headers?: Record<string, string>): Request {

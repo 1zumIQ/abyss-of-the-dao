@@ -113,6 +113,7 @@ export async function exchangeDpopConsumerToken(
     policy,
     grant.subject,
     grant.jkt,
+    grant.legalVersion,
     config,
     now,
   );

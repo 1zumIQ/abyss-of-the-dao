@@ -18,7 +18,6 @@ export {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   AUTH_SESSION_SCHEMA_VERSION,
   AUTH_SESSION_TTL_SECONDS,
-  LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
 } from '@daoyuan/auth/session/server';

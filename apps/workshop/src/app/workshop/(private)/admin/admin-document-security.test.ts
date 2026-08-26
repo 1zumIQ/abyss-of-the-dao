@@ -4,6 +4,7 @@ import {
 import {
   createDiscordSessionToken,
 } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -81,7 +82,7 @@ describe('Workshop administration document boundary', () => {
       username: 'snow',
       displayName: 'Snow',
       avatarHash: null,
-    }, readAuthSessionRuntimeConfig(process.env), new Date());
+    }, readAuthSessionRuntimeConfig(process.env), DAOYUAN_WIKI_LEGAL_VERSION, new Date());
     const request = (cookieName: string) => new Request(
       'https://daoyuan.example/workshop/api/admin/card-manifests',
       { headers: { Cookie: `${cookieName}=${token}` } },

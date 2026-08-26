@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   createDiscordSessionToken,
   readAuthSessionRuntimeConfig,
@@ -38,7 +39,7 @@ describe('/api/auth/embed/fallback', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
 
     const response = await PUT(browserRequest(
       'PUT',
@@ -65,7 +66,7 @@ describe('/api/auth/embed/fallback', () => {
       username: 'stale_user',
       displayName: '旧会话',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
 
     const response = await PUT(browserRequest(
       'PUT',

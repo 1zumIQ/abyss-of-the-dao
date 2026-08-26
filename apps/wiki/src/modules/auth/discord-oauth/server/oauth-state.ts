@@ -2,25 +2,21 @@ import 'server-only';
 
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  createEnvelopeSchema,
-  createUnversionedLegacySchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   boundDpopAttemptCodec,
+  daoyuanWikiLegalVersionSchema,
+  externalAuthAttemptIdSchema,
+  externalAuthEmbedReturnToSchema,
   normalizeAuthReturnTo,
 } from '@daoyuan/auth/contracts';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
-import {
-  externalAuthAttemptIdSchema,
-  externalAuthEmbedReturnToSchema,
-} from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 
-export const OAUTH_STATE_SCHEMA_VERSION = 4 as const;
+export const OAUTH_STATE_SCHEMA_VERSION = 5 as const;
 export const OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state';
-export const LEGACY_OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state:v1';
 
 const oauthStateIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 const oauthStateBaseSchema = z.object({
@@ -28,8 +24,9 @@ const oauthStateBaseSchema = z.object({
   verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
   surface: z.enum(['settings', 'prompt', 'embed']),
   returnTo: z.string(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
 });
-const oauthStateV3ValueSchema = z.discriminatedUnion('mode', [
+const oauthStateValueSchema = z.discriminatedUnion('mode', [
   oauthStateBaseSchema.extend({
     mode: z.literal('popup'),
     requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
@@ -44,9 +41,6 @@ const oauthStateV3ValueSchema = z.discriminatedUnion('mode', [
     returnTo: externalAuthEmbedReturnToSchema,
     attemptId: externalAuthAttemptIdSchema,
   }).strict(),
-]);
-const oauthStateValueSchema = z.discriminatedUnion('mode', [
-  ...oauthStateV3ValueSchema.options,
   oauthStateBaseSchema.extend({
     surface: z.literal('embed'),
     mode: z.literal('dpop'),
@@ -54,29 +48,9 @@ const oauthStateValueSchema = z.discriminatedUnion('mode', [
     attempt: boundDpopAttemptCodec.currentSchema,
   }).strict(),
 ]);
-const oauthStateV2ValueSchema = z.object({
-  state: oauthStateIdSchema,
-  verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
-  surface: z.enum(['settings', 'prompt', 'embed']),
-  mode: z.enum(['popup', 'redirect']),
-  returnTo: z.string(),
-  requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
-});
-const oauthStateEnvelopeSchema = createEnvelopeSchema(
-  OAUTH_STATE_SCHEMA_VERSION,
-  oauthStateValueSchema,
-);
-const persistedOAuthStateSchema = z.union([
-  oauthStateEnvelopeSchema,
-  createEnvelopeSchema(3, oauthStateV3ValueSchema),
-  createEnvelopeSchema(2, oauthStateV2ValueSchema),
-  createUnversionedLegacySchema(oauthStateV2ValueSchema),
-]);
-const oauthStateCodec = createVersionedEnvelopeCodec({
+const oauthStateCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: OAUTH_STATE_SCHEMA_VERSION,
   dataSchema: oauthStateValueSchema,
-  persistedSchema: persistedOAuthStateSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
 });
 
 export type OAuthState = z.infer<typeof oauthStateValueSchema>;
@@ -125,7 +99,7 @@ export async function decryptOAuthState(
 ): Promise<OAuthState> {
   const { payload, protectedHeader } = await jwtDecrypt(token, new Uint8Array(config.sessionSecret), {
     issuer: `daoyuan:${config.environment}`,
-    audience: [OAUTH_STATE_AUDIENCE, LEGACY_OAUTH_STATE_AUDIENCE],
+    audience: OAUTH_STATE_AUDIENCE,
     currentDate: now,
     clockTolerance: 1,
   });

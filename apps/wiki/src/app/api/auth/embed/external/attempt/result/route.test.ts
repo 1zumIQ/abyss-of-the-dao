@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   decodeExternalAuthAttemptResultResponse,
   encodeExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
@@ -61,7 +62,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
     const completed = {
       status: 'completed' as const,
       secretDigest: digestExternalAuthPollSecret(POLL_SECRET),

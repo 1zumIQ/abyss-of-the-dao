@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
@@ -11,6 +12,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import {
   createOAuthState,
+  decryptDiscordSessionToken,
   oauthStateCookieName,
   readDiscordOAuthRuntimeConfig,
 } from '@/modules/auth/server';
@@ -47,11 +49,13 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   attemptId: ATTEMPT_ID,
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'external',
@@ -72,6 +76,7 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
 async function dpopCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'dpop',
@@ -142,6 +147,12 @@ describe('/api/auth/discord/callback external mode', () => {
     expect(completion).toMatchObject({ ok: true });
     expect(completion?.sessionToken).toEqual(expect.any(String));
     expect(completion?.sessionToken.length).toBeGreaterThan(100);
+    await expect(decryptDiscordSessionToken(
+      completion?.sessionToken ?? '',
+      readDiscordOAuthRuntimeConfig(),
+    )).resolves.toMatchObject({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
     expect(response.status).toBe(200);
     expect(html).toContain('Discord 已连接，请返回 TauriTavern；当前页面可以关闭。');
     expect(html).not.toContain(completion?.sessionToken);

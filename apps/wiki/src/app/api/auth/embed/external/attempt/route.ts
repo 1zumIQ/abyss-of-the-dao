@@ -2,7 +2,7 @@ import {
   encodeExternalAuthAttemptCreateResponse,
   externalAuthAttemptCreateResponseCodec,
 } from '@daoyuan/auth/contracts';
-import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   createExternalEmbedAuthAttempt,
   createRuntimeExternalEmbedAttemptRepository,
@@ -19,7 +19,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {
@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     if (!parsed) return authError('INVALID_REQUEST', 400);
     const attempt = await createExternalEmbedAuthAttempt(
       parsed.returnTo,
+      parsed.legalVersion,
       config.authOrigin,
       createRuntimeExternalEmbedAttemptRepository(config.environment),
     );

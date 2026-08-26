@@ -2,7 +2,10 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   createDiscordSessionToken,
 } from '@daoyuan/auth/session/server';
-import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
+import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  type VerifiedAuthSession,
+} from '@daoyuan/auth/contracts';
 import {
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
@@ -89,7 +92,7 @@ async function tokenFor(
   return createDiscordSessionToken({
     ...identity,
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environmentValues), sessionIssuedAt);
+  }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION, sessionIssuedAt);
 }
 
 function createFakeService() {

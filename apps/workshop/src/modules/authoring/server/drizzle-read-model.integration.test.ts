@@ -37,6 +37,7 @@ import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createWorkshopPGliteTestDatabase,
@@ -1723,7 +1724,7 @@ describe('Workshop authoring private read models', () => {
       username: 'newcomer',
       displayName: 'Newcomer',
       avatarHash: null,
-    }, readAuthSessionRuntimeConfig(environmentValues));
+    }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION);
     const request = new Request('https://daoyuan.example/workshop', {
       headers: { Cookie: `daoyuan-session-development=${token}` },
     });

@@ -4,15 +4,17 @@ import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   AUTH_SESSION_SCHEMA_VERSION,
   AUTH_SESSION_TTL_SECONDS,
-  LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
   inspectRequestSession,
   readRequestSession,
 } from '@daoyuan/auth/session/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
+
+const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');
 
@@ -69,7 +71,12 @@ function encryptSessionClaims(
 
 describe('shared encrypted Discord session', () => {
   it('round-trips the current envelope and stable audience', async () => {
-    const created = await createDiscordSessionToken(identity, config, NOW);
+    const created = await createDiscordSessionToken(
+      identity,
+      config,
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      NOW,
+    );
     expect(created.token).not.toContain(identity.id);
     expect(created.session.expiresAt - created.session.issuedAt).toBe(AUTH_SESSION_TTL_SECONDS);
     await expect(decryptDiscordSessionToken(created.token, config, NOW))
@@ -82,20 +89,30 @@ describe('shared encrypted Discord session', () => {
     });
     expect(payload).toMatchObject({
       schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
-      data: { discordUserId: identity.id },
+      data: {
+        discordUserId: identity.id,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      },
     });
   });
 
-  it('migrates legacy claims but rejects unknown future envelopes', async () => {
+  it('rejects sessions without current legal consent and unknown future envelopes', async () => {
     const legacy = await encryptSessionClaims(legacyClaims, {
       audience: LEGACY_AUTH_SESSION_AUDIENCE,
     });
-    await expect(decryptDiscordSessionToken(legacy, config, NOW)).resolves.toMatchObject({
-      version: AUTH_SESSION_SCHEMA_VERSION,
-      id: identity.id,
-      sessionKey: 'legacy_session_key_1234',
-      issuedAt,
+    await expect(decryptDiscordSessionToken(legacy, config, NOW)).rejects.toThrow();
+
+    const priorEnvelope = await encryptSessionClaims({
+      schemaVersion: 2,
+      data: {
+        discordUserId: identity.id,
+        username: identity.username,
+        displayName: identity.displayName,
+        avatarHash: identity.avatarHash,
+        sessionKey: 'prior_session_key_12345',
+      },
     });
+    await expect(decryptDiscordSessionToken(priorEnvelope, config, NOW)).rejects.toThrow();
 
     const future = await encryptSessionClaims({ schemaVersion: 99, data: {}, ...legacyClaims });
     await expect(decryptDiscordSessionToken(future, config, NOW)).rejects.toThrow();
@@ -119,7 +136,7 @@ describe('shared encrypted Discord session', () => {
     const embed = await createDiscordSessionToken({
       ...identity,
       id: '987654321098765432',
-    }, config, NOW);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: {
         Cookie: `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${embed.token}`,
@@ -160,7 +177,7 @@ describe('shared encrypted Discord session', () => {
     const embed = await createDiscordSessionToken({
       ...identity,
       id: '987654321098765432',
-    }, config, NOW);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: {
         Cookie: `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${embed.token}`,
