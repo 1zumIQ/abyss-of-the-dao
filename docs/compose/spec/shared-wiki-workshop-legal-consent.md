@@ -1,14 +1,60 @@
 ---
 feature: shared-wiki-workshop-legal-consent
-status: in-progress
+status: delivered
 updated: 2026-08-26
 branch: dev-cf
-commits:
+commits: 0872890ec8f4a04a0211a14018d79d9e5e4541e3..776e5f0841140044f4fda2ae934aa5862d787dc6
 ---
 
 # Shared Wiki and Workshop Legal Consent
 
 ## Report
+
+**What was built** — Wiki 认证 owner 现在提供唯一的 `2026-08-26` 法律 bundle，固定文档名为
+`道渊 WIKI 用户协议`、`道渊WIKI 隐私政策` 和 `道渊 WIKI 免责声明`。三个规范页面、sitemap、
+Wiki 登录 Dialog、Wiki/Workshop 账户设置以及 Workshop 页内登录动作全部消费同一共享 contract
+与同一可访问 consent 组件；checkbox 默认未选中且不持久化，未确认时不能开始登录。Workshop 没有
+专属条款、专属版本、同意字段、第二份 Cookie 或第二套登录状态。
+
+普通登录不再允许通过公开 GET 直接创建 OAuth state。确认后的同源客户端必须向
+`POST /api/auth/discord/start` 发送严格 current Envelope，服务端在同一响应中创建 PKCE/state Cookie
+并返回 authorize URL；popup 在用户点击时先同步保留，再在 POST 成功后导航，redirect 同样先完成
+POST。external 与 DPoP 的系统浏览器 GET 只认领已由同源动作创建、携带当前法律版本的一次性 attempt，
+不接受 URL 自报版本。一次真实竞态回归还保证：如果 POST 等待期间已有有效主会话胜出，不会再导航
+保留的 popup。
+
+法律版本同时进入 OAuth state、current-only v3 签名会话、external/DPoP attempt、DPoP v2 grant、
+access token 与 IndexedDB active state。旧 v1/v2 会话和 DPoP v1 凭据没有当前版本同意证据，会立即
+按无效处理并要求重新登录；没有增加历史 reader、key ring、兼容别名、双写或远程同意表。Wiki 与
+Workshop 继续验证同一个会话。浏览器 Origin/Sec-Fetch 校验归到中立的 Wiki HTTP server primitive；
+Auth 不再受 Applause 专属 `APPLAUSE_ALLOWED_ORIGINS` 控制，Applause 只在自身 handler 显式传入该
+迁移来源。
+
+**Verification** — 最终源码的定向校验为 40 个 Wiki 行为测试与 1 个完整静态闭包测试全部通过；
+`pnpm check` 为 47/47 tasks，其中 Wiki 为 238 个通过文件、1,594 个通过测试，verification 为 10 个
+通过文件、104 个通过测试。`pnpm validate:module-boundaries` 检查 3,500 个 production sources 通过；
+Discord start 的真实静态闭包从审查前 76 个文件降到 46 个，Applause server 命中为 0。最终
+`pnpm build:cloudflare` 与 `pnpm build:vercel` 均为 5/5；Vercel 生成 9,075 个静态页面并将三个法律
+页面确认为静态路由。最后两个实现提交的 pre-commit 分别为 29/29 与 24/24 affected tasks。
+
+独立 reviewer 分别审查 spec compliance、correctness/security/data integrity、codebase consistency 与
+测试缺口。首次复核发现 Auth 误经 Applause 宽入口，第二次复核发现 Applause 的迁移域仍会扩大 Auth
+allowlist；两项 Low 均按 owner 根因修复并补图/行为回归。最终定向复核没有 Critical、High、Medium、
+Low finding 或有意义测试缺口。
+
+**Journey log**
+
+1. 只在 checkbox 禁用按钮但保留公开 GET start，无法阻止跳过 UI；最终门禁收敛到同源 current-version
+   POST，并让 callback 只从受保护 state 取得版本。
+2. 只升级普通 Cookie 会留下最长 30 天的旧 DPoP 登录能力；因此 session、attempt、grant、token 与
+   浏览器持久状态按 Workshop current-only 范围一起原子升级。
+3. POST 前同步保留 popup 保住浏览器用户激活，但带来“会话先胜出、异步响应后到达”的竞态；最终以
+   请求所有权检查阻止过期 popup 导航。
+4. 独立审查用真实 import graph 找到 Applause 宽闭包和专属 origin authority 泄漏；实现只移动一个
+   通用 primitive、显式传递领域追加来源并加入闭包回归，没有建立 service、registry 或第二套策略层。
+5. 当前仓库没有可验证的运营主体和公开联系渠道，不能凭空写入法律文本；正式开放登录前仍必须由
+   运营方提供联系渠道并完成主体/法律审查。最终安全修正后的真实 popup 浏览器 smoke，以及 Tavern
+   使用的 Scripts 生成资产 release，也属于上线前操作；本次未 push、deploy、release 或写远端数据。
 
 ## [S1] Problem
 
@@ -95,7 +141,7 @@ active state 原子进入 current-only v2 并携带当前法律版本；旧 v1 g
 - [x] T5: 更新认证/schema 事实源和公开发现 — acceptance: 架构文档准确记录当前 OAuth/session
   版本、旧会话失效理由与单一法律 bundle，XML sitemap 包含三个规范页面 (covers: S2.1, S2.3,
   S2.4; depends: T3)
-- [ ] T6: 完成定向测试、类型、lint、模块边界和跨 zone 构建验证及独立 review — acceptance:
+- [x] T6: 完成定向测试、类型、lint、模块边界和跨 zone 构建验证及独立 review — acceptance:
   相关 gate 均通过或准确记录阻塞，reviewer 对 spec compliance、correctness、codebase
   consistency 分别给出无 critical finding 的结论 (covers: S2.1, S2.2, S2.3, S2.4;
   depends: T4, T5)
