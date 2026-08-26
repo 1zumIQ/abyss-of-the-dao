@@ -2,8 +2,8 @@ import {
   workshopAuthoringHttpHandlers,
 } from '../../../_lib/authoring-runtime-handlers';
 import {
-  workshopAuthoringReadHttpHandlers,
-} from '../../../_lib/authoring-read-runtime-handlers';
+  workshopAuthoringSectionReadHandlers,
+} from '../../../_lib/authoring-section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ type DraftRelationsRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftRelationsRouteContext): Promise<Response> {
-  return workshopAuthoringReadHttpHandlers.getRelations(request, context.params);
+  return workshopAuthoringSectionReadHandlers.getRelations(request, context.params);
 }
 
 export function PUT(request: Request, context: DraftRelationsRouteContext): Promise<Response> {

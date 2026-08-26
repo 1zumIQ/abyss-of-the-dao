@@ -25,7 +25,7 @@ import {
 } from '@/platform/database/schema';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from '@/platform/maintenance';
+} from '@/platform/workflow-dispatch/policy';
 
 import {
   workshopWorkflowDispatchFailureCodec,

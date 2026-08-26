@@ -3,16 +3,14 @@
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
+import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
+import { ReviewPage } from '@/modules/review/ui/review-page';
+import { PublicationRetry } from '@/modules/review/ui/client/publication-retry';
 import {
-  PublicationStatus,
-  ReviewPage,
-} from '@/modules/review/ui';
-import {
-  PublicationRetry,
   ReviewDataFailure,
   ReviewStaleData,
-} from '@/modules/review/ui/client';
-import { StatePanel } from '@/modules/shell/ui';
+} from '@/modules/review/ui/client/review-data-failure';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
 
 import { useReviewPublication } from './hooks';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';

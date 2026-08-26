@@ -356,7 +356,7 @@ export type FailPrivateImageGcRecord = Readonly<{
   nextAttemptAt: Date;
 }>;
 
-export interface WorkshopImageAssetPersistence<Transaction> {
+export interface WorkshopImageUploadPersistence<Transaction> {
   beginUpload(
     transaction: Transaction,
     record: BeginImageUploadRecord,
@@ -365,15 +365,18 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: AuthorizeImageUploadRecord,
   ): Promise<WorkshopImagePersistenceResult<PersistedUploadIntent>>;
-  cancelUpload(
-    transaction: Transaction,
-    record: CancelImageUploadRecord,
-  ): Promise<WorkshopImagePersistenceResult<CancelledImageUpload>>;
   getUploadCallbackDescriptor(
     transaction: Transaction,
     environment: 'preview' | 'production',
     uploadIntentId: string,
   ): Promise<WorkshopImagePersistenceResult<UploadCallbackDescriptor>>;
+  recordUploadCallback(
+    transaction: Transaction,
+    record: RecordUploadCallbackRecord,
+  ): Promise<WorkshopImagePersistenceResult<void>>;
+}
+
+export interface WorkshopImageNormalizationPersistence<Transaction> {
   recordUploadCallback(
     transaction: Transaction,
     record: RecordUploadCallbackRecord,
@@ -404,10 +407,20 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: FailImageNormalizationRecord,
   ): Promise<WorkshopImagePersistenceResult<FailedImageNormalization>>;
+}
+
+export interface WorkshopImageAttachmentPersistence<Transaction> {
+  cancelUpload(
+    transaction: Transaction,
+    record: CancelImageUploadRecord,
+  ): Promise<WorkshopImagePersistenceResult<CancelledImageUpload>>;
   attachImage(
     transaction: Transaction,
     record: AttachImageRecord,
   ): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage>>;
+}
+
+export interface WorkshopImagePreviewPersistence<Transaction> {
   getPreviewDescriptor(
     transaction: Transaction,
     record: GetPrivateImagePreviewRecord,
@@ -416,6 +429,9 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: GetDraftAssetPreviewRecord,
   ): Promise<WorkshopImagePersistenceResult<DraftAssetPreviewDescriptor>>;
+}
+
+export interface WorkshopImageMaintenancePersistence<Transaction> {
   claimExpiredUpload(
     transaction: Transaction,
     record: ClaimExpiredUploadRecord,

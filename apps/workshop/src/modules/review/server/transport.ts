@@ -358,10 +358,12 @@ export function projectReviewSourcePreview(source: string) {
 }
 
 export function projectReviewSubmissionSectionTransport(
-  rawDetail: ReviewSubmissionDetailReadModelV1,
+  detail: Pick<
+    ReviewSubmissionDetailReadModelV1,
+    'content' | 'validationReport' | 'decision'
+  >,
   rawQuery: ReviewSubmissionSectionQueryV1,
 ): ReviewSubmissionSectionTransportV1 {
-  const detail = reviewSubmissionDetailReadModelSchemaV1.parse(rawDetail);
   const query = reviewSubmissionSectionQuerySchemaV1.parse(rawQuery);
   const content = detail.content.data;
   let projected: unknown;

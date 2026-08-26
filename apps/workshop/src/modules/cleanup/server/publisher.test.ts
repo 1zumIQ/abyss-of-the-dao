@@ -43,8 +43,8 @@ vi.mock('@/platform/observability/server/reporter', () => ({
 import {
   deferWorkshopCleanupOutbox,
   publishWorkshopCleanupOutbox,
-  reconcileWorkshopCleanupOutbox,
 } from './publisher';
+import { reconcileWorkshopCleanupOutbox } from './reconciliation';
 
 const outboxId = '019b1022-8a8e-7a86-96e8-3d458ac32001';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac32002';

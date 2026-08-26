@@ -5,7 +5,9 @@ import {
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
 } from '@/modules/cleanup/domain';
-import type { WorkshopImageAssetMaintenanceService } from '@/modules/assets/server';
+import type {
+  WorkshopImageAssetMaintenanceOperations,
+} from '@/modules/assets/server/maintenance-operations';
 import type { WorkshopPublicationCleanupService } from '@/modules/publication/server';
 
 import {
@@ -58,8 +60,8 @@ function queueBatch(
 }
 
 function assetService(
-  overrides: Partial<WorkshopImageAssetMaintenanceService>,
-): WorkshopImageAssetMaintenanceService {
+  overrides: Partial<WorkshopImageAssetMaintenanceOperations>,
+): WorkshopImageAssetMaintenanceOperations {
   return {
     runExpiryCleanup: async () => ({ status: 'completed' }),
     runGcCleanup: async () => ({ status: 'completed' }),

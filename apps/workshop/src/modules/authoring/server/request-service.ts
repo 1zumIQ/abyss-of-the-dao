@@ -2,37 +2,26 @@ import 'server-only';
 
 import {
   WorkshopAuthoringError,
-  type ConvertDraftEntryCommandV1,
-  type CreateDraftEntryCommandV1,
-  type CreateDraftStyleCommandV1,
   type CreateNextVersionDraftCommandV1,
-  type CreatePackageDraftCommandV1,
-  type CreatedDraftEntry,
   type CreatedNextVersionDraft,
-  type CreatedPackageDraft,
-  type DeleteDraftAssetCommandV1,
-  type DeleteDraftCoverCommandV1,
-  type DeleteDraftEntryCommandV1,
-  type DeleteDraftStyleCommandV1,
   type DeleteUnpublishedPackageCommandV1,
-  type DeletedDraftAsset,
   type DeletedUnpublishedPackage,
-  type ImportDraftEntriesCommandV1,
-  type ReorderDraftEntriesCommandV1,
-  type ReorderDraftStylesCommandV1,
-  type RenameDraftAssetCommandV1,
-  type RenamedDraftAsset,
   type SavedAuthoringDraft,
-  type UpdateDraftBasicCommandV1,
-  type UpdateDraftEntryCommandV1,
-  type UpdateDraftReadmeCommandV1,
-  type UpdateDraftRelationsCommandV1,
-  type UpdateDraftStyleCommandV1,
-} from '@/modules/authoring/domain';
+} from '@/modules/authoring/domain/contracts';
+import type {
+  DeleteDraftAssetCommandV1,
+  DeleteDraftCoverCommandV1,
+  DeletedDraftAsset,
+  RenameDraftAssetCommandV1,
+  RenamedDraftAsset,
+} from '@/modules/authoring/domain/asset-mutations';
+import type {
+  UpdateDraftRelationsCommandV1,
+} from '@/modules/authoring/domain/section-mutations';
 import {
-  ResourceReferenceRewriteError,
   rewriteDraftResourceReferences,
-} from '@/modules/content/server';
+} from '@/modules/content/server/resource-references/draft';
+import { ResourceReferenceRewriteError } from '@/modules/content/server/resource-references/contracts';
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server';
 import {
   requireWorkshopCapability,
@@ -40,9 +29,8 @@ import {
 } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
-import { findPostgresError } from '@/platform/database/server';
+} from '@/modules/identity/server/profile-persistence';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 
 import type {
   DeletedDraftAssetMutation,
@@ -56,91 +44,15 @@ import {
 } from './current-draft-source';
 import type { WorkshopAuthoringService } from './service';
 
-const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
-  'workshop_packages_package_id_unique',
-  'workshop_packages_mod_owner_slug_unique',
-  'workshop_packages_dlc_slug_unique',
-]);
-
 export type WorkshopAuthoringRequestService = Readonly<{
-  createMod: (
-    request: Request,
-    command: CreatePackageDraftCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<CreatedPackageDraft>;
-  createDlc: (
-    request: Request,
-    command: CreatePackageDraftCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<CreatedPackageDraft>;
   createNextVersionDraft: (
     request: Request,
     command: CreateNextVersionDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<CreatedNextVersionDraft>;
-  updateBasic: (
-    request: Request,
-    command: UpdateDraftBasicCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
   updateRelations: (
     request: Request,
     command: UpdateDraftRelationsCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  updateReadme: (
-    request: Request,
-    command: UpdateDraftReadmeCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  createStyle: (
-    request: Request,
-    command: CreateDraftStyleCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  updateStyle: (
-    request: Request,
-    command: UpdateDraftStyleCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  deleteStyle: (
-    request: Request,
-    command: DeleteDraftStyleCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  reorderStyles: (
-    request: Request,
-    command: ReorderDraftStylesCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  createEntry: (
-    request: Request,
-    command: CreateDraftEntryCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<CreatedDraftEntry>;
-  importEntries: (
-    request: Request,
-    command: ImportDraftEntriesCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  updateEntry: (
-    request: Request,
-    command: UpdateDraftEntryCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  convertEntry: (
-    request: Request,
-    command: ConvertDraftEntryCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  deleteEntry: (
-    request: Request,
-    command: DeleteDraftEntryCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  reorderEntries: (
-    request: Request,
-    command: ReorderDraftEntriesCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<SavedAuthoringDraft>;
   renameAsset: (
@@ -165,16 +77,6 @@ export type WorkshopAuthoringRequestService = Readonly<{
   ) => Promise<DeletedUnpublishedPackage>;
 }>;
 
-function mapRequestMutationError(error: unknown): never {
-  if (findPostgresError(error, { code: '23505', constraint: PACKAGE_SLUG_CONSTRAINTS })) {
-    throw new WorkshopAuthoringError(
-      'PACKAGE_SLUG_CONFLICT',
-      'The Workshop package slug is already in use',
-    );
-  }
-  throw error;
-}
-
 export function createWorkshopAuthoringRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   authoring: WorkshopAuthoringService<Transaction>,
@@ -196,19 +98,6 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       }
     }
   }
-  async function withMutation<Result>(
-    request: Request,
-    environment: Readonly<Record<string, string | undefined>> | undefined,
-    operation: Parameters<WorkshopRequestIdentity<Transaction>['withMutationActor']>[1],
-  ): Promise<Result> {
-    try {
-      const outcome = await requestIdentity.withMutationActor(request, operation, environment);
-      return outcome.result as Result;
-    } catch (error) {
-      return mapRequestMutationError(error);
-    }
-  }
-
   async function loadDraftForAssetMutation(
     request: Request,
     draftId: string,
@@ -248,13 +137,14 @@ export function createWorkshopAuthoringRequestService<Transaction>(
     if (outcome) return outcome.result;
     // Preserve mutation authentication semantics: no session is 401, while a verified identity
     // with no owning Draft rolls back lazy profile creation and resolves to DRAFT_NOT_FOUND.
-    return withMutation<WorkshopAuthoringCurrentDraftSource>(
+    const mutationOutcome = await requestIdentity.withMutationActor(
       request,
-      environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await readVisibleDraft(actor, transaction),
       ),
+      environment,
     );
+    return mutationOutcome.result;
   }
 
   function prepareAssetReferences(
@@ -321,123 +211,31 @@ export function createWorkshopAuthoringRequestService<Transaction>(
   }
 
   return Object.freeze({
-    createMod: (request, command, environment) => withMutation<CreatedPackageDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.createMod(actor, transaction, command),
-      ),
-    ),
-    createDlc: (request, command, environment) => withMutation<CreatedPackageDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.createDlc(actor, transaction, command),
-      ),
-    ),
-    createNextVersionDraft: (
+    async createNextVersionDraft(
       request,
       command,
       environment,
-    ) => withMutation<CreatedNextVersionDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
+    ) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.createNextVersionDraft(actor, transaction, command),
-      ),
-    ),
+        ),
+        environment,
+      );
+      return outcome.result;
+    },
 
-    updateBasic: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.updateBasic(actor, transaction, command),
-      ),
-    ),
-    updateRelations: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.updateRelations(actor, transaction, command),
-      ),
-    ),
-    updateReadme: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.updateReadme(actor, transaction, command),
-      ),
-    ),
-    createStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.createStyle(actor, transaction, command),
-      ),
-    ),
-    updateStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.updateStyle(actor, transaction, command),
-      ),
-    ),
-    deleteStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.deleteStyle(actor, transaction, command),
-      ),
-    ),
-    reorderStyles: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.reorderStyles(actor, transaction, command),
-      ),
-    ),
-    createEntry: (request, command, environment) => withMutation<CreatedDraftEntry>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.createEntry(actor, transaction, command),
-      ),
-    ),
-    importEntries: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.importEntries(actor, transaction, command),
-      ),
-    ),
-    updateEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.updateEntry(actor, transaction, command),
-      ),
-    ),
-    convertEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.convertEntry(actor, transaction, command),
-      ),
-    ),
-    deleteEntry: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.deleteEntry(actor, transaction, command),
-      ),
-    ),
-    reorderEntries: (request, command, environment) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.reorderEntries(actor, transaction, command),
-      ),
-    ),
+    async updateRelations(request, command, environment) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await authoring.updateRelations(actor, transaction, command),
+        ),
+        environment,
+      );
+      return outcome.result;
+    },
     async renameAsset(request, command, environment) {
       const loaded = await loadDraftForAssetMutation(
         request,
@@ -449,13 +247,14 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         toPath: command.data.path,
       });
-      return withMutation<RenamedDraftAsset>(
+      const outcome = await requestIdentity.withMutationActor(
         request,
-        environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.renameAsset(actor, transaction, command, references),
         ),
+        environment,
       );
+      return outcome.result;
     },
     async deleteAsset(request, command, environment) {
       const loaded = await loadDraftForAssetMutation(
@@ -468,13 +267,14 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         toPath: null,
       });
-      const mutation = await withMutation<DeletedDraftAssetMutation>(
+      const outcome = await requestIdentity.withMutationActor(
         request,
-        environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteAsset(actor, transaction, command, references),
         ),
+        environment,
       );
+      const mutation: DeletedDraftAssetMutation = outcome.result;
       deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
       return mutation.response;
     },
@@ -489,13 +289,14 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         toPath: null,
       });
-      const mutation = await withMutation<DeletedDraftAssetMutation>(
+      const outcome = await requestIdentity.withMutationActor(
         request,
-        environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteCover(actor, transaction, command, references),
         ),
+        environment,
       );
+      const mutation: DeletedDraftAssetMutation = outcome.result;
       deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
       return mutation.response;
     },
@@ -504,13 +305,14 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       command,
       environment,
     ) {
-      const mutation = await withMutation<DeletedUnpublishedPackageMutation>(
+      const outcome = await requestIdentity.withMutationActor(
         request,
-        environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteUnpublishedPackage(actor, transaction, command),
         ),
+        environment,
       );
+      const mutation: DeletedUnpublishedPackageMutation = outcome.result;
       deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
       return mutation.response;
     },

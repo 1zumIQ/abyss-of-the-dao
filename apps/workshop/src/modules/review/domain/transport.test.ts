@@ -14,7 +14,7 @@ import type {
 import {
   projectReviewDecisionTransport,
   projectReviewQueueTransport,
-} from '@/modules/review/server';
+} from '@/modules/review/server/transport';
 
 const ids = Object.freeze({
   viewer: '01890d57-02d8-7cc1-98a1-123456789a01',

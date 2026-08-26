@@ -3,17 +3,12 @@ import 'server-only';
 import {
   WorkshopIdentityError,
   workshopProfileIdSchema,
-  type WorkshopActor,
 } from '@/modules/identity/domain';
-import {
-  verifiedAuthSessionSchema,
-  type VerifiedAuthSession,
-} from '@daoyuan/auth/contracts';
+import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import type { WorkshopIdentityKeyConfig } from './config';
 import {
-  deriveDiscordSubjectKeyCandidates,
   derivePublisherId,
 } from './identifiers';
 import type {
@@ -22,11 +17,20 @@ import type {
   WorkshopProfileMutation,
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
-  WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
+import {
+  createWorkshopIdentityLookup,
+  createWorkshopReadOnlyIdentityService,
+  type WorkshopIdentityClock,
+  type WorkshopReadOnlyIdentityService,
+} from './read-only-identity';
+
+export type {
+  WorkshopIdentityClock,
+  WorkshopReadOnlyActorOutcome,
+} from './read-only-identity';
 
 export type WorkshopProfileIdGenerator = () => string;
-export type WorkshopIdentityClock = () => Date;
 
 export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
   result: Result;
@@ -36,21 +40,8 @@ export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolu
   result: Result;
 }>;
 
-export type WorkshopReadOnlyActorOutcome<Result> = Readonly<{
-  actor: WorkshopActor;
-  result: Result;
-}>;
-
-export type WorkshopIdentityService<Transaction> = Readonly<{
-  readActor: (
-    session: VerifiedAuthSession,
-    config: WorkshopIdentityKeyConfig,
-  ) => Promise<WorkshopActor | null>;
-  withReadOnlyActor: <Result>(
-    session: VerifiedAuthSession,
-    config: WorkshopIdentityKeyConfig,
-    callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
-  ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
+export type WorkshopIdentityService<Transaction> =
+  WorkshopReadOnlyIdentityService<Transaction> & Readonly<{
   withExistingActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
@@ -68,41 +59,13 @@ export function createWorkshopIdentityService<Transaction>(
   generateProfileId: WorkshopProfileIdGenerator = uuidv7,
   now: WorkshopIdentityClock = () => new Date(),
 ): WorkshopIdentityService<Transaction> {
-  function createLookup(
-    rawSession: VerifiedAuthSession,
-    config: WorkshopIdentityKeyConfig,
-  ) {
-    const session = verifiedAuthSessionSchema.parse(rawSession);
-    return Object.freeze({
-      session,
-      lookup: Object.freeze({
-        candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
-        identitySnapshot: session.identitySnapshot,
-        identitySnapshotObservedAt: new Date(session.issuedAt * 1_000),
-        requestObservedAt: now(),
-      }),
-    });
-  }
+  const readOnlyIdentity = createWorkshopReadOnlyIdentityService(persistence, now);
 
   return Object.freeze({
-    async readActor(rawSession, config) {
-      const { lookup } = createLookup(rawSession, config);
-      const resolution = await persistence.findProfile(lookup);
-      return resolution?.actor ?? null;
-    },
-
-    async withReadOnlyActor(rawSession, config, callback) {
-      const { lookup } = createLookup(rawSession, config);
-      const outcome = await persistence.withReadOnlyProfile(lookup, callback);
-      if (!outcome) return null;
-      return Object.freeze({
-        actor: outcome.resolution.actor,
-        result: outcome.result,
-      });
-    },
+    ...readOnlyIdentity,
 
     async withExistingActor(rawSession, config, callback) {
-      const { lookup } = createLookup(rawSession, config);
+      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
       const outcome = await persistence.withMaintainedProfile(lookup, callback);
       if (!outcome) return null;
       return Object.freeze({
@@ -112,7 +75,7 @@ export function createWorkshopIdentityService<Transaction>(
     },
 
     async withMutationActor(rawSession, config, mutation) {
-      const { session, lookup } = createLookup(rawSession, config);
+      const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
       const outcome = await persistence.withMutationProfile({
         ...lookup,
         profileId: workshopProfileIdSchema.parse(generateProfileId()),

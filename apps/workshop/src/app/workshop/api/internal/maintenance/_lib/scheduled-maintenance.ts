@@ -3,7 +3,7 @@ import 'server-only';
 import {
   reconcileWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxReconciliationResult,
-} from '@/modules/cleanup/server/publisher';
+} from '@/modules/cleanup/server/reconciliation';
 import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,

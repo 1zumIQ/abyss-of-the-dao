@@ -4,9 +4,6 @@ import {
   type ReviewDecisionTransportCommandV1,
 } from '@/modules/review/domain';
 import {
-  retryWorkshopPublicationCommandSchemaV1,
-} from '@/modules/publication/domain';
-import {
   validationLocatorSchemaV1,
   type ValidationLocatorV1,
 } from '@/modules/content/domain';
@@ -175,6 +172,3 @@ export function buildRejectCommand(input: Readonly<{
     },
   });
 }
-
-export const retryPublicationUiCommandSchema =
-  retryWorkshopPublicationCommandSchemaV1;

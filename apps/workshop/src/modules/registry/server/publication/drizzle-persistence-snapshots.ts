@@ -5,10 +5,12 @@ import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 
 import {
-  decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
+} from '@/modules/registry/domain/snapshot-codec';
+import {
+  decodeRegistrySnapshotDescriptorWire,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-descriptor';
 import {
   workshopRegistryHeads,
   workshopRegistryObjects,

@@ -34,7 +34,17 @@ import {
   hashPersistedReviewEnvelope,
 } from './canonical';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
-import { createDrizzleWorkshopReviewPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-persistence';
+import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
+import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
+
+function createTestReviewPersistence() {
+  return Object.freeze({
+    ...createDrizzleWorkshopReviewReadPersistence(),
+    ...createDrizzleWorkshopReviewAssetPersistence(),
+    ...createDrizzleWorkshopReviewDecisionPersistence(),
+  });
+}
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac37201',
@@ -291,7 +301,7 @@ function inLoggedTransaction<Result>(
 }
 
 async function persistApproval() {
-  const persistence = createDrizzleWorkshopReviewPersistence();
+  const persistence = createTestReviewPersistence();
   return inTransaction(async (transaction) => {
     const locked = await persistence.lockDecisionTarget(transaction, {
       actor: reviewer,
@@ -704,7 +714,7 @@ async function setApprovedPublicationState(
 
 describe('Drizzle Workshop review persistence', () => {
   it('keeps queue reads bounded while full content poison fails only detail', async () => {
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
     const queries: QueryLogEntry[] = [];
     const queue = await inLoggedTransaction(
       queries,
@@ -808,7 +818,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
     await database.exec('set session_replication_role = replica');
     try {
       await database.query(`
@@ -971,7 +981,7 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('reads every valid approved publication state and rejects mismatched pairs', async () => {
     await expect(persistApproval()).resolves.toMatchObject({ ok: true });
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
     const validStates = [
       ['approved', 'pending'],
       ['approved', 'running'],
@@ -1048,7 +1058,7 @@ describe('Drizzle Workshop review persistence', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
     await expect(inTransaction((transaction) => persistence.readSubmission(
       transaction,
       ids.submission,
@@ -1065,7 +1075,7 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('reads an inherited asset with verified additive release build-plan wire fields', async () => {
     const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
 
     await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
       transaction,
@@ -1098,7 +1108,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('atomically persists rejection feedback without a publication', async () => {
-    const persistence = createDrizzleWorkshopReviewPersistence();
+    const persistence = createTestReviewPersistence();
     const decision = await inTransaction(async (transaction) => {
       const locked = await persistence.lockDecisionTarget(transaction, {
         actor: reviewer,

@@ -1,21 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createBlankAuthoringDraft,
-  createDraftEntry,
-  parseTavernJsonImport,
-  workshopAuthoringCanonicalDocumentByteLength,
-  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-  WorkshopAuthoringError,
-} from '@/modules/authoring/domain';
+import { createBlankAuthoringDraft } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
-import type {
-  MutateAuthoringDraftRecord,
-  WorkshopAuthoringPersistence,
-} from './persistence';
+import type { WorkshopAuthoringPersistence } from './persistence';
 import { createWorkshopAuthoringService } from './service';
 
 const ids = [
@@ -32,60 +20,11 @@ const actor: WorkshopActor = {
 };
 const admin: WorkshopActor = { ...actor, roles: ['admin'] };
 const transaction = Object.freeze({ kind: 'transaction' });
-const createCommand = {
-  schemaVersion: 1 as const,
-  data: { displayName: 'Snow', slug: 'snow' },
-};
-
-function exactUtf8Bytes(byteLength: number): string {
-  const multibyteCharacters = Math.floor(byteLength / 3);
-  return `${'界'.repeat(multibyteCharacters)}${'x'.repeat(byteLength % 3)}`;
-}
-
-function exactWorldbookEntry() {
-  const created = createDraftEntry(
-    createBlankAuthoringDraft('Snow'),
-    { type: 'worldbook', label: 'Lore' },
-    {
-      entryId: () => `entry_${ids[0]}`,
-      regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
-    },
-  );
-  const entry = created.draft.entries[`entry_${ids[0]}`];
-  if (!entry || entry.type !== 'worldbook') {
-    throw new Error('Expected a worldbook entry fixture');
-  }
-  const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(entry);
-  return {
-    ...entry,
-    content: {
-      ...entry.content,
-      worldbook: {
-        ...entry.content.worldbook,
-        content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyBytes),
-      },
-    },
-  };
-}
 
 function persistenceWith(
   overrides: Partial<WorkshopAuthoringPersistence<typeof transaction>> = {},
 ): WorkshopAuthoringPersistence<typeof transaction> {
   return {
-    createPackageDraft: vi.fn<
-      WorkshopAuthoringPersistence<typeof transaction>['createPackageDraft']
-    >(async (_transaction, record) => ({
-        ok: true as const,
-        value: {
-          packageRecordId: record.packageRecordId,
-          packageId: record.type === 'mod'
-            ? `mod:${record.actor.publisherId}.snow`
-            : 'dlc:daoyuan.snow',
-          workItemId: record.workItemId,
-          draftId: record.draftId,
-          revision: 0 as const,
-        },
-      })),
     createNextVersionDraft: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
     >(async (_transaction, record) => ({
@@ -124,69 +63,23 @@ function persistenceWith(
     deleteUnpublishedPackage: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
-        ok: true as const,
-        value: {
-          response: {
-            packageRecordId: record.packageRecordId,
-            releasedSlug: true,
-            reclaimedDraftBytes: 128,
-            cleanupBatchIds: [],
-          },
-          cleanupOutboxId: null,
-          gcHandoffs: [],
+      ok: true as const,
+      value: {
+        response: {
+          packageRecordId: record.packageRecordId,
+          releasedSlug: true,
+          reclaimedDraftBytes: 128,
+          cleanupBatchIds: [],
         },
-      })),
+        cleanupOutboxId: null,
+        gcHandoffs: [],
+      },
+    })),
     ...overrides,
   };
 }
 
 describe('Workshop authoring service', () => {
-  it('derives MOD ownership and a blank Draft from the actor and author fields', async () => {
-    const persistence = persistenceWith();
-    const generateId = vi.fn<() => string>()
-      .mockReturnValueOnce(ids[0])
-      .mockReturnValueOnce(ids[1])
-      .mockReturnValueOnce(ids[2]);
-    const service = createWorkshopAuthoringService(persistence, generateId);
-
-    await expect(service.createMod(actor, transaction, createCommand)).resolves.toMatchObject({
-      packageRecordId: ids[0],
-      workItemId: ids[1],
-      draftId: ids[2],
-      revision: 0,
-    });
-    expect(persistence.createPackageDraft).toHaveBeenCalledWith(
-      transaction,
-      expect.objectContaining({
-        actor,
-        type: 'mod',
-        slug: 'snow',
-        encodedDraft: expect.objectContaining({
-          envelope: {
-            schemaVersion: 1,
-            data: expect.objectContaining({ displayName: 'Snow', version: '1.0.0' }),
-          },
-          contentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-          payloadBytes: expect.any(Number),
-        }),
-      }),
-    );
-  });
-
-  it('requires current admin capability for the separate DLC command', async () => {
-    const persistence = persistenceWith();
-    const service = createWorkshopAuthoringService(persistence, () => ids[0]);
-
-    await expect(service.createDlc(actor, transaction, createCommand)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(persistence.createPackageDraft).not.toHaveBeenCalled();
-
-    await expect(service.createDlc(admin, transaction, createCommand)).resolves.toMatchObject({
-      packageId: 'dlc:daoyuan.snow',
-    });
-  });
-
   it('creates a next-version Draft from a server-selected release lineage', async () => {
     const createNextVersionDraft = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
@@ -260,28 +153,6 @@ describe('Workshop authoring service', () => {
     );
   });
 
-  it('maps stable persistence failures without exposing database errors', async () => {
-    const persistence = persistenceWith({
-      mutateDraft: vi.fn(async () => ({
-        ok: false as const,
-        code: 'DRAFT_REVISION_CONFLICT' as const,
-      })),
-    });
-    const service = createWorkshopAuthoringService(persistence);
-
-    await expect(service.updateReadme(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 3,
-        readme: 'Snow',
-      },
-    })).rejects.toMatchObject({
-      name: 'WorkshopAuthoringError',
-      code: 'DRAFT_REVISION_CONFLICT',
-    } satisfies Partial<WorkshopAuthoringError>);
-  });
-
   it('prepares a durable cleanup handoff identity before hard-deleting a package', async () => {
     const deleteUnpublishedPackage = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
@@ -302,7 +173,6 @@ describe('Workshop authoring service', () => {
     const service = createWorkshopAuthoringService(
       persistenceWith({ deleteUnpublishedPackage }),
       () => generatedIds.next().value!,
-      () => ids[2],
       () => new Date('2026-07-19T01:00:00.000Z'),
     );
 
@@ -322,252 +192,10 @@ describe('Workshop authoring service', () => {
     });
   });
 
-  it('creates platform entry identity inside the trusted Draft mutation', async () => {
-    const persistence = persistenceWith();
-    const service = createWorkshopAuthoringService(persistence, () => ids[0]);
-
-    await expect(service.createEntry(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 0,
-        type: 'worldbook',
-        label: 'Lore',
-      },
-    })).resolves.toMatchObject({
-      entryId: `entry_${ids[0]}`,
-      revision: 1,
-    });
-  });
-
-  it('imports every decoded Tavern candidate through one trusted Draft mutation', async () => {
-    const preview = parseTavernJsonImport(JSON.stringify({
-      entries: {
-        7: { uid: 7, comment: 'North', content: 'Snow lore' },
-      },
-    }), { mode: 'append', existingEntries: [] });
-    if (!preview.canImport) throw new Error('Expected valid Tavern fixture');
-    let mutateDraftCalls = 0;
-    async function mutateDraft<Result>(
-      _transaction: typeof transaction,
-      record: MutateAuthoringDraftRecord<Result>,
-    ) {
-      mutateDraftCalls += 1;
-      const mutation = record.reduce(createBlankAuthoringDraft('Snow'));
-      expect(mutation.identityDelta).toEqual({
-        createdEntryIds: [`entry_${ids[0]}`],
-        deletedEntryIds: [],
-        createdAssetIds: [],
-        deletedAssetIds: [],
-      });
-      expect(mutation.draft.entries[`entry_${ids[0]}`]).toMatchObject({
-        type: 'worldbook',
-        content: { worldbook: { id: 7, comment: 'North' } },
-      });
-      return {
-        ok: true as const,
-        value: {
-          savedDraft: {
-            draftId: record.draftId,
-            revision: record.expectedRevision + 1,
-            changed: true,
-            payloadBytes: 512,
-          },
-          result: mutation.result,
-        },
-      };
-    }
-    const service = createWorkshopAuthoringService(
-      persistenceWith({ mutateDraft }),
-      () => ids[0],
-    );
-
-    await expect(service.importEntries(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 3,
-        mode: 'append',
-        entries: [...preview.entries],
-      },
-    })).resolves.toMatchObject({ draftId: ids[2], revision: 4 });
-    expect(mutateDraftCalls).toBe(1);
-  });
-
-  it('applies section-scoped CAS mutations through the shared Draft transaction', async () => {
-    const service = createWorkshopAuthoringService(persistenceWith());
-
-    await expect(service.updateBasic(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 3,
-        version: '1.1.0',
-        displayName: 'Snowfall',
-        summary: 'Summary',
-      },
-    })).resolves.toMatchObject({ draftId: ids[2], revision: 4 });
-    await expect(service.updateReadme(actor, transaction, {
-      schemaVersion: 1,
-      data: { draftId: ids[2], expectedRevision: 4, readme: '# Snow\n' },
-    })).resolves.toMatchObject({ revision: 5 });
-    await expect(service.createStyle(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 5,
-        path: 'assets/theme.css',
-        content: ':root {}',
-      },
-    })).resolves.toMatchObject({ revision: 6 });
-
-  });
-
-  it('enforces exact section limits after decoding and before persistence', async () => {
-    const seeded = createDraftEntry(
-      createBlankAuthoringDraft('Snow'),
-      { type: 'worldbook', label: 'Lore' },
-      {
-        entryId: () => `entry_${ids[0]}`,
-        regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
-      },
-    );
-    let persistedDraft = seeded.draft;
-    let persistedRevision = 0;
-    let mutationCount = 0;
-    const service = createWorkshopAuthoringService(persistenceWith({
-      async mutateDraft<Result>(
-        _transaction: typeof transaction,
-        record: MutateAuthoringDraftRecord<Result>,
-      ) {
-        mutationCount += 1;
-        const mutation = record.reduce(persistedDraft);
-        persistedDraft = mutation.draft;
-        persistedRevision += 1;
-        return {
-          ok: true,
-          value: {
-            savedDraft: {
-              draftId: record.draftId,
-              revision: persistedRevision,
-              changed: true,
-              payloadBytes: 512,
-            },
-            result: mutation.result as Result,
-          },
-        };
-      },
-    }));
-    const exactReadme = exactUtf8Bytes(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
-    const exactStyle = exactUtf8Bytes(WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES);
-    const exactEntry = exactWorldbookEntry();
-
-    await expect(service.updateReadme(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 0,
-        readme: exactReadme,
-      },
-    })).resolves.toMatchObject({ revision: 1 });
-    await expect(service.createStyle(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 1,
-        path: 'assets/theme.css',
-        content: exactStyle,
-      },
-    })).resolves.toMatchObject({ revision: 2 });
-    await expect(service.updateStyle(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 2,
-        path: 'assets/theme.css',
-        content: exactStyle,
-      },
-    })).resolves.toMatchObject({ revision: 3 });
-    await expect(service.updateEntry(actor, transaction, {
-      schemaVersion: 1,
-      data: {
-        draftId: ids[2],
-        entryId: `entry_${ids[0]}`,
-        expectedRevision: 3,
-        entry: exactEntry,
-      },
-    })).resolves.toMatchObject({ revision: 4 });
-    expect(mutationCount).toBe(4);
-    expect(persistedRevision).toBe(4);
-    expect(persistedDraft).toMatchObject({
-      readme: exactReadme,
-      styles: { 'assets/theme.css': exactStyle },
-      entries: { [`entry_${ids[0]}`]: exactEntry },
-    });
-    const persistedSnapshot = persistedDraft;
-
-    const oversizedCommands = [
-      () => service.updateReadme(actor, transaction, {
-        schemaVersion: 1,
-        data: {
-          draftId: ids[2],
-          expectedRevision: 4,
-          readme: `${exactReadme}x`,
-        },
-      }),
-      () => service.createStyle(actor, transaction, {
-        schemaVersion: 1,
-        data: {
-          draftId: ids[2],
-          expectedRevision: 4,
-          path: 'assets/second.css',
-          content: `${exactStyle}x`,
-        },
-      }),
-      () => service.updateStyle(actor, transaction, {
-        schemaVersion: 1,
-        data: {
-          draftId: ids[2],
-          expectedRevision: 4,
-          path: 'assets/theme.css',
-          content: `${exactStyle}x`,
-        },
-      }),
-      () => service.updateEntry(actor, transaction, {
-        schemaVersion: 1,
-        data: {
-          draftId: ids[2],
-          entryId: `entry_${ids[0]}`,
-          expectedRevision: 4,
-          entry: {
-            ...exactEntry,
-            content: {
-              ...exactEntry.content,
-              worldbook: {
-                ...exactEntry.content.worldbook,
-                content: `${exactEntry.content.worldbook.content}x`,
-              },
-            },
-          },
-        },
-      }),
-    ];
-
-    for (const execute of oversizedCommands) {
-      await expect(execute()).rejects.toMatchObject({
-        code: 'AUTHORING_SECTION_TOO_LARGE',
-      });
-    }
-    expect(mutationCount).toBe(4);
-    expect(persistedRevision).toBe(4);
-    expect(persistedDraft).toBe(persistedSnapshot);
-  });
-
   it('validates first relation targets through the trusted catalog before Draft mutation', async () => {
     const targetCalls: string[][] = [];
     const service = createWorkshopAuthoringService(
       persistenceWith(),
-      undefined,
       undefined,
       undefined,
       {
@@ -596,7 +224,6 @@ describe('Workshop authoring service', () => {
 
     const unavailable = createWorkshopAuthoringService(
       persistenceWith(),
-      undefined,
       undefined,
       undefined,
       { areAvailableTargets: async () => false },
@@ -650,8 +277,12 @@ describe('Workshop authoring service', () => {
       operation: { kind: 'rename', path: command.data.path },
     });
 
-    await expect(service.renameAsset({ ...actor, status: 'banned' }, transaction, command, references))
-      .rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    await expect(service.renameAsset(
+      { ...actor, status: 'banned' },
+      transaction,
+      command,
+      references,
+    )).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
     expect(mutateAsset).toHaveBeenCalledTimes(1);
   });
 });

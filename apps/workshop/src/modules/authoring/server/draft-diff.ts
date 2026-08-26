@@ -13,7 +13,9 @@ import {
   type ReviewDiffProjectionV1,
 } from '@/modules/content-diff/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 
 import {
   canReadWorkshopAuthoringCurrentDraft,
@@ -189,13 +191,13 @@ export function createWorkshopAuthoringDraftDiffService<Transaction>(options: Re
 }
 
 export function createWorkshopAuthoringDraftDiffRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
+  identity: WorkshopReadOnlyRequestIdentity<Transaction>,
   service: WorkshopAuthoringDraftDiffService<Transaction>,
 ): WorkshopAuthoringDraftDiffRequestService {
   return Object.freeze({
     async getDraftDiff(request, rawDraftId, environment) {
       const draftId = workshopDraftIdSchema.parse(rawDraftId);
-      const outcome = await identity.withExistingActor(
+      const outcome = await identity.withReadOnlyActor(
         request,
         (actor, transaction) => service.readDraftDiff(transaction, actor, draftId),
         environment,

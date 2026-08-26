@@ -9,17 +9,21 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import { publisherIdSchema } from '@/modules/content/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain/artifact-media';
+import {
+  projectRegistryWithdrawnPackageV1,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
-  registryReleasePublishedPackageSchemaV1,
-  registrySnapshotPublicationSourceCodec,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
+} from '@/modules/registry/domain/snapshot-index';
+import {
+  registryReleasePublishedPackageSchemaV1,
+  registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-publication';
 import {
   workshopPackageReleases,
   workshopPackages,
@@ -29,6 +33,7 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
 } from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
 import {
   createRegistryAvailabilityGovernanceProducer,
@@ -39,7 +44,6 @@ import {
   type RegistryReleaseAvailabilityTarget,
   type RegistryReleasePackageAuthorityBase,
 } from './governance-producer';
-import { projectRegistryWithdrawnPackageV1 } from './index-composer';
 import {
   RegistryPublicationPersistenceError,
   type RegistryPublicationEnvironment,

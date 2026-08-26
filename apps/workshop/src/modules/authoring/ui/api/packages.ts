@@ -2,7 +2,6 @@
 
 import {
   createdNextVersionDraftSchemaV1,
-  createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
 } from '@/modules/authoring/domain/contracts';
 import {
@@ -26,21 +25,6 @@ function packageRequest(init?: RequestInit): RequestInit {
     ...init,
     signal: AbortSignal.timeout(PACKAGE_REQUEST_DEADLINE_MS),
   };
-}
-
-export function createWorkshopPackage(input: Readonly<{
-  type: 'mod' | 'dlc';
-  displayName: string;
-  slug: string;
-}>) {
-  return requestData(
-    `/workshop/api/authoring/${input.type === 'mod' ? 'mods' : 'dlcs'}`,
-    createdPackageDraftSchemaV1,
-    packageRequest(jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { displayName: input.displayName, slug: input.slug },
-    })),
-  );
 }
 
 export function createNextVersionDraft(packageRecordId: string) {

@@ -28,8 +28,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('@/modules/shell/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui')>(),
+vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
   WorkshopMutationError: mocks.MutationError,
 }));

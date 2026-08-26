@@ -10,10 +10,10 @@ import {
 
 import '@/modules/authoring/ui/editor/basic/basic.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: '基本信息 · Workshop 编辑器' };
 
@@ -25,7 +25,7 @@ export default async function DraftBasicPage({ params, searchParams }: {
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
-  const props = assertAuthoringBrowserProps({
+  const props = assertWorkshopBrowserJsonSize({
     initial: bundle.getBasic(),
     initialAssets: bundle.assets,
     editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,

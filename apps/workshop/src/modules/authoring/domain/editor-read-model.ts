@@ -1,23 +1,27 @@
 import {
   assetIdSchema,
   displayTextSchema,
+  entryIdSchema,
+  packageSummaryInputSchema,
+  packageTitleInputSchema,
+} from '@/modules/content/domain/primitives';
+import {
   draftEntrySchemaV1,
   draftRegexEntrySchemaV1,
   draftStylePathSchemaV1,
   draftWorldbookEntrySchemaV1,
-  entryIdSchema,
-  packageVersionSchema,
-  packageSummaryInputSchema,
-  packageTitleInputSchema,
+} from '@/modules/content/domain/draft';
+import { packageVersionSchema } from '@/modules/content/domain/manifest';
+import {
   reviewFeedbackSchemaV1,
   validationFindingSchemaV1,
-} from '@/modules/content/domain';
-import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
+} from '@/modules/content/domain/validation';
+import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain/shared';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
-} from '@/modules/validation/domain';
+} from '@/modules/validation/domain/contracts';
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';

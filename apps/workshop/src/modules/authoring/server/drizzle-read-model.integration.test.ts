@@ -44,8 +44,23 @@ import {
 } from '#test/pglite-database';
 
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
-import { createDrizzleWorkshopAuthoringReadModel } from './drizzle-read-model';
-import { createWorkshopAuthoringReadModelRequestService } from './read-model-request-service';
+import { readAuthoringDashboard } from './dashboard-query';
+import {
+  readAuthoringEditorPageBundle,
+  readAuthoringEditorShell,
+  readAuthoringValidationFindings,
+  type AuthoringEditorQueryOptions,
+} from './editor-query';
+import {
+  readAuthoringAssets,
+  readAuthoringEditorBasic,
+  readAuthoringEditorRelations,
+  readAuthoringEntry,
+  readAuthoringEntryList,
+  readAuthoringReadme,
+  readAuthoringStyle,
+  readAuthoringStyleList,
+} from './section-read-query';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39001',
@@ -211,11 +226,38 @@ type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
-const readModel = createDrizzleWorkshopAuthoringReadModel({
+const editorQueryOptions: AuthoringEditorQueryOptions = {
   validationCatalog: createStaticWorkshopValidationCatalogPort(
     createTrustedCatalogFixture(),
   ),
-});
+};
+
+function createReadModel(options: AuthoringEditorQueryOptions = editorQueryOptions) {
+  return {
+    readDashboard: readAuthoringDashboard,
+    readEditorShell: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
+      readAuthoringEditorShell(transaction, actor, draftId, options)
+    ),
+    readEditorPageBundle: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
+      readAuthoringEditorPageBundle(transaction, actor, draftId, options)
+    ),
+    readEditorBasic: readAuthoringEditorBasic,
+    readEditorRelations: readAuthoringEditorRelations,
+    readEntryList: readAuthoringEntryList,
+    readEntry: readAuthoringEntry,
+    readReadme: readAuthoringReadme,
+    readStyleList: readAuthoringStyleList,
+    readStyle: readAuthoringStyle,
+    readAssets: readAuthoringAssets,
+    readValidationFindings: (
+      transaction: WorkshopDatabaseTransaction,
+      actor: WorkshopActor,
+      address: Readonly<{ draftId: string; offset: number }>,
+    ) => readAuthoringValidationFindings(transaction, actor, address, options),
+  };
+}
+
+const readModel = createReadModel();
 
 function environment(): Readonly<Record<string, string>> {
   return {
@@ -1376,7 +1418,7 @@ describe('Workshop authoring private read models', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const historicalReadModel = createDrizzleWorkshopAuthoringReadModel({
+    const historicalReadModel = createReadModel({
       validationCatalog: {
         readCurrent: async () => {
           throw new Error('Historical evidence must not read the current catalog');
@@ -1423,7 +1465,7 @@ describe('Workshop authoring private read models', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const changedCatalogReadModel = createDrizzleWorkshopAuthoringReadModel({
+    const changedCatalogReadModel = createReadModel({
       validationCatalog: createStaticWorkshopValidationCatalogPort({
         ...createTrustedCatalogFixture(),
         cardManifests: createTrustedCatalogFixture().cardManifests.map((manifest) => ({
@@ -1674,10 +1716,7 @@ describe('Workshop authoring private read models', () => {
       createDrizzleProfilePersistence(testDatabase.execute),
       () => '019b1022-8a8e-7a86-96e8-3d458ac39015',
     );
-    const requestService = createWorkshopAuthoringReadModelRequestService(
-      createWorkshopRequestIdentity(identity),
-      readModel,
-    );
+    const requestIdentity = createWorkshopRequestIdentity(identity);
     const environmentValues = environment();
     const { token } = await createDiscordSessionToken({
       id: '999999999999999999',
@@ -1689,7 +1728,11 @@ describe('Workshop authoring private read models', () => {
       headers: { Cookie: `daoyuan-session-development=${token}` },
     });
 
-    await expect(requestService.getDashboard(request, environmentValues)).resolves.toBeNull();
+    await expect(requestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => readAuthoringDashboard(transaction, actor),
+      environmentValues,
+    )).resolves.toBeNull();
     const after = await database.query<{ count: number }>(
       'select count(*)::int as count from workshop_publisher_profiles',
     );

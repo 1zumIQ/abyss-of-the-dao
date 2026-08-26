@@ -162,6 +162,24 @@ export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBl
   ) => Promise<void>;
 }>;
 
+/** Exact provider surface for previews and other immutable object reads. */
+export type WorkshopBlobReadStorePort<
+  Access extends WorkshopBlobAccess = WorkshopBlobAccess,
+> = Readonly<{
+  access: Access;
+  get: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead<Access> | null>;
+}>;
+
+/** Read-only Blob platform; it intentionally cannot upload, overwrite, or delete. */
+export type WorkshopBlobReadPlatformPort = Readonly<{
+  environment: 'preview' | 'production';
+  publicStore: WorkshopBlobReadStorePort<'public'>;
+  privateStore: WorkshopBlobReadStorePort<'private'>;
+}>;
+
 export type WorkshopClientUploadPolicy = Readonly<{
   pathname: ServerOwnedBlobPathname;
   allowedContentTypes: readonly string[];

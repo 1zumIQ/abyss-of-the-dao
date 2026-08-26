@@ -7,7 +7,6 @@ import {
 import {
   submitDraftOutcomeSchemaV1,
   validationExecutionReportDataSchemaV1,
-  validationRunReadModelSchemaV1,
   validationWorkflowRunIdSchema,
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
@@ -16,7 +15,6 @@ import {
   type ValidateDraftCommandV1,
   type ValidationExecutionReportDataV1,
   type ValidationRunReadModelV1,
-  type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -26,8 +24,6 @@ import type {
 } from './catalog';
 import type {
   EncodedSubmissionContent,
-  PersistedValidationRunRead,
-  ValidationPersistenceResult,
   WorkshopValidationPersistence,
 } from './persistence';
 import {
@@ -35,48 +31,13 @@ import {
 } from './submission-projection';
 import type { ValidationRulesetRegistry } from './registry';
 import { runValidationRuleset } from './runner';
-import { WorkshopValidationAdmissionError } from './admission-error';
+import { unwrapValidationPersistenceResult } from './persistence-result';
+import { projectPersistedValidationRun } from './run-read-model';
 
 export type WorkshopValidationIdGenerator = () => string;
 export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
-
-const failureMessages: Readonly<Record<WorkshopValidationErrorCode, string>> = {
-  DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
-  DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
-  DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
-  VALIDATION_RUN_NOT_FOUND: 'The requested Workshop validation run does not exist',
-  SOURCE_BINDING_INVALID: 'The Workshop draft asset sources are inconsistent',
-  INHERITED_SOURCE_UNAVAILABLE: 'Inherited Workshop release sources are not available yet',
-  CATALOG_SNAPSHOT_FAILED: 'The trusted Workshop catalog could not be frozen',
-  VALIDATION_INFRASTRUCTURE_FAILED: 'Workshop validation could not complete',
-  VALIDATION_BLOCKED: 'The Workshop submission is blocked by validation findings',
-  VALIDATION_RUN_STALE: 'The Workshop validation run is no longer current',
-  SUBMISSION_CONFLICT: 'The Workshop submission conflicts with current package state',
-  MUTABLE_DRAFT_QUOTA_EXCEEDED:
-    'The publisher unpublished content quota would be exceeded',
-};
-
-function unwrapPersistenceResult<Value>(
-  result: ValidationPersistenceResult<Value>,
-): Value {
-  if (result.ok) return result.value;
-  if (result.retryAfterSeconds !== undefined) {
-    throw new WorkshopValidationAdmissionError(result.retryAfterSeconds);
-  }
-  throw new WorkshopValidationError(result.code, failureMessages[result.code]);
-}
-
-function requireDate(value: Date | null, field: string): Date {
-  if (value === null || Number.isNaN(value.getTime())) {
-    throw new WorkshopValidationError(
-      'VALIDATION_INFRASTRUCTURE_FAILED',
-      `Persisted Workshop validation ${field} is invalid`,
-    );
-  }
-  return value;
-}
 
 function createSubmittedOutcome(
   submission: SubmittedVersionV1,
@@ -109,96 +70,6 @@ function createSubmittedOutcome(
   return outcome.data;
 }
 
-export function projectPersistedValidationRun(
-  run: PersistedValidationRunRead,
-  current: Readonly<{
-    rulesetVersion: string;
-    catalogHash: string;
-  }>,
-): ValidationRunReadModelV1 {
-  const staleReasons: Array<
-    'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
-  > = [];
-  if (run.currentRevision !== run.revision) staleReasons.push('revision_changed');
-  if (run.rulesetVersion !== current.rulesetVersion) {
-    staleReasons.push('ruleset_changed');
-  }
-  if (run.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
-  if (run.currentWorkflowStatus !== 'draft' || run.draftFrozen) {
-    staleReasons.push('workflow_not_editable');
-  }
-
-  const identity = {
-    validationRunId: run.validationRunId,
-    snapshotId: run.snapshotId,
-    draftId: run.draftId,
-    revision: run.revision,
-    snapshotHash: run.snapshotHash,
-    catalogHash: run.catalogHash,
-    rulesetVersion: run.rulesetVersion,
-    staleReasons,
-    isStale: staleReasons.length > 0,
-    queuedAt: run.createdAt.toISOString(),
-  } as const;
-
-  if (run.status === 'queued') {
-    return validationRunReadModelSchemaV1.parse({
-      ...identity,
-      status: 'queued',
-      canSubmit: false,
-    });
-  }
-
-  const startedAt = requireDate(run.startedAt, 'start time').toISOString();
-  if (run.status === 'running') {
-    return validationRunReadModelSchemaV1.parse({
-      ...identity,
-      status: 'running',
-      startedAt,
-      canSubmit: false,
-    });
-  }
-
-  const report = run.report;
-  if (report === null || report.status !== run.status) {
-    throw new WorkshopValidationError(
-      'VALIDATION_INFRASTRUCTURE_FAILED',
-      'Persisted Workshop validation report does not match its run state',
-    );
-  }
-  const completedAt = requireDate(run.completedAt, 'completion time').toISOString();
-  if (run.status === 'failed') {
-    if (report.status !== 'failed') {
-      throw new WorkshopValidationError(
-        'VALIDATION_INFRASTRUCTURE_FAILED',
-        'Persisted Workshop validation failure report is invalid',
-      );
-    }
-    return validationRunReadModelSchemaV1.parse({
-      ...identity,
-      status: 'failed',
-      startedAt,
-      failedAt: completedAt,
-      report,
-      canSubmit: false,
-    });
-  }
-  if (report.status !== 'completed') {
-    throw new WorkshopValidationError(
-      'VALIDATION_INFRASTRUCTURE_FAILED',
-      'Persisted Workshop validation completion report is invalid',
-    );
-  }
-  return validationRunReadModelSchemaV1.parse({
-    ...identity,
-    status: 'completed',
-    startedAt,
-    completedAt,
-    report,
-    canSubmit: report.summary.gate === 'passed' && staleReasons.length === 0,
-  });
-}
-
 export type WorkshopValidationService<Transaction> = Readonly<{
   prepareValidationRun: (
     actor: WorkshopActor,
@@ -220,11 +91,6 @@ export type WorkshopValidationService<Transaction> = Readonly<{
   executeValidationRun: (
     validationRunId: string,
     workflowRunId?: string,
-  ) => Promise<ValidationRunReadModelV1>;
-  readValidationRun: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    validationRunId: string,
   ) => Promise<ValidationRunReadModelV1>;
   promoteValidatedSubmission: (
     actor: WorkshopActor,
@@ -273,7 +139,7 @@ export function createWorkshopValidationService<Transaction>(
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
     const claimed = await options.runTransaction(async (transaction) => (
-      unwrapPersistenceResult(
+      unwrapValidationPersistenceResult(
         await options.persistence.claimRun(
           transaction,
           validationRunId,
@@ -342,7 +208,7 @@ export function createWorkshopValidationService<Transaction>(
           }, {
             aggregateDeadlineAt: activeClaim.deadlineAt,
             onRuleComplete: async () => {
-              unwrapPersistenceResult(await options.runTransaction((transaction) => (
+              unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
                 options.persistence.renewRunClaim(transaction, activeClaim.claim)
               )));
             },
@@ -370,7 +236,7 @@ export function createWorkshopValidationService<Transaction>(
       && activeClaim.canRetry
       && Date.now() < activeClaim.deadlineAt.getTime()
     ) {
-      unwrapPersistenceResult(await options.runTransaction((transaction) => (
+      unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
         options.persistence.releaseRunClaim(transaction, activeClaim.claim)
       )));
       return Object.freeze({
@@ -429,7 +295,7 @@ export function createWorkshopValidationService<Transaction>(
       }
     }
     const persisted = await options.runTransaction(async (transaction) => (
-      unwrapPersistenceResult(
+      unwrapValidationPersistenceResult(
         await options.persistence.finalizeRun(transaction, {
           claim: activeClaim.claim,
           report: terminalReport,
@@ -460,12 +326,12 @@ export function createWorkshopValidationService<Transaction>(
         rulesetVersion: options.registry.rulesetVersion,
       } as const;
       let catalog: FrozenWorkshopValidationCatalog | null = null;
-      let admission = unwrapPersistenceResult(
+      let admission = unwrapValidationPersistenceResult(
         await options.persistence.admitRunPreparation(transaction, identity),
       );
       if (admission.kind === 'catalog_required') {
         catalog = await options.catalog.readCurrent(transaction);
-        admission = unwrapPersistenceResult(
+        admission = unwrapValidationPersistenceResult(
           await options.persistence.admitRunPreparation(transaction, {
             ...identity,
             catalogHash: catalog.catalogHash,
@@ -495,7 +361,7 @@ export function createWorkshopValidationService<Transaction>(
         );
       }
       catalog ??= await options.catalog.readCurrent(transaction);
-      const prepared = unwrapPersistenceResult(
+      const prepared = unwrapValidationPersistenceResult(
         await options.persistence.prepareRun(transaction, {
           actor,
           draftId: command.data.draftId,
@@ -529,20 +395,9 @@ export function createWorkshopValidationService<Transaction>(
       return (await executeAttempt(validationRunId, workflowRunId, false)).run;
     },
 
-    async readValidationRun(actor, transaction, validationRunId) {
-      const catalog = await options.catalog.readCurrent(transaction);
-      const persisted = unwrapPersistenceResult(
-        await options.persistence.readRun(transaction, { actor, validationRunId }),
-      );
-      return projectPersistedValidationRun(
-        persisted,
-        currentIdentity(catalog.catalogHash),
-      );
-    },
-
     async promoteValidatedSubmission(actor, transaction, command) {
       requireWorkshopCapability(actor, 'submit_owned_mod');
-      const begun = unwrapPersistenceResult(
+      const begun = unwrapValidationPersistenceResult(
         await options.persistence.beginSubmission(transaction, {
           actor,
           draftId: command.data.draftId,
@@ -550,7 +405,7 @@ export function createWorkshopValidationService<Transaction>(
         }),
       );
       if (begun.kind === 'replay') {
-        const boundRun = unwrapPersistenceResult(
+        const boundRun = unwrapValidationPersistenceResult(
           await options.persistence.readRun(transaction, {
             actor,
             validationRunId: begun.submission.validationRunId,
@@ -570,14 +425,14 @@ export function createWorkshopValidationService<Transaction>(
       }
 
       const catalog = await options.catalog.readCurrent(transaction);
-      const candidate = unwrapPersistenceResult(
+      const candidate = unwrapValidationPersistenceResult(
         await options.persistence.loadSubmissionCandidate(transaction, {
           target: begun.target,
           catalogHash: catalog.catalogHash,
           registry: options.registry,
         }),
       );
-      const submission = unwrapPersistenceResult(
+      const submission = unwrapValidationPersistenceResult(
         await options.persistence.promoteSubmission(transaction, {
           actor,
           target: begun.target,

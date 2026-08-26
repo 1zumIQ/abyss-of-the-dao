@@ -187,12 +187,6 @@ function draftParameters(
   return Promise.resolve({ draftId, ...overrides });
 }
 
-function runParameters(
-  overrides: Partial<Readonly<{ runId: string }>> = {},
-): Promise<Readonly<Record<string, string>>> {
-  return Promise.resolve({ runId: validationRunId, ...overrides });
-}
-
 function serviceWith(
   overrides: Partial<WorkshopValidationHttpRequestService> = {},
 ): WorkshopValidationHttpRequestService {
@@ -201,7 +195,6 @@ function serviceWith(
   };
   return {
     validateDraft: unused,
-    getValidationRun: unused,
     submitDraft: unused,
     ...overrides,
   };
@@ -337,37 +330,6 @@ describe('Workshop validation HTTP handlers', () => {
         data: { draftId, expectedRevision: 7 },
       },
       environment,
-    );
-  });
-
-  it('does not require browser mutation metadata for a validation run read', async () => {
-    const getValidationRun = vi.fn<
-      WorkshopValidationHttpRequestService['getValidationRun']
-    >(async () => queuedRun);
-    const readEnvironment = Object.freeze({
-      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-    });
-    const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ getValidationRun }),
-      environment: readEnvironment,
-    });
-    const request = new Request(`${publicSiteOrigin}${validationRunPath}`);
-
-    const response = await handlers.getValidationRun(request, runParameters());
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
-      data: projectWorkshopAuthorValidationRunTransport(queuedRun),
-    });
-    expect(getValidationRun).toHaveBeenCalledWith(
-      request,
-      {
-        schemaVersion: 1,
-        data: { validationRunId },
-      },
-      readEnvironment,
     );
   });
 
@@ -555,11 +517,8 @@ describe('Workshop validation HTTP handlers', () => {
     const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
-    const getValidationRun = vi.fn<
-      WorkshopValidationHttpRequestService['getValidationRun']
-    >(async () => queuedRun);
     const handlers = createWorkshopValidationHttpHandlers({
-      getRequestService: () => serviceWith({ validateDraft, getValidationRun }),
+      getRequestService: () => serviceWith({ validateDraft }),
       environment,
     });
 
@@ -581,26 +540,7 @@ describe('Workshop validation HTTP handlers', () => {
     );
     expect(withQuery.status).toBe(400);
 
-    const rejectedParams = await handlers.getValidationRun(
-      new Request(`https://daoyuan.example${validationRunPath}`),
-      Promise.reject(new Error('private route failure')),
-    );
-    expect(rejectedParams.status).toBe(404);
-    await expect(rejectedParams.text()).resolves.not.toContain('private route failure');
-
-    const extraRunParam = await handlers.getValidationRun(
-      new Request(`https://daoyuan.example${validationRunPath}`),
-      Promise.resolve({ runId: validationRunId, unexpected: 'value' }),
-    );
-    expect(extraRunParam.status).toBe(404);
-
-    const runWithQuery = await handlers.getValidationRun(
-      new Request(`https://daoyuan.example${validationRunPath}?unexpected=1`),
-      runParameters(),
-    );
-    expect(runWithQuery.status).toBe(400);
     expect(validateDraft).not.toHaveBeenCalled();
-    expect(getValidationRun).not.toHaveBeenCalled();
   });
 
   it('strips additive fields while rejecting future schemas and invalid transport', async () => {

@@ -1,0 +1,407 @@
+import 'server-only';
+
+import {
+  hasWorkshopReviewCapability,
+  workshopActorSchema,
+  type WorkshopActor,
+  type WorkshopRole,
+} from '@/modules/identity/domain';
+import { publicationBuildPlanCodec } from '@/modules/publication/domain';
+import {
+  reviewDecisionDetailsCodec,
+  reviewFeedbackCodec,
+  reviewSubmissionLineageSchemaV1,
+  type ReviewDecisionReadModelV1,
+} from '@/modules/review/domain';
+import {
+  loadWorkshopSubmissionLineage,
+} from '@/modules/validation/server/drizzle-submission-lineage';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import {
+  workshopPackageAuditEvents,
+  workshopPackageVersionWorkflows,
+  workshopPackages,
+  workshopPublicationAttempts,
+  workshopPublisherProfiles,
+  workshopReleasePublications,
+  workshopReviewDecisions,
+  workshopRoleGrants,
+  workshopSubmissions,
+} from '@/platform/database/schema';
+import {
+  and,
+  asc,
+  eq,
+  isNull,
+  sql,
+} from 'drizzle-orm';
+
+import { hashPersistedReviewEnvelope } from './canonical';
+import {
+  canonicalReviewValueEqual,
+  projectPersistedReviewSubmission,
+  readPersistedReviewDecision,
+  reviewPersistenceFailure,
+  reviewPersistenceSuccess,
+  type ReviewSubmissionContextRows,
+} from './drizzle-read-persistence';
+import type {
+  LockedReviewDecisionTarget,
+  LockReviewDecisionRecord,
+  PersistReviewDecisionRecord,
+  ReviewPersistenceResult,
+  WorkshopReviewDecisionPersistence,
+} from './persistence';
+
+function reviewerRoleFor(
+  actor: WorkshopActor,
+  packageType: 'dlc' | 'mod',
+): WorkshopRole | null {
+  if (!hasWorkshopReviewCapability(actor, packageType)) return null;
+  return actor.roles.includes('admin') ? 'admin' : 'moderator';
+}
+
+async function lockCurrentReviewer(
+  transaction: WorkshopDatabaseTransaction,
+  expectedActor: WorkshopActor,
+  packageType: 'dlc' | 'mod',
+): Promise<ReviewPersistenceResult<Readonly<{
+  actor: WorkshopActor;
+  effectiveRole: WorkshopRole;
+}>>> {
+  const [profile] = await transaction.select({
+    profileId: workshopPublisherProfiles.profileId,
+    publisherId: workshopPublisherProfiles.publisherId,
+    status: workshopPublisherProfiles.status,
+  }).from(workshopPublisherProfiles).where(eq(
+    workshopPublisherProfiles.profileId,
+    expectedActor.profileId,
+  )).for('update');
+  if (!profile || profile.publisherId !== expectedActor.publisherId) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+
+  const grants = await transaction.select({
+    role: workshopRoleGrants.role,
+  }).from(workshopRoleGrants).where(and(
+    eq(workshopRoleGrants.profileId, profile.profileId),
+    isNull(workshopRoleGrants.revokedAt),
+  )).orderBy(asc(workshopRoleGrants.role)).for('update');
+
+  const parsed = workshopActorSchema.safeParse({
+    ...profile,
+    roles: grants.map(({ role }) => role),
+  });
+  if (!parsed.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const effectiveRole = reviewerRoleFor(parsed.data, packageType);
+  if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  return reviewPersistenceSuccess(Object.freeze({
+    actor: parsed.data,
+    effectiveRole,
+  }));
+}
+
+type LockedSubmissionContext = ReviewSubmissionContextRows & Readonly<{
+  reviewerProfileId: string;
+  reviewerEffectiveRole: WorkshopRole;
+}>;
+
+async function lockSubmissionContext(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  submissionId: string,
+): Promise<ReviewPersistenceResult<LockedSubmissionContext>> {
+  const [address] = await transaction.select({
+    packageRecordId: workshopSubmissions.packageRecordId,
+    workItemId: workshopSubmissions.workItemId,
+  }).from(workshopSubmissions).where(eq(
+    workshopSubmissions.submissionId,
+    submissionId,
+  ));
+  if (!address) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+
+  const [packageHint] = await transaction.select({
+    packageType: workshopPackages.type,
+  }).from(workshopPackages).where(eq(
+    workshopPackages.packageRecordId,
+    address.packageRecordId,
+  ));
+  if (!packageHint) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+
+  const reviewer = await lockCurrentReviewer(
+    transaction,
+    actor,
+    packageHint.packageType,
+  );
+  if (!reviewer.ok) return reviewer;
+
+  const [packageRow] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    deletedAt: workshopPackages.deletedAt,
+  }).from(workshopPackages).where(eq(
+    workshopPackages.packageRecordId,
+    address.packageRecordId,
+  )).for('update');
+  if (!packageRow || packageRow.deletedAt !== null || packageRow.packageId === null) {
+    return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  }
+  const effectiveRole = reviewerRoleFor(
+    reviewer.value.actor,
+    packageRow.packageType,
+  );
+  if (effectiveRole === null) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+
+  const [workflow] = await transaction.select({
+    status: workshopPackageVersionWorkflows.status,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+  }).from(workshopPackageVersionWorkflows).where(and(
+    eq(workshopPackageVersionWorkflows.workItemId, address.workItemId),
+    eq(
+      workshopPackageVersionWorkflows.packageRecordId,
+      packageRow.packageRecordId,
+    ),
+  )).for('update');
+  if (!workflow) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+
+  const submission = await loadWorkshopSubmissionLineage(
+    transaction,
+    submissionId,
+    true,
+  );
+  if (!submission || submission.packageId !== packageRow.packageId) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+
+  return reviewPersistenceSuccess(Object.freeze({
+    submission,
+    submittedAt: submission.submittedAt.toISOString(),
+    packageType: packageRow.packageType,
+    ownerProfileId: packageRow.ownerProfileId,
+    packageDeletedAt: packageRow.deletedAt,
+    workflowStatus: workflow.status,
+    baseReleaseId: workflow.baseReleaseId,
+    reviewerProfileId: reviewer.value.actor.profileId,
+    reviewerEffectiveRole: effectiveRole,
+  }));
+}
+
+async function persistDecision(
+  transaction: WorkshopDatabaseTransaction,
+  record: PersistReviewDecisionRecord,
+): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1>> {
+  const lineage = record.target.queueItem;
+  if (
+    record.target.decision !== null
+    || record.target.workflowStatus !== 'awaiting_review'
+    || ((record.details.outcome === 'approved') !== (record.publication !== null))
+    || (record.details.outcome === 'approved' && record.feedback.length !== 0)
+    || (
+      record.details.outcome === 'rejected'
+      && !canonicalReviewValueEqual(
+        record.details.feedback,
+        record.feedback.map(({ value }) => value),
+      )
+    )
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  try {
+    if (
+      record.detailsHash !== hashPersistedReviewEnvelope(record.detailsEnvelope)
+      || !canonicalReviewValueEqual(
+        reviewDecisionDetailsCodec.decode(record.detailsEnvelope).data,
+        record.details,
+      )
+      || record.feedback.some((feedback) => (
+        feedback.hash !== hashPersistedReviewEnvelope(feedback.envelope)
+        || !canonicalReviewValueEqual(
+          reviewFeedbackCodec.decode(feedback.envelope).data,
+          feedback.value,
+        )
+      ))
+      || (record.publication !== null && (
+        record.publication.buildPlanHash
+          !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
+        || !canonicalReviewValueEqual(
+          publicationBuildPlanCodec.decode(
+            record.publication.buildPlanEnvelope,
+          ).data,
+          record.publication.buildPlan,
+        )
+        || record.publication.buildPlan.sourceLineage.releasePublicationId
+          !== record.publication.releasePublicationId
+        || record.publication.buildPlan.sourceLineage.approvalDecisionId
+          !== record.decisionId
+        || record.publication.buildPlan.sourceLineage.baseReleaseId
+          !== record.target.baseReleaseId
+        || hashPersistedReviewEnvelope(record.publication.buildPlan.approvalCatalog)
+          !== record.publication.buildPlan.approvalCatalogHash
+        || !canonicalReviewValueEqual({
+          submissionId: record.publication.buildPlan.sourceLineage.submissionId,
+          packageRecordId: record.publication.buildPlan.sourceLineage.packageRecordId,
+          workItemId: record.publication.buildPlan.sourceLineage.workItemId,
+          snapshotId: record.publication.buildPlan.sourceLineage.snapshotId,
+          snapshotHash: record.publication.buildPlan.sourceLineage.snapshotHash,
+          validationRunId: record.publication.buildPlan.sourceLineage.validationRunId,
+          rulesetVersion: record.publication.buildPlan.sourceLineage.rulesetVersion,
+          reportHash: record.publication.buildPlan.sourceLineage.reportHash,
+          contentHash: record.publication.buildPlan.sourceLineage.contentHash,
+          packageId: record.publication.buildPlan.sourceLineage.packageId,
+          version: record.publication.buildPlan.sourceLineage.version,
+        }, {
+          submissionId: lineage.submissionId,
+          packageRecordId: lineage.packageRecordId,
+          workItemId: lineage.workItemId,
+          snapshotId: lineage.snapshotId,
+          snapshotHash: lineage.snapshotHash,
+          validationRunId: lineage.validationRunId,
+          rulesetVersion: lineage.rulesetVersion,
+          reportHash: lineage.reportHash,
+          contentHash: lineage.contentHash,
+          packageId: lineage.packageId,
+          version: lineage.version,
+        })
+      ))
+    ) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+  } catch {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+
+  await transaction.insert(workshopPackageAuditEvents).values({
+    eventId: record.auditEventId,
+    packageRecordId: lineage.packageRecordId,
+    eventType: record.details.outcome === 'approved'
+      ? 'submission_review_approved'
+      : 'submission_review_rejected',
+    actorProfileId: record.target.reviewerProfileId,
+    detailsEnvelope: {
+      schemaVersion: 1,
+      data: { decisionId: record.decisionId },
+    },
+    occurredAt: sql`statement_timestamp()`,
+  });
+
+  await transaction.insert(workshopReviewDecisions).values({
+    decisionId: record.decisionId,
+    submissionId: lineage.submissionId,
+    packageRecordId: lineage.packageRecordId,
+    outcome: record.details.outcome,
+    reviewerProfileId: record.target.reviewerProfileId,
+    reviewerEffectiveRole: record.target.reviewerEffectiveRole,
+    detailsEnvelope: record.detailsEnvelope,
+    detailsHash: record.detailsHash,
+    auditEventId: record.auditEventId,
+    decidedAt: sql`statement_timestamp()`,
+  });
+
+  if (record.details.outcome === 'approved') {
+    const publication = record.publication;
+    if (publication === null) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    await transaction.insert(workshopReleasePublications).values({
+      releasePublicationId: publication.releasePublicationId,
+      approvalDecisionId: record.decisionId,
+      decisionOutcome: 'approved',
+      submissionId: lineage.submissionId,
+      packageRecordId: lineage.packageRecordId,
+      version: lineage.version,
+      plannedReleaseId: publication.buildPlan.plannedReleaseId,
+      status: 'pending',
+      inputEnvelope: publication.buildPlanEnvelope,
+      inputHash: publication.buildPlanHash,
+      createdAt: sql`statement_timestamp()`,
+      updatedAt: sql`statement_timestamp()`,
+    });
+    await transaction.insert(workshopPublicationAttempts).values({
+      attemptId: publication.initialAttemptId,
+      releasePublicationId: publication.releasePublicationId,
+      reason: 'initial',
+      initiatedByProfileId: record.target.reviewerProfileId,
+      status: 'pending',
+      nextDispatchAt: sql`statement_timestamp()`,
+      dispatchUpdatedAt: sql`statement_timestamp()`,
+      createdAt: sql`statement_timestamp()`,
+      updatedAt: sql`statement_timestamp()`,
+    });
+  }
+
+  const [transitioned] = await transaction.update(
+    workshopPackageVersionWorkflows,
+  ).set(record.details.outcome === 'approved' ? {
+    status: 'approved',
+    updatedAt: sql`statement_timestamp()`,
+  } : {
+    status: 'rejected',
+    completedAt: sql`statement_timestamp()`,
+    updatedAt: sql`statement_timestamp()`,
+  }).where(and(
+    eq(workshopPackageVersionWorkflows.workItemId, lineage.workItemId),
+    eq(workshopPackageVersionWorkflows.packageRecordId, lineage.packageRecordId),
+    eq(workshopPackageVersionWorkflows.status, 'awaiting_review'),
+  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
+  if (!transitioned) return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
+  const persisted = await readPersistedReviewDecision(
+    transaction,
+    reviewSubmissionLineageSchemaV1.parse({
+      submissionId: lineage.submissionId,
+      packageRecordId: lineage.packageRecordId,
+      workItemId: lineage.workItemId,
+      snapshotId: lineage.snapshotId,
+      snapshotHash: lineage.snapshotHash,
+      validationRunId: lineage.validationRunId,
+      rulesetVersion: lineage.rulesetVersion,
+      reportHash: lineage.reportHash,
+      contentHash: lineage.contentHash,
+      packageId: lineage.packageId,
+      version: lineage.version,
+    }),
+    record.target.baseReleaseId,
+  );
+  return persisted
+    ? reviewPersistenceSuccess(persisted)
+    : reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+}
+
+export function createDrizzleWorkshopReviewDecisionPersistence():
+WorkshopReviewDecisionPersistence<WorkshopDatabaseTransaction> {
+  return Object.freeze({
+    async lockDecisionTarget(
+      transaction: WorkshopDatabaseTransaction,
+      record: LockReviewDecisionRecord,
+    ) {
+      const locked = await lockSubmissionContext(
+        transaction,
+        record.actor,
+        record.submissionId,
+      );
+      if (!locked.ok) return locked;
+      if (locked.value.submission.snapshotHash !== record.expectedSnapshotHash) {
+        return reviewPersistenceFailure('SUBMISSION_SNAPSHOT_CONFLICT');
+      }
+      const submission = await projectPersistedReviewSubmission(
+        transaction,
+        locked.value,
+      );
+      if (!submission) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      if (
+        submission.decision === null
+        && submission.workflowStatus !== 'awaiting_review'
+      ) {
+        return reviewPersistenceFailure('SUBMISSION_NOT_REVIEWABLE');
+      }
+      const target: LockedReviewDecisionTarget = Object.freeze({
+        ...submission,
+        reviewerProfileId: locked.value.reviewerProfileId,
+        reviewerEffectiveRole: locked.value.reviewerEffectiveRole,
+      });
+      return reviewPersistenceSuccess(target);
+    },
+    persistDecision,
+  });
+}

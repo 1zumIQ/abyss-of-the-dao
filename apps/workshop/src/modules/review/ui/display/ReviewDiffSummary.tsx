@@ -1,3 +1,5 @@
+'use client';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
 import type { ReactNode } from 'react';
 

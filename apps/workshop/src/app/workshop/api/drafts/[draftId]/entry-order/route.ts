@@ -1,4 +1,4 @@
-import { workshopAuthoringHttpHandlers } from '../../../_lib/authoring-runtime-handlers';
+import { workshopAuthoringSectionMutationHandlers } from '../../../_lib/authoring-section-mutation-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +8,5 @@ type DraftEntryOrderRouteContext = Readonly<{
 }>;
 
 export function PUT(request: Request, context: DraftEntryOrderRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.reorderEntries(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.reorderEntries(request, context.params);
 }

@@ -80,22 +80,8 @@ function serviceWith(
     throw new Error('Unexpected authoring operation');
   };
   return {
-    createMod: unused,
-    createDlc: unused,
     createNextVersionDraft: unused,
-    updateBasic: unused,
     updateRelations: unused,
-    updateReadme: unused,
-    createStyle: unused,
-    updateStyle: unused,
-    deleteStyle: unused,
-    reorderStyles: unused,
-    createEntry: unused,
-    importEntries: unused,
-    updateEntry: unused,
-    convertEntry: unused,
-    deleteEntry: unused,
-    reorderEntries: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,
@@ -178,32 +164,6 @@ describe('Workshop authoring request service', () => {
     expect(result).not.toHaveProperty('cleanupOutboxIds');
   });
 
-  it('runs mutations with the session-derived actor and identity transaction', async () => {
-    const createMod = vi.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
-      async () => ({
-        packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abd',
-        packageId: `mod:${actor.publisherId}.snow`,
-        workItemId: '01890d57-02d8-7cc1-98a1-123456789abe',
-        draftId: '01890d57-02d8-7cc1-98a1-123456789abf',
-        revision: 0,
-      }),
-    );
-    const authoring = createWorkshopAuthoringRequestService(
-      requestIdentityWith(),
-      serviceWith({ createMod }),
-      currentDraftPersistenceWith(),
-    );
-    const command = {
-      schemaVersion: 1 as const,
-      data: { displayName: 'Snow', slug: 'snow' },
-    };
-
-    await expect(authoring.createMod(request, command, environment)).resolves.toMatchObject({
-      revision: 0,
-    });
-    expect(createMod).toHaveBeenCalledWith(actor, transaction, command);
-  });
-
   it('creates next-version Drafts inside the identity mutation transaction', async () => {
     const createNextVersionDraft = vi.fn<
       WorkshopAuthoringService<typeof transaction>['createNextVersionDraft']
@@ -229,37 +189,6 @@ describe('Workshop authoring request service', () => {
     await expect(authoring.createNextVersionDraft(request, command, environment)).resolves
       .toMatchObject({ baseVersion: '1.2.3' });
     expect(createNextVersionDraft).toHaveBeenCalledWith(actor, transaction, command);
-  });
-
-  it('keeps narrow entry mutations inside the identity transaction', async () => {
-    const createEntry = vi.fn<
-      WorkshopAuthoringService<typeof transaction>['createEntry']
-    >(async () => ({
-      draftId: '01890d57-02d8-7cc1-98a1-123456789abd',
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abe',
-      revision: 1,
-      changed: true,
-      payloadBytes: 512,
-    }));
-    const authoring = createWorkshopAuthoringRequestService(
-      requestIdentityWith(),
-      serviceWith({ createEntry }),
-      currentDraftPersistenceWith(),
-    );
-    const command = {
-      schemaVersion: 1 as const,
-      data: {
-        draftId: '01890d57-02d8-7cc1-98a1-123456789abd',
-        expectedRevision: 0,
-        type: 'worldbook' as const,
-        label: 'Lore',
-      },
-    };
-
-    await expect(authoring.createEntry(request, command, environment)).resolves.toMatchObject({
-      revision: 1,
-    });
-    expect(createEntry).toHaveBeenCalledWith(actor, transaction, command);
   });
 
   it('rolls back lazy profile creation when the asset Draft is not visible', async () => {
@@ -334,30 +263,6 @@ describe('Workshop authoring request service', () => {
       data: { draftId, assetId, expectedRevision: 3 },
     })).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
     expect(mutationCalls).toBe(0);
-  });
-
-  it('maps only known package slug constraints after transaction rollback', async () => {
-    const createMod = vi.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
-      async () => {
-        throw Object.assign(new Error('unique conflict'), {
-          code: '23505',
-          constraint: 'workshop_packages_mod_owner_slug_unique',
-        });
-      },
-    );
-    const authoring = createWorkshopAuthoringRequestService(
-      requestIdentityWith(),
-      serviceWith({ createMod }),
-      currentDraftPersistenceWith(),
-    );
-
-    await expect(authoring.createMod(request, {
-      schemaVersion: 1,
-      data: { displayName: 'Snow', slug: 'snow' },
-    })).rejects.toMatchObject({
-      name: 'WorkshopAuthoringError',
-      code: 'PACKAGE_SLUG_CONFLICT',
-    });
   });
 
   it('prepares resource AST rewrites after the read transaction and before the CAS mutation', async () => {

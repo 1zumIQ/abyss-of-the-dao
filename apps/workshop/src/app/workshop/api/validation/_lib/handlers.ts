@@ -3,13 +3,10 @@ import 'server-only';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopDraftIdSchema } from '@/modules/authoring/domain';
 import {
-  getValidationRunCommandSchemaV1,
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
-  validationRunIdSchema,
   workshopAuthorValidationRunTransportResponseSchemaV1,
   type SubmitDraftOutcomeV1,
-  type GetValidationRunCommandV1,
   type SubmitDraftCommandV1,
   type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
@@ -36,10 +33,6 @@ const draftParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
 });
 
-const validationRunParametersSchema = z.strictObject({
-  runId: validationRunIdSchema,
-});
-
 const draftMutationBodySchemaV1 = createEnvelopeSchema(
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
   z.object({
@@ -54,11 +47,6 @@ export type WorkshopValidationHttpRequestService = Readonly<{
   validateDraft: (
     request: Request,
     command: ValidateDraftCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<ValidationRunReadModelV1>;
-  getValidationRun: (
-    request: Request,
-    command: GetValidationRunCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<ValidationRunReadModelV1>;
   submitDraft: (
@@ -168,46 +156,6 @@ export function createWorkshopValidationHttpHandlers(
     }
   }
 
-  async function getValidationRun(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-
-    const parameters = await readParameters(params, validationRunParametersSchema);
-    if (!parameters) return workshopValidationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const command = getValidationRunCommandSchemaV1.parse({
-        schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: { validationRunId: parameters.runId },
-      });
-      const run = await dependencies.getRequestService().getValidationRun(
-        request,
-        command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
-        schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: projectWorkshopAuthorValidationRunTransport(run),
-      }, {
-        headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'validation',
-        'get_validation_run',
-        projectWorkshopValidationHttpError,
-        request,
-      );
-    }
-  }
-
   async function submitDraft(
     request: Request,
     params: Promise<DynamicParameters>,
@@ -253,7 +201,6 @@ export function createWorkshopValidationHttpHandlers(
 
   return Object.freeze({
     validateDraft,
-    getValidationRun,
     submitDraft,
   });
 }

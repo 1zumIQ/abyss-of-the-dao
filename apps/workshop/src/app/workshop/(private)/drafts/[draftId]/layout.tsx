@@ -7,10 +7,10 @@ import {
 
 import '@/modules/authoring/ui/editor/editor.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../_lib/authoring-page';
+} from '../../../_lib/authoring-editor-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +19,6 @@ export default async function DraftLayout({ children, params }: { children: Reac
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
   const { editor } = bundle;
-  const props = assertAuthoringBrowserProps({ editor });
+  const props = assertWorkshopBrowserJsonSize({ editor });
   return <DraftEditorShell {...props}>{children}</DraftEditorShell>;
 }

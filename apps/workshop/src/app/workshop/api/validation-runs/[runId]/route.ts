@@ -1,4 +1,6 @@
-import { workshopValidationHttpHandlers } from '../../validation/_lib/runtime-handlers';
+import {
+  handleWorkshopValidationRunStatus,
+} from '../_lib/run-status-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +13,5 @@ export function GET(
   request: Request,
   context: ValidationRunRouteContext,
 ): Promise<Response> {
-  return workshopValidationHttpHandlers.getValidationRun(request, context.params);
+  return handleWorkshopValidationRunStatus(request, context.params);
 }

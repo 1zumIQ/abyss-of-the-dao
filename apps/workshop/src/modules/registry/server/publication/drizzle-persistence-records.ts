@@ -6,19 +6,22 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
-  decodeRegistrySnapshotDescriptorWire,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
   registrySha256Schema,
-  registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
+} from '@/modules/registry/domain/snapshot-common';
+import {
+  decodeRegistrySnapshotDescriptorWire,
+} from '@/modules/registry/domain/snapshot-descriptor';
+import {
+  registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV1,
   type RegistrySnapshotPublicationSourceEnvelopeV1,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-publication';
 import {
   cardComponentIdSchemaV1,
   compareBinaryText,
@@ -30,7 +33,10 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
 } from '@/platform/database/schema';
-import { findPostgresError } from '@/platform/database/server';
+import {
+  findPostgresError,
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server';
 
 import {
   RegistryPublicationPersistenceError,

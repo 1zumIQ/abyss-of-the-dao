@@ -1090,14 +1090,52 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/assets/domain',
     entryFile: 'apps/workshop/src/modules/assets/domain/index.ts',
     importPath: '@/modules/assets/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/domain/contracts.ts',
+        importPath: '@/modules/assets/domain/contracts',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
     id: 'workshop.assets.server',
     sourceRoot: 'apps/workshop/src/modules/assets/server',
-    entryFile: 'apps/workshop/src/modules/assets/server/index.ts',
-    importPath: '@/modules/assets/server',
+    entryFile:
+      'apps/workshop/src/modules/assets/server/attachment-operations.ts',
+    importPath: '@/modules/assets/server/attachment-operations',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/drizzle-attachment-persistence.ts',
+        importPath:
+          '@/modules/assets/server/drizzle-attachment-persistence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/drizzle-maintenance-persistence.ts',
+        importPath:
+          '@/modules/assets/server/drizzle-maintenance-persistence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/drizzle-normalization-persistence.ts',
+        importPath:
+          '@/modules/assets/server/drizzle-normalization-persistence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/drizzle-preview-persistence.ts',
+        importPath:
+          '@/modules/assets/server/drizzle-preview-persistence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/drizzle-upload-persistence.ts',
+        importPath:
+          '@/modules/assets/server/drizzle-upload-persistence',
+      },
       {
         entryFile:
           'apps/workshop/src/modules/assets/server/image-normalizer.ts',
@@ -1117,16 +1155,28 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/assets/server/request-service.ts',
-        importPath: '@/modules/assets/server/request-service',
+          'apps/workshop/src/modules/assets/server/maintenance-operations.ts',
+        importPath: '@/modules/assets/server/maintenance-operations',
       },
       {
-        entryFile: 'apps/workshop/src/modules/assets/server/runtime.ts',
-        importPath: '@/modules/assets/server/runtime',
+        entryFile:
+          'apps/workshop/src/modules/assets/server/normalization-operations.ts',
+        importPath: '@/modules/assets/server/normalization-operations',
       },
       {
-        entryFile: 'apps/workshop/src/modules/assets/server/service.ts',
-        importPath: '@/modules/assets/server/service',
+        entryFile:
+          'apps/workshop/src/modules/assets/server/preview-operations.ts',
+        importPath: '@/modules/assets/server/preview-operations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/upload-configuration.ts',
+        importPath: '@/modules/assets/server/upload-configuration',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/upload-operations.ts',
+        importPath: '@/modules/assets/server/upload-operations',
       },
     ],
     runtimeKind: 'server',
@@ -1187,14 +1237,35 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/authoring/domain/resolution-preview',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/blank-draft.ts',
+        importPath: '@/modules/authoring/domain/blank-draft',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/section-mutations.ts',
+        importPath: '@/modules/authoring/domain/section-mutations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/section-size.ts',
+        importPath: '@/modules/authoring/domain/section-size',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
+        importPath: '@/modules/authoring/domain/tavern-json-import',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
   {
     id: 'workshop.authoring.server',
     sourceRoot: 'apps/workshop/src/modules/authoring/server',
-    entryFile: 'apps/workshop/src/modules/authoring/server/index.ts',
-    importPath: '@/modules/authoring/server',
+    entryFile:
+      'apps/workshop/src/modules/authoring/server/dashboard-query.ts',
+    importPath: '@/modules/authoring/server/dashboard-query',
     additionalEntries: [
       {
         entryFile:
@@ -1218,19 +1289,18 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/authoring/server/editor-query.ts',
+        importPath: '@/modules/authoring/server/editor-query',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/server/package-create.ts',
+        importPath: '@/modules/authoring/server/package-create',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/authoring/server/read-model.ts',
         importPath: '@/modules/authoring/server/read-model',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/read-model-request-service.ts',
-        importPath:
-          '@/modules/authoring/server/read-model-request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/read-runtime.ts',
-        importPath: '@/modules/authoring/server/read-runtime',
       },
       {
         entryFile:
@@ -1243,18 +1313,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/authoring/server/rejected-revision',
       },
       {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/rejected-revision-review-runtime.ts',
-        importPath:
-          '@/modules/authoring/server/rejected-revision-review-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/rejected-revision-review-operational-runtime.ts',
-        importPath:
-          '@/modules/authoring/server/rejected-revision-review-operational-runtime',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/authoring/server/runtime.ts',
         importPath: '@/modules/authoring/server/runtime',
       },
@@ -1262,6 +1320,16 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/authoring/server/resolution-preview-runtime.ts',
         importPath: '@/modules/authoring/server/resolution-preview-runtime',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+        importPath: '@/modules/authoring/server/section-mutations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/server/section-read-query.ts',
+        importPath: '@/modules/authoring/server/section-read-query',
       },
     ],
     runtimeKind: 'server',
@@ -1422,6 +1490,37 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
+          'apps/workshop/src/modules/content/domain/draft.ts',
+        importPath: '@/modules/content/domain/draft',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/draft-entry-identity.ts',
+        importPath:
+          '@/modules/content/domain/draft-entry-identity',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/draft-slices.ts',
+        importPath: '@/modules/content/domain/draft-slices',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/manifest.ts',
+        importPath: '@/modules/content/domain/manifest',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/primitives.ts',
+        importPath: '@/modules/content/domain/primitives',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/validation.ts',
+        importPath: '@/modules/content/domain/validation',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/content/domain/release-identity.ts',
         importPath: '@/modules/content/domain/release-identity',
       },
@@ -1436,8 +1535,30 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
+          'apps/workshop/src/modules/content/server/draft-slice-storage.ts',
+        importPath: '@/modules/content/server/draft-slice-storage',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/server/draft-storage.ts',
+        importPath: '@/modules/content/server/draft-storage',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/content/server/drizzle-draft-slices.ts',
         importPath: '@/modules/content/server/drizzle-draft-slices',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/server/resource-references/contracts.ts',
+        importPath:
+          '@/modules/content/server/resource-references/contracts',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/server/resource-references/draft.ts',
+        importPath:
+          '@/modules/content/server/resource-references/draft',
       },
     ],
     runtimeKind: 'server',
@@ -1478,8 +1599,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
+          'apps/workshop/src/modules/cleanup/server/outbox.ts',
+        importPath: '@/modules/cleanup/server/outbox',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/cleanup/server/publisher.ts',
         importPath: '@/modules/cleanup/server/publisher',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
+        importPath: '@/modules/cleanup/server/reconciliation',
       },
     ],
     runtimeKind: 'server',
@@ -1489,6 +1620,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/dymod/domain',
     entryFile: 'apps/workshop/src/modules/dymod/domain/index.ts',
     importPath: '@/modules/dymod/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/dymod/domain/artifact-media.ts',
+        importPath: '@/modules/dymod/domain/artifact-media',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -1525,6 +1663,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/identity/domain',
     entryFile: 'apps/workshop/src/modules/identity/domain/index.ts',
     importPath: '@/modules/identity/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/identity/domain/authorization.ts',
+        importPath: '@/modules/identity/domain/authorization',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/identity/domain/contracts.ts',
+        importPath: '@/modules/identity/domain/contracts',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -1629,6 +1779,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/identity/server/request-actor.ts',
         importPath: '@/modules/identity/server/request-actor',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
+        importPath:
+          '@/modules/identity/server/read-only-request-identity',
       },
       {
         entryFile: 'apps/workshop/src/modules/identity/server/runtime.ts',
@@ -2006,6 +2162,12 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
+          'apps/workshop/src/modules/publication/domain/attempt.ts',
+        importPath:
+          '@/modules/publication/domain/attempt',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/publication/domain/browser-transport.ts',
         importPath:
           '@/modules/publication/domain/browser-transport',
@@ -2038,6 +2200,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/domain/shared.ts',
         importPath: '@/modules/publication/domain/shared',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/domain/visible-state.ts',
+        importPath: '@/modules/publication/domain/visible-state',
       },
     ],
     runtimeKind: 'browser-safe',
@@ -2181,8 +2348,23 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/domain/snapshot-codec.ts',
+        importPath: '@/modules/registry/domain/snapshot-codec',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/domain/snapshot-descriptor.ts',
         importPath: '@/modules/registry/domain/snapshot-descriptor',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/snapshot-index.ts',
+        importPath: '@/modules/registry/domain/snapshot-index',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/snapshot-publication.ts',
+        importPath: '@/modules/registry/domain/snapshot-publication',
       },
       {
         entryFile:
@@ -2489,6 +2671,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/resolution/domain',
     entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
     importPath: '@/modules/resolution/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/resolution/domain/graph.ts',
+        importPath: '@/modules/resolution/domain/graph',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -2516,50 +2705,65 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/review/domain',
     entryFile: 'apps/workshop/src/modules/review/domain/index.ts',
     importPath: '@/modules/review/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/domain/contracts.ts',
+        importPath: '@/modules/review/domain/contracts',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
     id: 'workshop.review.server',
     sourceRoot: 'apps/workshop/src/modules/review/server',
-    entryFile: 'apps/workshop/src/modules/review/server/index.ts',
-    importPath: '@/modules/review/server',
+    entryFile:
+      'apps/workshop/src/modules/review/server/read-operations.ts',
+    importPath: '@/modules/review/server/read-operations',
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/approval-publication.ts',
-        importPath: '@/modules/review/server/approval-publication',
+          'apps/workshop/src/modules/review/server/asset-preview.ts',
+        importPath: '@/modules/review/server/asset-preview',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/operational-runtime.ts',
-        importPath: '@/modules/review/server/operational-runtime',
+          'apps/workshop/src/modules/review/server/decision-operation.ts',
+        importPath: '@/modules/review/server/decision-operation',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/publication-request-service.ts',
+          'apps/workshop/src/modules/review/server/drizzle-asset-persistence.ts',
         importPath:
-          '@/modules/review/server/publication-request-service',
+          '@/modules/review/server/drizzle-asset-persistence',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/publication-request-runtime.ts',
+          'apps/workshop/src/modules/review/server/drizzle-read-persistence.ts',
         importPath:
-          '@/modules/review/server/publication-request-runtime',
+          '@/modules/review/server/drizzle-read-persistence',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/publication-status-runtime.ts',
+          'apps/workshop/src/modules/review/server/publication-read-operations.ts',
         importPath:
-          '@/modules/review/server/publication-status-runtime',
+          '@/modules/review/server/publication-read-operations',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/request-service.ts',
-        importPath: '@/modules/review/server/request-service',
+          'apps/workshop/src/modules/review/server/publication-retry-operation.ts',
+        importPath:
+          '@/modules/review/server/publication-retry-operation',
       },
       {
-        entryFile: 'apps/workshop/src/modules/review/server/runtime.ts',
-        importPath: '@/modules/review/server/runtime',
+        entryFile:
+          'apps/workshop/src/modules/review/server/review-access.ts',
+        importPath: '@/modules/review/server/review-access',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/server/transport.ts',
+        importPath: '@/modules/review/server/transport',
       },
     ],
     runtimeKind: 'server',
@@ -2567,8 +2771,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.review.ui',
     sourceRoot: 'apps/workshop/src/modules/review/ui',
-    entryFile: 'apps/workshop/src/modules/review/ui/index.ts',
-    importPath: '@/modules/review/ui',
+    entryFile:
+      'apps/workshop/src/modules/review/ui/review-page.tsx',
+    importPath: '@/modules/review/ui/review-page',
     additionalEntries: [
       {
         entryFile:
@@ -2584,18 +2789,76 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewDiffSummary.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewDiffSummary',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewEntryView.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewEntryView',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/PublicationStatus.tsx',
+        importPath:
+          '@/modules/review/ui/display/PublicationStatus',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ResolutionEvidence.tsx',
+        importPath:
+          '@/modules/review/ui/display/ResolutionEvidence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewDecision.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewDecision',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/SubmissionContent.tsx',
+        importPath:
+          '@/modules/review/ui/display/SubmissionContent',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/SubmissionSummary.tsx',
+        importPath:
+          '@/modules/review/ui/display/SubmissionSummary',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ValidationReport.tsx',
+        importPath:
+          '@/modules/review/ui/display/ValidationReport',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/review/ui/publication-operations.tsx',
         importPath: '@/modules/review/ui/publication-operations',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/review-page.tsx',
-        importPath: '@/modules/review/ui/review-page',
+          'apps/workshop/src/modules/review/ui/review-queue.tsx',
+        importPath: '@/modules/review/ui/review-queue',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/review-queue.tsx',
-        importPath: '@/modules/review/ui/review-queue',
+          'apps/workshop/src/modules/review/ui/review-notice.tsx',
+        importPath: '@/modules/review/ui/review-notice',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/review-section-link.tsx',
+        importPath: '@/modules/review/ui/review-section-link',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/text-diff-scope-hint.tsx',
+        importPath: '@/modules/review/ui/text-diff-scope-hint',
       },
     ],
     runtimeKind: 'client',
@@ -2603,19 +2866,15 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.review.ui.data',
     sourceRoot: 'apps/workshop/src/modules/review/ui/data',
-    entryFile: 'apps/workshop/src/modules/review/ui/data/index.ts',
-    importPath: '@/modules/review/ui/data',
+    entryFile:
+      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
+    importPath: '@/modules/review/ui/data/ReviewQueueData',
     additionalEntries: [
       {
         entryFile:
           'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
         importPath:
           '@/modules/review/ui/data/ReviewPublicationData',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
-        importPath: '@/modules/review/ui/data/ReviewQueueData',
       },
       {
         entryFile:
@@ -2629,15 +2888,11 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.review.ui.client',
     sourceRoot: 'apps/workshop/src/modules/review/ui/client',
-    entryFile: 'apps/workshop/src/modules/review/ui/client/index.ts',
-    importPath: '@/modules/review/ui/client',
+    entryFile:
+      'apps/workshop/src/modules/review/ui/client/ReviewDiffCompact.tsx',
+    importPath:
+      '@/modules/review/ui/client/ReviewDiffCompact',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/ReviewDiffCompact.tsx',
-        importPath:
-          '@/modules/review/ui/client/ReviewDiffCompact',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/review/ui/client/publication-retry.tsx',
@@ -2649,6 +2904,24 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/review/ui/client/review-data-failure.tsx',
         importPath:
           '@/modules/review/ui/client/review-data-failure',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/client/decision-form.tsx',
+        importPath:
+          '@/modules/review/ui/client/decision-form',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/client/review-error-view.tsx',
+        importPath:
+          '@/modules/review/ui/client/review-error-view',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx',
+        importPath:
+          '@/modules/review/ui/client/inline-data-state',
       },
     ],
     runtimeKind: 'client',
@@ -2792,9 +3065,20 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
+          'apps/workshop/src/modules/validation/domain/contracts.ts',
+        importPath: '@/modules/validation/domain/contracts',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/validation/domain/published-authoring-snapshot.ts',
         importPath:
           '@/modules/validation/domain/published-authoring-snapshot',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/validation/domain/submission-content.ts',
+        importPath:
+          '@/modules/validation/domain/submission-content',
       },
     ],
     runtimeKind: 'browser-safe',
@@ -2877,8 +3161,8 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/validation/server/read-runtime.ts',
-        importPath: '@/modules/validation/server/read-runtime',
+          'apps/workshop/src/modules/validation/server/run-read.ts',
+        importPath: '@/modules/validation/server/run-read',
       },
       {
         entryFile:
@@ -2956,8 +3240,18 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/blob/server/vercel-blob-read.ts',
+        importPath: '@/platform/blob/server/vercel-blob-read',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
         importPath: '@/platform/blob/server/r2-blob-adapter',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/r2-blob-read.ts',
+        importPath: '@/platform/blob/server/r2-blob-read',
       },
       {
         entryFile:
@@ -3023,6 +3317,15 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.workflow-dispatch.policy',
+    sourceRoot:
+      'apps/workshop/src/platform/workflow-dispatch/policy.ts',
+    entryFile:
+      'apps/workshop/src/platform/workflow-dispatch/policy.ts',
+    importPath: '@/platform/workflow-dispatch/policy',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.workflow-dispatch',
     sourceRoot: 'apps/workshop/src/platform/workflow-dispatch',
     entryFile: 'apps/workshop/src/platform/workflow-dispatch/index.ts',
@@ -3044,6 +3347,16 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/blob.ts',
         importPath: '#workshop/provider/blob',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/blob-config.ts',
+        importPath: '#workshop/provider/blob-config',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
+        importPath: '#workshop/provider/blob-read',
       },
       {
         entryFile:
@@ -3082,8 +3395,13 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/image.ts',
-        importPath: '#workshop/provider/image',
+          'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
+        importPath: '#workshop/provider/image-normalizer',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
+        importPath: '#workshop/provider/publication-image-verifier',
       },
       {
         entryFile:
@@ -3214,6 +3532,53 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/database/schema',
     entryFile: 'apps/workshop/src/platform/database/schema/index.ts',
     importPath: '@/platform/database/schema',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/blobs.ts',
+        importPath: '@/platform/database/schema/blobs',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/authoring.ts',
+        importPath: '@/platform/database/schema/authoring',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/packages.ts',
+        importPath: '@/platform/database/schema/packages',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/profiles.ts',
+        importPath: '@/platform/database/schema/profiles',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/projections.ts',
+        importPath: '@/platform/database/schema/projections',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/publication.ts',
+        importPath: '@/platform/database/schema/publication',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/quota.ts',
+        importPath: '@/platform/database/schema/quota',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/review.ts',
+        importPath: '@/platform/database/schema/review',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/schema/validation.ts',
+        importPath: '@/platform/database/schema/validation',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -3226,6 +3591,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/database/server/client.ts',
         importPath: '@/platform/database/server/client',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/database/server/postgres-errors.ts',
+        importPath: '@/platform/database/server/postgres-errors',
       },
       {
         entryFile:
@@ -4128,6 +4498,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.server', to: 'workshop.identity.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.identity.server' },
   { from: 'workshop.authoring.server', to: 'workshop.validation.domain' },
+  { from: 'workshop.authoring.server', to: 'workshop.database.contract' },
   { from: 'workshop.authoring.server', to: 'workshop.database.schema' },
   { from: 'workshop.authoring.server', to: 'workshop.database.server' },
   { from: 'workshop.authoring.server', to: 'workshop.publication.domain' },
@@ -4392,6 +4763,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.content.domain' },
   { from: 'workshop.registry.server', to: 'workshop.database.schema' },
   { from: 'workshop.registry.server', to: 'workshop.database.server' },
+  { from: 'workshop.registry.server', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.server', to: 'workshop.dymod.server' },
   { from: 'workshop.registry.server', to: 'workshop.identity.server' },
   { from: 'workshop.registry.server', to: 'workshop.publication.domain' },
@@ -4531,6 +4903,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.blob.server', to: 'workshop.blob.client' },
   { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.database.server', to: 'workshop.providers.server' },
+  {
+    from: 'workshop.database.schema',
+    to: 'workshop.workflow-dispatch.policy',
+  },
   { from: 'workshop.dymod.server', to: 'workshop.providers.server' },
   { from: 'workshop.image.client', to: 'ui.image' },
   { from: 'workshop.image.client', to: 'ui.image-next' },
@@ -4585,6 +4961,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.workflow-dispatch', to: 'workshop.maintenance' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.publication.domain' },
   { from: 'workshop.workflow-dispatch', to: 'workshop.validation.domain' },
+  {
+    from: 'workshop.workflow-dispatch',
+    to: 'workshop.workflow-dispatch.policy',
+  },
 ]
 
 const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
@@ -4767,6 +5147,7 @@ const schemaEntryFamilySourceIds = [
   'workshop.observability.client',
   'workshop.observability.server',
   'workshop.workflow-dispatch',
+  'workshop.workflow-dispatch.policy',
   'workshop.providers.server',
   'workshop.providers.client',
   'workshop.database.contract',

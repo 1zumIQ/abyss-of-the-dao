@@ -1,4 +1,6 @@
-import { workshopAssetHttpHandlers } from '../../../_lib/runtime-handlers';
+import {
+  workshopAssetAttachmentHttpHandlers,
+} from '@/app/workshop/api/_lib/image-asset-attachment-operations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +10,5 @@ type CancelRouteContext = Readonly<{
 }>;
 
 export function POST(request: Request, context: CancelRouteContext): Promise<Response> {
-  return workshopAssetHttpHandlers.cancelUpload(request, context.params);
+  return workshopAssetAttachmentHttpHandlers.cancelUpload(request, context.params);
 }

@@ -8,6 +8,9 @@ import {
   type ImportEdge,
   type ImportGraph,
 } from '@daoyuan/verification/module-boundaries/graph';
+import {
+  moduleBoundaryProductionSourceRoots,
+} from '../module-boundaries/cli';
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -56,17 +59,329 @@ const forbiddenRuntimeFiles = [
   'apps/workshop/src/modules/local-preview/worker/',
 ] as const;
 
+type CapabilityBoundaryCase = Readonly<{
+  group: string;
+  boundary: string;
+  entryFiles: readonly string[];
+  forbiddenFiles: readonly string[];
+  forbiddenImports?: readonly string[];
+  forbiddenImportPrefixes?: readonly string[];
+}>;
+
+const publicationExecutionFiles = [
+  'apps/workshop/src/modules/publication/server/administration-runtime.ts',
+  'apps/workshop/src/modules/publication/server/artifact-builder.ts',
+  'apps/workshop/src/modules/publication/server/cleanup-',
+  'apps/workshop/src/modules/publication/server/drizzle-',
+  'apps/workshop/src/modules/publication/server/image-verifier.ts',
+  'apps/workshop/src/modules/publication/server/object-storage.ts',
+  'apps/workshop/src/modules/publication/server/persistence.ts',
+  'apps/workshop/src/modules/publication/server/planner.ts',
+  'apps/workshop/src/modules/publication/server/registry-publication-',
+  'apps/workshop/src/modules/publication/server/release-projector.ts',
+  'apps/workshop/src/modules/publication/server/request-orchestration-runtime.ts',
+  'apps/workshop/src/modules/publication/server/runtime',
+  'apps/workshop/src/modules/publication/server/service.ts',
+] as const;
+
+const validationExecutionFiles = [
+  'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+  'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+  'apps/workshop/src/modules/validation/server/rules/',
+  'apps/workshop/src/modules/validation/server/runner.ts',
+] as const;
+
+const oldAuthoringAggregateFiles = [
+  'apps/workshop/src/modules/authoring/server/request-service.ts',
+  'apps/workshop/src/modules/authoring/server/runtime.ts',
+  'apps/workshop/src/modules/authoring/server/service.ts',
+] as const;
+
+const oldReviewOperationalFiles = [
+  'apps/workshop/src/modules/review/server/operational-runtime.ts',
+  'apps/workshop/src/modules/review/server/publication-request-runtime.ts',
+  'apps/workshop/src/modules/review/server/publication-request-service.ts',
+  'apps/workshop/src/modules/review/server/publication-status-runtime.ts',
+  'apps/workshop/src/modules/review/server/request-service.ts',
+  'apps/workshop/src/modules/review/server/runtime.ts',
+] as const;
+
+const oldFullAssetFiles = [
+  'apps/workshop/src/modules/assets/server/request-service.ts',
+  'apps/workshop/src/modules/assets/server/runtime.ts',
+  'apps/workshop/src/modules/assets/server/service.ts',
+] as const;
+
+const privateWorkshopLayouts = [
+  'apps/workshop/src/app/workshop/layout.tsx',
+  'apps/workshop/src/app/workshop/(private)/layout.tsx',
+] as const;
+const dashboardLayouts = [
+  ...privateWorkshopLayouts,
+  'apps/workshop/src/app/workshop/(private)/dashboard/layout.tsx',
+] as const;
+const createLayouts = [
+  ...privateWorkshopLayouts,
+  'apps/workshop/src/app/workshop/(private)/create/layout.tsx',
+] as const;
+const draftEditorLayouts = [
+  ...privateWorkshopLayouts,
+  'apps/workshop/src/app/workshop/(private)/drafts/layout.tsx',
+  'apps/workshop/src/app/workshop/(private)/drafts/[draftId]/layout.tsx',
+] as const;
+
+const assetMaintenanceFiles = [
+  'apps/workshop/src/modules/assets/server/maintenance-operations.ts',
+  ...oldFullAssetFiles,
+] as const;
+
+const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
+  {
+    group: 'G1',
+    boundary: 'private reads use read-only identity without Registry mutation assembly',
+    entryFiles: [
+      ...dashboardLayouts,
+      'apps/workshop/src/app/workshop/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
+      'apps/workshop/src/modules/registry/server/publication/drizzle-governance-producer.ts',
+      'apps/workshop/src/modules/registry/server/publication/drizzle-persistence',
+      'apps/workshop/src/modules/registry/server/publication/governance-producer.ts',
+      'apps/workshop/src/modules/registry/server/publication/governance-runtime.ts',
+      'apps/workshop/src/modules/registry/server/publication/object-publisher.ts',
+      'apps/workshop/src/modules/registry/server/publication/runtime.ts',
+      'apps/workshop/src/modules/registry/server/publication/service.ts',
+    ],
+  },
+  {
+    group: 'G2',
+    boundary: 'Validation status reads stay outside execution, writers, and Workflow',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/validation-runs/[runId]/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/generated/resolver/',
+      'apps/workshop/src/modules/local-preview/worker/',
+      ...publicationExecutionFiles,
+      ...validationExecutionFiles,
+      'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
+      'apps/workshop/src/modules/validation/server/request-service.ts',
+      'apps/workshop/src/modules/validation/server/runtime.ts',
+      'apps/workshop/src/modules/validation/workflow/',
+    ],
+    forbiddenImports: ['#resolver-wasm', 'workflow'],
+    forbiddenImportPrefixes: ['workflow/'],
+  },
+  {
+    group: 'G3',
+    boundary: 'Dashboard and create composition stay outside editor and operational authoring',
+    entryFiles: [
+      ...dashboardLayouts,
+      ...createLayouts,
+      'apps/workshop/src/app/workshop/(private)/dashboard/page.tsx',
+      'apps/workshop/src/app/workshop/(private)/create/page.tsx',
+      'apps/workshop/src/app/workshop/(private)/create/dlc/page.tsx',
+      'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/dlcs/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/mods/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
+      'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      ...oldAuthoringAggregateFiles,
+      'apps/workshop/src/modules/authoring/ui/editor/',
+      'apps/workshop/src/modules/content/server/resource-references/',
+      'apps/workshop/src/platform/maintenance/',
+      'apps/workshop/src/modules/review/server/',
+      'apps/workshop/src/modules/review/ui/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G3',
+    boundary: 'editor composition stays outside Dashboard, create, and Review pages',
+    entryFiles: [
+      ...draftEditorLayouts,
+      'apps/workshop/src/app/workshop/(private)/drafts/[draftId]/basic/page.tsx',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/editor/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/dashboard-query.ts',
+      'apps/workshop/src/modules/authoring/ui/create/',
+      'apps/workshop/src/modules/authoring/ui/dashboard/',
+      'apps/workshop/src/modules/review/server/',
+      'apps/workshop/src/modules/review/ui/',
+    ],
+  },
+  {
+    group: 'G4',
+    boundary: 'section mutations stay outside relations, rewrites, cleanup, and deletion',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/basic/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/readme/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/styles/[styleName]/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/entries/[entryId]/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
+      'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      ...oldAuthoringAggregateFiles,
+      'apps/workshop/src/modules/content/server/resource-references/',
+      'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G5',
+    boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/review/submissions/route.ts',
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/route.ts',
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/section/route.ts',
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/diff/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/submissions/[submissionId]/rejection/route.ts',
+    ],
+    forbiddenFiles: [
+      ...publicationExecutionFiles,
+      'apps/workshop/src/modules/registry/server/publication/',
+      'apps/workshop/src/modules/review/server/approval-publication.ts',
+      'apps/workshop/src/modules/review/server/asset-preview.ts',
+      'apps/workshop/src/modules/review/server/decision-operation.ts',
+      'apps/workshop/src/modules/review/server/drizzle-asset-persistence.ts',
+      'apps/workshop/src/modules/review/server/drizzle-decision-persistence.ts',
+      'apps/workshop/src/modules/review/server/publication-request-',
+      ...validationExecutionFiles,
+      'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
+      'apps/workshop/src/modules/validation/workflow/',
+      'apps/workshop/src/platform/blob/bounded-read.ts',
+      'apps/workshop/src/platform/blob/server/',
+      'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
+      'apps/workshop/src/platform/providers/vercel/blob-read.ts',
+    ],
+    forbiddenImports: ['#resolver-wasm', 'workflow'],
+    forbiddenImportPrefixes: ['workflow/'],
+  },
+  {
+    group: 'G5',
+    boundary: 'Review asset preview stays outside maintenance, normalization, decisions, and Publication',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/assets/[assetId]/preview/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      ...assetMaintenanceFiles,
+      ...publicationExecutionFiles,
+      'apps/workshop/src/modules/registry/server/publication/',
+      'apps/workshop/src/modules/review/server/approval-publication.ts',
+      'apps/workshop/src/modules/review/server/decision-operation.ts',
+      'apps/workshop/src/modules/review/server/drizzle-decision-persistence.ts',
+      ...validationExecutionFiles,
+    ],
+    forbiddenImports: ['sharp'],
+  },
+  {
+    group: 'G5',
+    boundary: 'Review mutations and Publication adapters avoid the old operational stack',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/decisions/route.ts',
+      'apps/workshop/src/app/workshop/api/review/publications/route.ts',
+      'apps/workshop/src/app/workshop/api/review/publications/[releasePublicationId]/route.ts',
+      'apps/workshop/src/app/workshop/api/review/publications/[releasePublicationId]/attempts/route.ts',
+    ],
+    forbiddenFiles: [
+      ...assetMaintenanceFiles,
+      'apps/workshop/src/modules/review/server/asset-preview.ts',
+      ...oldReviewOperationalFiles,
+      ...validationExecutionFiles,
+    ],
+    forbiddenImports: ['#resolver-wasm', 'sharp'],
+  },
+  {
+    group: 'G6',
+    boundary: 'route-facing Review clients avoid broad barrels, Tavern, and editor UI',
+    entryFiles: [
+      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
+      'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
+      'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
+      'apps/workshop/src/app/workshop/(private)/review/error.tsx',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/ui/editor/',
+      'apps/workshop/src/modules/local-preview/ui/',
+      'apps/workshop/src/modules/review/ui/client/index.ts',
+      'apps/workshop/src/modules/review/ui/data/index.ts',
+      'apps/workshop/src/modules/review/ui/index.ts',
+      'apps/workshop/src/modules/shell/ui/WorkshopTavernConnectionBadge.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
+    ],
+    forbiddenImports: [
+      '@/modules/review/ui',
+      '@/modules/review/ui/client',
+      '@/modules/review/ui/data',
+      '@/modules/shell/ui',
+    ],
+  },
+  {
+    group: 'G7',
+    boundary: 'ordinary Assets requests and previews stay outside normalization and maintenance',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/assets/upload-intents/route.ts',
+      'apps/workshop/src/app/workshop/api/assets/uploads/route.ts',
+      'apps/workshop/src/app/workshop/api/assets/upload-intents/[uploadIntentId]/attach/route.ts',
+      'apps/workshop/src/app/workshop/api/assets/upload-intents/[uploadIntentId]/cancel/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      ...assetMaintenanceFiles,
+      'apps/workshop/src/modules/assets/server/normalization-operations.ts',
+      'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
+      'apps/workshop/src/platform/maintenance/',
+      'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
+      'apps/workshop/src/platform/providers/vercel/image-normalizer.ts',
+    ],
+    forbiddenImports: ['sharp'],
+  },
+  {
+    group: 'G7',
+    boundary: 'normalization stays outside maintenance and the full Assets runtime',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/assets/upload-intents/[uploadIntentId]/normalize/route.ts',
+    ],
+    forbiddenFiles: [
+      ...assetMaintenanceFiles,
+    ],
+  },
+  {
+    group: 'G7',
+    boundary: 'Cloudflare maintenance stays outside request and normalization operations',
+    entryFiles: [
+      'apps/workshop/src/app/cloudflare-worker.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/assets/server/attachment-operations.ts',
+      'apps/workshop/src/modules/assets/server/normalization-operations.ts',
+      'apps/workshop/src/modules/assets/server/preview-operations.ts',
+      ...oldFullAssetFiles,
+      'apps/workshop/src/modules/assets/server/upload-operations.ts',
+    ],
+  },
+] as const;
+
 describe('Workshop public initial runtime graph', () => {
   let graph: ImportGraph;
 
   beforeAll(() => {
     graph = buildImportGraph({
       projectRoot: repositoryRoot,
-      tsconfigPath: 'apps/workshop/tsconfig.json',
-      sourceRoots: [
-        'apps/workshop/src',
-        'packages/catalog/src',
-      ],
+      tsconfigPath: 'tsconfig.json',
+      sourceRoots: moduleBoundaryProductionSourceRoots,
     });
   }, 15_000);
 
@@ -183,22 +498,47 @@ describe('Workshop public initial runtime graph', () => {
     expect(forbiddenPackageImports).toEqual([]);
     expect(forbiddenRuntimeFiles).toEqual([]);
   });
+
+  it.each(capabilityBoundaryCases)(
+    '$group: $boundary',
+    (boundaryCase) => {
+      const closure = collectStaticRuntimeClosure(
+        graph,
+        boundaryCase.entryFiles,
+      );
+      const violations = collectCapabilityBoundaryViolations(
+        graph,
+        closure,
+        boundaryCase,
+      );
+
+      expect(violations).toEqual([]);
+    },
+  );
 });
+
+type StaticRuntimeClosure = Readonly<{
+  edges: readonly ImportEdge[];
+  files: ReadonlySet<string>;
+  predecessors: ReadonlyMap<string, ImportEdge>;
+  roots: ReadonlySet<string>;
+}>;
 
 function collectStaticRuntimeClosure(
   graph: ImportGraph,
   entryFiles: readonly string[],
-): Readonly<{
-  edges: readonly ImportEdge[];
-  files: ReadonlySet<string>;
-}> {
+): StaticRuntimeClosure {
   const files = new Set<string>();
   const edges: ImportEdge[] = [];
+  const predecessors = new Map<string, ImportEdge>();
   const pending = entryFiles.map((file) => path.resolve(repositoryRoot, file));
+  const roots = new Set(pending);
+  const discovered = new Set(pending);
+  let nextIndex = 0;
 
-  while (pending.length > 0) {
-    const file = pending.pop();
-    if (file === undefined || files.has(file)) continue;
+  while (nextIndex < pending.length) {
+    const file = pending[nextIndex++];
+    if (file === undefined) continue;
     const node = graph.nodes.get(file);
     if (node === undefined) {
       throw new Error(`Missing public entry in import graph: ${file}`);
@@ -211,8 +551,10 @@ function collectStaticRuntimeClosure(
       if (
         edge.to !== null
         && graph.nodes.has(edge.to)
-        && !files.has(edge.to)
+        && !discovered.has(edge.to)
       ) {
+        discovered.add(edge.to);
+        predecessors.set(edge.to, edge);
         pending.push(edge.to);
       }
     }
@@ -221,14 +563,66 @@ function collectStaticRuntimeClosure(
   return Object.freeze({
     edges: Object.freeze(edges),
     files,
+    predecessors,
+    roots,
   });
 }
 
+function collectCapabilityBoundaryViolations(
+  graph: ImportGraph,
+  closure: StaticRuntimeClosure,
+  boundaryCase: CapabilityBoundaryCase,
+): readonly string[] {
+  const violations = new Set<string>();
+  for (const absoluteFile of collectRuntimeFileTargets(closure)) {
+    const file = projectRelativePath(graph, absoluteFile);
+    if (!boundaryCase.forbiddenFiles.some((forbidden) => (
+      file === forbidden || file.startsWith(forbidden)
+    ))) continue;
+    violations.add(formatStaticImportChain(graph, closure, absoluteFile));
+  }
+
+  for (const edge of closure.edges) {
+    const forbidden = boundaryCase.forbiddenImports?.includes(edge.specifier)
+      || boundaryCase.forbiddenImportPrefixes?.some((prefix) => (
+        edge.specifier.startsWith(prefix)
+      ));
+    if (!forbidden) continue;
+    const sourceChain = formatStaticImportChain(graph, closure, edge.from);
+    violations.add(
+      `${sourceChain}\n  ${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`,
+    );
+  }
+
+  return [...violations].sort();
+}
+
+function formatStaticImportChain(
+  graph: ImportGraph,
+  closure: StaticRuntimeClosure,
+  target: string,
+): string {
+  const steps: string[] = [];
+  let cursor = target;
+  const visited = new Set<string>();
+
+  while (!closure.roots.has(cursor)) {
+    if (visited.has(cursor)) break;
+    visited.add(cursor);
+    const edge = closure.predecessors.get(cursor);
+    if (edge === undefined) break;
+    steps.push(
+      `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${projectRelativePath(graph, cursor)}`,
+    );
+    cursor = edge.from;
+  }
+
+  if (steps.length === 0) return projectRelativePath(graph, target);
+  return steps.reverse().join('\n  ');
+}
+
 function collectRuntimeFileTargets(
-  closure: Readonly<{
-    edges: readonly ImportEdge[];
-    files: ReadonlySet<string>;
-  }>,
+  closure: Pick<StaticRuntimeClosure, 'edges' | 'files'>,
 ): readonly string[] {
   return [...new Set([
     ...closure.files,

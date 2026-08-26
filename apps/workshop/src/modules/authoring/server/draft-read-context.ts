@@ -1,0 +1,292 @@
+import 'server-only';
+
+import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
+import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
+import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
+import {
+  workshopAuthoringDrafts,
+  workshopPackageVersionWorkflows,
+} from '@/platform/database/schema/authoring';
+import { workshopPackages } from '@/platform/database/schema/packages';
+import { workshopPackageReleases } from '@/platform/database/schema/publication';
+import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import {
+  assertWorkshopBrowserJsonSize,
+  WorkshopBrowserJsonResponseTooLargeError,
+} from '@/platform/browser-json';
+import { and, eq, isNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import {
+  WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
+  WorkshopAuthoringReadModelError,
+} from './read-model';
+import {
+  authoringPackageAccessCondition,
+  authoringWorkItemReleaseSubquery,
+  latestAuthoringReleaseSubquery,
+} from './read-sql';
+
+export type AuthoringPackageType = 'dlc' | 'mod';
+export type AuthoringWorkItemStatus =
+  | 'draft'
+  | 'awaiting_review'
+  | 'rejected'
+  | 'approved'
+  | 'published';
+
+export type AuthoringDraftContextRow = Readonly<{
+  packageRecordId: string;
+  packageId: string | null;
+  packageType: AuthoringPackageType;
+  slug: string;
+  ownerProfileId: string | null;
+  firstPublishedAt: Date | null;
+  deletedAt: Date | null;
+  workItemId: string;
+  workflowStatus: AuthoringWorkItemStatus;
+  baseReleaseId: string | null;
+  revisedFromSubmissionId: string | null;
+  workflowCompletedAt: Date | null;
+  activeWorkItemId: string | null;
+  draftId: string;
+  revision: number;
+  contentEnvelope: unknown;
+  contentHash: string;
+  payloadBytes: number;
+  baseContentHash: string;
+  basePayloadBytes: number;
+  frozenAt: Date | null;
+  draftUpdatedAt: Date;
+  baseReleaseVersion: string | null;
+  baseReleasePublishedAt: Date | null;
+  latestReleaseId: string | null;
+  latestReleaseVersion: string | null;
+  latestReleasePublishedAt: Date | null;
+  workItemReleaseId: string | null;
+  submissionId: string | null;
+  submissionDraftId: string | null;
+  submissionRevision: number | null;
+  submissionSnapshotId: string | null;
+  submissionSnapshotHash: string | null;
+  submissionValidationRunId: string | null;
+  submissionRulesetVersion: string | null;
+  submissionReportHash: string | null;
+  submissionVersion: string | null;
+  submittedAt: Date | null;
+}>;
+
+export type LoadedAuthoringDraftContext = Readonly<{
+  actor: WorkshopActor;
+  row: AuthoringDraftContextRow;
+  draft: AuthoringDraftDataV1;
+}>;
+
+export function authoringReadIntegrityFailure(message: string): never {
+  throw new WorkshopAuthoringReadModelError(
+    'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+    message,
+  );
+}
+
+export function boundedAuthoringResponse<Result>(section: string, result: Result): Result {
+  try {
+    assertWorkshopBrowserJsonSize(
+      { schemaVersion: 1, data: result },
+      WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
+    );
+  } catch (error) {
+    if (!(error instanceof WorkshopBrowserJsonResponseTooLargeError)) throw error;
+    throw new WorkshopAuthoringReadModelError(
+      'AUTHORING_SECTION_TOO_LARGE',
+      `Workshop editor ${section} response exceeds its safe response limit`,
+    );
+  }
+  return result;
+}
+
+function canReadPackage(
+  actor: WorkshopActor,
+  packageType: AuthoringPackageType,
+  ownerProfileId: string | null,
+): boolean {
+  if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
+  return ownerProfileId === actor.profileId;
+}
+
+export function canMutateAuthoringPackage(
+  actor: WorkshopActor,
+  packageType: AuthoringPackageType,
+): boolean {
+  return hasWorkshopCapability(
+    actor,
+    packageType === 'dlc' ? 'manage_dlc' : 'edit_owned_mod',
+  );
+}
+
+async function decodeDraft(
+  transaction: WorkshopDatabaseTransaction,
+  row: Readonly<{
+    draftId: string;
+    revision: number;
+    contentEnvelope: unknown;
+    contentHash: string;
+    payloadBytes: number;
+    baseContentHash: string;
+    basePayloadBytes: number;
+  }>,
+): Promise<AuthoringDraftDataV1> {
+  try {
+    return (await readMaterializedAuthoringDraft(transaction, row)).data;
+  } catch {
+    return authoringReadIntegrityFailure(
+      'The persisted Workshop Draft is not canonical and current-readable',
+    );
+  }
+}
+
+export function assertAuthoringDraftFreezeByWorkflow(
+  workflowStatus: AuthoringWorkItemStatus,
+  frozenAt: Date | null,
+): void {
+  if ((workflowStatus === 'draft') !== (frozenAt === null)) {
+    return authoringReadIntegrityFailure(
+      'Workshop Draft freeze state does not match its workflow',
+    );
+  }
+}
+
+export function authoringReleaseDescriptor(
+  releaseId: string | null,
+  version: string | null,
+  publishedAt: Date | null,
+) {
+  if (releaseId === null && version === null && publishedAt === null) return null;
+  if (!releaseId || !version || !publishedAt) {
+    return authoringReadIntegrityFailure('Workshop release descriptor lineage is incomplete');
+  }
+  return { releaseId, version, publishedAt: publishedAt.toISOString() };
+}
+
+export async function loadAuthoringDraftContext(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+): Promise<LoadedAuthoringDraftContext | null> {
+  const activeWorkflow = alias(
+    workshopPackageVersionWorkflows,
+    'authoring_active_workflow',
+  );
+  const baseRelease = alias(workshopPackageReleases, 'authoring_base_release');
+  const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
+  const latestRelease = latestAuthoringReleaseSubquery(transaction);
+
+  const [row] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    slug: workshopPackages.slug,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    firstPublishedAt: workshopPackages.firstPublishedAt,
+    deletedAt: workshopPackages.deletedAt,
+    workItemId: workshopPackageVersionWorkflows.workItemId,
+    workflowStatus: workshopPackageVersionWorkflows.status,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    revisedFromSubmissionId: workshopPackageVersionWorkflows.revisedFromSubmissionId,
+    workflowCompletedAt: workshopPackageVersionWorkflows.completedAt,
+    activeWorkItemId: activeWorkflow.workItemId,
+    draftId: workshopAuthoringDrafts.draftId,
+    revision: workshopAuthoringDrafts.revision,
+    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+    contentHash: workshopAuthoringDrafts.contentHash,
+    payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    baseContentHash: workshopAuthoringDrafts.baseContentHash,
+    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+    frozenAt: workshopAuthoringDrafts.frozenAt,
+    draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
+    baseReleaseVersion: baseRelease.version,
+    baseReleasePublishedAt: baseRelease.publishedAt,
+    latestReleaseId: latestRelease.releaseId,
+    latestReleaseVersion: latestRelease.version,
+    latestReleasePublishedAt: latestRelease.publishedAt,
+    workItemReleaseId: workItemRelease.releaseId,
+    submissionId: workshopSubmissionLineage.submissionId,
+    submissionDraftId: workshopSubmissionLineage.draftId,
+    submissionRevision: workshopSubmissionLineage.revision,
+    submissionSnapshotId: workshopSubmissionLineage.snapshotId,
+    submissionSnapshotHash: workshopSubmissionLineage.snapshotHash,
+    submissionValidationRunId: workshopSubmissionLineage.validationRunId,
+    submissionRulesetVersion: workshopSubmissionLineage.rulesetVersion,
+    submissionReportHash: workshopSubmissionLineage.reportHash,
+    submissionVersion: workshopSubmissionLineage.version,
+    submittedAt: workshopSubmissionLineage.submittedAt,
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopAuthoringDrafts.workItemId,
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopPackageVersionWorkflows.packageRecordId,
+    ),
+  ).leftJoin(
+    activeWorkflow,
+    and(
+      eq(activeWorkflow.packageRecordId, workshopPackages.packageRecordId),
+      isNull(activeWorkflow.completedAt),
+    ),
+  ).leftJoin(
+    baseRelease,
+    and(
+      eq(baseRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(baseRelease.releaseId, workshopPackageVersionWorkflows.baseReleaseId),
+    ),
+  ).leftJoin(
+    latestRelease,
+    and(
+      eq(latestRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(latestRelease.semverRank, 1),
+    ),
+  ).leftJoin(
+    workItemRelease,
+    and(
+      eq(workItemRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(workItemRelease.workItemId, workshopPackageVersionWorkflows.workItemId),
+    ),
+  ).leftJoin(
+    workshopSubmissionLineage,
+    eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, draftId),
+    authoringPackageAccessCondition(actor),
+  )).limit(1);
+
+  if (!row) return null;
+  const typedRow = row as AuthoringDraftContextRow;
+  if (
+    !typedRow.packageId
+    || !canReadPackage(actor, typedRow.packageType, typedRow.ownerProfileId)
+  ) {
+    return null;
+  }
+  if (
+    typedRow.baseReleaseId !== null
+    && (!typedRow.baseReleaseVersion || !typedRow.baseReleasePublishedAt)
+  ) {
+    return authoringReadIntegrityFailure('Workshop Draft base release is missing');
+  }
+  assertAuthoringDraftFreezeByWorkflow(typedRow.workflowStatus, typedRow.frozenAt);
+  if (typedRow.workflowStatus === 'published' && typedRow.workItemReleaseId === null) {
+    return authoringReadIntegrityFailure('Published Workshop workflow has no release');
+  }
+  if (typedRow.workflowStatus !== 'published' && typedRow.workItemReleaseId !== null) {
+    return authoringReadIntegrityFailure('Non-published Workshop workflow has a release');
+  }
+  const draft = await decodeDraft(transaction, typedRow);
+  return { actor, row: typedRow, draft };
+}

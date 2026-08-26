@@ -1,6 +1,6 @@
 import {
   workshopReviewDecisionHttpHandler,
-} from '../../../_lib/decision-runtime-handler';
+} from '../../../_lib/decision-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

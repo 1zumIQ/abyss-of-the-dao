@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   resolveWorkshopImageUploadCallbackUrl,
-  WorkshopImageAssetRuntimeConfigurationError,
-} from '@/modules/assets/server';
+  WorkshopImageUploadConfigurationError,
+} from '@/modules/assets/server/upload-configuration';
 
 describe('Workshop image asset runtime callback URL', () => {
   it.each([
@@ -43,7 +43,7 @@ describe('Workshop image asset runtime callback URL', () => {
     } catch (caught) {
       error = caught;
     }
-    expect(error).toBeInstanceOf(WorkshopImageAssetRuntimeConfigurationError);
+    expect(error).toBeInstanceOf(WorkshopImageUploadConfigurationError);
     expect(error).toMatchObject({ variableName: 'PUBLIC_SITE_ORIGIN' });
     if (origin) expect((error as Error).message).not.toContain(origin);
   });

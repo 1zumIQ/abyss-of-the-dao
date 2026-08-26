@@ -27,11 +27,15 @@ import {
   type ReviewLocatorOptions,
 } from './commands';
 import {
-  HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
-  RefreshActionButton,
   sendWorkshopMutation,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/client-http';
+import {
+  HighRiskConfirmDialog,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 import {
   executeReviewCommand,
   refreshReviewProjection,

@@ -53,7 +53,7 @@ import {
 } from './errors';
 import {
   verifyNormalizedPublicationImage,
-} from '#workshop/provider/image';
+} from '#workshop/provider/publication-image-verifier';
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,

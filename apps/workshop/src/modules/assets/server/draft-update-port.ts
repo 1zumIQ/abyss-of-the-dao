@@ -5,7 +5,7 @@ import type {
   ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 
 type Awaitable<Value> = Value | Promise<Value>;
 

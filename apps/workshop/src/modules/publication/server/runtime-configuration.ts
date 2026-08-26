@@ -15,7 +15,7 @@ import {
 } from '@/modules/publication/domain/shared';
 import {
   resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
+} from '#workshop/provider/blob-config';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
   type WorkshopRuntimeDatabaseConfig,

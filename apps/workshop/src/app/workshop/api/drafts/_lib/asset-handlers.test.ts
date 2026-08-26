@@ -5,7 +5,9 @@ import {
   type DeletedDraftAsset,
   type RenamedDraftAsset,
 } from '@/modules/authoring/domain';
-import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server';
+import type {
+  WorkshopAuthoringRequestService,
+} from '@/modules/authoring/server/request-service';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 
@@ -66,22 +68,8 @@ function serviceWith(
     throw new Error('Unexpected Workshop authoring request operation');
   };
   return {
-    createMod: unused,
-    createDlc: unused,
     createNextVersionDraft: unused,
-    updateBasic: unused,
     updateRelations: unused,
-    updateReadme: unused,
-    createStyle: unused,
-    updateStyle: unused,
-    deleteStyle: unused,
-    reorderStyles: unused,
-    createEntry: unused,
-    importEntries: unused,
-    updateEntry: unused,
-    convertEntry: unused,
-    deleteEntry: unused,
-    reorderEntries: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,

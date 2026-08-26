@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   overduePublication: vi.fn(),
 }));
 
-vi.mock('@/modules/cleanup/server/publisher', () => ({
+vi.mock('@/modules/cleanup/server/reconciliation', () => ({
   reconcileWorkshopCleanupOutbox: mocks.reconcile,
 }));
 

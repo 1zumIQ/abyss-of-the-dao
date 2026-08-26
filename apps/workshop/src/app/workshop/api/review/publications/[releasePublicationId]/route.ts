@@ -1,4 +1,6 @@
-import { workshopPublicationHttpHandlers } from '../_lib/runtime-handlers';
+import {
+  getWorkshopPublicationStatusHttpHandler,
+} from '../_lib/read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,8 +13,5 @@ export function GET(
   request: Request,
   context: WorkshopPublicationRouteContext,
 ): Promise<Response> {
-  return workshopPublicationHttpHandlers.getPublicationStatus(
-    request,
-    context.params,
-  );
+  return getWorkshopPublicationStatusHttpHandler(request, context.params);
 }
