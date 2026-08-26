@@ -1,6 +1,7 @@
 # ADR：Workshop PackageRelease 增加公开封面
 
-> 状态：Accepted（D-001 至 D-030 已确认；D-022 取代 D-012、D-013）
+> 状态：Accepted（D-001 至 D-031 已确认；D-022 取代 D-012、D-013，D-031 取代
+> D-009、D-017 的目录几何）
 >
 > 日期：2026-07-26
 >
@@ -94,11 +95,14 @@ manifest、ReleaseDocument 或 Registry Index，也不改变资源计数。
 标题仍由卡片现有文本内容提供；内联 SVG 是同一事实的装饰性视觉表达，不能成为
 搜索、身份或无障碍名称的第二事实源。
 
-### D-009：卡片使用 16:9 顶部媒体位
+### D-009：卡片使用 16:9 顶部媒体位（目录几何已由 D-031 取代）
 
 `PackageCard` 顶部增加通栏 `16:9` 媒体位。真实图片使用居中的
 `object-fit: cover`，标题占位 SVG 使用相同比例。编辑器不增加裁切、焦点或卡片构图
 字段；视觉裁切只属于当前卡片呈现，不能改变图片内容身份。
+
+D-031 保留“视觉裁切属于展示、不改变图片身份”的原则，但目录已经改为横向紧凑卡片，
+不再使用本节记录的顶部 16:9 几何。
 
 ### D-010：封面仍是可复用的普通 asset
 
@@ -289,6 +293,20 @@ mutation、submission closure 与 Registry thumbnail 选择共同实现，不进
 
 即使 Draft 中已经存在普通图片，该控件也不显示自动首图预览，不把首图包装成已设置的
 封面，也不提供选择入口。公开回退规则与显式封面 mutation 因而保持清晰分离。
+
+### D-031：完整规范图与展示裁切分离
+
+所有 managed image（包括 `assets/cover.webp`）在自动校正方向后只做不放大的完整画面
+缩放，并统一编码为无损 WebP。Sharp 使用 `fit: inside`，Cloudflare Images 使用
+`fit: scale-down`；主图和 LQIP 的提供方返回尺寸必须符合完整画面缩放投影，否则以
+`NORMALIZATION_FAILED` 失败关闭。上传、Draft、submission、PackageRelease、
+ReleaseDocument 与 Registry 都不保存裁切矩形、焦点、展示比例或横竖派生图。
+
+展示 surface 继续拥有自己的现有容器和居中 `object-fit: cover`：基本信息封面预览保持
+16:9，创作中心作品列表缩略图保持 4:3，公开目录与发布者列表保持当前横向紧凑
+`PackageCard` 的左侧全高响应式媒体位。目录媒体位比例随当前卡片布局变化，不反向定义
+asset 比例；以后修改任一 surface 的几何，也不能改变上传字节或其它 surface。D-031
+只收敛资产与展示的所有权边界，不修改上述 UI 的结构、CSS、文案、响应式或视觉效果。
 
 ### D-030：标题占位图最多显示两行
 

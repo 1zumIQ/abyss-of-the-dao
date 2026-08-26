@@ -1,6 +1,6 @@
 ---
 feature: workshop-cover-frame-preservation
-status: designed
+status: in-progress
 updated: 2026-08-26
 branch: preview-cf
 commits: e2fb48a6cbe2af6163a0005c1056aafb7fd9333d..e2fb48a6cbe2af6163a0005c1056aafb7fd9333d
@@ -44,9 +44,11 @@ The Cloudflare Images adapter continues to request `fit: "scale-down"`. After de
 the provider's main WebP response and before producing LQIP, hash or persisted metadata,
 it verifies that the returned dimensions are the maximum bounded scale-down projection
 of the decoded source dimensions. A transposed projection is accepted because EXIF
-auto-orientation may swap the two axes. Provider rounding may differ by one output pixel;
-any larger divergence fails closed as `NORMALIZATION_FAILED`. The LQIP is separately
-verified as the bounded scale-down projection of the already-normalized main image.
+auto-orientation may swap the two axes. When scale-down is required, provider rounding
+may differ by one output pixel; an image that does not require resizing must retain its
+exact oriented dimensions. Any larger divergence fails closed as `NORMALIZATION_FAILED`.
+The LQIP is separately verified as the bounded scale-down projection of the
+already-normalized main image.
 
 The Sharp adapter retains its current `fit: "inside"` profile and existing pixel and
 dimension regressions. No protocol, database, ReleaseDocument, Registry or normalizer

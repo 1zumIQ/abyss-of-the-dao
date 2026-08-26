@@ -68,6 +68,49 @@ function checkDimensions(width: number, height: number): void {
   }
 }
 
+type ImageDimensions = Readonly<{ width: number; height: number }>;
+
+function isBoundedScaleDownProjection(
+  source: ImageDimensions,
+  actual: ImageDimensions,
+  maximumEdge: number,
+): boolean {
+  const scale = Math.min(1, maximumEdge / Math.max(source.width, source.height));
+  const expectedWidth = source.width * scale;
+  const expectedHeight = source.height * scale;
+  const roundingTolerance = scale < 1 ? 1 : 0;
+
+  return actual.width <= source.width
+    && actual.height <= source.height
+    && actual.width <= maximumEdge
+    && actual.height <= maximumEdge
+    && Math.abs(actual.width - expectedWidth) <= roundingTolerance
+    && Math.abs(actual.height - expectedHeight) <= roundingTolerance;
+}
+
+function requireBoundedScaleDownProjection(
+  source: ImageDimensions,
+  actual: ImageDimensions,
+  maximumEdge: number,
+  allowOrientationTranspose = false,
+): void {
+  if (
+    isBoundedScaleDownProjection(source, actual, maximumEdge)
+    || (
+      allowOrientationTranspose
+      && isBoundedScaleDownProjection({
+        width: source.height,
+        height: source.width,
+      }, actual, maximumEdge)
+    )
+  ) return;
+
+  throw new WorkshopImageError(
+    'NORMALIZATION_FAILED',
+    'Image provider did not preserve the complete source frame',
+  );
+}
+
 function requireBudget(options: NormalizeWorkshopImageOptions): Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
@@ -210,6 +253,12 @@ export async function normalizeWorkshopImage(
   assertBudget(budget);
 
   const normalizedInfo = inspectNormalizedWebp(normalized, { lossless: true });
+  requireBoundedScaleDownProjection(
+    sourceInfo,
+    normalizedInfo,
+    WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+    true,
+  );
   const [lqip, digest] = await Promise.all([
     transform(
       normalized,
@@ -222,6 +271,11 @@ export async function normalizeWorkshopImage(
   ]);
   assertBudget(budget);
   const lqipInfo = inspectNormalizedWebp(lqip, { lossless: false });
+  requireBoundedScaleDownProjection(
+    normalizedInfo,
+    lqipInfo,
+    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+  );
   if (
     lqipInfo.width > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
     || lqipInfo.height > WORKSHOP_IMAGE_NORMALIZATION_PROFILE.lqip.maxEdge
