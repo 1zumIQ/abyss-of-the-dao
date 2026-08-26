@@ -2499,6 +2499,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
+        importPath:
+          '@/modules/registry/server/metadata-queue-publisher',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
         importPath:
           '@/modules/registry/server/private-artifact-signer-port',
@@ -2508,6 +2514,12 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/server/publication/maintenance.ts',
         importPath:
           '@/modules/registry/server/publication/maintenance',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/publication/metadata-queue.ts',
+        importPath:
+          '@/modules/registry/server/publication/metadata-queue',
       },
       {
         entryFile:
@@ -3302,6 +3314,22 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'workshop.cloudflare-queue-api',
+    sourceRoot: 'apps/workshop/src/platform/cloudflare-queue-api.ts',
+    entryFile: 'apps/workshop/src/platform/cloudflare-queue-api.ts',
+    importPath: '@/platform/cloudflare-queue-api',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.registry-metadata-queue.topology',
+    sourceRoot:
+      'apps/workshop/src/platform/registry-metadata-queue-topology.ts',
+    entryFile:
+      'apps/workshop/src/platform/registry-metadata-queue-topology.ts',
+    importPath: '@/platform/registry-metadata-queue-topology',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.workflow-dispatch.policy',
     sourceRoot:
       'apps/workshop/src/platform/workflow-dispatch/policy.ts',
@@ -3390,13 +3418,19 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
-        importPath: '#workshop/provider/publication-image-verifier',
+          'apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts',
+        importPath:
+          '@/platform/providers/cloudflare/registry-metadata-consumer',
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/maintenance-targets.ts',
-        importPath: '#workshop/provider/maintenance-targets',
+          'apps/workshop/src/platform/providers/cloudflare/registry-metadata-queue.ts',
+        importPath: '#workshop/provider/registry-metadata-queue',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
+        importPath: '#workshop/provider/publication-image-verifier',
       },
       {
         entryFile:
@@ -3464,12 +3498,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
         importPath:
           '@/platform/providers/cloudflare/workflows/validation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/vercel/maintenance-targets.ts',
-        importPath:
-          '@/platform/providers/vercel/maintenance-targets',
       },
       {
         entryFile:
@@ -4766,6 +4794,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.publication.domain' },
   { from: 'workshop.registry.server', to: 'workshop.publication.server' },
   { from: 'workshop.registry.server', to: 'workshop.registry.domain' },
+  { from: 'workshop.registry.server', to: 'workshop.observability.server' },
   { from: 'workshop.registry.server', to: 'workshop.validation.domain' },
   { from: 'workshop.registry.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
@@ -4865,6 +4894,10 @@ const catalogDataAllowedEdges = [
 
 const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   {
+    from: 'workshop.cloudflare-queue-api',
+    to: 'workshop.observability',
+  },
+  {
     from: 'workshop.observability.client',
     to: 'workshop.observability',
   },
@@ -4925,6 +4958,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },
   { from: 'workshop.providers.server', to: 'workshop.cleanup.domain' },
+  {
+    from: 'workshop.providers.server',
+    to: 'workshop.cloudflare-queue-api',
+  },
   { from: 'workshop.providers.server', to: 'workshop.blob.server' },
   { from: 'workshop.providers.server', to: 'workshop.database.contract' },
   { from: 'workshop.providers.server', to: 'workshop.database.schema' },
@@ -4938,6 +4975,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.publication.server' },
   { from: 'workshop.providers.server', to: 'workshop.publication.workflow' },
   { from: 'workshop.providers.server', to: 'workshop.registry.domain' },
+  {
+    from: 'workshop.providers.server',
+    to: 'workshop.registry-metadata-queue.topology',
+  },
   { from: 'workshop.providers.server', to: 'workshop.registry.server' },
   { from: 'workshop.providers.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.providers.server', to: 'workshop.validation.domain' },

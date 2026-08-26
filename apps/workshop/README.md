@@ -8,6 +8,17 @@ pnpm cloudflare-builds:deploy
 pnpm cloudflare-builds:upload
 ```
 
+`cloudflare-builds:deploy` 是活动 Preview/Production deployment 入口：部署前只读确认目标
+Registry metadata Queue，`wrangler deploy` 成功后发送一条
+`card_manifest_reconciliation` 唤醒消息。`cloudflare-builds:upload` 只上传隔离 version，不切换活动
+deployment，因此不发送 Registry 消息。本地 `workshop:deploy:publish:cloudflare:*` 与
+`workshop:deploy:cloudflare:*` 复用同一 hook；prepare、check/dry-run、build 与 Vercel 路径均不触发。
+
+Registry metadata 的正常异步执行由每环境唯一的 Cloudflare Queue 唤醒，既有 Registry
+publication request ledger 继续拥有 FIFO、writer lease、失败事实与 generation/CAS。双小时 Cron
+只补偿三条 cleanup Outbox、观测 overdue，并发送一次 Registry scheduled reconciliation；旧的
+Registry maintenance HTTP route、跨环境 relay 与 `registry:publish:*` CLI 已删除。
+
 本地开发使用仓库根目录的 `pnpm dev:workshop:cloudflare`（Vercel 运行时用
 `pnpm dev:workshop:vercel`）。Git 分支、构建变量、监视路径和发布边界以
 [`docs/architecture/cloudflare-workers-builds-runtime.md`](../../docs/architecture/cloudflare-workers-builds-runtime.md)

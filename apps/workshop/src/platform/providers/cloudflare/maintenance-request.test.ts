@@ -2,19 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   refreshWorkshopConsumerPages,
-  runWorkshopRegistryMaintenanceInRequestContext,
 } from './maintenance-request';
 
 const previewSecret = 'cHJldmlldy1pbnRlcm5hbC1tYWludGVuYW5jZS1zZWNyZXQ';
 const productionSecret = 'cHJvZHVjdGlvbi1pbnRlcm5hbC1jcm9uLXNlY3JldA';
-
-const execution = Object.freeze({
-  initialDrain: { succeededCount: 1, recoveredCount: 1, hasMore: false },
-  action: {
-    kind: 'none' as const,
-    reason: 'current' as const,
-  },
-});
 
 function environment(
   target: 'development' | 'preview' | 'production',
@@ -96,70 +87,4 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     }));
   });
 
-  it('strictly decodes the local Registry maintenance result', async () => {
-    const dispatch = vi.fn(async (request: Request) => {
-      expect(new URL(request.url).pathname).toBe(
-        '/workshop/api/internal/maintenance/registry',
-      );
-      expect(request.headers.get('accept')).toBe('application/json');
-      return Response.json({
-        schemaVersion: 1,
-        data: {
-          environment: 'preview',
-          local: execution,
-          relayedPreview: null,
-        },
-      });
-    });
-
-    await expect(runWorkshopRegistryMaintenanceInRequestContext(
-      dispatch,
-      environment('preview'),
-    )).resolves.toEqual(execution);
-  });
-
-  it.each([
-    ['invalid schema', { unexpected: true }],
-    ['unexpected root field', {
-      schemaVersion: 1,
-      unexpectedRoot: true,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: null,
-      },
-    }],
-    ['unexpected data field', {
-      schemaVersion: 1,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: null,
-        unexpectedData: true,
-      },
-    }],
-    ['wrong environment', {
-      schemaVersion: 1,
-      data: {
-        environment: 'production',
-        local: execution,
-        relayedPreview: null,
-      },
-    }],
-    ['unexpected relay', {
-      schemaVersion: 1,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: execution,
-      },
-    }],
-  ])('rejects a Registry response with %s', async (_label, payload) => {
-    await expect(runWorkshopRegistryMaintenanceInRequestContext(
-      async () => Response.json(payload),
-      environment('preview'),
-    )).rejects.toMatchObject({
-      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
-    });
-  });
 });

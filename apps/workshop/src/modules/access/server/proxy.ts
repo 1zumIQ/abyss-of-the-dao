@@ -29,7 +29,6 @@ export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
 
 const WORKSHOP_MAINTENANCE_PATHS = new Set([
   '/workshop/api/internal/maintenance/consumer-cache',
-  '/workshop/api/internal/maintenance/registry',
 ]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';

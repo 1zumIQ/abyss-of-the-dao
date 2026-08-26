@@ -39,6 +39,7 @@ export type WorkshopPackageReleaseModerationPersistenceResult =
   | Readonly<{
       ok: true;
       value: WorkshopPackageReleaseModerationMutationV1;
+      registryRequestId: string | null;
     }>
   | Readonly<{
       ok: false;

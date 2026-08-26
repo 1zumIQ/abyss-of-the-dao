@@ -9,9 +9,6 @@ import {
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
 } from '@/modules/administration/server/drizzle-cleanup-administration';
-import type {
-  RegistryMaintenanceExecutionV1,
-} from '@/modules/registry/server/publication/maintenance';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -25,11 +22,11 @@ export type WorkshopScheduledMaintenanceResult = Readonly<{
   assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  registry: PromiseSettledResult<RegistryMaintenanceExecutionV1>;
+  registry: PromiseSettledResult<void>;
 }>;
 
 export type WorkshopScheduledMaintenanceDependencies = Readonly<{
-  runRegistryMaintenance: () => Promise<RegistryMaintenanceExecutionV1>;
+  sendRegistryReconciliation: () => Promise<void>;
 }>;
 
 function requireDeployedEnvironment(
@@ -100,7 +97,8 @@ async function reconcileCleanupLane(
 
 /**
  * Reconciles only already-committed Queue handoffs. Domain cleanup remains
- * exclusively owned by Queue consumers; Registry keeps its independent Cron.
+ * exclusively owned by Queue consumers. Registry Cron only wakes the same
+ * Queue for committed-request reconciliation and descriptor renewal.
  */
 export async function runWorkshopScheduledMaintenance(
   scheduledAt: number,
@@ -144,8 +142,8 @@ export async function runWorkshopScheduledMaintenance(
         'observe_overdue_publication_cleanup',
       )
     )),
-    runBranch('registry', 'run_registry_maintenance', () => (
-      dependencies.runRegistryMaintenance()
+    runBranch('registry', 'reconcile_registry_metadata_queue', () => (
+      dependencies.sendRegistryReconciliation()
     )),
   ]);
 

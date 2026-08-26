@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/cloudflare';
 
 import {
   runWorkshopScheduledMaintenance,
-} from '#workshop/provider/scheduled-maintenance';
+} from '@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance';
 import {
   loadWorkshopImageAssetMaintenanceOperations,
 } from '@/app/workshop/api/_lib/image-asset-maintenance-operations';
@@ -15,11 +15,20 @@ import {
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import {
-  runWorkshopRegistryMaintenanceInRequestContext,
+  refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
 import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
+import {
+  routeWorkshopRegistryMetadataQueueBatch,
+} from '@/platform/providers/cloudflare/registry-metadata-consumer';
+import {
+  publishWorkshopRegistryMetadataQueueMessage,
+} from '@/modules/registry/server/metadata-queue-publisher';
+import {
+  getWorkshopPublicationRegistryRuntime,
+} from '@/modules/publication/server/registry-publication-runtime';
 
 export {
   WorkshopReleasePublicationWorkflow,
@@ -34,26 +43,43 @@ const workshopCloudflareHandler = {
     return handler.fetch(request, workerEnv, context);
   },
 
-  async scheduled(controller, workerEnv, context) {
+  async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     await runWorkshopScheduledMaintenance(
       controller.scheduledTime,
       workerEnv.DAOYUAN_ENVIRONMENT,
       {
-        runRegistryMaintenance: () => (
-          runWorkshopRegistryMaintenanceInRequestContext(
-            request => Promise.resolve(
-              handler.fetch(request, workerEnv, context),
-            ),
-            workerEnv,
-          )
+        sendRegistryReconciliation: () => (
+          publishWorkshopRegistryMetadataQueueMessage({
+            kind: 'scheduled_reconciliation',
+          })
         ),
       },
     );
   },
 
-  async queue(batch, workerEnv) {
+  async queue(batch, workerEnv, context) {
     registerWorkshopObservability();
+    const handled = await routeWorkshopRegistryMetadataQueueBatch(
+      batch,
+      workerEnv,
+      {
+        getDrainer: () => (
+          getWorkshopPublicationRegistryRuntime().metadataQueueDrainer
+        ),
+        getMaintenanceService: () => (
+          getWorkshopPublicationRegistryRuntime().maintenanceService
+        ),
+        refreshConsumerPages: () => refreshWorkshopConsumerPages(
+          request => Promise.resolve(
+            handler.fetch(request, workerEnv, context),
+          ),
+          workerEnv,
+        ),
+        sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+      },
+    );
+    if (handled) return;
     await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
       getAssetService: loadWorkshopImageAssetMaintenanceOperations,
       getPublicationService: getWorkshopPublicationCleanupService,

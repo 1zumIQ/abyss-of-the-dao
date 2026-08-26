@@ -71,8 +71,6 @@ describe('monorepo operational safety', () => {
       'sync:script:cdn-cache',
       'release:script:preview',
       'release:script:prod',
-      'workshop:registry:publish:cloudflare:preview',
-      'workshop:registry:publish:vercel:production',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
     }
@@ -114,15 +112,18 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('makes Workshop Registry writes provider- and target-explicit', () => {
+  it('keeps destructive Workshop Registry rebuilds target-explicit', () => {
     expect(rootPackage.scripts).toMatchObject({
-      'workshop:registry:publish:cloudflare:preview':
-        'pnpm --filter @daoyuan/workshop registry:publish:cloudflare:preview',
-      'workshop:registry:publish:vercel:production':
-        'pnpm --filter @daoyuan/workshop registry:publish:vercel:production',
       'workshop:registry:rebuild-empty:cloudflare:preview':
         'pnpm --filter @daoyuan/workshop registry:rebuild-empty:cloudflare:preview',
     });
+    for (const removedCommand of [
+      'workshop:registry:publish:cloudflare:preview',
+      'workshop:registry:publish:cloudflare:production',
+      'workshop:registry:publish:vercel:production',
+    ]) {
+      expect(rootPackage.scripts).not.toHaveProperty(removedCommand);
+    }
     for (const ambiguousName of [
       'publish:registry:preview',
       'publish:registry:prod',

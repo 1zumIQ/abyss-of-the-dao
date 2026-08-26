@@ -525,7 +525,11 @@ async function mutateRelease(
   const initialReplay = await readReplay(transaction, action, record);
   if (initialReplay?.kind === 'conflict') return mutationIdConflict;
   if (initialReplay?.kind === 'exact') {
-    return { ok: true, value: initialReplay.mutation };
+    return {
+      ok: true,
+      value: initialReplay.mutation,
+      registryRequestId: null,
+    };
   }
 
   const canonicalPackageId = await lockPublishedPackage(
@@ -549,7 +553,11 @@ async function mutateRelease(
   const replay = await readReplay(transaction, action, record);
   if (replay?.kind === 'conflict') return mutationIdConflict;
   if (replay?.kind === 'exact') {
-    return { ok: true, value: replay.mutation };
+    return {
+      ok: true,
+      value: replay.mutation,
+      registryRequestId: null,
+    };
   }
 
   if (!matchesExpectedState(before, record.command)) return stateConflict;
@@ -600,7 +608,11 @@ async function mutateRelease(
   if (!claimed) {
     const claimedReplay = await readReplay(transaction, action, record);
     if (claimedReplay?.kind === 'exact') {
-      return { ok: true, value: claimedReplay.mutation };
+      return {
+        ok: true,
+        value: claimedReplay.mutation,
+        registryRequestId: null,
+      };
     }
     return mutationIdConflict;
   }
@@ -631,7 +643,11 @@ async function mutateRelease(
   if (prepared.kind !== expectedKind) {
     abortClaimedMutation('Registry prepared the wrong Workshop release mutation');
   }
-  return { ok: true, value: mutationResult(record.command, after) };
+  return {
+    ok: true,
+    value: mutationResult(record.command, after),
+    registryRequestId: prepared.requestId,
+  };
 }
 
 export function createDrizzleWorkshopPackageReleaseModerationPersistence(

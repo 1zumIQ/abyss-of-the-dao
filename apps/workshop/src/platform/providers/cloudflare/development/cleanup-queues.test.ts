@@ -26,8 +26,8 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     const error = await failure.catch(cause => cause);
 
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
-      code: 'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID',
+      kind: 'WorkshopCloudflareQueueApiError',
+      code: 'QUEUE_CONFIGURATION_INVALID',
       phase: 'configuration',
     });
     await expect(failure).rejects.not.toThrow(/payload|token|undefined/u);
@@ -90,10 +90,10 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     const error = await failure.catch(cause => cause);
 
     await expect(failure).rejects.toThrow(
-      'Cloudflare development Queue is unavailable',
+      'Cloudflare Queue is unavailable',
     );
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_UNAVAILABLE',
       phase: 'inventory',
       providerStatus: 200,
@@ -114,7 +114,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     ).catch(cause => cause);
 
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_REQUEST_FAILED',
       phase: 'inventory',
       providerStatus: 503,
@@ -147,7 +147,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
     const error = await failure.catch(cause => cause);
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_FORBIDDEN',
       phase: 'push',
       providerStatus: 403,
@@ -175,7 +175,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     ).catch(cause => cause);
 
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_REQUEST_FAILED',
       phase: 'push',
       providerStatus: 429,
@@ -202,7 +202,7 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     ).catch(cause => cause);
 
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_PUSH_RESPONSE_INVALID',
       phase: 'push',
       providerStatus: 200,
@@ -219,11 +219,11 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
       'asset_expiry',
       { private: 'payload' },
     );
-    await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
+    await expect(failure).rejects.toThrow('Cloudflare Queue inventory is invalid');
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
     const error = await failure.catch(cause => cause);
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
+      kind: 'WorkshopCloudflareQueueApiError',
       code: 'QUEUE_INVENTORY_RESPONSE_INVALID',
       phase: 'inventory',
       providerStatus: 200,
@@ -252,8 +252,8 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
 
     expect(() => projectWorkshopCleanupQueueFailure(error)).not.toThrow();
     expect(projectWorkshopCleanupQueueFailure(error)).toEqual({
-      kind: 'WorkshopDevelopmentCleanupQueueError',
-      code: 'DEVELOPMENT_QUEUE_CONFIGURATION_INVALID',
+      kind: 'WorkshopCloudflareQueueApiError',
+      code: 'QUEUE_CONFIGURATION_INVALID',
       phase: 'configuration',
     });
   });
