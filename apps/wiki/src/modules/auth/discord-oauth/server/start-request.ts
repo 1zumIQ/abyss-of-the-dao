@@ -1,26 +1,23 @@
 import 'server-only';
 
 import {
+  discordAuthStartRequestCodec,
   dpopAttemptIdSchema,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
+  type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import {
-  isAuthRequestId,
-  isAuthSurface,
-  isAuthWindowMode,
-  type AuthSurface,
-  type AuthWindowMode,
-} from '@daoyuan/auth/contracts';
+  contentLengthExceedsLimit,
+  hasIdentityContentEncoding,
+  parseUtf8Json,
+  readBoundedRequestBody,
+} from '@/platform/http';
 import { normalizeAuthReturnTo } from './oauth-state';
 
-export type DiscordOAuthStartRequest =
-  | {
-      surface: AuthSurface;
-      mode: AuthWindowMode;
-      returnTo: string;
-      requestId?: string;
-    }
+const MAX_DISCORD_AUTH_START_BODY_BYTES = 4_096;
+
+export type DiscordOAuthAttemptStartRequest =
   | {
       surface: 'embed';
       mode: 'external';
@@ -32,7 +29,15 @@ export type DiscordOAuthStartRequest =
       attemptId: string;
     };
 
-function hasOnlySingleValues(params: URLSearchParams, allowedKeys: ReadonlySet<string>): boolean {
+function supportedJsonContentType(value: string | null): boolean {
+  if (!value) return false;
+  return /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu.test(value);
+}
+
+function hasOnlySingleValues(
+  params: URLSearchParams,
+  allowedKeys: ReadonlySet<string>,
+): boolean {
   const counts = new Map<string, number>();
   for (const key of params.keys()) {
     if (!allowedKeys.has(key)) return false;
@@ -41,10 +46,44 @@ function hasOnlySingleValues(params: URLSearchParams, allowedKeys: ReadonlySet<s
   return [...counts.values()].every((count) => count === 1);
 }
 
-export function parseDiscordOAuthStartRequest(
+export async function parseDiscordOAuthStartRequest(
+  request: Request,
+  authOrigin: string,
+): Promise<DiscordAuthStartRequest | null> {
+  if (
+    contentLengthExceedsLimit(
+      request.headers.get('content-length'),
+      MAX_DISCORD_AUTH_START_BODY_BYTES,
+    )
+    || !hasIdentityContentEncoding(request.headers.get('content-encoding'))
+    || !supportedJsonContentType(request.headers.get('content-type'))
+  ) return null;
+
+  let body: Awaited<ReturnType<typeof readBoundedRequestBody>>;
+  try {
+    body = await readBoundedRequestBody(request, MAX_DISCORD_AUTH_START_BODY_BYTES);
+  } catch {
+    return null;
+  }
+  if (!body || body === 'too-large') return null;
+
+  let value: unknown;
+  try {
+    value = parseUtf8Json(body);
+  } catch {
+    return null;
+  }
+  const decoded = discordAuthStartRequestCodec.safeDecode(value);
+  if (!decoded.success) return null;
+  const parsed = decoded.data.data;
+  const returnTo = normalizeAuthReturnTo(parsed.returnTo, authOrigin);
+  return returnTo ? { ...parsed, returnTo } : null;
+}
+
+export function parseDiscordOAuthAttemptStartRequest(
   params: URLSearchParams,
   authOrigin: string,
-): DiscordOAuthStartRequest | null {
+): DiscordOAuthAttemptStartRequest | null {
   const modeValue = params.get('mode');
   if (modeValue === 'dpop') {
     if (!hasOnlySingleValues(params, new Set(['mode', 'attemptId']))) return null;
@@ -53,43 +92,23 @@ export function parseDiscordOAuthStartRequest(
       ? { mode: 'dpop', attemptId: attemptId! }
       : null;
   }
-  if (modeValue === 'external') {
-    if (!hasOnlySingleValues(
-      params,
-      new Set(['mode', 'surface', 'returnTo', 'attemptId']),
-    )) return null;
-    const returnTo = normalizeAuthReturnTo(params.get('returnTo'), authOrigin);
-    const attemptId = params.get('attemptId');
-    if (
-      params.get('surface') !== 'embed'
-      || !returnTo
-      || !isExternalAuthEmbedReturnTo(returnTo)
-      || !isExternalAuthAttemptId(attemptId)
-    ) return null;
-    return { surface: 'embed', mode: 'external', returnTo, attemptId };
-  }
-
+  if (modeValue !== 'external') return null;
   if (!hasOnlySingleValues(
     params,
-    new Set(['mode', 'surface', 'returnTo', 'requestId']),
+    new Set(['mode', 'surface', 'returnTo', 'attemptId']),
   )) return null;
-  const surfaceValue = params.get('surface');
   const returnTo = normalizeAuthReturnTo(params.get('returnTo'), authOrigin);
-  const requestIdValue = params.get('requestId');
-  const requestId = requestIdValue === null ? null : (
-    isAuthRequestId(requestIdValue) ? requestIdValue : null
-  );
+  const attemptId = params.get('attemptId');
   if (
-    !isAuthSurface(surfaceValue)
-    || !isAuthWindowMode(modeValue)
+    params.get('surface') !== 'embed'
     || !returnTo
-    || (requestIdValue !== null && !requestId)
-    || (surfaceValue === 'embed' && (modeValue !== 'popup' || !requestId))
+    || !isExternalAuthEmbedReturnTo(returnTo)
+    || !isExternalAuthAttemptId(attemptId)
   ) return null;
   return {
-    surface: surfaceValue,
-    mode: modeValue,
+    surface: 'embed',
+    mode: 'external',
     returnTo,
-    ...(requestId ? { requestId } : {}),
+    attemptId,
   };
 }

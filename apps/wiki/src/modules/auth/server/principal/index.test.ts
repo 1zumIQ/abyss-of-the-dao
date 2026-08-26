@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { createDiscordSessionToken } from '../../session/server';
 import { AuthConfigError, readAuthSessionRuntimeConfig } from '../config';
 import { readAuthPrincipal } from './index';
@@ -17,7 +18,7 @@ describe('server-only Auth principal', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: 'a_abcdef123456',
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
     const request = new Request('http://127.0.0.1:3000/api/v1/characters/applause/quota', {
       headers: { Cookie: `${config.primaryCookieName}=${created.token}` },
     });
@@ -35,7 +36,7 @@ describe('server-only Auth principal', () => {
       username: 'embed_user',
       displayName: '嵌入道友',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
     const url = 'http://127.0.0.1:3000/api/v1/characters/applause/quota';
     const expectedPrincipal = {
       provider: 'discord',

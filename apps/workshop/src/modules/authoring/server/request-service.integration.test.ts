@@ -8,6 +8,7 @@ import {
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
@@ -65,7 +66,7 @@ async function createRequest(cookieName = 'daoyuan-session-development') {
     username: 'snow',
     displayName: 'Snow',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environmentValues));
+  }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION);
   return new Request('https://daoyuan.example/workshop/api/authoring', {
     headers: { Cookie: `${cookieName}=${token}` },
   });

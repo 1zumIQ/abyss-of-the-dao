@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
+} from '@daoyuan/auth/contracts';
 import sitemap from './sitemap';
 import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
@@ -36,6 +40,17 @@ describe('Sitemap & Robots routing files', () => {
         changeFrequency: 'daily',
         priority: 1.0,
       });
+      const legalLastModified = new Date(
+        `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
+      );
+      for (const document of DAOYUAN_WIKI_LEGAL_DOCUMENTS) {
+        expect(result).toContainEqual({
+          url: `https://test-daoyuan.vercel.app${document.href}`,
+          lastModified: legalLastModified,
+          changeFrequency: 'yearly',
+          priority: 0.3,
+        });
+      }
 
       // Check version pages
       expect(result).toContainEqual({

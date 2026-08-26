@@ -3,6 +3,7 @@
  */
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type { Redis } from '@upstash/redis';
 import {
   assertRedisKeysCleaned,
@@ -20,7 +21,7 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
   const environment = 'development' as const;
   const attemptId = randomBytes(24).toString('base64url');
   const namespace = randomUUID().replace(/-/gu, '');
-  const key = `daoyuan:auth:${environment}:external-embed-attempt:v1:${attemptId}`;
+  const key = `daoyuan:auth:${environment}:external-embed-attempt:v2:${attemptId}`;
   const digest = 'd'.repeat(64);
   let redis: Redis;
   let repository: RedisExternalEmbedAttemptRepository;
@@ -39,12 +40,17 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
   });
 
   it('preserves TTL across CAS transitions and consumes the first result with GETDEL', async () => {
-    await expect(repository.create(attemptId, digest, 300)).resolves.toBe(true);
+    await expect(repository.create(
+      attemptId,
+      digest,
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      300,
+    )).resolves.toBe(true);
     const createdTtl = await redis.ttl(key);
     expect(createdTtl).toBeGreaterThan(240);
 
-    await expect(repository.claim(attemptId)).resolves.toBe(true);
-    await expect(repository.claim(attemptId)).resolves.toBe(false);
+    await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(repository.claim(attemptId)).resolves.toBeNull();
     const startedTtl = await redis.ttl(key);
     expect(startedTtl).toBeGreaterThan(240);
     expect(startedTtl).toBeLessThanOrEqual(createdTtl);
@@ -64,6 +70,7 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
     await expect(repository.consume(attemptId)).resolves.toEqual({
       status: 'completed',
       secretDigest: digest,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       result: { ok: true, sessionToken: 'provider-session-token' },
     });
     await expect(repository.consume(attemptId)).resolves.toBeNull();

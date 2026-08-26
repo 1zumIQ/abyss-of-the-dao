@@ -7,6 +7,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
@@ -47,6 +48,7 @@ async function credential() {
     WIKI_APPLAUSE_CONSUMER_POLICY,
     SUBJECT,
     jkt,
+    DAOYUAN_WIKI_LEGAL_VERSION,
     CONFIG,
     NOW,
   );

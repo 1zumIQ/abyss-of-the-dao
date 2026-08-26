@@ -1,13 +1,22 @@
 'use client';
 
-import type { ComponentType, ReactNode } from 'react';
+import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  type AuthPromptState,
+} from '@daoyuan/auth/contracts';
+import { LegalConsent } from '@daoyuan/ui/legal-consent';
+import {
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import {
   ExternalLink,
   LogIn,
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
-import type { AuthPromptState } from '@daoyuan/auth/contracts';
 
 type DialogRootProps = {
   children?: ReactNode;
@@ -42,13 +51,47 @@ function DiscordDisclosure() {
   );
 }
 
-function DiscordLoginButton({ onClick }: { onClick: () => void }) {
+function DiscordLoginButton({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
-    <button type="button" className="c-auth-button c-auth-button--discord" onClick={onClick}>
+    <button
+      type="button"
+      className="c-auth-button c-auth-button--discord"
+      disabled={disabled}
+      onClick={onClick}
+    >
       <LogIn aria-hidden="true" />
       使用 Discord 登录
       <ExternalLink aria-hidden="true" />
     </button>
+  );
+}
+
+function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
+  const [legalAccepted, setLegalAccepted] = useState(false);
+
+  return (
+    <>
+      <LegalConsent
+        checked={legalAccepted}
+        documents={DAOYUAN_WIKI_LEGAL_DOCUMENTS}
+        version={DAOYUAN_WIKI_LEGAL_VERSION}
+        onCheckedChange={setLegalAccepted}
+      />
+      <DiscordLoginButton
+        disabled={!legalAccepted}
+        onClick={() => {
+          if (!legalAccepted) return;
+          setLegalAccepted(false);
+          onLogin();
+        }}
+      />
+    </>
   );
 }
 
@@ -83,7 +126,7 @@ export function AuthPromptDialog({
         <DiscordDisclosure />
         {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
-        {loginReady ? <DiscordLoginButton onClick={onLogin} /> : null}
+        {loginReady && state.open ? <AuthPromptLoginAction onLogin={onLogin} /> : null}
       </DialogContent>
     </Dialog>
   );

@@ -4,11 +4,12 @@ import {
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { daoyuanWikiLegalVersionSchema } from './legal';
 
-export const DPOP_CONSUMER_SCHEMA_VERSION = 1 as const;
-export const DPOP_GRANT_SCHEMA_VERSION = 1 as const;
+export const DPOP_CONSUMER_SCHEMA_VERSION = 2 as const;
+export const DPOP_GRANT_SCHEMA_VERSION = 2 as const;
 export const DPOP_GRANT_TYPE = 'daoyuan-dpop-grant+jwt' as const;
-export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v1' as const;
+export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v2' as const;
 export const DPOP_GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const WIKI_APPLAUSE_CONSUMER_POLICY_ID = 'wiki.applause.v1' as const;
 export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID =
@@ -39,6 +40,7 @@ const boundDpopAttemptDataSchema = z.object({
   attemptId: dpopAttemptIdSchema,
   consumerPolicyId: consumerPolicyIdSchema,
   jkt: dpopJwkThumbprintSchema,
+  legalVersion: daoyuanWikiLegalVersionSchema,
 });
 const boundDpopAttemptEnvelopeSchema = createEnvelopeSchema(
   DPOP_CONSUMER_SCHEMA_VERSION,

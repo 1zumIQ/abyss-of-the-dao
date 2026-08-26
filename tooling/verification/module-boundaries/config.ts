@@ -4221,6 +4221,7 @@ const uiEntryFamilySourceIds = [
   'ui.image-handoff',
   'ui.image-next',
   'ui.label',
+  'ui.legal-consent',
   'ui.mobile-shell',
   'ui.native-select',
   'ui.navigation-menu',
@@ -4240,6 +4241,7 @@ const uiEntryFamilySourceIds = [
   'ui.mobile-shell-styles',
   'ui.account-settings-dialog-styles',
   'ui.dialog-styles',
+  'ui.legal-consent-styles',
 ] as const;
 
 const uiEntryFamilyTargetIds = [
@@ -4259,6 +4261,7 @@ const uiEntryFamilyTargetIds = [
   'ui.image-handoff',
   'ui.image-next',
   'ui.label',
+  'ui.legal-consent',
   'ui.mobile-shell',
   'ui.native-select',
   'ui.navigation-menu',
@@ -4278,6 +4281,7 @@ const uiEntryFamilyTargetIds = [
   'ui.mobile-shell-styles',
   'ui.account-settings-dialog-styles',
   'ui.dialog-styles',
+  'ui.legal-consent-styles',
 ] as const;
 
 const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
@@ -4849,6 +4853,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
   { from: 'workshop.shell.ui', to: 'ui.intent-prefetch-link' },
+  { from: 'workshop.shell.ui', to: 'ui.legal-consent' },
   { from: 'workshop.shell.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.shell.ui', to: 'ui.popover' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },

@@ -1,8 +1,10 @@
 # Auth DPoP v2 持久化消费者凭据规格
 
-状态：Draft（2026-07-24，目标契约已定稿，尚未实施）
+状态：历史目标设计（2026-07-24）；实现后的当前 wire 版本与兼容范围以
+[`discord-auth-spec.md`](./discord-auth-spec.md) 和
+[`schema-evolution.md`](./schema-evolution.md) 为权威。
 
-架构决策见 [`2026-07-24-persistent-dpop-consumer-grants.md`](../decisions/2026-07-24-persistent-dpop-consumer-grants.md)。当前已实施的 Cookie/DPoP v1 行为仍以 [`discord-auth-spec.md`](./discord-auth-spec.md) 为权威；本文只定义 DPoP v2 目标，不得据此声称任一运行环境已经部署。
+架构决策见 [`2026-07-24-persistent-dpop-consumer-grants.md`](../decisions/2026-07-24-persistent-dpop-consumer-grants.md)。本文保留最初定稿时的 v1 lineage 与发布推导，不应被当作当前 wire schema 清单，也不得据此声称任一运行环境已经完成协调部署。
 
 ## 1. 目标
 

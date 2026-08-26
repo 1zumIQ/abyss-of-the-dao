@@ -1,14 +1,14 @@
 import type {
   AuthResultChannelMessage,
   AuthSessionResponse,
-  AuthSurface as ProtocolAuthSurface,
-  AuthWindowMode,
   BoundDpopAttemptEnvelope,
   DpopAttemptCreateResponse,
   DpopAttemptResultResponse,
   DpopTokenExchangeError,
   DpopTokenExchangeRequest,
   DpopTokenExchangeSuccess,
+  DiscordAuthStartRequest,
+  DiscordAuthStartResponse,
   ExternalAuthAttemptCreateResponse,
   ExternalAuthAttemptResultResponse,
   PendingAuthRedirect,
@@ -45,7 +45,7 @@ export type AuthDpopPersistentCredential = Readonly<{
 }>;
 
 export type AuthDpopPersistentState = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 2;
   generation: string;
   credential: AuthDpopPersistentCredential | null;
 }>;
@@ -95,6 +95,10 @@ export type AuthDpopConsumerPort = Readonly<{
 }>;
 
 export type AuthHttpPort = Readonly<{
+  createDiscordStart(
+    request: DiscordAuthStartRequest,
+    signal: AbortSignal,
+  ): Promise<AuthHttpResult<DiscordAuthStartResponse>>;
   readSession(signal?: AbortSignal): Promise<AuthHttpResult<AuthSessionResponse>>;
   probeEmbedCookie(signal: AbortSignal): Promise<AuthHttpResult<'available'>>;
   bootstrapEmbedSession(grant: string, signal: AbortSignal): Promise<AuthEmptyHttpResult>;
@@ -102,6 +106,7 @@ export type AuthHttpPort = Readonly<{
   logout(signal: AbortSignal): Promise<AuthEmptyHttpResult>;
   createExternalAttempt(
     returnTo: string,
+    legalVersion: DiscordAuthStartRequest['legalVersion'],
     signal: AbortSignal,
   ): Promise<AuthHttpResult<ExternalAuthAttemptCreateResponse>>;
   pollExternalAttempt(
@@ -138,15 +143,8 @@ export type AuthNavigationPort = Readonly<{
   currentReturnTo(): string;
   prefersRedirect(): boolean;
   createRequestId(): string;
-  createStartUrl(
-    surface: ProtocolAuthSurface,
-    mode: AuthWindowMode,
-    returnTo: string,
-    requestId?: string,
-  ): string;
   reservePopup(): AuthPopupHandle | null;
   navigatePopup(popup: AuthPopupHandle, url: string): boolean;
-  openPopup(url: string): AuthPopupHandle | null;
   focusPopup(popup: AuthPopupHandle): void;
   closePopup(popup: AuthPopupHandle): void;
   isPopupClosed(popup: AuthPopupHandle | null): boolean;

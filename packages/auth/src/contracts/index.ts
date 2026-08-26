@@ -24,6 +24,7 @@ export {
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
+export * from './legal';
 
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,
@@ -67,12 +68,19 @@ export {
   AUTH_RETURN_TO_MAX_HASH_CHARS,
   AUTH_RETURN_TO_MAX_PATHNAME_CHARS,
   AUTH_RETURN_TO_MAX_SEARCH_CHARS,
+  DISCORD_AUTH_START_SCHEMA_VERSION,
   authReturnToPathSchema,
-  createDiscordAuthStartPath,
+  decodeDiscordAuthStartRequest,
+  decodeDiscordAuthStartResponse,
+  discordAuthStartRequestCodec,
+  discordAuthStartResponseCodec,
+  encodeDiscordAuthStartRequest,
+  encodeDiscordAuthStartResponse,
   normalizeAuthReturnTo,
   normalizeAuthReturnToLocation,
   type AuthReturnToPath,
-  type DiscordAuthStartPathInput,
+  type DiscordAuthStartRequest,
+  type DiscordAuthStartResponse,
   type DiscordAuthSurface,
   type DiscordAuthWindowMode,
 } from './discord-navigation';

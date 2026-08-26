@@ -1,6 +1,5 @@
 import 'server-only';
 
-export * from './browser-attestation';
 export * from './catalog-runtime';
 export * from './config';
 export * from './cron-revalidate';

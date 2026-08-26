@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type { RedisStore } from '@/platform/redis/server';
 import {
   CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
@@ -16,7 +17,13 @@ function redisStore(): Mocked<RedisStore> & { sources: string[] } {
     hmget: vi.fn(async () => []),
     createScript: vi.fn((source: string) => {
       sources.push(source);
-      return { execute: vi.fn(async () => 1) };
+      return {
+        execute: vi.fn(async () => (
+          source === CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT
+            ? DAOYUAN_WIKI_LEGAL_VERSION
+            : 1
+        )),
+      };
     }),
   };
   return store as unknown as Mocked<RedisStore> & { sources: string[] };
@@ -29,10 +36,22 @@ describe('Redis external embed Auth attempt repository', () => {
     const attemptId = 'a'.repeat(32);
     const digest = 'b'.repeat(64);
 
-    await expect(repository.create(attemptId, digest, 300)).resolves.toBe(true);
+    await expect(repository.create(
+      attemptId,
+      digest,
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      300,
+    )).resolves.toBe(true);
     expect(store.setIfAbsentWithExpiry).toHaveBeenCalledWith(
-      `daoyuan:auth:preview:external-embed-attempt:v1:${attemptId}`,
-      { schemaVersion: 1, data: { status: 'created', secretDigest: digest } },
+      `daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`,
+      {
+        schemaVersion: 2,
+        data: {
+          status: 'created',
+          secretDigest: digest,
+          legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        },
+      },
       { seconds: 300 },
     );
     expect(store.sources).toEqual([
@@ -41,35 +60,37 @@ describe('Redis external embed Auth attempt repository', () => {
     ]);
     expect(store.sources.every((source) => source.includes("'KEEPTTL'"))).toBe(true);
 
-    await expect(repository.claim(attemptId)).resolves.toBe(true);
+    await expect(repository.claim(attemptId)).resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     await expect(repository.complete(attemptId, {
       ok: true,
       sessionToken: 'encrypted-session',
     })).resolves.toBe(true);
     expect(store.createScript.mock.results[0]?.value.execute).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:external-embed-attempt:v1:${attemptId}`],
-      [],
+      [`daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`],
+      [DAOYUAN_WIKI_LEGAL_VERSION],
     );
     expect(store.createScript.mock.results[1]?.value.execute).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:external-embed-attempt:v1:${attemptId}`],
+      [`daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`],
       [JSON.stringify({ ok: true, sessionToken: 'encrypted-session' })],
     );
 
     store.getAndDelete.mockResolvedValueOnce({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         status: 'completed',
         secretDigest: digest,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
         result: { ok: false, error: 'cancelled' },
       },
     });
     await expect(repository.consume(attemptId)).resolves.toEqual({
       status: 'completed',
       secretDigest: digest,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       result: { ok: false, error: 'cancelled' },
     });
     expect(store.getAndDelete).toHaveBeenCalledWith(
-      `daoyuan:auth:preview:external-embed-attempt:v1:${attemptId}`,
+      `daoyuan:auth:preview:external-embed-attempt:v2:${attemptId}`,
     );
   });
 
@@ -80,11 +101,20 @@ describe('Redis external embed Auth attempt repository', () => {
       .mockResolvedValueOnce({
         schemaVersion: 1,
         extra: true,
-        data: { status: 'started', secretDigest: 'c'.repeat(64), extra: true },
+        data: {
+          status: 'started',
+          secretDigest: 'c'.repeat(64),
+          legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+          extra: true,
+        },
       })
       .mockResolvedValueOnce({
-        schemaVersion: 2,
-        data: { status: 'started', secretDigest: 'c'.repeat(64) },
+        schemaVersion: 3,
+        data: {
+          status: 'started',
+          secretDigest: 'c'.repeat(64),
+          legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        },
       });
 
     await expect(repository.read('a'.repeat(32))).resolves.toBeNull();

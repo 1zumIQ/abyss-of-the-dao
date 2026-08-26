@@ -8,11 +8,12 @@ import {
   EXTERNAL_AUTH_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
+  DISCORD_AUTH_START_SCHEMA_VERSION,
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
   LEGACY_AUTH_RESULT_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
-  createDiscordAuthStartPath,
+  decodeDiscordAuthStartResponse,
   decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
@@ -30,6 +31,7 @@ import {
   encodeEmbedCookieProbeRequest,
   encodeDpopAttemptResultRequest,
   encodeDpopTokenExchangeRequest,
+  encodeDiscordAuthStartRequest,
   encodeExternalAuthAttemptCreateRequest,
   encodeExternalAuthAttemptResultRequest,
   encodeExternalAuthOpenRequest,
@@ -37,8 +39,6 @@ import {
   normalizeAuthReturnToLocation,
   resolveAuthResultMessage,
   type AuthSessionResponse,
-  type AuthSurface as ProtocolAuthSurface,
-  type AuthWindowMode,
   type ExternalAuthAttemptCreateResponse,
   type ExternalAuthAttemptResultResponse,
   type EmbedCookieProbeResponse,
@@ -48,6 +48,8 @@ import {
   type DpopTokenExchangeError,
   type DpopTokenExchangeRequest,
   type DpopTokenExchangeSuccess,
+  type DiscordAuthStartRequest,
+  type DiscordAuthStartResponse,
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
@@ -203,6 +205,25 @@ function createHttpPort(
     ? undefined
     : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
+    createDiscordStart(request: DiscordAuthStartRequest, signal: AbortSignal) {
+      return requestJson<DiscordAuthStartResponse>(
+        '/api/auth/discord/start',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeDiscordAuthStartRequest(request)),
+          signal,
+        },
+        'attempt-create',
+        DISCORD_AUTH_START_SCHEMA_VERSION,
+        decodeDiscordAuthStartResponse,
+      );
+    },
     async readSession(signal) {
       const requestOptions: RequestInit = {
         credentials: 'include',
@@ -322,7 +343,7 @@ function createHttpPort(
         signal,
       }, 'credential-establishment');
     },
-    createExternalAttempt(returnTo, signal) {
+    createExternalAttempt(returnTo, legalVersion, signal) {
       return requestJson<ExternalAuthAttemptCreateResponse>(
         '/api/auth/embed/external/attempt',
         {
@@ -333,7 +354,10 @@ function createHttpPort(
             Accept: 'application/json',
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({ returnTo })),
+          body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({
+            returnTo,
+            legalVersion,
+          })),
           signal,
         },
         'attempt-create',
@@ -583,19 +607,6 @@ function createNavigationPort(): AuthNavigationPort {
       window.crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
     },
-    createStartUrl(
-      surface: ProtocolAuthSurface,
-      mode: AuthWindowMode,
-      returnTo: string,
-      requestId?: string,
-    ): string {
-      return new URL(createDiscordAuthStartPath({
-        surface,
-        mode,
-        returnTo,
-        ...(requestId ? { requestId } : {}),
-      }), window.location.origin).toString();
-    },
     reservePopup(): AuthPopupHandle | null {
       try {
         return window.open('', AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
@@ -609,13 +620,6 @@ function createNavigationPort(): AuthNavigationPort {
         return true;
       } catch {
         return false;
-      }
-    },
-    openPopup(url): AuthPopupHandle | null {
-      try {
-        return window.open(url, AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
-      } catch {
-        return null;
       }
     },
     focusPopup(popup) {

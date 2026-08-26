@@ -44,7 +44,8 @@ function bindingsEqual(
   return left.schemaVersion === right.schemaVersion
     && left.data.attemptId === right.data.attemptId
     && left.data.consumerPolicyId === right.data.consumerPolicyId
-    && left.data.jkt === right.data.jkt;
+    && left.data.jkt === right.data.jkt
+    && left.data.legalVersion === right.data.legalVersion;
 }
 
 function dpopStartUrl(authOrigin: string, attemptId: string): string {

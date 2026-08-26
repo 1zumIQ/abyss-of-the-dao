@@ -1,6 +1,7 @@
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it } from 'vitest';
 
 const ENV = {
@@ -17,7 +18,7 @@ describe('shared Auth principal verifier', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: 'a_abcdef123456',
-    }, config, NOW);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: { Cookie: `${config.primaryCookieName}=${created.token}` },
     });
@@ -40,7 +41,7 @@ describe('shared Auth principal verifier', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: null,
-    }, config, NOW);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: { Cookie: `${config.embedCookieName}=${created.token}` },
     });

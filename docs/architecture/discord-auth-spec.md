@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-07-23 单一权威规格。共享 browser facade、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
+状态：2026-08-26 单一权威规格。共享 browser facade、统一法律文本确认、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 ## 1. 目标与边界
 
@@ -24,6 +24,7 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - 不渲染尚未实现的占位分区。
 - 已连接时显示 Discord 头像、展示名、连接状态、`赞数`、剩余额度数字、辅助说明“每天 0 点（北京时间）刷新”和退出按钮。
 - 未连接时显示权限说明与“使用 Discord 登录”。
+- Wiki 与 Workshop 的所有登录入口都展示同一当前版本的《道渊 WIKI 用户协议》、《道渊WIKI 隐私政策》和《道渊 WIKI 免责声明》。原生 checkbox 默认未选中，未确认时登录动作禁用；确认后才可在同一次用户激活中启动现有认证流程。checkbox 不持久化，每次新登录都重新确认。
 - 权限说明必须明确：只使用 Discord 的基础资料确认账户；不读取或保存服务器列表；不记录单次点赞事件或长期个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
 - 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
@@ -256,16 +257,17 @@ DPoP plan 只有在真实 endpoint 已登记且 `dpopKey: "available"` 时可选
 
 ```ts
 type BoundDpopAttemptEnvelope = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   data: {
     attemptId: string;
     consumerPolicyId: ConsumerPolicyId;
     jkt: string;
+    legalVersion: "2026-08-26";
   };
 };
 ```
 
-服务端保存或签入一次性 OAuth attempt 的绑定事实只有 `attemptId + consumerPolicyId + jkt`。HTTP、Redis 与 OAuth state 中出现的每一份 attempt 都从 `unknown` 经同一个 Zod Envelope codec 解码；writer 只产生 Envelope v1，未知未来版本失败关闭，不允许手写 flat JSON 或用类型断言跳过 decoder。创建、认领、callback 消费与 token mint 必须引用同一个 attempt；callback 提交的 policy 或 `jkt` 与 attempt 不一致时失败关闭。DaoYuan 是 consumer token 的签发者，Discord 只是上游身份提供方，因此不要求 Discord 支持 `dpop_jkt`；等价的授权流程绑定由 DaoYuan 自己的版本化 OAuth state/attempt 完成。当前实现只覆盖首个真实 `wiki.applause.v1` policy，不增加通用 bearer 层。
+服务端保存或签入一次性 OAuth attempt 的绑定事实只有 `attemptId + consumerPolicyId + jkt + legalVersion`。HTTP、Redis 与 OAuth state 中出现的每一份 attempt 都从 `unknown` 经同一个 Zod Envelope codec 解码；writer 只产生 current-only Envelope v2，v1、flat 与未知未来版本失败关闭，不允许手写 flat JSON 或用类型断言跳过 decoder。创建、认领、callback 消费与 grant mint 必须引用同一个 attempt；callback 提交的 policy、`jkt` 或法律版本与 attempt 不一致时失败关闭。DaoYuan 是 consumer token 的签发者，Discord 只是上游身份提供方，因此不要求 Discord 支持 `dpop_jkt`；等价的授权流程绑定由 DaoYuan 自己的版本化 OAuth state/attempt 完成。
 
 #### 3.1.4 授权前能力探测与 fallback
 
@@ -284,7 +286,7 @@ Probe 只在现有 credential 验证失败、且用户明确发起新的登录�
 - 网络错误只允许有界重试当前计划，不能切换 Cookie/DPoP；
 - `401/403`、OAuth state/PKCE 错误、凭据无效、来源校验失败和未知 schema 都失败关闭；
 - OAuth 完成后 Cookie 建立或最终 session probe 失败，不得再兑换 DPoP；
-- DPoP 必须在 attempt/OAuth 开始前选定，并使用独立版本化 contract；现有 external result v1 保持 Cookie-only。
+- DPoP 必须在 attempt/OAuth 开始前选定，并使用独立版本化 contract；external result v2 保持 Cookie-only。
 
 #### 3.1.5 Surface policy
 
@@ -321,7 +323,7 @@ Cookie 不能回传
 
 Wiki 与 Workshop 是 `@daoyuan/auth/browser` 的两个真实消费者。该显式 browser-safe 子路径内部按 `policy`、`coordinator`、`failure-presenter`、`ports/adapters` 和 public facade 分责，但只公开一个高层流程入口、不可变状态/结果与最小 port types；禁止 filesystem deep import，也不提供可以任意拼装状态转换的根 barrel、插件注册表或 service locator。core 不依赖 React、Next、Discord、Redis、Cookie API 或 Workshop 数据库；所有 I/O 只能通过窄 port 进入。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 只复用 `@daoyuan/ui/account-settings-dialog` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 复用 `@daoyuan/ui/account-settings-dialog` 与 `@daoyuan/ui/legal-consent` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。当前法律版本和三个规范页面 metadata 由 `@daoyuan/auth/contracts` 唯一导出，页面正文由 Wiki 认证 owner 在 `/legal/**` 公开；Workshop 不复制第二套条款或同意状态。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
 
 Wiki 与通过主域名 `/workshop/**` 进入的 Workshop 是同一浏览器 origin 下的两个 Multi-Zone delivery unit，不是跨 origin 应用。目标入口不得为了跨 zone 调用而硬导航或重新加载当前 Workshop document；Workshop iframe、其中的内存状态和当前顶层 Cookie 分区保持不变。若流程需要建立 embed Cookie，最终 bootstrap/确认请求必须落在原 Workshop iframe 所在的顶层分区中。认证完成后，Workshop 重新权威读取共享会话，然后使用自己的 profile/RBAC 生成 actor；登录成功本身不授予任何 Workshop 角色。直接 Workshop upstream origin 不属于这条同源用户入口契约，也不共享主域名 `__Host-` Cookie。
 
@@ -354,15 +356,17 @@ code_challenge_method=S256
 - token 交换成功后只调用一次 Discord `/users/@me`。不调用 guilds API，不保存 access token、refresh token 或 guild 数据。
 - Discord token 与原始响应不得进入应用日志。
 
+普通 Wiki/Workshop 登录只接受同源 `POST /api/auth/discord/start`。浏览器发送 current-only Discord start Envelope v1，`data` 包含受约束的 `surface`、`popup | redirect`、相对 `returnTo`、可选 popup `requestId` 与精确当前 `legalVersion`；服务端执行来源校验与严格 JSON 解码，在同一次响应中创建 PKCE/OAuth state Cookie，并以 `201` Envelope 返回 Discord `authorizeUrl`。普通 `GET`、query 中自报 `legalVersion`、缺失/旧版正文和跨源 POST 均不能创建普通登录 state。该 POST 证明当前同源客户端执行了当前版本的登录确认动作；checkbox 的实际阅读与点击仍是 UI/产品证据，不能被表述为人的密码学证明。
+
 Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth2>
 
 ### 3.3 主站窗口策略
 
 用户点击“使用 Discord 登录”后：
 
-1. 桌面浏览器在该次用户激活内同步创建授权弹窗，再导航到授权端点。
-2. 弹窗无法创建时自动退化为当前标签页跳转。
-3. 移动端、WebView 与内置浏览器直接使用当前标签页。
+1. 桌面浏览器在该次用户激活内同步保留一个同源空白授权弹窗，然后发送上述同源 POST；成功后只把服务端返回的 Discord URL 导航进该弹窗。
+2. 顶层页面无法保留弹窗时，使用同一个 POST 创建 `redirect` state，再导航当前标签页；不会退回公开 GET start。
+3. 移动端、WebView 与内置浏览器直接使用当前标签页 POST + redirect。
 4. 弹窗 callback 只向创建它的同源 opener 发送结果，并关闭自身。
 5. 当前标签页 callback 把一次性结果写入同源 `sessionStorage`，再用 `location.replace()` 回到原相对页面；OAuth 参数不得留在业务 URL。
 
@@ -373,7 +377,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 人物 embed 运行在 SillyTavern 等任意 HTTP(S) 顶层站点时：
 
 - OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
-- 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。`window.open()` 返回空引用不单独视为失败，因为部分宿主仍会创建窗口但不返回可用引用。
+- 弹窗被拦截或无法取得可导航的保留窗口时，保留可再次点击的登录动作；不得把宿主页面导航离开。嵌入 surface 不把失败的 popup 计划降级为顶层 redirect。
 - 普通 HTTP(S) 宿主的 callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，embed callback 仍在短延迟后关闭独立窗口，iframe 检测到窗口结束后依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查。
 - `postMessage` 必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
 - `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
@@ -387,27 +391,27 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 1. 人物 embed 只在用户真正点赞且当前没有已确认会话时打开轻量登录 Dialog；这次点赞意图已丢弃。OAuth 只能由 Dialog 内“使用 Discord 登录”的第二次明确点击启动，成功后也不补发原点赞。
 2. applause runtime 和 term-widget 的 `dao-modal-frame` 共用 Scripts external-auth host adapter。adapter 只在顶层检测到稳定 `__TAURITAVERN__` ABI（合法 `abiVersion` 与 `invoke.safeInvoke`）时创建 bridge；普通浏览器、第三方 Scripts 副本和不完整 ABI 不宣告能力。
 3. adapter 为已知 DaoYuan iframe window 生成随机 `bridgeId`，向精确 DaoYuan app origin 发送 `external-auth-capability`。隐藏预热 frame 只能完成这一步，不得创建 attempt、打开浏览器或开始轮询。
-4. capability 与后续 `open-external-auth` 都是严格的 external Auth **Envelope v1**，即 `{ schemaVersion: 1, data: ... }`。iframe 只接受 `event.source === window.parent` 且可解码的 capability；父 runtime 只接受精确 frame window、DaoYuan origin、当前 `bridgeId` 与 URL policy 全部匹配的打开请求。
+4. capability 与后续 `open-external-auth` 都是严格的 current-only external Auth **Envelope v2**，即 `{ schemaVersion: 2, data: ... }`。iframe 只接受 `event.source === window.parent` 且可解码的 capability；父 runtime 只接受精确 frame window、DaoYuan origin、当前 `bridgeId` 与 URL policy 全部匹配的打开请求。
 5. WebKit 如果把父 origin 序列化为 `null`，iframe 可仅对该已验证父 window 使用 `targetOrigin='*'`；父侧仍要求来自 DaoYuan iframe 的精确、非 `null` origin，并执行全部 bridge 与 URL 校验。
 
 #### 3.5.2 attempt 创建与 OAuth start
 
-1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 external Auth Envelope v1，`data` 只包含规范化的内部 `/embed/**` `returnTo`。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
-2. 服务端在环境隔离的 Redis 中创建固定 5 分钟 TTL 的 `created` attempt，返回 `201` Envelope v1：公开 `attemptId`、只能留在 iframe 内存的 `pollSecret`、绝对 `expiresAt` 和服务端构造的 `startUrl`。`pollSecret` 不得进入 URL、bridge、Web Storage、Analytics 或日志。
-3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。它不返回任何 secret，也不把 Auth bridge 变成通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
-4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 先严格校验参数，在服务端内存中生成 PKCE verifier/challenge 与 OAuth state v4，并原子把对应 attempt 从 `created` 认领为 `started`；只有认领成功才以 `302` 导航 Discord 并把 state Cookie 写入浏览器。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，external state 记录 `attemptId` 但不记录 `pollSecret`；DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。
+1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 current-only external Auth Envelope v2，`data` 只包含规范化的内部 `/embed/**` `returnTo` 与精确当前 `legalVersion`。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
+2. 服务端在环境隔离的 Redis 中创建固定 5 分钟 TTL 的 current-only Envelope v2 `created` attempt，把法律版本与 secret digest 一起保存，并返回 `201` Envelope v2：公开 `attemptId`、只能留在 iframe 内存的 `pollSecret`、绝对 `expiresAt` 和服务端构造的 `startUrl`。`pollSecret` 不得进入 URL、bridge、Web Storage、Analytics 或日志。
+3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。URL 不公开或承担 `legalVersion` 权威；版本只来自已创建的一次性 attempt。bridge 不返回任何 secret，也不成为通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
+4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 在生成 PKCE/OAuth state 前原子认领对应 attempt，并只从认领结果取得当前法律版本；只有 `created`、未过期且版本精确当前的 attempt 才能变为 `started`、以 `302` 导航 Discord 并写入 state Cookie。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，所有 state 都签入 `legalVersion`；external state 记录 `attemptId` 但不记录 `pollSecret`，DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。URL 中额外/重复的 `legalVersion`、旧 external/DPoP attempt 以及 v1-v4/flat 旧 state 全部失败关闭并要求重新发起登录。
 5. Discord 授权请求仍使用 `identify guilds`、PKCE S256 和一次性 state；重复、过期或状态错误的 attempt 不得再进入 Discord。
 
 #### 3.5.3 callback 与两个 Cookie jar
 
 1. Discord 回到 `/api/auth/discord/callback` 后，Wiki 同时验证 query `state`、对应 state Cookie、JWE issuer/audience/时效、PKCE verifier 与内部 `returnTo`。state Cookie 在可恢复的 callback 成功或失败响应中都立即清除。
-2. 用户取消会向 attempt 写入 `cancelled`；Discord 错误、code 交换失败、User DTO 非法或接力存储失败写入 `failed`。成功时 callback 用 code + PKCE 交换 token，只调用一次 `/users/@me`，创建 30 天固定到期的会话 JWE，并以“第一份结果获胜”写入 `started` attempt。
+2. 用户取消会向 attempt 写入 `cancelled`；Discord 错误、code 交换失败、User DTO 非法或接力存储失败写入 `failed`。成功时 callback 用 code + PKCE 交换 token，只调用一次 `/users/@me`，并只从已验证 state 取得当前 `legalVersion`，创建 30 天固定到期的 current-only Envelope v3 会话 JWE，再以“第一份结果获胜”写入 `started` attempt。
 3. callback 同时在**系统默认浏览器的 Cookie jar** 写入主会话 Cookie。external callback 页只显示“返回 TauriTavern”的静态结果，不依赖 opener、`postMessage`、BroadcastChannel、Web Storage 或 `window.close()`。
 4. 原 TauriTavern iframe 位于 **WebView 的 Cookie jar 及当前顶层分区**，不能假设看到系统浏览器在 callback 中写入的主 Cookie。两个 Cookie jar 之间不复制 Cookie；服务端 attempt 只以不暴露 JWE 的方式把同一会话结果接回原 iframe。
 
 #### 3.5.4 结果一次性消费、Partitioned Cookie 与最终确认
 
-1. 原 iframe 按 500 ms 起步、最长 2 s 的有界指数退避，向 `POST /api/auth/embed/external/attempt/result` 发送含 `attemptId` 和 `pollSecret` 的同源 Envelope v1。`pending` 只表示 callback 尚未完成，不消费 attempt。
+1. 原 iframe 按 500 ms 起步、最长 2 s 的有界指数退避，向 `POST /api/auth/embed/external/attempt/result` 发送含 `attemptId` 和 `pollSecret` 的同源 Envelope v2。`pending` 只表示 callback 尚未完成，不消费 attempt。
 2. 完成结果必须通过 secret digest 常量时间比较，再以原子 `GETDEL` 只消费一次。取消或失败返回对应状态；成功结果还必须重新解密并验证 session JWE。错误 secret、过期、重复消费、未知未来 schema 或 Redis 故障全部 fail closed。
 3. 验证成功时，result 响应在**发出轮询请求的原 WebView 顶层分区**写入现有 `__Host-daoyuan-embed-session` HttpOnly、Secure、`SameSite=None`、`Partitioned` Cookie；响应体只返回 `succeeded`，不返回 token 或 profile。
 4. `succeeded` 只表示 result route 尝试写 Cookie，不能单独作为 UI 登录成功的证据。iframe 必须随后重新请求 `GET /api/auth/session`，解码 browser Envelope v2，并且只有得到 `authenticated: true` 才能关闭 Dialog、广播 session change 和显示“Discord 已连接”。
@@ -424,35 +428,37 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 ### 4.1 会话内容
 
-会话是服务端加密且认证的固定 30 天 JWE。当前 JWE claims 的实际 wire 是 **Envelope v2**，不是顶层 `{ version: 1, ... }`：
+会话是服务端加密且认证的固定 30 天 JWE。当前 JWE claims 的实际 wire 是 **current-only Envelope v3**，不是顶层 `{ version: 1, ... }`：
 
 ```ts
-type DiscordSessionClaimsEnvelopeV2 = {
-  schemaVersion: 2;
+type DiscordSessionClaimsEnvelopeV3 = {
+  schemaVersion: 3;
   data: {
     discordUserId: string;
     username: string;
     displayName: string;
     avatarHash: string | null;
     sessionKey: string;
+    legalVersion: "2026-08-26";
   };
 };
 
-// 解密、迁移并合并 JWE iat/exp 后的服务端视图，不是 wire shape。
+// 解密、验证并合并 JWE iat/exp 后的服务端视图，不是 wire shape。
 type DiscordSession = {
-  version: 2;
+  version: 3;
   id: string;
   username: string;
   displayName: string;
   avatarHash: string | null;
   sessionKey: string;
+  legalVersion: "2026-08-26";
   issuedAt: number;
   expiresAt: number;
 };
 ```
 
 - JWE 受保护头固定约束 `alg=dir`、`enc=A256GCM`、`typ=daoyuan-session+jwe`；`iss`按环境隔离，`aud`、`iat` 和 `exp` 都必须通过验证。
-- reader 可以把已签发的 legacy v1 claims 迁移为当前服务端视图，但 writer 只签发 Envelope v2；未知未来版本必须拒绝。
+- writer 和 reader 都只接受当前 Envelope v3 与精确当前 `legalVersion`。v1/v2、flat legacy、缺少/旧版法律版本及未知未来版本均无当前同意证据，按无效会话处理并要求重新登录；不保留迁移、别名或双写。
 - `discordUserId` 只允许存在于加密会话内部和当前服务端请求内。
 - `sessionKey` 是每次登录生成的随机、非账户标识值，用于把当前标签页额度缓存绑定到当前会话；不得从 Discord ID 派生。
 - 会话不滚动续期。访问、点赞、Storage Access 与跨标签页同步都不得延长 30 天到期时间。
@@ -681,11 +687,11 @@ authority；其 deny/`429` 不得被 Auth facade 解读为 `reauth-required`，�
 删除 Cookie、grant 或 access-token generation。emergency stop 只阻断新的
 Workshop 入口，不能撤销已经签发且尚未过期的 Blob URL。
 
-Fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义的 sender-constrained DPoP consumer token；裸用户 Bearer 不作为 fallback。资源请求必须同时携带 `Authorization: DPoP <access-token>` 与当前请求的 `DPoP` proof。资源服务器验证 token、proof、public-key binding、`htm`、`htu`、`iat`、`jti`、`ath`、audience、scope、有效期与重放后，只把 token 内的伪名化 applause account subject 交给既有 quota/write service；重试也生成新 proof。有效 proof 本身不是身份或授权。该 principal 不能转换为浏览器 session 或 `WorkshopActor`，也不能调用 authoring、review、publication、governance 或 administration service。
+Fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义的 sender-constrained DPoP consumer token；裸用户 Bearer 不作为 fallback。资源请求必须同时携带 `Authorization: DPoP <access-token>` 与当前请求的 `DPoP` proof。资源服务器验证 token、proof、public-key binding、`htm`、`htu`、`iat`、`jti`、`ath`、audience、scope、精确当前 `legalVersion`、有效期与重放后，只把 token 内的伪名化 subject 交给登记的资源 service；重试也生成新 proof。有效 proof 本身不是身份或授权。该 principal 不能转换为浏览器 session 或 `WorkshopActor`，也不能调用 authoring、review、publication、governance 或 administration service。
 
-Consumer token 固定短期有效、不滚动续期、不签发 refresh token。退出不主动撤销已经签发的 token，风险由短 TTL、最小 audience/scope、配额和限流约束。DPoP key/token 只存在原 iframe 或受控 native runtime 内存，不进入 URL、Cookie、IndexedDB、Web Storage、BroadcastChannel、Analytics、日志、Tavern 父页面或 `/api/auth/session`。页面导航、刷新或执行上下文销毁即丢弃 key/token，不为同页 redirect 增加客户端持久化。`sessionKey` 即使继续作为会话代际标识出现在 session DTO 中，也不是 credential，不能作为 token、grant 或 DPoP key。
+当前 DPoP 凭据分为两层：绑定不可导出 P-256 key 的 grant 固定 30 天，并以 current-only IndexedDB state v2 持久化；按 policy 交换的 access token 固定 5 分钟且只存在内存。grant JWT、access-token JWT、attempt/HTTP/Redis 绑定和持久 state 都携带精确当前 `legalVersion`。writer/verifier 只接受各自 current-only v2 与 v2 HKDF key lineage；旧 v1 grant、access token、attempt、持久记录以及缺失/旧版法律版本都立即进入 `reauth-required` 或匿名恢复，不保留 key ring、双 reader 或 30 天兼容窗口。退出原子推进匿名 generation 并移除本地 key/grant；已经签发的短期 access token 不做服务端单枚撤销。`sessionKey` 即使继续作为会话代际标识出现在 session DTO 中，也不是 credential，不能作为 token、grant 或 DPoP key。
 
-持久化 DPoP grant 是尚未实施的 v2 目标，单独由 [`auth-dpop-v2.md`](./auth-dpop-v2.md) 与对应 ADR 定义。在该迁移实现并通过发布门禁前，本节的全内存 v1 行为仍是运行时权威；不能仅因目标文档存在就声称 IndexedDB grant、静默 renewal 或 30 天 DPoP 登录已经上线。
+持久化设计的原始决策与发布边界见 [`auth-dpop-v2.md`](./auth-dpop-v2.md) 和对应 ADR；当前运行时版本与兼容范围以本文和 [`schema-evolution.md`](./schema-evolution.md) 为权威。Scripts 产物仍只能通过显式 release command 发布，源码存在不能证明任一目标环境已完成协调发布。
 
 不可导出 key 能降低“只泄漏 access token”后的跨环境重放，但不能阻止同一 WebView 执行上下文中的 XSS 调用签名 key。该剩余风险是 DPoP 仍被限制在低至中风险 consumer endpoint、而不进入 Workshop 高风险能力的原因之一。
 
@@ -740,14 +746,16 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | 方法与路径 | 身份 | 作用 |
 | --- | --- | --- |
 | `GET /api/auth/session` | 可选 | 懒加载当前会话快照 |
-| `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
+| `POST /api/auth/discord/start` | 同源浏览器 + 当前 consent Envelope | 创建 PKCE 与含当前法律版本的 OAuth state，返回 Discord authorize URL；普通登录的唯一 start |
+| `GET /api/auth/discord/start` | 已创建且可原子认领的 external/DPoP attempt | 只接受受约束的 attempt locator，从服务端 attempt 取得法律版本并跳转 Discord；普通 GET 与公开 `legalVersion` query 拒绝 |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
 | `POST /api/auth/embed/cookie-probe` | 无身份、同源浏览器 | 以 Envelope v1 发出 60 秒无权限随机 challenge Cookie，再确认当前嵌入上下文是否精确回传并立即清除 |
-| `POST /api/auth/embed/external/attempt` | 同源浏览器 | 创建最长 5 分钟的 external attempt，返回公开 ID、内存 poll secret 与服务端 start URL |
+| `POST /api/auth/embed/external/attempt` | 同源浏览器 + 当前法律版本 | 以 current-only Envelope v2 创建最长 5 分钟的 external attempt，返回公开 ID、内存 poll secret 与服务端 start URL |
 | `POST /api/auth/embed/external/attempt/result` | attempt secret | 查询并原子消费结果；成功时在当前顶层分区写入 embed Cookie |
-| `POST /api/auth/dpop/attempt` | 无身份、同源浏览器 | 当前接受 `wiki.applause.v1`；DPoP v2 + Patch 1 目标也接受已联合启用的 `workshop.artifact-download.v1`。两者都使用 Envelope v1 `attemptId + consumerPolicyId + jkt` 绑定并创建最长 5 分钟的一次性 attempt |
-| `POST /api/auth/dpop/attempt/result` | 绑定 attempt + 内存 poll secret | 查询并原子消费 DPoP callback 结果；成功时按服务端 policy 签发 5 分钟、`cnf.jkt` 绑定的 consumer token，不写 session Cookie |
+| `POST /api/auth/dpop/attempt` | 无身份、同源浏览器 | 使用 current-only Envelope v2 `attemptId + consumerPolicyId + jkt + legalVersion` 绑定并创建最长 5 分钟的一次性 attempt |
+| `POST /api/auth/dpop/attempt/result` | 绑定 attempt + 内存 poll secret | 查询并原子消费 DPoP callback 结果；成功时签发 30 天、`cnf.jkt` 与当前法律版本绑定的 grant，不写 session Cookie |
+| `POST /api/auth/dpop/token` | current-only grant + DPoP proof | 为 grant 冻结且当前仍启用的一个 policy 签发 5 分钟、同 key/法律版本绑定的 access token |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
 | `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
 | `DELETE /api/auth/embed/fallback` | 可选 | 显式清退当前顶层分区的 embed Cookie |
@@ -759,7 +767,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 
 所有认证响应使用 `Cache-Control: private, no-store` 和 `Cloudflare-CDN-Cache-Control: no-store`（历史 Vercel 线为 `Vercel-CDN-Cache-Control`）。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
-DPoP consumer fallback 不把 access token 字段追加进 external result v1；它在授权前由第 3.1 节的 policy 选定，并使用独立版本化 attempt/result contract，只签发第 4.4 节登记的低至中风险消费者凭据。OAuth callback 的 DPoP 分支只完成绑定 attempt，不创建会话 JWE、不写 primary/embed Cookie；Scripts 只校验并打开精确 `mode=dpop&attemptId=...` start URL，不接收 token、proof 或 poll secret。
+DPoP consumer fallback 不把 access token 字段追加进 external result v2；它在授权前由第 3.1 节的 policy 选定，并使用独立版本化 attempt/result contract，只签发第 4.4 节登记的低至中风险消费者凭据。OAuth callback 的 DPoP 分支只完成绑定 attempt，不创建会话 JWE、不写 primary/embed Cookie；Scripts 只校验并打开精确 `mode=dpop&attemptId=...` start URL，不接收 token、proof 或 poll secret。
 
 ## 7. Embed 短期接力
 
@@ -777,8 +785,8 @@ DPoP consumer fallback 不把 access token 字段追加进 external result v1；
 - 状态只能按 `created -> started -> completed -> delete` 转换。OAuth start 原子认领，callback 只完成 started attempt 且第一份结果获胜，所有转换保留原 TTL。
 - 成功结果只保存现有加密 session JWE，不保存 Discord ID、profile、guild 或 OAuth token；result route 验证 secret、原子 `GETDEL`、验证 JWE 后才写 embed Cookie，响应体不返回 token 或资料。
 - `pollSecret` 只存在于创建响应、原 iframe 内存和 result POST body，不进入 URL、postMessage、BroadcastChannel、Web Storage、Analytics 或日志。错误 secret、过期、重复消费、未来 schema 与 Redis 故障全部 fail closed。
-- HTTP 与 Auth bridge 都使用 external Auth Envelope v1。`@daoyuan/auth/contracts` 只提供 browser-safe codec 和单方法宿主导航端口；OAuth、Redis 与 Cookie 签发仍由 Wiki 独占。
-- v1 result 被消费后不能因为目标 WebView 丢弃 Cookie 而重新取回 session JWE，也不能再切换到 DPoP。DPoP plan 必须在授权前选定并使用独立版本化 contract；不得改变本节 v1 reader 的含义。
+- HTTP、Redis state 与 Auth bridge 都使用 current-only external Auth Envelope v2；旧 v1 与未知未来版本失败关闭。`@daoyuan/auth/contracts` 只提供 browser-safe codec 和单方法宿主导航端口；OAuth、Redis 与 Cookie 签发仍由 Wiki 独占。
+- current result 被消费后不能因为目标 WebView 丢弃 Cookie 而重新取回 session JWE，也不能再切换到 DPoP。DPoP plan 必须在授权前选定并使用独立版本化 contract；不得改变本节 current reader 的含义。
 
 ## 8. 用户可见的故障分类
 
@@ -862,7 +870,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 开发者可以在原 TauriTavern/WebView 的 Network 面板核对以下可见顺序，但不应复制、截图或上报 Cookie、`pollSecret`、OAuth `code/state`、完整 start URL 或响应 `Set-Cookie` 值：
 
-1. `POST /api/auth/embed/external/attempt` 返回 `201` 且是 external Auth Envelope v1。
+1. `POST /api/auth/embed/external/attempt` 返回 `201` 且是 current-only external Auth Envelope v2；请求与 Redis attempt 都绑定精确当前法律版本。
 2. Auth bridge 将服务端 start URL 交给顶层 opener；系统浏览器完成 start -> Discord -> callback。此步不在原 WebView Network 面板中完整可见，不得因此认定 callback 未发生。
 3. `POST /api/auth/embed/external/attempt/result` 先可返回多次 `pending`，最后只有一次 `succeeded | cancelled | failed`。成功响应应有在当前分区写 embed Cookie 的 `Set-Cookie` 属性，但调试记录只记“有/无及属性是否合法”，不记值。
 4. 紧接着的 `GET /api/auth/session` 应返回 `200` browser Envelope v2。只有 `data.authenticated === true` 才是完整成功；`cookie-missing` 表示这个最终请求没有携带任何允许的会话 Cookie，在紧接 external `succeeded` 的路径中应优先检查目标 WebView 分区是否保存并回送了 result 响应的 Cookie；`session-invalid` 则表示候选 Cookie 已到达，但未通过验证。
@@ -883,8 +891,8 @@ KV_REST_API_TOKEN=<Redis REST token>
   `workshop.artifact-download.v1` 同时加入共享 contract、Wiki registry、
   Workshop verifier 与 browser policy；在四者同时就绪前该目标 policy 仍是
   不可达分支，未知 policy 始终失败关闭。
-- DPoP attempt 的 HTTP、Redis 与 OAuth state 表示都使用同一个 Envelope v1 codec；覆盖当前 encoder/decoder、未知字段剥离、损坏输入与未知未来版本失败关闭，不接受 flat `{ schemaVersion, attemptId, consumerPolicyId, jkt }`。
-- DPoP callback 的 `consumerPolicyId` 或 `jkt` 与绑定 attempt 不一致时失败关闭；attempt 不得被换绑、重复消费或降级成未绑定 token mint。
+- DPoP attempt 的 HTTP、Redis 与 OAuth state 表示都使用同一个 current-only Envelope v2 codec；覆盖当前 encoder/decoder、未知字段剥离、v1/损坏输入与未知未来版本失败关闭，不接受 flat `{ schemaVersion, attemptId, consumerPolicyId, jkt, legalVersion }`。
+- DPoP callback 的 `consumerPolicyId`、`jkt` 或 `legalVersion` 与绑定 attempt 不一致时失败关闭；attempt 不得被换绑、重复消费或降级成未绑定 grant mint。
 - Token 的精确 method/path、audience、scope、TTL、配额和限流只能来自服务端 `consumerPolicies` 登记表；客户端传入同名字段、额外 scope 或不同 audience 时必须被拒绝，而不是覆盖登记值。
 - 在目标 Tavern 嵌入上下文分别覆盖 probe Cookie 能回传、合法往返确认未回传，以及经验证官方宿主明确不支持；前者选择共享 Cookie principal，后两者才产生带精确 reason 的 `capability-unavailable`。即使测试环境模拟浏览器忽略 `Partitioned` 属性，版本或 native capability 也只能辅助诊断，不能替代往返结果。
 - 已有合法 session 时断言不执行 probe；同一 active generation 的并发 probe 调用只产生一次往返；流程完成、失败、取消或被替代后不保留结果，下一次用户明确登录必须重新往返。测试同时断言不读写 Web Storage、IndexedDB、额外 Cookie、module/global capability cache 或服务端 capability 状态。
@@ -926,12 +934,13 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 以下是当前流程回归与目标迁移完成后的联合验收要求，不表示某个远程环境已经完成真机验证。至少覆盖：
 
-- OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏。
+- OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏；缺失、重复、旧版 `legalVersion` 与旧 state 全部失败关闭。
+- Wiki 轻量登录 Dialog、Wiki/Workshop 账户设置和 Workshop 页内登录动作的 checkbox 默认未选中，确认前不能启动 OAuth；三个规范页面使用同一版本和固定产品名称。
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
 - 官方 Tauri host capability 的精确 source/origin/bridge/URL 校验、applause 与 term-widget 共用 adapter、external attempt 单次认领/完成/消费，以及 external 失败不退回 WebView popup。
-- external Auth HTTP/bridge Envelope v1、session JWE claims Envelope v2 与 browser session Envelope v2 的 round-trip、legacy 迁移与未知未来版本 fail closed。
+- external Auth HTTP/bridge Envelope v2、current-only session JWE claims Envelope v3 与 browser session Envelope v2 的 round-trip；旧 session 无当前同意证据，和未知未来版本一样 fail closed。
 - external 授权成功后必须再次确认 `/api/auth/session`；断网、非 `2xx`、无效 JSON/schema、Cookie 缺失、session 无效/未知和绝对超时显示第 8 节对应的不同文案。
 - Safari 第三方页面无 embed 会话但主站已登录时，可以在 Storage Access 授权后同步并使用主会话完成 applause；顶层页面刷新、活动 Storage Access 重置后，仍能通过同一顶层分区的 fallback 恢复会话。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
