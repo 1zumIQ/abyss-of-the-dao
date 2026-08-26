@@ -186,9 +186,6 @@ function writeMinimalBuild(appRoot: string): void {
   writeTrace(appRoot, 'workshop/api/internal/maintenance/consumer-cache/route', {
     [PLAIN_MODULE]: 'maintenance consumer cache',
   });
-  writeTrace(appRoot, 'workshop/api/internal/maintenance/registry/route', {
-    [PLAIN_MODULE]: 'maintenance registry',
-  });
   writeTrace(appRoot, 'workshop/api/readyz/registry/route', {
     [PLAIN_MODULE]: 'readiness',
   });
@@ -234,7 +231,7 @@ describe('Workshop Next build structural invariants', () => {
       'workshop/(consumer)/configurations/page',
       'workshop/(consumer)/page',
     ]);
-    expect(report.functionTraces).toHaveLength(16);
+    expect(report.functionTraces).toHaveLength(15);
     expect(report.functionTraces.find(({ route }) => (
       route === 'workshop/(consumer)/page'
     ))).toMatchObject({
@@ -298,7 +295,7 @@ describe('Workshop Next build structural invariants', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
 
-    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(16);
+    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(15);
 
     writeTrace(appRoot, 'workshop/api/assets/upload-intents/route', {
       [SHARP_MODULE]: 'sharp',

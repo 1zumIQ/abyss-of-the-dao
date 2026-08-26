@@ -6,9 +6,8 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import {
-  publishWorkshopRegistry,
-  resolveWorkshopRegistryPublishConfiguration,
-} from '../registry/publish-registry';
+  prepareWorkshopRegistryDeploymentHook,
+} from '../deployment/registry-metadata-hook';
 import {
   emptyCloudflareRegistryRebuildTableNames,
 } from '../registry/empty-cloudflare-registry-rebuild';
@@ -120,6 +119,8 @@ const targetOrigins = Object.freeze({
   preview: 'https://preview.daoyuan.mayuworld.com',
   production: 'https://daoyuan.mayuworld.com',
 });
+const registryPublicationTimeoutMilliseconds = 240_000;
+const registryPublicationPollMilliseconds = 1_000;
 
 type OperatorSession = WorkshopRebaselineControlSession & WorkshopMigrationSession;
 
@@ -1313,17 +1314,17 @@ async function publishEmptyRegistry(
   let publicationAction = 'unknown';
   let publicationFailure: unknown;
   try {
+    const hook = await prepareWorkshopRegistryDeploymentHook({
+      accountId: input.cloudflare.accountId,
+      apiToken: input.cloudflare.apiToken,
+      target: input.target.environment,
+    });
     await alterDatabaseReadOnly(session, input.target, false);
     await terminateOtherDatabaseClients(session);
     await verifyFreshConnectionReadOnly(input, 'off', true);
-    const response = await publishWorkshopRegistry(
-      resolveWorkshopRegistryPublishConfiguration(
-        input.target.environment,
-        'cloudflare',
-        input.environment,
-      ),
-    );
-    publicationAction = response.data.local.action.kind;
+    await hook.publish();
+    await waitForPublishedRegistry(session, input);
+    publicationAction = 'card_manifests_changed';
   } catch (error) {
     publicationFailure = error;
   }
@@ -1358,6 +1359,28 @@ async function publishEmptyRegistry(
     'registry-rebuilt',
   );
   return Object.freeze({ control: nextControl, publicationAction });
+}
+
+async function waitForPublishedRegistry(
+  session: OperatorSession,
+  input: WorkshopRebaselineOperatorInput,
+): Promise<void> {
+  const deadline = Date.now() + registryPublicationTimeoutMilliseconds;
+  while (Date.now() < deadline) {
+    try {
+      await certifyRegistry(session, input);
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof WorkshopRebaselineError)
+        || error.code !== 'EMPTY_REGISTRY_CERTIFICATION_FAILED'
+      ) throw error;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, registryPublicationPollMilliseconds);
+    });
+  }
+  fail('EMPTY_REGISTRY_PUBLICATION_TIMEOUT', true);
 }
 
 function sha256(bytes: Uint8Array): string {

@@ -53,7 +53,6 @@ function hasDistinctMaintenanceSecrets(
     ...(executionEnvironment === 'preview'
       ? [environment.CRON_SECRET]
       : [environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET]),
-    environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET,
   ].filter((value): value is string => Boolean(value));
   const configuredSecrets = [expectedSecret, ...otherSecrets];
   return new Set(configuredSecrets).size === configuredSecrets.length;
@@ -64,8 +63,7 @@ function hasValidMaintenanceSecretScope(
   executionEnvironment: WorkshopMaintenanceExecutionEnvironment,
 ): boolean {
   if (executionEnvironment !== 'preview') return true;
-  return !environment.CRON_SECRET
-    && !environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET;
+  return !environment.CRON_SECRET;
 }
 
 export function authorizeWorkshopMaintenanceRequest(

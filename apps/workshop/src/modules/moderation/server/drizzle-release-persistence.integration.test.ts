@@ -225,7 +225,7 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
       transaction,
       yankCommand(),
     ));
-    expect(yanked).toMatchObject({
+    expect(yanked.mutation).toMatchObject({
       changed: true,
       state: {
         availability: 'yanked',
@@ -233,18 +233,20 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
         availabilityUpdatedAt: '2026-07-19T03:00:00.000Z',
       },
     });
-    await expect(inTransaction((transaction) => moderation.yankRelease(
+    const repeatedYank = await inTransaction((transaction) => moderation.yankRelease(
       moderator,
       transaction,
       yankCommand(),
-    ))).resolves.toEqual(yanked);
+    ));
+    expect(repeatedYank.mutation).toEqual(yanked.mutation);
+    expect(repeatedYank.registryRequestId).toBeNull();
 
     const restored = await inTransaction((transaction) => moderation.restoreRelease(
       moderator,
       transaction,
-      restoreCommand(yanked.state.availabilityUpdatedAt),
+      restoreCommand(yanked.mutation.state.availabilityUpdatedAt),
     ));
-    expect(restored.state).toMatchObject({
+    expect(restored.mutation.state).toMatchObject({
       availability: 'available',
       availabilityRevision: 2,
       availabilityUpdatedAt: '2026-07-19T04:00:00.000Z',
@@ -267,11 +269,13 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
       new RegistryAvailabilityGovernanceError('request_failed_permanently'),
     );
 
-    await expect(inTransaction((transaction) => moderation.yankRelease(
+    const replayedYank = await inTransaction((transaction) => moderation.yankRelease(
       moderator,
       transaction,
       yankCommand(),
-    ))).resolves.toEqual(yanked);
+    ));
+    expect(replayedYank.mutation).toEqual(yanked.mutation);
+    expect(replayedYank.registryRequestId).toBeNull();
     expect(registry.prepareCurrentReleaseAvailability).toHaveBeenCalledTimes(1);
     expect(await auditCount()).toBe(1);
   });
@@ -290,13 +294,13 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
     await inTransaction((transaction) => moderation.restoreRelease(
       moderator,
       transaction,
-      restoreCommand(yanked.state.availabilityUpdatedAt),
+      restoreCommand(yanked.mutation.state.availabilityUpdatedAt),
     ));
-    await expect(inTransaction((transaction) => moderation.yankRelease(
-      moderator,
-      transaction,
-      yankCommand(),
-    ))).resolves.toEqual(yanked);
+    const replayedAfterAba = await inTransaction((transaction) => (
+      moderation.yankRelease(moderator, transaction, yankCommand())
+    ));
+    expect(replayedAfterAba.mutation).toEqual(yanked.mutation);
+    expect(replayedAfterAba.registryRequestId).toBeNull();
     expect(registry.prepareCurrentReleaseAvailability).toHaveBeenCalledTimes(2);
     expect(await readAuthority()).toMatchObject({
       availability_revision: 2,
@@ -326,7 +330,7 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
     expect(await auditCount()).toBe(1);
   });
 
-  it('rolls back authority and audit when Registry enqueue fails', async () => {
+  it('rolls back authority and audit when Registry request preparation fails', async () => {
     const registry = producer();
     registry.prepareCurrentReleaseAvailability.mockRejectedValueOnce(
       new Error('Registry unavailable'),

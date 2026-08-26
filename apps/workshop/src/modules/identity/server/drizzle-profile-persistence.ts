@@ -128,7 +128,10 @@ async function resolveExistingProfile(
   publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
-): Promise<WorkshopProfileResolution | null> {
+): Promise<Readonly<{
+  resolution: WorkshopProfileResolution;
+  registryRequestId: string | null;
+}> | null> {
   const matches = await lockMatchingProfiles(transaction, lookup.candidates);
   if (matches.length > 1) {
     throw new WorkshopIdentityError(
@@ -225,17 +228,24 @@ async function resolveExistingProfile(
     }
     resolvedProfile = updated;
   }
-  if (refreshPublicProjection && publicProjectionProducer !== undefined) {
-    await publicProjectionProducer.prepareCurrentPublisherProfile(
+  const registryPreparation = refreshPublicProjection
+    && publicProjectionProducer !== undefined
+    ? await publicProjectionProducer.prepareCurrentPublisherProfile(
       transaction,
       resolvedProfile.publisherId,
-    );
-  }
+    )
+    : null;
 
   return Object.freeze({
-    actor: await readWorkshopCurrentActor(transaction, resolvedProfile),
-    created: false,
-    lookupKeyRotated,
+    resolution: Object.freeze({
+      actor: await readWorkshopCurrentActor(transaction, resolvedProfile),
+      created: false,
+      lookupKeyRotated,
+    }),
+    registryRequestId: registryPreparation !== null
+      && 'requestId' in registryPreparation
+      ? registryPreparation.requestId
+      : null,
   });
 }
 
@@ -264,7 +274,10 @@ async function maintainReadProfile(
   publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
-): Promise<Readonly<{ lookupKeyRotated: boolean }> | null> {
+): Promise<Readonly<{
+  lookupKeyRotated: boolean;
+  registryRequestId: string | null;
+}> | null> {
   if (hasNewIdentityObservation(resolution.profile, lookup)) {
     const refreshed = await execute((database) => database.transaction(
       (transaction) => resolveExistingProfile(
@@ -273,9 +286,11 @@ async function maintainReadProfile(
         publicProjectionProducer,
       ),
     ));
-    return refreshed === null
-      ? null
-      : Object.freeze({ lookupKeyRotated: refreshed.lookupKeyRotated });
+    if (refreshed === null) return null;
+    return Object.freeze({
+      lookupKeyRotated: refreshed.resolution.lookupKeyRotated,
+      registryRequestId: refreshed.registryRequestId,
+    });
   }
   if (shouldAdvanceLastSeen(resolution.profile, lookup.requestObservedAt)) {
     await execute((database) => advanceLastSeenWithCompareAndSet(
@@ -284,7 +299,10 @@ async function maintainReadProfile(
       lookup.requestObservedAt,
     ));
   }
-  return Object.freeze({ lookupKeyRotated: false });
+  return Object.freeze({
+    lookupKeyRotated: false,
+    registryRequestId: null,
+  });
 }
 
 /**
@@ -345,7 +363,16 @@ export function createDrizzleProfilePersistence(
   publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
+  deferRegistryRequest?: (requestId: string) => void,
 ): WorkshopProfilePersistence<WorkshopDatabaseTransaction> {
+  if (
+    (publicProjectionProducer === undefined)
+    !== (deferRegistryRequest === undefined)
+  ) {
+    throw new TypeError(
+      'Workshop public projection producer and Queue handoff must be configured together',
+    );
+  }
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
   return Object.freeze({
     async findProfile(rawLookup) {
@@ -366,6 +393,9 @@ export function createDrizzleProfilePersistence(
           publicProjectionProducer,
         );
         if (!maintenance) return null;
+        if (maintenance.registryRequestId !== null) {
+          deferRegistryRequest?.(maintenance.registryRequestId);
+        }
         return Object.freeze({
           actor: resolution.actor,
           created: false,
@@ -406,6 +436,9 @@ export function createDrizzleProfilePersistence(
           publicProjectionProducer,
         );
         if (!maintenance) return null;
+        if (maintenance.registryRequestId !== null) {
+          deferRegistryRequest?.(maintenance.registryRequestId);
+        }
         return Object.freeze({
           resolution: Object.freeze({
             actor: outcome.resolution.actor,
@@ -423,67 +456,84 @@ export function createDrizzleProfilePersistence(
       const lookup = validateWorkshopProfileLookup(rawInput);
       const creation = validateCreation(rawInput);
       try {
-        return await execute((database) => database.transaction(async (transaction) => {
-          let resolution = await resolveExistingProfile(
-            transaction,
-            lookup,
-            publicProjectionProducer,
-          );
+        const outcome = await execute((database) => database.transaction(
+          async (transaction) => {
+            let resolved = await resolveExistingProfile(
+              transaction,
+              lookup,
+              publicProjectionProducer,
+            );
 
-          if (!resolution) {
-            const [created] = await transaction
-              .insert(workshopPublisherProfiles)
-              .values({
-                profileId: creation.profileId,
-                discordSubjectKey: lookup.activeDiscordSubjectKey,
-                publisherId: creation.publisherId,
-                lastKnownUsername: lookup.identitySnapshot.username,
-                lastKnownDisplayName: lookup.identitySnapshot.displayName,
-                lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
-                publicDisplayName: lookup.publicDisplayName,
-                publicProjectionRevision: 0,
-                publicProjectionChangedAt: lookup.requestObservedAt,
-                identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
-                createdAt: lookup.requestObservedAt,
-                updatedAt: lookup.requestObservedAt,
-                lastSeenAt: lookup.requestObservedAt,
-              })
-              .onConflictDoNothing()
-              .returning({
-                profileId: workshopPublisherProfiles.profileId,
-                discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
-                publisherId: workshopPublisherProfiles.publisherId,
-                status: workshopPublisherProfiles.status,
-              });
+            if (!resolved) {
+              const [created] = await transaction
+                .insert(workshopPublisherProfiles)
+                .values({
+                  profileId: creation.profileId,
+                  discordSubjectKey: lookup.activeDiscordSubjectKey,
+                  publisherId: creation.publisherId,
+                  lastKnownUsername: lookup.identitySnapshot.username,
+                  lastKnownDisplayName: lookup.identitySnapshot.displayName,
+                  lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
+                  publicDisplayName: lookup.publicDisplayName,
+                  publicProjectionRevision: 0,
+                  publicProjectionChangedAt: lookup.requestObservedAt,
+                  identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
+                  createdAt: lookup.requestObservedAt,
+                  updatedAt: lookup.requestObservedAt,
+                  lastSeenAt: lookup.requestObservedAt,
+                })
+                .onConflictDoNothing()
+                .returning({
+                  profileId: workshopPublisherProfiles.profileId,
+                  discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
+                  publisherId: workshopPublisherProfiles.publisherId,
+                  status: workshopPublisherProfiles.status,
+                });
 
-            if (created) {
-              await transaction.insert(workshopProfileUsage).values({
-                profileId: created.profileId,
-                updatedAt: lookup.requestObservedAt,
-              });
-              resolution = Object.freeze({
-                actor: await readWorkshopCurrentActor(transaction, created),
-                created: true,
-                lookupKeyRotated: false,
-              });
-            } else {
-              resolution = await resolveExistingProfile(
-                transaction,
-                lookup,
-                publicProjectionProducer,
-              );
-              if (!resolution) {
-                return throwCreationCollision(transaction, creation);
+              if (created) {
+                await transaction.insert(workshopProfileUsage).values({
+                  profileId: created.profileId,
+                  updatedAt: lookup.requestObservedAt,
+                });
+                resolved = Object.freeze({
+                  resolution: Object.freeze({
+                    actor: await readWorkshopCurrentActor(transaction, created),
+                    created: true,
+                    lookupKeyRotated: false,
+                  }),
+                  registryRequestId: null,
+                });
+              } else {
+                resolved = await resolveExistingProfile(
+                  transaction,
+                  lookup,
+                  publicProjectionProducer,
+                );
+                if (!resolved) {
+                  return throwCreationCollision(transaction, creation);
+                }
               }
             }
-          }
 
-          await assertProfileUsageExists(transaction, resolution.actor.profileId);
-          const result = unwrapMutationDecision(
-            await mutation(resolution.actor, transaction),
-          );
-          return Object.freeze({ resolution, result });
-        }));
+            const { resolution } = resolved;
+            await assertProfileUsageExists(transaction, resolution.actor.profileId);
+            const result = unwrapMutationDecision(
+              await mutation(resolution.actor, transaction),
+            );
+            return Object.freeze({
+              resolution,
+              result,
+              registryRequestId: resolved.registryRequestId,
+            });
+          },
+        ));
+        if (outcome.registryRequestId !== null) {
+          deferRegistryRequest?.(outcome.registryRequestId);
+        }
+        return Object.freeze({
+          resolution: outcome.resolution,
+          result: outcome.result,
+        });
       } catch (error) {
         if (error instanceof WorkshopProfileMutationRollback) throw error.reason;
         return rethrowProfilePersistenceError(error);

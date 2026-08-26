@@ -765,9 +765,6 @@ pnpm test:workflow   # 只执行 Workshop Local World integration suite
 pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
-pnpm workshop:registry:publish:cloudflare:preview # 显式维护 Cloudflare Preview Registry
-pnpm workshop:registry:publish:cloudflare:production # 显式维护 Cloudflare Production Registry
-pnpm workshop:registry:publish:vercel:production # 显式维护 Vercel Production，并 relay Preview
 pnpm workshop:registry:rebuild-empty:cloudflare:preview [-- --apply]
 pnpm workshop:registry:rebuild-empty:cloudflare:production [-- --apply]
 pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
@@ -780,12 +777,11 @@ pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
 
-Registry 为 Cloudflare Preview、Cloudflare Production 与历史 Vercel Production
-提供显式 maintenance 命令。它们调用目标固定的 HTTPS endpoint，执行与自动维护相同
-的幂等决策，不是强制重建命令。Cloudflare 命令从目标
-`apps/workshop/.env.cloudflare.<target>` 读取独立 maintenance secret，不发送 Vercel
-Protection bypass；历史 Vercel Production 命令继续读取 `CRON_SECRET` 并保留其 Preview
-relay 契约。所有命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
+Registry metadata 没有手工 maintenance HTTP 命令。业务事务提交 current request 后向目标环境
+唯一的 Registry metadata Queue 发送 wake-up；Cloudflare active deployment 则在成功后发送
+CardManifest drift wake-up。双小时 Cron 仅补偿未成功交接的持久 ledger 请求并触发 descriptor
+续期检查，不跨环境 relay，也不直接执行 Registry publication。Queue 消息不是第二份任务状态；
+FIFO、writer lease、失败 lineage 与 generation/CAS 继续由 Registry ledger 拥有。
 
 Cloudflare Preview 与 Production 的空 Registry 重建使用显式 target-scoped 运维命令。
 命令默认 dry-run，只有显式 `--apply` 才会写入；执行前与事务锁内都要求目标核心业务表
@@ -860,11 +856,11 @@ owning test 必须使用真实 minimatch 覆盖一级、多级和含 `/` 分支�
 Git push 创建 deployment，不停止或回滚现有 deployment，也不暂停其 Cron 或
 其它运行时写入。恢复任一项目前，必须完成质量门禁；
 Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
-并由用户显式批准恢复。历史 Vercel 配置只保留 Registry Cron；Asset expiry、
-Asset GC 与 Publication cleanup 的当前正常执行面是 Cloudflare 三条 Queue，
-两小时 Cloudflare Cron 仅补发 committed pending Outbox、观测 overdue 并运行
-Registry maintenance。在目标 deployment 尚未存在或未运行时，Registry 初始化
-和维护依赖显式 Preview 命令，不能仅凭仓库配置推断远端状态。
+并由用户显式批准恢复。历史 Vercel Registry Cron 已删除；Asset expiry、Asset GC 与
+Publication cleanup 的当前正常执行面是 Cloudflare 三条 Queue，Registry metadata 使用第四条且唯一的
+Queue。两小时 Cloudflare Cron 仅补发 committed pending cleanup Outbox、观测 overdue，并发送一次
+Registry scheduled reconciliation。CardManifest 漂移由 active Cloudflare deployment 成功后的 Queue
+hook 触发；不能仅凭本地配置推断远端 Queue、hook 或 Registry 已经在线。
 
 四个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的对应端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 

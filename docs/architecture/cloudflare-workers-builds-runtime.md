@@ -4,13 +4,15 @@
 >
 > 创建日期：2026-08-01
 >
-> 最近更新：2026-08-14
+> 最近更新：2026-08-27
 >
 > 冻结日期：2026-08-01。后续只允许补充实施事实和无语义勘误；拓扑、trigger、权限或发布
 > 语义变更必须先有新 ADR。
 >
 > ADR：
 > [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
+> 与
+> [`../decisions/2026-08-27-workshop-registry-metadata-queue.md`](../decisions/2026-08-27-workshop-registry-metadata-queue.md)
 >
 > 交付规格：
 > [`cloudflare-git-deployment-spec.md`](./cloudflare-git-deployment-spec.md)
@@ -73,7 +75,9 @@ Cloudflare 为 Git-connected Worker 自动提供 GitHub check runs；PR comment 
 - build 阶段不上传 version、不读取 deploy token、不修改 Provider；
 - deploy 阶段只发布当前 build 生成且通过 target manifest 校验的 artifact；
 - Wiki/Workshop 不能复用彼此的 dist、generated Wrangler config 或 deployment manifest；
-- 普通 build 不运行 migrations、registry/data publication、WAF/DNS sync 或 CDN release。
+- 普通 build 不运行 migrations、registry/data publication、WAF/DNS sync 或 CDN release；Workshop
+  active deploy 成功后的 Registry metadata Queue wake-up 是 deployment completion hook，不在 build
+  阶段运行，也不直接发布 Registry。
 
 Wiki projects 的 root directory 是 `apps/wiki`，Workshop projects 的 root directory 是
 `apps/workshop`，Check IP projects 的 root directory 是 `apps/check-ip`。Workers Builds
@@ -90,7 +94,10 @@ Production browser、Rust/Cargo 与全仓检查继续归本地 Husky pre-push；
 ### 4.1 Build authentication
 
 - Cloudflare GitHub App：只读取目标 Git repository revision 和回写 check/comment。
-- Build token：Workers Builds 用于上传/部署该精确 Worker，不进入 Worker runtime。
+- Build token：Workers Builds 用于上传/部署该精确 Worker，并在 Workshop active deploy 前后调用
+  Queue List/Push 完成精确 Queue preflight 与 drift wake-up；token 不进入 Worker runtime。Cloudflare
+  默认 Workers Builds token 的 Workers Scripts 权限覆盖这两个 Queue API，不增加项目 secret 或
+  Queue ID build variable。
 - Builds API user token：仅供手动触发与读取 build 状态，和 Build token 分离。
 
 ### 4.2 Build variables
@@ -160,6 +167,12 @@ token、secret 或 binding value。
 - Preview trigger 只上传 version，不改变活动 deployment。
 - `dev-cf` / `main-cf` 的 Production trigger 在 build 与 deploy command 成功后更新对应活动
   Preview/Production deployment。
+- Workshop 的 active deploy command 在调用 `wrangler deploy` 前解析目标环境唯一的 Registry
+  metadata Queue ID，在 deploy 成功后向该 Queue 发送 `card_manifest_reconciliation`；Queue discovery
+  或 push 失败使整个 deploy command 失败，避免把缺少 CardManifest 漂移交接的 deployment 报告为
+  完整成功。重复消息由 Registry drift identity 幂等收敛。
+- Workshop `cloudflare-builds:upload` 只执行 `wrangler versions upload`，不改变活动 deployment，
+  因而不运行上述 hook；prepare/build 也不运行。
 - Wiki 与 Workshop 不做跨 Worker transaction；一方失败不回滚另一方。
 - Worker rollback 只恢复 versioned code/assets/config，不回滚 Neon、Upstash、R2 objects、
   KV content、WAF、DNS、routes/triggers 或其它非 versioned state。
@@ -174,7 +187,8 @@ token、secret 或 binding value。
 
 仓库保存并验证：
 
-- 每个 delivery unit 的稳定 cloud build/deploy script；
+- 每个 delivery unit 的稳定 cloud build/deploy script；Workshop active deploy script 同时拥有唯一的
+  Registry Queue preflight/post-deploy hook；
 - Wrangler names、environments、bindings 和 artifact schema；
 - branch/Worker/watch-path/command 的静态期望配置；
 - 对 manifest 与实际生成 artifact 的本地验证。

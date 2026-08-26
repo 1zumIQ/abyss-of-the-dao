@@ -5,12 +5,14 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-13
+> 最近更新：2026-08-27
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
 > 与
 > [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
+> 与
+> [`../decisions/2026-08-27-workshop-registry-metadata-queue.md`](../decisions/2026-08-27-workshop-registry-metadata-queue.md)
 >
 > 迁移规格：
 > [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
@@ -45,6 +47,7 @@ Workshop vinext Worker        Wiki vinext Worker
           ├── Workers Cache + Cloudflare Flagship binding
           ├── cache-disabled Hyperdrive → Neon unpooled PostgreSQL
           ├── Upstash Redis REST
+          ├── 3 cleanup Queues + 1 Registry metadata Queue
           └── Cron / WAF / Workers Logs
 ```
 
@@ -454,10 +457,11 @@ principal 或 revision 污染。
   [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 - Preview 与 Production 各配置 `10 */2 * * *` Cron Trigger。custom Worker entry 的
   `scheduled()` 并发、有界地补发三个 cleanup topic 中已提交但未成功交接的 Outbox，观测 overdue，
-  并运行 Registry maintenance；它不扫描领域表，也不执行 Asset/Publication provider cleanup。
-- Asset 与 Publication 的 retired direct-maintenance routes 已删除。保留 Publication Workflow
-  实际调用的 consumer-cache revalidation route 与 Registry maintenance route；精确运维命令必须
-  显式选择 Preview/Production，不通过 HTTP self-fetch 或跨环境 relay。
+  并向 Registry metadata Queue 发送 `scheduled_reconciliation`；它不加载 CardManifest、不直接发布
+  Registry、不扫描领域表，也不执行 Asset/Publication provider cleanup。
+- Asset、Publication 与 Registry 的 retired direct-maintenance routes 均已删除。只保留 Publication
+  Workflow 实际调用的 consumer-cache revalidation route；没有 HTTP self-fetch、跨环境 relay 或
+  `registry:publish:*` CLI。
 - artifact route/method、`50/10s` network rate limit 与 emergency stop 迁移到 Cloudflare
   WAF Rulesets，并继续由 Workshop-owned tooling dry-run/apply/readback。当前
   characteristics 固定为 `cf.colo.id + ip.src`；只有账号具备 Bot Management/JA4
@@ -573,7 +577,8 @@ R2 CORS 是独立于应用 deployment 的资源策略。仓库为 public/private
 Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 
 - `fetch`：委托 `vinext/server/fetch-handler`；
-- `scheduled`：直接调用 maintenance composition；
+- `scheduled`：补偿 cleanup Outbox 并发送 Registry scheduled wake-up；
+- `queue`：按物理 Queue 路由三条 cleanup lane 与一条 Registry metadata lane；
 - `WorkshopValidationWorkflow`；
 - `WorkshopReleasePublicationWorkflow`。
 
@@ -593,7 +598,7 @@ Preview/Production 至少隔离：
 - canonical public object origin；
 - Neon/Upstash credentials and namespaces；
 - signing/encryption/HMAC keys；
-- scheduler、WAF 与 maintenance transport secrets。
+- Queue resources、scheduler、WAF 与 consumer-cache transport secrets。
 
 bindings、vars、routes、Cron 与 resource names 必须在每个 Wrangler env 重复显式声明。
 部署输入从被 Git 忽略且权限为 `0600` 的 dotenv 文件读取；HMAC、keyring 与

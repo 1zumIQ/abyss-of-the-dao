@@ -11,8 +11,8 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
+import { prepareWorkshopRegistryDeploymentHook } from '../deployment/registry-metadata-hook';
 import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
-import { resolveWorkshopRegistryPublishConfiguration } from '../registry/publish-registry';
 import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
@@ -104,8 +104,8 @@ type SafeInventorySummary = Readonly<{
 
 type RuntimePreflightEvidence = Readonly<{
   origin: string;
-  maintenanceConfigurationValid: boolean;
-  maintenanceConfigurationFailureCode: string | null;
+  registryQueueConfigurationValid: boolean;
+  registryQueueConfigurationFailureCode: string | null;
   healthStatus: number | null;
   healthFailureCode: string | null;
   readinessStatus: number | null;
@@ -339,32 +339,31 @@ async function readRuntimePreflightEvidence(
   target: WorkshopRebaselineTarget,
   environment: Readonly<Record<string, string | undefined>>,
   allowRegistryUnready: boolean,
+  cloudflare: Readonly<{ accountId: string; apiToken: string }>,
 ): Promise<RuntimePreflightEvidence> {
   const blockers: string[] = [];
   const origin = targetOrigins[target.environment];
   const readinessContract = workshopRebaselineReadinessContract(
     target.environment,
   );
-  let maintenanceConfigurationValid = false;
-  let maintenanceConfigurationFailureCode: string | null = null;
+  let registryQueueConfigurationValid = false;
+  let registryQueueConfigurationFailureCode: string | null = null;
   try {
-    const configuration = resolveWorkshopRegistryPublishConfiguration(
-      target.environment,
-      'cloudflare',
-      environment,
-    );
-    maintenanceConfigurationValid = new URL(configuration.endpointUrl).origin
-      === origin;
+    await prepareWorkshopRegistryDeploymentHook({
+      ...cloudflare,
+      target: target.environment,
+    });
+    registryQueueConfigurationValid = true;
   } catch (error) {
-    maintenanceConfigurationFailureCode = projectWorkshopRebaselineError(
+    registryQueueConfigurationFailureCode = projectWorkshopRebaselineError(
       error,
-      { fallbackCode: 'REGISTRY_MAINTENANCE_CONFIGURATION_INVALID' },
+      { fallbackCode: 'REGISTRY_QUEUE_CONFIGURATION_INVALID' },
     ).code;
   }
-  if (!maintenanceConfigurationValid) {
-    maintenanceConfigurationFailureCode ??=
-      'REGISTRY_MAINTENANCE_ORIGIN_MISMATCH';
-    blockers.push('REGISTRY_MAINTENANCE_CONFIGURATION_INVALID');
+  if (!registryQueueConfigurationValid) {
+    registryQueueConfigurationFailureCode ??=
+      'REGISTRY_QUEUE_CONFIGURATION_INVALID';
+    blockers.push('REGISTRY_QUEUE_CONFIGURATION_INVALID');
   }
 
   const readinessSecret = environment.DAOYUAN_PRODUCTION_READINESS_SECRET;
@@ -430,8 +429,8 @@ async function readRuntimePreflightEvidence(
   }
   return Object.freeze({
     origin,
-    maintenanceConfigurationValid,
-    maintenanceConfigurationFailureCode,
+    registryQueueConfigurationValid,
+    registryQueueConfigurationFailureCode,
     healthStatus: health.status,
     healthFailureCode: health.failureCode,
     readinessStatus: readiness.status,
@@ -558,10 +557,19 @@ export async function runWorkshopRebaseline(
     ...injectedEnvironment,
     ...isolatedCloudflareEnvironment,
   });
+  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_ACCOUNT_ID',
+  ));
+  const cloudflareApiToken = requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_API_TOKEN',
+  );
   const runtimePreflight = await readRuntimePreflightEvidence(
     target,
     environment,
     command.allowRegistryUnready,
+    { accountId: cloudflareAccountId, apiToken: cloudflareApiToken },
   );
   collectionBlockers.push(...runtimePreflight.blockers);
   const projectId = projectIdSchema.parse(requiredEnvironmentValue(
@@ -597,10 +605,6 @@ export async function runWorkshopRebaseline(
 
   let cloudflareProvider: WorkshopRebaselineCloudflareEvidence | null = null;
   let cloudflareProviderFailureCode: string | null = null;
-  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
-    environment,
-    'CLOUDFLARE_ACCOUNT_ID',
-  ));
   const r2AccountId = accountIdSchema.parse(requiredEnvironmentValue(
     environment,
     'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
@@ -613,10 +617,7 @@ export async function runWorkshopRebaseline(
       contract,
       {
         accountId: cloudflareAccountId,
-        apiToken: requiredEnvironmentValue(
-          environment,
-          'CLOUDFLARE_API_TOKEN',
-        ),
+        apiToken: cloudflareApiToken,
       },
     );
   } catch (error) {
@@ -1062,10 +1063,10 @@ export async function runWorkshopRebaseline(
         safety: Object.freeze({
           runtimePreflight: Object.freeze({
             origin: runtimePreflight.origin,
-            maintenanceConfigurationValid:
-              runtimePreflight.maintenanceConfigurationValid,
-            maintenanceConfigurationFailureCode:
-              runtimePreflight.maintenanceConfigurationFailureCode,
+            registryQueueConfigurationValid:
+              runtimePreflight.registryQueueConfigurationValid,
+            registryQueueConfigurationFailureCode:
+              runtimePreflight.registryQueueConfigurationFailureCode,
             healthStatus: runtimePreflight.healthStatus,
             healthFailureCode: runtimePreflight.healthFailureCode,
             readinessStatus: runtimePreflight.readinessStatus,
@@ -1161,10 +1162,7 @@ export async function runWorkshopRebaseline(
           contract,
           cloudflare: {
             accountId: cloudflareAccountId,
-            apiToken: requiredEnvironmentValue(
-              environment,
-              'CLOUDFLARE_API_TOKEN',
-            ),
+            apiToken: cloudflareApiToken,
             initialEvidence: cloudflareProvider,
           },
           database: {

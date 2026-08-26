@@ -51,6 +51,7 @@ function persistence(): WorkshopPackageReleaseModerationPersistence<
   return {
     yankRelease: vi.fn(async () => ({
       ok: true as const,
+      registryRequestId: ids.mutation,
       value: {
         mutationId: ids.mutation,
         changed: true,
@@ -85,7 +86,10 @@ describe('Workshop PackageRelease moderation service', () => {
     const service = createWorkshopPackageReleaseModerationService(adapter, clock);
 
     await expect(service.yankRelease(actor(roles), transaction, command()))
-      .resolves.toMatchObject({ mutationId: ids.mutation, changed: true });
+      .resolves.toMatchObject({
+        mutation: { mutationId: ids.mutation, changed: true },
+        registryRequestId: ids.mutation,
+      });
     expect(adapter.yankRelease).toHaveBeenCalledWith(transaction, {
       actor: actor(roles),
       command: command().data,

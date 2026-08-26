@@ -33,11 +33,13 @@ export function createWorkshopIdentityRuntime(
   publicProjectionProducer: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
+  deferRegistryRequest: (requestId: string) => void,
 ): WorkshopIdentityRuntime {
   const identityService = createWorkshopIdentityService(
     createDrizzleProfilePersistence(
       withWorkshopDb,
       publicProjectionProducer,
+      deferRegistryRequest,
     ),
   );
   return Object.freeze({

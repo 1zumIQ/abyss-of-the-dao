@@ -14,11 +14,13 @@ import {
   handleAssetExpiryBatch,
   handleAssetGcBatch,
   handlePublicationCleanupBatch,
-  retryUntil,
   routeWorkshopCleanupQueueBatch,
-  type WorkshopCleanupQueueBatch,
-  type WorkshopCleanupQueueMessage,
 } from './cleanup-consumers';
+import {
+  retryWorkshopQueueUntil,
+  type WorkshopCloudflareQueueBatch,
+  type WorkshopCloudflareQueueMessage,
+} from './queue-consumer';
 
 const now = Date.parse('2026-08-16T12:00:00.000Z');
 const ids = Object.freeze({
@@ -45,14 +47,14 @@ function queueMessage(body: unknown) {
         ? {}
         : { delaySeconds: options.delaySeconds }),
     }),
-  } satisfies WorkshopCleanupQueueMessage;
+  } satisfies WorkshopCloudflareQueueMessage;
   return Object.freeze({ message, decisions });
 }
 
 function queueBatch(
   queue: string,
-  messages: readonly WorkshopCleanupQueueMessage[],
-): WorkshopCleanupQueueBatch {
+  messages: readonly WorkshopCloudflareQueueMessage[],
+): WorkshopCloudflareQueueBatch {
   return {
     queue,
     messages,
@@ -71,11 +73,14 @@ function assetService(
 
 describe('Workshop Cloudflare cleanup Queue consumers', () => {
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {
-    expect(retryUntil(new Date(now - 1), now)).toBe(1);
-    expect(retryUntil(new Date(now + 1_001), now)).toBe(2);
-    expect(retryUntil(new Date(now + 48 * 60 * 60 * 1_000), now)).toBe(86_400);
-    expect(() => retryUntil('not-a-date', now)).toThrow(
-      'Workshop cleanup retry time is invalid',
+    expect(retryWorkshopQueueUntil(new Date(now - 1), now)).toBe(1);
+    expect(retryWorkshopQueueUntil(new Date(now + 1_001), now)).toBe(2);
+    expect(retryWorkshopQueueUntil(
+      new Date(now + 48 * 60 * 60 * 1_000),
+      now,
+    )).toBe(86_400);
+    expect(() => retryWorkshopQueueUntil('not-a-date', now)).toThrow(
+      'Workshop Queue retry time is invalid',
     );
   });
 

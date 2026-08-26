@@ -1,6 +1,6 @@
 ---
 feature: workshop-registry-metadata-queue
-status: designed
+status: in-progress
 updated: 2026-08-27
 branch: preview-cf
 commits: pending
@@ -29,7 +29,7 @@ Preview 与 Production 各增加且只增加一条 Registry metadata Queue 及�
 Workshop-only 当前版本 envelope，只有四种唤醒事实：
 
 - `request_committed` 携带已提交的 Registry request UUID；
-- `card_manifest_deployment` 表示 active Workshop deployment 已成功；
+- `card_manifest_reconciliation` 表示需要把当前 CardManifest 收敛到 Registry；
 - `scheduled_reconciliation` 表示 Cron 需要补偿未发送请求并检查 descriptor 续期；
 - `continuation` 表示前一次有界消费后 ledger 仍有后续请求。
 
@@ -69,7 +69,7 @@ CardManifest 漂移由成功的 active Cloudflare deployment 触发。两条实�
 2. Cloudflare Workers Builds + GitHub integration 的 `cloudflare-builds:deploy`。
 
 部署前用当前 account/token 只读解析目标环境的唯一 Queue ID；active deployment 成功后通过
-Cloudflare Queue Push API 发送 `card_manifest_deployment`。Queue 查找、鉴权或发送失败使部署命令失败，
+Cloudflare Queue Push API 发送 `card_manifest_reconciliation`。Queue 查找、鉴权或发送失败使部署命令失败，
 避免把成功部署错误报告为完整成功；重跑同一部署和重复消息均由 Registry drift identity 幂等收敛。
 Cloudflare 默认 Workers Builds token 包含 Workers Scripts Edit，而 Queue List/Push API 接受 Workers
 Scripts Read/Write，因此不增加新的 build secret 或 Queue ID 配置。

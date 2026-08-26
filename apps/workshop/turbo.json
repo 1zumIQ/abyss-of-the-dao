@@ -19,8 +19,7 @@
         "PUBLIC_SITE_ORIGIN",
         "SENTRY_DSN",
         "SOURCE_DATE_EPOCH",
-        "VERCEL_ENV",
-        "WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN"
+        "VERCEL_ENV"
       ]
     },
     "test:affected": {

@@ -86,7 +86,11 @@ export type RegistryMaintenanceExecutionV1 = Readonly<{
   action:
     | Readonly<{
         kind: 'none';
-        reason: 'current' | 'descriptor_fresh' | 'backlog_remaining';
+        reason:
+          | 'current'
+          | 'descriptor_fresh'
+          | 'registry_empty'
+          | 'backlog_remaining';
       }>
     | Readonly<{
         kind: 'card_manifests_changed' | 'snapshot_renewal';
@@ -124,7 +128,8 @@ export class WorkshopRegistryMaintenanceError extends Error {
 }
 
 export interface WorkshopRegistryMaintenanceService {
-  runMaintenance(): Promise<RegistryMaintenanceExecutionV1>;
+  runCardManifestReconciliation(): Promise<RegistryMaintenanceExecutionV1>;
+  runScheduledMaintenance(): Promise<RegistryMaintenanceExecutionV1>;
 }
 
 export type CreateWorkshopRegistryMaintenanceServiceOptions = Readonly<{
@@ -449,8 +454,16 @@ export function createWorkshopRegistryMaintenanceService(
 ): WorkshopRegistryMaintenanceService {
   const now = options.now ?? (() => new Date().toISOString());
 
-  async function runMaintenance(): Promise<RegistryMaintenanceExecutionV1> {
+  async function runCardManifestReconciliation(): Promise<
+    RegistryMaintenanceExecutionV1
+  > {
     const initialDrain = await drainInitialQueue(options.publication);
+    if (initialDrain.hasMore) {
+      return Object.freeze({
+        initialDrain,
+        action: Object.freeze({ kind: 'none', reason: 'backlog_remaining' }),
+      });
+    }
     const observedBase = await options.publication.readMaintenanceBase();
     const target = createRegistryCardManifestSetV1(
       await options.loadCardManifests(),
@@ -471,12 +484,6 @@ export function createWorkshopRegistryMaintenanceService(
         target,
         base.kind === 'current' ? base.verifiedIndex.current : null,
       );
-      if (initialDrain.hasMore) {
-        return Object.freeze({
-          initialDrain,
-          action: Object.freeze({ kind: 'none', reason: 'backlog_remaining' }),
-        });
-      }
       const sourceChangedAt = base.kind === 'current'
         ? base.descriptor.createdAt
         : BOOTSTRAP_SOURCE_CHANGED_AT;
@@ -513,6 +520,34 @@ export function createWorkshopRegistryMaintenanceService(
         'REGISTRY_MAINTENANCE_CATALOG_INVALID',
       );
     }
+    return Object.freeze({
+      initialDrain,
+      action: Object.freeze({ kind: 'none', reason: 'current' }),
+    });
+  }
+
+  async function runScheduledMaintenance(): Promise<
+    RegistryMaintenanceExecutionV1
+  > {
+    const initialDrain = await drainInitialQueue(options.publication);
+    if (initialDrain.hasMore) {
+      return Object.freeze({
+        initialDrain,
+        action: Object.freeze({ kind: 'none', reason: 'backlog_remaining' }),
+      });
+    }
+    const observedBase = await options.publication.readMaintenanceBase();
+    if (observedBase.kind === 'empty') {
+      return Object.freeze({
+        initialDrain,
+        action: Object.freeze({ kind: 'none', reason: 'registry_empty' }),
+      });
+    }
+    const observedAtEpochMilliseconds = Date.parse(now());
+    const base = await verifyCurrentMaintenanceBase(
+      observedBase,
+      observedAtEpochMilliseconds,
+    );
     if (!isRenewalDue(base, observedAtEpochMilliseconds)) {
       return Object.freeze({
         initialDrain,
@@ -522,5 +557,8 @@ export function createWorkshopRegistryMaintenanceService(
     return publishSnapshotRenewal(options.publication, base, initialDrain);
   }
 
-  return Object.freeze({ runMaintenance });
+  return Object.freeze({
+    runCardManifestReconciliation,
+    runScheduledMaintenance,
+  });
 }
