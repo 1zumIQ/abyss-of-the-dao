@@ -65,14 +65,15 @@ function retryInfrastructure(message: WorkshopCleanupQueueMessage): void {
   message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
 }
 
-async function handoffPublicationContinuation(
+async function handoffCleanupContinuation(
+  topic: Parameters<WorkshopCleanupQueueSender>[0],
   message: WorkshopCleanupQueueMessage,
   payload: unknown,
   sendQueueMessage: WorkshopCleanupQueueSender,
   delaySeconds?: number,
 ): Promise<void> {
   await sendQueueMessage(
-    'publication_cleanup',
+    topic,
     payload,
     delaySeconds === undefined ? {} : { delaySeconds },
   );
@@ -96,6 +97,7 @@ export async function handleAssetExpiryBatch(
   batch: WorkshopCleanupQueueBatch,
   getService: () => WorkshopImageAssetMaintenanceOperations,
   now: () => number = Date.now,
+  sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
 ): Promise<void> {
   let service: WorkshopImageAssetMaintenanceOperations | undefined;
   await pMap(batch.messages, async (message) => {
@@ -110,11 +112,30 @@ export async function handleAssetExpiryBatch(
         case 'terminal':
           message.ack();
           return;
-        case 'not_due':
-        case 'lease_held':
-        case 'retryable':
+        case 'not_due': {
+          await handoffCleanupContinuation(
+            'asset_expiry',
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.retryAt, now()),
+          );
+          return;
+        }
+        case 'lease_held': {
+          await handoffCleanupContinuation(
+            'asset_expiry',
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.retryAt, now()),
+          );
+          return;
+        }
+        case 'retryable': {
           message.retry({ delaySeconds: retryUntil(result.retryAt, now()) });
           return;
+        }
       }
     } catch (error) {
       reportConsumerFailure(error, 'assets', 'consume_asset_expiry');
@@ -127,6 +148,7 @@ export async function handleAssetGcBatch(
   batch: WorkshopCleanupQueueBatch,
   getService: () => WorkshopImageAssetMaintenanceOperations,
   now: () => number = Date.now,
+  sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
 ): Promise<void> {
   let service: WorkshopImageAssetMaintenanceOperations | undefined;
   await pMap(batch.messages, async (message) => {
@@ -139,11 +161,30 @@ export async function handleAssetGcBatch(
         case 'terminal':
           message.ack();
           return;
-        case 'not_due':
-        case 'lease_held':
-        case 'retryable':
+        case 'not_due': {
+          await handoffCleanupContinuation(
+            'asset_gc',
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.retryAt, now()),
+          );
+          return;
+        }
+        case 'lease_held': {
+          await handoffCleanupContinuation(
+            'asset_gc',
+            message,
+            envelope,
+            sendQueueMessage,
+            retryUntil(result.retryAt, now()),
+          );
+          return;
+        }
+        case 'retryable': {
           message.retry({ delaySeconds: retryUntil(result.retryAt, now()) });
           return;
+        }
       }
     } catch (error) {
       reportConsumerFailure(error, 'assets', 'consume_asset_gc');
@@ -174,7 +215,8 @@ export async function handlePublicationCleanupBatch(
           message.ack();
           return;
         case 'continue': {
-          await handoffPublicationContinuation(
+          await handoffCleanupContinuation(
+            'publication_cleanup',
             message,
             envelope,
             sendQueueMessage,
@@ -182,7 +224,8 @@ export async function handlePublicationCleanupBatch(
           return;
         }
         case 'workflow_wait': {
-          await handoffPublicationContinuation(
+          await handoffCleanupContinuation(
+            'publication_cleanup',
             message,
             envelope,
             sendQueueMessage,
@@ -190,9 +233,9 @@ export async function handlePublicationCleanupBatch(
           );
           return;
         }
-        case 'not_due':
-        case 'retryable': {
-          await handoffPublicationContinuation(
+        case 'not_due': {
+          await handoffCleanupContinuation(
+            'publication_cleanup',
             message,
             envelope,
             sendQueueMessage,
@@ -200,8 +243,15 @@ export async function handlePublicationCleanupBatch(
           );
           return;
         }
+        case 'retryable': {
+          message.retry({
+            delaySeconds: retryUntil(result.nextAttemptAt, now()),
+          });
+          return;
+        }
         case 'lease_held': {
-          await handoffPublicationContinuation(
+          await handoffCleanupContinuation(
+            'publication_cleanup',
             message,
             envelope,
             sendQueueMessage,
@@ -237,6 +287,7 @@ export async function routeWorkshopCleanupQueueBatch(
       batch,
       dependencies.getAssetService,
       dependencies.now,
+      dependencies.sendQueueMessage,
     );
     return;
   }
@@ -245,6 +296,7 @@ export async function routeWorkshopCleanupQueueBatch(
       batch,
       dependencies.getAssetService,
       dependencies.now,
+      dependencies.sendQueueMessage,
     );
     return;
   }

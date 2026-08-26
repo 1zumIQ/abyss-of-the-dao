@@ -185,6 +185,11 @@ export type PromoteValidationSubmissionRecord = Readonly<{
   content: EncodedSubmissionContent;
 }>;
 
+export type PromotedValidationSubmission = Readonly<{
+  submission: SubmittedVersionV1;
+  cleanupOutboxIds: readonly string[];
+}>;
+
 export interface WorkshopValidationPersistence<Transaction> {
   admitRunPreparation(
     transaction: Transaction,
@@ -227,7 +232,7 @@ export interface WorkshopValidationPersistence<Transaction> {
   promoteSubmission(
     transaction: Transaction,
     record: PromoteValidationSubmissionRecord,
-  ): Promise<ValidationPersistenceResult<SubmittedVersionV1>>;
+  ): Promise<ValidationPersistenceResult<PromotedValidationSubmission>>;
 }
 
 export type ValidationRunProjector = (

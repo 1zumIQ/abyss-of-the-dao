@@ -183,8 +183,8 @@ WorkshopBlobPlatformPort
 ├── publicStore
 │   └── immutable Registry/Release/assets
 ├── privateStore
-│   ├── authoring/source uploads
-│   └── private canonical artifacts
+│   ├── authoring canonical images
+│   └── private release artifacts
 ├── currentPointerStore
 │   └── private mutable current.json CAS
 └── readinessStore
@@ -194,6 +194,10 @@ WorkshopBlobPlatformPort
 这些 logical capabilities 保留，并分别由 Vercel Blob adapter 与 R2 adapter 实现。
 Cloudflare 物理布局固定为每环境一个 public bucket 与一个 private bucket，共四个
 bucket。两个环境使用相同 logical binding names，但指向不同资源。
+
+private bucket 固定为 Preview `daoyuan-workshop-preview-private`、Production
+`daoyuan-workshop-private`；本地 Development 使用 Preview 资源。Worker 内对象 I/O 只通过
+`WORKSHOP_PRIVATE_OBJECTS`，运行时不支持 private bucket alias、fallback 或第二 binding。
 
 ### 5.2 Public delivery
 
@@ -214,43 +218,43 @@ pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical 
 
 ```text
 Browser
-  │ 1. authenticated begin request (clientRequestId + source metadata)
+  │ 1. authenticated begin request (clientRequestId + exact source metadata)
   ▼
-Workshop API ── prepares and validates the exact provider grant in memory
-  │
-  │ 2. one DB transaction validates principal/draft/quota and reserves bytes
-  │ 3. committed response carries the short-lived exact upload capability
+Workshop API
+  │ 2. one DB transaction validates principal/draft/quota,
+  │    reserves declared bytes + 8 MiB, and fixes a 3-minute deadline
+  │ 3. response carries only intent ID, same-origin endpoint, and public limits
   ▼
-exact-key R2 S3 presigned PUT
-  │
-  │ 4. bytes stored
+same-origin binary normalize request
+  │ 4. authenticate, verify exact length/type/deadline, bounded-read full body
+  │ 5. atomically claim processing and release declared source reservation
   ▼
-Workshop completion API / event
-  │
-  └── verifies exact object metadata and performs idempotent DB transition
+in-memory normalizer
+  │ 6. freeze deterministic canonical plan and exact allocation
+  │ 7. write/readback only the canonical private object
+  └── finalize short-lived ready owner; client then attaches
 ```
 
-当前客户端只调用 begin endpoint 取得 opaque grant；grant 的 HMAC、presign 和响应
-Schema 校验全部发生在 reservation transaction 之前，因此这些本地失败不会留下上传预留。
-相同 `clientRequestId` 的重试复用既有 intent，并在事务提交后为既有 exact policy 重新签发
-grant，不重复扣减配额。旧客户端或旧 begin response 缺少 grant 时，仍可使用兼容
-`/workshop/api/assets/uploads` token route；两条路径复用同一个 provider issuer。
+begin 不创建 provider capability，也不暴露 private pathname。相同 `clientRequestId` 只有在
+package、source byte length 与 media type 完全相同时才能幂等复用同一个未到期 intent；旧 intent
+到期后必须新建，运行时没有旧 grant、callback 或 `uploaded` shape 的兼容 reader。
 
-上传 capability 不等于业务完成。重放、lost response 与 callback duplicate 继续由
-server-chosen write-once pathname、database revision 与 idempotent completion 防护。
-Provider capability 由 `aws4fetch` 签发，固定 method、pathname、signed
-`Content-Type`、signed `If-None-Match: *` 与短 TTL；实际 bytes/type/ETag 由
-authenticated completion path 通过 private binding `HEAD` 校验。private bucket CORS
-只允许 canonical Workshop origins、private download 所需的 `GET`、upload 所需的 `PUT` 与
-signed headers，并只暴露 completion protocol 读取的 `ETag`。
+binary endpoint 在认证与 owner 校验后才读取 body。`Content-Encoding` 只允许 identity，
+`Content-Length` 必须是安全整数且精确等于 intent 声明；stream reader 同时按实际 bytes 与绝对
+deadline 截断，超限、短读、断线或超时都会 cancel reader，在完整 EOF 与二次原子 claim 之前不调用
+normalizer 或 R2。source 最大 10 MiB，只在当前 invocation 内存中存在，private bucket CORS 因而不再
+允许浏览器 `PUT` 或 upload headers。
 
-浏览器在取得 grant 后、normalize 成功前失败时，会以短 deadline best-effort 请求 owner-only
-cancel。取消把 `reserved`/`uploaded` intent 关闭为 `expired` 并立即释放 8 MiB
-normalization peak headroom；已经签发的 bearer capability 无法撤销，因此 declared raw bytes
-继续占用 reservation。maintenance 在 token TTL 加三分钟静默期后开始 delete/reconcile，并在
-数据库不可变的原始 reconcile horizon 到达且 authoritative reconciliation 完成后释放剩余配额。
-响应丢失、页面关闭和取消请求丢失仍由有界 expiry maintenance 兜底；PostgreSQL、HTTP、浏览器
-和 Blob provider 不被描述为一个原子事务。
+claim 立即从 intent/profile reservation 释放 declared source bytes，只留下 8 MiB processing
+headroom。canonical plan 首次冻结输出时把这份 headroom 转成 exact object allocation；plan replay、
+write replay 与 ready finalize 都不能再次移动额度。plan 前失败或取消立即释放未转换 headroom；
+plan 后任一失败统一把该 exact object 标记为 `pending_delete` 并写入 Asset GC Outbox。Queue consumer
+幂等执行 `DELETE + HEAD`，确认对象不存在后才把状态置为 `deleted` 并释放 exact allocation；provider
+失败重试当前 Queue 消息，不依赖固定等待门限。`uploadDeadlineAt = createdAt + 3 minutes` 是 processing、
+ready 与成功 finalize 的唯一时间边界；normalization lease ID 只做并发 fence，不保存第二个 expiry，也不
+滚动续租。deadline 到达后 Queue 可以接管；底层 R2 PUT 若无法取消并更晚完成，作为已接受的极端残余风险
+如实保留，不为它增加 heartbeat、状态机或存储 generation。页面关闭或响应丢失由该 deadline 与三条 cleanup
+Queue 收敛；两小时 Cron 只补发 pending Outbox 并观测逾期。
 
 ### 5.4 Private download
 
@@ -284,7 +288,7 @@ generic delete 只接受 write-once key：先 `HEAD` 验证 expected ETag，再�
 Workshop runtime 不加载 native `sharp`：
 
 ```text
-private R2 source
+bounded in-memory source
   → bounded signature/static/source info validation
   → parallel T1: source → 4096-edge lossless WebP
            T2: source → 10-edge LQIP WebP
@@ -435,7 +439,7 @@ principal 或 revision 污染。
 
 现有 rankings best-effort cache write 通过显式 adapter 调用
 `cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。
-关键 publication、upload completion、security audit 与 database finalization
+关键 publication、upload normalization、security audit 与 database finalization
 不能 fire-and-forget。
 
 ## 9. Access、scheduler 与 security plane
@@ -449,10 +453,11 @@ principal 或 revision 污染。
   target 删除当同步 kill switch。完整隐私与 HTTP 契约见
   [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 - Preview 与 Production 各配置 `10 */2 * * *` Cron Trigger。custom Worker entry 的
-  `scheduled()` 直接、并发且有界地调用三项现有 maintenance services，并分别记录结果；
-  不通过 HTTP self-fetch，也不跨环境 relay。
-- 现有精确 maintenance routes 与公开命令保留，改用环境独立的应用 secret。命令必须
-  显式选择 Preview/Production；删除 Vercel Protection bypass。
+  `scheduled()` 并发、有界地补发三个 cleanup topic 中已提交但未成功交接的 Outbox，观测 overdue，
+  并运行 Registry maintenance；它不扫描领域表，也不执行 Asset/Publication provider cleanup。
+- Asset 与 Publication 的 retired direct-maintenance routes 已删除。保留 Publication Workflow
+  实际调用的 consumer-cache revalidation route 与 Registry maintenance route；精确运维命令必须
+  显式选择 Preview/Production，不通过 HTTP self-fetch 或跨环境 relay。
 - artifact route/method、`50/10s` network rate limit 与 emergency stop 迁移到 Cloudflare
   WAF Rulesets，并继续由 Workshop-owned tooling dry-run/apply/readback。当前
   characteristics 固定为 `cf.colo.id + ip.src`；只有账号具备 Bot Management/JA4
@@ -668,7 +673,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | Neon schema、表、约束和 migration lineage 全部冻结 | Accepted |
 | 2026-07-30 | 每项 capability 同时保留 Vercel/Cloudflare adapters，构建显式单选 | Accepted |
 | 2026-07-30 | 停机直接替换；不做双写、并行运行、任务搬迁或 Vercel fallback | Accepted |
-| 2026-07-30 | 每环境独立 public/private R2 buckets；binding + presigned PUT/GET | Accepted |
+| 2026-07-30 | 每环境独立 public/private R2 buckets；binding I/O + private presigned GET | Browser source upload 于 2026-08-26 改为 same-origin bounded body |
 | 2026-07-30 | database run ID 作为 Workflow instance ID | Accepted |
 | 2026-07-30 | path Routes + custom Worker entry 组成同源 ingress/runtime | Accepted |
 | 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Access 部分于 2026-08-10 被取代 |
@@ -677,6 +682,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-08-08 | Cloudflare PostgreSQL 改用 request-scoped `pg.Client` + cache-disabled Hyperdrive + Neon unpooled endpoint | Accepted |
 | 2026-08-10 | Preview/Production access KV 由共享 Cloudflare Flagship app/binding 取代 | Accepted |
 | 2026-08-14 | rebaseline 以持久化数据库 fence、精确 R2 purge、兼容 Worker checkpoint 和可恢复 state machine 执行 | Accepted |
+| 2026-08-26 | Browser source upload 改为 3 分钟 same-origin bounded body，只由 Worker binding 写 canonical；cleanup normal path 使用 Queue immediate continuation，Cron 只 reconciliation | Local implementation；远端 cutover/deploy 尚未授权 |
 
 ## 15. Preview 部署事实（2026-08-02）
 
@@ -699,6 +705,10 @@ idempotency、fencing、retry、recovery 与失败关闭。
 - 本轮没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS 或部署 Production。
 
 ## 16. Production 正式部署事实（2026-08-03）
+
+本节只记录 2026-08-03 的历史 readback。自 2026-08-26 的本地 current-only 实现起，Asset 与 Publication cleanup
+HTTP maintenance routes 已退役；正常清理由三条 Queue 拥有，两小时 scheduled handler 只做 Outbox reconciliation、
+overdue observation 与既有 Registry maintenance。该变更尚未部署，远端事实仍需在另行授权后更新。
 
 - `daoyuan-workshop` 已部署到 `daoyuan.mayuworld.com/workshop*` 与
   `/workshop-static*`，当前验证版本为

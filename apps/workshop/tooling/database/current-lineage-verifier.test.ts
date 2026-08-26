@@ -35,6 +35,19 @@ afterEach(async () => {
 });
 
 describe('Workshop current migration lineage verifier', () => {
+  it('preserves canonical journal bytes when freezing the historical prefix', async () => {
+    const directory = await mkdtemp(
+      join(tmpdir(), 'workshop-historical-lineage-test-'),
+    );
+    temporaryDirectories.push(directory);
+
+    const lineage = await freezeWorkshopMigrationLineage(directory, 2);
+    const journal = await readFile(join(directory, 'meta/_journal.json'), 'utf8');
+
+    expect(lineage.plan).toHaveLength(2);
+    expect(journal.endsWith('\n')).toBe(true);
+  });
+
   it('fresh-applies the complete dynamic journal and keeps second apply a no-op', async () => {
     const directory = await mkdtemp(
       join(tmpdir(), 'workshop-current-lineage-test-'),

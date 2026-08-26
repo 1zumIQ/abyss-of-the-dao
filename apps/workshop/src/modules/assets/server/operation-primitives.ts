@@ -13,7 +13,6 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   UPLOAD_INTENT_STATE_CONFLICT: 'The image upload is not in the required state',
   UPLOAD_DECLARED_SIZE_MISMATCH: 'The uploaded image size does not match its declaration',
   PRIVATE_BLOB_QUOTA_EXCEEDED: 'The publisher private image quota would be exceeded',
-  QUARANTINE_OBJECT_NOT_FOUND: 'The uploaded quarantine image does not exist',
   SOURCE_SIZE_EXCEEDED: 'The source image exceeds the upload size limit',
   SOURCE_MEDIA_TYPE_UNSUPPORTED: 'The source image media type is not supported',
   SOURCE_MEDIA_TYPE_MISMATCH: 'The source image media type does not match its bytes',

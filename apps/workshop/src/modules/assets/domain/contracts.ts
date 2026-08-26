@@ -38,6 +38,7 @@ export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT =
 export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
   WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
+export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
 
 export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
@@ -150,7 +151,6 @@ export const workshopPrivateImageObjectIdSchema = z.uuidv7();
 
 export const workshopImageUploadStatusSchema = z.enum([
   'reserved',
-  'uploaded',
   'processing',
   'ready',
   'attached',
@@ -182,11 +182,6 @@ export const beginImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec(
 const normalizeImageUploadCommandDataSchemaV1 = z.object({
   uploadIntentId: workshopImageUploadIntentIdSchema,
 });
-
-export const normalizeImageUploadBodySchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  z.object({}),
-);
 
 export const normalizeImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -257,9 +252,8 @@ export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
 
 const begunImageUploadDataShape = {
   uploadIntentId: workshopImageUploadIntentIdSchema,
-  serverChosenUploadPathname: z.string().max(240),
   status: z.literal('reserved'),
-  expiresAt: z.iso.datetime({ offset: true }),
+  uploadDeadlineAt: z.iso.datetime({ offset: true }),
   maximumSizeInBytes: z.number()
     .int()
     .positive()
@@ -272,23 +266,7 @@ const begunImageUploadDataShape = {
   ]),
 };
 
-function validateBegunImageUploadPathname(
-  result: Readonly<{ uploadIntentId: string; serverChosenUploadPathname: string }>,
-  context: z.RefinementCtx,
-): void {
-  if (result.serverChosenUploadPathname !== `quarantine/${result.uploadIntentId}/source`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['serverChosenUploadPathname'],
-      message: 'Upload pathname must be the server-owned quarantine path for this intent',
-    });
-  }
-}
-
-const begunImageUploadDataSchemaV1 = z.object({
-  ...begunImageUploadDataShape,
-  uploadGrant: z.string().min(1).max(16_384),
-}).superRefine(validateBegunImageUploadPathname);
+const begunImageUploadDataSchemaV1 = z.object(begunImageUploadDataShape);
 
 export const begunImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -299,8 +277,7 @@ export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
-    status: z.literal('cancellation_requested'),
-    reservationReleaseAfter: z.iso.datetime({ offset: true }),
+    status: z.literal('expired'),
   }),
 );
 
@@ -364,7 +341,6 @@ export const workshopImageErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_STATE_CONFLICT',
   'UPLOAD_DECLARED_SIZE_MISMATCH',
   'PRIVATE_BLOB_QUOTA_EXCEEDED',
-  'QUARANTINE_OBJECT_NOT_FOUND',
   'SOURCE_SIZE_EXCEEDED',
   'SOURCE_MEDIA_TYPE_UNSUPPORTED',
   'SOURCE_MEDIA_TYPE_MISMATCH',
@@ -397,7 +373,6 @@ export const workshopImageFailurePhaseSchema = z.enum([
   'lqip_frame_projection',
   'normalizer_output_validation',
   'canonical_plan',
-  'canonical_object_verification',
   'canonical_write_verification',
 ]);
 

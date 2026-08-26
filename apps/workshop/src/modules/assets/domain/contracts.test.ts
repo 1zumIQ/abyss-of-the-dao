@@ -82,7 +82,7 @@ describe('Workshop image protocol', () => {
     })).toThrow();
   });
 
-  it('carries current source media type and opaque upload grants', () => {
+  it('carries the current source declaration and server upload deadline', () => {
     const current = {
       schemaVersion: 1 as const,
       data: {
@@ -100,12 +100,10 @@ describe('Workshop image protocol', () => {
       schemaVersion: 1 as const,
       data: {
         uploadIntentId,
-        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
         status: 'reserved' as const,
-        expiresAt: '2026-07-18T12:00:00+00:00',
+        uploadDeadlineAt: '2026-07-18T12:03:00+00:00',
         maximumSizeInBytes: 512_000,
         allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
-        uploadGrant: 'opaque-provider-grant',
       },
     };
     expect(begunImageUploadSchemaV1.parse(begun)).toEqual(begun);
@@ -127,8 +125,7 @@ describe('Workshop image protocol', () => {
       schemaVersion: 1,
       data: {
         uploadIntentId,
-        status: 'cancellation_requested',
-        reservationReleaseAfter: '2026-08-13T12:13:00.000Z',
+        status: 'expired',
       },
     }).success).toBe(true);
   });
@@ -264,70 +261,37 @@ describe('Workshop image protocol', () => {
     }).success).toBe(false);
   });
 
-  it('returns only current server-selected upload and normalized author metadata', () => {
-    expect(begunImageUploadSchemaV1.safeParse({
+  it('returns only the current upload deadline and normalized metadata', () => {
+    const begun = begunImageUploadSchemaV1.parse({
       schemaVersion: 1,
       data: {
         uploadIntentId,
-        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
         status: 'reserved',
-        expiresAt: '2026-07-18T12:00:00+00:00',
+        uploadDeadlineAt: '2026-07-18T12:03:00+00:00',
         maximumSizeInBytes: 512_000,
         allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        uploadGrant: 'opaque-provider-grant',
-      },
-    }).success).toBe(true);
-    expect(begunImageUploadSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        uploadIntentId,
-        serverChosenUploadPathname: 'quarantine/a-different-intent/source',
-        status: 'reserved',
-        expiresAt: '2026-07-18T12:00:00+00:00',
-        maximumSizeInBytes: 512_000,
-        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        uploadGrant: 'opaque-provider-grant',
-      },
-    }).success).toBe(false);
-    expect(begunImageUploadSchemaV1.parse({
-      schemaVersion: 1,
-      data: {
-        uploadIntentId,
-        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
-        status: 'reserved',
-        expiresAt: '2026-07-18T12:00:00+00:00',
-        maximumSizeInBytes: 512_000,
-        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        uploadGrant: 'opaque-provider-grant',
-        clientToken: 'must-not-cross-the-domain-result',
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        uploadIntentId,
-        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
-        status: 'reserved',
-        expiresAt: '2026-07-18T12:00:00+00:00',
-        maximumSizeInBytes: 512_000,
-        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        uploadGrant: 'opaque-provider-grant',
+        futureField: 'must-not-cross-the-domain-result',
       },
     });
-
-    expect(normalizedImageUploadSchemaV1.safeParse({
+    expect(begun).toEqual({
       schemaVersion: 1,
       data: {
         uploadIntentId,
-        status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
-        mimeType: 'image/webp',
-        width: 1024,
-        height: 1536,
-        byteLength: 284_193,
-        blurDataURL: 'data:image/webp;base64,AAAA',
+        status: 'reserved',
+        uploadDeadlineAt: '2026-07-18T12:03:00+00:00',
+        maximumSizeInBytes: 512_000,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
       },
-    }).success).toBe(true);
-    expect(normalizedImageUploadSchemaV1.parse({
+    });
+    expect(begunImageUploadSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        ...begun.data,
+        uploadDeadlineAt: 'not-a-deadline',
+      },
+    }).success).toBe(false);
+
+    const normalized = normalizedImageUploadSchemaV1.parse({
       schemaVersion: 1,
       data: {
         uploadIntentId,
@@ -338,9 +302,11 @@ describe('Workshop image protocol', () => {
         height: 1536,
         byteLength: 284_193,
         blurDataURL: 'data:image/webp;base64,AAAA',
+        readyExpiresAt: '2026-07-18T12:08:00+00:00',
         privateUrl: 'https://private.example/image.webp',
       },
-    })).toEqual({
+    });
+    expect(normalized).toEqual({
       schemaVersion: 1,
       data: {
         uploadIntentId,
@@ -353,30 +319,7 @@ describe('Workshop image protocol', () => {
         blurDataURL: 'data:image/webp;base64,AAAA',
       },
     });
-    expect(begunImageUploadSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        uploadIntentId,
-        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
-        status: 'reserved',
-        expiresAt: '2026-07-18T12:00:00+00:00',
-        maximumSizeInBytes: 512_000,
-        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        uploadGrant: 'opaque-provider-grant',
-      },
-    }).success).toBe(true);
-    expect(normalizedImageUploadSchemaV1.safeParse({
-      schemaVersion: 1,
-      data: {
-        uploadIntentId,
-        status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
-        mimeType: 'image/webp',
-        width: 1024,
-        height: 1536,
-        byteLength: 284_193,
-      },
-    }).success).toBe(false);
+    expect(normalized.data).not.toHaveProperty('readyExpiresAt');
   });
 
   it('strictly validates attach and preview response metadata', () => {

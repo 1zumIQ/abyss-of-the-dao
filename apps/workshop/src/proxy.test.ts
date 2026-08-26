@@ -17,7 +17,6 @@ import {
   WORKSHOP_AUTH_SESSION_PATH,
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
-  WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
   WORKSHOP_HEALTHZ_PATH,
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
@@ -72,7 +71,6 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages', true],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
-    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, true],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
@@ -97,10 +95,8 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST', 'maintenance-machine'],
     ['/workshop/api/internal/maintenance/assets', 'POST', 'user'],
-    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST', 'blob-callback-machine'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET', 'session-read'],
     [WORKSHOP_AUTH_SESSION_PATH, 'POST', 'user'],
-    [`${WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH}/extra`, 'POST', 'user'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
     ['/workshop/api/registry/dymod-keys', 'GET', 'user'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET', 'registry-public-read'],
@@ -136,7 +132,6 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
-    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     [WORKSHOP_AUTH_SESSION_PATH, 'GET'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
@@ -161,7 +156,6 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
-    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/flow`, 'POST'],
   ])('fails closed before any access I/O for disabled %s', async (
     pathname,
@@ -235,23 +229,6 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
     expect(response.headers.get('retry-after')).toBe(retryAfter);
-  });
-
-  it('lets a signed callback finish while subsequent user upload work stays gated', async () => {
-    const gate = accessProxy({ kind: 'denied' });
-
-    const callback = await gate.proxy(workshopRequest(
-      WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
-      { method: 'POST' },
-    ));
-    const normalize = await gate.proxy(workshopRequest(
-      '/workshop/api/assets/upload-intents/opaque-intent/normalize',
-      { method: 'POST' },
-    ));
-
-    expect(callback.status).toBe(200);
-    expect(normalize.status).toBe(403);
-    expect(gate.readAccess).toHaveBeenCalledOnce();
   });
 
   it('adds deployment gate headers without forwarding authority', async () => {

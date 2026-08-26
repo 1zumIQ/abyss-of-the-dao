@@ -562,7 +562,7 @@ Cookie 只产生已验证 Discord principal。Workshop 仍在每次请求中读�
 | Workshop 已发布 `.dymod`（Patch 1 目标） | 否 | 是 | 是 | 仅 `workshop.artifact-download.v1` |
 | Workshop 本地 Registry 验签、LocalSnapshot、预览与求解 | 是 | 不需要 | 不需要 | 禁止 |
 | Workshop 显式登记的低至中风险 embed consumer API | 否 | 是 | 是 | 可选兜底 |
-| Workshop 作者 dashboard、草稿、版本、private asset、上传授权 | 否 | 是 | 是 | 禁止 |
+| Workshop 作者 dashboard、草稿、版本、private asset、上传与规范化 | 否 | 是 | 是 | 禁止 |
 | Workshop 校验、submission、审核、发布与治理 | 否 | 是 | 是 | 禁止 |
 | Workshop 发布者状态、角色、处罚和管理员能力 | 否 | 是 | 是 | 禁止 |
 | Workshop internal maintenance/publish relay | 否 | 禁止 | 禁止 | 用户凭据禁止 |
@@ -575,7 +575,11 @@ public artifact route 在 Patch 1 完整切换前仍按既有匿名行为运行�
 artifact。不得在同一环境中把“public artifact 仍可匿名读取”与“登录保护已经
 生效”同时表述为完成。
 
-`POST /workshop/api/assets/uploads` 的浏览器上传授权与 provider callback 必须使用不同 credential composition；实现时拆分 route，或在读取用户 identity 前严格区分 provider 协议。provider credential 不是 consumer token，也不能成为其它 Workshop route 的认证先例。
+旧浏览器 presigned upload grant 与 provider callback 已退役。当前
+`POST /workshop/api/assets/upload-intents` 和
+`POST /workshop/api/assets/upload-intents/[uploadIntentId]/normalize` 都是 Cookie-only
+作者能力；源字节经 same-origin normalize 请求进入 server-owned provider PUT，不存在可由浏览器或 provider 调用的
+上传授权/callback route。provider credential 不是 consumer token，也不能成为其它 Workshop route 的认证先例。
 
 #### 4.4.3 管理页面顶层与反嵌入边界
 

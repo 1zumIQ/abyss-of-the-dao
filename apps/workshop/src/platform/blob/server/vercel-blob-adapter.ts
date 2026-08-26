@@ -5,11 +5,6 @@ import {
   del as vercelDel,
   put as vercelPut,
 } from '@vercel/blob';
-import {
-  handleUpload as vercelHandleUpload,
-  type HandleUploadBody,
-  type HandleUploadOptions,
-} from '@vercel/blob/client';
 import { z } from 'zod';
 
 import {
@@ -24,7 +19,6 @@ import {
   type WorkshopRegistryReadinessBlobPort,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
-  type WorkshopPrivateBlobStorePort,
 } from '@/platform/blob';
 import {
   resolveWorkshopRuntimeBlobConfig,
@@ -35,14 +29,10 @@ import {
   WorkshopBlobProtocolError,
 } from './errors';
 import {
-  blobPathnameSchema,
-  contentTypeSchema,
   createVercelBlobReadStore,
   defaultVercelBlobReadOperations,
   providerBlobIdentitySchema,
   providerTextSchema,
-  providerUrlSchema,
-  raceWorkshopVercelWithAbort,
   readWorkshopVercelBlob,
   rejectWorkshopProviderBlobRead,
   runWorkshopVercelBounded,
@@ -60,75 +50,17 @@ export {
 
 type VercelPut = typeof vercelPut;
 type VercelDelete = typeof vercelDel;
-type VercelHandleUpload = typeof vercelHandleUpload;
 
 export type VercelBlobOperations = VercelBlobReadOperations & Readonly<{
   put: VercelPut;
   del: VercelDelete;
-  handleUpload: VercelHandleUpload;
 }>;
 
 const defaultOperations = Object.freeze({
   ...defaultVercelBlobReadOperations,
   put: vercelPut,
   del: vercelDel,
-  handleUpload: vercelHandleUpload,
 } satisfies VercelBlobOperations);
-
-const uploadTextSchema = z.string().max(4_096);
-
-const providerHandleUploadResultSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('blob.generate-client-token'),
-    clientToken: z.string().min(1).max(16_384),
-  }),
-  z.object({
-    type: z.literal('blob.upload-completed'),
-    response: z.literal('ok'),
-  }),
-]);
-const uploadBlobResultSchema = z.strictObject({
-  pathname: blobPathnameSchema,
-  url: providerUrlSchema,
-  downloadUrl: providerUrlSchema,
-  contentType: z.string().min(1).max(255),
-  contentDisposition: z.string().min(1).max(1_024),
-  etag: z.string().min(1).max(1_024),
-});
-const uploadCompletedPayloadSchema = z.strictObject({
-  blob: uploadBlobResultSchema,
-  tokenPayload: uploadTextSchema.min(1),
-});
-const handleUploadBodySchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('blob.generate-client-token'),
-    payload: z.strictObject({
-      pathname: blobPathnameSchema,
-      clientPayload: uploadTextSchema.nullable(),
-      multipart: z.boolean(),
-    }),
-  }),
-  z.strictObject({
-    type: z.literal('blob.upload-completed'),
-    payload: uploadCompletedPayloadSchema,
-  }),
-]);
-const clientUploadPolicySchema = z.strictObject({
-  pathname: blobPathnameSchema,
-  allowedContentTypes: z.array(contentTypeSchema).min(1).max(16),
-  maximumSizeInBytes: z.number().int().positive().safe(),
-  validUntil: z.number().int().positive().safe(),
-  tokenPayload: uploadTextSchema.min(1),
-  callbackUrl: z.url().optional(),
-}).superRefine((policy, context) => {
-  if (new Set(policy.allowedContentTypes).size !== policy.allowedContentTypes.length) {
-    context.addIssue({
-      code: 'custom',
-      path: ['allowedContentTypes'],
-      message: 'Allowed content types must be unique',
-    });
-  }
-});
 
 type ProviderWriteResult = z.infer<typeof providerBlobIdentitySchema>;
 
@@ -310,115 +242,6 @@ export function createVercelRegistryCurrentPointerStore(
   });
 }
 
-function asHandleUploadBody(body: unknown): HandleUploadBody {
-  const parsed = handleUploadBodySchema.safeParse(body);
-  if (!parsed.success) throw new WorkshopBlobProtocolError('request');
-  // Vercel signs JSON.stringify(rawBody), so parsing must validate without rebuilding key order.
-  return body as HandleUploadBody;
-}
-
-function parseClientUploadPolicy(input: unknown) {
-  const parsed = clientUploadPolicySchema.safeParse(input);
-  if (!parsed.success || parsed.data.validUntil <= Date.now()) {
-    throw new WorkshopBlobProtocolError('policy');
-  }
-  return parsed.data;
-}
-
-function parseVerifiedUploadCompletion(input: unknown) {
-  const parsed = uploadCompletedPayloadSchema.safeParse(input);
-  if (!parsed.success) throw new WorkshopBlobProtocolError('request');
-  return parsed.data;
-}
-
-function createPrivateStore(
-  token: string,
-  operations: VercelBlobOperations,
-): WorkshopPrivateBlobStorePort {
-  const store = createStore('private', token, operations);
-  const handleUpload: WorkshopPrivateBlobStorePort['handleUpload'] = async (input) => runWorkshopVercelBounded(
-    [input.signal, input.request.signal],
-    async (signal) => {
-      const context = Object.freeze({ signal });
-      const options: HandleUploadOptions = {
-        request: input.request,
-        body: asHandleUploadBody(input.body),
-        token,
-        async onBeforeGenerateToken(pathname, clientPayload, multipart) {
-          signal.throwIfAborted();
-          const policy = parseClientUploadPolicy(await raceWorkshopVercelWithAbort(
-            input.authorize(pathname, clientPayload, multipart, context),
-            signal,
-          ));
-          if (policy.pathname !== pathname) {
-            throw new WorkshopBlobProtocolError('policy');
-          }
-          return {
-            allowedContentTypes: [...policy.allowedContentTypes],
-            maximumSizeInBytes: policy.maximumSizeInBytes,
-            validUntil: policy.validUntil,
-            tokenPayload: policy.tokenPayload,
-            callbackUrl: policy.callbackUrl,
-            addRandomSuffix: false,
-            allowOverwrite: false,
-          };
-        },
-        async onUploadCompleted(result) {
-          signal.throwIfAborted();
-          const completion = parseVerifiedUploadCompletion(result);
-          await raceWorkshopVercelWithAbort(input.completed({
-            blob: mapWriteResult(completion.blob, 'private'),
-            tokenPayload: completion.tokenPayload,
-          }, context), signal);
-        },
-      };
-      const result = await raceWorkshopVercelWithAbort(operations.handleUpload(options), signal);
-      const parsed = providerHandleUploadResultSchema.safeParse(result);
-      if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
-      return parsed.data;
-    },
-  );
-  return Object.freeze({
-    ...store,
-    access: 'private' as const,
-    async issueUploadGrant(input) {
-      if (!input.uploadPolicy.allowedContentTypes.includes(input.contentType)) {
-        throw new WorkshopBlobProtocolError('policy');
-      }
-      const result = await handleUpload({
-        request: input.request,
-        body: {
-          type: 'blob.generate-client-token',
-          payload: {
-            pathname: input.uploadPolicy.pathname,
-            clientPayload: input.uploadPolicy.tokenPayload,
-            multipart: false,
-          },
-        },
-        async authorize(pathname, clientPayload, multipart) {
-          if (
-            multipart
-            || pathname !== input.uploadPolicy.pathname
-            || clientPayload !== input.uploadPolicy.tokenPayload
-          ) {
-            throw new WorkshopBlobProtocolError('request');
-          }
-          return input.uploadPolicy;
-        },
-        async completed() {
-          throw new WorkshopBlobProtocolError('request');
-        },
-        signal: input.signal,
-      });
-      if (result.type !== 'blob.generate-client-token') {
-        throw new WorkshopBlobProtocolError('provider');
-      }
-      return result;
-    },
-    handleUpload,
-  });
-}
-
 /**
  * Production readiness obtains each object's body and authoritative identity
  * from one uncached authenticated GET. `uploadedAt` is intentionally not part
@@ -461,6 +284,6 @@ export function createVercelBlobPlatform(
   return Object.freeze({
     environment: config.environment,
     publicStore: createStore('public', config.publicToken, operations),
-    privateStore: createPrivateStore(config.privateToken, operations),
+    privateStore: createStore('private', config.privateToken, operations),
   });
 }

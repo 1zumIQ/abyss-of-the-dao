@@ -100,29 +100,36 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
   }
 
   return Object.freeze({
-    cancelUpload: (request, command, environment) => withMutation(
-      request,
-      environment,
-      async (actor, transaction) => {
-        requireWorkshopCapability(actor, 'edit_owned_mod');
-        const cancelled = unwrapImagePersistenceResult(
-          await persistence.cancelUpload(transaction, {
-            actor,
-            environment: deploymentEnvironment,
-            uploadIntentId: command.data.uploadIntentId,
-            cancelledAt: now(),
-          }),
-        );
-        return cancelledImageUploadSchemaV1.parse({
-          schemaVersion: 1,
-          data: {
-            uploadIntentId: cancelled.uploadIntentId,
-            status: 'cancellation_requested',
-            reservationReleaseAfter: cancelled.reservationReleaseAfter.toISOString(),
-          },
-        });
-      },
-    ),
+    async cancelUpload(request, command, environment) {
+      const mutation = await withMutation(
+        request,
+        environment,
+        async (actor, transaction) => {
+          requireWorkshopCapability(actor, 'edit_owned_mod');
+          const cancelled = unwrapImagePersistenceResult(
+            await persistence.cancelUpload(transaction, {
+              actor,
+              environment: deploymentEnvironment,
+              uploadIntentId: command.data.uploadIntentId,
+              cancelledAt: now(),
+              gcOutboxId: generateId(),
+            }),
+          );
+          return Object.freeze({
+            value: cancelledImageUploadSchemaV1.parse({
+              schemaVersion: 1,
+              data: {
+                uploadIntentId: cancelled.uploadIntentId,
+                status: 'expired',
+              },
+            }),
+            gcOutboxId: cancelled.gcOutboxId,
+          });
+        },
+      );
+      deferCommittedCleanupOutbox(mutation.gcOutboxId, deferCleanupOutbox);
+      return mutation.value;
+    },
 
     async attachImage(request, command, environment) {
       const mutation = await withMutation(

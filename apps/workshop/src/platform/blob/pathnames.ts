@@ -19,10 +19,6 @@ const releaseVersionSchema = z.string().regex(
   message: 'Release version must be a canonical stable SemVer',
 });
 
-const quarantinePathInputSchema = z.strictObject({
-  uploadIntentId: storageIdentitySchema,
-});
-
 const privateImagePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   draftId: storageIdentitySchema,
@@ -39,7 +35,6 @@ const releaseImagePathInputSchema = releasePathInputSchema.extend({
   sha256: sha256Schema,
 });
 
-export type QuarantinePathInput = z.input<typeof quarantinePathInputSchema>;
 export type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 export type ReleasePathInput = z.input<typeof releasePathInputSchema>;
 export type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
@@ -61,12 +56,6 @@ export function buildRegistryReleaseDocumentBlobPathname(
   return asServerOwnedPathname(
     `packages/${packageRecordId}/releases/${version}/release-document.json`,
   );
-}
-
-/** Raw uploads are isolated from all referenceable private objects. */
-export function buildQuarantineBlobPathname(input: QuarantinePathInput): ServerOwnedBlobPathname {
-  const { uploadIntentId } = quarantinePathInputSchema.parse(input);
-  return asServerOwnedPathname(`quarantine/${uploadIntentId}/source`);
 }
 
 /** Canonical draft bytes are immutable and content-addressed within their draft namespace. */

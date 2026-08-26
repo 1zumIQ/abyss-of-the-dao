@@ -19,7 +19,6 @@ const cloudflareOnlyEnvironmentNames = Object.freeze([
   'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
   'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
   'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-  'DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY',
 ]);
 
 function vercelEnvironment(

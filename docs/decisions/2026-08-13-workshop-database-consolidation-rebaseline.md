@@ -1,5 +1,9 @@
 # ADR：Workshop 数据库去重、血缘归一化与 rebaseline
 
+> 本文记录的 Asset permit `expiresAt` 与多小时上传策略已经由
+> [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
+> 取代；当前 Asset schema 只使用 intent 创建后绝对 3 分钟的 `uploadDeadlineAt`。本文其余数据库归一化决定不受影响。
+
 > 状态：Implemented locally（2026-08-14；数据库 consolidation 与人工恢复 amendment
 > 已收敛并通过本地门禁；未执行远端数据库 cutover）
 >
@@ -821,19 +825,21 @@ Preview/Production 数据库重建、Worker 部署或远端写，所以下文 20
 Cloudflare Preview/Production 的 rebaseline 由两个固定身份的仓库根命令统一编排：
 
 ```sh
-# 默认：只读采证和 go/no-go
-pnpm workshop:db:rebaseline:preview
-pnpm workshop:db:rebaseline:production
+# 显式选择历史破坏性重置，不加 --apply 时只读采证和 go/no-go
+pnpm workshop:db:rebaseline:preview --destructive-reset
+pnpm workshop:db:rebaseline:production --destructive-reset
 
 # 仅在该环境获得明确授权后执行；任一 gate 不满足即以非零状态停止
-pnpm workshop:db:rebaseline:preview --apply
-pnpm workshop:db:rebaseline:production --apply
+pnpm workshop:db:rebaseline:preview --destructive-reset --apply
+pnpm workshop:db:rebaseline:production --destructive-reset --apply
 ```
 
 根命令只精确转发到 `apps/workshop` 的 operator，并通过隔离的 Vercel environment 注入对应
 环境的 unpooled Neon 配置。两个薄入口分别在代码中固定 Preview 或 Production 的 Neon、
 Worker、Hyperdrive、Workflow 和 R2 身份；它们不接受 `--force`、动态 target、bucket glob
-或任意资源名，也不能互相切换。默认 dry-run 不写 Neon、R2、Worker、Workflow 或
+或任意资源名，也不能互相切换。当前无 operation flag 命令已收敛为同桶 Asset
+原地 rebaseline；本节的破坏性全量重置必须额外显式选择 `--destructive-reset`。不带
+`--apply` 时 dry-run 不写 Neon、R2、Worker、Workflow 或
 deployment；输出中不得包含数据库 URL、口令、API token、签名密钥或完整对象 pathname
 清单。
 

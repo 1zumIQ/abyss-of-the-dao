@@ -15,6 +15,13 @@
       "when": 1786640569118,
       "tag": "20260813170249_workshop_database_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1787754279574,
+      "tag": "20260826142439_rebaseline_event_driven_assets",
+      "breakpoints": true
     }
   ]
 }

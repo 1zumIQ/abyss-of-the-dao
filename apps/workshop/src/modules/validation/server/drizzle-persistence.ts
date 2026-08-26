@@ -2,6 +2,8 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopImageNormalizerVersionSchema } from '@/modules/assets/domain';
+import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
+import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';
@@ -59,6 +61,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { v7 as uuidV7 } from 'uuid';
 
 import {
   ValidationCanonicalError,
@@ -1454,7 +1457,10 @@ export function createDrizzleWorkshopValidationPersistence(
             ? record.content.payloadBytes
             : 0)
           && replay !== null
-          ? success(replay)
+          ? success(Object.freeze({
+              submission: replay,
+              cleanupOutboxIds: Object.freeze([]),
+            }))
           : failure('SUBMISSION_CONFLICT');
       }
       if (
@@ -1668,10 +1674,59 @@ export function createDrizzleWorkshopValidationPersistence(
           })),
         );
       }
+      const draftPrivateObjectIds = [...new Set((await transaction.select({
+        privateObjectId: workshopPrivateImageObjects.privateObjectId,
+      }).from(workshopDraftPrivateImageReferences).innerJoin(
+        workshopPrivateImageObjects,
+        eq(
+          workshopPrivateImageObjects.privateObjectId,
+          workshopDraftPrivateImageReferences.privateObjectId,
+        ),
+      ).where(eq(
+        workshopDraftPrivateImageReferences.draftId,
+        record.target.draftId,
+      )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
+        .for('update', { of: workshopPrivateImageObjects })).map(
+        ({ privateObjectId }) => privateObjectId,
+      ))];
       await transaction.delete(workshopDraftPrivateImageReferences).where(eq(
         workshopDraftPrivateImageReferences.draftId,
         record.target.draftId,
       ));
+      const finalPrivateObjects = draftPrivateObjectIds.length === 0
+        ? []
+        : await transaction.select({
+            privateObjectId: workshopPrivateImageObjects.privateObjectId,
+            state: workshopPrivateImageObjects.state,
+            referenceCount: workshopPrivateImageObjects.referenceCount,
+            unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+          }).from(workshopPrivateImageObjects).where(inArray(
+            workshopPrivateImageObjects.privateObjectId,
+            draftPrivateObjectIds,
+          )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
+            .for('update');
+      const cleanupOutboxIds: string[] = [];
+      for (const object of finalPrivateObjects) {
+        if (
+          object.state !== 'active'
+          || object.referenceCount !== 0
+          || object.unreferencedAt === null
+        ) continue;
+        const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+          transaction,
+          object.privateObjectId,
+          object.unreferencedAt,
+        );
+        if (!pendingDelete) {
+          throw new Error('Submitted Draft private image could not enter GC');
+        }
+        const scheduled = await scheduleAssetGcCleanup(transaction, {
+          outboxId: uuidV7(),
+          privateObjectId: pendingDelete.privateObjectId,
+          availableAt: pendingDelete.pendingDeleteAt,
+        });
+        if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
+      }
 
       const [frozen] = await transaction.update(workshopAuthoringDrafts).set({
         frozenAt: sql`statement_timestamp()`,
@@ -1699,7 +1754,10 @@ export function createDrizzleWorkshopValidationPersistence(
 
       const projected = await projectSubmittedVersion(transaction, inserted, true);
       return projected
-        ? success(projected)
+        ? success(Object.freeze({
+            submission: projected,
+            cleanupOutboxIds: Object.freeze(cleanupOutboxIds),
+          }))
         : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
   };

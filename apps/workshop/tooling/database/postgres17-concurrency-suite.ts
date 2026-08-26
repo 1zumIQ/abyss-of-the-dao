@@ -237,9 +237,9 @@ with delay as materialized (
 ), inserted as (
   insert into workshop_image_upload_intents (
     upload_intent_id, client_request_id, owner_profile_id,
-    package_record_id, draft_id, environment, quarantine_pathname,
-    declared_byte_length, reserved_bytes, private_object_id,
-    upload_token_expires_at, expires_at, raw_reconcile_until_at
+    package_record_id, draft_id, environment,
+    declared_byte_length, declared_media_type, reserved_bytes,
+    private_object_id, upload_deadline_at
   )
   select
     format('01990000-0000-7000-8000-00000000100%s', ordinal)::uuid,
@@ -248,16 +248,11 @@ with delay as materialized (
     ${sqlLiteral(ids.packageRecord)}::uuid,
     ${sqlLiteral(ids.draft)}::uuid,
     'preview',
-    format(
-      'quarantine/01990000-0000-7000-8000-00000000100%s/source',
-      ordinal
-    ),
     8388608,
+    'image/png',
     16777216,
     format('01990000-0000-7000-8000-00000000300%s', ordinal)::uuid,
-    now() + interval '5 minutes',
-    now() + interval '6 hours',
-    now() + interval '6 hours'
+    now() + interval '3 minutes'
   from changed
   cross join generate_series(0, 4) as series(ordinal)
   returning 1
