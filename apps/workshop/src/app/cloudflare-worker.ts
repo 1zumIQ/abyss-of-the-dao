@@ -15,6 +15,9 @@ import {
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import {
+  runWorkshopRegistryMaintenanceInRequestContext,
+} from '@/platform/providers/cloudflare/maintenance-request';
+import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
 
@@ -31,11 +34,21 @@ const workshopCloudflareHandler = {
     return handler.fetch(request, workerEnv, context);
   },
 
-  async scheduled(controller, workerEnv) {
+  async scheduled(controller, workerEnv, context) {
     registerWorkshopObservability();
     await runWorkshopScheduledMaintenance(
       controller.scheduledTime,
       workerEnv.DAOYUAN_ENVIRONMENT,
+      {
+        runRegistryMaintenance: () => (
+          runWorkshopRegistryMaintenanceInRequestContext(
+            request => Promise.resolve(
+              handler.fetch(request, workerEnv, context),
+            ),
+            workerEnv,
+          )
+        ),
+      },
     );
   },
 

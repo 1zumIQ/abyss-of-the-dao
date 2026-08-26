@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import WorkshopDirectoryPage from './(consumer)/page';
+import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
 import PackagePage from './(consumer)/packages/[packageId]/page';
 import ExactReleasePage from './(consumer)/packages/[packageId]/releases/[version]/page';
 import PublisherPage from './(consumer)/publishers/[publisherId]/page';
@@ -16,6 +16,7 @@ const routeState = vi.hoisted(() => {
     loadExactRelease: vi.fn(),
     loadPackage: vi.fn(),
     loadPublisher: vi.fn(),
+    requestDirectory: vi.fn(),
     missing,
     notFound: vi.fn((): never => {
       throw notFoundError;
@@ -26,6 +27,10 @@ const routeState = vi.hoisted(() => {
 
 vi.mock('next/navigation', () => ({
   notFound: routeState.notFound,
+}));
+
+vi.mock('#workshop/provider/public-directory-request', () => ({
+  waitForWorkshopPublicDirectoryRequest: routeState.requestDirectory,
 }));
 
 vi.mock(
@@ -55,6 +60,7 @@ vi.mock('./_lib/public-registry', () => ({
 
 describe('Workshop public page routes', () => {
   beforeEach(() => {
+    routeState.requestDirectory.mockReset().mockResolvedValue(undefined);
     routeState.loadDirectory.mockRejectedValue(routeState.missing);
     routeState.loadExactRelease.mockRejectedValue(routeState.missing);
     routeState.loadPackage.mockRejectedValue(routeState.missing);
@@ -62,10 +68,21 @@ describe('Workshop public page routes', () => {
   });
 
   it('renders the default directory projection with no URL state dependency', async () => {
-    routeState.loadDirectory.mockResolvedValue({ items: [] });
+    const order: string[] = [];
+    routeState.requestDirectory.mockImplementation(async () => {
+      order.push('request-boundary');
+    });
+    routeState.loadDirectory.mockImplementation(async () => {
+      order.push('registry-read');
+      return { items: [] };
+    });
 
     await expect(WorkshopDirectoryPage()).resolves.not.toBe(undefined);
 
+    expect(workshopDirectoryRoute.revalidate).toBe(86_400);
+    expect('dynamic' in workshopDirectoryRoute).toBe(false);
+    expect(order).toEqual(['request-boundary', 'registry-read']);
+    expect(routeState.requestDirectory).toHaveBeenCalledOnce();
     expect(routeState.loadDirectory).toHaveBeenCalledOnce();
     expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null);
     expect(routeState.notFound).not.toHaveBeenCalled();

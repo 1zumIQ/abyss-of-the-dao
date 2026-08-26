@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const providerMocks = vi.hoisted(() => ({
+  connection: vi.fn(async () => undefined),
+}));
+
+vi.mock('next/server', () => ({
+  connection: providerMocks.connection,
+}));
+
 import {
   createWorkshopProviderCacheHeaders as createCloudflareCacheHeaders,
   WORKSHOP_CDN_PROVIDER as CLOUDFLARE_CDN_PROVIDER,
@@ -10,6 +18,9 @@ import {
 import {
   fetchWorkshopRegistryObject as fetchCloudflareRegistryObject,
 } from './cloudflare/registry-fetch';
+import {
+  waitForWorkshopPublicDirectoryRequest as waitForCloudflareDirectoryRequest,
+} from './cloudflare/public-directory-request';
 import {
   resolveWorkshopRuntimeEnvironment as resolveCloudflareEnvironment,
 } from './cloudflare/runtime-environment';
@@ -26,6 +37,9 @@ import {
 import {
   fetchWorkshopRegistryObject as fetchVercelRegistryObject,
 } from './vercel/registry-fetch';
+import {
+  waitForWorkshopPublicDirectoryRequest as waitForVercelDirectoryRequest,
+} from './vercel/public-directory-request';
 import {
   resolveWorkshopRuntimeEnvironment as resolveVercelEnvironment,
 } from './vercel/runtime-environment';
@@ -84,6 +98,14 @@ describe('Workshop provider leaf contracts', () => {
       .toBe(false);
     expect(isVercelWorkflowMachineRoute('/.well-known/workflow/v1/step'))
       .toBe(true);
+  });
+
+  it('defers only the historical Vercel directory to request time', async () => {
+    await waitForCloudflareDirectoryRequest();
+    expect(providerMocks.connection).not.toHaveBeenCalled();
+
+    await waitForVercelDirectoryRequest();
+    expect(providerMocks.connection).toHaveBeenCalledOnce();
   });
 
   it('maps Registry fetch cache semantics to each runtime', async () => {
