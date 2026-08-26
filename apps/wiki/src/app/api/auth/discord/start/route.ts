@@ -3,7 +3,7 @@ import {
   encodeDiscordAuthStartResponse,
 } from '@daoyuan/auth/contracts';
 import { NextRequest, NextResponse } from 'next/server';
-import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   AUTH_NO_STORE_HEADERS,
   authError,
@@ -37,7 +37,7 @@ function applyOAuthStartHeaders(response: NextResponse): void {
 }
 
 export async function POST(request: NextRequest) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {
