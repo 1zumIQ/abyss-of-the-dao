@@ -89,8 +89,6 @@ WorkshopImageMaintenancePersistence<WorkshopDatabaseTransaction> {
       }
       const deleteAttemptCount = object.deleteAttemptCount + 1;
       const [claimed] = await transaction.update(workshopPrivateImageObjects).set({
-        pendingDeleteAt: object.pendingDeleteAt ?? record.now,
-        deleteNextAttemptAt: object.deleteNextAttemptAt ?? record.now,
         deleteLeaseId: record.leaseId,
         deleteLeaseAcquiredAt: record.now,
         deleteLeaseExpiresAt: record.leaseExpiresAt,
