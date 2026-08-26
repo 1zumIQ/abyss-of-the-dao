@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -8,16 +8,39 @@ import {
   type Page,
 } from '@playwright/test';
 
+import {
+  decodePublicRouteRegistryFixture,
+} from '../../http/public-route-registry-fixture-file';
+import {
+  PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE,
+} from './fixture-contract';
+
 const SCREENSHOT_DIRECTORY =
   '/tmp/daoyuan-workshop-public-production-screenshots';
 const FIXTURE_PACKAGE_PATH =
   '/workshop/packages/'
   + 'mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.http_semantics';
+const SESSION_PATHNAMES = [
+  '/api/auth/session',
+  '/workshop/api/auth/session',
+] as const;
 
-function captureBrowserErrors(page: Page): string[] {
+function captureBrowserErrors(
+  page: Page,
+  expectedMissingSessionOrigin?: string,
+): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') {
+    const locationUrl = message.location().url;
+    const expectedResponseFailure = message.type() === 'error'
+      && message.text().startsWith('Failed to load resource:')
+      && expectedMissingSessionOrigin !== undefined
+      && locationUrl.startsWith(expectedMissingSessionOrigin)
+      && new URL(locationUrl).pathname === SESSION_PATHNAMES[0];
+    if (
+      (message.type() === 'error' || message.type() === 'warning')
+      && !expectedResponseFailure
+    ) {
       errors.push(`${message.type()}: ${message.text()}`);
     }
   });
@@ -25,6 +48,33 @@ function captureBrowserErrors(page: Page): string[] {
     errors.push(`pageerror: ${error.message}`);
   });
   return errors;
+}
+
+async function routeFixtureRegistryIndex(
+  page: Page,
+  origin: string,
+): Promise<void> {
+  const fixturePath = process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE];
+  if (!fixturePath) {
+    throw new Error('Public production Registry fixture is unavailable');
+  }
+  const fixture = decodePublicRouteRegistryFixture(
+    await readFile(fixturePath, 'utf8'),
+  );
+  const indexUrl = new URL(
+    fixture.indexPathname.slice(1),
+    fixture.contentBaseUrl,
+  ).toString();
+  await page.route(indexUrl, (route) => route.fulfill({
+    body: Buffer.from(fixture.indexBytes),
+    headers: {
+      'access-control-allow-origin': origin,
+      'cache-control': 'public, max-age=31536000, immutable',
+      'content-type': 'application/json',
+      etag: '"public-production-index"',
+    },
+    status: 200,
+  }));
 }
 
 async function expectHealthyViewport(page: Page): Promise<void> {
@@ -57,10 +107,25 @@ test('the client preview surface is responsive and keyboard operable', async ({
   page,
 }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith('-config'));
-  const browserErrors = captureBrowserErrors(page);
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  const browserErrors = captureBrowserErrors(page, origin);
+  await routeFixtureRegistryIndex(page, origin);
+  const sessionResponses = Promise.all(SESSION_PATHNAMES.map(
+    (pathname) => page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.origin === origin && url.pathname === pathname;
+    }),
+  ));
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
+  expect((await sessionResponses).map((sessionResponse) => (
+    sessionResponse.status()
+  ))).toEqual([404, 200]);
   await expect(page).toHaveTitle(/配置/u);
   await expectHealthyViewport(page);
 
