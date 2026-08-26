@@ -1,8 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "futureFlags": {
-    "affectedUsingTaskInputs": true
-  },
+  "cacheMaxAge": "7d",
+  "cacheMaxSize": "10GB",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -184,16 +183,8 @@
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
-    "test": {
+    "test:unit": {
       "dependsOn": ["^typecheck"],
-      "env": ["CI", "NODE_ENV"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/config/testing/**"
-      ]
-    },
-    "test:affected": {
-      "dependsOn": ["test"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
