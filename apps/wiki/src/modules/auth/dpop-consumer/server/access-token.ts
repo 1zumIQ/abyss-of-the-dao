@@ -11,6 +11,7 @@ import {
   type VerifiedDpopAccessToken,
 } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
+import type { DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 
 type AccessTokenConfig = Readonly<{
@@ -27,6 +28,7 @@ export async function mintDpopConsumerAccessToken(
   policy: DpopConsumerPolicy,
   subject: string,
   jkt: string,
+  legalVersion: DaoyuanWikiLegalVersion,
   config: AccessTokenConfig,
   now = new Date(),
   getRandomBytes: RandomBytes = randomBytes,
@@ -36,6 +38,7 @@ export async function mintDpopConsumerAccessToken(
     subject,
     jkt,
     tokenId,
+    legalVersion,
     policy,
     config,
     now,

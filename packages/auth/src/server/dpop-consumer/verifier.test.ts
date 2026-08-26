@@ -6,6 +6,7 @@ import {
   SignJWT,
 } from 'jose';
 import { describe, expect, it } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
@@ -57,6 +58,7 @@ async function createFixture() {
     subject: SUBJECT,
     jkt,
     tokenId: 't'.repeat(32),
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
     config: CONFIG,
     now: NOW,

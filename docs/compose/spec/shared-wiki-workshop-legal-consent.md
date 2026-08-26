@@ -43,15 +43,23 @@ Wiki 轻量登录 Dialog、Wiki/Workshop 共享账户设置以及 Workshop 页�
 
 ### [S2.3] Consent-bound OAuth and session
 
-共享 Auth contract 唯一导出当前法律版本和文档 metadata。所有 Wiki-owned Discord start URL
-必须携带精确当前 `legalVersion`，start route 对缺失、重复、旧版或未知值失败关闭，并把版本写入
-加密 OAuth state。OAuth callback 只为携带当前版本的 state 签发会话；DPoP 与 external start
-同样经过该门禁。
+共享 Auth contract 唯一导出当前法律版本、文档 metadata 与生效日期。普通 Wiki/Workshop 登录
+只通过同源 `POST /api/auth/discord/start` 发送严格 current Envelope；body 携带精确当前
+`legalVersion`，服务端在一次响应中创建 PKCE/OAuth state Cookie 并返回 Discord authorize URL。
+普通 GET、公开 query 自报版本、跨源 POST、缺失或旧版 body 全部失败关闭。桌面端在用户点击时先
+同步保留空白 popup，再在 POST 成功后导航；redirect 同样先 POST，不能退回公开 GET start。
+
+external 与 DPoP 的系统浏览器 GET 只携带一次性 attempt locator。当前法律版本在同源 attempt
+创建时进入 strict Envelope/Redis state，start 原子认领 attempt 后只从服务端状态取回版本；URL
+中的 `legalVersion` 反而被拒绝。OAuth callback 只为携带当前版本的 state 签发会话。该门禁证明
+当前同源客户端执行了当前版本的登录确认动作；浏览器 checkbox 并不是人的密码学点击证明。
 
 签名浏览器会话升级为只写、只读当前 Envelope v3，并在加密 claims 中保存 `legalVersion`。
 部署前签发的 v1/v2 会话没有合法同意证据，读取时按无效会话处理，用户重新登录即可恢复；在途
-旧 OAuth state 同样失败关闭并要求重试。Wiki 与 Workshop 继续读取同一 Cookie 和同一 verifier，
-不增加账户同意表、Workshop profile 字段、第二份 Cookie、兼容别名或双写。
+旧 OAuth state 同样失败关闭并要求重试。DPoP attempt/result、grant、access token 与 IndexedDB
+active state 原子进入 current-only v2 并携带当前法律版本；旧 v1 grant/token/state 立即要求重新
+登录，不保留 key ring、历史 reader 或最长 30 天兼容窗口。Wiki 与 Workshop 继续读取同一 Cookie
+和同一 verifier，不增加账户同意表、Workshop profile 字段、第二份 Cookie、兼容别名或双写。
 
 ### [S2.4] Public and accessible presentation
 
@@ -67,17 +75,20 @@ Wiki 轻量登录 Dialog、Wiki/Workshop 共享账户设置以及 Workshop 页�
 - 不改变 Discord scope、Cookie 生命周期、Workshop RBAC、点赞额度、发布审核或内容安装协议。
 - 不执行 Preview/Production 部署、远程数据修改、Cookie 清理或用户通知。
 - 本次实现提供与当前代码行为一致的产品文本和技术门禁，不替代运营主体的正式法律审查。
+- 不猜测运营主体、邮箱或投诉地址；正式对外开放登录前必须由运营方提供可验证的公开联系渠道，
+  并完成主体信息与法律文本复核。
 
 ## Tasks
 
-- [x] T1: 建立共享法律版本/document contract 与失败关闭回归测试 — acceptance: 三个固定名称和
-  URL 只有一个事实源，任一 OAuth start 缺少或携带非当前版本时均被拒绝 (covers: S2.1, S2.3)
+- [x] T1: 建立共享法律版本/document contract 与失败关闭回归测试 — acceptance: 三个固定名称、
+  URL、生效日期只有一个事实源；普通 OAuth start 只能由同源当前 POST 创建，直接 GET/旧版拒绝；
+  external/DPoP 只能认领服务端版本化 attempt (covers: S2.1, S2.3)
 - [x] T2: 实现规范法律页面和共享同意 UI — acceptance: 三个页面显示同一版本并覆盖 Wiki 与
   Workshop；checkbox 默认未选中、链接可访问且登录按钮在确认前不可用 (covers: S2.1, S2.2,
   S2.4; depends: T1)
-- [x] T3: 将法律版本绑定 OAuth state 与签名会话 — acceptance: callback 只从当前 state 签发
-  含当前 `legalVersion` 的 v3 会话，Wiki/Workshop verifier 接受新会话并拒绝无同意证据的旧
-  会话 (covers: S2.3; depends: T1)
+- [x] T3: 将法律版本绑定全部认证凭据 lineage — acceptance: callback 只从当前 state 签发
+  含当前 `legalVersion` 的 v3 会话；Wiki/Workshop verifier 拒绝旧会话；DPoP v2 grant/access/
+  persistent state 与 external/DPoP attempt 同样拒绝旧版或缺失证据 (covers: S2.3; depends: T1)
 - [x] T4: 收敛 Wiki 与 Workshop 全部登录入口 — acceptance: 轻量 Dialog、两端账户设置和
   Workshop 页内动作均使用共享同意组件，且 popup/redirect/external/DPoP 既有行为在确认后保持
   不变 (covers: S2.2, S2.4; depends: T2, T3)

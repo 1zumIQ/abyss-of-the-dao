@@ -1,136 +1,112 @@
+import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  encodeDiscordAuthStartRequest,
+} from '@daoyuan/auth/contracts';
 import { describe, expect, it } from 'vitest';
-import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { parseDiscordOAuthStartRequest } from './start-request';
+import {
+  parseDiscordOAuthAttemptStartRequest,
+  parseDiscordOAuthStartRequest,
+} from './start-request';
 
 const ORIGIN = 'https://daoyuan.example';
 const REQUEST_ID = 'r'.repeat(32);
 const ATTEMPT_ID = 'a'.repeat(32);
 
-function params(value: Record<string, string>): URLSearchParams {
-  return new URLSearchParams({
-    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    ...value,
+function jsonRequest(
+  body: unknown,
+  headers: Record<string, string> = {},
+): Request {
+  return new Request(`${ORIGIN}/api/auth/discord/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
   });
 }
 
 describe('Discord OAuth start request', () => {
-  it('preserves the existing popup and redirect contracts', () => {
-    expect(parseDiscordOAuthStartRequest(params({
+  it('accepts only current-version popup and redirect consent actions', async () => {
+    const popup = encodeDiscordAuthStartRequest({
       surface: 'embed',
       mode: 'popup',
       returnTo: '/embed/applause',
       requestId: REQUEST_ID,
-    }), ORIGIN)).toEqual({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/applause',
-      requestId: REQUEST_ID,
     });
-    expect(parseDiscordOAuthStartRequest(params({
+    const redirect = encodeDiscordAuthStartRequest({
       surface: 'settings',
       mode: 'redirect',
       returnTo: '/v52?tab=settings',
-    }), ORIGIN)).toEqual({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      surface: 'settings',
-      mode: 'redirect',
-      returnTo: '/v52?tab=settings',
     });
+
+    await expect(parseDiscordOAuthStartRequest(jsonRequest(popup), ORIGIN))
+      .resolves.toEqual(popup.data);
+    await expect(parseDiscordOAuthStartRequest(jsonRequest(redirect), ORIGIN))
+      .resolves.toEqual(redirect.data);
   });
 
-  it('accepts only an external embed attempt without a popup request ID', () => {
-    expect(parseDiscordOAuthStartRequest(params({
-      surface: 'embed',
-      mode: 'external',
-      returnTo: '/embed/v52/characters/example',
-      attemptId: ATTEMPT_ID,
-    }), ORIGIN)).toEqual({
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      surface: 'embed',
-      mode: 'external',
-      returnTo: '/embed/v52/characters/example',
-      attemptId: ATTEMPT_ID,
-    });
-    expect(parseDiscordOAuthStartRequest(params({
+  it('rejects bare, old-version, extended, compressed, and oversized actions', async () => {
+    const current = encodeDiscordAuthStartRequest({
       surface: 'settings',
-      mode: 'external',
-      returnTo: '/embed/applause',
-      attemptId: ATTEMPT_ID,
-    }), ORIGIN)).toBeNull();
-    expect(parseDiscordOAuthStartRequest(params({
-      surface: 'embed',
-      mode: 'external',
+      mode: 'redirect',
       returnTo: '/v52',
-      attemptId: ATTEMPT_ID,
-    }), ORIGIN)).toBeNull();
-    expect(parseDiscordOAuthStartRequest(params({
-      surface: 'embed',
-      mode: 'external',
-      returnTo: '/embed/applause',
-      attemptId: ATTEMPT_ID,
-      requestId: REQUEST_ID,
-    }), ORIGIN)).toBeNull();
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+    await expect(parseDiscordOAuthStartRequest(jsonRequest(current.data), ORIGIN))
+      .resolves.toBeNull();
+    await expect(parseDiscordOAuthStartRequest(jsonRequest({
+      ...current,
+      data: { ...current.data, legalVersion: '2026-01-01' },
+    }), ORIGIN)).resolves.toBeNull();
+    await expect(parseDiscordOAuthStartRequest(jsonRequest({
+      ...current,
+      data: { ...current.data, extra: true },
+    }), ORIGIN)).resolves.toBeNull();
+    await expect(parseDiscordOAuthStartRequest(jsonRequest(current, {
+      'Content-Encoding': 'gzip',
+    }), ORIGIN)).resolves.toBeNull();
+    await expect(parseDiscordOAuthStartRequest(jsonRequest(current, {
+      'Content-Length': '5000',
+    }), ORIGIN)).resolves.toBeNull();
   });
 
-  it('accepts a DPoP start only by its opaque attempt ID', () => {
-    expect(parseDiscordOAuthStartRequest(params({
-      mode: 'dpop',
+  it('accepts only one-time external and DPoP attempt GETs', () => {
+    expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({
+      surface: 'embed',
+      mode: 'external',
+      returnTo: '/embed/v52/characters/example',
       attemptId: ATTEMPT_ID,
     }), ORIGIN)).toEqual({
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      mode: 'dpop',
-      attemptId: ATTEMPT_ID,
-    });
-    expect(parseDiscordOAuthStartRequest(params({
-      mode: 'dpop',
-      attemptId: ATTEMPT_ID,
-      scope: 'admin',
-    }), ORIGIN)).toBeNull();
-    expect(parseDiscordOAuthStartRequest(params({
-      mode: 'dpop',
-      attemptId: ATTEMPT_ID,
-      surface: 'embed',
-    }), ORIGIN)).toBeNull();
-  });
-
-  it('rejects duplicate and unknown query fields', () => {
-    const duplicate = params({
       surface: 'embed',
       mode: 'external',
+      returnTo: '/embed/v52/characters/example',
+      attemptId: ATTEMPT_ID,
+    });
+    expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+    }), ORIGIN)).toEqual({ mode: 'dpop', attemptId: ATTEMPT_ID });
+  });
+
+  it('rejects direct ordinary GETs, public version assertions, and duplicate attempts', () => {
+    expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({
+      surface: 'settings',
+      mode: 'redirect',
+      returnTo: '/v52',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }), ORIGIN)).toBeNull();
+    expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }), ORIGIN)).toBeNull();
+    const duplicate = new URLSearchParams({
+      mode: 'external',
+      surface: 'embed',
       returnTo: '/embed/applause',
       attemptId: ATTEMPT_ID,
     });
     duplicate.append('attemptId', ATTEMPT_ID);
-    expect(parseDiscordOAuthStartRequest(duplicate, ORIGIN)).toBeNull();
-
-    const extra = params({
-      surface: 'settings',
-      mode: 'popup',
-      returnTo: '/v52',
-      extra: '1',
-    });
-    expect(parseDiscordOAuthStartRequest(extra, ORIGIN)).toBeNull();
-  });
-
-  it('requires one exact current legal version', () => {
-    expect(parseDiscordOAuthStartRequest(new URLSearchParams({
-      surface: 'settings',
-      mode: 'redirect',
-      returnTo: '/v52',
-    }), ORIGIN)).toBeNull();
-    expect(parseDiscordOAuthStartRequest(params({
-      legalVersion: '2026-01-01',
-      surface: 'settings',
-      mode: 'redirect',
-      returnTo: '/v52',
-    }), ORIGIN)).toBeNull();
-    const duplicate = params({
-      surface: 'settings',
-      mode: 'redirect',
-      returnTo: '/v52',
-    });
-    duplicate.append('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
-    expect(parseDiscordOAuthStartRequest(duplicate, ORIGIN)).toBeNull();
+    expect(parseDiscordOAuthAttemptStartRequest(duplicate, ORIGIN)).toBeNull();
   });
 });

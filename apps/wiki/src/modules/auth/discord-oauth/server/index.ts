@@ -36,6 +36,7 @@ export {
   type OAuthState,
 } from './oauth-state';
 export {
+  parseDiscordOAuthAttemptStartRequest,
   parseDiscordOAuthStartRequest,
-  type DiscordOAuthStartRequest,
+  type DiscordOAuthAttemptStartRequest,
 } from './start-request';

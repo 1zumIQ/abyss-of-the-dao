@@ -28,6 +28,7 @@ export async function mintDpopConsumerGrant(
   const claims = createDpopGrantClaims({
     subject,
     jkt: attempt.data.jkt,
+    legalVersion: attempt.data.legalVersion,
     consumerPolicyIds: DPOP_PERSISTENT_CONSUMER_POLICY_IDS,
     config,
     now,

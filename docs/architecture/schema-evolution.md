@@ -215,10 +215,13 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
 | Auth session JWE claims | current-only Envelope v3，包含精确当前 `legalVersion` | v1/v2 与未知未来版本失败关闭；旧会话无当前法律文本同意证据，必须重新登录 | `@daoyuan/auth/session/server` |
 | Auth OAuth state | current-only Envelope v5，包含精确当前 `legalVersion` | v1-v4、无版本 legacy 与未知未来版本失败关闭；旧 state 必须重新发起登录 | `apps/wiki/src/modules/auth/discord-oauth/server` |
+| Auth 普通 Discord start request/response | current-only Envelope v1；同源 POST body 包含精确当前 `legalVersion` | 首版无历史 reader；普通 GET、flat、缺失/旧版和未知未来版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/app/api/auth/discord/start` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
 | Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
-| Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | Envelope v1 | 首版无历史版本；flat 输入拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
-| Auth DPoP access token claims | JWT payload `schemaVersion: 1` | 首版无历史版本 | `apps/wiki/src/modules/auth/dpop-consumer/server/access-token.ts` |
+| Auth external embed bridge/attempt/result 与 Redis attempt | current-only Envelope v2，attempt 创建与 Redis state 包含精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；5 分钟 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/external-embed` / `apps/scripts/src/platform/embedded` |
+| Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | current-only Envelope v2，绑定精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；旧 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
+| Auth DPoP grant / access-token JWT claims | current-only payload `schemaVersion: 2`、v2 HKDF key lineage，包含精确当前 `legalVersion` | v1、缺失/旧版法律版本与未知未来版本失败关闭；客户端走 `reauth-required` | `@daoyuan/auth/server/dpop-consumer` |
+| Auth DPoP IndexedDB active state | current-only schema v2；credential grant metadata 包含精确当前 `legalVersion` | v1、损坏与未知未来值改写为新的匿名 v2 generation；不读取旧 credential | `@daoyuan/auth/browser` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |

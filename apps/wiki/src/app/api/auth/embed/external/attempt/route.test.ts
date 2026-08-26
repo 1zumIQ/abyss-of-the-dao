@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   decodeExternalAuthAttemptCreateResponse,
   encodeExternalAuthAttemptCreateRequest,
 } from '@daoyuan/auth/contracts';
@@ -30,7 +31,10 @@ function createRequest(returnTo = '/embed/applause'): Request {
       'Sec-Fetch-Site': 'same-origin',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({ returnTo })),
+    body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({
+      returnTo,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    })),
   });
 }
 
@@ -65,6 +69,7 @@ describe('/api/auth/embed/external/attempt', () => {
     expect(repository.create).toHaveBeenCalledWith(
       body?.attemptId,
       expect.stringMatching(/^[a-f0-9]{64}$/u),
+      DAOYUAN_WIKI_LEGAL_VERSION,
       EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
     );
   });
@@ -89,6 +94,7 @@ describe('/api/auth/embed/external/attempt', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({
         returnTo: '/embed/applause',
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       })),
     });
     expect((await POST(unattested)).status).toBe(403);

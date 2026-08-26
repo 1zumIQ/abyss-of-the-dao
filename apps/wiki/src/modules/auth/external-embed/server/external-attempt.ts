@@ -2,10 +2,10 @@ import 'server-only';
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  DAOYUAN_WIKI_LEGAL_VERSION,
   externalAuthPollSecretSchema,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
+  type DaoyuanWikiLegalVersion,
   type ExternalAuthAttemptCreateResponse,
 } from '@daoyuan/auth/contracts';
 import type {
@@ -43,12 +43,12 @@ function externalStartUrl(authOrigin: string, attemptId: string, returnTo: strin
   url.searchParams.set('mode', 'external');
   url.searchParams.set('returnTo', returnTo);
   url.searchParams.set('attemptId', attemptId);
-  url.searchParams.set('legalVersion', DAOYUAN_WIKI_LEGAL_VERSION);
   return url.toString();
 }
 
 export async function createExternalEmbedAuthAttempt(
   returnTo: string,
+  legalVersion: DaoyuanWikiLegalVersion,
   authOrigin: string,
   repository: ExternalEmbedAttemptRepository,
   now = new Date(),
@@ -62,6 +62,7 @@ export async function createExternalEmbedAuthAttempt(
     const stored = await repository.create(
       attemptId,
       digestExternalAuthPollSecret(pollSecret),
+      legalVersion,
       EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
     );
     if (!stored) continue;
@@ -80,8 +81,8 @@ export async function createExternalEmbedAuthAttempt(
 export function claimExternalEmbedAuthAttempt(
   attemptId: string,
   repository: ExternalEmbedAttemptRepository,
-): Promise<boolean> {
-  if (!isExternalAuthAttemptId(attemptId)) return Promise.resolve(false);
+): Promise<DaoyuanWikiLegalVersion | null> {
+  if (!isExternalAuthAttemptId(attemptId)) return Promise.resolve(null);
   return repository.claim(attemptId);
 }
 

@@ -26,6 +26,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 function createRequest(body: unknown = ATTEMPT, attested = true): Request {
@@ -66,10 +67,10 @@ describe('/api/auth/dpop/attempt', () => {
     expect(decoded?.pollSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     const startUrl = new URL(decoded!.startUrl);
     expect(startUrl.pathname).toBe('/api/auth/discord/start');
-    expect([...startUrl.searchParams.keys()]).toEqual(['mode', 'attemptId', 'legalVersion']);
+    expect([...startUrl.searchParams.keys()]).toEqual(['mode', 'attemptId']);
     expect(startUrl.searchParams.get('mode')).toBe('dpop');
     expect(startUrl.searchParams.get('attemptId')).toBe(ATTEMPT.data.attemptId);
-    expect(startUrl.searchParams.get('legalVersion')).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    expect(startUrl.searchParams.has('legalVersion')).toBe(false);
     expect(repository.create).toHaveBeenCalledWith(
       ATTEMPT,
       expect.stringMatching(/^[a-f0-9]{64}$/u),

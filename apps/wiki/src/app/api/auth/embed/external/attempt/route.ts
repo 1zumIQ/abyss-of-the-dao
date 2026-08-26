@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     if (!parsed) return authError('INVALID_REQUEST', 400);
     const attempt = await createExternalEmbedAuthAttempt(
       parsed.returnTo,
+      parsed.legalVersion,
       config.authOrigin,
       createRuntimeExternalEmbedAttemptRepository(config.environment),
     );

@@ -3,8 +3,9 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { daoyuanWikiLegalVersionSchema } from './legal';
 
-export const EXTERNAL_AUTH_SCHEMA_VERSION = 1 as const;
+export const EXTERNAL_AUTH_SCHEMA_VERSION = 2 as const;
 export const EXTERNAL_AUTH_HOST_SOURCE = 'daoyuan-auth-host' as const;
 export const EXTERNAL_AUTH_FRAME_SOURCE = 'daoyuan-auth-frame' as const;
 
@@ -39,6 +40,7 @@ const canonicalIsoTimestampSchema = z.string().refine((value) => {
 
 const externalAuthAttemptCreateRequestDataSchema = z.strictObject({
   returnTo: externalAuthEmbedReturnToSchema,
+  legalVersion: daoyuanWikiLegalVersionSchema,
 });
 const externalAuthAttemptCreateResponseDataSchema = z.strictObject({
   attemptId: externalAuthAttemptIdSchema,

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
   daoyuanWikiLegalVersionSchema,
+  getDaoyuanWikiLegalDocument,
 } from './legal';
 
 describe('DaoYuan Wiki legal contract', () => {
@@ -28,6 +30,9 @@ describe('DaoYuan Wiki legal contract', () => {
         href: '/legal/disclaimer',
       },
     ]);
+    expect(DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    expect(getDaoyuanWikiLegalDocument('privacy'))
+      .toBe(DAOYUAN_WIKI_LEGAL_DOCUMENTS[1]);
   });
 
   it('rejects absent and non-current legal versions', () => {

@@ -11,7 +11,9 @@ import {
 import {
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  decodeDiscordAuthStartRequest,
   encodeAuthSessionBroadcast,
+  encodeDiscordAuthStartResponse,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
@@ -115,6 +117,17 @@ function sessionResponse(data: unknown): Response {
 function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0]): Response {
   return new Response(JSON.stringify(encodeEmbedCookieProbeResponse(data)), {
     status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
+
+function discordStartResponse(): Response {
+  return new Response(JSON.stringify(encodeDiscordAuthStartResponse({
+    authorizeUrl: DISCORD_AUTHORIZE_URL,
+  })), {
+    status: 201,
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -438,13 +451,19 @@ describe('WorkshopHeader', () => {
       '',
       '/workshop/configurations?entry=entry-1#details',
     );
-    const fetchMock = vi.fn().mockResolvedValue(sessionResponse({ authenticated: false }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => (
+      String(input) === '/api/auth/discord/start'
+        ? discordStartResponse()
+        : sessionResponse({ authenticated: false })
+    ));
     vi.stubGlobal('fetch', fetchMock);
-    const openMock = vi.fn().mockReturnValue({
+    const popup = {
       closed: false,
       close: vi.fn(),
       focus: vi.fn(),
-    });
+      location: { replace: vi.fn() },
+    };
+    const openMock = vi.fn().mockReturnValue(popup);
     vi.stubGlobal('open', openMock);
 
     await act(async () => {
@@ -463,10 +482,21 @@ describe('WorkshopHeader', () => {
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     expect(openMock).toHaveBeenCalledTimes(1);
-    const loginHref = openMock.mock.calls[0]?.[0];
-    expect(typeof loginHref).toBe('string');
-    expect(new URL(String(loginHref), window.location.origin).searchParams.get('returnTo'))
-      .toBe('/workshop/configurations?entry=entry-1#details');
+    expect(openMock.mock.calls[0]?.[0]).toBe('');
+    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(
+      DISCORD_AUTHORIZE_URL,
+    ));
+    const startCall = fetchMock.mock.calls.find(
+      ([input]) => String(input) === '/api/auth/discord/start',
+    );
+    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
+      String(startCall?.[1]?.body),
+    ));
+    expect(startRequest).toMatchObject({
+      surface: 'settings',
+      mode: 'popup',
+      returnTo: '/workshop/configurations?entry=entry-1#details',
+    });
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',
@@ -565,6 +595,9 @@ describe('WorkshopHeader', () => {
       if (String(input) === '/api/auth/session') {
         return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
       }
+      if (String(input) === '/api/auth/discord/start') {
+        return discordStartResponse();
+      }
       const body = JSON.parse(String(init?.body)) as {
         data?: { operation?: string };
       };
@@ -587,15 +620,25 @@ describe('WorkshopHeader', () => {
     fireEvent.click(login);
 
     await waitFor(() => expect(popup.location.replace).toHaveBeenCalledTimes(1));
-    const startUrl = popup.location.replace.mock.calls[0]?.[0];
-    expect(new URL(String(startUrl)).searchParams.get('returnTo'))
-      .toBe('/workshop/configurations');
+    expect(popup.location.replace).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    const startCall = fetchMock.mock.calls.find(
+      ([input]) => String(input) === '/api/auth/discord/start',
+    );
+    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
+      String(startCall?.[1]?.body),
+    ));
+    expect(startRequest).toMatchObject({
+      surface: 'embed',
+      mode: 'popup',
+      returnTo: '/workshop/configurations',
+    });
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
       '/api/auth/session',
       '/api/auth/session',
       '/api/auth/session',
       '/api/auth/embed/cookie-probe',
       '/api/auth/embed/cookie-probe',
+      '/api/auth/discord/start',
     ]);
   });
 

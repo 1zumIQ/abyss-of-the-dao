@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TTL_SECONDS,
@@ -52,10 +53,29 @@ function grant(jkt: string, now = Date.now()): string {
       sub: 'a'.repeat(64),
       iat: issuedAt,
       exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
+}
+
+function legacyGrant(jkt: string, now = Date.now()): string {
+  const issuedAt = Math.floor(now / 1_000);
+  return [
+    encodedJson({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encodedJson({
+      schemaVersion: 1,
+      iss: 'daoyuan:preview',
+      aud: 'urn:daoyuan:auth:dpop-grant:v1',
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      consumerPolicyIds: [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
       cnf: { jkt },
     }),
     'signature',
@@ -125,18 +145,23 @@ describe('persistent DPoP browser credential', () => {
   it('strictly decodes the grant and persistent record lineages', async () => {
     const value = await credential();
     const state = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generation: crypto.randomUUID(),
       credential: value,
     };
 
     expect(decodeDpopGrantMetadata(value.grant)).toMatchObject({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
     });
     expect(decodeDpopPersistentState(state)?.state).toEqual(state);
+    expect(decodeDpopPersistentState({ ...state, schemaVersion: 1 })).toBeNull();
+    expect(decodeDpopGrantMetadata(legacyGrant(
+      await thumbprint(value.publicJwk),
+    ))).toBeNull();
     expect(decodeDpopPersistentState({ ...state, token: 'forbidden' })).toBeNull();
     expect(decodeDpopPersistentState({
       ...state,

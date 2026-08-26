@@ -21,11 +21,13 @@ import {
   isDpopConsumerRequest,
   isWikiApplauseConsumerRequest,
 } from './dpop-consumer';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from './legal';
 
 const ATTEMPT = {
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 } as const;
 const POLL_SECRET = 'p'.repeat(43);
 
@@ -54,7 +56,7 @@ describe('DPoP consumer contracts', () => {
       attempt: binding,
       pollSecret: POLL_SECRET,
       expiresAt: '2026-07-23T08:05:00.000Z',
-      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.attemptId}&legalVersion=2026-08-26`,
+      startUrl: `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${ATTEMPT.attemptId}`,
     });
     const resultRequest = encodeDpopAttemptResultRequest({
       attempt: binding,
@@ -128,7 +130,7 @@ describe('DPoP consumer contracts', () => {
       },
     })).toBeNull();
     expect(decodeDpopTokenExchangeError({
-      schemaVersion: 2,
+      schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: failure.data,
     })).toBeNull();
   });
