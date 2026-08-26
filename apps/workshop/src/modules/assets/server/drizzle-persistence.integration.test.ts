@@ -1778,19 +1778,23 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     });
   });
 
-  it('retains normalization headroom until a planned canonical object is deleted', async () => {
+  it('retains normalization headroom through planned canonical reconciliation', async () => {
     const plannedUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37401';
     const plannedPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37402';
     const plannedExpiryOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37403';
     const plannedLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37404';
     const plannedGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37405';
     const plannedGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37406';
+    const plannedReconciliationLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37408';
+    const plannedTerminalLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37409';
     const ids = [
       plannedUploadIntentId,
       plannedPrivateObjectId,
       plannedExpiryOutboxId,
       plannedLeaseId,
       plannedGcLeaseId,
+      plannedReconciliationLeaseId,
+      plannedTerminalLeaseId,
     ][Symbol.iterator]();
     let currentTime = new Date(Date.now() - 1_000);
     const blob = createMemoryBlobPlatform();
@@ -1888,21 +1892,77 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       reason: 'continuation',
     });
     expect(blob.has(pathname)).toBe(false);
-    const reconciled = await database.query<{
+    const abandoned = await database.query<{
       object_state: string;
+      reconcile_until_at: Date;
+      reconciled_at: Date | null;
       reserved_bytes: bigint;
       usage_reserved: bigint;
     }>(`
-      select o.state as object_state, i.reserved_bytes,
+      select o.state as object_state, o.reconcile_until_at, o.reconciled_at,
+        i.reserved_bytes,
         u.private_blob_reserved_bytes as usage_reserved
       from workshop_image_upload_intents i
       join workshop_private_image_objects o on o.private_object_id = i.private_object_id
       join workshop_profile_usage u on u.profile_id = i.owner_profile_id
       where i.upload_intent_id = $1
     `, [plannedUploadIntentId], { rowMode: 'object' });
-    expect(reconciled.rows[0]).toMatchObject({ object_state: 'abandoned' });
+    expect(abandoned.rows[0]).toMatchObject({
+      object_state: 'abandoned',
+      reconcile_until_at: expect.any(Date),
+      reconciled_at: null,
+    });
+    expect(Number(abandoned.rows[0]!.reserved_bytes)).toBe(
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+    expect(Number(abandoned.rows[0]!.usage_reserved)).toBe(
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+
+    blob.seed(pathname, normalized.bytes, normalized.metadata.mimeType);
+    currentTime = new Date(abandoned.rows[0]!.reconcile_until_at);
+    await expect(service.runGcCleanup(plannedPrivateObjectId)).resolves.toEqual({
+      status: 'completed',
+    });
+    expect(blob.has(pathname)).toBe(false);
+    const reconciled = await database.query<{
+      object_state: string;
+      reconciled_at: Date | null;
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+    }>(`
+      select o.state as object_state, o.reconciled_at, i.reserved_bytes,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_private_image_objects o on o.private_object_id = i.private_object_id
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [plannedUploadIntentId], { rowMode: 'object' });
+    expect(reconciled.rows[0]).toMatchObject({
+      object_state: 'abandoned',
+      reconciled_at: expect.any(Date),
+    });
     expect(Number(reconciled.rows[0]!.reserved_bytes)).toBe(source.byteLength);
     expect(Number(reconciled.rows[0]!.usage_reserved)).toBe(source.byteLength);
+
+    await expect(service.runGcCleanup(plannedPrivateObjectId)).resolves.toEqual({
+      status: 'terminal',
+    });
+    await expect(database.query<{
+      reserved_bytes: bigint;
+      usage_reserved: bigint;
+    }>(`
+      select i.reserved_bytes,
+        u.private_blob_reserved_bytes as usage_reserved
+      from workshop_image_upload_intents i
+      join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      where i.upload_intent_id = $1
+    `, [plannedUploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        reserved_bytes: source.byteLength,
+        usage_reserved: source.byteLength,
+      }],
+    });
   });
 
   it('fences late canonical writes behind abandoning quiescence and GC', async () => {

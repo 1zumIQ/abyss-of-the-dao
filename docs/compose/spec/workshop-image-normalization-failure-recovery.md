@@ -53,11 +53,13 @@ Workshop 尚未上线。本次只形成当前最终行为，不增加历史 read
 
 ### 浏览器补偿只覆盖上传阶段
 
-- begin 成功、direct upload 失败时，浏览器继续 best-effort cancel，保留原始上传错误；取消失败不覆盖
-  首因。
-- direct upload 成功且 normalize 请求已经发出后，浏览器不再调用 cancel。确定性失败由服务端转为
-  `failed` 并调度清理；非确定性失败由服务端 release/expiry 生命周期接管。这样避免在已失败、处理中
-  或结果未知的 intent 上制造竞争和 409 告警。
+- begin 成功、quarantine PUT 未成功时，浏览器继续 best-effort cancel，保留原始上传错误；取消失败
+  不覆盖首因。
+- quarantine PUT 一旦成功，completion callback 只作为低延迟通知：网络拒绝、非成功响应或非法响应
+  均不得把已提交字节重新解释为上传失败，也不得触发 cancel。浏览器继续请求 normalize，由服务端
+  对 quarantine object 执行 HEAD 并权威补记同一份上传 metadata。
+- PUT 成功后 normalize 的确定性失败由服务端转为 `failed` 并调度清理；非确定性失败由服务端
+  release/expiry 生命周期接管。浏览器不在已失败、处理中或结果未知的 intent 上制造竞争和 409 告警。
 - attach 仍只在 normalize 成功后执行，现有 URL、请求 envelope、认证和 draft CAS 不变。
 
 ### 封闭且脱敏的失败阶段
@@ -97,9 +99,11 @@ Workshop 尚未上线。本次只形成当前最终行为，不增加历史 read
 - `NORMALIZATION_FAILED` 显示明确但不归咎用户的契约失败提示；
   `NORMALIZATION_PROVIDER_UNAVAILABLE` 明确说明图片处理服务暂时不可用。两者都说明本次上传预留将
   自动回收；尺寸、原始大小、规范化后大小仍沿用各自更具体的 error code 文案。
-- 行为回归覆盖：normalize 422 后不请求 cancel；direct upload 失败仍请求 cancel；无 planned object
-  的 deterministic failure 立即释放 8 MiB 但保留原图字节，最终维护归零；有 planned object 的失败
-  在 GC 前不提前释放；每个关键 Cloudflare 阶段和 HTTP 日志投影仅暴露闭合集合中的 phase。
+- 行为回归覆盖：normalize 422 后不请求 cancel；quarantine PUT 失败仍请求 cancel；PUT 成功后的
+  callback 网络拒绝、5xx 和非法 JSON 均继续 normalize；无 planned object 的 deterministic failure
+  立即释放 8 MiB 但保留原图字节，最终维护归零；有 planned object 的失败在首次删除后仍保留 8 MiB，
+  late-write reconciliation 终点再次删除并确认后精确释放一次；每个关键 Cloudflare 阶段和 HTTP 日志
+  投影仅暴露闭合集合中的 phase。
 - 运行定向 Vitest/PGlite、Workshop typecheck、lint、module-boundary/affected checks；不启动服务、部署、
   推送或修改 Preview/Production 数据、R2 和数据库。
 
@@ -117,7 +121,7 @@ Workshop 尚未上线。本次只形成当前最终行为，不增加历史 read
 
 ## Tasks
 
-- [ ] T1: 固化失败所有权和额度账本回归 — acceptance: normalize 已开始后浏览器不再 cancel，上传阶段失败仍 best-effort cancel；无 planned object 的失败事务立即释放 8 MiB headroom 且 intent/profile 账本一致，最终维护释放剩余原图字节（covers: S2）
+- [ ] T1: 固化失败所有权和额度账本回归 — acceptance: quarantine PUT 失败仍 best-effort cancel；PUT 成功后 callback 不确定或 normalize 失败均不 cancel；无 planned object 的失败事务立即释放 8 MiB headroom 且 intent/profile 账本一致，最终维护释放剩余原图字节（covers: S2）
 - [ ] T2: 实现单一服务端失败转换 — acceptance: `failNormalization` 按既有稳定锁序原子更新 usage、intent、permit 和可选 planned object；有 canonical plan 时继续由 GC 承担 8 MiB reservation，任何路径均无提前释放或重复扣减（covers: S2; depends: T1）
 - [ ] T3: 增加安全错误分类、阶段诊断与作者反馈 — acceptance: source info 后主图与 LQIP 从原图并行派生且上传阶段恰好两次 transformation；binding 调用拒绝使用 `NORMALIZATION_PROVIDER_UNAVAILABLE` / 503，独立输出契约违规保留 `NORMALIZATION_FAILED` / 422；关键阶段与公开 provider 错误类别映射为严格枚举并仅进入 sanitized log `error.phase` / `error.reason`，HTTP body 不泄漏内部信息，作者端显示对应的可操作提示（covers: S2; depends: T1）
 - [ ] T4: 完成端到端本地验证 — acceptance: 定向 client/HTTP/Cloudflare/PGlite 回归、Workshop typecheck、lint、module boundaries 与 affected checks 通过，并明确未执行远程写入（covers: S2; depends: T2, T3）

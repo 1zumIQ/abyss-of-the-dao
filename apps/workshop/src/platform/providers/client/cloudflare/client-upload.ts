@@ -95,29 +95,34 @@ export async function uploadWorkshopImage(
     throw new TypeError('R2 upload grant does not match the selected file');
   }
   const etag = await uploadFile(file, grant, options.onProgress);
-  const completion = await fetch(grant.callback.url, {
-    method: 'POST',
-    credentials: 'omit',
-    cache: 'no-store',
-    headers: {
-      Authorization: grant.callback.authorization,
-      'Content-Type': 'application/json; charset=utf-8',
-    },
-    body: JSON.stringify({
-      type: 'blob.upload-completed',
-      payload: {
-        blob: {
-          pathname: grant.pathname,
-          url: grant.stableObjectUrl,
-          downloadUrl: grant.stableDownloadUrl,
-          contentType: grant.contentType,
-          contentDisposition: 'inline',
-          etag,
-        },
-        tokenPayload: grant.tokenPayload,
+  try {
+    const completion = await fetch(grant.callback.url, {
+      method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: {
+        Authorization: grant.callback.authorization,
+        'Content-Type': 'application/json; charset=utf-8',
       },
-    }),
-  });
-  if (!completion.ok) throw new TypeError('R2 upload completion was rejected');
-  completionResponseSchema.parse(await completion.json());
+      body: JSON.stringify({
+        type: 'blob.upload-completed',
+        payload: {
+          blob: {
+            pathname: grant.pathname,
+            url: grant.stableObjectUrl,
+            downloadUrl: grant.stableDownloadUrl,
+            contentType: grant.contentType,
+            contentDisposition: 'inline',
+            etag,
+          },
+          tokenPayload: grant.tokenPayload,
+        },
+      }),
+    });
+    if (!completion.ok) throw new TypeError('R2 upload completion was rejected');
+    completionResponseSchema.parse(await completion.json());
+  } catch {
+    // The PUT is already committed. Normalization HEADs the quarantine object
+    // and records the same metadata, so callback uncertainty must not cancel it.
+  }
 }
