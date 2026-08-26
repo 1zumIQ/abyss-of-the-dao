@@ -1,17 +1,17 @@
 ---
 feature: workshop-authoring-review-publication-simplification
-status: in-progress
+status: completed
 updated: 2026-08-26
 branch: preview-cf
-commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac, 6f3514b44, 21226932d
+commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec408380f3d4ac, 6f3514b44, 21226932d, 42d606335
 ---
 
 # Workshop Authoring, Review, and Publication Simplification
 
 ## Report
 
-本规格的 T1–T14 已全部完成；T15 实现、验证与独立复核也已结束，但在实现 commit 尚未记录到 frontmatter 前仍
-保持 `in-progress`。既有 T1–T11 与 Preview cutover 证据保持不变；后续增量处理了可复现的 validation report
+本规格的 T1–T15 已全部完成，状态为 `completed`。既有 T1–T11 与 Preview cutover 证据保持不变；后续增量
+处理了可复现的 validation report
 identity 错误、真实 Cloudflare 路由验收缺口、初始认证读取死锁、由前述重构留下的无消费者 facade/DTO 与目标
 路由过宽依赖闭包，以及独立于业务依赖图的本地 Cloudflare RSC loopback transport 回归。没有重开数据库
 rebaseline、发布 Workflow 状态机或平台 provider 设计，也没有为了追求“纯净”执行全仓 barrel/dead-export 重写。
@@ -590,7 +590,7 @@ T15 的最终验证证据：
   证据；依赖闭包收窄有前后证据；fresh reviewer 无未解决 correctness/security/data-integrity/overdesign
   finding；不执行远端数据重置或 Production/push/merge (covers: S10, S10.3, S10.5, S11; depends: T12,
   T13)
-- [ ] T15: 收敛本地 Cloudflare RSC transport 回归 — acceptance: 最小升级到首个包含 Miniflare loopback
+- [x] T15: 收敛本地 Cloudflare RSC transport 回归 — acceptance: 最小升级到首个包含 Miniflare loopback
   keep-alive 修复的稳定 Cloudflare 版本族，并保留基线已有的 module invoke retry；fresh cache 的真实 Workshop
   soft navigation 不再升级为
   `next-request`/Vinext render failure，Dashboard/create/Review 与匿名 API 保持受控；focused provider tests、
