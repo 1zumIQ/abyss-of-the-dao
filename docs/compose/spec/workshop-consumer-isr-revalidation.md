@@ -1,14 +1,55 @@
 ---
 feature: workshop-consumer-isr-revalidation
-status: in-progress
+status: delivered
 updated: 2026-08-26
 branch: dev-cf
-commits: 7f39132f8b87759bdd97db8f6e74a6ecfa684dcd..7f39132f8b87759bdd97db8f6e74a6ecfa684dcd
+commits: 7f39132f8b87759bdd97db8f6e74a6ecfa684dcd..86d6917c8dbaf719f7f1541243dce06c134b1f5f
 ---
 
 # Workshop 公开目录 ISR 与 Registry Generation 刷新
 
 ## Report
+
+**What was built** — Workshop 公开目录现在由 Cloudflare 以 24 小时 TTL 的 ISR 文档交付，
+Registry 权威卡片直接进入首屏 HTML/RSC；现有下载量 SWR 保持独立异步补齐。历史 Vercel
+provider 只在目录 Registry 读取前调用 `connection()`，继续规避 build-time Registry I/O，页面
+业务实现没有分叉。Registry owner 新增唯一 consumer layout 失效操作；Cloudflare publication
+Workflow 与 scheduled metadata maintenance 均在 generation durable finalization 后，通过现有
+environment-scoped maintenance 鉴权和真实 Vinext Route Handler request context 调用它。Release
+normal/recovery/terminal-succeeded 与全部 metadata source 均覆盖，刷新步骤独立、幂等、可重试，
+不依据 `changed`，也不进入 Registry CAS/数据库事务或 publication failure 状态机。Maintenance
+HTTP current-v1 Envelope 从 `unknown` 严格解码，顶层、`data` 与 execution/action 的未知字段全部
+失败关闭；没有新增 secret、事件总线、缓存 ledger、兼容 reader、手写 Cloudflare purge 或第二套
+目录 authority。
+
+**Verification** — 改动前对线上 Preview 连续三次只读探测均得到 `CF-Cache-Status: BYPASS`、
+`Cache-Control: private, no-store`，TTFB 为 0.706s、0.683s、0.883s，确认部署版本仍在逐请求执行
+动态目录链。实现后的聚焦行为回归 9 文件/67 测试、Cloudflare publication Workers 9/9、完整
+Workflow 8/8、Cloudflare Workers 23/23 均通过；审查修复后的 domain/provider 14 项测试再次通过。
+Workshop 四套 TypeScript 配置、全量 lint、3501 个 production sources 的 module-boundary validation、
+Next build budgets、HTTP semantics 与 `git diff --check` 全部通过。Cloudflare production build 明确
+把 `/workshop` 标为 `ISR (86400s)`；历史 Vercel production build 成功完成静态生成且把同一路由
+标为 Dynamic。实现提交的 pre-commit 通过 41/41 tasks（Workshop 517 文件/3899 测试）；审查修复
+提交再次通过 33/33 affected tasks（109 文件/1148 测试）。Fresh reviewer 最初只发现 maintenance
+Envelope 未拒绝未知字段这一项 Low，修复后复核确认 critical/high/medium/low 全部为零。本次没有
+部署、push、调用私有 maintenance route、清理 Cloudflare cache、发布 Registry 或修改任何远端数据；
+新代码部署后的真实 MISS→HIT、edge tag purge 与 TTFB 仍需单独授权后验收。
+
+**Journey log** —
+
+1. 线上 Preview 基线先证明慢点不是下载量 SWR，而是当前部署对整个目录响应使用 `BYPASS` 与
+   `private, no-store`；空目录也需要约 0.68–0.88 秒 TTFB。
+2. 历史 Vercel 的固定 ISR build-time Registry 读取被收敛为 provider-owned、directory-only
+   `connection()` fence；Cloudflare 因而可以使用 ISR，而旧构建线不再反向决定当前平台性能。
+3. Vinext Cloudflare CDN adapter 只有在真实 fetch request context 中才能执行 tag purge，因此
+   Workflow 与 Cron 都通过裸 fetch handler 进入鉴权 Route Handler；精确失效模式保留 route group，
+   使用 `/workshop/(consumer)` layout 而不是浏览器 URL。
+4. Release publication 和 metadata maintenance 分别保留一个窄调用点，共用同一 consumer cache
+   operation。恢复成功与 `changed: false` 不会漏刷新；无 generation 的定时 maintenance 不会无谓
+   清空长 TTL 页面。
+5. 独立审查发现共享 Envelope helper 的普通 `z.object` 会静默 strip 顶层未知字段；最终只在
+   Workshop current-only maintenance transport 内收紧 strict schema，保持 wire shape 不变，没有
+   扩大到共享 codec 或增加历史迁移。
 
 ## [S1] Problem
 
@@ -118,8 +159,8 @@ request-time Registry 成本。
 
 ## Tasks
 
-- [ ] T1: 将目录改为 Cloudflare 长 TTL ISR 并隔离 Vercel 构建约束 — acceptance: `/workshop` 导出 `revalidate = 86400` 且不再 `force-dynamic`；Cloudflare fence 为 no-op，Vercel 在默认 Registry 读取前调用 `connection()`；下载量 SWR 与其他公开页面行为不变 (covers: S2, S6)
-- [ ] T2: 建立唯一、私有、request-context consumer revalidation 边界 — acceptance: authorized exact maintenance request 调用一次 `revalidatePath('/workshop/(consumer)', 'layout')` 并在完成后返回 204/no-store；无效 method/query/body/secret/环境不执行；无新增 secret 或直接 Cloudflare purge (covers: S3, S6)
-- [ ] T3: 在 Cloudflare publication Workflow 增加 post-finalization durable refresh step — acceptance: normal、changed=false recovered、failure-record recovered 与 terminal-succeeded 都在返回成功前刷新；terminated 不刷新；transient failure 只重试 refresh，耗尽时不回写 publication/Registry failure (covers: S4, S6; depends: T2)
-- [ ] T4: 让全部 metadata generation maintenance 在批次完成后刷新 — acceptance: initial drain 或 manifest/renewal action 提交 generation 时整批只刷新一次；无变更不刷新；Cloudflare scheduled Registry lane 经 authenticated Vinext handler，Vercel/manual/relay 继续复用同一 HTTP owner (covers: S3, S5, S6; depends: T2)
-- [ ] T5: 完成双 provider 构建、边界检查与独立评审 — acceptance: 聚焦测试、Workflow/Workers、typecheck、lint、module boundaries、Cloudflare/Vercel builds 全部通过；fresh reviewer 分别确认 spec compliance、correctness/security/data integrity 与 codebase consistency，无未解决 critical finding (covers: S1-S7; depends: T1, T2, T3, T4)
+- [x] T1: 将目录改为 Cloudflare 长 TTL ISR 并隔离 Vercel 构建约束 — acceptance: `/workshop` 导出 `revalidate = 86400` 且不再 `force-dynamic`；Cloudflare fence 为 no-op，Vercel 在默认 Registry 读取前调用 `connection()`；下载量 SWR 与其他公开页面行为不变 (covers: S2, S6)
+- [x] T2: 建立唯一、私有、request-context consumer revalidation 边界 — acceptance: authorized exact maintenance request 调用一次 `revalidatePath('/workshop/(consumer)', 'layout')` 并在完成后返回 204/no-store；无效 method/query/body/secret/环境不执行；无新增 secret 或直接 Cloudflare purge (covers: S3, S6)
+- [x] T3: 在 Cloudflare publication Workflow 增加 post-finalization durable refresh step — acceptance: normal、changed=false recovered、failure-record recovered 与 terminal-succeeded 都在返回成功前刷新；terminated 不刷新；transient failure 只重试 refresh，耗尽时不回写 publication/Registry failure (covers: S4, S6; depends: T2)
+- [x] T4: 让全部 metadata generation maintenance 在批次完成后刷新 — acceptance: initial drain 或 manifest/renewal action 提交 generation 时整批只刷新一次；无变更不刷新；Cloudflare scheduled Registry lane 经 authenticated Vinext handler，Vercel/manual/relay 继续复用同一 HTTP owner (covers: S3, S5, S6; depends: T2)
+- [x] T5: 完成双 provider 构建、边界检查与独立评审 — acceptance: 聚焦测试、Workflow/Workers、typecheck、lint、module boundaries、Cloudflare/Vercel builds 全部通过；fresh reviewer 分别确认 spec compliance、correctness/security/data integrity 与 codebase consistency，无未解决 critical finding (covers: S1-S7; depends: T1, T2, T3, T4)
