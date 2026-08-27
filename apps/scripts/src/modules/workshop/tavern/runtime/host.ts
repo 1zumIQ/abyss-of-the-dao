@@ -615,7 +615,7 @@ function clearContentRuntimeSnapshot(state: HostState): void {
 }
 
 function activateBridge(state: HostState, bridge: unknown): void {
-  clearContentRuntimeSnapshot(state);
+  stopContentRuntimeRefresh(state);
   state.bridge = bridge;
   state.generation += 1;
   try {
@@ -628,13 +628,14 @@ function activateBridge(state: HostState, bridge: unknown): void {
       'content runtime lifecycle subscription',
       error,
     );
-    state.contentRuntimeAttempt.settle();
+    beginContentRuntimeAttempt(state).settle();
     return;
   }
   refreshContentRuntimeInBackground(state);
 }
 
 async function refreshContentRuntime(state: HostState): Promise<void> {
+  if (state.disposed) return;
   const attempt = beginContentRuntimeAttempt(state);
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
@@ -664,6 +665,21 @@ function uninstallRuntimeMounts(state: HostState): void {
   if (target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] === state.publicApi) {
     delete target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
   }
+}
+
+function finishRuntimeDisposal(state: HostState): void {
+  if (state.mutation !== null) return;
+  const session = state.active;
+  if (session !== null) {
+    disposeSession(session);
+    state.active = null;
+  }
+  state.modal?.dispose();
+  state.modal?.root.remove();
+  state.modal = null;
+  state.opener = null;
+  state.deferredBridge = null;
+  uninstallRuntimeMounts(state);
 }
 
 function ensureRuntimeMounts(state: HostState): void {
@@ -794,6 +810,10 @@ function finishMutationTerminal(
   state.mutation = null;
   if (session.retryTimer !== null) clearTimeout(session.retryTimer);
   session.retryTimer = null;
+  if (state.disposed) {
+    finishRuntimeDisposal(state);
+    return;
+  }
   if (session.recovery !== null) {
     updateDismissibilityControls(state, true);
     finishSessionRecovery(state, session);
@@ -1511,18 +1531,25 @@ function createRuntime(
       closeModal(state);
     },
     uninstall(): void {
-      if (!state.dismissible || state.mutation !== null) return;
+      if (state.disposed) return;
       state.disposed = true;
       stopContentRuntimeRefresh(state);
       beginContentRuntimeAttempt(state).settle();
-      terminateSession(state, 'closed');
-      state.modal?.dispose();
-      state.modal?.root.remove();
-      state.modal = null;
       removeLifecycleListener(state);
       stopThemeObservation();
       uninstallRuntimeMounts(state);
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
+      state.deferredBridge = null;
+      state.opener = null;
+      if (state.mutation !== null) {
+        if (state.modal !== null) {
+          state.modal.root.hidden = true;
+          state.modal.root.removeAttribute('id');
+          state.modal.dispose();
+        }
+        return;
+      }
+      finishRuntimeDisposal(state);
     },
     api: publicApi,
     characters: contentRuntime.characters,
