@@ -140,8 +140,9 @@ request-time Registry 成本。
 
 - 先用行为回归固定：目录 ISR 声明与 provider fence 顺序；私有 route 的鉴权、精确 route-group
   layout pattern、204/no-store；release publish/recovery/terminal-success 后的独立 refresh step 与
-  bounded retry；metadata initial-drain-only/action/recovered/empty 四种刷新判断；Cloudflare scheduled
-  经真实 handler dispatch，而其他 cleanup lanes 仍独立 settle。
+  bounded retry；metadata succeeded/failed/empty 与 blocked/reconciliation retry 的刷新判断；Workshop
+  Scheduled 只发送 Registry reconciliation wake-up，随后 Registry Queue delivery 经当前 Vinext handler
+  dispatch authenticated consumer-cache Request，而其他 cleanup lanes 仍独立 settle。
 - 运行聚焦 Vitest、Workshop Workflow/Workers suites、typecheck、lint、module-boundary validation，
   并分别完成 Cloudflare 与历史 Vercel production build。Cloudflare 产物需证明目录为有限 ISR；
   Vercel build 需证明固定目录不在构建期读取 Registry。

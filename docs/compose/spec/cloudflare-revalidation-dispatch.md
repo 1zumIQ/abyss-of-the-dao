@@ -1,14 +1,42 @@
 ---
 feature: cloudflare-revalidation-dispatch
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: preview-cf
-commits: f3e7ed3586a43c87ae0a268165f0b5e267b1a21f..f3e7ed3586a43c87ae0a268165f0b5e267b1a21f
+commits: 1a07e2234e12a54083235521bdca4dbdcc10db0a..718843ec647c27de73ccf3cba038626bb6d703e3
 ---
 
 # Cloudflare 内部 Revalidation Dispatch 收敛
 
 ## Report
+
+**What was built** — Wiki weekly applause Scheduled 与 Workshop Registry metadata Queue 现在都按默认
+Worker entrypoint owner 直接调用各自当前的 Vinext fetch handler。Wiki synthetic Request 改为
+`redirect: 'manual'`，并且只有未重定向的精确 `204` 才记录 completed；其它响应在 best-effort cancel
+body 后使 Scheduled invocation 失败。Workshop Queue 复用已有严格 maintenance Request/response owner，
+在 refresh 完成后才 ack；具名 Publication Workflow 则原样保留
+`this.ctx.exports.default.fetch(request)`，由默认 Worker Route Handler 的 `revalidatePath()` 最终驱动
+该默认请求上下文的 `ctx.cache.purge()`。没有新增 `direct | redirect` mode、dispatcher factory、跨 app
+runtime package、兼容层、备用 HTTP 路径或第二状态机。
+
+**Verification** — 测试先在旧实现上精确失败：Wiki 因默认 `follow`、接受非 `204`/redirect 共 3 项失败，
+Workshop 因 Queue 仍走 loopback 失败 1 项。实现后 Wiki 7/7、Workshop maintenance/Registry consumer
+14/14、Cloudflare Workers 34/34 通过；Wiki 与 Workshop 完整 typecheck、变更文件 ESLint、3478 个
+production sources 的 module-boundary validation、Cloudflare build 5/5 均通过。implementation commit
+的 pre-commit 最终通过 50/50 tasks，包含 Wiki 238 files/1596 tests、Workshop 509 files/3895 tests、
+Workflow 8/8 与 Workers 34/34。Fresh reviewer 未发现 runtime correctness、安全、数据完整性、架构一致性
+或过度设计问题；指出的两项 Low 均为本交付文档收尾并已校正。本次没有调用远端 maintenance Route、
+Cron、Queue 或 Workflow，没有 purge、deploy、push，也没有修改任何 Cloudflare 远端状态。
+
+**Journey log** —
+
+1. 从真实调用链区分默认 Worker handler 与具名 Workflow entrypoint，而不是按“都是后台事件”抽象成同一 mode。
+2. Wiki weekly applause 的正常运行证明 direct Vinext handler 本身不是 Queue smoke 的失败条件；故障收敛到
+   当前 workerd 对 synthetic `Request` 的 `redirect: 'error'` 构造不兼容。
+3. 用失败优先回归固定 manual redirect、精确 `204`、Queue direct dispatch、ack 顺序与 Workflow loopback。
+4. 保留已有 `(Request) => Promise<Response>` 窄策略注入；真实差异只留在一行 entrypoint adapter，不新增框架。
+5. 同步修正旧 ISR/Registry Queue 交付规格，明确 Cron 只发 wake-up、Queue 负责 direct refresh，Publication
+   Workflow 的 loopback 负责跨入默认 Worker cache owner。
 
 ## [S1] Problem
 
@@ -67,4 +95,4 @@ Publication Workflow 是具名 entrypoint，不能为了表面统一直接复用
 - [x] T1: 固定 entrypoint owner 与严格响应的回归测试 — acceptance: 测试在现状下分别因 Wiki 未使用 manual/未拒绝非 204，以及 Workshop Queue 仍依赖 loopback 而失败 (covers: S2, S3, S4)
 - [x] T2: 收敛 Wiki 与 Workshop 默认 entrypoint dispatch — acceptance: Wiki Scheduled 与 Workshop Queue 均 direct dispatch；两条内部 Request 都 manual 且只接受未重定向精确 204；Workflow loopback 与 retry 不变 (covers: S2, S3; depends: T1)
 - [x] T3: 校正交付文档并完成本地验证 — acceptance: 规格不再把 Queue smoke 归因为缺少 Vinext request context；聚焦测试、Wiki/Workshop typecheck、lint、module boundaries 与 Cloudflare build 通过 (covers: S1, S4; depends: T2)
-- [ ] T4: 独立审查正确性与复杂度 — acceptance: fresh reviewer 分别确认规格符合性、正确性、代码库一致性与复杂度合理性，无未处理 critical finding (covers: S1, S2, S3, S4; depends: T3)
+- [x] T4: 独立审查正确性与复杂度 — acceptance: fresh reviewer 分别确认规格符合性、正确性、代码库一致性与复杂度合理性，无未处理 critical finding (covers: S1, S2, S3, S4; depends: T3)
