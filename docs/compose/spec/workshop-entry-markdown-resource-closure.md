@@ -43,8 +43,11 @@ CSS 继续由一个 bounded analysis 结果结算，不增加独立校验状态�
 `.dymod` 编译在构造每个 Worldbook/Character 当前版 JSON 前，使用同一受控 Markdown policy
 把合法相对 link/image destination 改写为该 release 已验证 Blob 的 immutable HTTPS URL，并把
 引用加入现有 artifact closure。正文、entry image metadata、README 与 CSS 仍在一次纯编译中
-原子完成；任一引用非法或悬空时不产生部分输出。Workshop 首发 current-only closure 直接只写
-最终形状，不新增 schema 版本、历史 reader、alias、dual write 或 migration。
+原子完成；archive closure 与 Tavern transport hostile reader 独立复验同一 compiled Markdown
+闭包，任一引用非法或悬空时不产生部分输出。公开条目详情从同一已验证 ReleaseDocument 投影
+release 级 immutable asset URL allowlist，不再把 entry gallery metadata 当作正文资源 authority。
+Workshop 首发 current-only closure 直接只写最终形状，不新增 schema 版本、历史 reader、alias、
+dual write 或 migration。
 
 ### [S2.4] Authoring 生命周期保持引用闭包
 
@@ -69,6 +72,6 @@ WorldbookFields 继续拥有 source/preview 状态与 CodeMirror ref，并暴露
 ## Tasks
 
 - [ ] T1: 扩展共享 Draft rewrite 与 Validation resource analysis — acceptance: Worldbook/Character 正文的合法相对引用参与 used/quota closure，非法/raw HTML/悬空引用带 entry locator 失败；资源 rename/delete 原子维护所有正文 (covers: S2.1, S2.2, S2.4)
-- [ ] T2: 扩展 `.dymod` 当前编译投影 — acceptance: inline/reference-style 正文资源改写为 exact verified public URL，非法引用不产生部分输出，README/CSS 既有行为保持 (covers: S2.1, S2.3; depends: T1)
+- [ ] T2: 扩展 `.dymod` 当前编译投影 — acceptance: inline/reference-style 正文资源改写为 exact verified public URL，archive/Tavern reader 独立闭合正文独占资源，公开详情按 release allowlist 渲染，非法引用不产生部分输出，README/CSS 既有行为保持 (covers: S2.1, S2.3; depends: T1)
 - [ ] T3: 收敛 authoring preview 与正文焦点 owner — acceptance: 预览只解析同契约受管资源，预览态点击正文问题或外部 text-position 导航会切回源文并聚焦正确位置 (covers: S2.4, S2.5)
 - [ ] T4: 完成相关单元/集成、类型、lint、边界与构建验证并独立审查 — acceptance: 所有验收项有 fresh PASS 证据，review 对 spec compliance、correctness、codebase consistency 均无 critical finding (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T1, T2, T3)

@@ -249,47 +249,51 @@ function assertResourceClosure(
   const referencedAssetIds = new Set(
     workshopDymodPackageReleaseRootAssetIds(manifest.payload.assets),
   );
-  for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
-    if (index.type === 'regex') continue;
-    const document = entryDocuments[entryId];
-    if (document === undefined || !('images' in document)) {
-      throw new DymodArchiveError(
-        'RESOURCE_CLOSURE_INVALID',
-        `Worldbook entity ${entryId} is missing its validated document`,
-      );
+  const addMarkdownReferences = (source: string) => {
+    const inspection = inspectMarkdownResourceReferences(source);
+    if (inspection.rawHtmlRanges.length > 0) {
+      throw new TypeError('Compiled Markdown raw HTML is forbidden');
     }
-    for (const image of document.images) {
-      const assetId = assetIdByUrl.get(image.url);
-      if (assetId === undefined) {
-        throw new DymodArchiveError(
-          'RESOURCE_CLOSURE_INVALID',
-          `Worldbook entity ${entryId} references an undeclared image URL`,
+    for (const reference of inspection.references) {
+      const assetId = assetIdByUrl.get(reference.destination);
+      if (assetId !== undefined) {
+        referencedAssetIds.add(assetId);
+      } else if (
+        reference.kind === 'image'
+        || !isSafeWorkshopMarkdownExternalLink(reference.destination)
+      ) {
+        throw new TypeError(
+          'Compiled Markdown contains an unresolved or external image resource',
         );
       }
-      referencedAssetIds.add(assetId);
     }
-  }
+  };
 
   try {
+    for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
+      if (index.type === 'regex') continue;
+      const document = entryDocuments[entryId];
+      if (document === undefined || !('images' in document)) {
+        throw new DymodArchiveError(
+          'RESOURCE_CLOSURE_INVALID',
+          `Worldbook entity ${entryId} is missing its validated document`,
+        );
+      }
+      for (const image of document.images) {
+        const assetId = assetIdByUrl.get(image.url);
+        if (assetId === undefined) {
+          throw new DymodArchiveError(
+            'RESOURCE_CLOSURE_INVALID',
+            `Worldbook entity ${entryId} references an undeclared image URL`,
+          );
+        }
+        referencedAssetIds.add(assetId);
+      }
+      addMarkdownReferences(document.worldbook.content);
+    }
     const readme = textFiles.get('README.md');
     if (readme !== undefined) {
-      const inspection = inspectMarkdownResourceReferences(readme);
-      if (inspection.rawHtmlRanges.length > 0) {
-        throw new TypeError('README raw HTML is forbidden');
-      }
-      for (const reference of inspection.references) {
-        const assetId = assetIdByUrl.get(reference.destination);
-        if (assetId !== undefined) {
-          referencedAssetIds.add(assetId);
-          continue;
-        }
-        if (
-          reference.kind === 'image'
-          || !isSafeWorkshopMarkdownExternalLink(reference.destination)
-        ) {
-          throw new TypeError('README contains an unresolved or external image resource');
-        }
-      }
+      addMarkdownReferences(readme);
     }
 
     for (const [path, css] of textFiles) {
@@ -310,7 +314,7 @@ function assertResourceClosure(
     if (error instanceof DymodArchiveError) throw error;
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
-      'Compiled README or CSS resource references are not closed',
+      'Compiled Markdown or CSS resource references are not closed',
       { cause: error },
     );
   }
@@ -322,7 +326,7 @@ function assertResourceClosure(
   ) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
-      'Every declared asset must be a package release root or used by Character, README, or CSS content',
+      'Every declared asset must be a package release root or used by entry, README, or CSS content',
     );
   }
 }

@@ -204,6 +204,7 @@ function entryDetail(
     entryId: selectedEntryId,
     kind: 'regex',
     defaultEnabled: true,
+    allowedImageUrls: [],
     page: {
       offset,
       source,
