@@ -43,6 +43,7 @@ const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
 const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
 const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
+let workshopTavernHostOwner: DaoyuanWorkshopRuntime | null = null;
 
 type ConnectionAttempt = {
   attemptId: string;
@@ -677,9 +678,9 @@ function finishRuntimeDisposal(state: HostState): void {
   state.modal?.dispose();
   state.modal?.root.remove();
   state.modal = null;
-  state.opener = null;
-  state.deferredBridge = null;
-  uninstallRuntimeMounts(state);
+  if (workshopTavernHostOwner === state.runtime) {
+    workshopTavernHostOwner = null;
+  }
 }
 
 function ensureRuntimeMounts(state: HostState): void {
@@ -1545,7 +1546,6 @@ function createRuntime(
         if (state.modal !== null) {
           state.modal.root.hidden = true;
           state.modal.root.removeAttribute('id');
-          state.modal.dispose();
         }
         return;
       }
@@ -1575,6 +1575,12 @@ export function installWorkshopTavernHost(
   }
   const existingRuntime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
   const existingPublicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  if (
+    workshopTavernHostOwner !== null
+    && existingRuntime !== workshopTavernHostOwner
+  ) {
+    throw new TypeError('Workshop runtime disposal is pending');
+  }
   if (existingRuntime !== undefined) {
     const existing = readOwnedDaoyuanWorkshopRuntime(existingRuntime);
     if (
@@ -1593,6 +1599,7 @@ export function installWorkshopTavernHost(
 
   const runtime = createRuntime(registration, publicKeyRegistry);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
+  workshopTavernHostOwner = runtime;
   try {
     runtime.registerBridge(registration);
   } catch (error) {

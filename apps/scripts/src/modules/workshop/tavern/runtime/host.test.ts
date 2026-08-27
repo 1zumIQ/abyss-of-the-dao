@@ -1336,6 +1336,15 @@ describe('Workshop Tavern parent host', () => {
       expect(modal.hidden).toBe(true);
       expect(modal.isConnected).toBe(true);
 
+      const scansBeforeReplacement = reader.mock.calls.length;
+      expect(() => installWorkshopTavernHost(registration('release-3')))
+        .toThrow('Workshop runtime disposal is pending');
+      expect(reader).toHaveBeenCalledTimes(scansBeforeReplacement);
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBeUndefined();
+      expect(document.getElementById(modalId)).toBeNull();
+
       const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
       await terminal;
