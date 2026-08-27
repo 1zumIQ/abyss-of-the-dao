@@ -1,14 +1,26 @@
 ---
 feature: workshop-entry-markdown-resource-closure
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: dev-cf
-commits: ce5fea9090cb5f9057f4e5f691ab622abaabd005..<pending>
+commits: ce5fea9090cb5f9057f4e5f691ab622abaabd005..042891bcf90e98ed609d7379aa9a95bcc6d1d38c
 ---
 
 # Workshop Entry Markdown Resource Closure
 
 ## Report
+
+- Built: README 与全部非 Regex Worldbook/Character `worldbook.content` 现共用一个受控
+  package-root Markdown 资源语义，贯通 Draft preview/rewrite、Validation、发布 compiler、archive
+  closure、Tavern hostile reader 与公开详情 release allowlist；正文问题导航由真实视图 owner 切回
+  source 并聚焦 CodeMirror。
+- Verified: 相关目标测试先后 150 与 61 项通过；Workshop 3912 项、Catalog 201 项、Verification
+  workspace 104 项通过；module-boundary 验证覆盖 3484 个 source；Cloudflare 根构建 5/5；最终
+  pre-commit affected gate 38/38。
+- Reviewed: 独立审查首次发现公开详情仍以 gallery 限制正文图片、Tavern reader 未扫描 entry
+  Markdown；补回归时又暴露 archive closure 同类缺口。三处均在当前版 owner 内闭合，最终复审对
+  spec compliance、correctness、codebase consistency 均无 critical 或 actionable finding。
+- Boundaries: 未执行 push、deploy、release、远端写入或数据库/R2 rebaseline。
 
 ## [S1] Problem
 
@@ -71,7 +83,7 @@ WorldbookFields 继续拥有 source/preview 状态与 CodeMirror ref，并暴露
 
 ## Tasks
 
-- [ ] T1: 扩展共享 Draft rewrite 与 Validation resource analysis — acceptance: Worldbook/Character 正文的合法相对引用参与 used/quota closure，非法/raw HTML/悬空引用带 entry locator 失败；资源 rename/delete 原子维护所有正文 (covers: S2.1, S2.2, S2.4)
-- [ ] T2: 扩展 `.dymod` 当前编译投影 — acceptance: inline/reference-style 正文资源改写为 exact verified public URL，archive/Tavern reader 独立闭合正文独占资源，公开详情按 release allowlist 渲染，非法引用不产生部分输出，README/CSS 既有行为保持 (covers: S2.1, S2.3; depends: T1)
-- [ ] T3: 收敛 authoring preview 与正文焦点 owner — acceptance: 预览只解析同契约受管资源，预览态点击正文问题或外部 text-position 导航会切回源文并聚焦正确位置 (covers: S2.4, S2.5)
-- [ ] T4: 完成相关单元/集成、类型、lint、边界与构建验证并独立审查 — acceptance: 所有验收项有 fresh PASS 证据，review 对 spec compliance、correctness、codebase consistency 均无 critical finding (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T1, T2, T3)
+- [x] T1: 扩展共享 Draft rewrite 与 Validation resource analysis — acceptance: Worldbook/Character 正文的合法相对引用参与 used/quota closure，非法/raw HTML/悬空引用带 entry locator 失败；资源 rename/delete 原子维护所有正文 (covers: S2.1, S2.2, S2.4)
+- [x] T2: 扩展 `.dymod` 当前编译投影 — acceptance: inline/reference-style 正文资源改写为 exact verified public URL，archive/Tavern reader 独立闭合正文独占资源，公开详情按 release allowlist 渲染，非法引用不产生部分输出，README/CSS 既有行为保持 (covers: S2.1, S2.3; depends: T1)
+- [x] T3: 收敛 authoring preview 与正文焦点 owner — acceptance: 预览只解析同契约受管资源，预览态点击正文问题或外部 text-position 导航会切回源文并聚焦正确位置 (covers: S2.4, S2.5)
+- [x] T4: 完成相关单元/集成、类型、lint、边界与构建验证并独立审查 — acceptance: 所有验收项有 fresh PASS 证据，review 对 spec compliance、correctness、codebase consistency 均无 critical finding (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T1, T2, T3)
