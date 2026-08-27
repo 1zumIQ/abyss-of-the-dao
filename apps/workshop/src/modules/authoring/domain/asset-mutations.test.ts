@@ -102,6 +102,7 @@ describe('Workshop Draft asset mutation contracts', () => {
       'assets/portraits/snow.webp',
       {
         sourcePath: 'assets/snow.webp',
+        entryContents: {},
         readme: '![Snow](./assets/portraits/snow.webp)\n',
         styles: { 'assets/theme.css': 'body { background: url("./portraits/snow.webp") }\n' },
       },
@@ -183,6 +184,7 @@ describe('Workshop Draft asset mutation contracts', () => {
     };
     const deleted = deleteDraftAsset(withCharacter, assetId, {
       sourcePath: 'assets/snow.webp',
+      entryContents: { [entryId]: '' },
       readme: '![Snow](<>)\n',
       styles: { 'assets/theme.css': 'body { background: url("") }\n' },
     });
@@ -220,6 +222,7 @@ describe('Workshop Draft asset mutation contracts', () => {
       'assets/renamed.webp',
       {
         sourcePath: 'assets/cover.webp',
+        entryContents: {},
         readme: cover.readme,
         styles: cover.styles,
       },
@@ -230,23 +233,27 @@ describe('Workshop Draft asset mutation contracts', () => {
       'assets/cover.webp',
       {
         sourcePath: 'assets/snow.webp',
+        entryContents: {},
         readme: ordinary.readme,
         styles: ordinary.styles,
       },
     )).toThrow('reserved cover path');
     expect(() => deleteDraftAsset(cover, assetId, {
       sourcePath: 'assets/cover.webp',
+      entryContents: {},
       readme: cover.readme,
       styles: cover.styles,
     })).toThrow('reserved cover path');
     expect(() => deleteDraftCover(ordinary, assetId, {
       sourcePath: 'assets/snow.webp',
+      entryContents: {},
       readme: ordinary.readme,
       styles: ordinary.styles,
     })).toThrow('only remove the reserved cover path');
 
     expect(deleteDraftCover(cover, assetId, {
       sourcePath: 'assets/cover.webp',
+      entryContents: {},
       readme: '![Snow](<>)\n',
       styles: { 'assets/theme.css': 'body { background: url("") }\n' },
     })).toMatchObject({

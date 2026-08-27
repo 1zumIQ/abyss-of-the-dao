@@ -20,6 +20,16 @@ import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 
 const api = vi.hoisted(() => ({
+  authoringIssues: [] as Array<{
+    id: string;
+    locator: {
+      area: 'entries';
+      pointer: string;
+      target: { kind: 'entry'; entryId: string };
+    };
+    message: string;
+    severity: 'error';
+  }>,
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
@@ -49,10 +59,12 @@ vi.mock('../../api/asset-preview', () => ({
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
 }));
-vi.mock('../AuthoringIssues', () => ({ useAuthoringFieldIssues: () => [] }));
-vi.mock('./EntryFields', () => ({
+vi.mock('../AuthoringIssues', () => ({
+  useAuthoringFieldIssues: () => api.authoringIssues,
+}));
+vi.mock('./EntryFields', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./EntryFields')>(),
   RegexFields: () => <div data-testid="regex-fields" />,
-  WorldbookFields: () => <div data-testid="worldbook-fields" />,
 }));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -212,6 +224,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  api.authoringIssues = [];
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.importEntries.mockResolvedValue({ revision: 2, changed: true });
@@ -226,6 +239,28 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('returns from content preview and focuses source when its issue is selected', async () => {
+    api.authoringIssues = [{
+      id: 'entry-content-invalid',
+      locator: {
+        area: 'entries',
+        pointer: '/content/worldbook/content',
+        target: { kind: 'entry', entryId: entryA },
+      },
+      message: '正文资源引用无效',
+      severity: 'error',
+    }];
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    await screen.findByLabelText('注入内容 Markdown 预览');
+
+    fireEvent.click(screen.getByRole('button', { name: '正文资源引用无效' }));
+
+    const source = await screen.findByLabelText('注入内容');
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('keeps real keyboard input and validates the field after blur', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });

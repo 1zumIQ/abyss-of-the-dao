@@ -149,6 +149,7 @@ export type DeletedUnpublishedPackageMutation = Readonly<{
 
 export type PreparedDraftAssetReferenceRewrite = Readonly<{
   sourcePath: string;
+  entryContents: Readonly<Record<string, string>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
 }>;

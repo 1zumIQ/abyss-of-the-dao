@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
@@ -24,6 +24,7 @@ import {
 import {
   draftNumberInputError,
   WorldbookFields,
+  type WorldbookFieldsHandle,
   type WorldbookFieldsProps,
 } from './EntryFields';
 import {
@@ -195,7 +196,7 @@ describe('WorldbookFields advanced metadata', () => {
     }
   });
 
-  it('uses the shared inert long-text editor for reusable Worldbook content', () => {
+  it('uses the shared Markdown editor for reusable Worldbook content', () => {
     const markup = renderToStaticMarkup(
       <WorldbookFields
         content={worldbookContent()}
@@ -205,7 +206,46 @@ describe('WorldbookFields advanced metadata', () => {
       />,
     );
 
-    expect(markup).toContain('data-language="text"');
+    expect(markup).toContain('data-language="markdown"');
+  });
+
+  it('switches injection content between one source view and one preview view', async () => {
+    render(<WorldbookHarness />);
+
+    const viewSwitcher = screen.getByRole('group', { name: '注入内容视图' });
+    expect(viewSwitcher).toHaveTextContent('原文');
+    expect(viewSwitcher).toHaveTextContent('预览');
+    expect(viewSwitcher).not.toHaveTextContent('并排');
+    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('注入内容')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+
+    await screen.findByText(/Line one/u);
+    expect(screen.getByLabelText('注入内容 Markdown 预览'))
+      .toHaveTextContent(/Line one\s+Line two/u);
+    expect(screen.queryByLabelText('注入内容')).not.toBeInTheDocument();
+  });
+
+  it('returns from preview and focuses source through the owning field handle', async () => {
+    const ref = createRef<WorldbookFieldsHandle>();
+    render(
+      <WorldbookFields
+        ref={ref}
+        content={worldbookContent()}
+        disabled={false}
+        idPrefix={idPrefix}
+        onChange={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    await screen.findByLabelText('注入内容 Markdown 预览');
+
+    act(() => ref.current?.focusContent({ line: 2, column: 3 }));
+
+    const source = await screen.findByLabelText('注入内容');
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

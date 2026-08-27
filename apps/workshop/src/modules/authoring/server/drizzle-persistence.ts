@@ -82,7 +82,6 @@ const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok:
 function assetMutationChangedSlices(
   current: ReadonlyAuthoringDraftDataV1,
   proposed: ReadonlyAuthoringDraftDataV1,
-  deletedAssetId: string | null,
 ): readonly AuthoringDraftSliceAddressV1[] {
   const addresses: AuthoringDraftSliceAddressV1[] = [
     { kind: 'assets', itemKey: '' },
@@ -98,14 +97,12 @@ function assetMutationChangedSlices(
       addresses.push({ kind: 'style', itemKey: path });
     }
   }
-  if (deletedAssetId !== null) {
-    for (const [entryId, entry] of Object.entries(current.entries)) {
-      if (
-        entry.type !== 'regex'
-        && entry.content.images.some(({ assetId }) => assetId === deletedAssetId)
-      ) {
-        addresses.push({ kind: 'entry', itemKey: entryId });
-      }
+  for (const entryId of new Set([
+    ...Object.keys(current.entries),
+    ...Object.keys(proposed.entries),
+  ])) {
+    if (current.entries[entryId] !== proposed.entries[entryId]) {
+      addresses.push({ kind: 'entry', itemKey: entryId });
     }
   }
   return Object.freeze(addresses);
@@ -435,7 +432,6 @@ export function createDrizzleAuthoringPersistence(
           changedSlices: assetMutationChangedSlices(
             lockedDraft.draft,
             proposedDraft,
-            deleting ? record.assetId : null,
           ),
           identityDelta: {
             createdEntryIds: [],

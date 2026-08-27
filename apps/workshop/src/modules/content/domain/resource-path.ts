@@ -7,6 +7,9 @@ const MAX_PACKAGE_RESOURCE_PATH_LENGTH = 240;
 const MAX_PACKAGE_RESOURCE_REFERENCE_LENGTH = MAX_PACKAGE_RESOURCE_PATH_LENGTH * 3;
 const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/;
 
+/** Package-root source identity for Markdown embedded outside a package file tree. */
+export const WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH = 'PACKAGE.md';
+
 export const resourcePathErrorCodeSchema = z.enum([
   'EMPTY_REFERENCE',
   'INVALID_SOURCE_PATH',

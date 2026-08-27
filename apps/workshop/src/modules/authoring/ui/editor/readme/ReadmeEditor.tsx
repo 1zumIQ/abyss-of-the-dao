@@ -20,6 +20,10 @@ import { draftAssetPreviewPath } from '../../api/asset-preview';
 import {
   MarkdownCodeEditor,
 } from '../../components/text-code-editor/MarkdownCodeEditor';
+import {
+  MarkdownViewTabs,
+  type MarkdownView,
+} from '../../components/markdown-view/MarkdownViewTabs';
 import type {
   TextCodeEditorHandle,
 } from '../../components/text-code-editor/TextCodeEditor';
@@ -27,8 +31,9 @@ import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 
 
-const ReadmePreview = dynamic(
-  () => import('./ReadmePreview').then((module) => module.ReadmePreview),
+const AuthoringMarkdownPreview = dynamic(
+  () => import('../../components/markdown-view/AuthoringMarkdownPreview')
+    .then((module) => module.AuthoringMarkdownPreview),
   {
     ssr: false,
     loading: () => (
@@ -38,6 +43,8 @@ const ReadmePreview = dynamic(
     ),
   },
 );
+
+const README_VIEWS = ['source', 'preview', 'split'] as const;
 
 function previewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
   return draftAssetPreviewPath(asset.previewTarget);
@@ -49,8 +56,6 @@ export interface ReadmeEditorProps {
   editable: boolean;
   textPosition?: EditorTextPosition | null;
 }
-
-type ReadmeView = 'source' | 'preview' | 'split';
 
 export function ReadmeEditor({ assets, editable, initial, textPosition = null }: ReadmeEditorProps) {
   const adapter = useMemo(() => ({
@@ -69,13 +74,13 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   useAutosave(controller);
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const insertMenuRef = useRef<HTMLDetailsElement>(null);
-  const [view, setView] = useState<ReadmeView>('source');
+  const [view, setView] = useState<MarkdownView>('source');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
   const bytes = new TextEncoder().encode(controller.snapshot.value).byteLength;
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;
-  const activeView: ReadmeView = textPositionKey && appliedTextPosition !== textPositionKey ? 'source' : view;
+  const activeView: MarkdownView = textPositionKey && appliedTextPosition !== textPositionKey ? 'source' : view;
   useEffect(() => {
     if (!textPosition || !textPositionKey) return undefined;
     const frame = window.requestAnimationFrame(() => {
@@ -118,7 +123,14 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     />
   );
   const previewPane = (
-    <ReadmePreview assets={assets} value={controller.snapshot.value} />
+    <AuthoringMarkdownPreview
+      assets={assets}
+      className="c-readme__preview"
+      emptyClassName="c-readme__empty"
+      emptyMessage="README 尚为空。"
+      label="README 安全预览"
+      value={controller.snapshot.value}
+    />
   );
 
   return (
@@ -132,11 +144,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         </div>
       </header>
       <div className="c-readme__toolbar">
-        <div className="c-segmented" role="group" aria-label="README 视图">
-          <button type="button" className="c-segmented__item" aria-pressed={activeView === 'source'} onClick={() => setView('source')}>源文</button>
-          <button type="button" className="c-segmented__item" aria-pressed={activeView === 'preview'} onClick={() => setView('preview')}>预览</button>
-          <button type="button" className="c-segmented__item c-readme__view-split" aria-pressed={activeView === 'split'} onClick={() => setView('split')}>并排</button>
-        </div>
+        <MarkdownViewTabs
+          label="README 视图"
+          value={activeView}
+          views={README_VIEWS}
+          onChange={setView}
+        />
         {editable && assets.length > 0 ? (
           <details className="c-menu c-readme__insert" ref={insertMenuRef}>
             <summary>插入图片</summary>

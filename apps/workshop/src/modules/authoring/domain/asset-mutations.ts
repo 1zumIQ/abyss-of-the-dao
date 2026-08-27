@@ -81,6 +81,7 @@ export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
 export type RewrittenDraftAssetReferences = Readonly<{
   sourcePath: string;
+  entryContents: Readonly<Record<string, string>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
 }>;
@@ -89,8 +90,33 @@ function withRewrittenReferences(
   draft: ReadonlyAuthoringDraftDataV1,
   references: RewrittenDraftAssetReferences,
 ): ReadonlyAuthoringDraftDataV1 {
+  const entityEntries = Object.entries(draft.entries)
+    .filter(([, entry]) => entry.type !== 'regex');
+  if (
+    entityEntries.length !== Object.keys(references.entryContents).length
+    || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
+  ) {
+    throw new WorkshopAuthoringError(
+      'DRAFT_REVISION_CONFLICT',
+      'The prepared asset rewrite is based on a stale Draft',
+    );
+  }
+  const entries = { ...draft.entries };
+  for (const [entryId, entry] of entityEntries) {
+    if (entry.type === 'regex') continue;
+    const content = references.entryContents[entryId];
+    if (content === undefined || content === entry.content.worldbook.content) continue;
+    entries[entryId] = {
+      ...entry,
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, content },
+      },
+    };
+  }
   return {
     ...draft,
+    entries,
     readme: references.readme,
     styles: { ...references.styles },
   };
@@ -175,11 +201,13 @@ function deleteDraftAssetWithScope(
         : 'The reserved cover path can only be removed from Basic Information',
     );
   }
-  const assets = { ...current.assets };
+  const rewritten = withRewrittenReferences(current, references);
+  const assets = { ...rewritten.assets };
   delete assets[assetId];
-  const entries = { ...current.entries };
+  const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
     if (entry.type === 'regex') continue;
+    if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,
       content: {
@@ -192,7 +220,7 @@ function deleteDraftAssetWithScope(
     };
   }
   return {
-    ...withRewrittenReferences(current, references),
+    ...rewritten,
     entries,
     assets,
   };

@@ -1,6 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  createBlankAuthoringDraft,
+  createDraftEntry,
+} from '@/modules/authoring/domain';
+
 import { rewriteDraftResourceReferences } from './draft';
+
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
+
+function entriesWithReference(reference: string) {
+  const created = createDraftEntry(
+    createBlankAuthoringDraft('Snow'),
+    { type: 'worldbook', label: 'Snow lore' },
+    {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+    },
+  );
+  const entry = created.draft.entries[entryId];
+  if (entry?.type !== 'worldbook') throw new TypeError('Expected a Worldbook fixture');
+  return {
+    [entryId]: {
+      ...entry,
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, content: reference },
+      },
+    },
+  };
+}
 
 const invalidStyleOrders: Array<{
   styles: Record<string, string>;
@@ -12,8 +41,9 @@ const invalidStyleOrders: Array<{
 ];
 
 describe('Draft resource references', () => {
-  it('rewrites README and every CSS file using each file directory', () => {
+  it('rewrites package-root Markdown entry content, README and every CSS file', () => {
     const result = rewriteDraftResourceReferences({
+      entries: entriesWithReference('![entry](./assets/snow.webp)'),
       readme: '![snow](./assets/snow.webp)',
       styles: {
         'assets/theme.css': '.hero { background: url(./snow.webp); }',
@@ -26,6 +56,7 @@ describe('Draft resource references', () => {
     });
 
     expect(result.changed).toBe(true);
+    expect(result.entryContents[entryId]).toContain('./assets/portraits/snow.webp');
     expect(result.readme).toContain('./assets/portraits/snow.webp');
     expect(result.styles['assets/theme.css']).toContain('./portraits/snow.webp');
     expect(result.styles['assets/themes/night.css']).toContain('../portraits/snow.webp');
@@ -34,6 +65,7 @@ describe('Draft resource references', () => {
   it('preserves null README and returns unchanged sources when nothing matches', () => {
     const styles = { 'assets/theme.css': '.hero { color: red; }' };
     expect(rewriteDraftResourceReferences({
+      entries: {},
       readme: null,
       styles,
       styleOrder: ['assets/theme.css'],
@@ -41,6 +73,7 @@ describe('Draft resource references', () => {
       fromPath: 'assets/snow.webp',
       toPath: null,
     })).toEqual({
+      entryContents: {},
       readme: null,
       styles,
       changed: false,
@@ -53,6 +86,7 @@ describe('Draft resource references', () => {
       let error: unknown;
       try {
         rewriteDraftResourceReferences({
+          entries: {},
           readme: null,
           styles,
           styleOrder,

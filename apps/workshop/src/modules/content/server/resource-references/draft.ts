@@ -9,7 +9,7 @@ import { ResourceReferenceRewriteError } from './contracts';
 import { rewriteCssResourceReferences } from './css';
 import { rewriteMarkdownResourceReferences } from './markdown';
 
-const README_VIRTUAL_PATH = 'README.md';
+import { WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH } from '@/modules/content/domain';
 
 function assertExactStyleOrder(
   styles: Readonly<Record<string, string>>,
@@ -33,11 +33,23 @@ export function rewriteDraftResourceReferences(
   assertExactStyleOrder(sources.styles, sources.styleOrder);
   let changed = false;
 
+  const entryContents: Record<string, string> = {};
+  for (const [entryId, entry] of Object.entries(sources.entries)) {
+    if (entry.type === 'regex') continue;
+    const rewrittenContent = rewriteMarkdownResourceReferences({
+      source: entry.content.worldbook.content,
+      sourcePath: WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+      ...mutation,
+    });
+    entryContents[entryId] = rewrittenContent.source;
+    changed ||= rewrittenContent.changed;
+  }
+
   const rewrittenReadme = sources.readme === null
     ? null
     : rewriteMarkdownResourceReferences({
       source: sources.readme,
-      sourcePath: README_VIRTUAL_PATH,
+      sourcePath: WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
       ...mutation,
     });
   changed ||= rewrittenReadme?.changed ?? false;
@@ -58,6 +70,7 @@ export function rewriteDraftResourceReferences(
   }
 
   return {
+    entryContents,
     readme: rewrittenReadme?.source ?? null,
     styles,
     changed,

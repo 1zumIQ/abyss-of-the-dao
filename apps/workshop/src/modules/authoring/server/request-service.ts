@@ -181,12 +181,18 @@ export function createWorkshopAuthoringRequestService<Transaction>(
     if (input.toPath === asset.path) {
       return {
         sourcePath: asset.path,
+        entryContents: Object.fromEntries(
+          Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
+            entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+          )),
+        ),
         readme: loaded.draft.readme,
         styles: loaded.draft.styles,
       };
     }
     try {
       const rewritten = rewriteDraftResourceReferences({
+        entries: loaded.draft.entries,
         readme: loaded.draft.readme,
         styles: loaded.draft.styles,
         styleOrder: loaded.draft.ordering.styleOrder,
@@ -196,6 +202,7 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       });
       return {
         sourcePath: asset.path,
+        entryContents: rewritten.entryContents,
         readme: rewritten.readme,
         styles: rewritten.styles,
       };

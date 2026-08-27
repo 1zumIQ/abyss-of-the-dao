@@ -515,6 +515,33 @@
   min-height: 12rem;
 }
 
+.c-entries-markdown__head {
+  justify-content: space-between;
+}
+
+.c-entries-markdown__preview {
+  min-height: 12rem;
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+}
+
+.c-entries-markdown__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-entries-markdown__preview .c-authoring-markdown-preview__blocked {
+  display: inline-block;
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem dashed var(--error);
+  border-radius: var(--radius-sm);
+  color: var(--error);
+  font-size: var(--text-xs);
+}
+
 /* ---- 高级字段说明 ---- */
 .c-entries-field-meta {
   display: grid;

@@ -13,9 +13,21 @@ import {
   SelectValue,
 } from '@daoyuan/ui/select';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
-import type { EditorTextPosition } from '@/modules/authoring/domain';
+import type {
+  EditorTextPosition,
+  WorkshopAuthoringAssetDescriptorV1,
+} from '@/modules/authoring/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
@@ -28,6 +40,11 @@ import {
   TextCodeEditor,
   type TextCodeEditorHandle,
 } from '../../components/text-code-editor/TextCodeEditor';
+import { MarkdownCodeEditor } from '../../components/text-code-editor/MarkdownCodeEditor';
+import {
+  MarkdownViewTabs,
+  type MarkdownView,
+} from '../../components/markdown-view/MarkdownViewTabs';
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
@@ -42,6 +59,19 @@ type WorldbookDraft = Extract<
 >['content']['worldbook'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
+
+const AuthoringMarkdownPreview = dynamic(
+  () => import('../../components/markdown-view/AuthoringMarkdownPreview')
+    .then((module) => module.AuthoringMarkdownPreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="c-entries-markdown__preview" aria-label="注入内容 Markdown 预览">
+        <p className="c-entries-markdown__empty">正在准备预览…</p>
+      </div>
+    ),
+  },
+);
 
 function advancedFieldDescribedBy(controlId: string): string {
   return `${controlId}-default`;
@@ -497,23 +527,37 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 }
 
 export interface WorldbookFieldsProps {
+  assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
   content: WorldbookDraft;
   disabled: boolean;
-  focusTargetId?: string | null;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;
-  textPosition?: EditorTextPosition | null;
 }
 
-export function WorldbookFields({
+export interface WorldbookFieldsHandle {
+  focusContent: (position?: EditorTextPosition | null) => void;
+}
+
+export const WorldbookFields = forwardRef<
+  WorldbookFieldsHandle,
+  WorldbookFieldsProps
+>(function WorldbookFields({
+  assets = [],
   content,
   disabled,
-  focusTargetId = null,
   idPrefix,
   onChange,
-  textPosition = null,
-}: WorldbookFieldsProps) {
+}, ref) {
   const contentEditorRef = useRef<TextCodeEditorHandle>(null);
+  const [contentView, setContentView] = useState<MarkdownView>('source');
+  const focusContent = useCallback((position: EditorTextPosition | null = null) => {
+    setContentView('source');
+    window.requestAnimationFrame(() => {
+      if (position) contentEditorRef.current?.focusAt(position);
+      else contentEditorRef.current?.focus();
+    });
+  }, []);
+  useImperativeHandle(ref, () => ({ focusContent }), [focusContent]);
   const extension = content.extensions;
   const setExtension = <Key extends keyof typeof extension>(key: Key, value: (typeof extension)[Key]) => {
     onChange({ ...content, extensions: { ...extension, [key]: value } });
@@ -525,13 +569,6 @@ export function WorldbookFields({
   const advancedId = (field: WorldbookAdvancedFieldKey) => (
     worldbookAdvancedControlId(idPrefix, field)
   );
-
-  useEffect(() => {
-    if (focusTargetId === `${idPrefix}-content` && textPosition) {
-      contentEditorRef.current?.focusAt(textPosition);
-    }
-  }, [focusTargetId, idPrefix, textPosition]);
-
   return (
     <div className="c-entries-fields">
       <div className="c-entries-fields__grid">
@@ -565,17 +602,34 @@ export function WorldbookFields({
         <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field>
       <Field>
-        <FieldLabel id={`${idPrefix}-content-label`}>注入内容</FieldLabel>
-        <TextCodeEditor
-          ref={contentEditorRef}
-          id={`${idPrefix}-content`}
-          className="c-entries-fields__long-text"
-          value={content.content}
-          disabled={disabled}
-          language="text"
-          aria-labelledby={`${idPrefix}-content-label`}
-          onChange={(value) => onChange({ ...content, content: value })}
-        />
+        <div className="c-entries-field-label-row c-entries-markdown__head">
+          <FieldLabel id={`${idPrefix}-content-label`}>注入内容</FieldLabel>
+          <MarkdownViewTabs
+            label="注入内容视图"
+            value={contentView}
+            onChange={setContentView}
+          />
+        </div>
+        {contentView === 'preview' ? (
+          <AuthoringMarkdownPreview
+            assets={assets}
+            className="c-entries-markdown__preview"
+            emptyClassName="c-entries-markdown__empty"
+            emptyMessage="注入内容尚为空。"
+            label="注入内容 Markdown 预览"
+            value={content.content}
+          />
+        ) : (
+          <MarkdownCodeEditor
+            ref={contentEditorRef}
+            id={`${idPrefix}-content`}
+            className="c-entries-fields__long-text"
+            value={content.content}
+            disabled={disabled}
+            aria-labelledby={`${idPrefix}-content-label`}
+            onChange={(value) => onChange({ ...content, content: value })}
+          />
+        )}
       </Field>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
@@ -925,7 +979,7 @@ export function WorldbookFields({
       </details>
     </div>
   );
-}
+});
 
 const REGEX_PLACEMENTS = [
   [1, '用户输入'],
