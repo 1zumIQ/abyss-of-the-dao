@@ -1,14 +1,56 @@
 ---
 feature: workshop-public-api-error-codes
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: dev-cf
-commits: 130e05ade9cd77cd282fa8c3cd38aaf04ed6d472..130e05ade9cd77cd282fa8c3cd38aaf04ed6d472
+commits: 130e05ade9cd77cd282fa8c3cd38aaf04ed6d472..d20d2fc2dae19a6a500b3a9c13625b39b968337a
 ---
 
 # Workshop Public API Error Codes
 
 ## Report
+
+### Delivered
+
+- 删除单一 `WORKSHOP_IMAGES_UNAVAILABLE`，以冻结的四码 contract 精确区分可信空结果、Workshop 数据
+  无效、宿主读取失败和旧 API 引用；公共错误只承诺 `code`，没有 alias、cause、内部 diagnostic 或
+  `retryable` metadata。
+- Host 当前 attempt 的 completion 直接保存 terminal 分类或成功的冻结 ImageIndex v2；同 attempt 并发调用
+  共享同一个结果，角色/bridge supersession 在内部透明跟随，卸载则以 api-stale 有限结束保留引用。
+- 内容运行时不再持有第二个 nullable 图片快照或抛公共错误，只负责完整投影与角色随机候选；Controller 用
+  一个无 metadata 的窄内部错误区分可信空结果和无法验证的 Workshop 安装闭包。
+- 第三方指南、现有 readiness spec/ADR、两份架构说明与 JS-Slash-Runner-compatible 浏览器 fixture 已一起
+  切换到 current-only 四码契约。指南只使用公开名称、方法、ImageIndex 和行动建议，不泄露内部模块或诊断。
+
+### Verification
+
+- TDD 先证明旧实现不能满足四码、可信空/无效安装区分和无泄露要求；最终 focused Vitest 为 4 files / 99
+  tests，独立 reviewer 复跑结果相同。
+- 实现提交的 `pnpm check:affected` 通过 25/25 tasks，包含 Scripts 49 files / 517 tests，以及 Scripts/E2E
+  typecheck 与 lint；随后显式的 `pnpm check` 通过 50/50 tasks。
+- `pnpm validate:module-boundaries` 通过 3479 个 production sources；prod 与 preview `build:script` 均通过，
+  四份 controller readable/minified bundle 均包含新码且不含旧码。
+- Chromium mobile 聚焦
+  `playwright test e2e/cross-zone/workshop-tavern.spec.ts --project=chromium-mobile --grep 'JS-Slash-Runner fixture'`
+  通过 1/1，覆盖可信空结果和 retained stale API 的浏览器公开错误码，以及既有发现、重载和重装流程。
+- `pnpm build:cloudflare` 通过 5/5 tasks。构建产生的 20 个纯 `generatedAt` Catalog side effects 经逐项 diff
+  确认后撤回；reviewed worktree 无生成物副作用。
+
+### Independent review
+
+- 验证完成后，新鲜 reviewer 只读审查完整
+  `130e05ade9cd77cd282fa8c3cd38aaf04ed6d472..d20d2fc2dae19a6a500b3a9c13625b39b968337a`
+  range，结论为 **PASS**，P0–P3 无 actionable finding。
+- 审查分别确认 spec compliance、并发/线性化、数据完整性、卸载与重装、公开信息边界、仓库一致性和测试
+  充分性；没有陈旧/部分返回、永久 pending、旧 identity 复活或内部异常泄露。
+- 复杂度专项结论为 **PASS**：四码是最小行动级分类；attempt discriminated union 取代旧
+  `Promise<void> + nullable imageIndex` 双状态；窄 invalid 类型、错误码 tuple、公共错误类与 E2E helper
+  都有直接契约价值。没有第二扫描状态机、retry layer、兼容层、历史 reader 或 metadata 膨胀。
+
+### Boundaries
+
+未修改 JS-Slash-Runner，未执行真实安装的 SillyTavern 宿主验收、Scripts release、部署、push 或任何远端
+写入。
 
 ## [S1] Problem
 
@@ -98,7 +140,7 @@ spec/ADR 和 fixture 一次更新到四码契约，不保留旧码示例。
 
 ## Tasks
 
-- [ ] T1: 建立四码 public error contract 与失败回归 — acceptance: 类型和测试只接受 [S2.1] 四码，旧码在源码、fixture 与公共文档中不存在，错误不携带内部 cause/diagnostic（covers: S2.1, S2.5, S3）
-- [ ] T2: 让 Host attempt 保存可辨别终态与成功快照 — acceptance: empty、invalid、read-failed、api-stale 精确投影，superseded 透明跟随，并发调用共享一次读取且不返回陈旧或部分数据（covers: S2.2, S2.3, S2.5; depends: T1）
-- [ ] T3: 更新第三方指南与现有架构决定 — acceptance: 指南提供 code narrowing 和四码处理表，相关 spec/ADR/fixture 与当前实现一致且不暴露内部诊断（covers: S2.4, S3; depends: T1, T2）
-- [ ] T4: 完成 Scripts 与仓库边界验证 — acceptance: [S2.5] 所列本地命令在最终实现上取得明确结果，且没有远端写入、部署或发布（covers: S2.5; depends: T2, T3）
+- [x] T1: 建立四码 public error contract 与失败回归 — acceptance: 类型和测试只接受 [S2.1] 四码，旧码在源码、fixture 与公共文档中不存在，错误不携带内部 cause/diagnostic（covers: S2.1, S2.5, S3）
+- [x] T2: 让 Host attempt 保存可辨别终态与成功快照 — acceptance: empty、invalid、read-failed、api-stale 精确投影，superseded 透明跟随，并发调用共享一次读取且不返回陈旧或部分数据（covers: S2.2, S2.3, S2.5; depends: T1）
+- [x] T3: 更新第三方指南与现有架构决定 — acceptance: 指南提供 code narrowing 和四码处理表，相关 spec/ADR/fixture 与当前实现一致且不暴露内部诊断（covers: S2.4, S3; depends: T1, T2）
+- [x] T4: 完成 Scripts 与仓库边界验证 — acceptance: [S2.5] 所列本地命令在最终实现上取得明确结果，且没有远端写入、部署或发布（covers: S2.5; depends: T2, T3）
