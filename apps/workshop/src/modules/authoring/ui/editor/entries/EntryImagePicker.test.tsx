@@ -208,4 +208,56 @@ describe('EntryImagePicker accessibility', () => {
       expect(option).toBeEnabled();
     }
   });
+
+  it('uploads an image dropped on the trigger without opening the dialog', async () => {
+    const onChange = vi.fn();
+    const onQuickUpload = vi.fn(() => Promise.resolve(alphaId));
+    render(
+      <EntryImagePicker
+        ariaLabel="实体图片"
+        assets={assets}
+        disabled={false}
+        id="entity-image"
+        onChange={onChange}
+        onQuickUpload={onQuickUpload}
+        value={null}
+      />,
+    );
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '实体图片' }), {
+      dataTransfer: { files: [file] },
+    });
+
+    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(
+      file,
+      expect.any(Function),
+    ));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reports a trigger drop-upload failure in place', async () => {
+    const onChange = vi.fn();
+    render(
+      <EntryImagePicker
+        ariaLabel="实体图片"
+        assets={assets}
+        disabled={false}
+        id="entity-image"
+        onChange={onChange}
+        onQuickUpload={() => Promise.reject(new Error('upload unavailable'))}
+        value={null}
+      />,
+    );
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '实体图片' }), {
+      dataTransfer: { files: [file] },
+    });
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

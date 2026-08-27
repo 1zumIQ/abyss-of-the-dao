@@ -331,6 +331,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: fixture() });
 
     await user.click(screen.getByRole('button', { name: '添加条目图片' }));
+    await user.click(await screen.findByRole('option', { name: '不使用图片' }));
 
     expect(screen.getByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
     const theme = screen.getByRole('textbox', { name: 'Theme' });
@@ -398,7 +399,6 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: '添加条目图片' }));
-    fireEvent.click(screen.getByRole('button', { name: '条目图片 1' }));
     expect(screen.getByRole('button', { name: '选择条目图片' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
 
@@ -442,6 +442,8 @@ describe('EntryWorkspace ordering coordination', () => {
     })));
 
     api.updateEntry.mockClear();
+    // 下移后视图跟随被移动的图片,先切回第 1 页再删除。
+    fireEvent.click(screen.getByRole('button', { name: '第 1 张图片' }));
     fireEvent.click(screen.getByRole('button', { name: '删除图片 1' }));
 
     fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
@@ -452,6 +454,24 @@ describe('EntryWorkspace ordering coordination', () => {
         }),
       }),
     })));
+  });
+
+  it('paginates entry images through the thumbnail strip', () => {
+    renderWorkspace({ initialEntry: entryWithImages() });
+
+    // 一次只渲染当前页的一张卡片。
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('day');
+    expect(screen.getByRole('button', { name: '第 1 张图片' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '上一张图片' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '第 2 张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('night');
+    expect(screen.getByRole('button', { name: '下一张图片' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('day');
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('night');
   });
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {

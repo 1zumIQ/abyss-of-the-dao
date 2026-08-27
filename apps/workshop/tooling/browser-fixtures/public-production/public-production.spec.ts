@@ -17,9 +17,11 @@ import {
 
 const SCREENSHOT_DIRECTORY =
   '/tmp/daoyuan-workshop-public-production-screenshots';
-const FIXTURE_PACKAGE_PATH =
-  '/workshop/packages/'
-  + 'mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.http_semantics';
+const FIXTURE_PACKAGE_ID =
+  'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.http_semantics';
+const FIXTURE_PACKAGE_PATH = `/workshop/packages/${encodeURIComponent(
+  FIXTURE_PACKAGE_ID,
+)}`;
 const SESSION_PATHNAMES = [
   '/api/auth/session',
   '/workshop/api/auth/session',
@@ -101,6 +103,118 @@ async function expectMinimumTouchTarget(
   expect(box, 'Expected the touch target to be visible').not.toBeNull();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
+}
+
+async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
+  const title = page.getByRole('heading', {
+    level: 1,
+    name: /HTTP semantics fixture/u,
+  });
+  const registryStatus = page.getByRole('status').filter({
+    hasText: '当前目录内容可以浏览',
+  });
+  const backNavigation = page.getByRole('navigation', { name: '返回' });
+  const hero = page.locator('header').filter({ has: title });
+  const packageId = page.getByText(
+    `作品编号：${FIXTURE_PACKAGE_ID}`,
+    { exact: true },
+  );
+  const size = page.getByText(/^Size:/u);
+  const downloadCount = page.getByLabel(/下载量/u);
+  const actions = page.getByRole('group', { name: '此版本的安装方案' });
+  const actionStatus = page.getByRole('status').filter({
+    hasText: /未安装/u,
+  });
+  const contentComposition = page.getByRole('navigation', {
+    name: '内容构成',
+  });
+  const releaseContent = page.getByRole('status', {
+    name: '正在读取版本内容',
+  });
+
+  await expect(registryStatus).toBeVisible();
+  await expect(backNavigation).toBeVisible();
+  await expect(hero).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(packageId).toBeVisible();
+  await expect(size).toBeVisible();
+  await expect(downloadCount).toBeVisible();
+  await expect(actions).toBeVisible();
+  await expect(actionStatus).toBeVisible();
+  await expect(contentComposition).toBeVisible();
+  await expect(releaseContent).toBeVisible();
+
+  const [
+    registryStatusBox,
+    backNavigationBox,
+    heroBox,
+    titleBox,
+    packageIdBox,
+    sizeBox,
+    downloadCountBox,
+    actionsBox,
+    actionStatusBox,
+    contentCompositionBox,
+    releaseContentBox,
+  ] =
+    await Promise.all([
+      registryStatus.boundingBox(),
+      backNavigation.boundingBox(),
+      hero.boundingBox(),
+      title.boundingBox(),
+      packageId.boundingBox(),
+      size.boundingBox(),
+      downloadCount.boundingBox(),
+      actions.boundingBox(),
+      actionStatus.boundingBox(),
+      contentComposition.boundingBox(),
+      releaseContent.boundingBox(),
+    ]);
+  expect(registryStatusBox).not.toBeNull();
+  expect(backNavigationBox).not.toBeNull();
+  expect(heroBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(packageIdBox).not.toBeNull();
+  expect(sizeBox).not.toBeNull();
+  expect(downloadCountBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  expect(actionStatusBox).not.toBeNull();
+  expect(contentCompositionBox).not.toBeNull();
+  expect(releaseContentBox).not.toBeNull();
+
+  const mainBottom = packageIdBox!.y + packageIdBox!.height;
+  const asideBottom = Math.max(
+    actionStatusBox!.y + actionStatusBox!.height,
+    contentCompositionBox!.y + contentCompositionBox!.height,
+    downloadCountBox!.y + downloadCountBox!.height,
+  );
+  const heroBottom = heroBox!.y + heroBox!.height;
+
+  const releaseTopSpacing = backNavigationBox!.y - (
+    registryStatusBox!.y + registryStatusBox!.height
+  );
+  expect(releaseTopSpacing).toBeGreaterThanOrEqual(12);
+  expect(releaseTopSpacing).toBeLessThan(32);
+  expect(packageIdBox!.x).toBe(titleBox!.x);
+  expect(packageIdBox!.x + packageIdBox!.width).toBeLessThan(actionsBox!.x);
+  expect(actionsBox!.x).toBeGreaterThan(titleBox!.x);
+  expect(downloadCountBox!.y).toBeGreaterThan(
+    sizeBox!.y + sizeBox!.height,
+  );
+  expect(downloadCountBox!.x).toBeGreaterThan(
+    contentCompositionBox!.x + contentCompositionBox!.width,
+  );
+  expect(Math.min(
+    downloadCountBox!.y + downloadCountBox!.height,
+    contentCompositionBox!.y + contentCompositionBox!.height,
+  ) - Math.max(
+    downloadCountBox!.y,
+    contentCompositionBox!.y,
+  )).toBeGreaterThan(0);
+  expect(Math.abs(mainBottom - asideBottom)).toBeLessThan(48);
+  expect(heroBottom - Math.max(mainBottom, asideBottom)).toBeLessThan(24);
+  expect(releaseContentBox!.y - heroBottom).toBeGreaterThanOrEqual(0);
+  expect(releaseContentBox!.y - heroBottom).toBeLessThan(48);
 }
 
 test('the client preview surface is responsive and keyboard operable', async ({
@@ -196,6 +310,9 @@ test('the no-JavaScript public path defers directory filters to client state and
   await expectHealthyViewport(page);
 
   // 无 JS 的公开导航仍走真实 HTTP 页面:包详情页由服务端渲染。
+  if (testInfo.project.name === 'desktop-public-no-javascript') {
+    await page.setViewportSize({ width: 1_030, height: 1_078 });
+  }
   await page.goto(FIXTURE_PACKAGE_PATH);
   await expect(page).toHaveURL(FIXTURE_PACKAGE_PATH);
   await expect(
@@ -203,6 +320,9 @@ test('the no-JavaScript public path defers directory filters to client state and
       .filter({ hasText: 'HTTP semantics fixture' }),
   ).toBeVisible();
   await expectHealthyViewport(page);
+  if (testInfo.project.name === 'desktop-public-no-javascript') {
+    await expectCompactDesktopPackageHero(page);
+  }
   await saveScreenshot(page, testInfo.project.name);
   expect(browserErrors).toEqual([]);
 });
