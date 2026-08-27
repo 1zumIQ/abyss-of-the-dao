@@ -1,9 +1,9 @@
 ---
 feature: workshop-public-api-readiness
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: dev-cf
-commits: 1f613caf473180eb50af8e1c8e525144ed8b99fa..1f613caf473180eb50af8e1c8e525144ed8b99fa
+commits: b9781a55a7569534a6c92f0f52740c34d6f833bf..3cc43f3ebaabbe7cd0226709eb9e65d7d39e7b70
 ---
 
 # Workshop 公共 API 发现与图片就绪
@@ -14,6 +14,54 @@ commits: 1f613caf473180eb50af8e1c8e525144ed8b99fa..1f613caf473180eb50af8e1c8e525
 > current-only 后续契约。设计已冻结；全部决定与受拒方案分别记录在本规格与配套 ADR。
 
 ## Report
+
+### Delivered
+
+- 以冻结的 `open + getImages` facade 原子替换同步 `images` Getter；同 generation 共享 Host-owned
+  completion，refresh supersession 在 Host 内透明跟随最新 generation，失败、空结果与 disposed 都以现有
+  `WORKSHOP_IMAGES_UNAVAILABLE` 有限结束。
+- Host 只挂载冻结的内部 Runtime，并通过 `runtime.api` 把唯一 facade exact handoff 给 bootstrap；bootstrap
+  在副作用前验证 required `initializeGlobal` 与 public-name ownership，再以
+  `initializeGlobal('DaoyuanWorkshopAPI', runtime.api)` 唯一发布并 exact read back。
+- controller entrypoint 改为显式幂等 install function，使同一 canonical controller URL 命中 ESM cache 后仍可
+  重跑安装决定；未加入 cache bust、alias、双入口或兼容 reader。
+- `uninstall()` 立即终结旧 Runtime/API identity 和 retained facade 调用。真实 mutation 已进入不可取消区时，
+  只保留完成 terminal ACK 所需的旧 Host transport；Host module 的 exact owner 在 ACK 前阻止第二 Host，ACK
+  后释放资源与 owner，再允许新 identity 安装。
+- current-only contract、Host/bootstrap 单测、JS-Slash-Runner-compatible 浏览器 fixture、公共指南与架构说明
+  已一起切换；历史 delivered spec 保持为历史证据，不成为兼容契约。
+
+### Verification
+
+- TDD 先观察到旧 facade keys、Host readiness/bootstrap ownership 和 mutation uninstall/reinstall 的预期失败，
+  再在最终实现上通过 Host 27/27 与 Scripts 49 files / 515 tests。
+- `pnpm --filter @daoyuan/scripts typecheck`、`pnpm --filter @daoyuan/scripts lint`、E2E typecheck/lint、
+  `pnpm build:script` 均通过。
+- `pnpm validate:module-boundaries` 通过 3479 个 production sources；`pnpm check` 50/50 tasks，
+  `pnpm build:cloudflare` 5/5 tasks。
+- Chromium mobile 相关回归：
+  `playwright test e2e/cross-zone/workshop-tavern.spec.ts --project=chromium-mobile --grep 'JS-Slash-Runner fixture'`
+  通过 1/1，覆盖 consumer 早/晚发现、exact frozen facade、重复 bootstrap、uninstall/reinstall 与相同 controller
+  URL cache hit。
+- 同文件未修改的 `real browser binds the cross-origin parent and transfers artifact ownership` 用例另行运行时仍以
+  既有 `WorkshopTavernBridgeTransportError` 失败；其路径不在本交付 diff，也不被声明为本项通过证据。
+- Cloudflare build 产生的 20 个纯 `generatedAt` Catalog side effects 经精确 diff 后撤回；最终 reviewed worktree
+  无生成物副作用。
+
+### Independent review
+
+- 第一轮独立审查发现活动 mutation 中 `uninstall()` 静默 no-op；`fd33c67d2` 将旧 API 立即 terminalize，
+  同时把不可中断 transport 安全保留至 terminal ACK，并消除 bridge 激活的重复 completion attempt。
+- 第二轮审查发现 ACK 前可能安装第二 Host；`3cc43f3eb` 以一个 module-local exact owner 在任何新建、挂载、
+  订阅、scan 或 modal 副作用前失败关闭，ACK 后再允许 replacement。
+- 第三轮对完整 reviewed range 复审为 **PASS**，无 actionable findings；审查明确确认 completion、
+  publication checks、explicit install 与 exact owner 都是满足既定竞态/所有权所需的有限复杂度，没有形成第二
+  lifecycle state machine、public status、tombstone 或过度设计。
+
+### Boundaries
+
+未修改第三方 JS-Slash-Runner checkout，未执行真实 SillyTavern 宿主验收、Scripts release、部署、push 或任何
+远端写入。
 
 ## [S1] Problem
 
@@ -133,6 +181,8 @@ bridge，再以同一个 `runtime.api` 调用 `initializeGlobal`。这不创建�
   reject，不能留下 pending Promise；
 - 已保留 Runtime 的 `registerBridge()` 必须拒绝 disposed 实例，不得重新挂载或复活旧
   facade；
+- uninstall 时若已有真实 mutation，Host module 保留唯一 exact owner 和 terminal ACK 所需 transport；ACK
+  前的 install 在任何 Host/publication 副作用前失败关闭，匹配 ACK 完成清理后才释放 owner；
 - 之后的 bootstrap 创建新的 frozen Runtime 与 API，再经 `initializeGlobal` 发布新 identity。
 
 为保证同一 controller URL 已被 ESM cache 命中时仍能重装，controller entrypoint 不再依赖模块顶层的
@@ -198,7 +248,7 @@ generation churn 的等待上限由调用方决定。公共图片失败仍只使
 | D-001 | `waitGlobalInitialized` 表示 facade 发现还是图片就绪 | Accepted | 只表示通过 Host ownership 的冻结 facade 已安装；`getImages()` 唯一表达图片 readiness |
 | D-002 | Host 与 bootstrap 谁拥有全局挂载和 `initializeGlobal` 调用 | Accepted | Host 以 frozen `runtime.api` 拥有唯一 facade；bootstrap 通过 `initializeGlobal` 唯一安装公共名字 |
 | D-003 | `initializeGlobal` 是必需 JS-Slash-Runner capability 还是保留无信号 fallback | Accepted | 4.8.14 支持基线已提供该能力；缺 capability 时 bootstrap 失败关闭，不直接赋值降级 |
-| D-004 | 重复 bootstrap、uninstall、重装如何发布或撤销 discovery | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，后续 bootstrap 创建并发布新 Runtime/API |
+| D-004 | 重复 bootstrap、uninstall、重装如何发布或撤销 discovery | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，mutation drain 阶段阻止第二 Host，ACK 后新 bootstrap 创建并发布新 Runtime/API |
 | D-005 | generation completion 的替换、失败和并发等待语义 | Accepted | 同 generation 共享一个 Host completion；被替换的等待在内部跟随最新 generation，不暴露 retry 协议 |
 | D-006 | consumer 超时、bootstrap terminal failure 与诊断边界 | Accepted | 不增加公共 failure/status 协议；bootstrap owner 报告失败，有界等待由调用方外层 deadline 表达 |
 
@@ -209,7 +259,8 @@ generation churn 的等待上限由调用方决定。公共图片失败仍只使
 - 浏览器回归覆盖 consumer 先等待、publisher 后初始化，以及 publisher 先初始化、consumer 后等待；
   两种顺序都取得 exact frozen facade。
 - Host 测试覆盖冷启动等待、已完成快照立即 resolve、并发调用共享 scan、A → B generation 替换、
-  空/非法/失败终止、mutation-deferred rebootstrap、uninstall settlement 与重装。
+  空/非法/失败终止、mutation-deferred rebootstrap、uninstall settlement、ACK 前 replacement 拒绝与 ACK 后
+  重装。
 - contract 测试证明公共 facade 只有 `open` 与 `getImages`，`open` identity 继续等于 Runtime 的同一
   closure，旧 `images` own Getter 不存在，第三方所有权碰撞在副作用前失败关闭。
 - 指南与架构文档使用 `await waitGlobalInitialized(...)` 后再读取全局、随后
@@ -228,7 +279,7 @@ generation churn 的等待上限由调用方决定。公共图片失败仍只使
 ## Tasks
 
 - [x] T1: 冻结剩余 discovery、lifecycle 与 generation 决策 — acceptance: [S4] 不再含 Open，ADR 对每项决定、成本与拒绝方案给出唯一结论（covers: S2, S3, S4, S6）
-- [ ] T2: 以 Host-owned completion 实现 `getImages()` current-only 公共契约 — acceptance: 刷新中等待当前 generation，完成时原子返回冻结快照；空/非法/失败/卸载明确结束，并发调用不重复 scan，旧同步 Getter 完全删除（covers: S2, S3, S5; depends: T1）
-- [ ] T3: 通过 JS-Slash-Runner 标准 global mechanism 发布 `runtime.api` — acceptance: Host 只创建并冻结一个 facade，bootstrap 以 `initializeGlobal` 唯一安装公共名字；consumer 早于或晚于 publisher 都发现 exact `runtime.api`，foreign collision 不被覆盖，缺 capability 失败关闭，重复 bootstrap/uninstall/reinstall 符合冻结 lifecycle 决定（covers: S2.1, S2.2, S2.3, S3, S5; depends: T1）
-- [ ] T4: 更新 contract、fixture、公共指南和架构说明 — acceptance: 当前类型、owner validation、浏览器 fixture 与示例只使用 `open + getImages` 及两层等待，不保留 fixed-delay/同步 Getter/兼容入口（covers: S2, S5, S6; depends: T2, T3）
-- [ ] T5: 完成相关 Scripts test/typecheck/lint、asset build、module boundaries、Cloudflare build 与 JS-Slash-Runner 浏览器验证 — acceptance: 所有命令在最终实现上完成且结果有精确记录；真实宿主与远端发布仍按未执行边界报告（covers: S5; depends: T4）
+- [x] T2: 以 Host-owned completion 实现 `getImages()` current-only 公共契约 — acceptance: 刷新中等待当前 generation，完成时原子返回冻结快照；空/非法/失败/卸载明确结束，并发调用不重复 scan，旧同步 Getter 完全删除（covers: S2, S3, S5; depends: T1）
+- [x] T3: 通过 JS-Slash-Runner 标准 global mechanism 发布 `runtime.api` — acceptance: Host 只创建并冻结一个 facade，bootstrap 以 `initializeGlobal` 唯一安装公共名字；consumer 早于或晚于 publisher 都发现 exact `runtime.api`，foreign collision 不被覆盖，缺 capability 失败关闭，重复 bootstrap/uninstall/reinstall 符合冻结 lifecycle 决定（covers: S2.1, S2.2, S2.3, S3, S5; depends: T1）
+- [x] T4: 更新 contract、fixture、公共指南和架构说明 — acceptance: 当前类型、owner validation、浏览器 fixture 与示例只使用 `open + getImages` 及两层等待，不保留 fixed-delay/同步 Getter/兼容入口（covers: S2, S5, S6; depends: T2, T3）
+- [x] T5: 完成相关 Scripts test/typecheck/lint、asset build、module boundaries、Cloudflare build 与 JS-Slash-Runner 浏览器验证 — acceptance: 所有命令在最终实现上完成且结果有精确记录；真实宿主与远端发布仍按未执行边界报告（covers: S5; depends: T4）

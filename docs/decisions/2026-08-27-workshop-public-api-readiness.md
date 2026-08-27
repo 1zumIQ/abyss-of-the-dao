@@ -1,6 +1,6 @@
 # ADR：分离 Workshop 公共 API 全局发现与图片 generation readiness
 
-> 状态：Accepted（尚未实施）
+> 状态：Implemented
 >
 > 日期：2026-08-27
 >
@@ -92,9 +92,12 @@ Accepted。
 3. 已保留的 `open` 永久 inert；旧 facade 上 pending 和未来的 `getImages()` 都必须 reject 而不是
    永久 pending；旧 Runtime 上的 `registerBridge()` 必须拒绝 disposed 实例。任何保留引用都不能
    重新挂载或复活旧 identity。
-4. 之后的 bootstrap 创建全新的 frozen Runtime/API，再通过 `initializeGlobal` 发布新的公共
+4. 若 uninstall 时已有真实 mutation，Host module 继续以 exact owner 持有完成 terminal ACK 所需的旧
+   Controller/session/port；ACK 前的新 install 在创建、挂载、订阅、scan 或 modal 副作用前失败关闭。匹配
+   ACK 完成旧资源清理后才释放 owner。这个 owner 不是公共 global、可复活 tombstone 或第二状态机。
+5. 之后的 bootstrap 创建全新的 frozen Runtime/API，再通过 `initializeGlobal` 发布新的公共
    identity。
-5. controller entrypoint 改为导出显式的幂等 install function，bootstrap 每次注入的模块都 import 并
+6. controller entrypoint 改为导出显式的幂等 install function，bootstrap 每次注入的模块都 import 并
    调用它。因此即使 controller URL 已被 ESM cache 命中，也会重新执行 install decision；不依赖
    顶层一次性副作用、cache-busting URL 或可复活 tombstone。
 
@@ -201,7 +204,7 @@ Accepted。
 | D-001 | global initialization 是否同时表示图片 readiness | Accepted | 否；它只表示 frozen facade 已安装，图片唯一由 `getImages()` 等待 |
 | D-002 | facade mount、ownership check 与 `initializeGlobal` 的调用 owner | Accepted | Host 以 frozen `runtime.api` 拥有唯一 facade；bootstrap 是公共名字的唯一 publisher |
 | D-003 | 缺少 `initializeGlobal` 时 fail closed 还是保留直接挂载 fallback | Accepted | 4.8.14 已提供；缺 capability 失败关闭，不提供 direct-assignment 降级 |
-| D-004 | 重复 bootstrap、uninstall、重装的 publish/unpublish 语义 | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，之后创建并发布新 Runtime/API |
+| D-004 | 重复 bootstrap、uninstall、重装的 publish/unpublish 语义 | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，mutation drain 阶段阻止第二 Host，ACK 后创建并发布新 Runtime/API |
 | D-005 | 当前 generation 的共享 completion 与 supersession | Accepted | 同 generation 共享 Host completion；等待在内部透明跟随最新 attempt，不向外暴露 retry 协议 |
 | D-006 | bootstrap failure、无限 wait 与 consumer deadline | Accepted | 不增加公共 failure/status 协议；owner 报告失败，bounded wait 由 consumer 外层 deadline 表达 |
 
