@@ -3,8 +3,7 @@ feature: workshop-registry-metadata-queue
 status: delivered
 updated: 2026-08-27
 branch: preview-cf
-commits: a332ba247..1478e9d11
-working_tree: Preview runtime hardening and remote closeout pending commit
+commits: a332ba247..4db89e8fa
 ---
 
 # Workshop Registry Metadata Queue
@@ -133,11 +132,14 @@ Git push 和 Workers Builds Dashboard 写入仍不在授权内；Preview 证据�
 - Baseline verification：`a332ba247..1478e9d11` 的 implementation pre-commit 门禁为 50/50 tasks；
   Workshop 509/509 test files、3895/3895 tests，Workflow 8/8，workerd 33/33，module boundaries
   3478 sources；随后 `pnpm build:cloudflare` 5/5 tasks 通过。
-- Preview runtime hardening verification：真实 Queue smoke 暴露并修复 Worker loopback Request 语义后，
-  当前工作树的 Resolver 7/7、Workshop unit/integration 509 files 与 3895 tests、Workflow 8/8、
+- Preview runtime hardening verification：真实 Queue smoke 暴露当前 workerd 在构造 synthetic Request
+  时不接受 `redirect: 'error'`；改用 `manual` 并收紧响应/重投语义后，Resolver 7/7、Workshop
+  unit/integration 509 files 与 3895 tests、Workflow 8/8、
   Cloudflare Workers suite 34/34、四套 TypeScript typecheck、变更文件 ESLint、module boundaries
-  3478 sources 与 Cloudflare Preview deploy check 均通过；该增量与远端 closeout 尚未提交，不能用
-  前述 commit range 代称。
+  3478 sources 与 Cloudflare Preview deploy check 均通过。后续
+  [`cloudflare-revalidation-dispatch`](./cloudflare-revalidation-dispatch.md) 又独立校正了与该 Request
+  构造故障无关的 dispatch owner：默认 Worker Queue 使用 direct Vinext handler，只有具名 Publication
+  Workflow 通过 default-export loopback。
 - Independent review：fresh reviewer 对最终实现确认先前 cache refresh、旧 standalone operator、
   orphan surface、rebaseline fence lifecycle 与规格措辞 findings 均已关闭；新增的四操作 lifecycle
   primitive 不持久化状态、不构成第二状态机，复杂度与破坏性 rebaseline 风险相称。
