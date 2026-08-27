@@ -6,6 +6,7 @@ import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/
 import {
   ResourcePathError,
   resolvePackageResourceReference,
+  WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
   type ValidationLocatorV1,
 } from '@/modules/content/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -94,7 +95,7 @@ export function analyzeSnapshotResourceReferences(
       add(ruleFinding(
         kind === 'link' ? 'unsafe_external_link' : 'external_image_not_allowed',
         kind === 'link'
-          ? 'README links may use only safe HTTP(S) or mailto destinations'
+          ? 'Markdown links may use only safe HTTP(S) or mailto destinations'
           : 'Images and CSS cannot load external, data, or script URLs',
         locator,
         { textRange },
@@ -133,6 +134,43 @@ export function analyzeSnapshotResourceReferences(
     referencedAssetIds.add(assetId);
   };
 
+  const inspectMarkdown = (
+    source: string,
+    locator: ValidationLocatorV1,
+    rawHtmlCode: 'readme_raw_html_forbidden' | 'entry_markdown_raw_html_forbidden',
+    parseCode: 'readme_parse_failed' | 'entry_markdown_parse_failed',
+  ) => {
+    try {
+      const inspection = inspectMarkdownResourceReferences(source);
+      inspection.rawHtmlRanges.forEach((textRange) => {
+        complete = false;
+        add(ruleFinding(
+          rawHtmlCode,
+          'Markdown raw HTML is not allowed in a submission',
+          locator,
+          { textRange },
+        ));
+      });
+      inspection.references.forEach(({ kind, destination, textRange }) => {
+        resolveReference(
+          WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+          destination,
+          kind,
+          locator,
+          textRange,
+        );
+      });
+    } catch (error) {
+      if (!(error instanceof ResourceReferenceRewriteError)) throw error;
+      complete = false;
+      add(ruleFinding(
+        parseCode,
+        'Markdown could not be parsed safely',
+        locator,
+      ));
+    }
+  };
+
   for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
     if (entry.type === 'regex') continue;
     entry.content.images.forEach(({ assetId }, index) => {
@@ -147,32 +185,21 @@ export function analyzeSnapshotResourceReferences(
         ));
       }
     });
+    inspectMarkdown(
+      entry.content.worldbook.content,
+      entryLocator(entryId, '/content/worldbook/content'),
+      'entry_markdown_raw_html_forbidden',
+      'entry_markdown_parse_failed',
+    );
   }
 
   if (snapshot.draft.data.readme !== null) {
-    try {
-      const inspection = inspectMarkdownResourceReferences(snapshot.draft.data.readme);
-      inspection.rawHtmlRanges.forEach((textRange) => {
-        complete = false;
-        add(ruleFinding(
-          'readme_raw_html_forbidden',
-          'README raw HTML is not allowed in a submission',
-          readmeLocator(),
-          { textRange },
-        ));
-      });
-      inspection.references.forEach(({ kind, destination, textRange }) => {
-        resolveReference('README.md', destination, kind, readmeLocator(), textRange);
-      });
-    } catch (error) {
-      if (!(error instanceof ResourceReferenceRewriteError)) throw error;
-      complete = false;
-      add(ruleFinding(
-        'readme_parse_failed',
-        'README Markdown could not be parsed safely',
-        readmeLocator(),
-      ));
-    }
+    inspectMarkdown(
+      snapshot.draft.data.readme,
+      readmeLocator(),
+      'readme_raw_html_forbidden',
+      'readme_parse_failed',
+    );
   }
 
   for (const path of Object.keys(snapshot.draft.data.styles).sort(compareBinaryText)) {

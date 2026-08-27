@@ -576,6 +576,11 @@ describe('Workshop next-version Draft persistence', () => {
       },
       {
         sourcePath: 'assets/snow.webp',
+        entryContents: Object.fromEntries(
+          Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
+            entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+          )),
+        ),
         readme: '![Snow](./assets/renamed.webp)\n',
         styles: {
           'assets/theme.css': '.snow { background: url("./renamed.webp"); }\n',

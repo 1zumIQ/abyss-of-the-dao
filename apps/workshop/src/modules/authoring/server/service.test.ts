@@ -236,6 +236,7 @@ describe('Workshop authoring service', () => {
     const assetId = `asset_${ids[0]}`;
     const references = {
       sourcePath: 'assets/snow.webp',
+      entryContents: {},
       readme: '![snow](./assets/portraits/snow.webp)',
       styles: { 'assets/theme.css': '.hero { background: url(./portraits/snow.webp); }' },
     };

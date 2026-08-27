@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
+  createDraftEntry,
 } from '@/modules/authoring/domain';
 import {
   WorkshopIdentityError,
@@ -29,6 +30,7 @@ const environment = Object.freeze({ VERCEL_ENV: 'preview' });
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac0';
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const blobId = `sha256:${'a'.repeat(64)}`;
 
@@ -37,6 +39,12 @@ function currentDraftSource(
   overrides: Partial<WorkshopAuthoringCurrentDraftSource> = {},
 ): WorkshopAuthoringCurrentDraftSource {
   const blank = createBlankAuthoringDraft('Snow');
+  const created = createDraftEntry(blank, { type: 'worldbook', label: 'Snow lore' }, {
+    entryId: () => entryId,
+    regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+  });
+  const entry = created.draft.entries[entryId];
+  if (entry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
   return {
     packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abc',
     packageId: `mod:${actor.publisherId}.snow`,
@@ -46,9 +54,22 @@ function currentDraftSource(
     draftId,
     revision: 3,
     draft: {
-      ...blank,
+      ...created.draft,
       readme: '![snow](./assets/snow.webp)',
-      ordering: { ...blank.ordering, styleOrder: ['assets/theme.css'] },
+      entries: {
+        ...created.draft.entries,
+        [entryId]: {
+          ...entry,
+          content: {
+            ...entry.content,
+            worldbook: {
+              ...entry.content.worldbook,
+              content: '![entry](./assets/snow.webp)',
+            },
+          },
+        },
+      },
+      ordering: { ...created.draft.ordering, styleOrder: ['assets/theme.css'] },
       styles: { 'assets/theme.css': style },
       assets: {
         [assetId]: {
@@ -322,6 +343,9 @@ describe('Workshop authoring request service', () => {
       expect.objectContaining({ data: expect.objectContaining({ assetId }) }),
       expect.objectContaining({
         sourcePath: 'assets/snow.webp',
+        entryContents: {
+          [entryId]: expect.stringContaining('./assets/portraits/snow.webp'),
+        },
         readme: expect.stringContaining('./assets/portraits/snow.webp'),
         styles: { 'assets/theme.css': '.hero { background: url(./portraits/snow.webp); }' },
       }),

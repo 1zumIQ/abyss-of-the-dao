@@ -4526,6 +4526,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
+  {
+    from: 'workshop.authoring.ui',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.authoring.ui', to: 'workshop.assets.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.authoring.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.client-data' },

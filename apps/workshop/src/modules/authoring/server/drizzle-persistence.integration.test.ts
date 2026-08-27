@@ -1741,6 +1741,10 @@ describe('Drizzle Workshop authoring persistence', () => {
               ...character,
               content: {
                 ...character.content,
+                worldbook: {
+                  ...character.content.worldbook,
+                  content: '![Entry](assets/snow.webp)',
+                },
                 images: [{
                   assetId,
                   theme: 'winter',
@@ -1772,6 +1776,9 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
     await seedActivePrivateAssetReference();
 
+    const renamedEntryContents = {
+      [entryId]: '![Entry](assets/winter.webp)\n',
+    };
     const queryLog: QueryLogEntry[] = [];
     await expect(mutateAsset({
       actor,
@@ -1780,6 +1787,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       expectedRevision: 2,
       references: {
         sourcePath: 'assets/snow.webp',
+        entryContents: renamedEntryContents,
         readme: '![Snow](assets/winter.webp)\n',
         styles: { 'assets/theme.css': '.hero { background: url("./winter.webp") }\n' },
       },
@@ -1832,6 +1840,13 @@ describe('Drizzle Workshop authoring persistence', () => {
       revision: 3,
       draft: {
         readme: '![Snow](assets/winter.webp)\n',
+        entries: {
+          [entryId]: {
+            content: {
+              worldbook: { content: '![Entry](assets/winter.webp)\n' },
+            },
+          },
+        },
         assets: {
           [assetId]: {
             path: 'assets/winter.webp',
@@ -1849,6 +1864,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       expectedRevision: 2,
       references: {
         sourcePath: 'assets/winter.webp',
+        entryContents: renamedEntryContents,
         readme: '![Snow]()\n',
         styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
       },
@@ -1858,6 +1874,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     const deleteReferences = {
         sourcePath: 'assets/winter.webp',
+        entryContents: { [entryId]: '![Entry]()\n' },
         readme: '![Snow]()\n',
         styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
     };
@@ -1888,6 +1905,7 @@ describe('Drizzle Workshop authoring persistence', () => {
           [entryId]: {
             type: 'character',
             content: {
+              worldbook: { content: '![Entry]()\n' },
               images: [{
                 assetId: null,
                 theme: 'winter',
@@ -1962,6 +1980,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     const references = {
       sourcePath: WORKSHOP_COVER_ASSET_PATH,
+      entryContents: {},
       readme: '',
       styles: {},
     };
@@ -2043,6 +2062,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       expectedRevision: 1,
       references: {
         sourcePath: 'assets/legacy.webp',
+        entryContents: {},
         readme: '![Legacy](assets/archive.webp)\n',
         styles: {},
       },
@@ -2077,7 +2097,12 @@ describe('Drizzle Workshop authoring persistence', () => {
       draftId,
       assetId: inheritedAssetId,
       expectedRevision: 2,
-      references: { sourcePath: 'assets/archive.webp', readme: '![Legacy]()\n', styles: {} },
+      references: {
+        sourcePath: 'assets/archive.webp',
+        entryContents: {},
+        readme: '![Legacy]()\n',
+        styles: {},
+      },
       operation: { kind: 'delete' },
     })).resolves.toMatchObject({
       ok: true,
