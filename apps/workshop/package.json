@@ -133,6 +133,8 @@
     "deploy:cloudflare:production": "tsx tooling/deployment/run.ts deploy cloudflare production",
     "deploy:vercel:preview": "tsx tooling/deployment/run.ts deploy vercel preview",
     "deploy:vercel:production": "tsx tooling/deployment/run.ts deploy vercel production",
+    "smoke:revalidation:preview": "tsx tooling/maintenance/consumer-revalidation-smoke.ts preview",
+    "smoke:revalidation:production": "tsx tooling/maintenance/consumer-revalidation-smoke.ts production",
     "check:vinext": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext check",
     "prepare:cloudflare": "tsx tooling/environment/prepare-cloudflare-source.ts",
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",

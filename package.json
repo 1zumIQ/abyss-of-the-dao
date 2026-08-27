@@ -63,6 +63,8 @@
     "workshop:deploy:cloudflare:production": "pnpm --filter @daoyuan/workshop deploy:cloudflare:production",
     "workshop:deploy:vercel:preview": "pnpm --filter @daoyuan/workshop deploy:vercel:preview",
     "workshop:deploy:vercel:production": "pnpm --filter @daoyuan/workshop deploy:vercel:production",
+    "workshop:smoke:revalidation:preview": "pnpm --filter @daoyuan/workshop smoke:revalidation:preview",
+    "workshop:smoke:revalidation:production": "pnpm --filter @daoyuan/workshop smoke:revalidation:production",
     "deploy:wiki:preview": "pnpm --filter @daoyuan/wiki cf:deploy:preview",
     "deploy:wiki:production": "pnpm --filter @daoyuan/wiki cf:deploy:production",
     "deploy:wiki:check:preview": "pnpm --filter @daoyuan/wiki cf:check:preview",
