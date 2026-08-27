@@ -635,6 +635,7 @@ export const consumerReleaseEntryDetailPageSchemaV1 = z.object({
   entryId: consumerReleaseEntryIdSchemaV1,
   kind: publicReleaseEntrySchemaV1.shape.kind,
   defaultEnabled: z.boolean(),
+  allowedImageUrls: publicReleaseReadmeSchemaV1.shape.allowedImageUrls,
   page: consumerTextPageSchemaV1,
 });
 
@@ -759,6 +760,15 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
     throw new ReleaseDocumentPresentationError();
   }
   return resolved;
+}
+
+function projectReleaseAssetUrls(
+  contentBaseUrl: string,
+  document: ReleaseDocumentWire,
+): string[] {
+  return releaseDocumentAssetEntries(document)
+    .sort(([left], [right]) => compareBinaryText(left, right))
+    .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
 }
 
 function projectAllReleaseEntries(document: ReleaseDocumentWire) {
@@ -1011,6 +1021,7 @@ export function projectConsumerReleaseReadmePage(
  * multi-megabyte React payload.
  */
 export function projectConsumerReleaseEntryDetailPage(
+  contentBaseUrl: string,
   packageId: string,
   version: string,
   document: ReleaseDocumentWire,
@@ -1026,6 +1037,7 @@ export function projectConsumerReleaseEntryDetailPage(
     entryId,
     kind: entry.type,
     defaultEnabled: entry.defaultEnabled,
+    allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
     page: projectTextPage(source, offset),
   });
 }
@@ -1132,12 +1144,7 @@ export function projectMaterializedReleaseDocument(
       version,
       ...createPublicReleaseReadmePreview(document.readme),
       rawUrl: registryReleaseReadmeRawApiPath(packageId, version),
-      allowedImageUrls: releaseDocumentAssetEntries(document)
-        .sort(([left], [right]) => compareBinaryText(left, right))
-        .map(([, { pathname }]) => resolveImmutableContentUrl(
-          contentBaseUrl,
-          pathname,
-        )),
+      allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
     },
     entries: projectReleaseEntries(packageId, version, document),
     assets,
@@ -1180,9 +1187,7 @@ export function projectConsumerReleaseContent(
   );
   const readmePreview = createPublicReleaseReadmePreview(document.readme);
   const styleProjection = projectReleaseStyles(document);
-  const allowedImageUrls = releaseDocumentAssetEntries(document)
-    .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
+  const allowedImageUrls = projectReleaseAssetUrls(contentBaseUrl, document);
 
   return consumerReleaseContentSchemaV1.parse({
     packageId,

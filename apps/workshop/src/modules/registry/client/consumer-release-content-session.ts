@@ -386,6 +386,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
         result = {
           kind: 'entry-detail',
           projection: projectConsumerReleaseEntryDetailPage(
+            this.#handle.descriptor.contentBaseUrl,
             packageId,
             version,
             cached.document,

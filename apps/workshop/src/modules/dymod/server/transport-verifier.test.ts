@@ -254,7 +254,7 @@ async function bindRegistryIndexBytes(
 async function createVerifierFixture(
   assetCount = 0,
   kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
-  assetUsage: 'content' | 'package-cover' = 'content',
+  assetUsage: 'content' | 'entry-markdown' | 'package-cover' = 'content',
   includeSecondEntry = false,
 ): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
@@ -271,7 +271,7 @@ async function createVerifierFixture(
     blob.blobId,
     blob,
   ]));
-  const images = assetUsage === 'package-cover' ? [] : imageAssetIds.map((assetId, index) => {
+  const images = assetUsage === 'content' ? imageAssetIds.map((assetId, index) => {
     const asset = sourceAssets[assetId];
     const blob = asset === undefined ? undefined : blobs.get(asset.blobId);
     if (!blob) throw new TypeError('Fixture image Blob is unavailable');
@@ -281,7 +281,10 @@ async function createVerifierFixture(
       tags: index === 0 ? ['snow'] : ['snow', 'winter'],
       ...(index === 0 ? {} : { comment: `Winter image ${index}` }),
     };
-  });
+  }) : [];
+  const entryMarkdownAsset = assetUsage === 'entry-markdown'
+    ? blobs.get(sourceAssets[imageAssetIds[0]!]?.blobId ?? '')
+    : undefined;
   const releaseEntry: WorkshopReleaseDocument['entries'][string] =
     kind === 'regex'
       ? {
@@ -310,7 +313,12 @@ async function createVerifierFixture(
             displayName: kind === 'character'
               ? 'Snow Character'
               : 'Snow Worldbook',
-            worldbook: createDymodTestWorldbook(),
+            worldbook: {
+              ...createDymodTestWorldbook(),
+              ...(entryMarkdownAsset
+                ? { content: `![Body only](${entryMarkdownAsset.url})` }
+                : {}),
+            },
             images,
           },
         };
@@ -356,7 +364,7 @@ async function createVerifierFixture(
     files: [
       ...source.input.files.filter(({ path }) => (
         !path.startsWith('worldbooks/') && !path.startsWith('characters/')
-        && (assetUsage !== 'package-cover' || path !== 'README.md')
+        && (assetUsage === 'content' || path !== 'README.md')
       )),
       { path: entryPath, bytes: canonicalBytes(entityContent) },
       ...(includeSecondEntry ? [{
@@ -520,6 +528,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let assetFixture: VerifierFixture;
   let characterFixture: VerifierFixture;
   let coverFixture: VerifierFixture;
+  let entryMarkdownFixture: VerifierFixture;
   let regexFixture: VerifierFixture;
   let orderedFixture: VerifierFixture;
 
@@ -541,6 +550,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       assetFixture,
       characterFixture,
       coverFixture,
+      entryMarkdownFixture,
       regexFixture,
       orderedFixture,
     ] = await Promise.all([
@@ -548,6 +558,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       createVerifierFixture(1),
       createVerifierFixture(2, 'character'),
       createVerifierFixture(1, 'worldbook', 'package-cover'),
+      createVerifierFixture(1, 'worldbook', 'entry-markdown'),
       createVerifierFixture(0, 'regex'),
       createVerifierFixture(0, 'worldbook', 'content', true),
     ]);
@@ -610,6 +621,14 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       plan: coverFixture.plan,
       registrySnapshot: coverFixture.registrySnapshot,
       artifacts: [coverFixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
+  });
+
+  it('accepts an asset referenced only by entry Markdown', async () => {
+    await expect(transportVerifier().verify({
+      plan: entryMarkdownFixture.plan,
+      registrySnapshot: entryMarkdownFixture.registrySnapshot,
+      artifacts: [entryMarkdownFixture.transfer],
     })).resolves.toMatchObject({ materials: [{}] });
   });
 

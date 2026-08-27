@@ -12,7 +12,8 @@ import { ConsumerReleaseEntryDetailView } from './ConsumerReleaseEntryDetailView
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
-const entryImageUrl = 'https://workshop-content.example/entry-cover.webp';
+const bodyImageUrl = 'https://workshop-content.example/body-only.webp';
+const galleryImageUrl = 'https://workshop-content.example/entry-cover.webp';
 
 function worldbookEntity() {
   return {
@@ -27,7 +28,7 @@ function worldbookEntity() {
         '',
         '- 要点一',
         '',
-        `![正文插图](${entryImageUrl})`,
+        `![正文插图](${bodyImageUrl})`,
         '',
         '![外部图](https://example.com/external.webp)',
       ].join('\n'),
@@ -73,7 +74,7 @@ function worldbookEntity() {
     },
     images: [
       {
-        url: entryImageUrl,
+        url: galleryImageUrl,
         theme: '立绘',
         tags: ['portrait'],
         comment: '主设立绘',
@@ -94,6 +95,7 @@ function detailPage(source: string): ConsumerReleaseEntryDetailPageV1 {
     entryId,
     kind: 'worldbook',
     defaultEnabled: true,
+    allowedImageUrls: [bodyImageUrl],
     page: {
       offset: 0,
       source,
@@ -125,7 +127,7 @@ describe('ConsumerReleaseEntryDetailView', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('要点一')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '正文插图' }))
-      .toHaveAttribute('src', entryImageUrl);
+      .toHaveAttribute('src', bodyImageUrl);
     expect(screen.queryByRole('img', { name: '外部图' }))
       .not.toBeInTheDocument();
     expect(screen.getByText('图片：外部图')).toBeInTheDocument();

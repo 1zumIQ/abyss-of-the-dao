@@ -398,6 +398,7 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
     const detail = projectConsumerReleaseEntryDetailPage(
+      contentBaseUrl,
       packageId,
       version,
       detailDocument,
@@ -405,6 +406,11 @@ describe('consumer ReleaseDocument presentation', () => {
       0,
     );
     expect(detail.entryId).toBe(entryId(10));
+    expect(detail.allowedImageUrls).toHaveLength(51);
+    expect(detail.allowedImageUrls).toContain(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
+        + `/assets/${assetSha(60)}.webp`,
+    );
     expect(detail.page.nextOffset).not.toBeNull();
     expect(new TextEncoder().encode(detail.page.source).byteLength)
       .toBeLessThanOrEqual(64 * 1024);
@@ -562,6 +568,7 @@ describe('consumer ReleaseDocument presentation', () => {
       let pages = 0;
       for (;;) {
         const detail = projectConsumerReleaseEntryDetailPage(
+          contentBaseUrl,
           packageId,
           version,
           document,
