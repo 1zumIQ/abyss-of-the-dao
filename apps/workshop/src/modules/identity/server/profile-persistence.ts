@@ -65,7 +65,10 @@ export interface WorkshopPublisherPublicProjectionProducer<Transaction> {
   prepareCurrentPublisherProfile(
     transaction: Transaction,
     publisherId: string,
-  ): Promise<unknown>;
+  ): Promise<
+    | Readonly<{ status: 'not_applicable' }>
+    | Readonly<{ requestId: string }>
+  >;
 }
 
 /**

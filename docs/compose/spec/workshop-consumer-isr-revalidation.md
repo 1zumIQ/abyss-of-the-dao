@@ -1,7 +1,7 @@
 ---
 feature: workshop-consumer-isr-revalidation
 status: delivered
-updated: 2026-08-26
+updated: 2026-08-27
 branch: dev-cf
 commits: 5341ea611366cd1ed1fe5d70959da64405030c27..543f8052ec64ed58b3eb93950fc62453e5a173c3
 ---
@@ -14,7 +14,7 @@ commits: 5341ea611366cd1ed1fe5d70959da64405030c27..543f8052ec64ed58b3eb93950fc62
 Registry 权威卡片直接进入首屏 HTML/RSC；现有下载量 SWR 保持独立异步补齐。历史 Vercel
 provider 只在目录 Registry 读取前调用 `connection()`，继续规避 build-time Registry I/O，页面
 业务实现没有分叉。Registry owner 新增唯一 consumer layout 失效操作；Cloudflare publication
-Workflow 与 scheduled metadata maintenance 均在 generation durable finalization 后，通过现有
+Workflow 与 Registry metadata Queue consumer 均在 generation durable finalization 后，通过现有
 environment-scoped maintenance 鉴权和真实 Vinext Route Handler request context 调用它。Release
 normal/recovery/terminal-succeeded 与全部 metadata source 均覆盖，刷新步骤独立、幂等、可重试，
 不依据 `changed`，也不进入 Registry CAS/数据库事务或 publication failure 状态机。Maintenance
@@ -41,12 +41,13 @@ Envelope 未拒绝未知字段这一项 Low，修复后复核确认 critical/hig
    `private, no-store`；空目录也需要约 0.68–0.88 秒 TTFB。
 2. 历史 Vercel 的固定 ISR build-time Registry 读取被收敛为 provider-owned、directory-only
    `connection()` fence；Cloudflare 因而可以使用 ISR，而旧构建线不再反向决定当前平台性能。
-3. Vinext Cloudflare CDN adapter 只有在真实 fetch request context 中才能执行 tag purge，因此
-   Workflow 与 Cron 都通过裸 fetch handler 进入鉴权 Route Handler；精确失效模式保留 route group，
-   使用 `/workshop/(consumer)` layout 而不是浏览器 URL。
-4. Release publication 和 metadata maintenance 分别保留一个窄调用点，共用同一 consumer cache
-   operation。恢复成功与 `changed: false` 不会漏刷新；无 generation 的定时 maintenance 不会无谓
-   清空长 TTL 页面。
+3. Vinext Cloudflare CDN adapter 只有在默认 Worker 的真实 fetch request context 中才能执行 tag purge。
+   具名 Publication Workflow 先通过 `ctx.exports.default.fetch()` 进入默认 Worker；默认 Worker 自己的
+   Queue handler 则直接调用 Vinext fetch handler。两者最终进入同一个鉴权 Route Handler，并使用
+   `/workshop/(consumer)` layout 而不是浏览器 URL。
+4. Release publication 和 Registry metadata Queue 分别保留一个窄调用点，共用同一 consumer cache
+   operation。恢复成功与 `changed: false` 不会漏刷新；Queue 重投即使看到 current/empty 仍在 ack 前
+   重试刷新，以闭合上一次 delivery 已提交 generation、但 cache refresh 失败的窗口。
 5. 独立审查发现共享 Envelope helper 的普通 `z.object` 会静默 strip 顶层未知字段；最终只在
    Workshop current-only maintenance transport 内收紧 strict schema，保持 wire shape 不变，没有
    扩大到共享 codec 或增加历史迁移。
@@ -90,11 +91,12 @@ request-time Registry 成本。
   environment-scoped maintenance Bearer 鉴权、zone enable、secret isolation、无 query/body 与
   no-store 契约；鉴权成功后调用上述唯一操作，等待 Vinext request-scoped pending revalidation
   完成，再返回精确 `204`。
-- Cloudflare Workflow/Cron 不在无 Vinext request context 的执行类中直接调用 `revalidatePath()`。
-  它们把鉴权请求交给裸 `vinext/server/fetch-handler`，使用当前 invocation 的 `env` 和 `ctx`
-  进入真实 Route Handler 上下文；dispatcher 必须等待并要求精确 `204`，非 204 或异常均失败，
-  不把无上下文 no-op 当作成功。
-- 不新增 secret、service binding、事件总线、缓存状态表、手写 Cache API 或独立 purge 框架。
+- Cloudflare handler 不在无 Vinext request context 的执行类中直接调用 `revalidatePath()`。具名
+  Publication Workflow 通过 `ctx.exports.default.fetch()` 进入默认 Worker；默认 Worker 中实际触发
+  revalidation 的 Queue/Scheduled handler 使用当前 invocation 的 `env`、`ctx` 直接调用
+  `vinext/server/fetch-handler`。两条路径都必须等待、禁止自动 redirect，且只接受未重定向的精确
+  `204`，不把无上下文 no-op 或错误响应当作成功。
+- 不新增 secret、显式 service binding 配置、事件总线、缓存状态表、手写 Cache API 或独立 purge 框架。
   Preview 继续只使用 Preview maintenance secret，Production 继续只使用 production Cron secret；
   Development 不执行远端/边缘刷新。
 
@@ -102,7 +104,9 @@ request-time Registry 成本。
 
 - Cloudflare release publication Workflow 在 immutable Registry 对象发布、current pointer CAS、
   Registry ledger、release materialization 与 publication durable finalization 全部成功后，运行
-  独立命名的 `refresh workshop consumer pages` step，然后才返回 Workflow `succeeded`。
+  独立命名的 `refresh workshop consumer pages` step。该具名 Workflow 通过
+  `this.ctx.exports.default.fetch()` 把 maintenance request 交给默认 Worker，完成 route-owned
+  revalidation 后才返回 Workflow `succeeded`。
 - 正常 publish 与 post-CAS failure reconciliation 的 `recovered_succeeded` 先收敛到同一个成功
   结果，再无条件刷新；不能依据 `publication.changed`。若 pointer 已切换但响应丢失，重放可能
   返回 `changed: false`，仍必须失效旧页面。
@@ -118,17 +122,16 @@ request-time Registry 成本。
 ## [S5] Metadata maintenance refresh
 
 - `release_yanked`、`release_restored`、`package_withdrawn`、`package_restored`、
-  `publisher_profile_changed`、`card_manifests_changed` 与 `snapshot_renewal` 继续由现有 metadata
-  queue/maintenance owner 提交；不在各 mutation producer 旁复制缓存调用。
-- 一次 Registry maintenance invocation 在 initial queue drain 和可选 manifest/renewal action
-  全部 durable finalization 后，若 `initialDrain.succeededCount > 0` 或 `action.kind !== 'none'`，
-  恰好调用一次 consumer layout revalidation。该判断覆盖 committed 与 recovered generation，
-  不读取内部 `changed`；无 generation 提交的两小时 Cron 不清空长 TTL 页面缓存。
-- Cloudflare `scheduled()` 的 Registry lane 不再绕过 HTTP adapter 直接调用 service，而是像 Wiki
-  scheduled revalidation 一样，把现有 authenticated Registry maintenance request 交给真实
-  Vinext fetch handler。Vercel Cron、manual maintenance、Production-to-Preview relay 与
-  Cloudflare Cron 因而都经过同一个 maintenance completion + refresh owner；Preview relay 在
-  Preview 自己的请求上下文刷新 Preview cache。
+  `publisher_profile_changed`、CardManifest drift 与 `snapshot_renewal` 继续由现有 Registry ledger/
+  metadata Queue owner 提交；不在各 mutation producer 旁复制缓存调用。
+- Registry metadata Queue consumer 在一次 ledger drain 或 maintenance reconciliation 完成后、确认消息
+  之前调用一次 consumer layout revalidation。重投即使已看到 empty/current，也仍重试 refresh，覆盖
+  generation 已提交但上一次 delivery 在 cache refresh 阶段失败的窗口；blocked/reconciliation-required
+  则按现有 lease/infrastructure retry，不伪造 cache 成功。
+- Cloudflare `scheduled()` 只发送 `scheduled_reconciliation`，不再进入 Registry HTTP maintenance
+  控制面。Queue handler 作为默认 Worker handler，使用当前 invocation 的 `env`、`ctx` 直接把鉴权
+  consumer-cache Request 交给 Vinext fetch handler；Vercel Cron、manual maintenance 与
+  Production-to-Preview relay 已由 Registry metadata Queue 迁移删除。
 - 本功能不为极端“generation 已提交、进程在 refresh 前终止”新增 durable cache outbox；24 小时
   ISR TTL 是该漏刷新窗口的明确兜底。maintenance 的 partial batch failure 仍由既有 queue retry/
   reconciliation 处理，不把 revalidation 混入 Registry CAS/finalization 状态机。
@@ -137,8 +140,9 @@ request-time Registry 成本。
 
 - 先用行为回归固定：目录 ISR 声明与 provider fence 顺序；私有 route 的鉴权、精确 route-group
   layout pattern、204/no-store；release publish/recovery/terminal-success 后的独立 refresh step 与
-  bounded retry；metadata initial-drain-only/action/recovered/empty 四种刷新判断；Cloudflare scheduled
-  经真实 handler dispatch，而其他 cleanup lanes 仍独立 settle。
+  bounded retry；metadata succeeded/failed/empty 与 blocked/reconciliation retry 的刷新判断；Workshop
+  Scheduled 只发送 Registry reconciliation wake-up，随后 Registry Queue delivery 经当前 Vinext handler
+  dispatch authenticated consumer-cache Request，而其他 cleanup lanes 仍独立 settle。
 - 运行聚焦 Vitest、Workshop Workflow/Workers suites、typecheck、lint、module-boundary validation，
   并分别完成 Cloudflare 与历史 Vercel production build。Cloudflare 产物需证明目录为有限 ISR；
   Vercel build 需证明固定目录不在构建期读取 Registry。
@@ -162,5 +166,5 @@ request-time Registry 成本。
 - [x] T1: 将目录改为 Cloudflare 长 TTL ISR 并隔离 Vercel 构建约束 — acceptance: `/workshop` 导出 `revalidate = 86400` 且不再 `force-dynamic`；Cloudflare fence 为 no-op，Vercel 在默认 Registry 读取前调用 `connection()`；下载量 SWR 与其他公开页面行为不变 (covers: S2, S6)
 - [x] T2: 建立唯一、私有、request-context consumer revalidation 边界 — acceptance: authorized exact maintenance request 调用一次 `revalidatePath('/workshop/(consumer)', 'layout')` 并在完成后返回 204/no-store；无效 method/query/body/secret/环境不执行；无新增 secret 或直接 Cloudflare purge (covers: S3, S6)
 - [x] T3: 在 Cloudflare publication Workflow 增加 post-finalization durable refresh step — acceptance: normal、changed=false recovered、failure-record recovered 与 terminal-succeeded 都在返回成功前刷新；terminated 不刷新；transient failure 只重试 refresh，耗尽时不回写 publication/Registry failure (covers: S4, S6; depends: T2)
-- [x] T4: 让全部 metadata generation maintenance 在批次完成后刷新 — acceptance: initial drain 或 manifest/renewal action 提交 generation 时整批只刷新一次；无变更不刷新；Cloudflare scheduled Registry lane 经 authenticated Vinext handler，Vercel/manual/relay 继续复用同一 HTTP owner (covers: S3, S5, S6; depends: T2)
+- [x] T4: 让全部 metadata generation maintenance 在批次完成后刷新 — acceptance: Registry metadata Queue 在 drain/maintenance 完成后、ack 前经默认 Worker 的 authenticated Vinext handler 刷新；refresh 失败重投，blocked/reconciliation-required 保持原 retry；Cron 仅发送 scheduled wake-up，旧 Vercel/manual/relay 控制面已删除 (covers: S3, S5, S6; depends: T2)
 - [x] T5: 完成双 provider 构建、边界检查与独立评审 — acceptance: 聚焦测试、Workflow/Workers、typecheck、lint、module boundaries、Cloudflare/Vercel builds 全部通过；fresh reviewer 分别确认 spec compliance、correctness/security/data integrity 与 codebase consistency，无未解决 critical finding (covers: S1-S7; depends: T1, T2, T3, T4)

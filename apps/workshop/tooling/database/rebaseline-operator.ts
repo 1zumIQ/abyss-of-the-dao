@@ -6,12 +6,8 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import {
-  publishWorkshopRegistry,
-  resolveWorkshopRegistryPublishConfiguration,
-} from '../registry/publish-registry';
-import {
-  emptyCloudflareRegistryRebuildTableNames,
-} from '../registry/empty-cloudflare-registry-rebuild';
+  prepareWorkshopRegistryDeploymentHook,
+} from '../deployment/registry-metadata-hook';
 import {
   assertWorkshopRebaselineControlTarget,
   createWorkshopRebaselineControl,
@@ -36,6 +32,7 @@ import {
   type WorkshopRebaselineCloudflareEvidence,
 } from './rebaseline-cloudflare';
 import {
+  workshopRebaselineRegistryTableNames,
   workshopRebaselineReadinessContract,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -62,6 +59,7 @@ import {
   runWorkshopMigrations,
   type WorkshopMigrationSession,
 } from './safe-migration-runner';
+import { runWorkshopRegistryPublicationWindow } from './rebaseline-registry-publication';
 import {
   withWorkshopRebaselineRollback,
   withWorkshopRebaselineTransaction,
@@ -113,13 +111,15 @@ const activityRowSchema = z.object({
 }).strict();
 
 const registryWritableTables = new Set<string>(
-  emptyCloudflareRegistryRebuildTableNames,
+  workshopRebaselineRegistryTableNames,
 );
 
 const targetOrigins = Object.freeze({
   preview: 'https://preview.example.com',
   production: 'https://daoyuan.mayuworld.com',
 });
+const registryPublicationTimeoutMilliseconds = 240_000;
+const registryPublicationPollMilliseconds = 1_000;
 
 type OperatorSession = WorkshopRebaselineControlSession & WorkshopMigrationSession;
 
@@ -1243,7 +1243,7 @@ async function installRegistryWriteGuards(
   );
   if (
     tableNames.length === 0
-    || emptyCloudflareRegistryRebuildTableNames.some(
+    || workshopRebaselineRegistryTableNames.some(
       (table) => !tableNames.includes(table),
     )
   ) fail('REGISTRY_WRITE_GUARD_TABLE_CATALOG_INVALID', true);
@@ -1310,54 +1310,59 @@ async function publishEmptyRegistry(
     'registry-write-window',
   );
   await installRegistryWriteGuards(session);
-  let publicationAction = 'unknown';
-  let publicationFailure: unknown;
-  try {
-    await alterDatabaseReadOnly(session, input.target, false);
-    await terminateOtherDatabaseClients(session);
-    await verifyFreshConnectionReadOnly(input, 'off', true);
-    const response = await publishWorkshopRegistry(
-      resolveWorkshopRegistryPublishConfiguration(
-        input.target.environment,
-        'cloudflare',
-        input.environment,
-      ),
-    );
-    publicationAction = response.data.local.action.kind;
-  } catch (error) {
-    publicationFailure = error;
-  }
-
-  let refenceFailure: unknown;
-  try {
-    await alterDatabaseReadOnly(session, input.target, true);
-    await terminateOtherDatabaseClients(session);
-    await verifyFreshConnectionReadOnly(input, 'on');
-  } catch (error) {
-    refenceFailure = error;
-  }
-  if (refenceFailure !== undefined) {
-    throwWorkshopRebaselineOperationError(
-      refenceFailure,
-      publicationFailure === undefined ? [] : [publicationFailure],
-      {
-        code: 'REGISTRY_WRITE_FENCE_RESTORATION_FAILED',
-        mutationPerformed: true,
-      },
-    );
-  }
-  if (publicationFailure !== undefined) {
-    throwWorkshopRebaselineOperationError(publicationFailure, [], {
-      code: 'EMPTY_REGISTRY_PUBLICATION_FAILED',
-      mutationPerformed: true,
-    });
-  }
+  const hook = await withWorkshopRebaselineStage({
+    code: 'EMPTY_REGISTRY_PUBLICATION_FAILED',
+    mutationPerformed: true,
+  }, () => prepareWorkshopRegistryDeploymentHook({
+    accountId: input.cloudflare.accountId,
+    apiToken: input.cloudflare.apiToken,
+    target: input.target.environment,
+  }));
+  await runWorkshopRegistryPublicationWindow({
+    openWriteWindow: async () => {
+      await alterDatabaseReadOnly(session, input.target, false);
+      await terminateOtherDatabaseClients(session);
+      await verifyFreshConnectionReadOnly(input, 'off', true);
+    },
+    publishReconciliation: hook.publish,
+    waitForCertification: () => waitForPublishedRegistry(session, input),
+    restoreReadOnlyFence: async () => {
+      await alterDatabaseReadOnly(session, input.target, true);
+      await terminateOtherDatabaseClients(session);
+      await verifyFreshConnectionReadOnly(input, 'on');
+    },
+  });
   nextControl = await updateWorkshopRebaselineControlPhase(
     session,
     nextControl,
     'registry-rebuilt',
   );
-  return Object.freeze({ control: nextControl, publicationAction });
+  return Object.freeze({
+    control: nextControl,
+    publicationAction: 'card_manifests_changed',
+  });
+}
+
+async function waitForPublishedRegistry(
+  session: OperatorSession,
+  input: WorkshopRebaselineOperatorInput,
+): Promise<void> {
+  const deadline = Date.now() + registryPublicationTimeoutMilliseconds;
+  while (Date.now() < deadline) {
+    try {
+      await certifyRegistry(session, input);
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof WorkshopRebaselineError)
+        || error.code !== 'EMPTY_REGISTRY_CERTIFICATION_FAILED'
+      ) throw error;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, registryPublicationPollMilliseconds);
+    });
+  }
+  fail('EMPTY_REGISTRY_PUBLICATION_TIMEOUT', true);
 }
 
 function sha256(bytes: Uint8Array): string {

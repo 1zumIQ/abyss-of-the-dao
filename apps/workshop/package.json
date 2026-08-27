@@ -51,14 +51,6 @@
       "cloudflare": "./src/platform/providers/cloudflare/publication-image-verifier.ts",
       "default": "./src/platform/providers/vercel/publication-image-verifier.ts"
     },
-    "#workshop/provider/maintenance-relays": {
-      "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/maintenance-relays.ts",
-      "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/maintenance-relays.ts"
-    },
-    "#workshop/provider/maintenance-targets": {
-      "cloudflare": "./src/platform/providers/cloudflare/maintenance-targets.ts",
-      "default": "./src/platform/providers/vercel/maintenance-targets.ts"
-    },
     "#workshop/provider/observability-server": {
       "cloudflare": "./src/platform/providers/cloudflare/observability-server.ts",
       "default": "./src/platform/providers/vercel/observability-server.ts"
@@ -74,6 +66,11 @@
     "#workshop/provider/request-lifecycle": {
       "cloudflare": "./src/platform/providers/cloudflare/request-lifecycle.ts",
       "default": "./src/platform/providers/vercel/request-lifecycle.ts"
+    },
+    "#workshop/provider/registry-metadata-queue": {
+      "cloudflare-development": "./src/platform/providers/cloudflare/development/registry-metadata-queue.ts",
+      "cloudflare": "./src/platform/providers/cloudflare/registry-metadata-queue.ts",
+      "default": "./src/platform/providers/vercel/registry-metadata-queue.ts"
     },
     "#workshop/provider/preview-worker": {
       "cloudflare": "./src/platform/providers/client/cloudflare/preview-worker.ts",
@@ -94,10 +91,6 @@
     "#workshop/provider/registry-fetch": {
       "cloudflare": "./src/platform/providers/cloudflare/registry-fetch.ts",
       "default": "./src/platform/providers/vercel/registry-fetch.ts"
-    },
-    "#workshop/provider/scheduled-maintenance": {
-      "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/scheduled-maintenance.ts",
-      "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/scheduled-maintenance.ts"
     },
     "#workshop/provider/workflow-machine-route": {
       "cloudflare": "./src/platform/providers/cloudflare/workflow-machine-route.ts",
@@ -140,6 +133,8 @@
     "deploy:cloudflare:production": "tsx tooling/deployment/run.ts deploy cloudflare production",
     "deploy:vercel:preview": "tsx tooling/deployment/run.ts deploy vercel preview",
     "deploy:vercel:production": "tsx tooling/deployment/run.ts deploy vercel production",
+    "smoke:revalidation:preview": "tsx tooling/maintenance/consumer-revalidation-smoke.ts preview",
+    "smoke:revalidation:production": "tsx tooling/maintenance/consumer-revalidation-smoke.ts production",
     "check:vinext": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext check",
     "prepare:cloudflare": "tsx tooling/environment/prepare-cloudflare-source.ts",
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
@@ -183,11 +178,6 @@
     "env:run:production": "tsx tooling/environment/run-vercel-workshop-command.ts production",
     "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
-    "registry:rebuild-empty:cloudflare:preview": "node --conditions=react-server --import tsx tooling/registry/rebuild-empty-cloudflare-registry.ts preview",
-    "registry:rebuild-empty:cloudflare:production": "node --conditions=react-server --import tsx tooling/registry/rebuild-empty-cloudflare-registry.ts production",
-    "registry:publish:cloudflare:preview": "tsx tooling/registry/publish-registry.ts cloudflare preview",
-    "registry:publish:cloudflare:production": "tsx tooling/registry/publish-registry.ts cloudflare production",
-    "registry:publish:vercel:production": "tsx tooling/registry/publish-registry.ts vercel production",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
     "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
     "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",

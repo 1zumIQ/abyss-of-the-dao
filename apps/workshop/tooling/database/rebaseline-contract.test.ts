@@ -84,7 +84,6 @@ function gateInput(
     },
     capabilities: {
       exactPurgeInventory: 'verified',
-      emptyRegistryRebuild: 'available',
     },
     expected: {
       targetJournalRows: targetJournal,
@@ -177,9 +176,9 @@ describe('Workshop rebaseline contract', () => {
       position('require-compatible-preview-worker-version'),
     );
     expect(position('require-compatible-preview-worker-version')).toBeLessThan(
-      position('rebuild-empty-registry'),
+      position('publish-and-certify-empty-registry'),
     );
-    expect(position('rebuild-empty-registry')).toBeLessThan(
+    expect(position('publish-and-certify-empty-registry')).toBeLessThan(
       position('release-preview-write-fence-after-smoke'),
     );
   });
@@ -313,7 +312,6 @@ describe('Workshop rebaseline contract', () => {
       },
       capabilities: {
         exactPurgeInventory: 'unavailable',
-        emptyRegistryRebuild: 'unavailable',
       },
     }));
 
@@ -321,7 +319,6 @@ describe('Workshop rebaseline contract', () => {
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
       'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
       'DATABASE_HAS_OPEN_TRANSACTIONS',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
     ]);
   });

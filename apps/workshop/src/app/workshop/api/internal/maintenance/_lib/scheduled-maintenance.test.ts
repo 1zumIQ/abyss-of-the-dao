@@ -33,17 +33,12 @@ vi.mock('@/platform/observability/server/reporter', () => ({
 
 import { runWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
-const registryExecution = Object.freeze({
-  initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
-  action: { kind: 'none' as const, reason: 'descriptor_fresh' as const },
-});
-
 function runScheduled(
   scheduledAt: number,
   environment: 'development' | 'preview' | 'production',
 ) {
   return runWorkshopScheduledMaintenance(scheduledAt, environment, {
-    runRegistryMaintenance: mocks.registry,
+    sendRegistryReconciliation: mocks.registry,
   });
 }
 
@@ -69,7 +64,7 @@ describe('Workshop scheduled maintenance', () => {
       if (topic === 'asset_gc') throw new Error('GC Outbox unavailable');
       return { topic };
     });
-    mocks.registry.mockResolvedValue(registryExecution);
+    mocks.registry.mockResolvedValue(undefined);
 
     const result = await runScheduled(0, 'preview');
 
@@ -95,7 +90,7 @@ describe('Workshop scheduled maintenance', () => {
 
   it('reports domain overdue evidence without creating recovery work', async () => {
     mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
-    mocks.registry.mockResolvedValue(registryExecution);
+    mocks.registry.mockResolvedValue(undefined);
     mocks.overdueUpload.mockResolvedValue({ overdue: true });
 
     const result = await runScheduled(0, 'production');
@@ -113,9 +108,9 @@ describe('Workshop scheduled maintenance', () => {
     );
   });
 
-  it('settles and reports a rejected Registry route independently', async () => {
+  it('settles and reports a rejected Registry Queue handoff independently', async () => {
     mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
-    mocks.registry.mockRejectedValue(new Error('Registry route returned 503'));
+    mocks.registry.mockRejectedValue(new Error('Registry Queue send failed'));
 
     const result = await runScheduled(0, 'preview');
 
@@ -124,14 +119,14 @@ describe('Workshop scheduled maintenance', () => {
     expect(result.publicationCleanup.status).toBe('fulfilled');
     expect(result.registry).toMatchObject({
       status: 'rejected',
-      reason: expect.objectContaining({ message: 'Registry route returned 503' }),
+      reason: expect.objectContaining({ message: 'Registry Queue send failed' }),
     });
     expect(mocks.report).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
         boundary: 'scheduled',
         subsystem: 'registry',
-        operation: 'run_registry_maintenance',
+        operation: 'reconcile_registry_metadata_queue',
       }),
     );
   });

@@ -227,7 +227,7 @@ describe('Workshop Registry maintenance', () => {
       now: () => NOW,
     });
 
-    await expect(service.runMaintenance()).resolves.toMatchObject({
+    await expect(service.runCardManifestReconciliation()).resolves.toMatchObject({
       action: {
         kind: 'card_manifests_changed',
         requestId: IDS.request,
@@ -261,7 +261,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
@@ -289,7 +289,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
@@ -314,7 +314,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       action: { kind: 'snapshot_renewal', generation: '2' },
     });
     const preparation = port.prepareMaintenanceRequest.mock.calls[0]![0];
@@ -350,7 +350,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: {
         kind: 'card_manifests_changed',
         generation: '2',
@@ -391,7 +391,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed', generation: '2' },
     });
 
@@ -436,7 +436,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       initialDrain: {
         succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
         hasMore: true,
@@ -474,7 +474,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v52],
       now: () => NOW,
-    }).runMaintenance()).rejects.toMatchObject({
+    }).runCardManifestReconciliation()).rejects.toMatchObject({
       code: 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE',
       cause: {
         code: 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE',
@@ -516,7 +516,7 @@ describe('Workshop Registry maintenance', () => {
         publication: port,
         loadCardManifests: async () => [v51, v52],
         now: () => NOW,
-      }).runMaintenance()).rejects.toMatchObject({
+      }).runCardManifestReconciliation()).rejects.toMatchObject({
         code: 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
         cause: {
           code: 'REGISTRY_CARD_MANIFEST_DRIFT_RECOMPUTATION_FAILED',
@@ -549,7 +549,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       action: { kind: 'snapshot_renewal', generation: '2' },
     });
     expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
@@ -573,7 +573,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).rejects.toMatchObject({
+    }).runScheduledMaintenance()).rejects.toMatchObject({
       code: 'REGISTRY_MAINTENANCE_CURRENT_INVALID',
       cause: { code: 'REGISTRY_SNAPSHOT_NOT_YET_VALID' },
     });
@@ -610,7 +610,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).rejects.toMatchObject({
+    }).runScheduledMaintenance()).rejects.toMatchObject({
       code: 'REGISTRY_MAINTENANCE_CURRENT_INVALID',
     });
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
@@ -636,7 +636,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests,
       now: () => NOW,
-    }).runMaintenance()).rejects.toBe(untrusted);
+    }).runCardManifestReconciliation()).rejects.toBe(untrusted);
     expect(loadCardManifests).not.toHaveBeenCalled();
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
@@ -664,7 +664,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       initialDrain: {
         succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
         recoveredCount: 0,
@@ -678,7 +678,7 @@ describe('Workshop Registry maintenance', () => {
     );
   });
 
-  it('renews the exact current descriptor after a bounded drain reports backlog', async () => {
+  it('defers renewal while the bounded request drain still has backlog', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
@@ -704,22 +704,19 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runScheduledMaintenance()).resolves.toMatchObject({
       initialDrain: {
         succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
         recoveredCount: 0,
         hasMore: true,
       },
-      action: {
-        kind: 'snapshot_renewal',
-        recovery: 'recovered',
-      },
+      action: { kind: 'none', reason: 'backlog_remaining' },
     });
-    expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
     expect(events.filter((event) => event === 'drain')).toHaveLength(
       WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
     );
-    expect(events.filter((event) => event === 'renew')).toHaveLength(1);
+    expect(events).not.toContain('renew');
   });
 
   it('treats response-loss recovery as a completed drain before checking drift', async () => {
@@ -737,7 +734,7 @@ describe('Workshop Registry maintenance', () => {
       publication: port,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       initialDrain: { succeededCount: 1, recoveredCount: 1 },
       action: { kind: 'none' },
     });
@@ -773,14 +770,14 @@ describe('Workshop Registry maintenance', () => {
       publication: toB,
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed' },
     });
     await expect(createWorkshopRegistryMaintenanceService({
       publication: backToA,
       loadCardManifests: async () => [v51],
       now: () => NOW,
-    }).runMaintenance()).resolves.toMatchObject({
+    }).runCardManifestReconciliation()).resolves.toMatchObject({
       action: { kind: 'card_manifests_changed' },
     });
 

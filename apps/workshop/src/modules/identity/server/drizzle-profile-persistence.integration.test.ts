@@ -12,7 +12,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 
@@ -634,6 +634,48 @@ describe('Drizzle Workshop profile persistence', () => {
       publicDisplayName: 'Snow New',
       publicProjectionRevision: 1,
       publicProjectionChangedAt: new Date(observedAt.getTime() + 1).toISOString(),
+    });
+  });
+
+  it('hands a committed public-profile Registry request to the single Queue', async () => {
+    const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39f01';
+    const publicProjectionProducer = {
+      prepareCurrentPublisherProfile: vi.fn(async () => ({
+        requestId: registryRequestId,
+      })),
+    };
+    const deferRegistryRequest = vi.fn();
+    const service = createWorkshopIdentityService(
+      createDrizzleProfilePersistence(
+        execute,
+        publicProjectionProducer,
+        deferRegistryRequest,
+      ),
+      () => profileId,
+      () => observedAt,
+    );
+    const created = await service.withMutationActor(
+      session,
+      config,
+      async actor => commitWorkshopProfileMutation(actor.publisherId),
+    );
+
+    await expect(service.readActor(updatedSession, config)).resolves.toMatchObject({
+      profileId,
+      publisherId: created.actor.publisherId,
+    });
+
+    expect(publicProjectionProducer.prepareCurrentPublisherProfile)
+      .toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        created.actor.publisherId,
+      );
+    expect(deferRegistryRequest).toHaveBeenCalledExactlyOnceWith(
+      registryRequestId,
+    );
+    await expect(readPublicProjection()).resolves.toMatchObject({
+      publicDisplayName: 'Snow New',
+      publicProjectionRevision: 1,
     });
   });
 
