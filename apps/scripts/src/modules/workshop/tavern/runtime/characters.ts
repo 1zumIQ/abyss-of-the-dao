@@ -42,19 +42,11 @@ export type WorkshopRuntimeEntity = Readonly<{
   images: readonly ImageV2[];
 }>;
 
-export class WorkshopImagesUnavailableError extends Error {
-  readonly code = 'WORKSHOP_IMAGES_UNAVAILABLE' as const;
-
-  constructor() {
-    super('Workshop images are unavailable');
-    this.name = 'WorkshopImagesUnavailableError';
-  }
-}
-
 export type WorkshopContentRuntime = Readonly<{
   characters: WorkshopCharacters;
-  readImages(): ImageIndexV2;
-  replaceInstalledEntities(entities: readonly WorkshopRuntimeEntity[]): void;
+  replaceInstalledEntities(
+    entities: readonly WorkshopRuntimeEntity[],
+  ): ImageIndexV2 | null;
   clear(): void;
 }>;
 
@@ -271,7 +263,6 @@ function cacheResult<Value>(
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
-  let imageIndex: ImageIndexV2 | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
   const legacyCache = new Map<string, Promise<ReturnType<
     typeof uniqueLegacySelection
@@ -345,31 +336,24 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
 
   return Object.freeze({
     characters,
-    readImages(): ImageIndexV2 {
-      if (imageIndex === null) throw new WorkshopImagesUnavailableError();
-      return imageIndex;
-    },
     replaceInstalledEntities(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
-    ): void {
+    ): ImageIndexV2 | null {
       const nextInstalled = normalizedDisplayNames(
         runtimeEntities
           .filter(({ kind }) => kind === 'character')
           .map(({ displayName }) => displayName),
       );
       const nextImageIndex = createImageIndex(runtimeEntities);
-      if (
-        canonicalizeJson(nextInstalled) === canonicalizeJson(installed)
-        && canonicalizeJson(nextImageIndex) === canonicalizeJson(imageIndex)
-      ) return;
-      installed = nextInstalled;
-      imageIndex = nextImageIndex;
-      randomCache.clear();
-      legacyCache.clear();
+      if (canonicalizeJson(nextInstalled) !== canonicalizeJson(installed)) {
+        installed = nextInstalled;
+        randomCache.clear();
+        legacyCache.clear();
+      }
+      return nextImageIndex;
     },
     clear(): void {
       installed = Object.freeze([]);
-      imageIndex = null;
       randomCache.clear();
       legacyCache.clear();
     },

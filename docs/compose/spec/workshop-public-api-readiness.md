@@ -11,15 +11,17 @@ commits: e49af9bd778e6a9a9aebaec8eaef67a070e5a758..211327b78c8dd6f5394993ae9fda1
 > 本规格演进已经交付的
 > [`workshop-runtime-public-images-api.md`](./workshop-runtime-public-images-api.md)。原规格保留同步
 > `images` Getter 的历史交付证据；本文拥有 JS-Slash-Runner 跨脚本发现与动态图片 readiness 的
-> current-only 后续契约。设计已冻结；全部决定与受拒方案分别记录在本规格与配套 ADR。
+> current-only 后续契约。公开错误的后续 current-only 细化由
+> [`workshop-public-api-error-codes.md`](./workshop-public-api-error-codes.md) 拥有；本文中的错误语义已同步
+> 到该最终契约。设计已冻结；全部决定与受拒方案分别记录在本规格与配套 ADR。
 
 ## Report
 
 ### Delivered
 
 - 以冻结的 `open + getImages` facade 原子替换同步 `images` Getter；同 generation 共享 Host-owned
-  completion，refresh supersession 在 Host 内透明跟随最新 generation，失败、空结果与 disposed 都以现有
-  `WORKSHOP_IMAGES_UNAVAILABLE` 有限结束。
+  completion，refresh supersession 在 Host 内透明跟随最新 generation，失败、空结果与 disposed 都有限
+  结束；后续 current-only 细化将这些终态分别映射为 empty、invalid、read-failed 与 api-stale 四个公开码。
 - Host 只挂载冻结的内部 Runtime，并通过 `runtime.api` 把唯一 facade exact handoff 给 bootstrap；bootstrap
   在副作用前验证 required `initializeGlobal` 与 public-name ownership，再以
   `initializeGlobal('DaoyuanWorkshopAPI', runtime.api)` 唯一发布并 exact read back。
@@ -126,10 +128,10 @@ Workshop 尚未上线，公共图片入口属于显式 Workshop first-release cu
 facade 一旦通过 ownership 校验即可被发现；不得等待第一轮图片成功后才调用
 `initializeGlobal`，也不得在每次角色切换时把重复初始化事件当作 generation 事件。
 
-具体图片语义仍失败关闭：有效快照 resolve 为递归冻结的 `ImageIndexV2`；扫描完成但没有图片、
-ownership/ledger 歧义、非法内容或读取失败时 reject
-`WORKSHOP_IMAGES_UNAVAILABLE`。刷新中的暂时不可用不再立即 reject，而由 `getImages()` 等待 Host
-拥有的当前 generation completion。
+具体图片语义仍失败关闭：有效快照 resolve 为递归冻结的 `ImageIndexV2`；可信结果没有图片时 reject
+`WORKSHOP_IMAGES_EMPTY`，ownership/ledger 歧义或非法索引投影时 reject
+`WORKSHOP_IMAGES_INVALID`，宿主读取不能完成时 reject `WORKSHOP_IMAGES_READ_FAILED`。刷新中的暂时
+不可用不立即 reject，而由 `getImages()` 等待 Host 拥有的当前 generation completion。
 
 已确认拒绝以下组合：
 
@@ -201,11 +203,11 @@ A 已不是 current，便在 Host 内部继续等待 B；不向公共 API 暴露
 过期 A 结果。若 B 再被 C 替换，重复同一个 identity-check loop。因此每次成功返回都在内部
 current check 的线性化点属于当时的最新 generation。
 
-当前 generation 的 scan 成功时，先原子发布快照再 settle completion；无图、ownership/ledger 歧义、
-非法内容或读取失败时，记录该 generation 的 terminal unavailable 并 settle completion，当前及之后同一
-generation 的调用都 reject `WORKSHOP_IMAGES_UNAVAILABLE`。只有 Host 已有事件创建新 generation；
-`getImages()` 不会因失败自行重扫。`uninstall()` 则通过 [S2.4] 的 disposed terminal 立即结束当前
-completion 与所有保留调用。
+当前 attempt 的 completion 直接保存成功的冻结快照或 empty、invalid、read-failed 终态，不再先等待
+completion、再读取另一个可能丢失分类的 nullable 快照。当前及之后同一 attempt 的调用取得相同结果；
+只有 Host 已有事件创建新 attempt，`getImages()` 不会因失败自行重扫。`uninstall()` 则通过 [S2.4] 的
+api-stale terminal 立即结束当前 completion 与所有保留调用，旧 facade 拒绝
+`WORKSHOP_API_STALE`。
 
 ### [S2.6] 不为 bootstrap failure 增加第二公共协议
 
@@ -222,9 +224,9 @@ exact publication 和 foreign value 都不被误删。
 
 JS-Slash-Runner 的 wait primitive 没有 failure/cancellation channel，所以需要有界加载的第三方调用方可在
 `waitGlobalInitialized` 外层施加自己的 deadline；Workshop 不声称该 deadline 会取消 helper 内部的
-waiter。`getImages()` 也不内建任意超时：已知的 unavailable/disposed 终态必须 reject，业务层对持续
-generation churn 的等待上限由调用方决定。公共图片失败仍只使用
-`WORKSHOP_IMAGES_UNAVAILABLE`；不为 superseded 或 retained disposed facade 增加新的公共错误协议。
+waiter。`getImages()` 也不内建任意超时：已知终态必须 reject，业务层对持续 generation churn 的等待
+上限由调用方决定。公开错误只按第三方恢复动作区分 empty、invalid、read-failed 与 api-stale；不公开
+内部原因，也不为 superseded 增加错误分支。
 
 ## [S3] Preserved boundaries
 
@@ -251,6 +253,7 @@ generation churn 的等待上限由调用方决定。公共图片失败仍只使
 | D-004 | 重复 bootstrap、uninstall、重装如何发布或撤销 discovery | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，mutation drain 阶段阻止第二 Host，ACK 后新 bootstrap 创建并发布新 Runtime/API |
 | D-005 | generation completion 的替换、失败和并发等待语义 | Accepted | 同 generation 共享一个 Host completion；被替换的等待在内部跟随最新 generation，不暴露 retry 协议 |
 | D-006 | consumer 超时、bootstrap terminal failure 与诊断边界 | Accepted | 不增加公共 failure/status 协议；bootstrap owner 报告失败，有界等待由调用方外层 deadline 表达 |
+| D-007 | 图片失败按总码还是第三方恢复动作分类 | Accepted | 只公开 empty、invalid、read-failed、api-stale 四码；内部原因与 supersession 不外泄 |
 
 ## [S5] Verification boundary
 
@@ -259,8 +262,8 @@ generation churn 的等待上限由调用方决定。公共图片失败仍只使
 - 浏览器回归覆盖 consumer 先等待、publisher 后初始化，以及 publisher 先初始化、consumer 后等待；
   两种顺序都取得 exact frozen facade。
 - Host 测试覆盖冷启动等待、已完成快照立即 resolve、并发调用共享 scan、A → B generation 替换、
-  空/非法/失败终止、mutation-deferred rebootstrap、uninstall settlement、ACK 前 replacement 拒绝与 ACK 后
-  重装。
+  empty/invalid/read-failed/api-stale 精确分类、mutation-deferred rebootstrap、uninstall settlement、ACK 前
+  replacement 拒绝与 ACK 后重装；同一 attempt 的分类稳定，superseded 透明跟随。
 - contract 测试证明公共 facade 只有 `open` 与 `getImages`，`open` identity 继续等于 Runtime 的同一
   closure，旧 `images` own Getter 不存在，第三方所有权碰撞在副作用前失败关闭。
 - 指南与架构文档使用 `await waitGlobalInitialized(...)` 后再读取全局、随后

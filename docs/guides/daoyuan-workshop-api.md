@@ -49,14 +49,25 @@ try {
 
   console.log(image?.url);
 } catch (error) {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && error.code === 'WORKSHOP_IMAGES_UNAVAILABLE'
-  ) {
-    console.warn('Workshop 图片暂不可用');
-  } else {
-    throw error;
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? error.code
+    : undefined;
+
+  switch (code) {
+    case 'WORKSHOP_IMAGES_EMPTY':
+      // 当前角色没有 Workshop 图片，使用插件自己的备用内容。
+      break;
+    case 'WORKSHOP_IMAGES_INVALID':
+      // 提示用户打开工坊，检查或重新应用当前角色的内容。
+      break;
+    case 'WORKSHOP_IMAGES_READ_FAILED':
+      // 本次读取失败；使用备用内容，并提示用户刷新页面后重试。
+      break;
+    case 'WORKSHOP_API_STALE':
+      // 旧 API 已失效；重新执行全局发现流程后再读取当前 API。
+      break;
+    default:
+      throw error;
   }
 }
 ```
@@ -64,9 +75,17 @@ try {
 `getImages()` 会等待当前角色的图片数据可用，然后返回一个只读的 ImageIndex v2。如果等待期间用户切换了
 角色，调用会继续等待新角色的数据，不会返回切换前的结果。
 
-当当前角色没有可用图片，或图片数据读取、校验失败时，Promise 会以
-`WORKSHOP_IMAGES_UNAVAILABLE` 拒绝。调用方应将它视为“图片暂不可用”，不要假设 API 会返回一个空索引，
-也不应依赖错误对象的 message、stack 或具体构造函数。
+无法返回图片索引时，Promise 会以以下错误码之一拒绝：
+
+| 错误码 | 含义 | 建议处理 |
+| --- | --- | --- |
+| `WORKSHOP_IMAGES_EMPTY` | 当前角色没有可用的 Workshop 图片 | 使用插件自己的备用内容；当前状态不变时无需反复重试 |
+| `WORKSHOP_IMAGES_INVALID` | 当前角色的 Workshop 图片配置无法通过校验 | 使用备用内容，并提示用户打开工坊检查或重新应用当前角色的内容 |
+| `WORKSHOP_IMAGES_READ_FAILED` | 本次无法读取图片数据 | 使用备用内容，并提示用户刷新页面；只在页面或角色状态变化后重试 |
+| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 重新调用 `waitGlobalInitialized()`，再从当前脚本环境读取新的 `DaoyuanWorkshopAPI` |
+
+错误对象只有 `code` 是稳定的公开字段。不要依赖 `message`、`stack`、具体构造函数、`cause` 或其他未记录
+字段；也不要把某个错误码当作固定时间后必然成功的重试提示。
 
 `getImages()` 不设置通用超时。如果插件必须在限定时间内结束等待，应在调用外层实现自己的超时策略。
 
@@ -105,7 +124,7 @@ const image = query(index)
 返回调用完成时当前角色可用的图片索引。
 
 - 成功：resolve 一个只读的 ImageIndex v2；
-- 不可用：reject，错误码为 `WORKSHOP_IMAGES_UNAVAILABLE`；
+- 无法返回索引：reject，`code` 为本文列出的四个错误码之一；
 - 每次调用表示一次当前数据读取，不提供持续订阅。
 
 ## TypeScript
@@ -114,6 +133,16 @@ const image = query(index)
 
 ```typescript
 import type { ImageIndex } from 'daoyuan-images/types';
+
+type DaoyuanWorkshopApiErrorCode =
+  | 'WORKSHOP_IMAGES_EMPTY'
+  | 'WORKSHOP_IMAGES_INVALID'
+  | 'WORKSHOP_IMAGES_READ_FAILED'
+  | 'WORKSHOP_API_STALE';
+
+interface DaoyuanWorkshopApiError {
+  readonly code: DaoyuanWorkshopApiErrorCode;
+}
 
 interface DaoyuanWorkshopAPI {
   readonly open: () => void;
@@ -128,7 +157,8 @@ declare global {
 ```
 
 全局属性在工坊加载前可能不存在，所以类型应保留 `undefined`，并继续通过
-`waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现它。
+`waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现它。捕获异常时应从 `unknown` 检查 `code`，不要用
+`instanceof` 判断错误；上面的 `DaoyuanWorkshopApiError` 只描述受支持的公开字段。
 
 ## 支持范围
 
@@ -137,7 +167,8 @@ declare global {
 - 全局名称 `DaoyuanWorkshopAPI`；
 - `open()` 和 `getImages()` 的签名与本文描述的行为；
 - ImageIndex v2 数据格式；
-- `WORKSHOP_IMAGES_UNAVAILABLE` 错误码。
+- `WORKSHOP_IMAGES_EMPTY`、`WORKSHOP_IMAGES_INVALID`、`WORKSHOP_IMAGES_READ_FAILED` 和
+  `WORKSHOP_API_STALE` 错误码，以及错误对象的 `code` 字段。
 
 本文未列出的内容都不是公开接口，可能随版本变化。如果需要其他能力，请向道渊工坊提出公开 API 需求，
 不要依赖偶然可访问的实现细节。
