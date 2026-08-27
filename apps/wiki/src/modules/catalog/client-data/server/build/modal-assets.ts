@@ -161,6 +161,7 @@ async function getCharacterAssetResource(
     }
 
     return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
+      type: 'wiki',
       sourceVersion: version,
       character: projectCharacterAssetOrigin(file.character, resolveBuildAssetOrigin()),
       versionsWithCharacter: availability.versions,

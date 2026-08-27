@@ -3,12 +3,13 @@
 import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { type ReactNode, useCallback, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useMemo } from 'react';
+import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
-import { ModalBackdrop, useModalFocusContainment, useModalRouteSession } from '@/modules/catalog/modal/client';
+import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
@@ -70,9 +71,6 @@ export function LoreModalShell({
   surface,
   routeAdapter: routeAdapterOverride,
 }: LoreModalShellProps) {
-  const focusScopeRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const canonicalPath = loreEntryPath(version, entry) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
@@ -107,50 +105,27 @@ export function LoreModalShell({
     prefetchLinkedModalRoute(link.href);
   }, [canonicalPath, prefetchLinkedModalRoute]);
 
-  useModalFocusContainment({
-    scopeRef: focusScopeRef,
-    dialogRef,
-    initialFocusRef: closeButtonRef,
-    enabled: !isOpeningCancelled,
-    onEscape: closeModal,
-  });
-
   if (isOpeningCancelled) return null;
 
   return (
-    <ModalBackdrop onDismiss={closeModal}>
-      <div ref={focusScopeRef} className="l-modal-wrapper">
-        <section
-          ref={dialogRef}
-          className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal is-idle"
-          role="dialog"
-          aria-modal="true"
-          aria-label={entry.title}
-          tabIndex={0}
-        >
-          <div className="c-character-modal__absolute-controls">
-            {surfacePolicy.showWikiLink ? (
-              <EmbedWikiLink href={canonicalPath} />
-            ) : null}
-            <Button
-              ref={closeButtonRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-              aria-label="关闭详情"
-              onClick={closeModal}
-            >
-              <X aria-hidden="true" className="size-5" />
-            </Button>
-          </div>
-          {modalNavigationDepth > 0 ? (
+    <ModalFrame
+      ariaLabel={entry.title}
+      onRequestClose={closeModal}
+      dialogClassName="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal is-idle"
+      controlsClassName="c-character-modal__absolute-controls"
+      closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
+      closeIcon={<X aria-hidden="true" className="size-5" />}
+      controls={surfacePolicy.showWikiLink ? (
+        <EmbedWikiLink href={canonicalPath} />
+      ) : null}
+      beforeContent={modalNavigationDepth > 0 ? (
             <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
               <ArrowLeft aria-hidden="true" className="size-5" />
             </LoreModalBackButton>
-          ) : null}
+      ) : null}
+    >
 
-          <div className="c-character-modal__content c-lore-modal__content c-scroll-region">
+      <div className="c-character-modal__content c-lore-modal__content c-scroll-region">
             <div className="c-character-modal__summary c-lore-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
@@ -184,9 +159,7 @@ export function LoreModalShell({
               onIntentPrefetchCharacterLink={prefetchModalLink}
               onIntentPrefetchLoreLink={prefetchModalLink}
             />
-          </div>
-        </section>
       </div>
-    </ModalBackdrop>
+    </ModalFrame>
   );
 }

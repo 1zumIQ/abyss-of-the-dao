@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 import {
+  packageIdSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@/modules/content/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+} from '@/modules/content/domain/manifest';
+import { workshopDymodEntryIdSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
 export const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 export const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
@@ -95,6 +96,17 @@ export function workshopExactReleasePagePath(
   rawVersion: string,
 ): string {
   return `${workshopPackagePagePath(rawPackageId)}/releases/${encodeSegment(version(rawVersion))}`;
+}
+
+export function workshopModalEntryEmbedPath(
+  rawPackageId: string,
+  rawVersion: string,
+  rawEntryId: string,
+): string {
+  const canonicalPackageId = packageId(rawPackageId);
+  const canonicalVersion = version(rawVersion);
+  const entryId = workshopDymodEntryIdSchemaV1.parse(rawEntryId);
+  return `${WORKSHOP_REGISTRY_PAGE_ROOT}/embed/packages/${encodeSegment(canonicalPackageId)}/releases/${encodeSegment(canonicalVersion)}/entries/${encodeSegment(entryId)}`;
 }
 
 export function workshopPublisherPagePath(rawPublisherId: string): string {

@@ -16,21 +16,16 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/modules/catalog/modal/character/CharacterModalShell', () => ({
-  CharacterModalShell: ({ character, surface }: { character: { name: string }; surface: string }) => (
-    <div data-testid="character-modal" data-surface={surface}>
-      {character.name}
-    </div>
-  ),
-  MissingCharacterModalShell: ({ name, surface }: { name: string; surface: string }) => (
-    <div data-testid="missing-character-modal" data-surface={surface}>
-      {name}
+vi.mock('@/modules/catalog/modal/character/ModalCharacterRouteView', () => ({
+  ModalCharacterRouteView: ({ data, surface }: { data: { canonicalName: string; kind: string }; surface: string }) => (
+    <div data-testid="character-modal" data-kind={data.kind} data-surface={surface}>
+      {data.canonicalName}
     </div>
   ),
 }));
 
-vi.mock('@/modules/catalog/modal/embed/client', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/catalog/modal/embed/client')>(),
+vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/catalog/embed/ui/modal-bridge')>(),
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}
@@ -72,7 +67,7 @@ describe('CharacterEmbedPage', () => {
     })).rejects.toThrow('NEXT_REDIRECT:/embed/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
-  it('passes the embed route adapter into missing-character modal state', async () => {
+  it('renders the static manifest missing-version projection inside the embed surface', async () => {
     const ui = await CharacterEmbedPage({
       params: Promise.resolve({ version: 'v49', name: '璃宫花火' }),
     });
@@ -80,6 +75,7 @@ describe('CharacterEmbedPage', () => {
     render(ui);
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByTestId('missing-character-modal')).toHaveAttribute('data-surface', 'embed');
+    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-surface', 'embed');
+    expect(screen.getByTestId('character-modal')).toHaveAttribute('data-kind', 'missing-in-version');
   });
 });

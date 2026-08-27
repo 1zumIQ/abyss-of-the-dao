@@ -2,6 +2,9 @@
 
 import {
   forwardRef,
+  useCallback,
+  useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ForwardRefExoticComponent,
@@ -69,6 +72,8 @@ export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> 
   fill?: boolean;
   fallback?: ReactNode;
   loadingFallback?: ReactNode;
+  /** Reports the first decoded backing or original layer that can be painted. */
+  onPresentationReady?: () => void;
   onLoad?: ImageProps['onLoad'];
   onError?: ImageProps['onError'];
 };
@@ -238,6 +243,7 @@ export function createImageComponents(
       className,
       style,
       alt,
+      onPresentationReady,
       onLoad,
       onError,
       ...imageProps
@@ -247,21 +253,30 @@ export function createImageComponents(
       const [failedHandoffResource, setFailedHandoffResource] = useState<string>();
       const [loadedOriginalSource, setLoadedOriginalSource] = useState<string>();
       const [failedOriginalSource, setFailedOriginalSource] = useState<string>();
+      const presentedSourceRef = useRef<string | undefined>(undefined);
       const sourceUrl = source?.url.trim();
+      const matchingHandoffResource = handoff && handoff.sourceUrl.trim() === sourceUrl
+        ? handoff.resourceUrl.trim()
+        : undefined;
+      const candidateHandoffResource = matchingHandoffResource
+        || (sourceUrl ? decodedImageHandoffFor(sourceUrl) : undefined);
+      const handoffResource = candidateHandoffResource
+        && candidateHandoffResource !== failedHandoffResource
+        ? candidateHandoffResource
+        : undefined;
+      const reportPresentationReady = useCallback(() => {
+        if (!sourceUrl || presentedSourceRef.current === sourceUrl) return;
+        presentedSourceRef.current = sourceUrl;
+        onPresentationReady?.();
+      }, [onPresentationReady, sourceUrl]);
+      useEffect(() => {
+        if (handoffResource) reportPresentationReady();
+      }, [handoffResource, reportPresentationReady]);
 
       if (!source || !sourceUrl || failedOriginalSource === sourceUrl) return fallback;
 
       const thumbnailDimensions = progressiveImageThumbnailDimensions(source);
       const originalLoaded = loadedOriginalSource === sourceUrl;
-      const matchingHandoffResource = handoff?.sourceUrl.trim() === sourceUrl
-        ? handoff.resourceUrl.trim()
-        : undefined;
-      const candidateHandoffResource = matchingHandoffResource
-        || decodedImageHandoffFor(sourceUrl);
-      const handoffResource = candidateHandoffResource
-        && candidateHandoffResource !== failedHandoffResource
-        ? candidateHandoffResource
-        : undefined;
       const deterministicThumbnailResource = thumbnailDimensions
         ? getImageRequest({ src: sourceUrl, ...thumbnailDimensions }).src.trim()
         : undefined;
@@ -302,6 +317,7 @@ export function createImageComponents(
                   event.currentTarget.currentSrc || event.currentTarget.src,
                 );
                 if (!handoffResource) setLoadedThumbnailSource(sourceUrl);
+                reportPresentationReady();
               }}
               onError={() => {
                 if (handoffResource) setFailedHandoffResource(handoffResource);
@@ -327,6 +343,7 @@ export function createImageComponents(
               data-image-layer="original"
               onLoad={(event) => {
                 setLoadedOriginalSource(sourceUrl);
+                reportPresentationReady();
                 onLoad?.(event);
               }}
               onError={(event) => {

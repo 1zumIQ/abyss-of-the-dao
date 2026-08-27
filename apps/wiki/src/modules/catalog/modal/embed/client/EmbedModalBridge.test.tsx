@@ -8,7 +8,7 @@ import {
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
-import { EmbedModalBridge } from './index';
+import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 const nonParentMessageSource = { postMessage: vi.fn() } as unknown as MessageEventSource;
