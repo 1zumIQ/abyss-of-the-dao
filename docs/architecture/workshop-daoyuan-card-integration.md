@@ -228,9 +228,11 @@ const images = await workshop.getImages();
 Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`，普通 Worldbook
 注册为 `type: "sect"`，两者都原样使用发布 entry 的 ordered exact Images。同名同类型实体按
 稳定 package/release/entry 顺序合并并对完整 Image 去重；同一名称同时成为 `character` 与
-`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；ownership 歧义、无可用图片、刷新失败、
-读取失败或 Runtime 已卸载时，`getImages()` 拒绝 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回部分、
-陈旧或空的非法 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
+`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；`getImages()` 按调用方可采取的动作区分失败：
+可信结果没有图片为 `WORKSHOP_IMAGES_EMPTY`，ownership/ledger 或索引投影无效为
+`WORKSHOP_IMAGES_INVALID`，宿主读取或订阅失败为 `WORKSHOP_IMAGES_READ_FAILED`，卸载后保留的旧
+facade 为 `WORKSHOP_API_STALE`。公开错误只承诺 `code`，原始诊断仍留在内部 owner；任何失败都不会
+返回部分、陈旧或伪造的空 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
 随机角色池与公共图片索引分别投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
 筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片

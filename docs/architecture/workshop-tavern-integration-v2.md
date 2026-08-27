@@ -1482,7 +1482,11 @@ modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridg
 第三方先用 JS-Slash-Runner 的 `waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现公开入口，再调用
 `getImages()` 等待 Host 当前角色代的刷新。发现就绪与数据就绪是两层协议；不增加固定延迟、轮询、
 状态事件或第二个 ready facade。等待期间若角色代被取代，调用继续跟随最新代，过期扫描不会发布或
-返回。卸载使旧 facade 永久失效；重新安装会创建并发布新的冻结身份。公共图片索引从当前角色有效
+返回。当前角色可信结果没有图片、Workshop 数据不能安全投影索引、宿主读取失败、旧 facade 已失效时，
+分别拒绝 `WORKSHOP_IMAGES_EMPTY`、`WORKSHOP_IMAGES_INVALID`、`WORKSHOP_IMAGES_READ_FAILED`、
+`WORKSHOP_API_STALE`；只公开稳定 `code`，内部阶段、标识和原始异常仍由现有诊断 owner 持有。角色代或
+bridge 被取代不形成公共错误，而由同一次调用透明跟随。卸载使旧 facade 永久失效；重新安装会创建并
+发布新的冻结身份。公共图片索引从当前角色有效
 Workshop managed Worldbook、binding 与 ledger 读取所有 enabled Worldbook/Character：普通
 Worldbook 映射为 `sect`，Character 映射为 `character`，exact Image 原样注册；同名跨类型冲突
 导致整次刷新失败关闭。随机候选则独立筛选 Character，普通 Worldbook 即使有图片也不会进入 rand。

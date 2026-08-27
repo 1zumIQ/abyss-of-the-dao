@@ -1198,7 +1198,10 @@ describe('Workshop Tavern parent host', () => {
       reader.mockResolvedValueOnce([]);
       notifyChatChanged();
       await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_IMAGES_EMPTY',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_EMPTY',
       });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
@@ -1210,11 +1213,36 @@ describe('Workshop Tavern parent host', () => {
         data: { entities: { [secondName]: expect.any(Object) } },
       });
 
-      const refreshError = new TypeError('ambiguous ownership');
+      reader.mockResolvedValueOnce([
+        secondCharacter,
+        {
+          ...secondCharacter,
+          packageId: 'mod:host-conflicting-worldbook',
+          entryId: 'entry-conflicting-worldbook',
+          kind: 'worldbook',
+        },
+      ]);
+      notifyChatChanged();
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_INVALID',
+      });
+
+      reader.mockRejectedValueOnce(
+        new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
+      );
+      notifyChatChanged();
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_INVALID',
+      });
+
+      const refreshError = new TypeError('host read failure');
       reader.mockRejectedValueOnce(refreshError);
       notifyChatChanged();
       await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
       });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
@@ -1226,6 +1254,29 @@ describe('Workshop Tavern parent host', () => {
     } finally {
       consoleError.mockRestore();
       reader.mockRestore();
+    }
+  });
+
+  it('classifies a lifecycle subscription failure as an image read failure', async () => {
+    const subscriptionError = new TypeError('fixture subscription failure');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      installBridge(undefined, undefined, () => {
+        throw subscriptionError;
+      });
+
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+
+      await expect(runtime.api.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
+      });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('content runtime lifecycle subscription'),
+        subscriptionError,
+      );
+    } finally {
+      consoleError.mockRestore();
     }
   });
 
@@ -1326,10 +1377,10 @@ describe('Workshop Tavern parent host', () => {
       expect(() => runtime.registerBridge(registration('release-3')))
         .toThrow('Workshop runtime has been disposed');
       await expect(pendingImages).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_API_STALE',
       });
       await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_API_STALE',
       });
       publicApi.open();
       expect(document.getElementById(modalId)).toBeNull();
@@ -1404,7 +1455,7 @@ describe('Workshop Tavern parent host', () => {
     expect(() => first.registerBridge(registration('release-3')))
       .toThrow('Workshop runtime has been disposed');
     await expect(first.api.getImages()).rejects.toMatchObject({
-      code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+      code: 'WORKSHOP_API_STALE',
     });
 
     const replacement = installWorkshopTavernHost(registration('release-3'));
@@ -1456,10 +1507,10 @@ describe('Workshop Tavern parent host', () => {
       runtime.uninstall();
 
       await expect(pending).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_API_STALE',
       });
       await expect(runtime.api.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+        code: 'WORKSHOP_API_STALE',
       });
       finishScan([staleCharacter]);
       await Promise.resolve();

@@ -878,6 +878,43 @@ async function readWorkshopRuntimeMounts(page: Page) {
   });
 }
 
+async function readWorkshopImagesErrorCode(
+  page: Page,
+  source: 'current' | 'initial',
+): Promise<unknown> {
+  return page.evaluate(async (selectedSource) => {
+    const target = window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    };
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const api = selectedSource === 'initial'
+      ? target.__workshopTavernFixture?.initialPublicApi
+      : (runner?.contentWindow as (Window & Record<string, unknown>) | null)
+        ?.DaoyuanWorkshopAPI;
+    if (
+      typeof api !== 'object'
+      || api === null
+      || !('getImages' in api)
+      || typeof api.getImages !== 'function'
+    ) {
+      throw new TypeError('Daoyuan Workshop API is unavailable');
+    }
+    const getImages = (
+      api as Readonly<{ getImages(): Promise<unknown> }>
+    ).getImages;
+    try {
+      await getImages();
+      return undefined;
+    } catch (error) {
+      return typeof error === 'object' && error !== null && 'code' in error
+        ? error.code
+        : undefined;
+    }
+  }, source);
+}
+
 async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const runner = document.querySelector<HTMLIFrameElement>(
@@ -933,6 +970,9 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     keys: ['getImages', 'open'],
     ownsImages: false,
   });
+  expect(await readWorkshopImagesErrorCode(page, 'current')).toBe(
+    'WORKSHOP_IMAGES_EMPTY',
+  );
   await page.evaluate(() => {
     const target = window as typeof window & {
       __workshopTavernFixture: TavernFixture;
@@ -1025,6 +1065,9 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     legacyRuntime: false,
     legacyCharacters: false,
   });
+  expect(await readWorkshopImagesErrorCode(page, 'initial')).toBe(
+    'WORKSHOP_API_STALE',
+  );
 
   await invokeCachedWorkshopControllerInstall(page, cachedControllerUrl);
   expect(await readWorkshopRuntimeMounts(page)).toEqual({

@@ -52,6 +52,7 @@ import {
 } from '../domain';
 import {
   WorkshopTavernController,
+  WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeEntities,
 } from './controller';
 
@@ -2156,6 +2157,9 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('reads enabled entity images only from valid current ownership', async () => {
+    await expect(readWorkshopTavernRuntimeEntities(new FakeAdapter()))
+      .resolves.toEqual([]);
+
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -2239,9 +2243,8 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    await expect(readWorkshopTavernRuntimeEntities(adapter)).resolves.toEqual(
-      [],
-    );
+    await expect(readWorkshopTavernRuntimeEntities(adapter)).rejects
+      .toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     const oldLedgerSnapshot = await capture(harness);
     const reverifiedPlan = characterPlan(oldLedgerSnapshot.snapshotId);
     await harness.send({

@@ -6,6 +6,7 @@
 >
 > 设计规格：
 > [`../compose/spec/workshop-public-api-readiness.md`](../compose/spec/workshop-public-api-readiness.md)
+> [`../compose/spec/workshop-public-api-error-codes.md`](../compose/spec/workshop-public-api-error-codes.md)
 >
 > 演进自：
 > [`../compose/spec/workshop-runtime-public-images-api.md`](../compose/spec/workshop-runtime-public-images-api.md)
@@ -45,8 +46,8 @@ Accepted。
 1. `waitGlobalInitialized('DaoyuanWorkshopAPI')` 完成只表示通过 Workshop Host ownership 校验的冻结
    facade 已安装。它不表示当前角色有图片，也不表示当前 generation scan 成功。
 2. 图片 readiness 只由 `DaoyuanWorkshopAPI.getImages(): Promise<ImageIndexV2>` 表达。
-   `getImages()` 加入 Host 当前 generation 的 scan，返回完成时有效的冻结快照，或在无图、非法、
-   失败等 terminal 状态 reject `WORKSHOP_IMAGES_UNAVAILABLE`。
+   `getImages()` 加入 Host 当前 generation 的 scan，返回完成时有效的冻结快照；不能返回索引时，按
+   D-007 拒绝一个可指导第三方恢复动作的公开错误码。
 3. `initializeGlobal` 在 facade 可安全发现时使用；不得推迟到第一轮图片成功，也不得在每次角色切换
    时把 global initialization event 当作内容 generation event。
 4. 同步 `images` Getter 被 current-only 替换，不保留 Promise Getter、`ready() + images`、alias、
@@ -112,9 +113,9 @@ Accepted。
    `GENERATION_SUPERSEDED` 或要求第三方重试。
 3. stale generation 即使稍后读取完成也不得发布或返回结果。一次成功的 `getImages()` 只在
    确认所等 completion 仍是 current 后返回递归冻结快照。
-4. 当前 scan 成功时先原子发布快照，再 settle completion。无图、歧义、非法内容或读取失败则
-   记录该 generation 的 terminal unavailable 并 settle；当前及之后同 generation 的调用都 reject
-   `WORKSHOP_IMAGES_UNAVAILABLE`，不由 `getImages()` 自行重扫。
+4. 当前 attempt 的 completion 直接保存 terminal 分类或成功的冻结快照，不再在 completion 结束后从
+   第二个 nullable 快照读取。无图、歧义、非法内容或读取失败按 D-007 分类并 settle；当前及之后同
+   attempt 的调用得到相同分类，不由 `getImages()` 自行重扫。
 5. `uninstall()` 通过 disposed terminal settle 当前 completion，使 pending 和未来的 retained-facade 调用都
    有限结束。
 
@@ -134,8 +135,23 @@ Accepted。
 4. JS-Slash-Runner 的 wait 没有 failure/cancellation channel。需要 bounded discovery 的调用方在外层施加
    自己的 deadline；Workshop 不声称该 deadline 会取消 helper 内部 waiter。`getImages()` 同样不
    内建通用 timeout。
-5. 公共图片失败保持一个 `WORKSHOP_IMAGES_UNAVAILABLE` 代码；无图、扫描失败与已 disposed 的
-   retained facade 都以该终态结束。supersession 按 D-005 在内部跟随，不新增公共错误分支。
+
+### D-007：公共图片失败按第三方恢复动作分类
+
+Accepted。
+
+1. `getImages()` 只公开四个 current-only 错误码：可信结果没有图片为
+   `WORKSHOP_IMAGES_EMPTY`，Workshop 数据不能安全生成完整 ImageIndex v2 为
+   `WORKSHOP_IMAGES_INVALID`，宿主读取无法完成为 `WORKSHOP_IMAGES_READ_FAILED`，调用已终止旧
+   facade 为 `WORKSHOP_API_STALE`。
+2. 删除 `WORKSHOP_IMAGES_UNAVAILABLE`，不保留 umbrella code、alias、历史 reader 或双重错误面。
+   Workshop 尚未上线，所有 producer、fixture、文档与 consumer 一次切换。
+3. 公开错误只承诺 `code`。不公开内部 reason、stage、field、identifier、原始异常、`cause`、
+   `retryable` 或可变 metadata；现有 console diagnostic owner 继续持有排查所需的内部错误。
+4. Host 在读取信息仍完整的最窄边界完成一次分类。可信空结果不得和非法数据混合，分类失败不得降级为
+   `empty`，任何失败都不得发布陈旧、部分或伪造的空索引。
+5. supersession 仍按 D-005 在内部透明跟随，不增加公共错误。相同 attempt 的终态保持稳定；只有既有
+   Host 生命周期事件能创建下一 attempt，公开 API 不新增 retry 方法或第二状态机。
 
 ## Rejected alternatives
 
@@ -170,6 +186,10 @@ Accepted。
   JS-Slash-Runner 已创建的 waiter；对 pre-launch 需求属于过度设计。
 - **在 `getImages()` 内嵌固定 timeout**：Host 无法为所有第三方决定一个正确 deadline，并会把持续
   generation 变更与真实内容失败混为同一错误。
+- **继续只使用一个 `WORKSHOP_IMAGES_UNAVAILABLE`**：把无图片、配置无效、宿主失败和旧 API 混成
+  同一个恢复动作，迫使第三方依赖 message 或盲目重试。
+- **按内部扫描模块和失败阶段继续细分错误码**：会把 ownership、ledger、Worldbook、bridge、session
+  等实现结构变成公共契约；四个行动级分类已足以让第三方选择 fallback、用户修复、宿主恢复或重新发现。
 
 ## Consequences
 
@@ -179,6 +199,7 @@ Accepted。
 - 每个第三方调用以一次 `await getImages()` 原子表达当前内容等待和读取；
 - `open()` 在无图或图片失败时仍可使用；
 - Host 可以让并发调用共享既有 scan，并在角色切换时统一处理 stale generation；
+- 第三方可以仅凭稳定 `code` 区分无需重试、用户修复、宿主恢复和重新发现 API；
 - 公共示例不再依赖固定 100ms 延时或一次性同步读取时机。
 
 ### Costs
@@ -195,7 +216,8 @@ Accepted。
   Workshop 伪造第二契约；
 - Host 需要显式 completion/supersession settlement，不能只用 generation number 丢弃旧返回值。
 - 若角色或 bridge 连续变更，单次 `getImages()` 会跟随最新 generation，直到某个当前 generation
-  进入成功、unavailable 或 disposed 终态；它不自带 deadline。
+  进入成功、empty、invalid、read-failed 或 api-stale 终态；它不自带 deadline。
+- 第三方需要处理四个行动级错误码；作为交换，不必理解内部读取阶段或解析错误。
 
 ## Decision log
 
@@ -207,6 +229,7 @@ Accepted。
 | D-004 | 重复 bootstrap、uninstall、重装的 publish/unpublish 语义 | Accepted | 存活期内 same-facade publish 幂等；uninstall 终结旧 identity，mutation drain 阶段阻止第二 Host，ACK 后创建并发布新 Runtime/API |
 | D-005 | 当前 generation 的共享 completion 与 supersession | Accepted | 同 generation 共享 Host completion；等待在内部透明跟随最新 attempt，不向外暴露 retry 协议 |
 | D-006 | bootstrap failure、无限 wait 与 consumer deadline | Accepted | 不增加公共 failure/status 协议；owner 报告失败，bounded wait 由 consumer 外层 deadline 表达 |
+| D-007 | 图片失败按一个总码还是按第三方动作分类 | Accepted | 只公开 empty、invalid、read-failed、api-stale 四码；内部原因与 supersession 不外泄 |
 
 ## What we give up
 
@@ -223,6 +246,8 @@ Accepted。
 - facade 只有 `open` 与 `getImages`，且 `open` 继续复用 Host 同一 closure；
 - 冷启动、角色 refresh、mutation-deferred rebootstrap、并发调用、失败、uninstall 与重装均有明确
   settlement，不出现陈旧返回或永久悬挂；
+- empty、invalid、read-failed 与 retained stale API 精确映射到四个公开错误码；同一 attempt 分类稳定，
+  supersession 继续透明跟随，错误对象不携带内部原因或原始异常；
 - JS-Slash-Runner-compatible 浏览器 fixture 验证真实父窗口属性、初始化事件和 iframe Getter，而不是
   预先注入假的 public global；
 - Scripts focused/full tests、typecheck/lint、asset build、module boundaries 与相关浏览器验证通过；远端

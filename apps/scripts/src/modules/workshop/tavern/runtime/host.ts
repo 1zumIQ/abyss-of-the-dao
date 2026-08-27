@@ -9,10 +9,12 @@ import {
   withEmbedThemeQuery,
   type EmbedTheme,
 } from '@daoyuan/catalog/embed/protocol/theme';
+import type { ImageIndexV2 } from '@daoyuan/catalog/images';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,
+  WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeEntities,
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
@@ -29,10 +31,13 @@ import {
 } from './contracts';
 import {
   createWorkshopContentRuntime,
-  WorkshopImagesUnavailableError,
   type WorkshopContentRuntime,
+  type WorkshopRuntimeEntity,
 } from './characters';
-import { createDaoyuanWorkshopPublicApi } from './public-api';
+import {
+  DaoyuanWorkshopApiError,
+  createDaoyuanWorkshopPublicApi,
+} from './public-api';
 import {
   reportWorkshopTavernFailure,
   WorkshopTavernRuntimeError,
@@ -89,9 +94,15 @@ type MutationLatch = Readonly<{
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
 
+type ContentRuntimeAttemptResult =
+  | Readonly<{ status: 'available'; images: ImageIndexV2 }>
+  | Readonly<{
+      status: 'empty' | 'invalid' | 'read-failed' | 'superseded' | 'api-stale';
+    }>;
+
 type ContentRuntimeAttempt = Readonly<{
-  completion: Promise<void>;
-  settle(): void;
+  completion: Promise<ContentRuntimeAttemptResult>;
+  settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
 type ModalElements = Readonly<{
@@ -585,8 +596,8 @@ function enterSessionRecovery(
 }
 
 function createContentRuntimeAttempt(): ContentRuntimeAttempt {
-  let settle = (): void => undefined;
-  const completion = new Promise<void>((resolve) => {
+  let settle = (_result: ContentRuntimeAttemptResult): void => undefined;
+  const completion = new Promise<ContentRuntimeAttemptResult>((resolve) => {
     settle = resolve;
   });
   return Object.freeze({ completion, settle });
@@ -597,7 +608,7 @@ function beginContentRuntimeAttempt(state: HostState): ContentRuntimeAttempt {
   const attempt = createContentRuntimeAttempt();
   state.contentRuntimeAttempt = attempt;
   state.contentRuntime.clear();
-  previous.settle();
+  previous.settle(Object.freeze({ status: 'superseded' }));
   return attempt;
 }
 
@@ -629,7 +640,9 @@ function activateBridge(state: HostState, bridge: unknown): void {
       'content runtime lifecycle subscription',
       error,
     );
-    beginContentRuntimeAttempt(state).settle();
+    beginContentRuntimeAttempt(state).settle(Object.freeze({
+      status: 'read-failed',
+    }));
     return;
   }
   refreshContentRuntimeInBackground(state);
@@ -638,18 +651,32 @@ function activateBridge(state: HostState, bridge: unknown): void {
 async function refreshContentRuntime(state: HostState): Promise<void> {
   if (state.disposed) return;
   const attempt = beginContentRuntimeAttempt(state);
+  let entities: readonly WorkshopRuntimeEntity[];
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    const entities = await readWorkshopTavernRuntimeEntities(adapter);
-    if (attempt !== state.contentRuntimeAttempt) return;
-    state.contentRuntime.replaceInstalledEntities(entities);
+    entities = await readWorkshopTavernRuntimeEntities(adapter);
   } catch (error) {
     if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
-    attempt.settle();
+    if (error instanceof WorkshopTavernRuntimeEntitiesInvalidError) {
+      attempt.settle(Object.freeze({ status: 'invalid' }));
+      return;
+    }
+    attempt.settle(Object.freeze({ status: 'read-failed' }));
     throw error;
   }
-  attempt.settle();
+  if (attempt !== state.contentRuntimeAttempt) return;
+  try {
+    const images = state.contentRuntime.replaceInstalledEntities(entities);
+    attempt.settle(images === null
+      ? Object.freeze({ status: 'empty' })
+      : Object.freeze({ status: 'available', images }));
+  } catch (error) {
+    if (attempt !== state.contentRuntimeAttempt) return;
+    state.contentRuntime.clear();
+    attempt.settle(Object.freeze({ status: 'invalid' }));
+    throw error;
+  }
 }
 
 function refreshContentRuntimeInBackground(state: HostState): void {
@@ -1444,12 +1471,24 @@ function createRuntime(
   }
   async function getImages() {
     for (;;) {
-      if (state.disposed) throw new WorkshopImagesUnavailableError();
+      if (state.disposed) {
+        throw new DaoyuanWorkshopApiError('WORKSHOP_API_STALE');
+      }
       const attempt = state.contentRuntimeAttempt;
-      await attempt.completion;
-      if (state.disposed) throw new WorkshopImagesUnavailableError();
+      const result = await attempt.completion;
       if (attempt !== state.contentRuntimeAttempt) continue;
-      return state.contentRuntime.readImages();
+      if (result.status === 'superseded') continue;
+      if (result.status === 'available') return result.images;
+      if (result.status === 'empty') {
+        throw new DaoyuanWorkshopApiError('WORKSHOP_IMAGES_EMPTY');
+      }
+      if (result.status === 'invalid') {
+        throw new DaoyuanWorkshopApiError('WORKSHOP_IMAGES_INVALID');
+      }
+      if (result.status === 'read-failed') {
+        throw new DaoyuanWorkshopApiError('WORKSHOP_IMAGES_READ_FAILED');
+      }
+      throw new DaoyuanWorkshopApiError('WORKSHOP_API_STALE');
     }
   }
   const publicApi = createDaoyuanWorkshopPublicApi({
@@ -1535,7 +1574,9 @@ function createRuntime(
       if (state.disposed) return;
       state.disposed = true;
       stopContentRuntimeRefresh(state);
-      beginContentRuntimeAttempt(state).settle();
+      beginContentRuntimeAttempt(state).settle(Object.freeze({
+        status: 'api-stale',
+      }));
       removeLifecycleListener(state);
       stopThemeObservation();
       uninstallRuntimeMounts(state);
