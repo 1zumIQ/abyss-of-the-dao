@@ -45,6 +45,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
   return {
     softDeletePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
+      registryRequestId: ids.audit,
       value: {
         sourceCommandSchemaVersion: 1 as const,
         mutationId: record.command.mutationId,
@@ -63,6 +64,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
     })),
     restorePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
+      registryRequestId: ids.audit,
       value: {
         sourceCommandSchemaVersion: 1 as const,
         mutationId: record.command.mutationId,
@@ -93,8 +95,11 @@ describe('Workshop moderation service', () => {
       transaction,
       currentCommand(),
     )).resolves.toMatchObject({
-      sourceCommandSchemaVersion: 1,
-      mutationId: ids.mutation,
+      mutation: {
+        sourceCommandSchemaVersion: 1,
+        mutationId: ids.mutation,
+      },
+      registryRequestId: ids.audit,
     });
     expect(adapter.softDeletePackage).toHaveBeenCalledWith(transaction, {
       actor: actor(['moderator']),

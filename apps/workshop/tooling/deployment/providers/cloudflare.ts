@@ -37,11 +37,26 @@ import {
 import {
   workshopCloudflareDatabaseCompatibilityTag,
 } from '../../database/deployment-compatibility';
+import {
+  prepareWorkshopRegistryDeploymentHook,
+  type WorkshopRegistryDeploymentHook,
+} from '../registry-metadata-hook';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
   queue: z.string().min(1),
 });
+
+export async function runCloudflareDeploymentWithRegistryHook(
+  enabled: boolean,
+  prepareRegistryHook: () => Promise<WorkshopRegistryDeploymentHook>,
+  deploy: () => Promise<void>,
+): Promise<void> {
+  const registryHook = enabled ? await prepareRegistryHook() : null;
+  await deploy();
+  await registryHook?.publish();
+}
+
 const generatedQueueConsumerSchema = z.looseObject({
   queue: z.string().min(1),
   dead_letter_queue: z.string().min(1),
@@ -663,21 +678,31 @@ async function publishCloudflareArtifact(
   const environment = wranglerEnvironment(context, input);
   const wrangler = resolve(context.projectRoot, 'node_modules/.bin/wrangler');
   try {
-    if (!dryRun) {
-      await context.runCommand(
-        wrangler,
-        ['whoami', '--json', '--account', input.accountId],
-        { cwd: context.projectRoot, environment },
-      );
-    }
-    await context.runCommand(
-      wrangler,
-      cloudflareDirectDeployArguments(
-        context.projectRoot,
-        configPath,
-        dryRun,
-      ),
-      { cwd: context.projectRoot, environment },
+    await runCloudflareDeploymentWithRegistryHook(
+      !dryRun,
+      () => prepareWorkshopRegistryDeploymentHook({
+        accountId: input.accountId,
+        apiToken: input.apiToken,
+        target,
+      }),
+      async () => {
+        if (!dryRun) {
+          await context.runCommand(
+            wrangler,
+            ['whoami', '--json', '--account', input.accountId],
+            { cwd: context.projectRoot, environment },
+          );
+        }
+        await context.runCommand(
+          wrangler,
+          cloudflareDirectDeployArguments(
+            context.projectRoot,
+            configPath,
+            dryRun,
+          ),
+          { cwd: context.projectRoot, environment },
+        );
+      },
     );
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -703,18 +728,26 @@ export async function publishCloudflareWorkersBuildArtifact(
     context.projectRoot,
     context.environment,
   );
-  await context.runCommand(
-    resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
-    cloudflareWorkersDeployArguments(context.projectRoot, action),
-    {
-      cwd: context.projectRoot,
-      environment: Object.assign({ ...context.environment }, {
-        CLOUDFLARE_ENV: '',
-        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-        CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-        WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-      }),
-    },
+  await runCloudflareDeploymentWithRegistryHook(
+    action === 'deploy',
+    () => prepareWorkshopRegistryDeploymentHook({
+      accountId: context.environment.CLOUDFLARE_ACCOUNT_ID ?? '',
+      apiToken: context.environment.CLOUDFLARE_API_TOKEN,
+      target,
+    }),
+    () => context.runCommand(
+      resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
+      cloudflareWorkersDeployArguments(context.projectRoot, action),
+      {
+        cwd: context.projectRoot,
+        environment: Object.assign({ ...context.environment }, {
+          CLOUDFLARE_ENV: '',
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+          CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+          WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+        }),
+      },
+    ),
   );
 }
 

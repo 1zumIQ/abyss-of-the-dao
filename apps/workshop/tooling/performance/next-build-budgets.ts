@@ -57,7 +57,6 @@ export const WORKSHOP_REQUIRED_FUNCTION_ROUTES: Readonly<
   'workshop/api/drafts/[draftId]/validation-runs/route': 'orchestration',
   'workshop/api/healthz/route': 'lightweight',
   'workshop/api/internal/maintenance/consumer-cache/route': 'maintenance',
-  'workshop/api/internal/maintenance/registry/route': 'maintenance',
   'workshop/api/readyz/registry/route': 'public',
   'workshop/api/review/publications/[releasePublicationId]/attempts/route':
     'orchestration',

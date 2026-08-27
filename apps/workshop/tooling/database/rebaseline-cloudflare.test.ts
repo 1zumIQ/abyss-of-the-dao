@@ -53,6 +53,14 @@ const queueFixtureLanes: readonly Readonly<{
     maxRetries: 100,
     maxConcurrency: 2,
   },
+  {
+    binding: 'WORKSHOP_REGISTRY_METADATA_QUEUE',
+    suffix: 'registry-metadata',
+    maxBatchSize: 1,
+    maxBatchTimeout: 5,
+    maxRetries: 32,
+    maxConcurrency: 1,
+  },
 ];
 
 function rebaselineTarget(
@@ -286,7 +294,7 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       rebaselineTarget('production'),
     );
 
-    expect(preview.development.queueTargets).toHaveLength(3);
+    expect(preview.development.queueTargets).toHaveLength(4);
     expect(preview.development.queueTargets).toEqual(
       preview.queues.map((queue) => ({
         bindingName: queue.bindingName,
@@ -294,7 +302,7 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       })),
     );
     expect(preview.development.transport).toBe('cloudflare_queue_http_api');
-    expect(preview.queues).toHaveLength(3);
+    expect(preview.queues).toHaveLength(4);
     expect(preview.queues.map((queue) => [
       queue.queueName,
       queue.deadLetterQueueName,
@@ -310,6 +318,10 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       [
         'daoyuan-workshop-preview-publication-cleanup',
         'daoyuan-workshop-preview-publication-cleanup-dlq',
+      ],
+      [
+        'daoyuan-workshop-preview-registry-metadata',
+        'daoyuan-workshop-preview-registry-metadata-dlq',
       ],
     ]);
     expect(preview.counterpart.queues).toEqual(production.queues);
@@ -364,7 +376,7 @@ describe('Workshop rebaseline Cloudflare Queue provider readback', () => {
 
     expect(evidence.readbackExact).toBe(true);
     expect(evidence.environmentIsolated).toBe(true);
-    expect(evidence.lanes).toHaveLength(3);
+    expect(evidence.lanes).toHaveLength(4);
     expect(evidence.lanes.every((lane) => (
       lane.mainQueue.messageRetentionPeriodSeconds === 1_209_600
       && lane.mainQueue.consumerCount === 1

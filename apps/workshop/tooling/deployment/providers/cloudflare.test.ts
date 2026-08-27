@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { parse as parseDotenv } from 'dotenv';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   cloudflareWorkersBuildEnvironment,
@@ -23,6 +23,7 @@ import {
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
+  runCloudflareDeploymentWithRegistryHook,
 } from './cloudflare';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
@@ -184,6 +185,60 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('publishes Registry drift only after an active deployment succeeds', async () => {
+    const events: string[] = [];
+    const prepare = vi.fn(async () => {
+      events.push('preflight');
+      return {
+        publish: vi.fn(async () => {
+          events.push('registry');
+        }),
+      };
+    });
+    const deploy = vi.fn(async () => {
+      events.push('deploy');
+    });
+
+    await runCloudflareDeploymentWithRegistryHook(true, prepare, deploy);
+
+    expect(events).toEqual(['preflight', 'deploy', 'registry']);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(deploy).toHaveBeenCalledOnce();
+  });
+
+  it('does not publish drift for upload/dry-run or after a failed deployment', async () => {
+    const publish = vi.fn(async () => undefined);
+    const prepare = vi.fn(async () => ({ publish }));
+    const upload = vi.fn(async () => undefined);
+
+    await runCloudflareDeploymentWithRegistryHook(false, prepare, upload);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledOnce();
+
+    await expect(runCloudflareDeploymentWithRegistryHook(
+      true,
+      prepare,
+      async () => { throw new Error('deployment failed'); },
+    )).rejects.toThrow('deployment failed');
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('fails the active deployment command when its post-deploy handoff fails', async () => {
+    const deploy = vi.fn(async () => undefined);
+    const queueFailure = new Error('Registry Queue unavailable');
+
+    await expect(runCloudflareDeploymentWithRegistryHook(
+      true,
+      async () => ({
+        publish: async () => { throw queueFailure; },
+      }),
+      deploy,
+    )).rejects.toBe(queueFailure);
+
+    expect(deploy).toHaveBeenCalledOnce();
+  });
+
   it('requires high-fidelity Images for the development artifact', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-artifact-'));
     try {

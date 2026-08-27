@@ -9,8 +9,14 @@ import type {
   SoftDeleteWorkshopPackageCommandV1,
   WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
+import {
+  deferWorkshopRegistryMetadataRequest,
+} from '@/modules/registry/server/metadata-queue-publisher';
 
-import type { WorkshopModerationService } from './service';
+import type {
+  WorkshopModerationCommit,
+  WorkshopModerationService,
+} from './service';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -30,6 +36,8 @@ export type WorkshopModerationRequestService = Readonly<{
 export function createWorkshopModerationRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   moderation: WorkshopModerationService<Transaction>,
+  deferRegistryRequest: (requestId: string) => void =
+    deferWorkshopRegistryMetadataRequest,
 ): WorkshopModerationRequestService {
   async function mutate(
     request: Request,
@@ -37,7 +45,11 @@ export function createWorkshopModerationRequestService<Transaction>(
     operation: Parameters<WorkshopRequestIdentity<Transaction>['withMutationActor']>[1],
   ): Promise<WorkshopPackageModerationMutationV1> {
     const outcome = await identity.withMutationActor(request, operation, environment);
-    return outcome.result as WorkshopPackageModerationMutationV1;
+    const commit = outcome.result as WorkshopModerationCommit;
+    if (commit.registryRequestId !== null) {
+      deferRegistryRequest(commit.registryRequestId);
+    }
+    return commit.mutation;
   }
 
   return Object.freeze({

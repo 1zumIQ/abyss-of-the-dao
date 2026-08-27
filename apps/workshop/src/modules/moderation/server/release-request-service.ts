@@ -15,8 +15,12 @@ import type {
   WorkshopPackageReleaseModerationMutationV1,
   YankWorkshopPackageReleaseCommandV1,
 } from '@/modules/moderation/domain';
+import {
+  deferWorkshopRegistryMetadataRequest,
+} from '@/modules/registry/server/metadata-queue-publisher';
 
 import type {
+  WorkshopPackageReleaseModerationCommit,
   WorkshopPackageReleaseModerationService,
   WorkshopPackageReleaseReadService,
 } from './release-service';
@@ -94,6 +98,8 @@ export function createWorkshopPackageReleaseReadRequestService<Transaction>(
 export function createWorkshopPackageReleaseModerationRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   moderation: WorkshopPackageReleaseModerationService<Transaction>,
+  deferRegistryRequest: (requestId: string) => void =
+    deferWorkshopRegistryMetadataRequest,
 ): WorkshopPackageReleaseModerationRequestService {
   async function mutate(
     request: Request,
@@ -107,7 +113,11 @@ export function createWorkshopPackageReleaseModerationRequestService<Transaction
       operation,
       environment,
     );
-    return outcome.result as WorkshopPackageReleaseModerationMutationV1;
+    const commit = outcome.result as WorkshopPackageReleaseModerationCommit;
+    if (commit.registryRequestId !== null) {
+      deferRegistryRequest(commit.registryRequestId);
+    }
+    return commit.mutation;
   }
 
   return Object.freeze({

@@ -1,20 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  projectWorkshopCloudflareMaintenanceRequestFailure,
   refreshWorkshopConsumerPages,
-  runWorkshopRegistryMaintenanceInRequestContext,
 } from './maintenance-request';
 
 const previewSecret = 'cHJldmlldy1pbnRlcm5hbC1tYWludGVuYW5jZS1zZWNyZXQ';
 const productionSecret = 'cHJvZHVjdGlvbi1pbnRlcm5hbC1jcm9uLXNlY3JldA';
-
-const execution = Object.freeze({
-  initialDrain: { succeededCount: 1, recoveredCount: 1, hasMore: false },
-  action: {
-    kind: 'none' as const,
-    reason: 'current' as const,
-  },
-});
 
 function environment(
   target: 'development' | 'preview' | 'production',
@@ -45,7 +37,7 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
         '/workshop/api/internal/maintenance/consumer-cache',
       );
       expect(request.headers.get('authorization')).toBe(`Bearer ${secret}`);
-      expect(request.cache).toBe('no-store');
+      expect(request.redirect).toBe('manual');
       return new Response(null, { status: 204 });
     });
 
@@ -75,91 +67,38 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
   it('requires the exact successful consumer-cache response', async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
 
-    await expect(refreshWorkshopConsumerPages(
+    const error = await refreshWorkshopConsumerPages(
       dispatch,
       environment('preview'),
-    )).rejects.toMatchObject({
+    ).then(() => null, failure => failure);
+    expect(error).toMatchObject({
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+    });
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareMaintenanceRequestError',
+      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+      reason: 'response_rejected',
+      providerStatus: 200,
     });
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
   it('replaces dispatch failures with the bounded maintenance error', async () => {
-    await expect(refreshWorkshopConsumerPages(
+    const error = await refreshWorkshopConsumerPages(
       async () => {
         throw new Error('private internal dispatch failure');
       },
       environment('preview'),
-    )).rejects.toEqual(expect.objectContaining({
+    ).then(() => null, failure => failure);
+    expect(error).toEqual(expect.objectContaining({
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
       message: 'Workshop Cloudflare maintenance request failed',
     }));
-  });
-
-  it('strictly decodes the local Registry maintenance result', async () => {
-    const dispatch = vi.fn(async (request: Request) => {
-      expect(new URL(request.url).pathname).toBe(
-        '/workshop/api/internal/maintenance/registry',
-      );
-      expect(request.headers.get('accept')).toBe('application/json');
-      return Response.json({
-        schemaVersion: 1,
-        data: {
-          environment: 'preview',
-          local: execution,
-          relayedPreview: null,
-        },
-      });
-    });
-
-    await expect(runWorkshopRegistryMaintenanceInRequestContext(
-      dispatch,
-      environment('preview'),
-    )).resolves.toEqual(execution);
-  });
-
-  it.each([
-    ['invalid schema', { unexpected: true }],
-    ['unexpected root field', {
-      schemaVersion: 1,
-      unexpectedRoot: true,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: null,
-      },
-    }],
-    ['unexpected data field', {
-      schemaVersion: 1,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: null,
-        unexpectedData: true,
-      },
-    }],
-    ['wrong environment', {
-      schemaVersion: 1,
-      data: {
-        environment: 'production',
-        local: execution,
-        relayedPreview: null,
-      },
-    }],
-    ['unexpected relay', {
-      schemaVersion: 1,
-      data: {
-        environment: 'preview',
-        local: execution,
-        relayedPreview: execution,
-      },
-    }],
-  ])('rejects a Registry response with %s', async (_label, payload) => {
-    await expect(runWorkshopRegistryMaintenanceInRequestContext(
-      async () => Response.json(payload),
-      environment('preview'),
-    )).rejects.toMatchObject({
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareMaintenanceRequestError',
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+      reason: 'dispatch_failed',
     });
   });
+
 });

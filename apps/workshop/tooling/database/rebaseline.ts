@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,7 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
-import { resolveWorkshopRegistryPublishConfiguration } from '../registry/publish-registry';
+import { prepareWorkshopRegistryDeploymentHook } from '../deployment/registry-metadata-hook';
 import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
@@ -56,6 +55,7 @@ import {
   evaluateWorkshopRebaselineGates,
   parseWorkshopRebaselineArguments,
   workshopRebaselineReadinessContract,
+  workshopRebaselineRegistryTableNames,
   workshopRebaselineEnvironmentVariables,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -72,7 +72,6 @@ import {
   projectWorkshopRebaselineError,
   withWorkshopRebaselineStage,
   WorkshopRebaselineError,
-  wrapWorkshopRebaselineError,
 } from './rebaseline-errors';
 import {
   readWorkshopRemoteCatalogSnapshotDuringRebaseline,
@@ -104,8 +103,8 @@ type SafeInventorySummary = Readonly<{
 
 type RuntimePreflightEvidence = Readonly<{
   origin: string;
-  maintenanceConfigurationValid: boolean;
-  maintenanceConfigurationFailureCode: string | null;
+  registryQueueConfigurationValid: boolean;
+  registryQueueConfigurationFailureCode: string | null;
   healthStatus: number | null;
   healthFailureCode: string | null;
   readinessStatus: number | null;
@@ -316,55 +315,35 @@ async function readRepositoryEvidence() {
   });
 }
 
-async function canRebuildEmptyRegistry(): Promise<boolean> {
-  try {
-    const metadata = await stat(resolve(
-      workshopRoot,
-      'tooling/registry/rebuild-empty-cloudflare-registry.ts',
-    ));
-    return metadata.isFile();
-  } catch (error) {
-    if (
-      error instanceof Error
-      && 'code' in error
-      && error.code === 'ENOENT'
-    ) return false;
-    throw wrapWorkshopRebaselineError(error, {
-      code: 'EMPTY_REGISTRY_REBUILD_CAPABILITY_CHECK_FAILED',
-    });
-  }
-}
-
 async function readRuntimePreflightEvidence(
   target: WorkshopRebaselineTarget,
   environment: Readonly<Record<string, string | undefined>>,
   allowRegistryUnready: boolean,
+  cloudflare: Readonly<{ accountId: string; apiToken: string }>,
 ): Promise<RuntimePreflightEvidence> {
   const blockers: string[] = [];
   const origin = targetOrigins[target.environment];
   const readinessContract = workshopRebaselineReadinessContract(
     target.environment,
   );
-  let maintenanceConfigurationValid = false;
-  let maintenanceConfigurationFailureCode: string | null = null;
+  let registryQueueConfigurationValid = false;
+  let registryQueueConfigurationFailureCode: string | null = null;
   try {
-    const configuration = resolveWorkshopRegistryPublishConfiguration(
-      target.environment,
-      'cloudflare',
-      environment,
-    );
-    maintenanceConfigurationValid = new URL(configuration.endpointUrl).origin
-      === origin;
+    await prepareWorkshopRegistryDeploymentHook({
+      ...cloudflare,
+      target: target.environment,
+    });
+    registryQueueConfigurationValid = true;
   } catch (error) {
-    maintenanceConfigurationFailureCode = projectWorkshopRebaselineError(
+    registryQueueConfigurationFailureCode = projectWorkshopRebaselineError(
       error,
-      { fallbackCode: 'REGISTRY_MAINTENANCE_CONFIGURATION_INVALID' },
+      { fallbackCode: 'REGISTRY_QUEUE_CONFIGURATION_INVALID' },
     ).code;
   }
-  if (!maintenanceConfigurationValid) {
-    maintenanceConfigurationFailureCode ??=
-      'REGISTRY_MAINTENANCE_ORIGIN_MISMATCH';
-    blockers.push('REGISTRY_MAINTENANCE_CONFIGURATION_INVALID');
+  if (!registryQueueConfigurationValid) {
+    registryQueueConfigurationFailureCode ??=
+      'REGISTRY_QUEUE_CONFIGURATION_INVALID';
+    blockers.push('REGISTRY_QUEUE_CONFIGURATION_INVALID');
   }
 
   const readinessSecret = environment.DAOYUAN_PRODUCTION_READINESS_SECRET;
@@ -430,8 +409,8 @@ async function readRuntimePreflightEvidence(
   }
   return Object.freeze({
     origin,
-    maintenanceConfigurationValid,
-    maintenanceConfigurationFailureCode,
+    registryQueueConfigurationValid,
+    registryQueueConfigurationFailureCode,
     healthStatus: health.status,
     healthFailureCode: health.failureCode,
     readinessStatus: readiness.status,
@@ -465,7 +444,7 @@ function countWorkshopBusinessRows(
   rowCounts: readonly Readonly<{ table: string; count: string }>[],
 ): number {
   const registryTables = new Set<string>(
-    emptyCloudflareRegistryRebuildTableNames,
+    workshopRebaselineRegistryTableNames,
   );
   const count = rowCounts.reduce((total, row) => (
     total + (registryTables.has(row.table) ? 0 : Number(row.count))
@@ -558,10 +537,19 @@ export async function runWorkshopRebaseline(
     ...injectedEnvironment,
     ...isolatedCloudflareEnvironment,
   });
+  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_ACCOUNT_ID',
+  ));
+  const cloudflareApiToken = requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_API_TOKEN',
+  );
   const runtimePreflight = await readRuntimePreflightEvidence(
     target,
     environment,
     command.allowRegistryUnready,
+    { accountId: cloudflareAccountId, apiToken: cloudflareApiToken },
   );
   collectionBlockers.push(...runtimePreflight.blockers);
   const projectId = projectIdSchema.parse(requiredEnvironmentValue(
@@ -597,10 +585,6 @@ export async function runWorkshopRebaseline(
 
   let cloudflareProvider: WorkshopRebaselineCloudflareEvidence | null = null;
   let cloudflareProviderFailureCode: string | null = null;
-  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
-    environment,
-    'CLOUDFLARE_ACCOUNT_ID',
-  ));
   const r2AccountId = accountIdSchema.parse(requiredEnvironmentValue(
     environment,
     'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
@@ -613,10 +597,7 @@ export async function runWorkshopRebaseline(
       contract,
       {
         accountId: cloudflareAccountId,
-        apiToken: requiredEnvironmentValue(
-          environment,
-          'CLOUDFLARE_API_TOKEN',
-        ),
+        apiToken: cloudflareApiToken,
       },
     );
   } catch (error) {
@@ -727,9 +708,6 @@ export async function runWorkshopRebaseline(
     const exactPurgeInventory = bucketsResolvedExactly
       ? 'verified' as const
       : 'unavailable' as const;
-    const emptyRegistryRebuild = await canRebuildEmptyRegistry()
-      ? 'available' as const
-      : 'unavailable' as const;
     const counterpartProjectId = environment[counterpartVariables.project];
     const counterpartIdentityCollision = counterpartProjectId === projectId;
     const cloudflareReadbackExact = cloudflareProvider !== null
@@ -835,7 +813,6 @@ export async function runWorkshopRebaseline(
       },
       capabilities: {
         exactPurgeInventory,
-        emptyRegistryRebuild,
       },
       expected: {
         targetJournalRows: expectedTargetJournal,
@@ -852,16 +829,13 @@ export async function runWorkshopRebaseline(
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
       'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
       'DATABASE_HAS_OPEN_TRANSACTIONS',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
     ]);
-    const assetBlockers = baseGate.blockers.filter((blocker) => (
-      !assetMode || (
-        blocker !== 'EMPTY_REGISTRY_REBUILD_UNAVAILABLE'
-        && (!assetTargetVerifyOnly
-          || !assetTargetIrrelevantBlockers.has(blocker))
-      )
-    ));
+    const assetBlockers = baseGate.blockers.filter(
+      (blocker) => !assetMode
+        || !assetTargetVerifyOnly
+        || !assetTargetIrrelevantBlockers.has(blocker),
+    );
     const assetLineageUnsafe = assetMode && (
       repository.migrations.at(-1)?.phase !== 'rebaseline'
       || (!exactJournalRows(database.journalRows, expectedTargetJournal)
@@ -1062,10 +1036,10 @@ export async function runWorkshopRebaseline(
         safety: Object.freeze({
           runtimePreflight: Object.freeze({
             origin: runtimePreflight.origin,
-            maintenanceConfigurationValid:
-              runtimePreflight.maintenanceConfigurationValid,
-            maintenanceConfigurationFailureCode:
-              runtimePreflight.maintenanceConfigurationFailureCode,
+            registryQueueConfigurationValid:
+              runtimePreflight.registryQueueConfigurationValid,
+            registryQueueConfigurationFailureCode:
+              runtimePreflight.registryQueueConfigurationFailureCode,
             healthStatus: runtimePreflight.healthStatus,
             healthFailureCode: runtimePreflight.healthFailureCode,
             readinessStatus: runtimePreflight.readinessStatus,
@@ -1106,7 +1080,6 @@ export async function runWorkshopRebaseline(
             guardTriggerCount: fence.guardTriggerCount,
           }),
           exactPurgeInventory,
-          emptyRegistryRebuild,
           irreversibleBoundary: `Only the explicit ${command.operation} plan may mutate ${target.environment} R2 or database state.`,
           recoveryBoundary: `Keep ${target.environment} stopped after a failed mutation; never recover from ${counterpart} or another database.`,
         }),
@@ -1161,10 +1134,7 @@ export async function runWorkshopRebaseline(
           contract,
           cloudflare: {
             accountId: cloudflareAccountId,
-            apiToken: requiredEnvironmentValue(
-              environment,
-              'CLOUDFLARE_API_TOKEN',
-            ),
+            apiToken: cloudflareApiToken,
             initialEvidence: cloudflareProvider,
           },
           database: {

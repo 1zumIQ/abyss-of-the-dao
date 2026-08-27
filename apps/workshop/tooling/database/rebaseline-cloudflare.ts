@@ -189,6 +189,14 @@ const workshopQueueLanes = Object.freeze([
     maxRetries: 100,
     maxConcurrency: 2,
   }),
+  Object.freeze({
+    bindingName: 'WORKSHOP_REGISTRY_METADATA_QUEUE',
+    nameSuffix: 'registry-metadata',
+    maxBatchSize: 1,
+    maxBatchTimeoutSeconds: 5,
+    maxRetries: 32,
+    maxConcurrency: 1,
+  }),
 ] as const);
 
 const queueNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/u);

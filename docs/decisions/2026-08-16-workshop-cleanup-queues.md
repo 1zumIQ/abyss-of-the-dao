@@ -2,7 +2,10 @@
 
 > 本 ADR 中的 Asset 过期、Raw 生命周期与 24 小时 GC 策略已由
 > [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
-> 取代；当前时间与生命周期权威以新规格为准。三条 Queue 拓扑与 Cron reconciliation 角色仍然有效。
+> 取代；当前时间与生命周期权威以新规格为准。三条 cleanup Queue 拓扑与 Cron reconciliation
+> 角色仍然有效。本文“Registry 不建立第四条 Queue / Cron 直接运行 Registry maintenance”的决定已由
+> [`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)
+> 取代；当前只新增一条 Registry metadata lane，且不改变三条 cleanup lane。
 
 > 状态：Accepted；设计已按用户指定的 T0/T1-only `grill-me` 边界收敛，尚未实施
 >
@@ -75,7 +78,8 @@ batch、concurrency、retry 和 DLQ。一个 Worker 可消费多条 Queue，并�
 一个 consumer，但三条 Queue 可以连接同一个 Workshop Worker。每条 DLQ 独立保留本领域失败证据；
 不得汇入共享 DLQ。
 
-Registry maintenance 不建立 Queue 或 DLQ。
+Registry maintenance 不建立 Queue 或 DLQ。（这是 2026-08-16 的历史决定；当前拓扑见
+[`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)。）
 
 ### 2. 三个窄 message contract，不建立通用 maintenance message
 
@@ -491,8 +495,11 @@ backlog 拖延 expiry，并隐藏两条 lane 的独立 backlog。
 
 ### 为 Registry maintenance 建第四条 Queue
 
-拒绝。Registry request/drift/snapshot maintenance 是真正周期性扫描，当前没有吞吐瓶颈或对象级
-durable task；为对称性建 Queue 会增加没有收益的状态和配置。
+历史决定为拒绝；该决定已由
+[`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)
+取代。新 Queue 不是为了与 cleanup 对称，也不保存 Registry task state；真实收益是事务提交后立即
+wake-up、部署完成后精确触发 CardManifest drift，以及删除 HTTP/relay/CLI 多编排面。既有 Registry
+ledger 仍是唯一 durable authority。
 
 ### 三个领域各建一张 Outbox
 
