@@ -1,14 +1,59 @@
 ---
 feature: shared-entry-modal-layout
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: dev-cf
-commits: # filled at delivery
+commits: 7d305997bf96f814983250f5f9fcef2c467b5af1..830fb7b607f21821944237a7c92ebdc83be1c865
 ---
 
 # 共享 Entry Modal 布局（Workshop embed + Wiki lore）
 
 ## Report
+
+**What was built** — 新增精确共享入口 `@daoyuan/catalog/modal/entry`，由一个
+`ModalEntryLayout` 组合既有 Frame/Media，并统一拥有 split/单列布局、唯一正文滚动区、移动端封面
+收缩编排和响应式可访问性。Wiki lore 不再借用 character 根类：通用 dialog 自己恢复命中表面，
+Lore skin 明确拥有 chrome tokens、控制按钮几何、sticky 画布、分隔线和 loading 中和规则；正常
+route modal 与 embed 继续使用同一结构。Workshop 采用同一布局，并从已验签 ReleaseDocument asset
+精确投影可选宽高，让首屏直接使用真实图片比例；无匹配资产或无图 entry 仍走单列/默认比例回退。
+
+**Verification**
+
+- PASS — `pnpm check`：50/50 tasks；Catalog 37 files / 227 tests，Wiki 238 files passed + 5 skipped /
+  1597 tests passed + 34 skipped，Workshop 516 files / 3926 tests，其他工作区检查同时通过。
+- PASS — Catalog、Wiki、Workshop focused unit suites，以及三者 typecheck/lint；共享 entry 新测试覆盖
+  split/单列、首帧 aspect、渐进 wheel/touch、media 手势仲裁、最终几何重钉、reduced motion、移动端
+  `inert`/focus wrap 与桌面语义。
+- PASS — `pnpm validate:module-boundaries`：3494 个 source；新公共入口只有 Frame/Media/React 的窄闭包。
+- PASS — `pnpm build:cloudflare`：5/5 delivery units。
+- FAIL（外部阻塞）— 最终 `pnpm build:vercel` 连续三次均只在 Wiki 下载不同
+  `fonts.gstatic.com` 字体分片时失败；Workshop/Scripts/Check-IP 成功或命中缓存。可访问性末次改动前同一
+  实现曾完整 5/5 通过并生成 Wiki 9075 pages；最终状态仍按外部字体失败记录，不冒充通过。
+- PASS — 新增 Lore 移动正常 modal、移动 embed、桌面 route/embed E2E 均独立通过；完整
+  `gallery-modal-routing.spec.ts` 为 9/10，唯一失败是未改动的 Character embed portrait query，稳定
+  复现 2/2，记为 PRE-EXISTING。
+- PASS — 当前 Wiki listener 上实机检查桌面 1280×720 与移动 390×844：dialog/关闭/返回/正文链接均
+  可命中，按钮几何和 chrome 正常，正文为唯一可滚动区，embed 与正常 modal 路由行为正确。当前
+  worktree 没有真实 Workshop Registry fixture，因此 Workshop 实机触摸仅由组件几何/手势测试和
+  两类 build 覆盖，不作虚假浏览器声明。
+- PASS — 独立审查先发现移动展开态隐藏正文仍会进入 Frame focus trap；改为与 CSS 同一 media query
+  的响应式 `inert`/`aria-hidden` 后复核关闭，最终无 correctness、a11y、生命周期或复杂度 finding。
+  审查确认 `useSyncExternalStore` 是这一浏览器外部状态的直接 React primitive，没有新增 provider、
+  第二套焦点算法或 app 侧状态复制，新增复杂度合理。
+- 未执行 deploy、push、Registry/R2/CDN 写入；现有 Catalog 生成物差异与交接文档均未纳入提交。
+
+**Journey log**
+
+1. 冻结根因不是 flex/overflow，而是 Wiki wrapper 的 pointer gate 被错误交给 character 皮肤恢复；
+   所有权最终归回 shared Frame dialog。
+2. 删除 character 根类同时暴露了 Lore 对其 chrome tokens 与 responsive 级联的隐式依赖；只提取有限
+   共用皮肤 token，保持 Character 与 Lore 布局根独立。
+3. 移动 collapse 必须在 transition 后以最终 summary 几何 remeasure/re-snap，并关闭浏览器 scroll
+   anchoring；只在切状态前记录旧锚点会跨引擎漂移。
+4. 视觉隐藏不足以满足 Frame focus containment；正文必须仅在真实移动展开态进入 `inert`，桌面端不
+   渲染发现提示，避免形成 CSS 与语义树两套状态。
+5. 本地实现、Cloudflare build 与浏览器路径均闭合；Vercel 最终复跑被变化的 Google Fonts 分片网络
+   失败阻塞，保留为明确的外部验证缺口。
 
 ## [S1] Problem
 
@@ -123,25 +168,25 @@ Workshop current-only RSC 投影，无持久化 lineage）。
 
 ## Tasks
 
-- [ ] T1: 以失败测试固定共享壳与投影契约 — acceptance: 共享 entry layout 的 split/单列回退、
+- [x] T1: 以失败测试固定共享壳与投影契约 — acceptance: 共享 entry layout 的 split/单列回退、
   渐进 collapse/expand、过渡后锚点重测、media 手势让行与 workshop 图片宽高 codec/投影测试在
   当前代码上失败；Wiki 浏览器回归覆盖 lore 正文实际可滚动，且只断言可观察行为与公开契约
   (covers: S2.1-S2.3, S2.5)
-- [ ] T2: 实现共享 `ModalEntryLayout` 与编排 CSS — acceptance: 新精确入口组合 Frame/Media，
+- [x] T2: 实现共享 `ModalEntryLayout` 与编排 CSS — acceptance: 新精确入口组合 Frame/Media，
   split/单列两种模式、dialog 命中、移动端渐进 collapse/expand、过渡后重钉、滚动提示、
   reduced-motion 与 media 手势让行通过 focused 测试；Wiki/Workshop globals 无需新增布局 CSS
   (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: Workshop ModalAsset 图片可选宽高与投影回填 — acceptance: codec 接受/保留可选宽高并拒绝
+- [x] T3: Workshop ModalAsset 图片可选宽高与投影回填 — acceptance: codec 接受/保留可选宽高并拒绝
   非法值；projector 仅从已验签 assets 精确匹配回填，外部 URL 缺省；Wiki branch 与既有 fixture
   语义不变 (covers: S2.3; depends: T1)
-- [ ] T4: Workshop embed 采用共享壳 — acceptance: 页面桌面端为 aspect 驱动左图右文、移动端封面
+- [x] T4: Workshop embed 采用共享壳 — acceptance: 页面桌面端为 aspect 驱动左图右文、移动端封面
   上滑收缩展开正文，无图 entry 回退单列；badge/title/SafeMarkdown/详情链接/关闭语义与既有测试
   保持，不出现 info-grid 或 Wiki/安装操作 (covers: S2.1, S2.2, S2.4; depends: T2, T3)
-- [ ] T5: Wiki lore 采用共享壳 — acceptance: route-modal 与 embed 两种 surface 均可点击、关闭、
+- [x] T5: Wiki lore 采用共享壳 — acceptance: route-modal 与 embed 两种 surface 均可点击、关闭、
   返回、打开正文链接并独立滚动；桌面/移动保持单列、info-grid、顶部 chrome、分隔线与不透底 sticky
   header，loading skeleton 正文可见，既有 lore 测试通过，皮肤 CSS 不复制共享布局且不恢复
   `c-character-modal` 根类 (covers: S2.1, S2.5; depends: T2)
-- [ ] T6: 架构记录与工程验证 — acceptance: project-structure/schema-evolution 与最终所有权一致；
+- [x] T6: 架构记录与工程验证 — acceptance: project-structure/schema-evolution 与最终所有权一致；
   catalog/wiki/workshop focused suites、typecheck/lint、module boundaries、根 `pnpm check` 与
   Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING；未执行部署或远端写入
   (covers: S2.6, S3; depends: T4, T5)
