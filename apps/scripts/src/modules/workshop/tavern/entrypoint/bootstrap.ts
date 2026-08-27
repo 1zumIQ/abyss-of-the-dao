@@ -21,7 +21,10 @@ type BootstrapOptions = Readonly<{
   sourceWindow: Window;
   moduleUrl: string;
   registration: WorkshopTavernRuntimeRegistration;
+  initializeGlobal: unknown;
 }>;
+
+type InitializeGlobal = (name: string, value: unknown) => void;
 
 function findParent(sourceWindow: Window): Window | undefined {
   return findAccessibleParentWindow(
@@ -30,12 +33,61 @@ function findParent(sourceWindow: Window): Window | undefined {
   );
 }
 
-function hostApi(targetWindow: Window): DaoyuanWorkshopRuntime | undefined {
+function requireInitializeGlobal(value: unknown): InitializeGlobal {
+  if (typeof value !== 'function') {
+    throw new TypeError('JS-Slash-Runner initializeGlobal is unavailable');
+  }
+  return value as InitializeGlobal;
+}
+
+function hostRuntime(targetWindow: Window): DaoyuanWorkshopRuntime | undefined {
   const target = targetWindow as Window & Record<string, unknown>;
-  return readOwnedDaoyuanWorkshopRuntime(
-    target[WORKSHOP_TAVERN_RUNTIME_KEY],
-    target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY],
-  ) ?? undefined;
+  const value = target[WORKSHOP_TAVERN_RUNTIME_KEY];
+  if (value === undefined) return undefined;
+  const runtime = readOwnedDaoyuanWorkshopRuntime(value);
+  if (runtime === null) {
+    throw new TypeError('Workshop runtime global is already owned');
+  }
+  return runtime;
+}
+
+function assertPublicApiOwnership(
+  targetWindow: Window,
+  runtime: DaoyuanWorkshopRuntime | undefined,
+): void {
+  const existing = (targetWindow as Window & Record<string, unknown>)[
+    DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+  ];
+  if (existing !== undefined && existing !== runtime?.api) {
+    throw new TypeError('Workshop public API is already owned');
+  }
+}
+
+function publishPublicApi(
+  targetWindow: Window,
+  runtime: DaoyuanWorkshopRuntime,
+  initializeGlobal: InitializeGlobal,
+): void {
+  const target = targetWindow as Window & Record<string, unknown>;
+  const previous = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  if (previous !== undefined && previous !== runtime.api) {
+    throw new TypeError('Workshop public API is already owned');
+  }
+  const firstPublication = previous === undefined;
+  try {
+    initializeGlobal(DAOYUAN_WORKSHOP_PUBLIC_API_KEY, runtime.api);
+    if (target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] !== runtime.api) {
+      throw new TypeError('Workshop public API publication failed');
+    }
+  } catch (error) {
+    if (
+      firstPublication
+      && target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] === runtime.api
+    ) {
+      delete target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+    }
+    throw error;
+  }
 }
 
 async function waitForHostApi(
@@ -43,8 +95,8 @@ async function waitForHostApi(
 ): Promise<DaoyuanWorkshopRuntime> {
   const deadline = Date.now() + CONTROLLER_READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const api = hostApi(targetWindow);
-    if (api) return api;
+    const runtime = hostRuntime(targetWindow);
+    if (runtime) return runtime;
     await new Promise((resolve) => setTimeout(resolve, CONTROLLER_READY_POLL_MS));
   }
   throw new Error('DaoYuan Workshop controller did not become ready');
@@ -53,26 +105,29 @@ async function waitForHostApi(
 export async function bootstrapWorkshopTavern(
   options: BootstrapOptions,
 ): Promise<DaoyuanWorkshopRuntime> {
+  const initializeGlobal = requireInitializeGlobal(options.initializeGlobal);
   const targetWindow = findParent(options.sourceWindow);
   if (!targetWindow) {
     throw new TypeError('Accessible SillyTavern parent window was not found');
   }
+  const existing = hostRuntime(targetWindow);
+  assertPublicApiOwnership(targetWindow, existing);
   (targetWindow as Window & Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY] =
     createWorkshopTavernOwnerBridge(options.sourceWindow);
 
-  const existing = hostApi(targetWindow);
   existing?.registerBridge(options.registration);
-  const api = existing
+  const runtime = existing
     ?? await (async () => {
       await injectWindowModule(
         targetWindow,
-        `import ${JSON.stringify(options.moduleUrl)};`,
+        `import { installWorkshopTavernController } from ${JSON.stringify(options.moduleUrl)}; installWorkshopTavernController();`,
         { daoyuanWorkshopController: '' },
       );
       return waitForHostApi(targetWindow);
     })();
-  registerWorkshopOpenButton(api.open);
-  return api;
+  publishPublicApi(targetWindow, runtime, initializeGlobal);
+  registerWorkshopOpenButton(runtime.open);
+  return runtime;
 }
 
 /** Entrypoint-owned bootstrap: rejected setup is terminal and must stay visible locally. */

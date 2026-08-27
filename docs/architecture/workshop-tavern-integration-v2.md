@@ -1470,16 +1470,24 @@ build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 
 的完整八成员 replacement；缺失、重复和不可观测状态不可应用，旧 nullable source plan 在
 session codec 边界失败关闭。
 
-Controller 安装冻结的 `window.__DaoyuanWorkshopRuntime__`，将 host 生命周期与
-`characters` 收拢到同一个内部 singleton，并另装只暴露 `open()` 与 `images` 的冻结
-`window.DaoyuanWorkshopAPI`。两个旧全局 `window.workshop` 与 `window.DaoYuanWorkshop`
-不保留。公开 `open()` 与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用与
-官方按钮进入同一 modal/session 状态机；公共 API 不暴露 `close()`、`uninstall()`、bridge 或
-`characters`。公共图片索引从当前角色有效 Workshop managed Worldbook、binding 与 ledger 读取所有
-enabled Worldbook/Character：普通 Worldbook 映射为 `sect`，Character 映射为 `character`，
-exact Image 原样注册；同名跨类型冲突导致整次刷新失败关闭。随机候选则独立筛选 Character，普通
-Worldbook 即使有图片也不会进入 rand。Image URL 在写入 ledger 前必须与签名 ReleaseDocument、
-manifest Blob 精确绑定，相同 release 只有在既有 ledger 元数据完整一致时才可免传 artifact。
+Controller 的显式安装函数创建并冻结唯一的 `window.__DaoyuanWorkshopRuntime__`，将 host
+生命周期、`characters` 与唯一冻结的 `.api` facade 收拢到同一个内部 singleton；Host 只挂载
+该内部 Runtime。Bootstrap 必须通过 JS-Slash-Runner 的
+`initializeGlobal('DaoyuanWorkshopAPI', runtime.api)` 成为公开名称的唯一写入者，并在注册 bridge
+前拒绝缺失 publisher 或外部名称碰撞。两个旧全局 `window.workshop` 与
+`window.DaoYuanWorkshop` 不保留。`.api` 只暴露 `open()` 与异步 `getImages()`；公开 `open()`
+与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用与官方按钮进入同一
+modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridge 或 `characters`。
+
+第三方先用 JS-Slash-Runner 的 `waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现公开入口，再调用
+`getImages()` 等待 Host 当前角色代的刷新。发现就绪与数据就绪是两层协议；不增加固定延迟、轮询、
+状态事件或第二个 ready facade。等待期间若角色代被取代，调用继续跟随最新代，过期扫描不会发布或
+返回。卸载使旧 facade 永久失效；重新安装会创建并发布新的冻结身份。公共图片索引从当前角色有效
+Workshop managed Worldbook、binding 与 ledger 读取所有 enabled Worldbook/Character：普通
+Worldbook 映射为 `sect`，Character 映射为 `character`，exact Image 原样注册；同名跨类型冲突
+导致整次刷新失败关闭。随机候选则独立筛选 Character，普通 Worldbook 即使有图片也不会进入 rand。
+Image URL 在写入 ledger 前必须与签名 ReleaseDocument、manifest Blob 精确绑定，相同 release
+只有在既有 ledger 元数据完整一致时才可免传 artifact。
 `randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
 tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
 Scripts 发布前证据。

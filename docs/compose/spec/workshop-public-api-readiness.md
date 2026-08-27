@@ -1,6 +1,6 @@
 ---
 feature: workshop-public-api-readiness
-status: designed
+status: in-progress
 updated: 2026-08-27
 branch: dev-cf
 commits: 1f613caf473180eb50af8e1c8e525144ed8b99fa..1f613caf473180eb50af8e1c8e525144ed8b99fa

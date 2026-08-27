@@ -21,7 +21,6 @@ import { IFRAME_LOCAL_NETWORK_PERMISSIONS } from '@/platform/embedded';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
-  WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER,
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   readOwnedDaoyuanWorkshopRuntime,
   type DaoyuanWorkshopPublicApi,
@@ -30,6 +29,7 @@ import {
 } from './contracts';
 import {
   createWorkshopContentRuntime,
+  WorkshopImagesUnavailableError,
   type WorkshopContentRuntime,
 } from './characters';
 import { createDaoyuanWorkshopPublicApi } from './public-api';
@@ -88,6 +88,11 @@ type MutationLatch = Readonly<{
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
 
+type ContentRuntimeAttempt = Readonly<{
+  completion: Promise<void>;
+  settle(): void;
+}>;
+
 type ModalElements = Readonly<{
   root: HTMLDivElement;
   dialog: HTMLDivElement;
@@ -116,7 +121,7 @@ type HostState = {
   contentRuntime: WorkshopContentRuntime;
   runtime: DaoyuanWorkshopRuntime | null;
   publicApi: DaoyuanWorkshopPublicApi;
-  characterRefreshGeneration: number;
+  contentRuntimeAttempt: ContentRuntimeAttempt;
   stopCharacterRefresh: (() => void) | null;
   disposed: boolean;
 };
@@ -578,15 +583,35 @@ function enterSessionRecovery(
   }
 }
 
-function clearContentRuntimeSnapshot(state: HostState): void {
-  state.characterRefreshGeneration += 1;
+function createContentRuntimeAttempt(): ContentRuntimeAttempt {
+  let settle = (): void => undefined;
+  const completion = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return Object.freeze({ completion, settle });
+}
+
+function beginContentRuntimeAttempt(state: HostState): ContentRuntimeAttempt {
+  const previous = state.contentRuntimeAttempt;
+  const attempt = createContentRuntimeAttempt();
+  state.contentRuntimeAttempt = attempt;
+  state.contentRuntime.clear();
+  previous.settle();
+  return attempt;
+}
+
+function stopContentRuntimeRefresh(state: HostState): void {
   try {
     state.stopCharacterRefresh?.();
   } catch {
     // Publishing must still fail closed if a stale bridge cannot unsubscribe.
   }
   state.stopCharacterRefresh = null;
-  state.contentRuntime.clear();
+}
+
+function clearContentRuntimeSnapshot(state: HostState): void {
+  stopContentRuntimeRefresh(state);
+  beginContentRuntimeAttempt(state);
 }
 
 function activateBridge(state: HostState, bridge: unknown): void {
@@ -603,26 +628,26 @@ function activateBridge(state: HostState, bridge: unknown): void {
       'content runtime lifecycle subscription',
       error,
     );
-    state.characterRefreshGeneration += 1;
-    state.contentRuntime.clear();
+    state.contentRuntimeAttempt.settle();
     return;
   }
   refreshContentRuntimeInBackground(state);
 }
 
 async function refreshContentRuntime(state: HostState): Promise<void> {
-  const generation = ++state.characterRefreshGeneration;
-  state.contentRuntime.clear();
+  const attempt = beginContentRuntimeAttempt(state);
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
     const entities = await readWorkshopTavernRuntimeEntities(adapter);
-    if (generation !== state.characterRefreshGeneration) return;
+    if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.replaceInstalledEntities(entities);
   } catch (error) {
-    if (generation !== state.characterRefreshGeneration) return;
+    if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
+    attempt.settle();
     throw error;
   }
+  attempt.settle();
 }
 
 function refreshContentRuntimeInBackground(state: HostState): void {
@@ -632,7 +657,6 @@ function refreshContentRuntimeInBackground(state: HostState): void {
 }
 
 function uninstallRuntimeMounts(state: HostState): void {
-  clearContentRuntimeSnapshot(state);
   const target = window as unknown as Window & Record<string, unknown>;
   if (target[WORKSHOP_TAVERN_RUNTIME_KEY] === state.runtime) {
     delete target[WORKSHOP_TAVERN_RUNTIME_KEY];
@@ -650,13 +674,11 @@ function ensureRuntimeMounts(state: HostState): void {
   const runtime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
   const publicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
   if (
-    runtime !== undefined && runtime !== state.runtime
+    runtime !== state.runtime
     || publicApi !== undefined && publicApi !== state.publicApi
   ) {
     throw new TypeError('Workshop runtime ownership changed');
   }
-  target[WORKSHOP_TAVERN_RUNTIME_KEY] = state.runtime;
-  target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = state.publicApi;
 }
 
 function finishSessionRecovery(
@@ -1399,9 +1421,19 @@ function createRuntime(
       : null;
     openModal(state);
   }
+  async function getImages() {
+    for (;;) {
+      if (state.disposed) throw new WorkshopImagesUnavailableError();
+      const attempt = state.contentRuntimeAttempt;
+      await attempt.completion;
+      if (state.disposed) throw new WorkshopImagesUnavailableError();
+      if (attempt !== state.contentRuntimeAttempt) continue;
+      return state.contentRuntime.readImages();
+    }
+  }
   const publicApi = createDaoyuanWorkshopPublicApi({
     open,
-    readImages: contentRuntime.readImages,
+    getImages,
   });
   const state: HostState = {
     registration,
@@ -1420,7 +1452,7 @@ function createRuntime(
     contentRuntime,
     runtime: null,
     publicApi,
-    characterRefreshGeneration: 0,
+    contentRuntimeAttempt: createContentRuntimeAttempt(),
     stopCharacterRefresh: null,
     disposed: false,
   };
@@ -1440,6 +1472,9 @@ function createRuntime(
 
   const runtimeValue = {
     registerBridge(registration: WorkshopTavernRuntimeRegistration): void {
+      if (state.disposed) {
+        throw new TypeError('Workshop runtime has been disposed');
+      }
       const bridge = (window as unknown as Window & Record<string, unknown>)[
         WORKSHOP_TAVERN_BRIDGE_KEY
       ];
@@ -1454,7 +1489,6 @@ function createRuntime(
         );
       }
       ensureRuntimeMounts(state);
-      state.disposed = false;
       ensureStyles(document);
       ensureLifecycleListener(state);
       ensureThemeObservation();
@@ -1479,6 +1513,8 @@ function createRuntime(
     uninstall(): void {
       if (!state.dismissible || state.mutation !== null) return;
       state.disposed = true;
+      stopContentRuntimeRefresh(state);
+      beginContentRuntimeAttempt(state).settle();
       terminateSession(state, 'closed');
       state.modal?.dispose();
       state.modal?.root.remove();
@@ -1488,11 +1524,9 @@ function createRuntime(
       uninstallRuntimeMounts(state);
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },
+    api: publicApi,
     characters: contentRuntime.characters,
   };
-  Object.defineProperty(runtimeValue, WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER, {
-    value: publicApi,
-  });
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;
 
@@ -1514,24 +1548,24 @@ export function installWorkshopTavernHost(
   }
   const existingRuntime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
   const existingPublicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
-  if (existingRuntime !== undefined || existingPublicApi !== undefined) {
-    const existing = readOwnedDaoyuanWorkshopRuntime(
-      existingRuntime,
-      existingPublicApi,
-    );
-    if (existing === null) {
+  if (existingRuntime !== undefined) {
+    const existing = readOwnedDaoyuanWorkshopRuntime(existingRuntime);
+    if (
+      existing === null
+      || existingPublicApi !== undefined
+        && existingPublicApi !== existing.api
+    ) {
       throw new TypeError('Workshop runtime globals are already owned');
     }
     existing.registerBridge(registration);
     return existing;
   }
+  if (existingPublicApi !== undefined) {
+    throw new TypeError('Workshop runtime globals are already owned');
+  }
 
   const runtime = createRuntime(registration, publicKeyRegistry);
-  const publicApi = (
-    runtime as unknown as Record<PropertyKey, unknown>
-  )[WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER] as DaoyuanWorkshopPublicApi;
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
-  target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = publicApi;
   try {
     runtime.registerBridge(registration);
   } catch (error) {

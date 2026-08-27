@@ -13,11 +13,13 @@ import {
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
-  type DaoyuanWorkshopPublicApi,
   type DaoyuanWorkshopRuntime,
 } from './contracts';
 import * as workshopController from '../controller';
-import type { WorkshopRuntimeEntity } from './characters';
+import {
+  createWorkshopContentRuntime,
+  type WorkshopRuntimeEntity,
+} from './characters';
 import { installWorkshopTavernHost } from './host';
 
 const modalId = 'daoyuan-workshop-modal';
@@ -131,6 +133,20 @@ function runtimeCharacter(
       tags: [],
     }],
   };
+}
+
+async function expectPromisePending(promise: Promise<unknown>): Promise<void> {
+  let settled = false;
+  void promise.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  await Promise.resolve();
+  expect(settled).toBe(false);
 }
 
 async function findInstalledLegacySeed(
@@ -418,12 +434,14 @@ describe('Workshop Tavern parent host', () => {
   it('opens Workshop through the frozen third-party API', () => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
-    const publicApi = (window as unknown as Record<string, unknown>)[
-      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ] as DaoyuanWorkshopPublicApi;
+    const publicApi = runtime.api;
 
     expect(Object.isFrozen(publicApi)).toBe(true);
     expect(publicApi.open).toBe(runtime.open);
+    expect(Object.keys(publicApi).sort()).toEqual(['getImages', 'open']);
+    expect((window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ]).toBeUndefined();
     const { open } = publicApi;
     open();
 
@@ -1105,10 +1123,17 @@ describe('Workshop Tavern parent host', () => {
     const secondName = '宿主角色乙';
     const firstCharacter = runtimeCharacter(firstName, 'first');
     const secondCharacter = runtimeCharacter(secondName, 'second');
+    type RuntimeEntities = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeEntities
+    >>;
+    let finishInitial!: (entities: RuntimeEntities) => void;
+    const initialScan = new Promise<RuntimeEntities>((resolve) => {
+      finishInitial = resolve;
+    });
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeEntities',
-    ).mockResolvedValue([firstCharacter]);
+    ).mockReturnValueOnce(initialScan);
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     let notifyChatChanged: () => void = () => {
@@ -1123,39 +1148,50 @@ describe('Workshop Tavern parent host', () => {
         },
       );
       const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
+      const publicApi = runtime.api;
+      const firstWaiter = publicApi.getImages();
+      const concurrentWaiter = publicApi.getImages();
 
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([firstName]);
-      });
+      await expectPromisePending(firstWaiter);
+      expect(reader).toHaveBeenCalledTimes(1);
+      finishInitial([firstCharacter]);
+      const [firstIndex, concurrentIndex] = await Promise.all([
+        firstWaiter,
+        concurrentWaiter,
+      ]);
+      expect(concurrentIndex).toBe(firstIndex);
+      expect(Object.keys(firstIndex.data.entities)).toEqual([firstName]);
+      await expect(publicApi.getImages()).resolves.toBe(firstIndex);
       const firstSeed = await findInstalledLegacySeed(
         runtime.characters,
         firstName,
       );
 
-      type RuntimeCharacters = Awaited<ReturnType<
-        typeof workshopController.readWorkshopTavernRuntimeEntities
-      >>;
-      let finishSwitch!: (characters: RuntimeCharacters) => void;
-      const switching = new Promise<RuntimeCharacters>((resolve) => {
-        finishSwitch = resolve;
+      let finishSuperseded!: (entities: RuntimeEntities) => void;
+      const supersededScan = new Promise<RuntimeEntities>((resolve) => {
+        finishSuperseded = resolve;
       });
-      reader.mockImplementationOnce(() => switching);
+      reader.mockReturnValueOnce(supersededScan);
       notifyChatChanged();
+      const switchingWaiter = publicApi.getImages();
+      await expectPromisePending(switchingWaiter);
 
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
       expect((await runtime.characters.randLegacy(firstSeed))?.includes(
         firstName,
       )).toBe(false);
 
-      finishSwitch([secondCharacter]);
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([secondName]);
+      let finishCurrent!: (entities: RuntimeEntities) => void;
+      const currentScan = new Promise<RuntimeEntities>((resolve) => {
+        finishCurrent = resolve;
       });
+      reader.mockReturnValueOnce(currentScan);
+      notifyChatChanged();
+      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
+      finishSuperseded([firstCharacter]);
+      await expectPromisePending(switchingWaiter);
+      finishCurrent([secondCharacter]);
+      const secondIndex = await switchingWaiter;
+      expect(Object.keys(secondIndex.data.entities)).toEqual([secondName]);
       const secondSeed = await findInstalledLegacySeed(
         runtime.characters,
         secondName,
@@ -1163,27 +1199,25 @@ describe('Workshop Tavern parent host', () => {
 
       reader.mockResolvedValueOnce([]);
       notifyChatChanged();
-      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
+      await expect(publicApi.getImages()).rejects.toMatchObject({
         code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
       )).toBe(false);
 
       reader.mockResolvedValueOnce([secondCharacter]);
       notifyChatChanged();
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([secondName]);
+      await expect(publicApi.getImages()).resolves.toMatchObject({
+        data: { entities: { [secondName]: expect.any(Object) } },
       });
 
       const refreshError = new TypeError('ambiguous ownership');
       reader.mockRejectedValueOnce(refreshError);
       notifyChatChanged();
-      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(5));
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
+      await expect(publicApi.getImages()).rejects.toMatchObject({
         code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
       )).toBe(false);
@@ -1192,6 +1226,7 @@ describe('Workshop Tavern parent host', () => {
         refreshError,
       );
     } finally {
+      consoleError.mockRestore();
       reader.mockRestore();
     }
   });
@@ -1209,12 +1244,9 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([displayName]);
-      });
+      const publicApi = runtime.api;
+      const initialIndex = await publicApi.getImages();
+      expect(Object.keys(initialIndex.data.entities)).toEqual([displayName]);
       const installedSeed = await findInstalledLegacySeed(
         runtime.characters,
         displayName,
@@ -1228,10 +1260,9 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
       runtime.registerBridge(registration('release-2'));
+      const deferredImages = publicApi.getImages();
 
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      await expectPromisePending(deferredImages);
       expect((await runtime.characters.randLegacy(installedSeed))?.includes(
         displayName,
       )).toBe(false);
@@ -1240,9 +1271,8 @@ describe('Workshop Tavern parent host', () => {
       controller.finishMutation();
       await terminal;
       acknowledgeMutationTerminal(childPort, offer);
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([displayName]);
-      });
+      const refreshedIndex = await deferredImages;
+      expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
     } finally {
       controller.finishMutationIfPending();
       reader.mockRestore();
@@ -1251,23 +1281,23 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('restores the singleton UI and theme inheritance after reinstall', async () => {
+  it('creates a new frozen singleton after terminal uninstall', async () => {
     installBridge();
     document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
+    (window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ] = first.api;
     const second = installWorkshopTavernHost(registration('release-2'));
     const runtime = (window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
-    ];
-    const publicApi = (window as unknown as Record<string, unknown>)[
-      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ];
 
     expect(second).toBe(first);
     expect(runtime).toBe(first);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.characters)).toBe(true);
-    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect(Object.isFrozen(first.api)).toBe(true);
     expect((window as unknown as Record<string, unknown>).DaoYuanWorkshop)
       .toBeUndefined();
     expect((window as unknown as Record<string, unknown>).workshop)
@@ -1280,30 +1310,81 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
-    first.registerBridge(registration('release-3'));
+    expect(() => first.registerBridge(registration('release-3')))
+      .toThrow('Workshop runtime has been disposed');
+    await expect(first.api.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+    });
+
+    const replacement = installWorkshopTavernHost(registration('release-3'));
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
-    ]).toBe(first);
+    ]).toBe(replacement);
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ]).toBe(publicApi);
+    ]).toBeUndefined();
+    expect(replacement).not.toBe(first);
+    expect(replacement.api).not.toBe(first.api);
 
     document.documentElement.dataset.theme = 'dark';
-    first.open();
+    replacement.open();
     const modal = document.getElementById(modalId)!;
     await vi.waitFor(() => expect(modal.getAttribute('data-theme')).toBe('dark'));
 
-    first.close();
-    first.open();
+    replacement.close();
+    replacement.open();
     const frame = modal.querySelector('iframe');
     expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
+  });
+
+  it('settles pending and future retained image reads on uninstall', async () => {
+    type RuntimeEntities = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeEntities
+    >>;
+    let finishScan!: (entities: RuntimeEntities) => void;
+    const scan = new Promise<RuntimeEntities>((resolve) => {
+      finishScan = resolve;
+    });
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    ).mockReturnValueOnce(scan);
+    const staleCharacter = runtimeCharacter('过期角色', 'stale');
+    const referenceRuntime = createWorkshopContentRuntime();
+    referenceRuntime.replaceInstalledEntities([staleCharacter]);
+    const staleSeed = await findInstalledLegacySeed(
+      referenceRuntime.characters,
+      staleCharacter.displayName,
+    );
+    try {
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const pending = runtime.api.getImages();
+      await expectPromisePending(pending);
+
+      runtime.uninstall();
+
+      await expect(pending).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+      });
+      await expect(runtime.api.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+      });
+      finishScan([staleCharacter]);
+      await Promise.resolve();
+      expect((await runtime.characters.randLegacy(staleSeed))?.includes(
+        staleCharacter.displayName,
+      )).toBe(false);
+    } finally {
+      reader.mockRestore();
+    }
   });
 
   it('fails closed when either runtime global is already owned', () => {
     installBridge();
     (window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ] = Object.freeze({ images: {} });
+    ] = Object.freeze({ getImages: async () => Object.freeze({}) });
 
     expect(() => installWorkshopTavernHost(registration('release-1')))
       .toThrow('Workshop runtime globals are already owned');
@@ -1313,11 +1394,13 @@ describe('Workshop Tavern parent host', () => {
     expect(document.getElementById(modalId)).toBeNull();
   });
 
-  it('leaves no host side effects when remount ownership changes', () => {
+  it('leaves no host side effects when a disposed runtime is retained', () => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
     runtime.uninstall();
-    const foreignPublicApi = Object.freeze({ images: Object.freeze({}) });
+    const foreignPublicApi = Object.freeze({
+      getImages: async () => Object.freeze({}),
+    });
     const addEventListener = vi.spyOn(window, 'addEventListener');
     (window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
@@ -1325,7 +1408,7 @@ describe('Workshop Tavern parent host', () => {
 
     try {
       expect(() => runtime.registerBridge(registration('release-2')))
-        .toThrow('Workshop runtime ownership changed');
+        .toThrow('Workshop runtime has been disposed');
 
       expect((window as unknown as Record<string, unknown>)[
         WORKSHOP_TAVERN_RUNTIME_KEY
@@ -1424,7 +1507,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('releases modal document listeners before reinstalling the singleton UI', () => {
+  it('releases modal document listeners before installing a new singleton', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const removeEventListener = vi.spyOn(document, 'removeEventListener');
@@ -1434,7 +1517,9 @@ describe('Workshop Tavern parent host', () => {
       api.open();
 
       api.uninstall();
-      api.registerBridge(registration('release-2'));
+      expect(() => api.registerBridge(registration('release-2')))
+        .toThrow('Workshop runtime has been disposed');
+      installWorkshopTavernHost(registration('release-2'));
 
       expect(removeEventListener).toHaveBeenCalledWith(
         'keydown',
@@ -1446,26 +1531,22 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('stays inert while uninstalled and reopens after the next registration', () => {
+  it('keeps retained open inert and only reopens through the replacement API', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const publicApi = runtime.api;
       const { open } = publicApi;
 
-      api.uninstall();
+      runtime.uninstall();
       open();
       expect(document.getElementById(modalId)).toBeNull();
 
-      api.registerBridge(registration('release-2'));
-      expect((window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ]).toBe(publicApi);
-      open();
+      const replacement = installWorkshopTavernHost(registration('release-2'));
+      expect(replacement.api).not.toBe(publicApi);
+      replacement.api.open();
       expect(document.getElementById(modalId)).not.toBeNull();
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });

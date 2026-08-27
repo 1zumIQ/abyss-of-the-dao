@@ -208,23 +208,29 @@ realm、tier 或 beauty eligibility 元数据。
 必须重新传输并验证，不能信任 iframe plan 单独提供的值。Workshop 尚未上线，ledger 只读取
 当前 schema，旧版本和旧图片形状直接失败关闭，不执行迁移。
 
-第三方只使用独立的冻结公共入口：
+第三方只使用由 JS-Slash-Runner 发现的冻结公共入口：
 
 ```ts
-window.DaoyuanWorkshopAPI.open()
-window.DaoyuanWorkshopAPI.images
+await waitGlobalInitialized('DaoyuanWorkshopAPI');
+const workshop = globalThis.DaoyuanWorkshopAPI;
+workshop.open();
+const images = await workshop.getImages();
 ```
 
 `open()` 直接复用内部 host 的打开能力，不创建第二套 modal 或 session 状态；公共入口不暴露关闭、
-卸载或 bridge 管理。`images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
-`daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。Workshop 与 Catalog 数据构建共同消费
+卸载或 bridge 管理。`waitGlobalInitialized()` 只负责发现由 Bootstrap 通过 `initializeGlobal`
+发布的 API；`getImages()` 则等待 Host 当前角色代的图片刷新，并返回与
+`third-party/Daoyuan/images.schema.json` 及 `daoyuan-images` SDK 一致的 schema v2
+`ImageIndex`。`getImages()` 不发起第三方请求或建立第二个扫描状态；同一代调用复用 Host 当前
+刷新，等待中发生代际切换时继续跟随最新代，绝不返回过期结果。Workshop 与 Catalog 数据构建共同消费
 `@daoyuan/catalog/images` 的 schema/types，不维护平行 decoder。该 runtime 不复制 SDK 查询方法，也不读取上游
 `images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的
 Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`，普通 Worldbook
 注册为 `type: "sect"`，两者都原样使用发布 entry 的 ordered exact Images。同名同类型实体按
 稳定 package/release/entry 顺序合并并对完整 Image 去重；同一名称同时成为 `character` 与
-`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；刷新中、ownership 歧义、无可用图片或
-读取失败时 getter 抛出 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回部分、陈旧或空的非法 index。
+`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；ownership 歧义、无可用图片、刷新失败、
+读取失败或 Runtime 已卸载时，`getImages()` 拒绝 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回部分、
+陈旧或空的非法 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
 随机角色池与公共图片索引分别投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
 筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片
