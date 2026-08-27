@@ -21,7 +21,6 @@ vi.mock('next/navigation', async () => {
   });
 });
 vi.mock('@/modules/catalog/modal/client', () => ({
-  ModalBackdrop: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useModalRouteSession: () => ({
     closeModal: vi.fn(),
     isOpeningCancelled: false,

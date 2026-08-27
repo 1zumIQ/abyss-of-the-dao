@@ -371,6 +371,37 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/assets/server/upload-operations.ts',
     ],
   },
+  {
+    group: 'G8',
+    boundary: 'exact embed stays inside read-only Registry presentation',
+    entryFiles: [
+      'apps/workshop/src/app/(embed)/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/generated/resolver/',
+      'apps/workshop/src/modules/assets/server/',
+      'apps/workshop/src/modules/authoring/',
+      'apps/workshop/src/modules/content/server/',
+      'apps/workshop/src/modules/local-preview/',
+      'apps/workshop/src/modules/publication/',
+      'apps/workshop/src/modules/registry/server/publication/',
+      'apps/workshop/src/modules/review/',
+      'apps/workshop/src/modules/validation/',
+      'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
+      'apps/workshop/src/platform/blob/server/vercel-blob-adapter.ts',
+      'apps/workshop/src/platform/database/',
+      'apps/workshop/src/platform/providers/cloudflare/blob.ts',
+      'apps/workshop/src/platform/providers/vercel/blob.ts',
+    ],
+    forbiddenImports: [
+      '#resolver-wasm',
+      '#workshop/provider/blob',
+      'drizzle-orm',
+      'sharp',
+      'workflow',
+    ],
+    forbiddenImportPrefixes: ['workflow/'],
+  },
 ] as const;
 
 describe('Workshop public initial runtime graph', () => {

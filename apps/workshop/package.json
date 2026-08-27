@@ -105,6 +105,7 @@
     "#test/dymod-archive-fixtures": "./tooling/testing/dymod-archive-fixtures.ts",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
+    "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts",
     "#test/validation-catalog": "./tooling/testing/validation-catalog.ts"
   },
   "scripts": {

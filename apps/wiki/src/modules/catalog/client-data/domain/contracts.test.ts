@@ -76,6 +76,7 @@ describe('Wiki Catalog detail projection contracts', () => {
       images: [],
     };
     const encoded = modalCharacterAssetCodec.encode({
+      type: 'wiki',
       sourceVersion: 'v52',
       character,
       versionsWithCharacter: ['v51', 'v52'],
@@ -85,7 +86,7 @@ describe('Wiki Catalog detail projection contracts', () => {
     expect(modalCharacterAssetCodec.decode(encoded).data.character).toEqual(character);
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
-      schemaVersion: 4,
+      schemaVersion: 5,
     })).toThrow();
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
