@@ -724,7 +724,6 @@ describe('Workshop Tavern parent host', () => {
 
       reloadButton.click();
       api.close();
-      api.uninstall();
       expect(modal.hidden).toBe(false);
       expect(document.getElementById(modalId)).not.toBeNull();
       expect(reloadButton.disabled).toBe(true);
@@ -791,7 +790,6 @@ describe('Workshop Tavern parent host', () => {
         expect(reloadButton.disabled).toBe(true);
       });
       reloadButton.click();
-      api.uninstall();
       expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
@@ -1273,6 +1271,90 @@ describe('Workshop Tavern parent host', () => {
       acknowledgeMutationTerminal(childPort, offer);
       const refreshedIndex = await deferredImages;
       expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
+    } finally {
+      controller.finishMutationIfPending();
+      reader.mockRestore();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('terminalizes the runtime during mutation and cleans up after the ACK', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const displayName = '宿主角色乙';
+    const character = runtimeCharacter(displayName, 'mutation-uninstall');
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    ).mockResolvedValue([character]);
+    try {
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const publicApi = runtime.api;
+      await expect(publicApi.getImages()).resolves.toMatchObject({
+        data: { entities: { [displayName]: expect.any(Object) } },
+      });
+      const installedSeed = await findInstalledLegacySeed(
+        runtime.characters,
+        displayName,
+      );
+      (window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ] = publicApi;
+
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+
+      runtime.registerBridge(registration('release-2'));
+      const pendingImages = publicApi.getImages();
+      await expectPromisePending(pendingImages);
+
+      runtime.uninstall();
+
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBeUndefined();
+      expect((window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ]).toBeUndefined();
+      expect(() => runtime.registerBridge(registration('release-3')))
+        .toThrow('Workshop runtime has been disposed');
+      await expect(pendingImages).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
+      });
+      publicApi.open();
+      expect(document.getElementById(modalId)).toBeNull();
+      expect(modal.hidden).toBe(true);
+      expect(modal.isConnected).toBe(true);
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      expect(modal.isConnected).toBe(true);
+      acknowledgeMutationTerminal(childPort, offer);
+
+      await vi.waitFor(() => expect(modal.isConnected).toBe(false));
+      expect(childPort.peer?.closed).toBe(true);
+      expect((await runtime.characters.randLegacy(installedSeed))?.includes(
+        displayName,
+      )).toBe(false);
+      expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
+
+      const replacement = installWorkshopTavernHost(registration('release-3'));
+      expect(replacement).not.toBe(runtime);
+      expect(replacement.api).not.toBe(publicApi);
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBe(replacement);
     } finally {
       controller.finishMutationIfPending();
       reader.mockRestore();
