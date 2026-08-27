@@ -1,9 +1,9 @@
 ---
 feature: shared-embed-modal-foundation
 status: delivered
-updated: 2026-08-26
-branch: dev-cf
-commits: d16b19c23096d31e08025310e1a1c333cc372566..8952bcc69b4b06251eeb47278295925ef5bc2ec5
+updated: 2026-08-27
+branch: preview-cf
+commits: 130e05ade9cd77cd282fa8c3cd38aaf04ed6d472..39a684f75544d7e5f6915524b85cda1155178de3
 ---
 
 # Wiki / Workshop 共享 Embed Modal 基础层
@@ -34,21 +34,39 @@ fallback。这样既恢复悬挂请求的自愈能力，也不以超时制造空
 `ModalFrame`、共享 `EmbedModalBridge`、ModalAsset v4、Wiki/Workshop URL、消息协议、访问控制与 iframe
 安全边界均未改变。
 
+合并进入 `preview-cf` 时没有照搬来源分支的 provider-specific Registry current-pointer reader。
+`preview-cf` 已有通用、private、get-only `blob-read` 能力，因此最终让
+`materialized-read-runtime.ts` 直接复用该 owner，并删除 specialized provider、import alias 与重复 port；
+`modal-entry.ts` 只保留 exact entry composition。生成器用当前 v53 Catalog 输入重建 ModalAsset v4
+manifest；module-boundary 配置按当前 entry 集合去重，并从真实 Workshop exact embed page 增加 G8
+递归闭包门，显式排除 Blob write、Publication、Draft、Validation、Review、数据库、Worker/WASM 与
+workflow。该有限重构没有增加兼容 reader、migration、dual write 或 pass-through service chain，最终
+owner 数量较来源分支更少。
+
 ### Verification
 
 测试先在未修复实现上证明回归：桌面 preview trigger/图片为零高度；初始 handoff 存在两个运行中的
 image animation；旧 E2E 因已删除 hook 无法进入像素断言。审查补充的悬挂请求回归也先以 2 项失败证明
 原图永远不会开始，修复后 Catalog Media 为 7/7，Wiki 渐进图片与 Modal adapter 为 12/12，目标
-presented-pixel Playwright 为 8/8。Catalog、UI、Wiki、Workshop 的相关 typecheck/lint 均通过，模块
-边界覆盖 3478 个 production sources；根 `pnpm check` 为 47/47 tasks，Cloudflare 与 Vercel build
-各为 5/5 tasks。最终审查修复提交的 pre-commit affected gate 为 38/38 tasks，其中 Catalog 217、
-Wiki 1588、Scripts 508，以及 Workshop affected、Workflow 与 Cloudflare Workflow suites 全部通过。
+presented-pixel Playwright 为 8/8。
+
+合并到 `preview-cf` 后重新验证：Catalog focused 为 4 files / 16 tests，Wiki 为 9 / 113，Workshop
+为 9 / 89，Scripts 为 1 / 70；module boundaries 覆盖 3492 个 production sources，Workshop exact
+embed graph 为 17/17。根 `pnpm check` 为 50/50 tasks，Cloudflare 与 Vercel build 各为 5/5，
+新 Vercel 产物的 Wiki route-runtime boundaries 通过，merge pre-commit affected gate 为 40/40。
+Cloudflare presented-pixel Playwright 最终为 8/8，关键 RSC/static/final handoff 场景另行重复 3/3。
+一次 Vercel dev 运行因 Next `Rendering…` 调试浮层进入模态框外像素采样而为 7/8；一次较早的
+Cloudflare 串行运行出现不同的临时时序失败，均未在关键 3/3 与最终整套 8/8 中复现，未通过放宽
+断言或修改产品代码掩盖。
 
 浏览器在 Wiki character route-modal 的 `1280×800` 与 `390×844` viewport 验证了非零 Media/trigger
 几何、初始图片完整不透明且无 selection animation、大图预览、Escape/click 关闭和触发器焦点恢复；
 character embed 也保持非零几何与稳定像素。Lore 链接实测进入 canonical 页面并呈现正文，lore Modal
 Frame/close/focus 由代表性组件测试覆盖。独立 reviewer 首轮提出 1 项 High（渐进 backing 永久 pending
-时的等待环），失败回归与两阶段 deadline 修复后复核为 resolved，最终无未解决 Critical/High。
+时的等待环），失败回归与两阶段 deadline 修复后复核为 resolved。合并范围
+`7f432dfb..39a684f75` 的 fresh reviewer 又逐项核查 S1-S5/T1-T13、正确性/安全/数据完整性、代码库
+一致性和复杂度，未发现任何 Critical/High/Medium/Low finding；其复杂度结论确认共享 Frame/Media/
+Bridge 与 read-runtime 拆分都由多个真实 consumer 或明确只读边界驱动，不构成过度设计。
 
 没有可用的 exact Workshop Registry fixture，因此没有伪造发布数据；Workshop 真实 iframe、真实 Tavern
 宿主和目标设备触屏/GPU 验收仍未执行。全程未部署、未 push、未写入 Preview/Production、Registry、
@@ -62,10 +80,11 @@ R2 或 CDN。
    避免把视觉回归压成私有 DOM 或精确 CSS 断言。
 3. 让共享 Media 接管填充几何和 presentation lifecycle，升级 Wiki/Workshop 两个窄 renderer adapter，
    删除不可达 transition/preview owner，而不移动 Wiki 业务样式或复制 Workshop 状态机。
-4. 完成 focused、根检查、双平台 build 和桌面/移动/embed 浏览器验证后提交实现；独立审查随后暴露
-   pending-without-event 边界。
-5. 用 fake-timer port 回归证明 deadline 前原图仍延迟、deadline 后原图开始但 outgoing 仍阻止预热，
-   并分别验证 full image load 与 error 能结束 transition；提交钩子和 reviewer 复核最终闭环。
+4. 在来源分支完成 focused、根检查、双平台 build 和桌面/移动/embed 浏览器验证后，独立审查暴露
+   pending-without-event 边界；用 fake-timer port 固定两阶段 deadline，再由 reviewer 复核闭环。
+5. 合并到 `preview-cf` 时重建当前 v53 manifest，删除来源分支的 specialized pointer reader，复用既有
+   generic `blob-read`，补齐 exact page 的递归图门；完整验证与 fresh review 最终确认无兼容成本、
+   重复 owner、未解决 finding 或不合理复杂度。
 
 ## [S1] Problem
 
