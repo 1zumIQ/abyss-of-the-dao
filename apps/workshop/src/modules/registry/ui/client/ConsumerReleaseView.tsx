@@ -99,7 +99,7 @@ export function ConsumerReleaseView({
   ] as const).filter(([, count]) => count > 0);
 
   return (
-    <div className="l-container l-stack l-stack--lg">
+    <div className="c-pub-release l-container l-stack l-stack--lg">
       <nav aria-label="返回">
         <ConsumerBackLink fallbackHref={back.fallbackHref}>
           {back.label}
@@ -123,6 +123,9 @@ export function ConsumerReleaseView({
           {release.summary.length > 0 ? (
             <p className="c-pub-hero__summary">{release.summary}</p>
           ) : null}
+          <p className="c-pub-hero__package-id">
+            作品编号：<code>{release.packageId}</code>
+          </p>
         </div>
         <div className="c-pub-hero__aside">
           <div className="c-pub-hero__meta">
@@ -130,25 +133,28 @@ export function ConsumerReleaseView({
             <time dateTime={release.publishedAt}>
               {formatPublishedDate(release.publishedAt)}
             </time>
-            <span>作品编号：<code>{release.packageId}</code></span>
-            <span>内容大小：{formatBytes(release.artifact.byteLength)}</span>
-            <PackageDownloadCount count={downloadCount} />
+            <span>Size: {formatBytes(release.artifact.byteLength)}</span>
           </div>
-          <div className="c-pub-hero__actions">{actions}</div>
-          {contentChips.length > 0 ? (
-            <nav className="c-pub-chips" aria-label="内容构成">
-              {contentChips.map(([label, count, anchor]) => (
-                <a
-                  className="c-pub-chip"
-                  href={`#${regionId}-${anchor}`}
-                  key={`${label}-${anchor}`}
-                >
-                  <strong>{count}</strong>
-                  {label}
-                </a>
-              ))}
-            </nav>
-          ) : null}
+          <div className="c-pub-hero__controls">
+            <div className="c-pub-hero__actions">{actions}</div>
+            <div className="c-pub-hero__details">
+              {contentChips.length > 0 ? (
+                <nav className="c-pub-chips" aria-label="内容构成">
+                  {contentChips.map(([label, count, anchor]) => (
+                    <a
+                      className="c-pub-chip"
+                      href={`#${regionId}-${anchor}`}
+                      key={`${label}-${anchor}`}
+                    >
+                      <strong>{count}</strong>
+                      {label}
+                    </a>
+                  ))}
+                </nav>
+              ) : null}
+              <PackageDownloadCount count={downloadCount} />
+            </div>
+          </div>
         </div>
       </header>
 
@@ -203,7 +209,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
   type: 'dlc' | 'mod';
 }>) {
   return (
-    <div className="l-container l-stack l-stack--lg">
+    <div className="c-pub-release l-container l-stack l-stack--lg">
       <nav aria-label="返回">
         <ConsumerBackLink fallbackHref={back.fallbackHref}>
           {back.label}
@@ -220,9 +226,13 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         <div className="c-pub-hero__aside">
           <div className="c-pub-hero__meta">
             <PublisherIdentity publisher={publisher} variant="compact" />
-            <PackageDownloadCount count={downloadCount} />
           </div>
-          <div className="c-pub-hero__actions">{actions}</div>
+          <div className="c-pub-hero__controls">
+            <div className="c-pub-hero__actions">{actions}</div>
+            <div className="c-pub-hero__details">
+              <PackageDownloadCount count={downloadCount} />
+            </div>
+          </div>
         </div>
       </header>
       <section className="c-empty" role="status">
