@@ -15,11 +15,16 @@ import {
 const { entryId } = workshopModalTestIds;
 const document = createWorkshopModalTestDocument();
 
+const contentBaseUrl = 'https://assets.example/';
+const releaseAssets = {
+  'asset-guest': { pathname: 'guest.webp', width: 800, height: 1200 },
+};
+
 function dependencies(entry: unknown, loadVerified?: ReturnType<typeof vi.fn>) {
-  const snapshot = { index: { packages: [] } };
+  const snapshot = { index: { packages: [] }, descriptor: { contentBaseUrl } };
   const fetchReleaseDocumentBytes = vi.fn();
   const verifiedLoader = loadVerified ?? vi.fn().mockResolvedValue({
-    document: { entries: { [entryId]: entry } },
+    document: { entries: { [entryId]: entry }, assets: releaseAssets },
   });
   return {
     snapshot,
@@ -52,6 +57,24 @@ describe('Workshop modal entry projection', () => {
     const decoded = workshopModalAssetCodecV4.decode(result!.asset).data;
     expect(decoded.document.displayName).toBe('云海访客');
     expect(decoded).not.toHaveProperty('entries');
+  });
+
+  it('backfills dimensions only for images matching a verified release asset URL', async () => {
+    const harness = dependencies({ type: 'character', defaultEnabled: true, content: document });
+    const result = await loadWorkshopModalEntryWithDependencies({
+      packageId: 'dlc%3Adaoyuan.cloud_guest',
+      version: '1.2.0',
+      entryId,
+    }, harness.value);
+
+    const images = workshopModalAssetCodecV4.decode(result!.asset).data.document.images;
+    expect(images[0]).toMatchObject({
+      url: workshopModalTestIds.imageUrl,
+      width: 800,
+      height: 1200,
+    });
+    expect(images[1]).toMatchObject({ url: workshopModalTestIds.alternateImageUrl });
+    expect(images[1]).not.toHaveProperty('width');
   });
 
   it('fails closed for invalid, missing, and Regex entry targets', async () => {

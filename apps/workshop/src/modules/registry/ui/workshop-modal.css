@@ -1,11 +1,9 @@
-.c-workshop-modal {
-  inline-size: min(68rem, 100%);
-  block-size: min(46rem, calc(100dvh - clamp(1.5rem, 6vw, 3rem)));
-}
-
-.c-workshop-modal__controls {
-  max-inline-size: calc(100% - 2rem);
-}
+/*
+ * Workshop skin over the shared ModalEntryLayout (`c-modal-entry*`).
+ * Layout, media geometry, and the mobile cover choreography live in
+ * `@daoyuan/catalog/modal/styles.css`; this file only owns Workshop
+ * typography, badges, and the detail link.
+ */
 
 .c-workshop-modal__detail-link {
   display: inline-flex;
@@ -30,23 +28,6 @@
   outline-offset: 0.125rem;
 }
 
-.c-workshop-modal__layout {
-  display: grid;
-  grid-template-columns: minmax(16rem, 42%) minmax(0, 1fr);
-  min-block-size: 0;
-  block-size: 100%;
-  overflow: hidden;
-}
-
-.c-workshop-modal__media {
-  min-block-size: 0;
-  border-inline-end: 0.0625rem solid var(--line);
-}
-
-.c-workshop-modal__image {
-  object-fit: contain;
-}
-
 .c-workshop-modal__image-fallback {
   display: grid;
   place-items: center;
@@ -60,19 +41,11 @@
   font-size: clamp(1.5rem, 8vw, 3rem);
 }
 
-.c-workshop-modal__content {
-  min-block-size: 0;
-  padding: clamp(4.5rem, 10vw, 5.25rem) clamp(1rem, 4vw, 2rem) 2rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
 .c-workshop-modal__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.625rem;
-  margin-block-end: 1.25rem;
 }
 
 .c-workshop-modal__badge {
@@ -129,29 +102,6 @@
 }
 
 @media (max-width: 40rem) {
-  .c-workshop-modal {
-    block-size: calc(100dvh - 1.5rem);
-  }
-
-  .c-workshop-modal__layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(12rem, 42dvh) minmax(0, 1fr);
-  }
-
-  .c-workshop-modal__media {
-    border-inline-end: 0;
-    border-block-end: 0.0625rem solid var(--line);
-  }
-
-  .c-workshop-modal__content {
-    padding-block-start: 1.25rem;
-  }
-
-  .c-workshop-modal__controls {
-    inset-block-start: 0.75rem;
-    inset-inline-end: 0.75rem;
-  }
-
   .c-workshop-modal__detail-link {
     max-inline-size: min(15rem, calc(100vw - 5.5rem));
     overflow: hidden;

@@ -132,4 +132,47 @@ describe('ModalAsset v4', () => {
       data: { ...workshop.data, unexpected: true },
     }).data).not.toHaveProperty('unexpected');
   });
+
+  it('carries optional paired image dimensions on the workshop branch only', () => {
+    const document = workshopDocument();
+    const withDimensions = {
+      ...document,
+      images: [{ ...document.images[0]!, width: 800, height: 1200 }],
+    };
+    const encoded = modalAssetCodecV4.encode({
+      type: 'workshop',
+      packageId: 'dlc:daoyuan.cloud_guest',
+      version: '1.2.0',
+      entryId: ENTRY_ID,
+      entryType: 'character',
+      document: withDimensions,
+    });
+
+    const decoded = workshopModalAssetCodecV4.decode(encoded).data.document.images[0];
+    expect(decoded).toMatchObject({ width: 800, height: 1200 });
+
+    const halfPair = {
+      ...encoded,
+      data: {
+        ...encoded.data,
+        document: {
+          ...withDimensions,
+          images: [{ ...withDimensions.images[0]!, height: undefined }],
+        },
+      },
+    };
+    expect(() => modalAssetCodecV4.decode(halfPair)).toThrow();
+
+    const outOfRange = {
+      ...encoded,
+      data: {
+        ...encoded.data,
+        document: {
+          ...withDimensions,
+          images: [{ ...withDimensions.images[0]!, width: 0 }],
+        },
+      },
+    };
+    expect(() => modalAssetCodecV4.decode(outOfRange)).toThrow();
+  });
 });

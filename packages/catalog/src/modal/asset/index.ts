@@ -1,10 +1,12 @@
 import { characterRecordSchema } from '@daoyuan/catalog/character/domain/contracts';
 import {
+  WORKSHOP_DYMOD_LIMITS,
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
@@ -48,13 +50,35 @@ export const wikiModalAssetDataSchemaV4 = z.object({
   ),
 }).superRefine(addWikiAvailabilityIssues);
 
+const workshopModalImageDimensionSchemaV4 = z.number().int().positive()
+  .max(WORKSHOP_DYMOD_LIMITS.imageMaxEdge).safe();
+
+/**
+ * Workshop modal images extend the shared image contract with the normalized
+ * dimensions the ReleaseDocument already verifies. Dimensions stay optional
+ * because images outside the release asset set have no trusted measurement.
+ */
+export const workshopModalImageSchemaV4 = imageSchemaV2.extend({
+  width: workshopModalImageDimensionSchemaV4.optional(),
+  height: workshopModalImageDimensionSchemaV4.optional(),
+}).superRefine((image, context) => {
+  if ((image.width === undefined) === (image.height === undefined)) return;
+  context.addIssue({
+    code: 'custom',
+    message: 'Workshop modal image dimensions must come in width/height pairs',
+  });
+});
+
+export const workshopModalDocumentSchemaV4 = workshopDymodWorldbookEntitySchemaV1
+  .extend({ images: z.array(workshopModalImageSchemaV4) });
+
 export const workshopModalAssetDataSchemaV4 = z.object({
   type: z.literal('workshop'),
   packageId: workshopDymodPackageIdSchemaV1,
   version: workshopDymodVersionSchemaV1,
   entryId: workshopDymodEntryIdSchemaV1,
   entryType: z.enum(['character', 'worldbook']),
-  document: workshopDymodWorldbookEntitySchemaV1,
+  document: workshopModalDocumentSchemaV4,
 });
 
 export const modalAssetDataSchemaV4 = z.discriminatedUnion('type', [
