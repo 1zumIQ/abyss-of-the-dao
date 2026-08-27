@@ -1,140 +1,145 @@
-# Daoyuan Workshop API (`globalThis.DaoyuanWorkshopAPI`)
+# 道渊工坊第三方 API
 
-道渊工坊通过 SillyTavern 的 JS-Slash-Runner 全局发布机制提供公开 API，供第三方脚本与插件打开工坊，以及读取当前激活角色中已启用 Workshop MOD 的图片数据。
+本文面向在 SillyTavern 中运行的第三方脚本与插件开发者。道渊工坊加载完成后，会提供
+`window.DaoyuanWorkshopAPI`（在浏览器中也可以通过 `globalThis.DaoyuanWorkshopAPI` 访问），用于：
 
-`DaoyuanWorkshopAPI` 是冻结对象，只开放同步的 `open()` 与异步的 `getImages()`。关闭、卸载、桥接注册、角色运行时和内部 Runtime 均不属于公开契约。
+- 打开道渊工坊；
+- 读取当前角色可用的 Workshop 图片索引。
 
-数据格式遵循上游 [`YttriumCarbide/Daoyuan`](https://github.com/YttriumCarbide/Daoyuan) 的 [`images.schema.json`](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json) v2 规范，并与 `daoyuan-images` SDK 保持一致。
+公开 API 只有 `open()` 和 `getImages()`。第三方只能把本文明确记录的入口和行为视为兼容性承诺。
 
-- 上游仓库：<https://github.com/YttriumCarbide/Daoyuan>
-- Schema 定义：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json>
-- 数据格式参考：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.json>
-- 上游 SDK 文档：<https://github.com/YttriumCarbide/Daoyuan/blob/main/docs/sdk.md>
+## 接入前提
 
----
+- 用户已安装并启用道渊工坊；
+- 脚本运行环境提供 JS-Slash-Runner 的 `waitGlobalInitialized()`；
+- 如果道渊工坊没有成功加载，公开 API 不会出现。不能无限等待的调用方应自行设置加载超时。
 
 ## 快速上手
 
-### 1. 等待公开 API
-
-第三方脚本必须先使用 JS-Slash-Runner 的标准发现协议，再从当前执行 Realm 读取全局：
+先等待 API 出现，再从当前脚本环境读取它：
 
 ```javascript
 await waitGlobalInitialized('DaoyuanWorkshopAPI');
-const workshop = globalThis.DaoyuanWorkshopAPI;
+
+const workshop = window.DaoyuanWorkshopAPI;
+if (!workshop) {
+  throw new Error('DaoyuanWorkshopAPI is unavailable');
+}
 ```
 
-`waitGlobalInitialized()` 只表示该公开全局已经发布，并返回 `void`；它不返回 API 对象，也不保证图片数据已经就绪。不要用固定延迟、轮询或聊天事件猜测全局何时出现。
+`waitGlobalInitialized()` 用于等待全局名称可用，不返回 API 对象。因此应始终在等待完成后读取
+`window.DaoyuanWorkshopAPI`，不要使用固定延时或轮询代替。
 
-### 2. 打开道渊工坊
+### 打开道渊工坊
 
 ```javascript
-await waitGlobalInitialized('DaoyuanWorkshopAPI');
-globalThis.DaoyuanWorkshopAPI.open();
+workshop.open();
 ```
 
-`open()` 同步返回 `void`，并与官方入口复用同一个宿主打开能力和唯一窗口。它只表示已请求打开工坊，不表示内嵌页面已经连接完成；加载、重试和失败恢复由工坊窗口统一呈现。正在应用本地更改时，调用不会打断当前操作。
+`open()` 同步返回 `void`。它只负责请求打开工坊界面，不等待界面加载完成。
 
-### 3. 等待并读取图片索引
+### 读取图片
 
 ```javascript
-await waitGlobalInitialized('DaoyuanWorkshopAPI');
-const workshop = globalThis.DaoyuanWorkshopAPI;
-
 try {
-  const images = await workshop.getImages();
-  console.log(images.data.entities);
+  const index = await workshop.getImages();
+  const entity = index.data.entities['林雪'];
+  const image = entity?.images.find(item => item.theme === 'default')
+    ?? entity?.images[0];
+
+  console.log(image?.url);
 } catch (error) {
-  if (error?.code === 'WORKSHOP_IMAGES_UNAVAILABLE') {
-    console.warn('当前角色没有可用的 Workshop 图片');
+  if (
+    typeof error === 'object'
+    && error !== null
+    && error.code === 'WORKSHOP_IMAGES_UNAVAILABLE'
+  ) {
+    console.warn('Workshop 图片暂不可用');
   } else {
     throw error;
   }
 }
 ```
 
-公开 API 有两层独立的就绪语义：
+`getImages()` 会等待当前角色的图片数据可用，然后返回一个只读的 ImageIndex v2。如果等待期间用户切换了
+角色，调用会继续等待新角色的数据，不会返回切换前的结果。
 
-1. `waitGlobalInitialized('DaoyuanWorkshopAPI')` 等待 API 被发现；
-2. `getImages()` 等待 Host 当前角色代的图片扫描完成，然后返回当前快照。
+当当前角色没有可用图片，或图片数据读取、校验失败时，Promise 会以
+`WORKSHOP_IMAGES_UNAVAILABLE` 拒绝。调用方应将它视为“图片暂不可用”，不要假设 API 会返回一个空索引，
+也不应依赖错误对象的 message、stack 或具体构造函数。
 
-`getImages()` 本身不会发起第三方网络请求，也不会启动额外扫描。同一角色代的调用复用 Host 已在进行的刷新；如果等待期间角色从 A 切换到 B，调用会继续跟随 B，而不会返回 A 的过期结果或暴露内部“已被取代”错误。
+`getImages()` 不设置通用超时。如果插件必须在限定时间内结束等待，应在调用外层实现自己的超时策略。
 
-### 4. 配合 `daoyuan-images` SDK 使用
+## 返回数据
 
-返回的索引结构与上游 `images.json` 相同，可直接传给 `daoyuan-images` 的查询函数：
+返回值遵循 Daoyuan ImageIndex v2：
+
+- [JSON Schema](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json)
+- [数据示例](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.json)
+- [daoyuan-images SDK 文档](https://github.com/YttriumCarbide/Daoyuan/blob/main/docs/sdk.md)
+
+实体名、图片主题和标签都是开放数据，不应在第三方代码中维护一份封闭枚举。返回对象应按只读数据处理，
+不要直接修改。API 返回的是索引信息和图片 URL；只有在页面实际使用 URL 时，浏览器才会加载图片内容。
+`getImages()` 成功不代表每个 URL 的网络请求一定成功，展示图片的代码仍应处理常规加载失败。
+
+如果项目已经安装 `daoyuan-images`，可以直接使用它的查询层：
 
 ```javascript
-import { getEntity, imagesForTheme } from 'daoyuan-images';
+import { query } from 'daoyuan-images/query';
 
-await waitGlobalInitialized('DaoyuanWorkshopAPI');
-const index = await globalThis.DaoyuanWorkshopAPI.getImages();
-const character = getEntity(index, '林雪');
-const femaleImages = imagesForTheme(index, '林雪', 'female');
+const index = await workshop.getImages();
+const image = query(index)
+  .entity('林雪')
+  .theme('default')
+  .first();
 ```
 
-### 5. 原生 JavaScript 检索示例
+## API 参考
 
-```javascript
-await waitGlobalInitialized('DaoyuanWorkshopAPI');
-const index = await globalThis.DaoyuanWorkshopAPI.getImages();
+### `open(): void`
 
-const entity = index.data.entities['林雪'];
-const defaultImage = entity?.images.find(image => image.theme === 'default')
-  ?? entity?.images[0];
-const battleImages = entity?.images.filter(image => image.tags.includes('battle'));
+请求打开道渊工坊并立即返回，不等待工坊界面加载完成。
 
-console.log(defaultImage?.url, battleImages);
-```
+### `getImages(): Promise<ImageIndexV2>`
 
----
+返回调用完成时当前角色可用的图片索引。
 
-## TypeScript 类型定义
+- 成功：resolve 一个只读的 ImageIndex v2；
+- 不可用：reject，错误码为 `WORKSHOP_IMAGES_UNAVAILABLE`；
+- 每次调用表示一次当前数据读取，不提供持续订阅。
 
-所有返回的数据对象及数组均已递归冻结：
+## TypeScript
+
+使用 `daoyuan-images` 类型入口时，可以声明：
 
 ```typescript
-interface Window {
-  readonly DaoyuanWorkshopAPI?: DaoyuanWorkshopAPI;
-}
+import type { ImageIndex } from 'daoyuan-images/types';
 
 interface DaoyuanWorkshopAPI {
-  open(): void;
-  getImages(): Promise<ImageIndexV2>;
+  readonly open: () => void;
+  readonly getImages: () => Promise<ImageIndex>;
 }
 
-interface ImageIndexV2 {
-  readonly schemaVersion: 2;
-  readonly data: {
-    readonly entities: Readonly<Record<string, ImageEntityV2>>;
-  };
-}
-
-interface ImageEntityV2 {
-  /**
-   * Workshop Character 映射为 character；
-   * Workshop Worldbook 映射为 sect。
-   */
-  readonly type: 'character' | 'sect';
-  readonly images: readonly ImageV2[];
-}
-
-interface ImageV2 {
-  readonly url: string;
-  readonly theme: string;
-  readonly tags: readonly string[];
-  readonly comment?: string;
+declare global {
+  interface Window {
+    readonly DaoyuanWorkshopAPI?: DaoyuanWorkshopAPI;
+  }
 }
 ```
 
----
+全局属性在工坊加载前可能不存在，所以类型应保留 `undefined`，并继续通过
+`waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现它。
 
-## 行为与注意事项
+## 支持范围
 
-1. **唯一公开入口**：Bootstrap 通过 JS-Slash-Runner 发布 `DaoyuanWorkshopAPI`。`window.__DaoyuanWorkshopRuntime__` 及其 `.api` 仅用于工坊内部所有权和生命周期管理，不受支持，也不应由第三方访问。
-2. **最小权限**：公共 API 不提供 `close()`、`uninstall()`、桥接注册、Registry、ledger、角色随机能力或任意代码执行能力。
-3. **Host 拥有图片就绪状态**：`getImages()` 只等待 Host 已拥有的当前刷新代并读取其冻结快照，不复制扫描状态，不建立第二套 ready 协议。
-4. **数据范围与类型映射**：只包含当前角色已安装且已启用、ownership 与 ledger 校验通过并带图片的 Workshop 条目；Character 映射为 `character`，Worldbook 映射为 `sect`。
-5. **实体合并**：同名同类型条目按稳定顺序合并图片并去重；同名跨类型冲突会令整次刷新失败关闭，不返回部分数据。
-6. **统一失败语义**：当前角色无图片、扫描失败、数据冲突、运行时已卸载或没有可用快照时，`getImages()` 拒绝一个 `code: 'WORKSHOP_IMAGES_UNAVAILABLE'` 的错误，不返回空壳、陈旧或部分索引。
-7. **生命周期**：卸载后的旧 API 不可复活；旧 `open()` 不再产生效果，旧 `getImages()` 的等待中调用与未来调用都会拒绝。后续重新安装会发布一个新的冻结 API 身份，第三方应重新执行标准全局发现流程。
+第三方可以依赖：
+
+- 全局名称 `DaoyuanWorkshopAPI`；
+- `open()` 和 `getImages()` 的签名与本文描述的行为；
+- ImageIndex v2 数据格式；
+- `WORKSHOP_IMAGES_UNAVAILABLE` 错误码。
+
+本文未列出的内容都不是公开接口，可能随版本变化。如果需要其他能力，请向道渊工坊提出公开 API 需求，
+不要依赖偶然可访问的实现细节。
+
+每次第三方脚本初始化时，都应重新执行标准的全局发现流程。
