@@ -6,13 +6,16 @@ import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
+  type WorkshopDymodWorldbookEntityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import {
   workshopModalAssetCodecV4,
+  type WorkshopModalAssetDataV4,
   type WorkshopModalAssetEnvelopeV4,
 } from '@daoyuan/catalog/modal/asset';
 
 import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
+import type { ReleaseDocument } from '@/modules/registry/domain/release-document';
 import { decodeCanonicalWorkshopRouteSegment } from '@/modules/registry/domain/routes';
 import {
   loadVerifiedMaterializedReleaseDocument,
@@ -62,6 +65,34 @@ function decodeRouteParams(
   return { packageId: packageId.data, version: version.data, entryId: entryId.data };
 }
 
+/**
+ * Backfills verified ReleaseDocument asset dimensions onto modal images by
+ * exact immutable-content URL. Images outside the release asset set keep no
+ * dimensions; the modal layout falls back to a default aspect for them.
+ */
+function withVerifiedImageDimensions(
+  content: WorkshopDymodWorldbookEntityV1,
+  assets: ReleaseDocument['assets'],
+  contentBaseUrl: string,
+): WorkshopModalAssetDataV4['document'] {
+  const assetList = Object.values(assets);
+  if (assetList.length === 0 || content.images.length === 0) return content;
+  const dimensionsByUrl = new Map(
+    assetList.map((asset) => [
+      `${contentBaseUrl}${asset.pathname}`,
+      { width: asset.width, height: asset.height },
+    ]),
+  );
+  let matched = false;
+  const images = content.images.map((image) => {
+    const dimensions = dimensionsByUrl.get(image.url);
+    if (!dimensions) return image;
+    matched = true;
+    return { ...image, ...dimensions };
+  });
+  return matched ? { ...content, images } : content;
+}
+
 export async function loadWorkshopModalEntryWithDependencies(
   params: WorkshopModalEntryRouteParams,
   dependencies: WorkshopModalEntryDependencies,
@@ -89,7 +120,11 @@ export async function loadWorkshopModalEntryWithDependencies(
         version: identities.version,
         entryId: identities.entryId,
         entryType: entry.type,
-        document: entry.content,
+        document: withVerifiedImageDimensions(
+          entry.content,
+          verified.document.assets,
+          snapshot.descriptor.contentBaseUrl,
+        ),
       }),
     });
   } catch (error) {

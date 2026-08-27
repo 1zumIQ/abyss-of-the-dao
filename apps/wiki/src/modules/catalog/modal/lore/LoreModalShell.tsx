@@ -4,7 +4,7 @@ import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { type ReactNode, useCallback, useMemo } from 'react';
-import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
@@ -108,10 +108,10 @@ export function LoreModalShell({
   if (isOpeningCancelled) return null;
 
   return (
-    <ModalFrame
+    <ModalEntryLayout
       ariaLabel={entry.title}
       onRequestClose={closeModal}
-      dialogClassName="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal is-idle"
+      dialogClassName="c-lore-modal"
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
@@ -119,47 +119,46 @@ export function LoreModalShell({
         <EmbedWikiLink href={canonicalPath} />
       ) : null}
       beforeContent={modalNavigationDepth > 0 ? (
-            <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
-              <ArrowLeft aria-hidden="true" className="size-5" />
-            </LoreModalBackButton>
+        <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
+          <ArrowLeft aria-hidden="true" className="size-5" />
+        </LoreModalBackButton>
       ) : null}
-    >
-
-      <div className="c-character-modal__content c-lore-modal__content c-scroll-region">
-            <div className="c-character-modal__summary c-lore-modal__summary">
-              <div className="c-character-modal__header">
-                <div className="c-character-modal__title-stack">
-                  <div className="c-character-modal__title-row c-lore-modal__title-row">
-                    <h2 className="c-lore-modal__title">
-                      <SearchHighlightedText text={entry.title} />
-                    </h2>
-                    <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
-                      <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                      <Badge variant="outline">
-                        <SearchHighlightedText text={entry.category} />
-                      </Badge>
-                    </div>
-                  </div>
+      contentClassName="c-lore-modal__content c-scroll-region"
+      summaryClassName="c-lore-modal__summary"
+      summary={(
+        <>
+          <div className="c-character-modal__header">
+            <div className="c-character-modal__title-stack">
+              <div className="c-character-modal__title-row c-lore-modal__title-row">
+                <h2 className="c-lore-modal__title">
+                  <SearchHighlightedText text={entry.title} />
+                </h2>
+                <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
+                  <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
+                  <Badge variant="outline">
+                    <SearchHighlightedText text={entry.category} />
+                  </Badge>
                 </div>
               </div>
-              <LoreInfoGrid entry={entry} />
             </div>
-
-            <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
-
-            <MarkdownSection
-              value={entry.rawText}
-              characterNames={[]}
-              excludeNames={[]}
-              characterLinks={characterModalLinks}
-              loreLinks={loreLinks}
-              excludeLoreTerms={[entry.title, ...entry.keys]}
-              onNavigateCharacterLink={navigateToModalLink}
-              onNavigateLoreLink={navigateToModalLink}
-              onIntentPrefetchCharacterLink={prefetchModalLink}
-              onIntentPrefetchLoreLink={prefetchModalLink}
-            />
-      </div>
-    </ModalFrame>
+          </div>
+          <LoreInfoGrid entry={entry} />
+        </>
+      )}
+    >
+      <div className="c-lore-modal__separator" role="separator" aria-orientation="horizontal" />
+      <MarkdownSection
+        value={entry.rawText}
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={characterModalLinks}
+        loreLinks={loreLinks}
+        excludeLoreTerms={[entry.title, ...entry.keys]}
+        onNavigateCharacterLink={navigateToModalLink}
+        onNavigateLoreLink={navigateToModalLink}
+        onIntentPrefetchCharacterLink={prefetchModalLink}
+        onIntentPrefetchLoreLink={prefetchModalLink}
+      />
+    </ModalEntryLayout>
   );
 }

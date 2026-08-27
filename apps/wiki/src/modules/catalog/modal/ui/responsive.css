@@ -5,15 +5,8 @@
 }
 
 @media (max-width: 45rem) {
-  .c-character-modal {
-    flex-direction: column;
-    --modal-mobile-modal-border-width: 0.125rem;
-    --modal-mobile-media-border-width: 0.0625rem;
-    --modal-mobile-summary-window-height: 13rem;
-    --modal-mobile-content-padding-block: 0.75rem;
+  :is(.c-character-modal, .c-lore-modal) {
     --modal-mobile-content-padding-inline: 0.625rem;
-    --modal-mobile-content-gap: 0.75rem;
-    --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-action-size: 1.875rem;
     /* Keep header track / chips / action buttons on one shared vertical band. */
     --modal-content-padding: var(--modal-mobile-content-padding-inline);
@@ -25,6 +18,16 @@
     --modal-header-block-nudge: 0;
     --modal-header-controls-offset: 0.625rem;
     --modal-header-controls-inline-offset: var(--modal-mobile-content-padding-inline);
+  }
+
+  .c-character-modal {
+    flex-direction: column;
+    --modal-mobile-modal-border-width: 0.125rem;
+    --modal-mobile-media-border-width: 0.0625rem;
+    --modal-mobile-summary-window-height: 13rem;
+    --modal-mobile-content-padding-block: 0.75rem;
+    --modal-mobile-content-gap: 0.75rem;
+    --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
     --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
@@ -429,20 +432,26 @@
     min-height: min(64dvh, 32rem);
   }
 
-  .c-lore-modal__content,
-  .c-lore-modal.c-character-modal .c-character-modal__content {
+  .c-lore-modal__content {
     padding: 3.5rem 1rem 1rem;
     gap: 0.875rem;
     overflow-y: auto;
   }
 
-  .c-lore-modal .c-character-modal__summary,
-  .c-lore-modal:not(.is-collapsed) .c-character-modal__summary {
+  .c-lore-modal__summary {
+    gap: 0.6875rem;
+  }
+
+  .c-lore-modal--loading:not(.is-collapsed) .c-character-modal__summary {
     min-height: 0;
   }
 
-  .c-lore-modal .c-character-modal__header,
-  .c-lore-modal:not(.c-character-modal--state) .c-character-modal__header {
+  .c-lore-modal--loading:not(.is-collapsed) .c-character-modal__markdown-section {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .c-lore-modal .c-character-modal__header {
     padding-right: calc(1.875rem + 0.5rem);
   }
 
@@ -456,12 +465,6 @@
 
   .c-lore-modal__info-grid .c-info-grid__alias {
     grid-column: 1 / -1;
-  }
-
-  .c-lore-modal .c-character-modal__markdown-section,
-  .c-lore-modal:not(.is-collapsed) .c-character-modal__markdown-section {
-    opacity: 1;
-    pointer-events: auto;
   }
 }
 

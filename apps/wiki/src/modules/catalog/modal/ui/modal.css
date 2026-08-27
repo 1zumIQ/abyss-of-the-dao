@@ -11,6 +11,24 @@
   background: var(--modal-backdrop);
 }
 
+/* Wiki entry chrome shared by Character and Lore without sharing their layouts. */
+:is(.c-character-modal, .c-lore-modal) {
+  --modal-content-padding: 1.5rem;
+  --modal-header-control-size: 2.125rem;
+  --modal-header-control-icon-size: 1.25rem;
+  --modal-header-track-height: var(--modal-header-control-size);
+  --modal-header-chip-height: 1.5rem;
+  --modal-header-title-size: 1.55rem;
+  --modal-header-inline-gap: 0.5rem;
+  --modal-header-block-nudge: -0.375rem;
+  --modal-header-controls-offset: calc(
+    var(--modal-content-padding) + var(--modal-header-block-nudge)
+  );
+  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
+  --wiki-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
+  --modal-canvas: var(--panel-strong);
+}
+
 .c-character-modal {
   --modal-desktop-height: min(calc(100vh - 3rem), 47.5rem);
   --modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);
@@ -27,24 +45,6 @@
    */
   --modal-media-motion: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   --modal-media-fade-motion: 0.28s ease;
-  /*
-   * Header track: one shared vertical rhythm for title, chips, and action buttons.
-   * Track height matches control buttons so absolute controls center with the title row.
-   */
-  --modal-content-padding: 1.5rem;
-  --modal-header-control-size: 2.125rem;
-  --modal-header-control-icon-size: 1.25rem;
-  --modal-header-track-height: var(--modal-header-control-size);
-  --modal-header-chip-height: 1.5rem;
-  --modal-header-title-size: 1.55rem;
-  --modal-header-inline-gap: 0.5rem;
-  --modal-header-block-nudge: -0.375rem;
-  --modal-header-controls-offset: calc(
-    var(--modal-content-padding) + var(--modal-header-block-nudge)
-  );
-  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
-  --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
-  --modal-canvas: var(--panel-strong);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -75,18 +75,26 @@
   height: var(--modal-desktop-height);
   max-height: var(--modal-desktop-height);
   min-height: min(28rem, var(--modal-desktop-height));
+  border-radius: 0.375rem;
+  background: var(--modal-canvas);
+  box-shadow: var(--shadow);
 }
 
-.c-lore-modal.c-character-modal .c-lore-modal__content {
+.c-lore-modal__content {
   width: 100%;
   padding: 4.25rem clamp(1.5rem, 4vw, 3rem) 2rem;
   gap: 1.125rem;
 }
 
+/* Keep the title row clear of the absolute controls, as the character modal does. */
+.c-lore-modal .c-character-modal__header {
+  padding-right: 7rem;
+}
+
 .c-lore-modal__summary {
   display: grid;
   flex: 0 0 auto;
-  gap: 0.5rem;
+  gap: 1rem;
 }
 
 .c-lore-modal__title-row {
@@ -113,7 +121,7 @@
 .c-lore-modal__separator {
   flex: 0 0 auto;
   width: 100%;
-  border-top: 0.0625rem solid var(--character-modal-line-soft);
+  border-top: 0.0625rem solid var(--wiki-modal-line-soft);
 }
 
 .c-lore-modal__info-grid {
@@ -157,7 +165,7 @@
   flex: 0 1 var(--modal-media-width);
   min-width: 20rem;
   overflow: hidden;
-  border-right: 0.0625rem solid var(--character-modal-line-soft);
+  border-right: 0.0625rem solid var(--wiki-modal-line-soft);
   background: var(--panel-soft);
   /* Aspect changes animate the media/content split instead of jumping. */
   transition: flex-basis var(--modal-media-motion);

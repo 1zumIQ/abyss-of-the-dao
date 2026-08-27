@@ -9,10 +9,8 @@ import {
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/catalog/modal/asset';
-import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
 import {
-  ModalMedia,
-  type ModalMediaGroup,
   type ModalMediaRenderRequest,
 } from '@daoyuan/catalog/modal/media';
 
@@ -23,6 +21,8 @@ const SafeMarkdown = dynamic(() => (
 type WorkshopModalImage = Readonly<{
   url: string;
   label: string;
+  width?: number;
+  height?: number;
 }>;
 
 export type WorkshopModalContentProps = Readonly<{
@@ -57,7 +57,7 @@ function renderWorkshopImage(request: ModalMediaRenderRequest<WorkshopModalImage
   );
 }
 
-/** Workshop-only projection over the shared Frame, Media, and embed close path. */
+/** Workshop-only projection over the shared entry layout and embed close path. */
 export function WorkshopModalContent({
   asset,
   detailHref,
@@ -70,23 +70,32 @@ export function WorkshopModalContent({
     data.document.images.map((image, index) => ({
       url: image.url,
       label: image.comment ?? image.theme ?? `${data.document.displayName} 图片 ${index + 1}`,
+      ...(image.width !== undefined && image.height !== undefined
+        ? { width: image.width, height: image.height }
+        : null),
     }))
   ), [data.document.displayName, data.document.images]);
-  const groups = useMemo<readonly ModalMediaGroup<WorkshopModalImage>[]>(() => ([{
-    id: 'images',
-    label: '图片',
-    images,
-  }]), [images]);
   const entryTypeLabel = data.entryType === 'character' ? '角色' : '世界书';
   const displayName = data.document.displayName;
 
   return (
-    <ModalFrame
+    <ModalEntryLayout
       ariaLabel={displayName}
       onRequestClose={postEmbedClose}
-      dialogClassName="c-workshop-modal"
-      controlsClassName="c-workshop-modal__controls"
-      closeButtonClassName="c-workshop-modal__close"
+      media={images.length > 0 ? {
+        label: displayName,
+        groups: [{ id: 'images', label: '图片', images }],
+        renderImage: renderWorkshopImage,
+        fallback: (
+          <span
+            className="c-workshop-modal__image-fallback"
+            role="img"
+            aria-label={`${displayName} 图片不可用`}
+          >
+            {displayName.slice(0, 2)}
+          </span>
+        ),
+      } : undefined}
       controls={detailHref ? (
         <a
           className="c-workshop-modal__detail-link"
@@ -98,41 +107,23 @@ export function WorkshopModalContent({
           <span className="sr-only">（在新窗口打开）</span>
         </a>
       ) : null}
+      summary={(
+        <header className="c-workshop-modal__header">
+          <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
+          <h1 className="c-workshop-modal__title">{displayName}</h1>
+        </header>
+      )}
     >
-      <div className="c-workshop-modal__layout">
-        <ModalMedia
-          className="c-workshop-modal__media"
-          imageClassName="c-workshop-modal__image"
-          label={displayName}
-          groups={groups}
-          renderImage={renderWorkshopImage}
-          fallback={(
-            <span
-              className="c-workshop-modal__image-fallback"
-              role="img"
-              aria-label={`${displayName} 图片不可用`}
-            >
-              {displayName.slice(0, 2)}
-            </span>
-          )}
+      {data.document.worldbook.content.length > 0 ? (
+        <SafeMarkdown
+          className="c-workshop-modal__markdown"
+          source={data.document.worldbook.content}
+          allowedImageUrls={data.document.images.map((image) => image.url)}
+          fragmentIdPrefix={`workshop-modal-${data.entryId}-`}
         />
-        <article className="c-workshop-modal__content">
-          <header className="c-workshop-modal__header">
-            <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
-            <h1 className="c-workshop-modal__title">{displayName}</h1>
-          </header>
-          {data.document.worldbook.content.length > 0 ? (
-            <SafeMarkdown
-              className="c-workshop-modal__markdown"
-              source={data.document.worldbook.content}
-              allowedImageUrls={data.document.images.map((image) => image.url)}
-              fragmentIdPrefix={`workshop-modal-${data.entryId}-`}
-            />
-          ) : (
-            <p className="c-workshop-modal__empty" role="status">此词条暂无正文。</p>
-          )}
-        </article>
-      </div>
-    </ModalFrame>
+      ) : (
+        <p className="c-workshop-modal__empty" role="status">此词条暂无正文。</p>
+      )}
+    </ModalEntryLayout>
   );
 }

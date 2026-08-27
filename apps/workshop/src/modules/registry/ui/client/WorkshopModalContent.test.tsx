@@ -71,4 +71,27 @@ describe('WorkshopModalContent', () => {
     expect(screen.getByText('世界书')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /在 Workshop 查看此版本/ })).not.toBeInTheDocument();
   });
+
+  it('falls back to a plain reading surface when the entry has no images', async () => {
+    const documentWithoutImages = {
+      ...createWorkshopModalTestDocument(),
+      images: [],
+    };
+    render(
+      <WorkshopModalContent
+        asset={workshopModalAssetCodecV4.encode({
+          type: 'workshop',
+          packageId: workshopModalTestIds.packageId,
+          version: workshopModalTestIds.version,
+          entryId: workshopModalTestIds.entryId,
+          entryType: 'worldbook',
+          document: documentWithoutImages,
+        })}
+      />,
+    );
+
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '来自 Workshop 的正文' })).toBeInTheDocument();
+  });
 });

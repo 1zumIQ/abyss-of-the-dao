@@ -35,6 +35,7 @@ const defaultToId = (prefix: string) => (key: string) =>
 
 const catalogKinds: Record<string, ModuleRuntimeKind> = {
   './embed/ui/modal-bridge': 'client',
+  './modal/entry': 'client',
   './modal/frame': 'client',
   './modal/media': 'client',
   './terms/popover/markdown': 'client',
