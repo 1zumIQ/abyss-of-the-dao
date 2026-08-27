@@ -32,6 +32,7 @@ export function buildWeeklyCronRequest(origin: string, token: string): Request {
     headers: {
       [APPLAUSE_CRON_TOKEN_HEADER]: token,
     },
+    redirect: 'manual',
   });
 }
 
@@ -48,6 +49,11 @@ export type WeeklyCronDispatchOptions = {
   env?: Readonly<Record<string, string | undefined>>;
   log?: (record: Record<string, unknown>) => void;
 };
+
+async function rejectWeeklyCronResponse(response: Response): Promise<never> {
+  await response.body?.cancel().catch(() => undefined);
+  throw new Error('Weekly applause cron revalidation failed');
+}
 
 /**
  * The weekly scheduled() entry point: dispatches one internal POST to the
@@ -69,6 +75,9 @@ export async function dispatchWeeklyCronRevalidation(
   }
   const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
   const response = await dispatch(request);
+  if (response.status !== 204 || response.redirected) {
+    await rejectWeeklyCronResponse(response);
+  }
   options.log?.({
     event: 'completed',
     status: response.status,

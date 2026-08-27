@@ -71,7 +71,7 @@ const workshopCloudflareHandler = {
           getWorkshopPublicationRegistryRuntime().maintenanceService
         ),
         refreshConsumerPages: () => refreshWorkshopConsumerPages(
-          request => context.exports.default.fetch(request),
+          async request => handler.fetch(request, workerEnv, context),
           workerEnv,
         ),
         sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,

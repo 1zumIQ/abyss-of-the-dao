@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
@@ -26,6 +26,12 @@ import {
 import {
   WorkshopValidationWorkflow as ValidationWorkflowClass,
 } from '@/platform/providers/cloudflare/workflows/validation';
+import {
+  installVinextFetchHandlerStub,
+  resetVinextFetchHandlerStub,
+} from '../../tooling/testing/vinext-fetch-handler-stub';
+
+afterEach(() => resetVinextFetchHandlerStub());
 
 it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(WorkshopReleasePublicationWorkflow).toBe(PublicationWorkflowClass);
@@ -35,10 +41,14 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(typeof worker.queue).toBe('function');
 });
 
-it('refreshes Registry consumers through the Worker loopback export before ack', async () => {
+it('refreshes Registry consumers through the current default Vinext handler before ack', async () => {
   const ack = vi.fn();
   const retry = vi.fn();
-  const loopbackFetch = vi.fn(async (request: Request) => {
+  const directFetch = vi.fn(async (
+    request: Request,
+    _environment: unknown,
+    _context: unknown,
+  ) => {
     expect(ack).not.toHaveBeenCalled();
     expect(request.method).toBe('GET');
     expect(new URL(request.url).pathname).toBe(
@@ -50,6 +60,10 @@ it('refreshes Registry consumers through the Worker loopback export before ack',
     expect(request.redirect).toBe('manual');
     return new Response(null, { status: 204 });
   });
+  installVinextFetchHandlerStub(directFetch);
+  const loopbackFetch = vi.fn(async () => (
+    new Response(null, { status: 204 })
+  ));
   const context = {
     passThroughOnException() {},
     waitUntil(promise: Promise<unknown>) {
@@ -57,6 +71,12 @@ it('refreshes Registry consumers through the Worker loopback export before ack',
     },
     exports: { default: { fetch: loopbackFetch } },
   } as unknown as ExecutionContext;
+  const workerEnv = {
+    DAOYUAN_ENVIRONMENT: 'preview',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+    DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET:
+      'cHJldmlldy13b3JrZXItbG9vcGJhY2stc2VjcmV0',
+  } as unknown as CloudflareEnv;
   const batch = {
     queue: 'daoyuan-workshop-preview-registry-metadata',
     messages: [{
@@ -76,15 +96,11 @@ it('refreshes Registry consumers through the Worker loopback export before ack',
   if (worker.queue === undefined) {
     throw new Error('Workshop Queue handler is unavailable');
   }
-  await worker.queue(batch, {
-    DAOYUAN_ENVIRONMENT: 'preview',
-    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-    DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET:
-      'cHJldmlldy13b3JrZXItbG9vcGJhY2stc2VjcmV0',
-  } as unknown as CloudflareEnv, context);
+  await worker.queue(batch, workerEnv, context);
 
   expect(mocks.drainRegistryMetadata).toHaveBeenCalledOnce();
-  expect(loopbackFetch).toHaveBeenCalledOnce();
+  expect(directFetch).toHaveBeenCalledOnce();
+  expect(loopbackFetch).not.toHaveBeenCalled();
   expect(ack).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
 });
