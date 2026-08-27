@@ -1,16 +1,45 @@
 ---
 feature: workshop-sql-expression-runtime-decoding
-status: in-progress
+status: delivered
 updated: 2026-08-27
 branch: dev-cf
-commits:
+commits: f19601aa880ddbbe1b9c16663b883a6a110c2252..6df8107ec776132cdbd26f5f3a0b9c638a687ae2
 ---
 
 # Workshop SQL Expression Runtime Decoding
 
 ## Report
 
-待交付后补充。
+**What was built** — authoring publication activity timestamp 与 Publication statement clock 现在都在
+Drizzle selection 边界通过 `mapWith(workshopReleasePublications.updatedAt)` 复用现有 `timestamptz`
+column decoder。创作中心和编辑器共享的 publication projection 因此只接收真实 `Date`；statement clock
+删除了业务层 `z.coerce.date()`，并在数据库没有返回必需时钟行时明确抛出 `TypeError`。SQL、publication
+状态、schema、migration 与 wire/persisted contract 均未改变。
+
+全仓审计覆盖 Workshop production source 的 84 个显式 `sql<T>`：26 个 Date、17 个 number、8 个
+boolean、33 个 string。26 个 timestamp expression 中，14 个会作为 JavaScript `Date` 越过 selection
+边界，修复后全部绑定 column decoder；其余 12 个仅用于 predicate、order、update assignment 或嵌套
+SQL。number expression 的 JavaScript 可见 count 均 cast 为 `integer`，retention sum cast 为
+`double precision`，两个 raw bigint `byteLength` projection 已绑定源列 decoder。没有为原生安全类型或
+SQL 内部表达式机械添加 mapper，也没有引入全局 parser、通用 wrapper、decoder registry 或兼容 reader。
+
+**Verification** — 两组 `node-postgres` driver-value regression 在旧实现上分别观察到派生 timestamp
+仍为 string、缺失时钟行泄漏 `ZodError`；修复后 3/3 通过。相关 authoring/Publication 测试 35/35、
+Workshop 四套 typecheck、Workshop lint、根级 `pnpm check` 50/50 tasks、Workshop 511 files / 3912
+tests、Workflow 8/8、Cloudflare Worker 34/34、3479 个 production sources 模块边界与 Cloudflare build
+5/5 均通过；`git diff --check` 通过。全新独立 reviewer 对完整实现范围给出 no findings，并分别确认
+spec compliance、runtime correctness、codebase consistency/test quality，以及新增复杂度合理且无过度设计。
+
+**Journey log**
+
+1. PGlite 集成测试会把 timestamp 读为 `Date`，无法证明 Cloudflare 使用的 `node-postgres` driver parity；
+   精确 driver-value 回归在旧代码上直接得到 string，重现了 Preview 的真实断点。
+2. 全仓扫描没有止于故障行，而是逐一分类所有 84 个 `sql<T>`。只有两个点需要收敛：一个导致页面故障，
+   一个虽然靠业务 coercion 正常工作但拥有相同的错误解码边界。
+3. 最终修复复用仓库已有 `.mapWith(sourceColumn)` 约定，没有创建 helper、facade、global parser 或第二套
+   runtime contract；纯 SQL 表达式继续留在数据库内。
+4. 本轮只完成本地代码、测试、构建、提交和独立审查；没有 push、deploy，也没有修改 Preview 或
+   Production 数据、Worker、R2、Workflow 状态。
 
 ## [S1] Incident and scope
 
@@ -74,5 +103,5 @@ lint、根级 `pnpm check`、Cloudflare build 与 `git diff --check`。独立 re
 - [x] T3: 完成全仓分类审计与本地验证 — acceptance: 所有 Workshop `sql<T>` 均按 S1 分类，定向与既有
   read/persistence 测试、typecheck、lint、`pnpm check`、Cloudflare build 和 diff check 通过
   (covers: S1, S4, S5; depends: T2)
-- [ ] T4: 完成独立审查 — acceptance: reviewer 对规格符合性、正确性、代码库一致性与复杂度给出四项
+- [x] T4: 完成独立审查 — acceptance: reviewer 对规格符合性、正确性、代码库一致性与复杂度给出四项
   明确结论，且无未解决 finding (covers: S2, S3, S4, S5; depends: T3)
