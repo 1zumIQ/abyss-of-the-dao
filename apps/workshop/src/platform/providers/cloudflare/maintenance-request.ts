@@ -4,6 +4,10 @@ import {
   workshopMaintenanceExecutionEnvironmentSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
+import {
+  sanitizedWorkshopErrorSchema,
+  type SanitizedWorkshopError,
+} from '@/platform/observability';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
 const CONSUMER_CACHE_PATH = (
@@ -21,17 +25,64 @@ export type WorkshopCloudflareMaintenanceRequestEnvironment = Readonly<{
   CRON_SECRET?: string;
 }>;
 
+type MaintenanceRequestFailureReason =
+  | 'configuration_invalid'
+  | 'request_creation_failed'
+  | 'dispatch_failed'
+  | 'response_read_failed'
+  | 'response_rejected';
+
+const unknownFailure = Object.freeze({
+  kind: 'UnknownFailure',
+} satisfies SanitizedWorkshopError);
+const errorIdentities = new WeakSet<object>();
+const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
+
 export class WorkshopCloudflareMaintenanceRequestError extends Error {
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
 
-  constructor() {
+  constructor(
+    reason: MaintenanceRequestFailureReason,
+    providerStatus?: number,
+  ) {
     super('Workshop Cloudflare maintenance request failed');
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
+    const projection = sanitizedWorkshopErrorSchema.safeParse({
+      kind: 'WorkshopCloudflareMaintenanceRequestError',
+      code: this.code,
+      reason,
+      ...(providerStatus === undefined ? {} : { providerStatus }),
+    });
+    errorIdentities.add(this);
+    errorProjections.set(
+      this,
+      projection.success ? Object.freeze(projection.data) : unknownFailure,
+    );
   }
 }
 
-function fail(): never {
-  throw new WorkshopCloudflareMaintenanceRequestError();
+export function projectWorkshopCloudflareMaintenanceRequestFailure(
+  error: unknown,
+): SanitizedWorkshopError {
+  try {
+    if (
+      typeof error !== 'object'
+      || error === null
+      || !errorIdentities.has(error)
+    ) {
+      return unknownFailure;
+    }
+    return errorProjections.get(error) ?? unknownFailure;
+  } catch {
+    return unknownFailure;
+  }
+}
+
+function fail(
+  reason: MaintenanceRequestFailureReason,
+  providerStatus?: number,
+): never {
+  throw new WorkshopCloudflareMaintenanceRequestError(reason, providerStatus);
 }
 
 function createRequest(
@@ -45,31 +96,38 @@ function createRequest(
     || !parsedEnvironment.success
     || parsedEnvironment.data === 'development'
   ) {
-    return fail();
+    return fail('configuration_invalid');
   }
   const secret = workshopMaintenanceSecretSchema.safeParse(
     parsedEnvironment.data === 'preview'
       ? environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET
       : environment.CRON_SECRET,
   );
-  if (!secret.success) return fail();
+  if (!secret.success) return fail('configuration_invalid');
 
-  return new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${CONSUMER_CACHE_PATH}`, {
-    method: 'GET',
-    headers: {
-      Accept: '*/*',
-      Authorization: `Bearer ${secret.data}`,
-    },
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'no-referrer',
-  });
+  try {
+    return new Request(`${INTERNAL_MAINTENANCE_ORIGIN}${CONSUMER_CACHE_PATH}`, {
+      method: 'GET',
+      headers: {
+        Accept: '*/*',
+        Authorization: `Bearer ${secret.data}`,
+      },
+      redirect: 'manual',
+    });
+  } catch {
+    return fail('request_creation_failed');
+  }
 }
 
 async function rejectResponse(response: Response): Promise<never> {
-  await response.body?.cancel().catch(() => undefined);
-  return fail();
+  let providerStatus: number;
+  try {
+    providerStatus = response.status;
+    await response.body?.cancel().catch(() => undefined);
+  } catch {
+    return fail('response_read_failed');
+  }
+  return fail('response_rejected', providerStatus);
 }
 
 async function dispatchRequest(
@@ -79,7 +137,7 @@ async function dispatchRequest(
   try {
     return await dispatch(request);
   } catch {
-    return fail();
+    return fail('dispatch_failed');
   }
 }
 
@@ -89,7 +147,13 @@ export async function refreshWorkshopConsumerPages(
 ): Promise<void> {
   const request = createRequest(environment);
   const response = await dispatchRequest(dispatch, request);
-  if (response.status !== 204 || response.redirected) {
+  let accepted: boolean;
+  try {
+    accepted = response.status === 204 && !response.redirected;
+  } catch {
+    return fail('response_read_failed');
+  }
+  if (!accepted) {
     await rejectResponse(response);
   }
 }

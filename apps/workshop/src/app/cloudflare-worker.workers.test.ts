@@ -1,9 +1,25 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
+}));
+
+vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
+  getWorkshopPublicationRegistryRuntime: () => ({
+    metadataQueueDrainer: {
+      drainNextMetadataRequest: mocks.drainRegistryMetadata,
+    },
+    maintenanceService: {},
+  }),
+}));
 
 import worker, {
   WorkshopReleasePublicationWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
+import {
+  registryMetadataQueueMessageCodec,
+} from '@/modules/registry/domain';
 import {
   WorkshopReleasePublicationWorkflow as PublicationWorkflowClass,
 } from '@/platform/providers/cloudflare/workflows/publication';
@@ -17,4 +33,58 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
   expect(typeof worker.queue).toBe('function');
+});
+
+it('refreshes Registry consumers through the Worker loopback export before ack', async () => {
+  const ack = vi.fn();
+  const retry = vi.fn();
+  const loopbackFetch = vi.fn(async (request: Request) => {
+    expect(ack).not.toHaveBeenCalled();
+    expect(request.method).toBe('GET');
+    expect(new URL(request.url).pathname).toBe(
+      '/workshop/api/internal/maintenance/consumer-cache',
+    );
+    expect(request.headers.get('authorization')).toBe(
+      'Bearer cHJldmlldy13b3JrZXItbG9vcGJhY2stc2VjcmV0',
+    );
+    expect(request.redirect).toBe('manual');
+    return new Response(null, { status: 204 });
+  });
+  const context = {
+    passThroughOnException() {},
+    waitUntil(promise: Promise<unknown>) {
+      void promise.catch(() => undefined);
+    },
+    exports: { default: { fetch: loopbackFetch } },
+  } as unknown as ExecutionContext;
+  const batch = {
+    queue: 'daoyuan-workshop-preview-registry-metadata',
+    messages: [{
+      id: 'registry-metadata-message',
+      timestamp: new Date('2026-08-27T00:00:00.000Z'),
+      attempts: 1,
+      body: registryMetadataQueueMessageCodec.encode({
+        kind: 'continuation',
+      }),
+      ack,
+      retry,
+    }],
+    ackAll: vi.fn(),
+    retryAll: vi.fn(),
+  } as unknown as MessageBatch;
+
+  if (worker.queue === undefined) {
+    throw new Error('Workshop Queue handler is unavailable');
+  }
+  await worker.queue(batch, {
+    DAOYUAN_ENVIRONMENT: 'preview',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+    DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET:
+      'cHJldmlldy13b3JrZXItbG9vcGJhY2stc2VjcmV0',
+  } as unknown as CloudflareEnv, context);
+
+  expect(mocks.drainRegistryMetadata).toHaveBeenCalledOnce();
+  expect(loopbackFetch).toHaveBeenCalledOnce();
+  expect(ack).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
 });

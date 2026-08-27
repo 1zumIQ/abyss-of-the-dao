@@ -7,7 +7,6 @@ import {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
-import handler from 'vinext/server/fetch-handler';
 
 import {
   runReleasePublicationWorkflow,
@@ -144,11 +143,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
             { retries: RETRIES },
             async () => {
               await refreshWorkshopConsumerPages(
-                async (request) => handler.fetch(
-                  request,
-                  this.env,
-                  this.ctx,
-                ),
+                request => this.ctx.exports.default.fetch(request),
                 this.env,
               );
               return null;

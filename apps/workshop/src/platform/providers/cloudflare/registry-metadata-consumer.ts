@@ -12,6 +12,7 @@ import type {
   RegistryMetadataQueueDrainResult,
   WorkshopRegistryMetadataQueueDrainer,
 } from '@/modules/registry/server/publication/metadata-queue';
+import type { SanitizedWorkshopError } from '@/platform/observability';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import type {
@@ -20,8 +21,39 @@ import type {
 } from './queue-consumer';
 import { retryWorkshopQueueUntil } from './queue-consumer';
 import { workshopRegistryMetadataQueueNames } from '@/platform/registry-metadata-queue-topology';
+import {
+  projectWorkshopCloudflareMaintenanceRequestFailure,
+} from './maintenance-request';
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
+
+type RegistryMetadataConsumerOperation =
+  | 'consume_registry_metadata_decode'
+  | 'consume_registry_metadata_drain'
+  | 'consume_registry_metadata_handoff'
+  | 'consume_registry_metadata_maintenance'
+  | 'consume_registry_metadata_refresh';
+
+class RegistryMetadataConsumerOperationError extends Error {
+  constructor(
+    readonly operation: RegistryMetadataConsumerOperation,
+    readonly cause: unknown,
+  ) {
+    super('Workshop Registry metadata consumer operation failed', { cause });
+    this.name = 'RegistryMetadataConsumerOperationError';
+  }
+}
+
+async function runConsumerOperation<Result>(
+  operation: RegistryMetadataConsumerOperation,
+  execute: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await execute();
+  } catch (error) {
+    throw new RegistryMetadataConsumerOperationError(operation, error);
+  }
+}
 
 type RegistryMetadataQueueSender = (
   data: RegistryMetadataQueueMessageDataV1,
@@ -41,6 +73,7 @@ function reportConsumerFailure(
   operation: string,
   requestId?: string,
   retryable = true,
+  errorProjection?: SanitizedWorkshopError,
 ): void {
   reportWorkshopFailure(error, {
     boundary: 'maintenance',
@@ -48,6 +81,7 @@ function reportConsumerFailure(
     operation,
     ...(requestId === undefined ? {} : { requestId }),
     retryable,
+    ...(errorProjection === undefined ? {} : { errorProjection }),
   });
 }
 
@@ -65,8 +99,20 @@ async function handoffContinuation(
   data: RegistryMetadataQueueMessageDataV1,
   sendQueueMessage: RegistryMetadataQueueSender,
 ): Promise<void> {
-  await sendQueueMessage(data);
+  await runConsumerOperation(
+    'consume_registry_metadata_handoff',
+    () => sendQueueMessage(data),
+  );
   message.ack();
+}
+
+async function refreshConsumerPages(
+  dependencies: RegistryMetadataConsumerDependencies,
+): Promise<void> {
+  await runConsumerOperation(
+    'consume_registry_metadata_refresh',
+    async () => dependencies.refreshConsumerPages(),
+  );
 }
 
 async function handleDrainResult(
@@ -76,7 +122,7 @@ async function handleDrainResult(
 ): Promise<void> {
   switch (result.status) {
     case 'empty':
-      await dependencies.refreshConsumerPages();
+      await refreshConsumerPages(dependencies);
       message.ack();
       return;
     case 'blocked':
@@ -102,11 +148,11 @@ async function handleDrainResult(
         result.requestId,
         result.failure.retryable,
       );
-      await dependencies.refreshConsumerPages();
+      await refreshConsumerPages(dependencies);
       message.ack();
       return;
     case 'succeeded':
-      await dependencies.refreshConsumerPages();
+      await refreshConsumerPages(dependencies);
       if (result.hasMore) {
         await handoffContinuation(
           message,
@@ -124,11 +170,16 @@ async function handleMaintenanceMessage(
   envelope: RegistryMetadataQueueMessageV1,
   dependencies: RegistryMetadataConsumerDependencies,
 ): Promise<void> {
-  const service = dependencies.getMaintenanceService();
-  const execution = envelope.data.kind === 'card_manifest_reconciliation'
-    ? await service.runCardManifestReconciliation()
-    : await service.runScheduledMaintenance();
-  await dependencies.refreshConsumerPages();
+  const execution = await runConsumerOperation(
+    'consume_registry_metadata_maintenance',
+    () => {
+      const service = dependencies.getMaintenanceService();
+      return envelope.data.kind === 'card_manifest_reconciliation'
+        ? service.runCardManifestReconciliation()
+        : service.runScheduledMaintenance();
+    },
+  );
+  await refreshConsumerPages(dependencies);
   if (execution.initialDrain.hasMore) {
     await handoffContinuation(
       message,
@@ -157,16 +208,30 @@ async function consumeMessage(
       await handleMaintenanceMessage(message, envelope, dependencies);
       return;
     }
+    const drainResult = await runConsumerOperation(
+      'consume_registry_metadata_drain',
+      () => dependencies.getDrainer().drainNextMetadataRequest(),
+    );
     await handleDrainResult(
       message,
-      await dependencies.getDrainer().drainNextMetadataRequest(),
+      drainResult,
       dependencies,
     );
   } catch (error) {
+    const operationError = error instanceof RegistryMetadataConsumerOperationError
+      ? error
+      : null;
+    const cause = operationError?.cause ?? error;
+    const operation = operationError?.operation
+      ?? 'consume_registry_metadata_decode';
     reportConsumerFailure(
-      error,
-      'consume_registry_metadata',
+      cause,
+      operation,
       requestId,
+      true,
+      operation === 'consume_registry_metadata_refresh'
+        ? projectWorkshopCloudflareMaintenanceRequestFailure(cause)
+        : undefined,
     );
     message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
   }
