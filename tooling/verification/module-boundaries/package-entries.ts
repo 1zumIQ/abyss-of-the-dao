@@ -34,6 +34,9 @@ const defaultToId = (prefix: string) => (key: string) =>
   `${prefix}.${key.slice(2).replace(/\.[^./]*$/, '').replaceAll('/', '-')}`;
 
 const catalogKinds: Record<string, ModuleRuntimeKind> = {
+  './embed/ui/modal-bridge': 'client',
+  './modal/frame': 'client',
+  './modal/media': 'client',
   './terms/popover/markdown': 'client',
 };
 
@@ -55,7 +58,7 @@ const sources: ExportSource[] = [
     idMap: {
       './embed/protocol/messages': 'catalog.modal.embed.protocol',
     },
-    skip: (key) => key.endsWith('.css'),
+    skip: (key) => key === './terms/popover/markdown.css',
     grouping: 'directory',
   },
   {

@@ -86,6 +86,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET', 'user'],
+    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'HEAD', 'registry-public-read'],

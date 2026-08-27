@@ -26,7 +26,7 @@ import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
-import { EMBED_MODAL_ROUTE_ADAPTER } from '@/modules/catalog/modal/embed/client';
+import { EMBED_MODAL_ROUTE_ADAPTER } from '../ui/modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
@@ -76,6 +76,11 @@ const linPortrait = portrait(
   1000,
   1250,
 );
+const linSecondPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin-second.webp',
+  900,
+  1200,
+);
 const lin = {
   id: 1,
   name: '林若悠',
@@ -95,6 +100,11 @@ const lin = {
   deeds: '',
   rawText: '相关人物：乔梦玉\n- 功法/能力：空明幻体',
   images: [image(linPortrait)],
+} satisfies CharacterRecord;
+
+const multiPortraitLin = {
+  ...lin,
+  images: [image(linPortrait), image(linSecondPortrait)],
 } satisfies CharacterRecord;
 
 const qiaoPortrait = portrait(
@@ -1911,6 +1921,30 @@ describe('CharacterModalShell', () => {
     });
     expect(pushMock).not.toHaveBeenCalled();
     expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+  });
+
+  it('lets a long mobile portrait swipe change only the active image', async () => {
+    setViewportWidth(390);
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({
+      character: multiPortraitLin,
+      navigationCharacters: [multiPortraitLin, qiao],
+    });
+    await waitForPreferenceHydration();
+
+    const previewTrigger = screen.getByRole('button', { name: '预览 林若悠 大图' });
+    fireEvent.touchStart(previewTrigger, { touches: [{ clientX: 320, clientY: 260 }] });
+    fireEvent.touchMove(previewTrigger, { touches: [{ clientX: 100, clientY: 266 }] });
+    fireEvent.touchEnd(previewTrigger, {
+      changedTouches: [{ clientX: 100, clientY: 266 }],
+    });
+
+    expect(screen.getByRole('img', { name: '林若悠' }))
+      .toHaveAttribute('src', linSecondPortrait.url);
+    expect(replaceMock).not.toHaveBeenCalledWith(
+      currentQiaoModalPath(),
+      MODAL_NAVIGATION_OPTIONS,
+    );
   });
 
   it('cancels a pending mobile swipe route replace when closing before the swipe transition ends', async () => {

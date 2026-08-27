@@ -613,6 +613,14 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/client',
     entryFile: 'apps/wiki/src/modules/catalog/modal/embed/client/index.ts',
     importPath: '@/modules/catalog/modal/embed/client',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/wiki/src/modules/catalog/modal/embed/client/EmbedCloseSurface.tsx',
+        importPath:
+          '@/modules/catalog/modal/embed/client/EmbedCloseSurface',
+      },
+    ],
     runtimeKind: 'client'
   },
   {
@@ -1627,6 +1635,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/dymod/domain/artifact-media.ts',
         importPath: '@/modules/dymod/domain/artifact-media',
       },
+      {
+        entryFile: 'apps/workshop/src/modules/dymod/domain/key-registry.ts',
+        importPath: '@/modules/dymod/domain/key-registry',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2343,6 +2355,15 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/registry/domain',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/registry/domain/errors.ts',
+        importPath: '@/modules/registry/domain/errors',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/release-document.ts',
+        importPath: '@/modules/registry/domain/release-document',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/registry/domain/snapshot-common.ts',
         importPath: '@/modules/registry/domain/snapshot-common',
@@ -2505,6 +2526,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/server/modal-entry.ts',
+        importPath:
+          '@/modules/registry/server/modal-entry',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
         importPath:
           '@/modules/registry/server/private-artifact-signer-port',
@@ -2545,6 +2572,10 @@ const workshopEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
         importPath: '@/modules/registry/ui/registry.css',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/workshop-modal.css',
+        importPath: '@/modules/registry/ui/workshop-modal.css',
       },
       {
         entryFile:
@@ -2659,6 +2690,18 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/ui/client/use-directory-query-state.ts',
         importPath:
           '@/modules/registry/ui/client/use-directory-query-state',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/WorkshopEmbedStatus.tsx',
+        importPath:
+          '@/modules/registry/ui/client/WorkshopEmbedStatus',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/WorkshopModalContent.tsx',
+        importPath:
+          '@/modules/registry/ui/client/WorkshopModalContent',
       },
     ],
     runtimeKind: 'client',
@@ -3734,6 +3777,12 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
     entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts',
     importPath: '#test/validation-catalog',
   },
+  {
+    id: 'workshop.test.workshop-modal-asset-fixture',
+    entryFile:
+      'apps/workshop/tooling/testing/workshop-modal-asset-fixture.ts',
+    importPath: '#test/workshop-modal-asset-fixture',
+  },
 ];
 
 const retiredSourceRoots: readonly string[] = [
@@ -3843,6 +3892,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.client', to: 'catalog.modal.contracts' },
   { from: 'catalog.modal.client', to: 'catalog.modal.routes' },
   { from: 'catalog.modal.client', to: 'catalog.terms.popover' },
+  { from: 'catalog.modal.client', to: 'catalog.modal.frame' },
   { from: 'catalog.modal.loading', to: 'catalog.modal.client' },
   { from: 'catalog.modal.loading', to: 'catalog.modal.contracts' },
   { from: 'catalog.modal.loading', to: 'catalog.character.contracts' },
@@ -3856,7 +3906,9 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.contracts' },
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.embed.routes' },
+  { from: 'catalog.modal.embed.client', to: 'catalog.embed.ui.modal-bridge' },
   { from: 'catalog.modal.embed.ui', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.embed.ui.modal-bridge', to: 'catalog.modal.embed.protocol' },
   {
     from: 'catalog.modal.embed.ui',
     to: 'catalog.embed.ui.theme-bootstrap',
@@ -3865,6 +3917,12 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
     from: 'catalog.embed.ui.theme-bootstrap',
     to: 'catalog.modal.embed.protocol',
   },
+  { from: 'catalog.modal.asset', to: 'catalog.character.domain' },
+  { from: 'catalog.modal.asset', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.modal.asset', to: 'catalog.versioning' },
+  { from: 'catalog.modal.asset', to: 'schema.versioned-envelope' },
+  { from: 'catalog.modal.frame', to: 'catalog.terms.popover' },
+  { from: 'catalog.modal.media', to: 'catalog.modal.frame' },
   { from: 'catalog.modal.server', to: 'catalog.versioning' },
   { from: 'catalog.modal.server', to: 'catalog.character.domain' },
   { from: 'catalog.modal.server', to: 'catalog.character.routes' },
@@ -3894,6 +3952,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.ui', to: 'catalog.modal.routes' },
   { from: 'catalog.modal.ui', to: 'catalog.modal.client' },
   { from: 'catalog.modal.ui', to: 'catalog.modal.loading' },
+  { from: 'catalog.modal.ui', to: 'catalog.modal.frame' },
+  { from: 'catalog.modal.ui', to: 'catalog.modal.media' },
+  { from: 'catalog.modal.ui', to: 'catalog.embed.ui.modal-bridge' },
+  { from: 'catalog.modal.ui', to: 'catalog.modal.embed.routes' },
   { from: 'catalog.modal.ui', to: 'shared.ui' },
   { from: 'catalog.changelog.internal', to: 'catalog.versioning' },
   { from: 'catalog.changelog.internal', to: 'catalog.character.domain' },
@@ -4346,6 +4408,7 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.client-data.domain', to: 'catalog.versioning' },
   { from: 'catalog.client-data.domain', to: 'catalog.character.domain' },
   { from: 'catalog.client-data.domain', to: 'catalog.lore.domain' },
+  { from: 'catalog.client-data.domain', to: 'catalog.modal.asset' },
   { from: 'catalog.client-data.client', to: 'catalog.client-data.domain' },
   { from: 'catalog.client-data.client', to: 'catalog.versioning' },
   { from: 'catalog.client-data.server', to: 'catalog.client-data.domain' },
@@ -4785,6 +4848,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.blob' },
   { from: 'workshop.registry.server', to: 'workshop.blob.server' },
   { from: 'workshop.registry.server', to: 'catalog.applause.protocol' },
+  { from: 'workshop.registry.server', to: 'catalog.modal.embed.protocol' },
+  { from: 'workshop.registry.server', to: 'catalog.modal.asset' },
   { from: 'workshop.registry.server', to: 'shared-auth.dpop-consumer-server' },
   { from: 'workshop.registry.server', to: 'shared-auth.principal-server' },
   { from: 'workshop.registry.server', to: 'shared-auth.session-config' },
@@ -4810,6 +4875,13 @@ const catalogDataAllowedEdges = [
     from: 'workshop.registry.ui.client',
     to: 'catalog.modal.embed.protocol',
   },
+  {
+    from: 'workshop.registry.ui.client',
+    to: 'catalog.embed.ui.modal-bridge',
+  },
+  { from: 'workshop.registry.ui.client', to: 'catalog.modal.asset' },
+  { from: 'workshop.registry.ui.client', to: 'catalog.modal.frame' },
+  { from: 'workshop.registry.ui.client', to: 'catalog.modal.media' },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.dialog' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },

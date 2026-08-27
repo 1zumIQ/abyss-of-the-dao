@@ -163,6 +163,10 @@ turbo.json
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
+- Wiki 站内 route-modal 与 Wiki embed 使用 `@daoyuan/catalog/modal/frame`、`modal/media`
+  和同一 Wiki content renderer；站内关闭仍归 router/history modal session，embed 关闭与
+  lifecycle 统一交给共享 `embed/ui/modal-bridge`。Wiki character 的 content-addressed
+  ModalAsset v4 仍由 Wiki app-local writer、manifest 与 reader 完整重建和读取。
 - Wiki 与 Workshop 通过 `@daoyuan/ui/image` 共享中性的客户端 Image contract、
   responsive adapter primitive、thumbnail/progressive 组件与 Next/vinext adapter；
   底层 `Image` 只加载单个资源，`ProgressiveImage` 负责 thumbnail 到 original 的
@@ -230,6 +234,15 @@ Workshop Blob 的纯 URL 身份策略由 browser-safe 的 `@/platform/blob/url-p
 该入口来判断 public exact pathname 和 private provider namespace suffix，不能在领域 schema 与
 storage readback 中分别实现 URL/pathname 规则。其余 Blob pathname 生成、端口与 Provider runtime
 仍保持 server-only，Publication domain 不获得 Blob I/O 能力。
+
+Workshop exact entry embed document 位于
+`/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]`，使用独立 `(embed)`
+route group，不继承普通 Workshop Shell。它通过 read-only `modal-entry` composition leaf 固定一代
+已验签 Registry Index、核验 exact immutable ReleaseDocument 后，只把一个 character/worldbook
+entity 编码为 ModalAsset v4 RSC 输入；当前指针复用 provider-selected `blob-read` 只读能力，静态闭包
+不包含 Blob put/CAS、Publication、Draft、Validation、Worker/WASM、Tavern apply 或数据库写入。
+页面只组合共享 Frame、Media、EmbedModalBridge 与 Workshop SafeMarkdown renderer；允许任意 Tavern
+parent framing 并明确 noindex，`/workshop/admin/**` 的反嵌入响应保持不变。
 
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
@@ -558,6 +571,7 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
 @daoyuan/catalog/embed/protocol/messages
+@daoyuan/catalog/embed/ui/modal-bridge
 @daoyuan/catalog/embed/protocol/workshop-tavern
 @daoyuan/catalog/embed/protocol/workshop-dymod/contracts
 @daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector
@@ -567,6 +581,10 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/search
 @daoyuan/catalog/search/contracts
 @daoyuan/catalog/search/substring
+@daoyuan/catalog/modal/asset
+@daoyuan/catalog/modal/frame
+@daoyuan/catalog/modal/media
+@daoyuan/catalog/modal/styles.css
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
 @daoyuan/catalog/terms/popover
@@ -580,7 +598,12 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/applause/protocol
 ```
 
-只有出现两个真实 app 消费者的业务 UI 才进入对应 `<capability>/ui`。
+ModalAsset v4、Frame、Media、共享样式与 EmbedModalBridge 由 Wiki 和 Workshop 两个交付单元
+共同消费。Frame 只拥有 dialog/backdrop/关闭、focus/Escape 与 overlay scope；Media 只拥有图片
+选择、预热/fallback、preview 和键盘/触摸交互；bridge 只拥有 iframe lifecycle。它们不导入 Next
+router、任一 app source、Registry 或 term index，surface-specific renderer、图片 provider 与关闭
+adapter 继续由各 app 组合。其它业务 UI 仍只有在出现两个真实 app 消费者时才进入对应
+`<capability>/ui`。
 
 公开入口必须显式注册；不提供 `@daoyuan/catalog` 或 protocol 根入口。
 消息、Tavern contract、dymod contract、投影、资源检查与 transport verifier 必须从各自子路径导入；
