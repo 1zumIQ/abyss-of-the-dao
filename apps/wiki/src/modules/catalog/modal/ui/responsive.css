@@ -288,14 +288,6 @@
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
   }
 
-  .c-character-modal__media .c-character-modal__media-preview-trigger {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    max-height: none;
-  }
-
   .c-character-modal__media .c-text-avatar--large {
     min-height: 0;
   }

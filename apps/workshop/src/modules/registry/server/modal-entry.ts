@@ -1,0 +1,110 @@
+import 'server-only';
+
+import { cache } from 'react';
+
+import {
+  workshopDymodEntryIdSchemaV1,
+  workshopDymodPackageIdSchemaV1,
+  workshopDymodVersionSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
+  workshopModalAssetCodecV4,
+  type WorkshopModalAssetEnvelopeV4,
+} from '@daoyuan/catalog/modal/asset';
+
+import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
+import { decodeCanonicalWorkshopRouteSegment } from '@/modules/registry/domain/routes';
+import {
+  loadVerifiedMaterializedReleaseDocument,
+} from './materialized-release-document';
+import {
+  getWorkshopMaterializedRegistryRuntime,
+  loadWorkshopMaterializedRegistrySnapshot,
+} from './materialized-read-runtime';
+
+export type WorkshopModalEntryRouteParams = Readonly<{
+  packageId: string;
+  version: string;
+  entryId: string;
+}>;
+
+export type WorkshopModalEntryProjection = Readonly<{
+  asset: WorkshopModalAssetEnvelopeV4;
+  packageId: string;
+  version: string;
+  entryId: string;
+}>;
+
+export type WorkshopModalEntryDependencies = Readonly<{
+  loadSnapshot: typeof loadWorkshopMaterializedRegistrySnapshot;
+  getRuntime: typeof getWorkshopMaterializedRegistryRuntime;
+  loadVerified: typeof loadVerifiedMaterializedReleaseDocument;
+}>;
+
+const defaultDependencies: WorkshopModalEntryDependencies = {
+  loadSnapshot: loadWorkshopMaterializedRegistrySnapshot,
+  getRuntime: getWorkshopMaterializedRegistryRuntime,
+  loadVerified: loadVerifiedMaterializedReleaseDocument,
+};
+
+function decodeRouteParams(
+  params: WorkshopModalEntryRouteParams,
+): Readonly<{ packageId: string; version: string; entryId: string }> | null {
+  const decodedPackageId = decodeCanonicalWorkshopRouteSegment(params.packageId);
+  const decodedVersion = decodeCanonicalWorkshopRouteSegment(params.version);
+  const decodedEntryId = decodeCanonicalWorkshopRouteSegment(params.entryId);
+  if (decodedPackageId === null || decodedVersion === null || decodedEntryId === null) return null;
+
+  const packageId = workshopDymodPackageIdSchemaV1.safeParse(decodedPackageId);
+  const version = workshopDymodVersionSchemaV1.safeParse(decodedVersion);
+  const entryId = workshopDymodEntryIdSchemaV1.safeParse(decodedEntryId);
+  if (!packageId.success || !version.success || !entryId.success) return null;
+  return { packageId: packageId.data, version: version.data, entryId: entryId.data };
+}
+
+export async function loadWorkshopModalEntryWithDependencies(
+  params: WorkshopModalEntryRouteParams,
+  dependencies: WorkshopModalEntryDependencies,
+): Promise<WorkshopModalEntryProjection | null> {
+  const identities = decodeRouteParams(params);
+  if (!identities) return null;
+
+  try {
+    const snapshot = await dependencies.loadSnapshot();
+    const runtime = dependencies.getRuntime();
+    const verified = await dependencies.loadVerified(
+      snapshot,
+      identities.packageId,
+      identities.version,
+      runtime.fetchReleaseDocumentBytes,
+    );
+    const entry = verified.document.entries[identities.entryId];
+    if (!entry || entry.type === 'regex') return null;
+
+    return Object.freeze({
+      ...identities,
+      asset: workshopModalAssetCodecV4.encode({
+        type: 'workshop',
+        packageId: identities.packageId,
+        version: identities.version,
+        entryId: identities.entryId,
+        entryType: entry.type,
+        document: entry.content,
+      }),
+    });
+  } catch (error) {
+    if (
+      error instanceof WorkshopRegistryError
+      && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export const loadWorkshopModalEntry = cache(
+  async (params: WorkshopModalEntryRouteParams) => (
+    loadWorkshopModalEntryWithDependencies(params, defaultDependencies)
+  ),
+);

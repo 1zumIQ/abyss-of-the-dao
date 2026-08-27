@@ -48,6 +48,7 @@ const NO_METADATA_BACKGROUND_PATH = '/v52';
 const OPENING_GALLERY_SEED = 173_780;
 const TARGET_GALLERY_SEED = 47;
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const DESKTOP_VIEWPORT = { width: 1_280, height: 800 };
 const STABLE_PORTRAIT_FINAL_MATCH_RATIO = 0.65;
 const STABLE_PORTRAIT_TARGET_FEATURE_RATIO = 0.75;
 const MAX_CONNECTED_PAINT_ANOMALY_BLOCKS = 5;
@@ -57,8 +58,9 @@ const MIN_GALLERY_REFERENCE_DISTANCE = 32;
 async function configureGalleryDocument(
   page: Page,
   seed = OPENING_GALLERY_SEED,
+  viewport = MOBILE_VIEWPORT,
 ) {
-  await page.setViewportSize(MOBILE_VIEWPORT);
+  await page.setViewportSize(viewport);
   await page.addInitScript((seed) => {
     localStorage.setItem('daoyuan-theme', 'light');
     Object.defineProperty(document, Symbol.for('daoyuan.gallery.shuffle-seed'), {
@@ -472,7 +474,7 @@ async function expectResolvedPortraitPaint(
   attachmentName: string,
 ) {
   await expect(dialog).toBeVisible();
-  const surface = dialog.getByTestId('modal-resolved-portrait');
+  const surface = dialog.getByRole('button', { name: `预览 ${name} 大图` });
   await expect(surface).toBeVisible();
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing resolved portrait bounds');
@@ -725,6 +727,58 @@ async function measurePresentedPortraitSwitch(
     frames: recording.frames.map((frame) => frame.data),
   };
 }
+
+test('desktop route modal presents interactive media and restores preview focus', async ({
+  page,
+}, testInfo) => {
+  await configureGalleryDocument(page, OPENING_GALLERY_SEED, DESKTOP_VIEWPORT);
+  await navigateToGallery(page);
+  const { link, name } = await openingGalleryCharacterLink(page);
+
+  await link.click();
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+  await expect(trigger).toBeVisible();
+  const bounds = await trigger.boundingBox();
+  if (!bounds) throw new Error('Missing desktop portrait preview bounds');
+  expect(bounds.width).toBeGreaterThan(0);
+  expect(bounds.height).toBeGreaterThan(0);
+  expect(await measureImagePaintContribution(
+    trigger,
+    testInfo,
+    'desktop-route-resolved-portrait',
+  )).toBeGreaterThan(0.02);
+
+  await trigger.click();
+  const preview = page.getByRole('dialog', { name: `${name} 图片预览` });
+  await expect(preview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0, { timeout: 3_000 });
+  await expect(trigger).toBeFocused();
+});
+
+test('initial route media handoff has no selection animation', async ({ page }) => {
+  await configureGalleryDocument(page);
+  await navigateToGallery(page);
+  const { link, name } = await openingGalleryCharacterLink(page);
+  const session = await page.context().newCDPSession(page);
+
+  try {
+    await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
+    await link.click();
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+    await expect(trigger).toBeVisible();
+    expect(await trigger.evaluate((element) => (
+      element.getAnimations({ subtree: true }).filter((animation) => (
+        animation.playState === 'running' || animation.pending
+      )).length
+    ))).toBe(0);
+  } finally {
+    await session.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await session.detach();
+  }
+});
 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
   page,

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { X } from 'lucide-react';
+import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useRouter } from 'next/navigation';
@@ -19,7 +19,6 @@ import {
   CharacterModalLoadingState,
 } from '@/modules/catalog/modal/loading';
 import {
-  ModalBackdrop,
   useModalRouteSession,
 } from '@/modules/catalog/modal/client';
 import {
@@ -81,38 +80,23 @@ function ModalCharacterAssetPendingState({
   }
 
   return (
-    <ModalBackdrop onDismiss={closeModal}>
-      <div className="l-modal-wrapper">
-        <section
-          className="c-character-modal c-character-modal--fg c-character-modal--route is-idle"
-          role="dialog"
-          aria-modal="true"
-          aria-label={name}
-        >
-          <div className="c-character-modal__absolute-controls">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
-              aria-label="关闭详情"
-              onClick={closeModal}
-            >
-              <X aria-hidden="true" className="size-5" />
-            </Button>
-          </div>
-          <div className="c-character-modal__content c-scroll-region">
-            <div className="c-state-view c-state-view--error" role="alert">
-              <h2>人物详情加载失败</h2>
-              <p>静态人物数据暂时不可用，请重新加载。</p>
-              <Button type="button" onClick={onRetry}>
-                重新加载人物详情
-              </Button>
-            </div>
-          </div>
-        </section>
+    <ModalFrame
+      ariaLabel={name}
+      onRequestClose={closeModal}
+      dialogClassName="c-character-modal c-character-modal--fg c-character-modal--route is-idle"
+      controlsClassName="c-character-modal__absolute-controls"
+      closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
+    >
+      <div className="c-character-modal__content c-scroll-region">
+        <div className="c-state-view c-state-view--error" role="alert">
+          <h2>人物详情加载失败</h2>
+          <p>静态人物数据暂时不可用，请重新加载。</p>
+          <Button type="button" onClick={onRetry}>
+            重新加载人物详情
+          </Button>
+        </div>
       </div>
-    </ModalBackdrop>
+    </ModalFrame>
   );
 }
 
