@@ -95,7 +95,7 @@ export function authoringPublicationEvidenceSelection(
     publicationActivityUpdatedAt: sql<Date | null>`greatest(
       ${workshopReleasePublications.updatedAt},
       ${latestAttempt.updatedAt}
-    )`,
+    )`.mapWith(workshopReleasePublications.updatedAt),
     attemptId: latestAttempt.attemptId,
     attemptStatus: latestAttempt.status,
     attemptGeneration: latestAttempt.generation,
