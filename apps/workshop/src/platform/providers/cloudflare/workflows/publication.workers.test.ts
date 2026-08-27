@@ -97,7 +97,9 @@ it('executes the publication step sequence', async () => {
 });
 
 it('refreshes after a recovered publish even when changed is false', async () => {
-  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  const fetch = vi.fn(async (_request: Request) => (
+    new Response(null, { status: 204 })
+  ));
   installVinextFetchHandlerStub(fetch);
   const { registryService } = installPublicationWorkflowTestContext();
   registryService.publishRegistrySnapshot.mockResolvedValue({
@@ -117,6 +119,16 @@ it('refreshes after a recovered publish even when changed is false', async () =>
     data: { status: 'succeeded', changed: false },
   });
   expect(fetch).toHaveBeenCalledOnce();
+  const [request] = fetch.mock.calls[0] ?? [];
+  expect(request).toBeInstanceOf(Request);
+  expect(request?.method).toBe('GET');
+  expect(request === undefined ? null : new URL(request.url).pathname).toBe(
+    '/workshop/api/internal/maintenance/consumer-cache',
+  );
+  expect(request?.headers.get('authorization')).toBe(
+    `Bearer ${previewMaintenanceSecret}`,
+  );
+  expect(request?.redirect).toBe('manual');
   expect(harness.stepNames().at(-1)).toBe(
     'refresh workshop consumer pages',
   );

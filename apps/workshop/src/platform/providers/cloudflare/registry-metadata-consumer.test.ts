@@ -19,6 +19,9 @@ import type {
 import {
   routeWorkshopRegistryMetadataQueueBatch,
 } from './registry-metadata-consumer';
+import {
+  refreshWorkshopConsumerPages,
+} from './maintenance-request';
 import type {
   WorkshopCloudflareQueueBatch,
   WorkshopCloudflareQueueMessage,
@@ -142,6 +145,17 @@ describe('Workshop Registry metadata Queue consumer', () => {
     const firstDelivery = queueMessage(body);
     const redelivery = queueMessage(body);
     const fixture = dependencies();
+    const maintenanceFailure = await refreshWorkshopConsumerPages(
+      async () => {
+        throw new Error('private internal dispatch failure');
+      },
+      {
+        DAOYUAN_ENVIRONMENT: 'preview',
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET:
+          'cHJldmlldy1tZXRhZGF0YS1jb25zdW1lci1zZWNyZXQ',
+      },
+    ).then(() => null, error => error);
     fixture.drainer.drainNextMetadataRequest
       .mockResolvedValueOnce({
         status: 'succeeded',
@@ -154,7 +168,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
       })
       .mockResolvedValueOnce({ status: 'empty' });
     fixture.values.refreshConsumerPages
-      .mockRejectedValueOnce(new Error('cache refresh unavailable'))
+      .mockRejectedValueOnce(maintenanceFailure)
       .mockResolvedValueOnce(undefined);
 
     await routeWorkshopRegistryMetadataQueueBatch(
@@ -176,6 +190,18 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(firstDelivery.ack).not.toHaveBeenCalled();
     expect(redelivery.ack).toHaveBeenCalledOnce();
     expect(redelivery.retry).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledWith(
+      maintenanceFailure,
+      expect.objectContaining({
+        operation: 'consume_registry_metadata_refresh',
+        requestId,
+        errorProjection: {
+          kind: 'WorkshopCloudflareMaintenanceRequestError',
+          code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+          reason: 'dispatch_failed',
+        },
+      }),
+    );
   });
 
   it('retries a held ledger lease at its exact expiry', async () => {
@@ -354,7 +380,9 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.ack).not.toHaveBeenCalled();
     expect(mocks.report).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ operation: 'consume_registry_metadata' }),
+      expect.objectContaining({
+        operation: 'consume_registry_metadata_decode',
+      }),
     );
   });
 });

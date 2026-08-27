@@ -6,6 +6,8 @@ import type {
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 
+import vinextFetchHandlerStub from './vinext-fetch-handler-stub';
+
 export type RecordedWorkflowStepCall = Readonly<{
   name: string;
   attempts: number;
@@ -48,12 +50,20 @@ function normalizeDelayMs(delay: number | string): number {
 }
 
 export function createWorkflowEntrypointTestContext(): ExecutionContext {
-  return {
+  const context: ExecutionContext = {
     passThroughOnException() {},
     waitUntil(promise) {
       void promise.catch(() => undefined);
     },
+    exports: {
+      default: {
+        fetch: (request: Request) => Promise.resolve(
+          vinextFetchHandlerStub.fetch(request, undefined, context),
+        ),
+      },
+    },
   } as ExecutionContext;
+  return context;
 }
 
 /**

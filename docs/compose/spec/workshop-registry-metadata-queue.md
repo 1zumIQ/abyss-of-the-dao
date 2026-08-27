@@ -3,7 +3,8 @@ feature: workshop-registry-metadata-queue
 status: delivered
 updated: 2026-08-27
 branch: preview-cf
-commits: 7abf3daea..f45f32389
+commits: 7abf3daea..3bb413c8e
+working_tree: Preview runtime hardening and remote closeout pending commit
 ---
 
 # Workshop Registry Metadata Queue
@@ -107,9 +108,9 @@ service 包进 facade，也不把三条 cleanup lane 合并成通用任务框架
 不触发、Wrangler Queue 合同/rebaseline readback、历史 route/CLI 静态消失，以及 Workshop
 typecheck、lint、module boundaries、Cloudflare build 和适用完整测试。
 
-本功能只修改并验证本地代码。Queue/DLQ 创建、Preview/Production rebaseline、Workers Builds 配置写入、
-deployment、Git push、数据库/R2/Registry 远端写入均不在本次授权内；本地 green 不能宣称远端 Queue
-已经存在或 hook 已在线执行。
+初始实现阶段只修改并验证本地代码；后续明确授权仅覆盖 Cloudflare Preview。Preview 已完成 Queue/DLQ
+创建、database rebaseline、active deployment、真实 Queue 消费与 Registry/health 读回。Production、
+Git push 和 Workers Builds Dashboard 写入仍不在授权内；Preview 证据不能外推为 Production 已交付。
 
 ## Tasks
 
@@ -129,12 +130,26 @@ deployment、Git push、数据库/R2/Registry 远端写入均不在本次授权�
   Queue preflight 和 post-deploy CardManifest reconciliation；upload、prepare、dry-run 与 Vercel 路径不发送。
 - Rebaseline：reset-only standalone operator 已删除；database rebaseline 在持久只读 fence 内执行
   `unfence → Queue push → exact certify → refence`。行为测试覆盖 push/wait/refence 失败及双失败原因保留。
-- Verification：最终 implementation commit 的 pre-commit 门禁为 50/50 tasks；Workshop 509/509 test files、
-  3895/3895 tests，Workflow 8/8，workerd 33/33，module boundaries 3478 sources；随后
-  `pnpm build:cloudflare` 5/5 tasks 通过。Workshop typecheck、lint 与定向 Queue/rebaseline/deployment
-  tests 亦通过。
+- Baseline verification：`7abf3daea..3bb413c8e` 的 implementation pre-commit 门禁为 50/50 tasks；
+  Workshop 509/509 test files、3895/3895 tests，Workflow 8/8，workerd 33/33，module boundaries
+  3478 sources；随后 `pnpm build:cloudflare` 5/5 tasks 通过。
+- Preview runtime hardening verification：真实 Queue smoke 暴露并修复 Worker loopback Request 语义后，
+  当前工作树的 Resolver 7/7、Workshop unit/integration 509 files 与 3895 tests、Workflow 8/8、
+  Cloudflare Workers suite 34/34、四套 TypeScript typecheck、变更文件 ESLint、module boundaries
+  3478 sources 与 Cloudflare Preview deploy check 均通过；该增量与远端 closeout 尚未提交，不能用
+  前述 commit range 代称。
 - Independent review：fresh reviewer 对最终实现确认先前 cache refresh、旧 standalone operator、
   orphan surface、rebaseline fence lifecycle 与规格措辞 findings 均已关闭；新增的四操作 lifecycle
   primitive 不持久化状态、不构成第二状态机，复杂度与破坏性 rebaseline 风险相称。
-- External boundary：未创建远端 Queue/DLQ，未修改 Workers Builds Dashboard/GitHub integration，未执行
-  Preview/Production rebaseline、deploy、push 或任何数据库/R2/Registry 远端写入。
+- Preview remote：创建 `daoyuan-workshop-preview-registry-metadata` 及其 DLQ，consumer 固定 batch 1、
+  concurrency 1、retry 32；database rebaseline 读回 `current-target`、`complete`、
+  `idempotent-verify-only`，未重置已收敛 Registry。最终 active version
+  `a5c35526-4435-4c85-9b64-380447e9488f` 的真实 Queue event 与内部 consumer-cache 204 均成功；
+  主 Queue 实时 backlog 为 0，公开 Registry Index SHA-256 为
+  `80b49c18d47bd92a46589d7bc698bd5f72f6f77f0a2dd75702e2af6035f145b0`，包含 5 个
+  CardManifest、0 个 package。
+- Preview diagnostic residue：DLQ 可只读 peek 到 3 条最终版本部署前产生的 wake-up（两条
+  `card_manifest_reconciliation`、一条 `continuation`）；它们来自定位 Worker Request 兼容性问题时
+  的旧 bundle，不代表最终 consumer 失败。本次未获得删除这些远端消息的单独授权，因此未 purge。
+- External boundary：Cloudflare Workers Builds/GitHub integration 已只读确认保持现有主编排配置，未写
+  Dashboard；Production、Git push 与任何 Production 数据/Queue/deployment 均未触碰。

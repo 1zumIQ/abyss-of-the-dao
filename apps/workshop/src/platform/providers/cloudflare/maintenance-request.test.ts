@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  projectWorkshopCloudflareMaintenanceRequestFailure,
   refreshWorkshopConsumerPages,
 } from './maintenance-request';
 
@@ -36,7 +37,7 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
         '/workshop/api/internal/maintenance/consumer-cache',
       );
       expect(request.headers.get('authorization')).toBe(`Bearer ${secret}`);
-      expect(request.cache).toBe('no-store');
+      expect(request.redirect).toBe('manual');
       return new Response(null, { status: 204 });
     });
 
@@ -66,25 +67,38 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
   it('requires the exact successful consumer-cache response', async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
 
-    await expect(refreshWorkshopConsumerPages(
+    const error = await refreshWorkshopConsumerPages(
       dispatch,
       environment('preview'),
-    )).rejects.toMatchObject({
+    ).then(() => null, failure => failure);
+    expect(error).toMatchObject({
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+    });
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareMaintenanceRequestError',
+      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+      reason: 'response_rejected',
+      providerStatus: 200,
     });
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
   it('replaces dispatch failures with the bounded maintenance error', async () => {
-    await expect(refreshWorkshopConsumerPages(
+    const error = await refreshWorkshopConsumerPages(
       async () => {
         throw new Error('private internal dispatch failure');
       },
       environment('preview'),
-    )).rejects.toEqual(expect.objectContaining({
+    ).then(() => null, failure => failure);
+    expect(error).toEqual(expect.objectContaining({
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
       message: 'Workshop Cloudflare maintenance request failed',
     }));
+    expect(projectWorkshopCloudflareMaintenanceRequestFailure(error)).toEqual({
+      kind: 'WorkshopCloudflareMaintenanceRequestError',
+      code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
+      reason: 'dispatch_failed',
+    });
   });
 
 });

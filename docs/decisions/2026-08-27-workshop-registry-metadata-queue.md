@@ -1,6 +1,6 @@
 # ADR：Workshop Registry metadata 迁移到单一 Queue
 
-> 状态：Accepted；本地实现完成，远端 Queue 创建、rebaseline 与部署尚未授权
+> 状态：Accepted；本地实现及 Cloudflare Preview 交付完成；Production 尚未授权
 >
 > 日期：2026-08-27
 >
@@ -136,10 +136,10 @@ Cloudflare Queue List/Push HTTP helper，deployed runtime 使用 native binding�
 
 - 正常 metadata request 不再等待最多两小时才开始；Cron 退回可靠性补偿和 descriptor 周期语义。
 - CardManifest drift 与实际 active deployment 对齐；隔离 version upload 不污染共享 Preview Registry。
-- deploy command 的“成功”现在包含 Queue handoff，代码已更新但远端生效仍取决于 Queue/DLQ 真实存在且
-  Build token 有 Queue List/Push 权限。
-- 本 ADR/实现不授权创建 Queue/DLQ、rebaseline Preview/Production、修改 Workers Builds Dashboard、
-  deploy、push 或写 Neon/R2/Registry。远端状态必须在另行授权后 preflight/apply/readback。
+- deploy command 的“成功”现在包含 Queue handoff；Preview 已通过真实 Queue/DLQ、active deployment
+  与消费读回闭合该语义。Production 仍取决于对应 Queue/DLQ 和 Build token 权限的独立实施。
+- 后续明确授权只覆盖 Cloudflare Preview：已完成 Queue/DLQ 创建、database rebaseline、active deploy
+  与 Registry 读回。Production、Git push 和 Workers Builds Dashboard 写入均未授权、未执行。
 
 ## Supersession
 
