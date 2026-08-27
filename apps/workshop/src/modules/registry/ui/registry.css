@@ -504,6 +504,7 @@ a.c-pub-byline:hover strong {
 .c-pub-hero__main,
 .c-pub-hero__aside {
   display: grid;
+  inline-size: 100%;
   min-width: 0;
   justify-items: start;
   gap: var(--space-3);
@@ -531,8 +532,23 @@ a.c-pub-byline:hover strong {
   line-height: 1.7;
 }
 
+.c-pub-hero__package-id {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-pub-hero__package-id code {
+  font-variant-numeric: tabular-nums;
+}
+
 .c-pub-hero__meta {
   display: flex;
+  inline-size: 100%;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
@@ -546,8 +562,36 @@ a.c-pub-byline:hover strong {
   font-variant-numeric: tabular-nums;
 }
 
+.c-pub-hero__controls {
+  display: grid;
+  inline-size: 100%;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.c-pub-hero__details {
+  display: flex;
+  inline-size: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.c-pub-hero__details > .c-package-download-count {
+  margin-inline-start: auto;
+}
+
 .c-pub-hero__actions {
+  inline-size: 100%;
+  min-width: 0;
   padding-top: var(--space-1);
+}
+
+.c-pub-hero__actions .c-pub-release-actions {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
 }
 
 .c-pub-hero__actions .c-pub-release-actions__buttons {
@@ -1340,6 +1384,16 @@ a.c-pub-chip:hover {
   .c-pub-loading__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .c-pub-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+
+  .c-pub-release {
+    padding-block-start: var(--space-4);
+  }
 }
 
 @media (min-width: 64rem) {
@@ -1350,12 +1404,6 @@ a.c-pub-chip:hover {
   .c-pub-release__sidebar {
     position: sticky;
     top: 4.5rem;
-  }
-
-  .c-pub-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
-    align-items: start;
-    column-gap: var(--space-6);
   }
 }
 
