@@ -20,8 +20,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import {
   LegalConsent,
-  LegalDocumentLinks,
-  type LegalDocumentLink,
+  LegalDocumentLink,
 } from '@daoyuan/ui/legal-consent';
 
 export type AccountSettingsIdentity = Readonly<{
@@ -60,7 +59,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   accountSupplement?: ReactNode;
   disconnectedDescription: ReactNode;
   privacyDescription: ReactNode;
-  legalDocuments: readonly LegalDocumentLink[];
+  legalDocument: LegalDocumentLink;
   legalVersion: string;
   error?: string;
   errorAction?: ReactNode;
@@ -155,7 +154,7 @@ function LoginAction({
 
 function DisconnectedAccount({
   disconnectedDescription,
-  legalDocuments,
+  legalDocument,
   legalVersion,
   loginHref,
   loginLabel,
@@ -164,7 +163,7 @@ function DisconnectedAccount({
   providerLabel,
 }: Readonly<{
   disconnectedDescription: ReactNode;
-  legalDocuments: readonly LegalDocumentLink[];
+  legalDocument: LegalDocumentLink;
   legalVersion: string;
   loginHref?: string;
   loginLabel?: ReactNode;
@@ -180,7 +179,7 @@ function DisconnectedAccount({
       <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
       <LegalConsent
         checked={legalAccepted}
-        documents={legalDocuments}
+        document={legalDocument}
         version={legalVersion}
         onCheckedChange={setLegalAccepted}
       />
@@ -208,7 +207,7 @@ export function AccountSettingsDialog({
   accountSupplement,
   disconnectedDescription,
   privacyDescription,
-  legalDocuments,
+  legalDocument,
   legalVersion,
   error,
   errorAction,
@@ -316,7 +315,7 @@ export function AccountSettingsDialog({
                   </div>
                   {accountSupplement}
                   <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
-                  <LegalDocumentLinks documents={legalDocuments} version={legalVersion} />
+                  <LegalDocumentLink document={legalDocument} version={legalVersion} />
                   <button
                     type="button"
                     className="c-settings-account__action c-settings-account__action--secondary"
@@ -330,7 +329,7 @@ export function AccountSettingsDialog({
               ) : (
                 <DisconnectedAccount
                   disconnectedDescription={disconnectedDescription}
-                  legalDocuments={legalDocuments}
+                  legalDocument={legalDocument}
                   legalVersion={legalVersion}
                   loginHref={loginHref}
                   loginLabel={loginLabel}

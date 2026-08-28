@@ -5,7 +5,7 @@ import type {
   BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
@@ -70,7 +70,7 @@ export function WorkshopLoginAction({
       <LegalConsent
         checked={legalAccepted}
         disabled={pending}
-        documents={DAOYUAN_WIKI_LEGAL_DOCUMENTS}
+        document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
         version={DAOYUAN_WIKI_LEGAL_VERSION}
         onCheckedChange={setLegalAccepted}
       />

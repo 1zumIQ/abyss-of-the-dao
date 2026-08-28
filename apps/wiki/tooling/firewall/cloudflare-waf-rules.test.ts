@@ -37,6 +37,8 @@ describe('site Cloudflare WAF rules', () => {
       phase: CLOUDFLARE_WAF_PHASES.redirect,
       action: 'redirect',
       expression: '(http.host eq "daoyuan.mayuworld.com" '
+        + 'and ip.geoip.country eq "CN") or '
+        + '(http.host eq "preview.example.com" '
         + 'and ip.geoip.country eq "CN")',
       enabled: true,
       action_parameters: {

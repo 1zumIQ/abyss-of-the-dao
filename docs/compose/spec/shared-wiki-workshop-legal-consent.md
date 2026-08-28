@@ -1,12 +1,24 @@
 ---
 feature: shared-wiki-workshop-legal-consent
 status: delivered
-updated: 2026-08-26
+updated: 2026-08-28
 branch: dev-cf
 commits: 0872890ec8f4a04a0211a14018d79d9e5e4541e3..776e5f0841140044f4fda2ae934aa5862d787dc6
 ---
 
 # Shared Wiki and Workshop Legal Consent
+
+> **2026-08-28 现状修订：**下文最初交付的三份文件已经由唯一的
+> `免责声明`（`/legal/disclaimer`，版本 `2026-08-28`）取代。
+> `/legal/terms` 与 `/legal/privacy` 的路由、metadata、导航和登录链接均已删除；
+> 唯一文件以独立、显著的章节承载必要的风险与责任提示、Workshop 投稿许可和
+> 个人信息处理说明。公开文本仅按法律告知列出第三方类别；用户主动选择的登录服务可以直接列名，不披露供应商拓扑、存储引擎、
+> 鉴权协议或内部安全参数；运营主体为 `道渊 WIKI`，联系邮箱为
+> `contact@mayuworld.com`。服务不向中国大陆地区提供，免责声明不再以中国大陆法律、
+> 法院或特定年龄规则作为默认适用口径；认证凭据链仍只绑定一个 `legalVersion`，本次没有增加第二份
+> 同意状态或改变 wire shape。现行事实以
+> [`discord-auth-spec.md`](../../architecture/discord-auth-spec.md) 为准；下方 Report、
+> Design 与 Journey 继续保留为 2026-08-26 三文件初始实现的历史记录。
 
 ## Report
 

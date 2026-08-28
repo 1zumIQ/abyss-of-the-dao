@@ -131,7 +131,7 @@ describe('/api/auth/discord/callback external mode', () => {
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       }))
       .mockResolvedValueOnce(Response.json({
         id: '123456789012345678',
@@ -191,7 +191,7 @@ describe('/api/auth/discord/callback external mode', () => {
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       }))
       .mockResolvedValueOnce(Response.json({
         id: '123456789012345678',

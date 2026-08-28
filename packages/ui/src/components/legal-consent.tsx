@@ -4,40 +4,36 @@ import type { ChangeEvent } from 'react';
 import { useId } from 'react';
 
 export type LegalDocumentLink = Readonly<{
-  kind: string;
   title: string;
   href: string;
 }>;
 
-export type LegalDocumentLinksProps = Readonly<{
-  documents: readonly LegalDocumentLink[];
+export type LegalDocumentLinkProps = Readonly<{
+  document: LegalDocumentLink;
   version: string;
 }>;
 
-function DocumentLinks({ documents }: Pick<LegalDocumentLinksProps, 'documents'>) {
-  return documents.map((document, index) => (
-    <span key={document.kind}>
-      {index > 0 ? '、' : null}
-      <a href={document.href} target="_blank" rel="noopener noreferrer">
-        《{document.title}》
-      </a>
-    </span>
-  ));
+function DocumentAnchor({ document }: Pick<LegalDocumentLinkProps, 'document'>) {
+  return (
+    <a href={document.href} target="_blank" rel="noopener noreferrer">
+      《{document.title}》
+    </a>
+  );
 }
 
-export function LegalDocumentLinks({
-  documents,
+export function LegalDocumentLink({
+  document,
   version,
-}: LegalDocumentLinksProps) {
+}: LegalDocumentLinkProps) {
   return (
     <div className="c-legal-links">
-      <span>适用规则（{version} 版）：</span>
-      <span><DocumentLinks documents={documents} /></span>
+      <span>当前免责声明（{version} 版）：</span>
+      <span><DocumentAnchor document={document} /></span>
     </div>
   );
 }
 
-export type LegalConsentProps = LegalDocumentLinksProps & Readonly<{
+export type LegalConsentProps = LegalDocumentLinkProps & Readonly<{
   checked: boolean;
   disabled?: boolean;
   onCheckedChange(checked: boolean): void;
@@ -46,7 +42,7 @@ export type LegalConsentProps = LegalDocumentLinksProps & Readonly<{
 export function LegalConsent({
   checked,
   disabled = false,
-  documents,
+  document,
   version,
   onCheckedChange,
 }: LegalConsentProps) {
@@ -69,9 +65,11 @@ export function LegalConsent({
       />
       <div id={descriptionId} className="c-legal-consent__copy">
         <label htmlFor={checkboxId}>我已阅读并同意</label>
-        <span><DocumentLinks documents={documents} /></span>
-        <span>，并知悉该确认同时适用于道渊 WIKI 与 Workshop。</span>
-        <small>当前版本：{version}</small>
+        <span><DocumentAnchor document={document} /></span>
+        <span>
+          中的服务使用与内容许可条款，并已知悉个人信息处理说明、风险提示和责任边界。依法需要单独同意的处理会另行征求。
+        </span>
+        <small>本次确认同时适用于道渊 WIKI 与 Workshop。当前版本：{version}</small>
       </div>
     </div>
   );

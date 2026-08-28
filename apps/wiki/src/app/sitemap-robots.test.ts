@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
 import sitemap from './sitemap';
@@ -43,14 +43,18 @@ describe('Sitemap & Robots routing files', () => {
       const legalLastModified = new Date(
         `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
       );
-      for (const document of DAOYUAN_WIKI_LEGAL_DOCUMENTS) {
-        expect(result).toContainEqual({
-          url: `https://test-daoyuan.vercel.app${document.href}`,
-          lastModified: legalLastModified,
-          changeFrequency: 'yearly',
-          priority: 0.3,
-        });
-      }
+      expect(result).toContainEqual({
+        url: `https://test-daoyuan.vercel.app${DAOYUAN_WIKI_LEGAL_DOCUMENT.href}`,
+        lastModified: legalLastModified,
+        changeFrequency: 'yearly',
+        priority: 0.3,
+      });
+      expect(result.map(entry => entry.url)).not.toContain(
+        'https://test-daoyuan.vercel.app/legal/terms',
+      );
+      expect(result.map(entry => entry.url)).not.toContain(
+        'https://test-daoyuan.vercel.app/legal/privacy',
+      );
 
       // Check version pages
       expect(result).toContainEqual({

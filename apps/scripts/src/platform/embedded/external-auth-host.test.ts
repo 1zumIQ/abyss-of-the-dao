@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
@@ -155,7 +156,7 @@ describe('external Auth start URL policy', () => {
     duplicated.searchParams.append('attemptId', ATTEMPT_ID);
     expect(isAllowedExternalAuthStartUrl(duplicated.toString(), APP_ORIGIN)).toBe(false);
     expect(isAllowedExternalAuthStartUrl(
-      `${startUrl()}&legalVersion=2026-08-26`,
+      `${startUrl()}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
       APP_ORIGIN,
     )).toBe(false);
   });
@@ -175,7 +176,7 @@ describe('external Auth start URL policy', () => {
     expect(isAllowedExternalAuthStartUrl(`${dpopStartUrl()}#fragment`, APP_ORIGIN))
       .toBe(false);
     expect(isAllowedExternalAuthStartUrl(
-      `${dpopStartUrl()}&legalVersion=2026-08-26`,
+      `${dpopStartUrl()}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
       APP_ORIGIN,
     )).toBe(false);
   });

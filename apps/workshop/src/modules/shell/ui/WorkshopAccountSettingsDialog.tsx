@@ -5,7 +5,7 @@ import {
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
@@ -146,7 +146,7 @@ export function WorkshopAccountSettingsDialog({
       onCloseAutoFocus={onCloseAutoFocus}
       providerLabel="Discord"
       loading={snapshot.status === 'unknown' || snapshot.status === 'loading'}
-      legalDocuments={DAOYUAN_WIKI_LEGAL_DOCUMENTS}
+      legalDocument={DAOYUAN_WIKI_LEGAL_DOCUMENT}
       legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
       account={session ? {
         identityKey: session.sessionKey,
@@ -158,7 +158,7 @@ export function WorkshopAccountSettingsDialog({
       disconnectedDescription={consumerPolicyId
         ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
         : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
-      privacyDescription="道渊 WIKI 与 Workshop 只使用 Discord 的基础资料确认你的账户。"
+      privacyDescription="使用 Discord 登录时，道渊 WIKI 与 Workshop 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。"
       error={error}
       errorAction={showTopLevelRecovery ? (
         <a
