@@ -323,7 +323,8 @@ Term Widget 先从静态 Wiki TermIndex 安装现有单一 matcher / streaming c
 再把 `DaoyuanWorkshopAPI.getEntry()` 的 accepted current revision 作为动态 overlay 合并进同一 record
 registry。相同 API identity + revision 不重编 matcher 或重扫 DOM；缺 API、非法 envelope、origin 拒绝、
 读取失败、stale 或 uninstall 只移除 Workshop records 并回到 Wiki-only。Workshop entry 复用同一
-popover、来源 badge、大类样式和 exact embed modal，不新增第二 Widget、popover、CSS skin、modal
+popover、来源 badge、大类样式和 exact embed modal；`displayName` 与受控物理 entry 的主 keys 进入同一
+literal-term matcher，不使用 secondary keys、正文或 Regex。不新增第二 Widget、popover、CSS skin、modal
 renderer、轮询器或公开 subscription。合法空 `entries` 仍更新 source identity / revision；若当前已经
 Wiki-only，则不替换 registry / matcher、不关闭 popover，也不触发 page reconciliation。
 
@@ -631,9 +632,9 @@ adapter 继续由各 app 组合。其它业务 UI 仍只有在出现两个真实
 `embed/protocol/workshop-entry-index` 是 browser/workerd-safe 的 current-only v1 owner：它严格解码
 `revision + workshopOrigin + entries` Envelope，并拥有 canonical Workshop exact release / exact entry
 embed path builder。Scripts 只从当前角色已闭合 ownership / Binding / Ledger / marker / inventory 且
-实际 enabled 的受控 Character / Worldbook 生成该快照；不把 Worldbook keys / 正文、Regex、图片字节、
-Registry locator、mutation 或 session 信息带入共享 contract。Workshop 只消费 route primitive，不读取
-Scripts state。
+实际 enabled 的受控 Character / Worldbook 生成该快照；只额外带入当前受控物理 entry 的主 keys，
+不把 secondary keys、正文、Regex、图片字节、Registry locator、mutation 或 session 信息带入共享
+contract。Workshop 只消费 route primitive，不读取 Scripts state。
 
 该 leaf 的浏览器依赖只落到两个更窄的纯 contract：
 `embed/protocol/workshop-dymod/identity-contracts` 用轻量 stable numeric-triple 校验拥有 package / version /

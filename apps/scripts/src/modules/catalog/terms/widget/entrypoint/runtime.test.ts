@@ -65,6 +65,7 @@ function workshopEntrySnapshot(
       entryId,
       kind: 'character',
       displayName,
+      primaryKeys: [],
     }],
   });
 }

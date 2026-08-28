@@ -17,6 +17,8 @@ import {
   WORKSHOP_AUTH_SESSION_PATH,
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
+  WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH,
+  WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH,
   WORKSHOP_HEALTHZ_PATH,
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
@@ -107,6 +109,8 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
     ['/workshop-static/chunks/app.js', 'GET', 'outside'],
   ] as const)('classifies %s %s as %s', (pathname, method, expected) => {
     expect(classifyWorkshopAccessRequest(pathname, method)).toBe(expected);
@@ -140,6 +144,8 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
+    [WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH, 'GET'],
+    [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
   ])('bypasses only the isolated %s %s route', async (pathname, method) => {
     const gate = accessProxy({ kind: 'denied' });
@@ -204,6 +210,32 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
+    expect(response.headers.get('x-robots-tag'))
+      .toBe('noindex, nofollow, noarchive');
+  });
+
+  it.each([
+    [{ kind: 'unauthenticated' }, WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH],
+    [{ kind: 'denied' }, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH],
+    [
+      { kind: 'unavailable', reason: 'flags' },
+      WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH,
+    ],
+  ] as const)('rewrites a rejected embed to a ready-capable gate', async (
+    result,
+    destination,
+  ) => {
+    const gate = accessProxy(result);
+    const returnTo = '/workshop/embed/packages/example/releases/1.0.0/entries/example?theme=dark';
+    const response = await gate.proxy(workshopRequest(returnTo));
+    const rewritten = new URL(getRewrittenUrl(response) ?? '');
+
+    expect(response.status).toBe(200);
+    expect(isRewrite(response)).toBe(true);
+    expect(rewritten.pathname).toBe(destination);
+    expect(rewritten.searchParams.get('returnTo')).toBe(returnTo);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
   });

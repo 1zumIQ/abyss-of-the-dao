@@ -120,10 +120,12 @@ async function installStreamingWidgetFixture(
     forceInteractiveFallback = false,
     initialMessage = '',
     pendingWorkshopEntry = false,
+    workshopOrigin,
   }: {
     forceInteractiveFallback?: boolean;
     initialMessage?: string;
     pendingWorkshopEntry?: boolean;
+    workshopOrigin?: string;
   } = {},
 ): Promise<void> {
   await page.goto('/scripts/fixture.html?no-auto=1');
@@ -135,6 +137,7 @@ async function installStreamingWidgetFixture(
     packageId,
     pendingWorkshopEntry,
     workshopEntryIndexStateEvent,
+    workshopOrigin,
   }) => {
     const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
     const subscribe = (event: string, listener: (...args: unknown[]) => void) => {
@@ -205,19 +208,21 @@ async function installStreamingWidgetFixture(
     if (pendingWorkshopEntry) {
       const exactReleasePath = `/workshop/packages/${encodeURIComponent(packageId)}/releases/1.2.3`;
       const exactEmbedPath = `/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/1.2.3/entries/${entryId}`;
+      const resolvedWorkshopOrigin = workshopOrigin ?? window.location.origin;
       const snapshot = (revision: number) => ({
         schemaVersion: 1 as const,
         data: {
           revision,
-          workshopOrigin: window.location.origin,
+          workshopOrigin: resolvedWorkshopOrigin,
           entries: [{
             packageId,
             version: '1.2.3',
             entryId,
             kind: 'character' as const,
             displayName: '林雪',
-            href: `${window.location.origin}${exactReleasePath}`,
-            embedHref: `${window.location.origin}${exactEmbedPath}`,
+            primaryKeys: ['雪姬'],
+            href: `${resolvedWorkshopOrigin}${exactReleasePath}`,
+            embedHref: `${resolvedWorkshopOrigin}${exactEmbedPath}`,
           }],
         },
       });
@@ -343,6 +348,7 @@ async function installStreamingWidgetFixture(
     packageId: workshopPackageId,
     pendingWorkshopEntry,
     workshopEntryIndexStateEvent,
+    workshopOrigin,
   });
 }
 
@@ -355,13 +361,15 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   });
 
   await installStreamingWidgetFixture(page, {
-    initialMessage: '林雪踏雪归来',
+    initialMessage: '林雪踏雪归来，人称雪姬',
     pendingWorkshopEntry: true,
   });
 
-  const term = page.locator('#stream-mes dao-term');
+  const term = page.locator('#stream-mes dao-term').filter({ hasText: /^林雪$/u });
+  const primaryKeyTerm = page.locator('#stream-mes dao-term').filter({ hasText: /^雪姬$/u });
   const popover = page.locator('dao-term-popover');
   await expect(term).toHaveCount(1);
+  await expect(primaryKeyTerm).toHaveCount(0);
   await expect(term).toHaveText('林雪');
   await term.click();
   await expect(popover).toHaveCount(1);
@@ -380,6 +388,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
 
   await expect(popover).toHaveCount(0);
   await expect(term).toHaveCount(1);
+  await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('Workshop · 角色');
@@ -408,7 +417,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
     .toBeVisible();
   await embedFrame.getByRole('button', { name: 'Close embed' }).click();
   await expect(modalFrame).toHaveCount(0);
-  await expect(page.locator('#stream-mes dao-term')).toHaveCount(1);
+  await expect(page.locator('#stream-mes dao-term')).toHaveCount(2);
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('Workshop · 角色');
@@ -421,6 +430,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
     fixture.fail();
   });
   await expect(popover).toHaveCount(0);
+  await expect(primaryKeyTerm).toHaveCount(0);
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
@@ -435,6 +445,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
     fixture.setAvailable(2);
   });
   await expect(popover).toHaveCount(0);
+  await expect(primaryKeyTerm).toHaveCount(1);
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('Workshop · 角色');
@@ -448,11 +459,88 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   });
   await expect(popover).toHaveCount(0);
   await expect(term).toHaveCount(1);
+  await expect(primaryKeyTerm).toHaveCount(0);
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('广寒宫圣女');
   await expect(dialog.getByText('Workshop · 角色', { exact: true }))
     .toHaveCount(0);
+});
+
+test('Workshop embedded access gate surface completes the term-widget handshake', async ({
+  page,
+  request,
+}) => {
+  const workshopOrigin = 'http://127.0.0.1:3001';
+  const exactEmbedPath =
+    `/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
+    + `/releases/1.2.3/entries/${workshopEntryId}`;
+  const gateWarmupUrl = new URL(
+    '/workshop/embed/access-gate/preparing',
+    workshopOrigin,
+  );
+  gateWarmupUrl.searchParams.set('returnTo', exactEmbedPath);
+  await expect.poll(async () => {
+    try {
+      return (await request.get(gateWarmupUrl.href)).status();
+    } catch {
+      return 0;
+    }
+  }, { timeout: 30_000 }).toBe(200);
+
+  let requestedEmbedPath = '';
+  await page.route(`${workshopOrigin}/workshop/embed/packages/**`, async (route) => {
+    const requested = new URL(route.request().url());
+    requestedEmbedPath = requested.pathname;
+    const gate = new URL(
+      '/workshop/embed/access-gate/preparing',
+      requested.origin,
+    );
+    gate.searchParams.set('returnTo', `${requested.pathname}${requested.search}`);
+    await route.continue({ url: gate.href });
+  });
+
+  await installStreamingWidgetFixture(page, {
+    initialMessage: '林雪踏雪归来',
+    pendingWorkshopEntry: true,
+    workshopOrigin,
+  });
+
+  await page.evaluate(() => {
+    const fixture = (window as typeof window & {
+      __workshopEntryFixture__?: { resolve(revision: number): void };
+    }).__workshopEntryFixture__;
+    if (!fixture) throw new Error('Missing Workshop entry fixture');
+    fixture.resolve(1);
+  });
+
+  const term = page.locator('#stream-mes dao-term').filter({ hasText: /^林雪$/u });
+  await expect(term).toHaveCount(1);
+  await term.click();
+  const popover = page.locator('dao-term-popover');
+  await popover.getByRole('button', { name: '窥探天道' }).click();
+
+  const modalFrame = page.locator('dao-modal-frame');
+  await expect(modalFrame).toHaveAttribute('data-frame-ready', 'true');
+  await expect(modalFrame).not.toHaveAttribute('data-frame-failure', /.+/u);
+
+  expect(requestedEmbedPath).toBe(exactEmbedPath);
+  const embedFrame = page.frames().find((frame) => {
+    try {
+      return new URL(frame.url()).pathname === exactEmbedPath;
+    } catch {
+      return false;
+    }
+  });
+  if (!embedFrame) throw new Error('Missing exact Workshop access-gate frame');
+
+  await expect(embedFrame.getByRole('heading', {
+    name: '登录后继续查看 Workshop 词条',
+  })).toBeVisible();
+  await expect(embedFrame.getByRole('button', { name: '使用 Discord 登录' }))
+    .toBeVisible();
+  await embedFrame.getByRole('button', { name: '关闭详情' }).click();
+  await expect(modalFrame).toHaveCount(0);
 });
 
 test('Tavern widget highlights safe message text and opens an embed frame', async ({ page }) => {

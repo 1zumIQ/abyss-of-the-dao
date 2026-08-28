@@ -127,8 +127,7 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
     revision: snapshot.data.revision,
     workshopOrigin: snapshot.data.workshopOrigin,
     records: Object.freeze(snapshot.data.entries.map((entry): TermRecord => {
-      const terms = [entry.displayName];
-      Object.freeze(terms);
+      const terms = workshopLiteralTerms(entry.displayName, entry.primaryKeys);
       return Object.freeze({
         id: `workshop:${entry.packageId}:${entry.version}:${entry.entryId}`,
         kind: entry.kind === 'character' ? 'character' : 'lore',
@@ -143,6 +142,22 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
       });
     })),
   });
+}
+
+function workshopLiteralTerms(
+  displayName: string,
+  primaryKeys: readonly string[],
+): string[] {
+  const terms: string[] = [];
+  const seen = new Set<string>();
+  for (const value of [displayName, ...primaryKeys]) {
+    const term = value.trim();
+    if (term.length === 0 || seen.has(term)) continue;
+    seen.add(term);
+    terms.push(term);
+  }
+  Object.freeze(terms);
+  return terms;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -44,6 +44,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   entryId: string;
   kind: 'worldbook' | 'character';
   displayName: string;
+  primaryKeys: readonly string[];
   images: readonly ImageV2[];
 }>;
 
@@ -298,6 +299,7 @@ function entrySources(
     entryId: entity.entryId,
     kind: entity.kind,
     displayName: entity.displayName,
+    primaryKeys: entity.primaryKeys,
   })).sort(compareEntryIdentity));
 }
 
