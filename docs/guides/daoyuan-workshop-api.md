@@ -7,8 +7,8 @@
 - 批量读取当前角色已安装且启用的 Workshop Character / Worldbook entry；
 - 读取这些受控内容提供的 Workshop 图片索引。
 
-公开 facade 只有 `open()`、`getEntry()` 和 `getImages()` 三个自有方法。第三方只能把本文明确记录的
-入口和行为视为兼容性承诺；没有旧两方法 facade、别名、同步 Getter 或第二个 public global。
+公开 facade 只有 `open()`、`getEntry()` 和 `getImages()` 三个自有方法。本文明确记录的
+入口和行为视为兼容性承诺。
 
 ## 接入前提
 
@@ -176,23 +176,9 @@ try {
 
 Host 对当前角色只执行一次权威 entity scan，并在同一次 materialization 中生成 entry index、随机角色
 候选和图片结果。`getEntry()` 与 `getImages()` 等待同一个当前 attempt，之后直接返回其内存中的冻结
-快照；公共调用本身不会再次扫描 Ledger / Worldbook / Registry，不会发起网络请求，也不会 clone、
-freeze 或重建 index。同一代的并发调用共享同一个 scan；完整输入未变化时复用已有 content snapshot，
-只有图片变化时也会复用未变化的 entry index 与 `revision`。
+快照；
 
-Workshop 自带的 term-widget 不要求固定加载顺序：它先监听内部的无数据 invalidation，再读取公共 API；
-Bootstrap 只在 `DaoyuanWorkshopAPI` 首次成功发布后发出一次同类 invalidation，从而补上“source 已安装、
-API 尚未出现”的窗口。重复发布或失败发布不发出该通知。这个信号是 Scripts 内部生命周期细节，不是
-第三方订阅接口；第三方仍只使用 `waitGlobalInitialized()` 与两个 snapshot 方法。
-
-角色切换会 supersede 旧 attempt；已经等待的调用透明跟随最新 attempt，不返回前一角色的数据。真正进入
-Workshop mutation 后，写入前的快照立即失效；无论 apply 成功还是进入 mutation 后失败，Host 都会重新
-扫描实际状态，因此 partial apply 不会继续公开写入前的数据。未进入 mutation 的 preflight 失败不制造
-额外 refresh。mutation 期间的 chat change 只设置一个合并标记：terminal 前的变化由必需的 terminal
-scan 覆盖；terminal scan 已在途后出现的变化会 supersede 该 scan；最终 terminal ACK 或 deferred bridge
-接管只再执行一次最新状态 scan，不按事件数量重复扫描。
-
-这两个读取方法都不设置通用超时，也不提供持续订阅。如果插件必须在限定时间内结束等待，应在调用外层
+这两个读取方法都不设置通用超时，也不提供持续订阅。如果第三方必须在限定时间内结束等待，应在调用外层
 实现自己的超时策略。不要轮询；在调用方自己拥有的角色或页面生命周期事件发生时重新读取即可。
 
 错误对象只有 `code` 是稳定的公开字段。不要依赖 `message`、`stack`、具体构造函数、`cause` 或其他未记录
