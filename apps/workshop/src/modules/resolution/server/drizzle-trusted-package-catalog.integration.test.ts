@@ -128,6 +128,7 @@ function createRelease(input: Readonly<{
   const content = submissionContentCodec.encode({
     package: packageIdentity,
     summary: `A ${input.slug} package`,
+    tags: ['utility'],
     dependencies,
     conflicts: {},
     entries: {
@@ -363,13 +364,13 @@ async function insertRelease(release: PackageReleasePrivateDataV1): Promise<void
   await testDatabase.database.query(`
     insert into workshop_package_releases (
       release_id, release_publication_id, build_id, package_record_id,
-      content_hash, version, display_name, summary, base_release_id,
+      content_hash, version, display_name, summary, tags, base_release_id,
       environment, manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
       published_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12,
-      $13, $14, $15, $16, $17, $18
+      $1, $2, $3, $4, $5, $6, $7, $8, $9::text[], $10, $11, $12::jsonb, $13,
+      $14, $15, $16, $17, $18, $19
     )
   `, [
     release.releaseId,
@@ -380,6 +381,7 @@ async function insertRelease(release: PackageReleasePrivateDataV1): Promise<void
     lineage.version,
     release.authoringSnapshot.data.content.data.package.displayName,
     release.authoringSnapshot.data.content.data.summary,
+    release.authoringSnapshot.data.content.data.tags,
     lineage.baseReleaseId,
     release.environment,
     JSON.stringify(manifest.manifest),

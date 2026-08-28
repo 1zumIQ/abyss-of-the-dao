@@ -60,6 +60,7 @@ const frozenRelease = {
   availability: 'available',
   displayName: 'Authority Fixture',
   summary: 'A frozen release used to rebuild Registry authority.',
+  tags: ['utility'] as ['utility'],
   publishedAt,
   counts: {
     dependencies: 1,
@@ -234,16 +235,16 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
     await testDatabase.database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at, yanked_at, yanked_by_profile_id,
         availability_revision, availability_updated_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, 'preview',
+        $1, $2, $3, $4, $5, $6, $7, $8, $9::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'preview-key', 'preview', $10,
-        $11, $12, $13, 1, $12
+        $10, 1, 'Ed25519', 'preview-key', 'preview', $11,
+        $12, $13, $14, 1, $13
       )
     `, [
       ids.release,
@@ -254,6 +255,7 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       version,
       frozenRelease.displayName,
       frozenRelease.summary,
+      frozenRelease.tags,
       '9'.repeat(64),
       ids.artifactObject,
       publishedAt,
@@ -483,6 +485,24 @@ describe('Drizzle Registry availability authority', () => {
         set representation_sha256 = $2
         where object_id = $1
       `, [ids.releaseDocument, 'f'.repeat(64)]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('fails closed when persisted release tags diverge from the frozen source', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        update workshop_package_releases
+        set tags = array['visual']::text[]
+        where release_id = $1
+      `, [ids.release]);
     });
 
     await expect(inTransaction((transaction) => (

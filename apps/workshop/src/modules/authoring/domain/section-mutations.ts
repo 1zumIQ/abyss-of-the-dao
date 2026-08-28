@@ -6,6 +6,7 @@ import {
   labelSchema,
   normalizedTextSchema,
   packageSummaryInputSchema,
+  workshopPackageTagsSchema,
   packageTitleInputSchema,
   type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
@@ -27,6 +28,7 @@ const updateDraftBasicBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend
   version: normalizedTextSchema,
   displayName: packageTitleInputSchema,
   summary: packageSummaryInputSchema,
+  tags: workshopPackageTagsSchema,
 });
 
 export const updateDraftBasicBodySchemaV1 = createEnvelopeSchema(
@@ -137,13 +139,17 @@ export type ReorderDraftStylesCommandV1 = z.infer<typeof reorderDraftStylesComma
 
 export function updateDraftBasic(
   current: ReadonlyAuthoringDraftDataV1,
-  basic: Readonly<{ version: string; displayName: string; summary: string }>,
+  basic: Pick<
+    ReadonlyAuthoringDraftDataV1,
+    'version' | 'displayName' | 'summary' | 'tags'
+  >,
 ): ReadonlyAuthoringDraftDataV1 {
   return {
     ...current,
     version: basic.version,
     displayName: basic.displayName,
     summary: basic.summary,
+    tags: [...basic.tags],
   };
 }
 

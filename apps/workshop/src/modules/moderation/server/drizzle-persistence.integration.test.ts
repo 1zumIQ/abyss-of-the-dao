@@ -89,6 +89,7 @@ const registryRelease = {
   availability: 'available' as const,
   displayName: 'Snow',
   summary: 'Snow package',
+  tags: ['story'] as ['story'],
   publishedAt: '2026-07-19T00:00:00.000Z',
   counts: {
     dependencies: 1,
@@ -643,12 +644,13 @@ beforeEach(async () => {
     await database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at
       ) values (
-        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow package', 'preview',
+        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow package',
+        array['story']::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
         '2026-07-19T00:00:00Z'
@@ -664,12 +666,13 @@ beforeEach(async () => {
     await database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at
       ) values (
-        $1, $2, $3, $4, $5, '2.0.0', 'Official', 'Official package', 'preview',
+        $1, $2, $3, $4, $5, '2.0.0', 'Official', 'Official package',
+        array['utility']::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
         '2026-07-19T01:00:00Z'

@@ -3,6 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
+import type { WorkshopPackageTagId } from '@/modules/content/domain/package-tags';
+
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -37,6 +39,7 @@ function release(
     availability?: 'available' | 'yanked';
     publishedAt?: string;
     dependencyCount?: number;
+    tags?: readonly WorkshopPackageTagId[];
   }> = {},
 ) {
   const availability = input.availability ?? 'available';
@@ -53,6 +56,7 @@ function release(
     availability,
     displayName: `Release ${version}`,
     summary: `Summary ${version}`,
+    tags: input.tags ?? ['story'],
     publishedAt: input.publishedAt ?? '2026-07-20T00:00:00.000000Z',
     counts: {
       dependencies: dependencyCount,
@@ -144,6 +148,7 @@ function indexFixture() {
 const directoryQuery = (cursor: string | null = null) => packageListQueryCodec.encode({
   query: null,
   type: 'all',
+  tag: null,
   cursor,
   limit: 100,
 });
@@ -238,6 +243,7 @@ describe('consumer Registry Index projections', () => {
       packageListQueryCodec.encode({
         query: 'DAOYUAN.FEATURED',
         type: 'all',
+        tag: null,
         cursor: null,
         limit: 30,
       }),
@@ -247,6 +253,44 @@ describe('consumer Registry Index projections', () => {
       featuredPackageId,
     ]);
     expect(directory.nextCursor).toBeNull();
+  });
+
+  it('filters by one exact tag on the latest available release', async () => {
+    const base = indexFixture();
+    const index = decodeRegistryIndexWire({
+      ...base,
+      packages: base.packages.map((pkg) => (
+        pkg.packageId !== featuredPackageId || pkg.availability !== 'available'
+          ? pkg
+          : {
+              ...pkg,
+              releases: pkg.releases.map((candidate) => (
+                candidate.version === '4.0.0'
+                  ? { ...candidate, tags: ['visual'] }
+                  : { ...candidate, tags: ['story'] }
+              )),
+            }
+      )),
+    });
+    const query = createPublicIndexQuery(index, contentBaseUrl);
+
+    const visual = await query.getConsumerDirectoryPage(packageListQueryCodec.encode({
+      query: null,
+      type: 'all',
+      tag: 'visual',
+      cursor: null,
+      limit: 30,
+    }));
+    const story = await query.getConsumerDirectoryPage(packageListQueryCodec.encode({
+      query: null,
+      type: 'all',
+      tag: 'story',
+      cursor: null,
+      limit: 100,
+    }));
+
+    expect(visual.items.map(({ packageId }) => packageId)).toEqual([featuredPackageId]);
+    expect(story.items.map(({ packageId }) => packageId).includes(featuredPackageId)).toBe(false);
   });
 
   it('keeps all-yanked packages exact-addressable while omitting install locators', async () => {

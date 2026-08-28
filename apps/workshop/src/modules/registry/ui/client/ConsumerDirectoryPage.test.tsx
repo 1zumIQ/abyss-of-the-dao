@@ -128,6 +128,7 @@ function directoryPage(
         version,
         displayName,
         summary: `${displayName} summary`,
+        tags: ['story'],
         publishedAt: '2026-07-20T00:00:00.000Z',
       },
       recentAvailableVersions: [version],
@@ -160,6 +161,7 @@ const releaseSummary = {
   version: '2.0.0',
   displayName: 'Recovered Release',
   summary: 'Recovered release summary',
+  tags: ['story', 'visual'] as ['story', 'visual'],
   publishedAt: '2026-07-20T00:00:00.000Z',
 } as const;
 const exactRelease = {
@@ -287,6 +289,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
+    expect(screen.getByRole('list', { name: '主题标签' })).toHaveTextContent('剧情');
     directoryView.unmount();
 
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));

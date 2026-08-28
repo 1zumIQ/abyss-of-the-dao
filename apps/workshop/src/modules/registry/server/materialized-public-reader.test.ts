@@ -42,6 +42,7 @@ function document(version: string, label: string): ReleaseDocumentWireV1 {
       publisherId,
     },
     summary: `${label} materialized summary`,
+    tags: ['story'],
     artifact: {
       sha256: version === '2.0.0' ? sha('c') : sha('d'),
       byteLength: version === '2.0.0' ? 4_096 : 2_048,
@@ -108,6 +109,7 @@ async function release(
     availability,
     displayName: current.package.displayName,
     summary: current.summary,
+    tags: current.tags,
     publishedAt: version === '2.0.0'
       ? '2026-07-20T02:00:00.000Z'
       : '2026-07-19T02:00:00.000Z',
@@ -236,6 +238,7 @@ describe('materialized Registry public reader', () => {
     await expect(registry.listPackages(packageListQueryCodec.encode({
       query: null,
       type: 'all',
+      tag: null,
       cursor: null,
       limit: 30,
     }))).resolves.toMatchObject({

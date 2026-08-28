@@ -10,6 +10,7 @@ export function createBlankAuthoringDraft(displayName: string): AuthoringDraftDa
     version: WORKSHOP_INITIAL_RELEASE_VERSION,
     displayName,
     summary: '',
+    tags: [],
     dependencies: {},
     conflicts: {},
     entries: {},

@@ -714,6 +714,7 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   /** Immutable, bounded public summary projection; never re-read from the full snapshot. */
   displayName: text('display_name').notNull(),
   summary: text('summary').notNull(),
+  tags: text('tags').array().notNull(),
   baseReleaseId: uuid('base_release_id'),
   environment: workshopBlobEnvironment('environment').notNull(),
   manifestEnvelope: jsonb('manifest_envelope').notNull().$type<unknown>(),
@@ -749,6 +750,11 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
       and btrim(${table.summary}) = ${table.summary}
       and position(chr(13) in ${table.displayName}) = 0
       and position(chr(13) in ${table.summary}) = 0`,
+  ),
+  check(
+    'workshop_package_releases_tags',
+    sql`cardinality(${table.tags}) between 0 and 5
+      and array_position(${table.tags}, null) is null`,
   ),
   check(
     'workshop_package_releases_hashes',

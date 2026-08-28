@@ -133,6 +133,7 @@ function projectOverview(
     availability: release.availability,
     displayName: release.displayName,
     summary: release.summary,
+    tags: release.tags,
     contentCounts: {
       worldbook: release.counts.worldbookEntries,
       character: release.counts.characterEntries,

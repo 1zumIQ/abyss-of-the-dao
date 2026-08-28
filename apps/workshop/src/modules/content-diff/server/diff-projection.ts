@@ -53,8 +53,16 @@ const reviewDiffStyleProjectionSchemaV1 = z.strictObject({
 
 export const reviewDiffProjectionSchemaV1 = z.strictObject({
   package: z.discriminatedUnion('type', [
-    z.strictObject({ ...dlcPackageSchemaV1.shape, summary: labelSchema }),
-    z.strictObject({ ...modPackageSchemaV1.shape, summary: labelSchema }),
+    z.strictObject({
+      ...dlcPackageSchemaV1.shape,
+      summary: labelSchema,
+      tags: submissionContentDataSchemaV1.shape.tags,
+    }),
+    z.strictObject({
+      ...modPackageSchemaV1.shape,
+      summary: labelSchema,
+      tags: submissionContentDataSchemaV1.shape.tags,
+    }),
   ]),
   relations: z.array(reviewDiffRelationProjectionSchemaV1),
   entries: z.array(reviewDiffEntryProjectionSchemaV1),
@@ -95,6 +103,7 @@ export function projectSubmissionForReviewDiff(
     package: {
       ...submission.package,
       summary: submission.summary,
+      tags: submission.tags,
     },
     relations: [
       ...projectRelations(submission.dependencies, 'dependency'),

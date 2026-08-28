@@ -39,11 +39,12 @@ const compactCountFormatter = new Intl.NumberFormat('zh-CN', {
 const fullCountFormatter = new Intl.NumberFormat('zh-CN');
 
 export function workshopDirectoryPath(
-  query: Pick<PublicDirectoryQuery, 'query' | 'type'> & { cursor?: string | null },
+  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'> & { cursor?: string | null },
 ): Route {
   const search = new URLSearchParams();
   if (query.query) search.set('query', query.query);
   if (query.type !== 'all') search.set('type', query.type);
+  if (query.tag !== null) search.set('tag', query.tag);
   if (query.cursor) search.set('cursor', query.cursor);
   const encoded = search.toString();
   return (encoded.length > 0 ? `/workshop?${encoded}` : '/workshop') as Route;

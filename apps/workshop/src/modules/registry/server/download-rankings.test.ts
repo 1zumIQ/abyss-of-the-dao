@@ -31,6 +31,7 @@ function release(
     availability,
     displayName: 'Release 1.0.0',
     summary: 'Download ranking fixture',
+    tags: ['story'],
     publishedAt: '2026-07-20T00:00:00.000000Z',
     counts: {
       dependencies: 1,

@@ -17,6 +17,7 @@ const packageListQueryKeySchema = z.enum([
   'schemaVersion',
   'query',
   'type',
+  'tag',
   'cursor',
   'limit',
 ]);
@@ -76,6 +77,8 @@ export function parseWorkshopRegistryPackageListQuery(
   if (query !== undefined) data.query = query;
   const type = values.get('type');
   if (type !== undefined) data.type = type;
+  const tag = values.get('tag');
+  if (tag !== undefined) data.tag = tag;
   const cursor = values.get('cursor');
   if (cursor !== undefined) data.cursor = cursor;
   const limit = readLimit(values);

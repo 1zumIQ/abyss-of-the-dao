@@ -119,6 +119,7 @@ function releaseDocument(): ReleaseDocumentWireV1 {
       displayName: 'Content fixture',
     },
     summary: 'Content comparison fixture',
+    tags: ['story'],
     artifact: {
       sha256: HASH,
       byteLength: 1_024,

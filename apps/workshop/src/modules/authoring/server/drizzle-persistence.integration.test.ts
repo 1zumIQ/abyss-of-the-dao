@@ -766,6 +766,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     availability: 'available' as const,
     displayName: 'Snow',
     summary: 'Authoring cleanup fixture.',
+    tags: ['story'] as ['story'],
     publishedAt: '2026-07-19T00:00:00.000Z',
     counts: {
       dependencies: 1,
@@ -1072,6 +1073,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             version: loaded.draft.version,
             displayName: loaded.draft.displayName,
             summary,
+            tags: loaded.draft.tags,
           },
         },
       );
@@ -1148,6 +1150,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         version: '1.1.0',
         displayName: 'Snowfall',
         summary: 'Winter theme',
+        tags: ['visual'],
       },
     }));
     await inTransaction((transaction) => relationService.updateRelations(actor, transaction, {
@@ -1502,6 +1505,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         version: loaded.draft.version,
         displayName: loaded.draft.displayName,
         summary: 'Advance the revision',
+        tags: loaded.draft.tags,
       },
     }));
 
@@ -2276,6 +2280,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         version: '1.0.0',
         displayName: 'Snow',
         summary: 'Forbidden',
+        tags: [],
       },
     }))).rejects.toMatchObject({ code: 'DRAFT_NOT_FOUND' });
 

@@ -140,6 +140,7 @@ function createRelease(
       publisherId,
     },
     summary: `Release ${version}`,
+    tags: ['story'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     entries: {
@@ -214,12 +215,13 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
   await database.query(`
     insert into workshop_package_releases (
       release_id, release_publication_id, build_id, package_record_id,
-      content_hash, version, display_name, summary, environment,
+      content_hash, version, display_name, summary, tags, environment,
       manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
       published_at
     ) values (
-      $1, $2, $3, $4, $5, $6, 'Snow Workshop', 'Release ' || $6, 'preview',
+      $1, $2, $3, $4, $5, $6, 'Snow Workshop', 'Release ' || $6,
+      array['story']::text[], 'preview',
       '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $7, 1,
       'Ed25519', 'preview-key', 'preview', $8, $9
     )
@@ -559,6 +561,7 @@ describe('Workshop next-version Draft persistence', () => {
           version: '10.0.1',
           displayName: loaded.draft.displayName,
           summary: loaded.draft.summary,
+          tags: loaded.draft.tags,
         },
       },
     ))).resolves.toMatchObject({ revision: 1, changed: true });
@@ -795,6 +798,7 @@ describe('Workshop next-version Draft persistence', () => {
         version: '10.0.1',
         displayName: loaded.draft.displayName,
         summary: loaded.draft.summary,
+        tags: loaded.draft.tags,
       },
     }));
 
@@ -859,6 +863,7 @@ describe('Workshop next-version Draft persistence', () => {
           version: '10.0.1',
           displayName: loaded.draft.displayName,
           summary: loaded.draft.summary,
+          tags: loaded.draft.tags,
         },
       }));
 

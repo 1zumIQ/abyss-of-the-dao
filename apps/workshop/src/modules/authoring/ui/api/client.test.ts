@@ -138,6 +138,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A package',
+    tags: ['story', 'visual'],
     updatedAt: '2030-01-01T00:00:00.000Z',
   };
 

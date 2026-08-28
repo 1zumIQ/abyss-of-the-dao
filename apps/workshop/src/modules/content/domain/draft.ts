@@ -26,6 +26,7 @@ import {
   packageSummaryInputSchema,
   packageTitleInputSchema,
 } from './primitives';
+import { workshopPackageTagsSchema } from './package-tags';
 
 export const AuthoringDraftSchemaVersion = 1 as const;
 
@@ -193,6 +194,7 @@ export const authoringDraftDataSchemaV1 = z.object({
   version: normalizedTextSchema,
   displayName: packageTitleInputSchema,
   summary: packageSummaryInputSchema,
+  tags: workshopPackageTagsSchema,
   dependencies: z.record(labelSchema, normalizedTextSchema),
   conflicts: z.record(labelSchema, normalizedTextSchema),
   entries: z.record(entryIdSchema, draftEntrySchemaV1),

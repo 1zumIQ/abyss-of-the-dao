@@ -39,6 +39,7 @@ function createAvailableRelease(input: Readonly<{
     version: input.version,
     displayName: `Release ${input.version}`,
     summary: `Summary ${input.version}`,
+    tags: ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
       dependencies: 1,
