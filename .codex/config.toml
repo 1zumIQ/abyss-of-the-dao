@@ -9,3 +9,8 @@ goals = false
 
 [sandbox_workspace_write]
 network_access = true
+
+[mcp_servers.quackback]
+url = "https://feedback.daoyuan.mayuworld.com/api/mcp"
+bearer_token_env_var = "DAOYUAN_QUACKBACK_MCP_TOKEN"
+default_tools_approval_mode = "writes"

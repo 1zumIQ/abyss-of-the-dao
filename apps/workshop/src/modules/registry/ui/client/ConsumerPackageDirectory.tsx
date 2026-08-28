@@ -19,7 +19,7 @@ export interface ConsumerPackageDirectoryProps<
   pagination?: ReactNode;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
-  /** 卡片标题行右端的安装状态。 */
+  /** 卡片操作区下方的安装状态。 */
   renderStatus?: (item: Item) => ReactNode;
 }
 

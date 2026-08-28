@@ -343,6 +343,11 @@
   .c-page-head.c-page-head--landing .c-page-head__copy {
     display: none;
   }
+
+  /* 无操作区的落地页头整体收起,避免隐藏标题后留下空白条 */
+  .c-page-head.c-page-head--landing:not(:has(.c-page-head__actions)) {
+    display: none;
+  }
 }
 .c-workshop-skip-link {
   position: fixed;

@@ -422,7 +422,7 @@ daoyuan.聚宝乾坤
 - 状态：已确认
 - 决策：组件 ID 表达官方定义的功能或扩展单元，不根据其成员类型自动生成 `worldbook`、`character` 或 `sect` 分类路径。
 - 示例：桃花宗相关扩展使用 `daoyuan.桃花灼灼`，不使用 `daoyuan.worldbook.sect.taohua`。
-- 字符：CardComponent ID 可以包含稳定的官方中文名称；DLC/MOD 技术名称的小写 ASCII 规则不适用于 CardComponent ID。
+- 字符：CardComponent ID 可以包含稳定的官方中文名称；DLC/MOD ID的小写 ASCII 规则不适用于 CardComponent ID。
 - 稳定性：正式进入 `CardManifest` 后 ID 不因展示文案调整而改名；如语义发生替换，应创建新 ID 并显式迁移。
 
 ### D15：`daoyuan.桃花灼灼` 的成员边界

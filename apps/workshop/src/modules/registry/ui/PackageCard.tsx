@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import {
-  formatPublishedDate,
+  formatPublishedDateCompact,
   packagePageRoute,
 } from '@/modules/registry/domain/presentation';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
@@ -15,7 +15,7 @@ export interface PackageCardProps {
   item: PublicPackageListItemV1;
   downloadCount: number | null;
   action?: ReactNode;
-  /** 标题行右端的安装状态;与操作区共享状态,由页面组合传入。 */
+  /** 操作区下方的安装状态;与操作区共享状态,由页面组合传入。 */
   status?: ReactNode;
   /**
    * 目录页卡片显示发布者署名;发布者详情页顶部已有作者身份,
@@ -25,8 +25,9 @@ export interface PackageCardProps {
 }
 
 /**
- * 横向紧凑卡片:左侧封面条纹,右侧依次为标题行(标题 + 行内版本号 +
- * 右端安装状态)、两行摘要与单行元信息;不展示 packageId,
+ * 横向紧凑卡片:左侧加宽封面(类型徽章悬浮其左下角),右侧依次为标题与
+ * 右对齐版本号、固定两行摘要、可折行的单行元信息与操作区;安装状态
+ * 仅在持有实质信息时呈现于操作区下方。不展示 packageId,
  * 点击标题外区域同样进入详情。
  */
 export function PackageCard({
@@ -42,29 +43,32 @@ export function PackageCard({
         packageId={item.packageId}
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}
-      />
+      >
+        <span className="c-pub-card__type">
+          <PackageTypeBadge type={item.type} />
+        </span>
+      </PackageCardMedia>
       <div className="c-pub-card__body">
-        <div className="c-pub-card__head">
+        <div className="c-pub-card__header">
           <h2 className="c-pub-card__title">
             <Link href={packagePageRoute(item.packageId)}>
               {item.latestRelease.displayName}
-            </Link>{' '}
-            <span className="c-pub-card__version">v{item.latestRelease.version}</span>
+            </Link>
           </h2>
-          {status}
+          <span className="c-pub-card__version">v{item.latestRelease.version}</span>
         </div>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
         <div className="c-pub-card__meta">
-          <PackageTypeBadge type={item.type} />
           {showPublisher ? (
             <PublisherIdentity publisher={item.publisher} variant="compact" />
           ) : null}
           <PackageDownloadCount count={downloadCount} />
           <time dateTime={item.latestRelease.publishedAt}>
-            {formatPublishedDate(item.latestRelease.publishedAt)}
+            {formatPublishedDateCompact(item.latestRelease.publishedAt)}
           </time>
         </div>
         {action ? <div className="c-pub-card__actions">{action}</div> : null}
+        {status}
       </div>
     </article>
   );
