@@ -1107,14 +1107,6 @@ a.c-pub-byline:hover strong {
   font-weight: 500;
 }
 
-/* ---- 条目 / 样式预览模态的摘要区(共享条目模态的展示页投影) ---- */
-.c-pub-entry-modal__summary {
-  display: grid;
-  min-width: 0;
-  justify-items: start;
-  gap: var(--space-2);
-}
-
 .c-pub-entry-modal__badges {
   display: flex;
   flex-wrap: wrap;

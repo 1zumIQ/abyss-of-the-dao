@@ -38,6 +38,7 @@ export type WorkshopEntryModalContentProps = Readonly<{
   onRequestClose(): void;
   detailHref?: string;
   allowedImageUrls?: readonly string[];
+  renderHeaderMeta?(data: WorkshopModalAssetDataV4): ReactNode;
   renderSummaryMeta?(data: WorkshopModalAssetDataV4): ReactNode;
   renderBodySupplement?(data: WorkshopModalAssetDataV4): ReactNode;
 }>;
@@ -53,6 +54,7 @@ export function WorkshopEntryModalContent({
   detailHref,
   onRequestClose,
   renderBodySupplement,
+  renderHeaderMeta,
   renderSummaryMeta,
 }: WorkshopEntryModalContentProps) {
   const data = useMemo(
@@ -108,6 +110,7 @@ export function WorkshopEntryModalContent({
           <header className="c-workshop-modal__header">
             <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
             <h1 className="c-workshop-modal__title">{displayName}</h1>
+            {renderHeaderMeta?.(data)}
             {detailHref || canRevealContent ? (
               <span className="c-modal-entry__summary-actions">
                 {detailHref ? (
