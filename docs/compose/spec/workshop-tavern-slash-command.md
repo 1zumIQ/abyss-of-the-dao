@@ -1,14 +1,60 @@
 ---
 feature: workshop-tavern-slash-command
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits:
+commits: 323c396c3f80c140ee610fc56f05df286d8933a1..edb25564474cfc7efafe831d12258c485303cbe2
 ---
 
 # Workshop Tavern Slash Command
 
 ## Report
+
+### What built
+
+Workshop 的自注册入口已从「道渊工坊」script button 收敛为唯一 `/dymod` slash command。每次
+JS-Slash-Runner bootstrap 都从本次 `sourceWindow.SillyTavern` 读取现代
+`SlashCommandParser`/`SlashCommand`，创建捕获当前 runtime `open()` 的新 command，并通过
+`addCommandObject` 无条件替换 parser 当前的 `dymod`。callback 打开 Workshop 后返回空字符串；
+`DaoyuanWorkshopAPI.open()`、modal/session 生命周期和公共 API 形状没有变化。
+
+旧 button owner、listener 与对应测试已删除，没有保留 owner marker、同名拒绝、command 缓存、旧
+API fallback、别名或双重注册。JS-Slash-Runner 浏览器 fixture 也改为真实嵌套的现代 API 形状，并从
+runner iframe 的 `SillyTavern.SlashCommandParser.commands.dymod` 读取和执行当前命令，覆盖连续
+bootstrap、角色切换、controller reload、卸载与重新安装。
+
+### Verification
+
+- 测试先在被废弃的 owner 协调实现上以 2/4 失败证明“每 parser 只注册一次”和“拒绝已有同名命令”
+  与最终契约冲突；改为无条件替换后 slash-command 测试为 4/4，通过不同 command identity 与
+  `open` spy 证明当前命令只调用最新 capability。
+- 最终 focused Vitest 为 3 files / 16 tests；Scripts 全套为 50 files / 548 tests，Scripts lint 与
+  typecheck 通过。
+- 根 `pnpm check` 为 50/50 tasks，module-boundary validator 覆盖 3,503 个 production sources；
+  Cloudflare 与 Vercel build 各为 5/5，Scripts `build:script` 通过。生成的 minified/unminified bundle
+  均包含 `dymod` 与 `SillyTavern`，且不含 owner marker 或旧 button 注册符号。后续只有 E2E 测试文件
+  变化，生产 runtime 未再修改。
+- 最终 `edb255644` 上 E2E lint/typecheck、提交钩子 affected gate 16/16、根 `pnpm check` 50/50 均
+  通过；聚焦 Chromium-mobile JS-Slash-Runner 用例为 1/1，通过四次新 command 覆盖、空返回、聊天
+  内容不变和卸载后新 runtime 打开行为。
+- fresh reviewer 对冻结范围 `323c396c..edb255644` 分别审查规格、正确性/安全/数据完整性、代码库
+  一致性与复杂度，P0-P3 均无 findings。reviewer 另行核对检入的 SillyTavern/JS-Slash-Runner 源码，
+  确认 `fromProps` 创建新对象，`addCommandObject` 对同名 registration 直接覆盖。
+- 未在真实安装的 SillyTavern + JS-Slash-Runner 中手工输入 `/dymod`；没有发布 Scripts CDN 资产，
+  没有 push、deploy 或远端写入。
+
+### Journey
+
+1. 从 bootstrap、runtime/public API、旧 button owner 和宿主源码追踪真实所有权，确定 slash command
+   只需作为 `open()` 的新宿主入口，不改变 modal 或公共 API。
+2. 首轮审查纠正了 API realm：现代 API 位于 JS-Slash-Runner 的 `sourceWindow.SillyTavern`，不是父
+   Tavern window 或 iframe 顶层平铺字段。
+3. 根据最终产品契约删除 owner marker、WeakMap、外部同名拒绝和 command 复用，让每次 bootstrap
+   直接新建并覆盖当前 `/dymod`。
+4. 最终审查前发现真实跨区 E2E 仍在模拟旧按钮；先删除 button fixture，再让测试从 runner parser
+   registry 验证新对象替换、最新 callback、空 pipe 与重装行为。
+5. 完成 focused、Scripts、根检查、双平台构建、产物扫描与 Chromium-mobile 验收后冻结范围；fresh
+   reviewer 确认最终实现没有兼容成本、并行 owner 或不必要抽象。
 
 ## [S1] Problem
 
@@ -54,6 +100,6 @@ host/public API 测试继续证明 `open()` 行为。
 
 ## Tasks
 
-- [ ] T1: 建立唯一 `/dymod` command registration 与公开行为测试 — acceptance: 每次 bootstrap 创建新 command 并替换 parser 当前 `dymod`；最终可访问的命令执行本次 `open` 并返回空 pipe；缺少真实宿主 context 或现代 API 时明确失败 (covers: S2.1, S2.3)
-- [ ] T2: 将 Workshop bootstrap 接到 slash command 并删除 button owner — acceptance: 成功 bootstrap 从 `sourceWindow.SillyTavern` 注册 `/dymod`；`DaoyuanWorkshopAPI.open()` 保持原契约；生产代码与测试不再调用或保留 Workshop script-button 注册实现 (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 对齐 Tavern 集成文档并完成 Scripts 验证 — acceptance: 架构文档只描述 `/dymod` 与公共 `open()` 两个入口，并明确 current registration replacement；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.3; depends: T2)
+- [x] T1: 建立唯一 `/dymod` command registration 与公开行为测试 — acceptance: 每次 bootstrap 创建新 command 并替换 parser 当前 `dymod`；最终可访问的命令执行本次 `open` 并返回空 pipe；缺少真实宿主 context 或现代 API 时明确失败 (covers: S2.1, S2.3)
+- [x] T2: 将 Workshop bootstrap 接到 slash command 并删除 button owner — acceptance: 成功 bootstrap 从 `sourceWindow.SillyTavern` 注册 `/dymod`；`DaoyuanWorkshopAPI.open()` 保持原契约；生产代码与测试不再调用或保留 Workshop script-button 注册实现 (covers: S2.1, S2.2; depends: T1)
+- [x] T3: 对齐 Tavern 集成文档并完成 Scripts 验证 — acceptance: 架构文档只描述 `/dymod` 与公共 `open()` 两个入口，并明确 current registration replacement；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.3; depends: T2)
