@@ -1,9 +1,9 @@
 ---
 feature: workshop-installed-entry-api-term-widget
-status: in-progress
+status: delivered
 updated: 2026-08-28
 branch: preview-cf
-commits: pending
+commits: d599870b187049e135cdaa19f0c258911d1860c8..12484c83dc93fa6b9cb4b74ae943f7d2124232bd
 ---
 
 # Workshop Installed Entry API And Term Widget Integration
@@ -25,6 +25,47 @@ Workshop embed 文档重写到专用 embedded gate；该 gate 复用 Catalog 的
 鉴权判定、cookie、CSP、sandbox 与正常 Wiki/Workshop modal 均不变。
 
 ## Report
+
+**What was built** — `WorkshopAPI.getEntry()` 现在从同一次 authoritative Tavern entity scan 返回冻结、同代的
+installed-entry 快照，并为每个受控且启用的物理 entry 暴露 `primaryKeys`。term-widget 只在接受新的 API
+identity / revision 时，把 `displayName + primaryKeys` 规范化后合入现有唯一 matcher；重复 revision 直接
+no-op，公开 getter 不重新读取 Ledger、Worldbook 或 Registry，也不 clone、freeze 或重建 index。
+
+Workshop exact entry 在跨站 iframe 中被 access policy 拒绝时，Proxy 现在改写到专用 embedded gate。
+该 gate 复用 Catalog 的 `EmbedModalBridge`、现有 Workshop BrowserAuth facade 和同一 Modal shell，确保
+term-widget 宿主先收到 `ready`，并分别为 `unauthenticated`、`denied`、`unavailable` 提供登录、切换账户、
+安全同 URL 重试。普通 Workshop 门禁、allowed exact route、cookie、授权判定和 Wiki modal 均未改变。
+
+**Verification**
+
+- Focused Vitest：Catalog 10、Scripts 191、Workshop 79 项通过；审查修正后 Proxy / component 74 项通过。
+- `pnpm check --force`：50/50 tasks 通过；两次提交的 `pnpm check:affected` 均通过，最终一次为 38/38 tasks，
+  其中 Workshop 516 个测试文件、3929 项测试全通过。
+- 相关 workspace typecheck / lint、Scripts asset build 均通过；`pnpm validate:module-boundaries` 验证 3499 个
+  production sources 通过。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均为 5/5 zones 通过；审查修正后的 focused Workshop
+  Cloudflare / Vercel builds 也通过。
+- Playwright Chromium 的 primary-key 安装/失败/恢复/卸载生命周期与真实 gate `ready` / close 握手 2/2
+  通过，修正后 gate 握手复跑 1/1 通过；streaming performance 2/2 通过。相同 minified entrypoint 的
+  term runtime 为 458,287 → 458,589 bytes，增加 302 bytes（约 0.066%）。
+- 独立 reviewer 审查冻结范围 `d599870b187049e135cdaa19f0c258911d1860c8..12484c83dc93fa6b9cb4b74ae943f7d2124232bd`，
+  correctness、security / data integrity、codebase consistency 与 complexity 均无 P0–P3 finding。
+- 未部署、未发布 Scripts/CDN、未写 Preview/Production 数据、未 push。由于本地 development policy 固定
+  allow，真实 Preview policy rejection 全链和 Discord 登录恢复旅程留作部署后的 Preview acceptance；
+  本地以 Proxy 三态测试和真实 gate 浏览器握手分别覆盖 rewrite 与 parent protocol。
+
+**Journey log**
+
+- iframe 的 HTML、脚本和图片全部请求成功不代表 modal 已就绪；真正故障是 access rewrite 返回的替代文档
+  没有挂载共享 Bridge，宿主因此等不到 `ready` 并在 12 秒后超时。
+- Wiki / Workshop 已有的 `EmbedModalBridge` 是握手协议的唯一 owner；Workshop 只新增自己的 access-gate
+  composition，没有复制 postMessage 协议、Frame 或 Modal renderer。
+- `primaryKeys` 被纳入 authoritative projection signature 与既有 revision/cache；公开 `getEntry()` 只读
+  completion 中的冻结快照，避免把 index 构建移入高亮或 API 调用热路径。
+- 本地 development access policy 固定 allow，浏览器回归用 route interception 选择真实 gate surface，
+  Proxy rewrite 则由 Next server test 独立证明；fresh-start E2E 需先预热 gate route，避免多 zone 启动竞态。
+- 首轮独立审查发现 provider unavailable 被误导为登录问题；最终以服务端既有三态一一映射到同一个动态
+  gate，并让 unavailable 只做安全同 URL 重试，关闭 finding 且未增加客户端状态机。
 
 ## [S1] Problem
 
@@ -262,7 +303,7 @@ registry replacement 和该 embedded gate composition；不引入通用 source f
 
 ## Tasks
 
-- [ ] T7: 原子重基线 entry index 主 keys — acceptance: controller 只从受控物理 entry 投影主 keys，current-only v1 codec 严格限制并 deep-freeze；同 keys 复用 snapshot/revision，keys 改变只在 authoritative scan 时生成一次新 entry snapshot（covers: S2.1, S2.2, S2.5）
-- [ ] T8: 将主 keys 合并进唯一 term matcher — acceptance: displayName 与 trim/去空/按首次出现去重的 primaryKeys 形成一个 record 的 literal terms；secondary/body/Regex 不进入；相同 API identity + revision 仍为 no-op（covers: S2.3, S2.5; depends: T7）
-- [ ] T9: 修复 Workshop embedded access gate 握手 — acceptance: rejected exact embed URL 改写到复用共享 Bridge 与现有 auth facade 的专用门禁，宿主先 ready；unauthenticated / denied / unavailable 分别展示登录、切换账户或同 URL 重试，session 改变后刷新原 URL；普通 gate、allowed route 与安全边界不变（covers: S2.4, S2.5）
-- [ ] T10: 完成修订验证与独立复杂度审查 — acceptance: focused contract/controller/content/term/access/modal tests、相关 typecheck/lint、module boundaries、根 check/build 与可运行的浏览器回归均有新鲜证据；冻结最终 diff 后由 fresh reviewer 分别检查 correctness/security/data integrity、codebase consistency 与新增复杂度，critical findings 全部关闭（covers: S2.5; depends: T7, T8, T9）
+- [x] T7: 原子重基线 entry index 主 keys — acceptance: controller 只从受控物理 entry 投影主 keys，current-only v1 codec 严格限制并 deep-freeze；同 keys 复用 snapshot/revision，keys 改变只在 authoritative scan 时生成一次新 entry snapshot（covers: S2.1, S2.2, S2.5）
+- [x] T8: 将主 keys 合并进唯一 term matcher — acceptance: displayName 与 trim/去空/按首次出现去重的 primaryKeys 形成一个 record 的 literal terms；secondary/body/Regex 不进入；相同 API identity + revision 仍为 no-op（covers: S2.3, S2.5; depends: T7）
+- [x] T9: 修复 Workshop embedded access gate 握手 — acceptance: rejected exact embed URL 改写到复用共享 Bridge 与现有 auth facade 的专用门禁，宿主先 ready；unauthenticated / denied / unavailable 分别展示登录、切换账户或同 URL 重试，session 改变后刷新原 URL；普通 gate、allowed route 与安全边界不变（covers: S2.4, S2.5）
+- [x] T10: 完成修订验证与独立复杂度审查 — acceptance: focused contract/controller/content/term/access/modal tests、相关 typecheck/lint、module boundaries、根 check/build 与可运行的浏览器回归均有新鲜证据；冻结最终 diff 后由 fresh reviewer 分别检查 correctness/security/data integrity、codebase consistency 与新增复杂度，critical findings 全部关闭（covers: S2.5; depends: T7, T8, T9）
