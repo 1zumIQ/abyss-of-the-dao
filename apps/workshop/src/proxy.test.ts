@@ -18,7 +18,8 @@ import {
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
   WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH,
+  WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH,
+  WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH,
   WORKSHOP_HEALTHZ_PATH,
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
@@ -109,8 +110,9 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
-    [WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, 'GET', 'gate-display'],
     [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, 'GET', 'gate-display'],
     ['/workshop-static/chunks/app.js', 'GET', 'outside'],
   ] as const)('classifies %s %s as %s', (pathname, method, expected) => {
     expect(classifyWorkshopAccessRequest(pathname, method)).toBe(expected);
@@ -144,8 +146,9 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
-    [WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH, 'GET'],
+    [WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET'],
+    [WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
   ])('bypasses only the isolated %s %s route', async (pathname, method) => {
     const gate = accessProxy({ kind: 'denied' });
@@ -215,11 +218,14 @@ describe('Workshop access Proxy coverage', () => {
   });
 
   it.each([
-    [{ kind: 'unauthenticated' }, WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH],
+    [
+      { kind: 'unauthenticated' },
+      WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH,
+    ],
     [{ kind: 'denied' }, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH],
     [
       { kind: 'unavailable', reason: 'flags' },
-      WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH,
+      WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH,
     ],
   ] as const)('rewrites a rejected embed to a ready-capable gate', async (
     result,

@@ -1543,8 +1543,9 @@ renderer 或状态机。`embedHref` 固定为
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；exact page 继续从固定 Registry
 snapshot 验证签名 ReleaseDocument，并使用共享 Frame / Media / EmbedModalBridge 与文本 fallback。
 若临时 access policy 因 iframe 分区没有有效 session 而改写该 URL，目标是同一 embed route group 的
-门禁 surface：它复用 `EmbedModalBridge` 完成 ready/route-change，复用 Workshop BrowserAuth facade 与
-session refresh bridge 恢复原 URL；普通页面门禁、授权判定、cookie 与 modal protocol 不变。
+门禁 surface：它复用 `EmbedModalBridge` 完成 ready/route-change，按 unauthenticated、denied、
+provider unavailable 分别提供登录、切换账户或同 URL 重试，并由 Workshop BrowserAuth facade 与
+session refresh bridge 在认证成功后恢复原 URL；普通页面门禁、授权判定、cookie 与 modal protocol 不变。
 `randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
 tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
 Scripts 发布前证据。

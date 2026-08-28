@@ -20,8 +20,9 @@ commits: pending
 first-release closure 内原子重基线为必需的 `primaryKeys` 数组；term-widget 在接受新 revision 时把规范化、
 去空和去重后的 `displayName + primaryKeys` 编入现有唯一 matcher。Access Proxy 仅把被拒绝的 exact
 Workshop embed 文档重写到专用 embedded gate；该 gate 复用 Catalog 的 `EmbedModalBridge`、Workshop
-现有 BrowserAuth facade 与刷新 bridge，先完成宿主握手并展示登录/切换账户操作，成功后原 exact URL
-原地刷新。普通 Workshop 页面门禁、鉴权判定、cookie、CSP、sandbox 与正常 Wiki/Workshop modal 均不变。
+现有 BrowserAuth facade 与刷新 bridge，先完成宿主握手，再精确区分未登录、未获准与 provider 暂不可用，
+分别展示登录、切换账户或同 URL 重试；认证成功后原 exact URL 原地刷新。普通 Workshop 页面门禁、
+鉴权判定、cookie、CSP、sandbox 与正常 Wiki/Workshop modal 均不变。
 
 ## Report
 
@@ -209,8 +210,10 @@ exact Workshop iframe 继续使用已交付的共享 Frame / Media / EmbedModalB
 `WorkshopModalContent`。无图片使用既有 displayName 文本 fallback；没有 Wiki 点赞、分享、收藏、
 realm、版本选择或相邻人物导航。若 access Proxy 因 iframe 分区没有有效 Workshop 会话而拒绝 exact
 embed 文档，只对该 embed path 改写到专用门禁 surface：它必须复用同一个 `EmbedModalBridge` 发出
-`ready` / route-change，复用现有 Workshop BrowserAuth facade 完成 popup 或 Tavern external-auth relay，
-并在 session 改变后刷新原 URL；不得把普通 Workshop shell 当成已就绪 modal，也不得放宽访问策略。
+`ready` / route-change，精确区分 unauthenticated、denied 与 provider unavailable；前两者复用现有
+Workshop BrowserAuth facade 完成 popup 或 Tavern external-auth relay，并在 session 改变后刷新原 URL，
+unavailable 只提供诚实说明与安全 returnTo 的同 URL 重试；不得把普通 Workshop shell 当成已就绪
+modal，也不得放宽访问策略。
 有限重构只包括 shared route protocol、content runtime 更名/收敛、matcher replacement、instance
 registry replacement 和该 embedded gate composition；不引入通用 source framework、provider registry、
 事件总线、缓存服务、第二握手协议、React 状态层或新的依赖。
@@ -229,8 +232,8 @@ registry replacement 和该 embedded gate composition；不引入通用 source f
   close / focus；继续只有一个
   Widget、observer、controller 和 Tavern subscription owner。
 - Workshop access：普通页面继续改写到普通门禁；被拒绝的 exact embed 改写到 shared-Bridge 门禁并保留
-  安全 returnTo，能够先 ready、再显示登录/切换账户动作，session 更新后刷新；门禁 route 自身不得递归
-  进入 access policy，也不改变 allowed entry route、cookie 或授权判定。
+  安全 returnTo，能够先 ready、再按 policy rejection 显示登录、切换账户或暂不可用重试，session 更新后
+  刷新；门禁 route 自身不得递归进入 access policy，也不改变 allowed entry route、cookie 或授权判定。
 - graph / docs：Catalog explicit export、Scripts Widget/Workshop exact leaves、Workshop exact embed page
   transitive closure和公共 API guide / readiness ADR / project structure 同步；以同一 minified esbuild
   entrypoint/metafile 对 HEAD baseline 与工作区做可复现体积对比，确认 term runtime 不含宽 Dymod
@@ -261,5 +264,5 @@ registry replacement 和该 embedded gate composition；不引入通用 source f
 
 - [ ] T7: 原子重基线 entry index 主 keys — acceptance: controller 只从受控物理 entry 投影主 keys，current-only v1 codec 严格限制并 deep-freeze；同 keys 复用 snapshot/revision，keys 改变只在 authoritative scan 时生成一次新 entry snapshot（covers: S2.1, S2.2, S2.5）
 - [ ] T8: 将主 keys 合并进唯一 term matcher — acceptance: displayName 与 trim/去空/按首次出现去重的 primaryKeys 形成一个 record 的 literal terms；secondary/body/Regex 不进入；相同 API identity + revision 仍为 no-op（covers: S2.3, S2.5; depends: T7）
-- [ ] T9: 修复 Workshop embedded access gate 握手 — acceptance: rejected exact embed URL 改写到复用共享 Bridge 与现有 auth facade 的专用门禁，宿主先 ready 再展示恢复动作，session 改变后刷新原 URL；普通 gate、allowed route 与安全边界不变（covers: S2.4, S2.5）
+- [ ] T9: 修复 Workshop embedded access gate 握手 — acceptance: rejected exact embed URL 改写到复用共享 Bridge 与现有 auth facade 的专用门禁，宿主先 ready；unauthenticated / denied / unavailable 分别展示登录、切换账户或同 URL 重试，session 改变后刷新原 URL；普通 gate、allowed route 与安全边界不变（covers: S2.4, S2.5）
 - [ ] T10: 完成修订验证与独立复杂度审查 — acceptance: focused contract/controller/content/term/access/modal tests、相关 typecheck/lint、module boundaries、根 check/build 与可运行的浏览器回归均有新鲜证据；冻结最终 diff 后由 fresh reviewer 分别检查 correctness/security/data integrity、codebase consistency 与新增复杂度，critical findings 全部关闭（covers: S2.5; depends: T7, T8, T9）

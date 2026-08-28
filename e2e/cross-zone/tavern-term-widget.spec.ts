@@ -476,7 +476,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
     `/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
     + `/releases/1.2.3/entries/${workshopEntryId}`;
   const gateWarmupUrl = new URL(
-    '/workshop/embed/access-gate/preparing',
+    '/workshop/embed/access-gate/unauthenticated',
     workshopOrigin,
   );
   gateWarmupUrl.searchParams.set('returnTo', exactEmbedPath);
@@ -493,7 +493,7 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
     const requested = new URL(route.request().url());
     requestedEmbedPath = requested.pathname;
     const gate = new URL(
-      '/workshop/embed/access-gate/preparing',
+      '/workshop/embed/access-gate/unauthenticated',
       requested.origin,
     );
     gate.searchParams.set('returnTo', `${requested.pathname}${requested.search}`);

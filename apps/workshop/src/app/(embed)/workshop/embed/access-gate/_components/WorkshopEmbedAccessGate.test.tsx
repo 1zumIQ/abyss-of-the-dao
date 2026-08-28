@@ -48,7 +48,7 @@ describe('Workshop embedded access gate', () => {
 
     render(
       <WorkshopEmbedAccessGate
-        state="preparing"
+        state="unauthenticated"
         returnTo={returnTo}
       />,
     );
@@ -88,5 +88,29 @@ describe('Workshop embedded access gate', () => {
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: '切换 Discord 账户' }))
       .toBeInTheDocument();
+  });
+
+  it('offers an honest retry when access providers are unavailable', () => {
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() } as unknown as Window,
+    });
+    const returnTo =
+      '/workshop/embed/packages/example/releases/1.0.0/entries/example?theme=dark';
+
+    render(
+      <WorkshopEmbedAccessGate
+        state="unavailable"
+        returnTo={returnTo}
+      />,
+    );
+
+    expect(screen.getByRole('heading', {
+      name: '暂时无法确认 Workshop 访问状态',
+    })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '重新尝试' }))
+      .toHaveAttribute('href', returnTo);
+    expect(screen.queryByRole('button', { name: /Discord/u }))
+      .not.toBeInTheDocument();
   });
 });
