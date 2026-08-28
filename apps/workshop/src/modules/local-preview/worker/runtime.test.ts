@@ -373,6 +373,7 @@ async function installedPackageTavernSnapshotBytes(
       return Object.freeze({
         ledger: {
           packageId: installedPackageId,
+          displayName: title,
           version,
           artifactSha256: installedArtifactSha256,
           releaseDocumentSha256: await sha256(releaseDocumentBytes),

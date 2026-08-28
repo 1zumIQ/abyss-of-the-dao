@@ -133,9 +133,7 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
         kind: entry.kind === 'character' ? 'character' : 'lore',
         title: entry.displayName,
         terms,
-        summary: entry.kind === 'character'
-          ? '当前角色已安装并启用的 Workshop 角色词条。'
-          : '当前角色已安装并启用的 Workshop 世界书词条。',
+        summary: `——「${entry.packageDisplayName}」`,
         href: entry.href,
         embedHref: entry.embedHref,
         priority: 0,

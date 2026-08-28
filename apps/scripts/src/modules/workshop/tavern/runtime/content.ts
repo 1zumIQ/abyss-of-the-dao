@@ -40,6 +40,7 @@ export type WorkshopCharacters = Readonly<{
 
 export type WorkshopRuntimeEntity = Readonly<{
   packageId: string;
+  packageDisplayName: string;
   version: string;
   entryId: string;
   kind: 'worldbook' | 'character';
@@ -295,6 +296,7 @@ function entrySources(
 ): readonly WorkshopEntryIndexSourceEntryV1[] {
   return Object.freeze(runtimeEntities.map((entity) => Object.freeze({
     packageId: entity.packageId,
+    packageDisplayName: entity.packageDisplayName,
     version: entity.version,
     entryId: entity.entryId,
     kind: entity.kind,

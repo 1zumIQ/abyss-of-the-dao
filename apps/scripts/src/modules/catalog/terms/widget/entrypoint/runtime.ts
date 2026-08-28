@@ -1892,6 +1892,9 @@ function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverR
     href: registeredRecord.safeHref ?? '',
     embedHref: registeredRecord.safeEmbedHref,
     summary: registeredRecord.record.summary,
+    summaryKind: registeredRecord.source === 'workshop'
+      ? 'attribution'
+      : 'description',
     category: registeredRecord.record.category,
     badgeLabel: kindLabelForRecord(registeredRecord),
     actionAvailable: Boolean(registeredRecord.safeEmbedHref),

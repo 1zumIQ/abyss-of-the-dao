@@ -49,7 +49,12 @@ try {
   const index = await workshop.getEntry();
 
   for (const entry of index.data.entries) {
-    console.log(entry.displayName, entry.primaryKeys, entry.embedHref);
+    console.log(
+      entry.packageDisplayName,
+      entry.displayName,
+      entry.primaryKeys,
+      entry.embedHref,
+    );
   }
 } catch (error) {
   const code = typeof error === 'object' && error !== null && 'code' in error
@@ -82,6 +87,7 @@ interface WorkshopEntryIndexEnvelopeV1 {
     readonly workshopOrigin: string;
     readonly entries: readonly {
       readonly packageId: string;
+      readonly packageDisplayName: string;
       readonly version: string;
       readonly entryId: string;
       readonly kind: 'character' | 'worldbook';
@@ -97,6 +103,7 @@ interface WorkshopEntryIndexEnvelopeV1 {
 字段语义：
 
 - `workshopOrigin` 是规范的 HTTP(S) origin；每个 `href` 与 `embedHref` 都必须使用该 origin；
+- `packageDisplayName` 是该 mod / DLC 签名发布物的作品名，与 entry 自身的 `displayName` 分离；
 - `href` 指向该 package 的 exact release 页面；
 - `embedHref` 指向
   `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`，适合接入既有 iframe modal；
@@ -113,7 +120,7 @@ interface WorkshopEntryIndexEnvelopeV1 {
 disabled entry、未受管理内容和缺失可信静态元数据的 entry 都不会被公开。
 
 该索引公开拼装 exact release / embed link 与 literal-term discovery 所需的 identity、kind、
-`displayName` 和 `primaryKeys`。它不公开 secondary keys、Regex rules、本地正文、图片字节、
+`packageDisplayName`、`displayName` 和 `primaryKeys`。它不公开 secondary keys、Regex rules、本地正文、图片字节、
 ReleaseDocument、Registry locator、安装控制、session 或 mutation 信息。`embedHref` 对应页面会重新从
 固定且已验签的 Registry snapshot 验证 ReleaseDocument；API 返回某个 origin 也不应自动扩大调用方
 自己的 iframe trust allowlist。
@@ -180,8 +187,9 @@ try {
 
 Host 对当前角色只执行一次权威 entity scan，并在同一次 materialization 中生成 entry index、随机角色
 候选和图片结果。`getEntry()` 与 `getImages()` 等待同一个当前 attempt，之后直接返回其内存中的冻结
-快照；公开调用不会重新读取 Worldbook 或重建 index。主 keys 只有在权威 scan 观察到变化时才生成新的
-entry revision；相同 revision 的 consumer 可以直接复用既有 matcher 或其它派生结构。
+快照；公开调用不会重新读取 Worldbook 或重建 index。作品名、entry display name 或主 keys 只有在
+权威 scan 观察到变化时才生成新的 entry revision；相同 revision 的 consumer 可以直接复用既有 matcher
+或其它派生结构。
 
 这两个读取方法都不设置通用超时，也不提供持续订阅。如果第三方必须在限定时间内结束等待，应在调用外层
 实现自己的超时策略。不要轮询；在调用方自己拥有的角色或页面生命周期事件发生时重新读取即可。

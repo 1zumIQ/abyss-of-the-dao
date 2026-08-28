@@ -101,6 +101,7 @@ const CHARACTER_VERSION = '1.0.0';
 const CHARACTER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000101';
 const CHARACTER_ARTIFACT_HASH = 'd'.repeat(64);
 const CHARACTER_DOCUMENT_HASH = 'e'.repeat(64);
+const CHARACTER_PACKAGE_DISPLAY_NAME = 'Character name fixture';
 const CHARACTER_DISPLAY_NAME = 'Reviewed Character';
 const CHARACTER_PORTRAIT_ASSET_ID =
   'asset_018f0000-0000-7000-8000-000000000201';
@@ -190,7 +191,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       id: CHARACTER_PACKAGE_ID,
       name: 'daoyuan.character_name_fixture',
       version: CHARACTER_VERSION,
-      displayName: 'Character name fixture',
+      displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
     },
     summary: 'Character name transfer fixture',
     artifact: {
@@ -436,6 +437,7 @@ function installationWithEntityName(
     planHash: 'f'.repeat(64),
     packages: [{
       packageId: CHARACTER_PACKAGE_ID,
+      displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       releaseDocumentSha256: CHARACTER_DOCUMENT_HASH,
@@ -1034,6 +1036,7 @@ function bodyPlanScenario() {
       planHash: '5'.repeat(64),
       packages: [{
         packageId: BODY_PACKAGE_ID,
+        displayName: release.hydrated.document.package.displayName,
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
         releaseDocumentSha256: BODY_DOCUMENT_HASH,

@@ -170,7 +170,8 @@ Accepted。
 1. Workshop first-release facade 一次切换为精确冻结的 `open + getEntry + getImages` 三方法对象。
    `getEntry()` 不接收 identity，而是返回一个包含 `revision + workshopOrigin + entries` 的 current-only
    v1 Envelope；不保留旧两方法 owner reader、别名、兼容 wrapper 或第二 facade。
-2. 每个 entry 只公开 `packageId + version + entryId + kind + displayName + primaryKeys + href + embedHref`。
+2. 每个 entry 只公开 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys + href + embedHref`。
+   `packageDisplayName` 来自同一受信 Installation Ledger package 的签名 mod / DLC 作品名；
    `primaryKeys` 只来自当前受控物理 Worldbook entry 的主 keys；其余字段来源只能是当前角色关联、
    Binding、Ledger、marker 与完整物理 inventory 闭合，且物理
    `enabled === true` 的受控 Character / Worldbook。Regex、控制词条、普通 Worldbook、disabled 或

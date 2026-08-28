@@ -31,6 +31,7 @@ function installed(
 ) {
   return {
     packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.example',
+    packageDisplayName: '雪境奇谭',
     version: '1.0.0',
     entryId: entryIdFor(entryId),
     kind,
@@ -181,6 +182,9 @@ describe('Workshop Tavern content runtime', () => {
     expect(Object.isFrozen(index.data.entities['林雪']?.images[0]?.tags)).toBe(true);
 
     expect(snapshot.entries.data.entries).toHaveLength(3);
+    expect(snapshot.entries.data.entries.every(
+      (entry) => entry.packageDisplayName === '雪境奇谭',
+    )).toBe(true);
     expect(snapshot.entries.data.entries[0]?.href).toMatch(
       /^https:\/\/workshop\.example\.com\/workshop\/packages\//u,
     );
@@ -223,6 +227,22 @@ describe('Workshop Tavern content runtime', () => {
       first.entries.data.revision,
     );
     expect(imageChanged.images.status).toBe('available');
+
+    const packageDisplayNameChanged = runtime.replaceInstalledEntities([{
+      ...entity,
+      packageDisplayName: '雪境奇谭·新篇',
+      images: [{
+        url: 'https://images.example/cache.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }], workshopOrigin);
+    expect(packageDisplayNameChanged.entries).not.toBe(first.entries);
+    expect(packageDisplayNameChanged.entries.data.revision).not.toBe(
+      first.entries.data.revision,
+    );
+    expect(packageDisplayNameChanged.entries.data.entries[0]
+      ?.packageDisplayName).toBe('雪境奇谭·新篇');
 
     const primaryKeysChanged = runtime.replaceInstalledEntities([{
       ...entity,

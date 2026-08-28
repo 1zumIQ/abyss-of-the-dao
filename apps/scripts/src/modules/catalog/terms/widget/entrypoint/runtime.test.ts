@@ -61,6 +61,7 @@ function workshopEntrySnapshot(
     workshopOrigin: 'https://daoyuan.mayuworld.com',
     entries: [{
       packageId: workshopPackageId,
+      packageDisplayName: '雪境奇谭',
       version: '1.2.3',
       entryId,
       kind: 'character',
@@ -371,7 +372,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
     const dialog = popoverRoot.querySelector<HTMLElement>('[role="dialog"][aria-label="林雪"]');
     expect(dialog?.textContent).toContain('Workshop · 角色');
-    expect(dialog?.textContent).toContain('当前角色已安装并启用的 Workshop 角色词条。');
+    const attribution = dialog?.querySelector('cite');
+    expect(attribution?.textContent).toBe('——「雪境奇谭」');
     const alternatives = Array.from(
       popoverRoot.querySelectorAll<HTMLButtonElement>('button[aria-current]'),
     ).map((button) => button.textContent?.replace(/\s+/g, '') ?? '');

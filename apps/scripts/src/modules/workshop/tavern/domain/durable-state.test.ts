@@ -30,6 +30,7 @@ function exactLedger() {
     planHash: sha256,
     packages: [{
       packageId: 'mod:publisher.example',
+      displayName: '雪境奇谭',
       version: '1.0.0',
       artifactSha256: sha256,
       releaseDocumentSha256: sha256,

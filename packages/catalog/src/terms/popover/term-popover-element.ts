@@ -40,6 +40,7 @@ export type TermPopoverRecord = {
   href: string;
   badgeLabel: string;
   summary?: string;
+  summaryKind?: 'description' | 'attribution';
   category?: string;
   embedHref?: string;
   actionAvailable?: boolean;
@@ -217,8 +218,11 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
       return;
     }
 
-    const summary = record.summary?.trim()
-      ? `<p class="c-term-popover__summary" data-term-popover-summary>${escapeHtml(record.summary.trim())}</p>`
+    const summaryText = record.summary?.trim();
+    const summary = summaryText
+      ? record.summaryKind === 'attribution'
+        ? `<p class="c-term-popover__summary c-term-popover__summary--attribution"><cite>${escapeHtml(summaryText)}</cite></p>`
+        : `<p class="c-term-popover__summary" data-term-popover-summary>${escapeHtml(summaryText)}</p>`
       : '';
     const related = this.records.length > 1
       ? `<div class="c-term-popover__related" aria-label="相关词条">
@@ -430,6 +434,17 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           line-height: 1.45;
           margin: 0.375rem 0 0;
           overflow: hidden;
+        }
+
+        .c-term-popover__summary--attribution {
+          display: block;
+          font-size: 0.75rem;
+          letter-spacing: 0.04em;
+          text-align: end;
+        }
+
+        .c-term-popover__summary--attribution cite {
+          font-style: normal;
         }
 
         .c-term-popover__actions {
