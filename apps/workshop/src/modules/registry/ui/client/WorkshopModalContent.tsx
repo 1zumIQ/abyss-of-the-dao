@@ -146,28 +146,32 @@ export function WorkshopModalContent({
         <header className="c-workshop-modal__header">
           <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
           <h1 className="c-workshop-modal__title">{displayName}</h1>
-          {detailHref ? (
-            <a
-              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action`}
-              href={detailHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="在 Workshop 查看此版本（在新窗口打开）"
-              title="在 Workshop 查看此版本"
-            >
-              <ExternalLink aria-hidden="true" />
-            </a>
-          ) : null}
-          {canRevealContent ? (
-            <button
-              type="button"
-              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__expand-action`}
-              aria-label="展开词条正文"
-              title="展开词条正文"
-              onClick={revealContent}
-            >
-              <ArrowRight aria-hidden="true" />
-            </button>
+          {detailHref || canRevealContent ? (
+            <span className="c-modal-entry__summary-actions">
+              {detailHref ? (
+                <a
+                  className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action`}
+                  href={detailHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="在 Workshop 查看此版本（在新窗口打开）"
+                  title="在 Workshop 查看此版本"
+                >
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              ) : null}
+              {canRevealContent ? (
+                <button
+                  type="button"
+                  className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action`}
+                  aria-label="展开词条正文"
+                  title="展开词条正文"
+                  onClick={revealContent}
+                >
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              ) : null}
+            </span>
           ) : null}
         </header>
       )}

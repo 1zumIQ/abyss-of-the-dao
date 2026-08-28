@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -11,6 +11,7 @@ import {
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
 } from '@/modules/catalog/preferences/domain';
+import type { ModalSurfaceName } from '../ui/modal-surface';
 
 const backMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -41,7 +42,11 @@ async function waitForPreferenceHydration() {
   });
 }
 
-function renderLoreShell(query = '', targetEntry = entry) {
+function renderLoreShell(
+  query = '',
+  targetEntry = entry,
+  surface: ModalSurfaceName = 'default',
+) {
   return render(
     <UserPreferencesProvider initialVersion="v51">
       <ModalInteractionProvider>
@@ -51,7 +56,7 @@ function renderLoreShell(query = '', targetEntry = entry) {
             entry={targetEntry}
             loreEntries={[targetEntry]}
             characterLinks={[]}
-            surface="default"
+            surface={surface}
           />
         </SearchHighlightProvider>
       </ModalInteractionProvider>
@@ -221,18 +226,27 @@ describe('LoreModalShell managed media', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
-  it('renders one managed image without meaningless index controls', async () => {
-    renderLoreShell('', { ...entry, images: [managedImage(0)] });
+  it('keeps embed actions in the header while rendering one image without index controls', async () => {
+    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
     await waitForPreferenceHydration();
 
     expect(screen.getByRole('button', { name: '预览 东极青木域 大图' }))
       .toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
+    expect(header).not.toBeNull();
+    const wikiLink = within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' });
+    expect(wikiLink).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+    );
+    const revealButton = within(header!).getByRole('button', { name: '展开词条正文' });
     const body = document.querySelector('.c-modal-entry__body');
     expect(body).toHaveAttribute('aria-hidden', 'true');
-    fireEvent.click(screen.getByRole('button', { name: '展开词条正文' }));
+    fireEvent.click(revealButton);
     expect(body).not.toHaveAttribute('aria-hidden');
-    expect(screen.queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+    expect(within(header!).queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+    expect(within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' })).toBe(wikiLink);
   });
 
   it('projects every theme into one index-only image group', async () => {

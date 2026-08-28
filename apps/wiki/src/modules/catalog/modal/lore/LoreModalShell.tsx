@@ -158,9 +158,6 @@ export function LoreModalShell({
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
-      controls={surfacePolicy.showWikiLink ? (
-        <EmbedWikiLink href={canonicalPath} />
-      ) : null}
       beforeContent={modalNavigationDepth > 0 ? (
         <LoreModalBackButton onClick={goBackToPreviousModalTarget}>
           <ArrowLeft aria-hidden="true" className="size-5" />
@@ -171,7 +168,7 @@ export function LoreModalShell({
       media={media}
       summary={({ canRevealContent, revealContent }) => (
         <>
-          <div className="c-character-modal__header">
+          <header className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row c-lore-modal__title-row">
                 <h2 className="c-lore-modal__title">
@@ -183,10 +180,17 @@ export function LoreModalShell({
                     <SearchHighlightedText text={entry.category} />
                   </Badge>
                 </div>
+              </div>
+            </div>
+            {surfacePolicy.showWikiLink || canRevealContent ? (
+              <span className="c-modal-entry__summary-actions">
+                {surfacePolicy.showWikiLink ? (
+                  <EmbedWikiLink href={canonicalPath} />
+                ) : null}
                 {canRevealContent ? (
                   <button
                     type="button"
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-lore-modal__expand-action`}
+                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-modal-entry__expand-action c-icon-button`}
                     aria-label="展开词条正文"
                     title="展开词条正文"
                     onClick={revealContent}
@@ -194,9 +198,9 @@ export function LoreModalShell({
                     <ArrowRight aria-hidden="true" />
                   </button>
                 ) : null}
-              </div>
-            </div>
-          </div>
+              </span>
+            ) : null}
+          </header>
           <LoreInfoGrid entry={entry} />
         </>
       )}

@@ -91,11 +91,6 @@
   gap: 1.125rem;
 }
 
-/* Keep the title row clear of the absolute controls, as the character modal does. */
-.c-lore-modal .c-character-modal__header {
-  padding-right: 7rem;
-}
-
 .c-lore-modal__summary {
   display: grid;
   flex: 0 0 auto;
@@ -104,10 +99,6 @@
 
 .c-lore-modal__title-row {
   flex-wrap: wrap;
-}
-
-.c-lore-modal__expand-action {
-  margin-inline-start: auto;
 }
 
 .c-lore-modal__badges {

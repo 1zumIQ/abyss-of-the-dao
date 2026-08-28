@@ -144,7 +144,9 @@ describe('WorkshopModalContent', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '上一张图片' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '下一张图片' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '展开词条正文' })).toBeInTheDocument();
+    const header = screen.getByRole('heading', { name: '云海访客' }).closest('header');
+    expect(header).not.toBeNull();
+    const revealButton = within(header!).getByRole('button', { name: '展开词条正文' });
 
     fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 5 张图片' }));
     expect(screen.getByRole('img', { name: '特殊立绘' })).toHaveAttribute(
@@ -152,8 +154,8 @@ describe('WorkshopModalContent', () => {
       'https://assets.example/special.webp',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '展开词条正文' }));
-    expect(screen.queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+    fireEvent.click(revealButton);
+    expect(within(header!).queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
   });
 
   it('falls back to a plain reading surface when the entry has no images', async () => {
