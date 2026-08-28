@@ -35,6 +35,7 @@ function installed(
     entryId: entryIdFor(entryId),
     kind,
     displayName,
+    primaryKeys: [],
     images: [],
   } as const;
 }
@@ -222,6 +223,31 @@ describe('Workshop Tavern content runtime', () => {
       first.entries.data.revision,
     );
     expect(imageChanged.images.status).toBe('available');
+
+    const primaryKeysChanged = runtime.replaceInstalledEntities([{
+      ...entity,
+      primaryKeys: ['雪姬'],
+      images: [{
+        url: 'https://images.example/cache.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }], workshopOrigin);
+    expect(primaryKeysChanged.entries).not.toBe(first.entries);
+    expect(primaryKeysChanged.entries.data.revision).not.toBe(
+      first.entries.data.revision,
+    );
+    expect(primaryKeysChanged.entries.data.entries[0]?.primaryKeys)
+      .toEqual(['雪姬']);
+    expect(runtime.replaceInstalledEntities([{
+      ...entity,
+      primaryKeys: ['雪姬'],
+      images: [{
+        url: 'https://images.example/cache.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }], workshopOrigin)).toBe(primaryKeysChanged);
 
     const originChanged = runtime.replaceInstalledEntities(
       [entity],

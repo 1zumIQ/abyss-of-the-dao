@@ -49,7 +49,7 @@ try {
   const index = await workshop.getEntry();
 
   for (const entry of index.data.entries) {
-    console.log(entry.displayName, entry.embedHref);
+    console.log(entry.displayName, entry.primaryKeys, entry.embedHref);
   }
 } catch (error) {
   const code = typeof error === 'object' && error !== null && 'code' in error
@@ -86,6 +86,7 @@ interface WorkshopEntryIndexEnvelopeV1 {
       readonly entryId: string;
       readonly kind: 'character' | 'worldbook';
       readonly displayName: string;
+      readonly primaryKeys: readonly string[];
       readonly href: string;
       readonly embedHref: string;
     }[];
@@ -99,6 +100,8 @@ interface WorkshopEntryIndexEnvelopeV1 {
 - `href` 指向该 package 的 exact release 页面；
 - `embedHref` 指向
   `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`，适合接入既有 iframe modal；
+- `primaryKeys` 是当前受控物理 Worldbook entry 的主 keys；每项最多 4096 个 UTF-16 code units，
+  每个 entry 最多 256 项。字符串按安装快照原样返回，调用方应按自身用途 trim、去空和去重；
 - `revision` 只在同一个 API identity 内用于判断 entry metadata 是否相同。它是不透明的正整数，不是
   时间戳，不应跨页面、跨重装持久化，也不应通过大小比较推断新旧；
 - `entries` 最多 4096 项，使用稳定 identity 顺序且不会出现重复的
@@ -109,10 +112,11 @@ interface WorkshopEntryIndexEnvelopeV1 {
 物理状态为 `enabled === true` 的受控 Character / Worldbook。Regex、控制词条、普通 Tavern Worldbook、
 disabled entry、未受管理内容和缺失可信静态元数据的 entry 都不会被公开。
 
-该索引只公开拼装 exact release / embed link 所需的 identity、kind 与 `displayName`。它不公开 Worldbook
-keys、Regex rules、本地正文、图片字节、ReleaseDocument、Registry locator、安装控制、session 或
-mutation 信息。`embedHref` 对应页面会重新从固定且已验签的 Registry snapshot 验证 ReleaseDocument；
-API 返回某个 origin 也不应自动扩大调用方自己的 iframe trust allowlist。
+该索引公开拼装 exact release / embed link 与 literal-term discovery 所需的 identity、kind、
+`displayName` 和 `primaryKeys`。它不公开 secondary keys、Regex rules、本地正文、图片字节、
+ReleaseDocument、Registry locator、安装控制、session 或 mutation 信息。`embedHref` 对应页面会重新从
+固定且已验签的 Registry snapshot 验证 ReleaseDocument；API 返回某个 origin 也不应自动扩大调用方
+自己的 iframe trust allowlist。
 
 无法返回 entry index 时，Promise 会以以下错误码之一拒绝：
 
@@ -176,7 +180,8 @@ try {
 
 Host 对当前角色只执行一次权威 entity scan，并在同一次 materialization 中生成 entry index、随机角色
 候选和图片结果。`getEntry()` 与 `getImages()` 等待同一个当前 attempt，之后直接返回其内存中的冻结
-快照；
+快照；公开调用不会重新读取 Worldbook 或重建 index。主 keys 只有在权威 scan 观察到变化时才生成新的
+entry revision；相同 revision 的 consumer 可以直接复用既有 matcher 或其它派生结构。
 
 这两个读取方法都不设置通用超时，也不提供持续订阅。如果第三方必须在限定时间内结束等待，应在调用外层
 实现自己的超时策略。不要轮询；在调用方自己拥有的角色或页面生命周期事件发生时重新读取即可。

@@ -19,6 +19,7 @@ function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.e
         entryId: characterEntryId,
         kind: 'character',
         displayName: '雪女',
+        primaryKeys: ['雪姬', '  雪女  ', '', '雪姬'],
       },
       {
         packageId,
@@ -26,6 +27,7 @@ function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.e
         entryId: worldbookEntryId,
         kind: 'worldbook',
         displayName: '雪原志',
+        primaryKeys: ['雪原', '霜原'],
       },
     ],
   });
@@ -79,7 +81,7 @@ describe('Workshop term entry source', () => {
           id: `workshop:${packageId}:1.2.3:${characterEntryId}`,
           kind: 'character',
           title: '雪女',
-          terms: ['雪女'],
+          terms: ['雪女', '雪姬'],
           summary: '当前角色已安装并启用的 Workshop 角色词条。',
           priority: 0,
         },
@@ -87,7 +89,7 @@ describe('Workshop term entry source', () => {
           id: `workshop:${packageId}:1.2.3:${worldbookEntryId}`,
           kind: 'lore',
           title: '雪原志',
-          terms: ['雪原志'],
+          terms: ['雪原志', '雪原', '霜原'],
           summary: '当前角色已安装并启用的 Workshop 世界书词条。',
           priority: 0,
         },

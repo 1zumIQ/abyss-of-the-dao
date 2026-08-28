@@ -1496,9 +1496,10 @@ entry metadata snapshot 与其不透明 `revision` 保持不变。
 
 `getEntry()` 返回 current-only v1 Envelope，包含 `revision + workshopOrigin + entries`。每个 enabled
 Workshop managed Character / Worldbook 只投影
-`packageId + version + entryId + kind + displayName + href + embedHref`；当前角色关联、binding、ledger、
-marker 和物理 inventory 必须完整闭合。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、
-Worldbook keys / 正文、图片字节、ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
+`packageId + version + entryId + kind + displayName + primaryKeys + href + embedHref`；当前角色关联、
+binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
+keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
+ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
 合法空集合成功返回 `entries: []`；非法 entry 状态与宿主读取失败分别拒绝
 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`。
 
@@ -1533,7 +1534,7 @@ Wiki-only 时，runtime 在 registry replacement、matcher compilation、popover
 `workshop-dymod/identity-contracts` 读取 package / stable version / entry / display-name identity，并通过
 `images/limits` 读取文本长度常量；不导入宽 `workshop-dymod/contracts`、`semver` 或 artifact verifier。
 
-Workshop record 的唯一 literal term 是 `displayName`，ID 为
+Workshop record 的 literal terms 是 `displayName` 加 trim、去空并按首次出现去重的 `primaryKeys`，ID 为
 `workshop:${packageId}:${version}:${entryId}`；Character 复用 `character` 大类，Worldbook 复用 `lore`
 大类，`priority: 0` 让当前安装的 Workshop record 成为同名 primary，同时保留 Wiki alternative。共享
 popover 在缺少简介、细类和缩略图时显示诚实的通用说明与 `Workshop · 角色` / `Workshop · 世界书`
@@ -1541,6 +1542,10 @@ popover 在缺少简介、细类和缩略图时显示诚实的通用说明与 `W
 renderer 或状态机。`embedHref` 固定为
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；exact page 继续从固定 Registry
 snapshot 验证签名 ReleaseDocument，并使用共享 Frame / Media / EmbedModalBridge 与文本 fallback。
+若临时 access policy 因 iframe 分区没有有效 session 而改写该 URL，目标是同一 embed route group 的
+门禁 surface：它复用 `EmbedModalBridge` 完成 ready/route-change，按 unauthenticated、denied、
+provider unavailable 分别提供登录、切换账户或同 URL 重试，并由 Workshop BrowserAuth facade 与
+session refresh bridge 在认证成功后恢复原 URL；普通页面门禁、授权判定、cookie 与 modal protocol 不变。
 `randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
 tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
 Scripts 发布前证据。

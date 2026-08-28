@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-25
 >
-> 最近更新：2026-08-10
+> 最近更新：2026-08-28
 >
 > 历史 ADR：[`../decisions/2026-07-25-workshop-production-access-gate.md`](../decisions/2026-07-25-workshop-production-access-gate.md)
 >
@@ -130,9 +130,14 @@ Development 绕过临时门禁，既有 DPoP 行为不变。
 | Preview/Production，flag `true` | 正常 route | 继续既有鉴权 |
 | Preview/Production，环境/session/provider 故障 | preparing | `503 private, no-store` |
 
-页面拒绝使用内部 rewrite，保留原浏览器 URL、根 layout、header、设置弹窗与既有
-browser auth facade。认证终态变化通过现有 refresh bridge 触发新的服务端判断，不创建
-第二套登录状态机。
+页面拒绝使用内部 rewrite 并保留原浏览器 URL。普通 Workshop document 继续使用根 layout、header、
+设置弹窗与既有 browser auth facade。`/workshop/embed/**` 是唯一展示例外：拒绝的 exact embed document
+改写到同 route group 的专用门禁，复用共享 `EmbedModalBridge` 先向宿主发送 ready/route-change。
+该门禁精确区分 unauthenticated、denied 与 provider unavailable：前两者复用 Workshop browser auth
+facade 提供登录或切换账户，认证终态变化通过同一个 refresh bridge 重新判断原 URL；unavailable
+只展示诚实的暂不可用说明与同 URL 重试，不误导用户重新登录。该展示分支不改变 session/flag 判定、
+cookie、sandbox 或 postMessage origin，不创建第二套登录或
+modal 协议。
 
 获准的 Preview/Production 响应和所有拒绝响应都带 provider 对应的 CDN no-store header、
 `X-Daoyuan-Zone: workshop` 与
@@ -150,7 +155,7 @@ provider error、target、rule 或 identity。
 
 以下 route class 显式旁路临时准入，但继续执行各自 credential 与业务边界：
 
-- preparing / denied 内部门禁页面；
+- 普通 preparing / denied 与 embed unauthenticated / denied / unavailable 内部门禁页面；
 - provider-specific Workflow machine routes；
 - `/workshop/api/healthz` 与 `/workshop/api/readyz/**`；
 - `/workshop/api/internal/maintenance/**`；
