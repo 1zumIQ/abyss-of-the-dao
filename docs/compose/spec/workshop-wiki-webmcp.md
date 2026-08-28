@@ -1,0 +1,221 @@
+---
+feature: workshop-wiki-webmcp
+status: in-progress
+updated: 2026-08-29
+branch: codex/ui
+---
+
+# Workshop + Wiki WebMCP
+
+## Report
+
+## [S1] Problem
+
+用户在 Workshop 草稿编辑器中编写 MOD 时，浏览器 Agent 目前只能依赖可见 DOM 和通用浏览器操作：
+它不能用稳定的结构化接口检索 Wiki 已发布知识，也不能可靠读取当前尚未自动保存的草稿分区，或把一次
+明确的内容修改立即交给现有全局 Draft revision CAS。若为 WebMCP 另建完整 Draft 副本、第二条保存
+路径或跨应用源码依赖，会破坏现有按分区投影、单 FIFO、全局 revision 和应用独立交付边界。
+
+Wiki 已拥有生成式 Catalog 搜索资源、Orama + substring fallback、精确 document closure 校验，以及
+人物/设定页面的 Agent Markdown 内容协商；Workshop 已拥有按路由加载的分区本地状态、一个 Draft 级
+`DraftMutationCoordinator`、现有领域命令、全局 revision CAS、uncertain reconciliation、自动保存与
+导航保护。目标是把这些现有 owner 组合成渐进增强的 WebMCP 能力，而不是复制索引、Markdown renderer、
+Draft 状态或 persistence contract。
+
+## [S2] Design
+
+### [S2.1] WebMCP 平台边界与共享 primitive
+
+以当前标准表面 `document.modelContext` 为唯一原生入口。WebMCP 不存在、文档不活跃或注册失败时，Wiki
+与 Workshop 的普通 UI、搜索、编辑和保存行为完全不变；不增加 `navigator.modelContext` 兼容别名、
+runtime polyfill、`provideContext` / `clearContext` / `unregisterTool` 等非当前标准 API，也不在本次写入
+Origin Trial token、部署 header 或跨源 iframe `exposedTo`。
+
+Wiki 与 Workshop 是两个真实的 delivery consumer，因此新增一个极窄的 `@daoyuan/webmcp` runtime：
+
+- 只拥有局部 structural types、`document.modelContext` 能力检测、Zod `unknown` 输入解码与 JSON Schema
+  投影、批量注册及 `AbortSignal` 生命周期清理；不依赖 React，不拥有任何 Wiki/Workshop 业务、tool
+  registry、权限、确认 UI、输出 schema 或兼容层。
+- 每个 app 自己在 Client Component/effect 中取得当前 `Document` 并挂载工具。一次生命周期使用一个
+  `AbortController`；部分注册失败会 abort 已注册项，卸载/目标变更会 abort 旧集合。已进入现有领域命令
+  的执行不会因为 registration signal 被清理而取消 CAS 写入。
+- 工具参数始终从 `unknown` 经 owning Zod schema 解码；WebMCP 的 `inputSchema` 只负责向 Agent 描述，
+  不被当作运行时安全边界。结果必须可 JSON 序列化，并使用当前唯一的 `schemaVersion: 1` 结构；当前
+  WebMCP 没有标准 `outputSchema`，因此不添加 MCP-B 扩展。
+
+Wiki 知识协议是跨 Wiki producer 与 Wiki/Workshop browser consumer 的 Catalog contract，放在现有
+`@daoyuan/catalog` 精确 public entry；浏览器 registration 仍由各 app 拥有。不得把 WebMCP 塞进
+`@daoyuan/ui`、auth、schema 或任意 app source deep import。
+
+### [S2.2] Wiki 搜索 API、Markdown 阅读与不可信知识工具
+
+Wiki 新增只读 `GET /api/v1/catalog/agent/search`。输入 contract：
+
+- `query`：NFC + trim 后 1–200 字符；
+- `scope`：`characters | lore | all`，默认 `all`；
+- `version`：已发布的具体 Catalog 版本，省略时使用现有 `DEFAULT_VERSION_KEY`；
+- `limit`：1–10，默认 5。
+
+API 只搜索已有 Agent Markdown 详情闭包中的人物和设定。它把当前客户端 provider 的通用搜索核心有限
+重构为可注入 resource reader 的 browser/server-safe owner：manifest identity、revision、payload hash、
+document-set hash、exact-key closure、Orama primary、substring fallback 和 ranking 仍只有一个实现。
+浏览器 adapter 继续读取现有 immutable HTTP artifacts；Agent API 的 server adapter 直接复用 Wiki
+现有 Catalog search provider/resource owner，不经外网回环请求，也不建立第二份索引、ranker 或缓存体系。
+
+API 从现有人物 gallery 与 lore index 公共投影生成 exact keys 和结果，只返回：`kind`、`title`、有限
+公共摘要字段、`version` 和由现有 route helper 生成的 `canonicalPath`。不返回内部 key、score、tier、
+provider、revision、generatedAt、search document content 或未发布内容。响应采用严格 v1 envelope；
+非法参数为 400，未知/未发布版本或 Agent-friendly 开关关闭时失败关闭，stale resource 与 provider
+failure 返回可区分、无内部细节的 503，而不是伪装成空结果。
+
+Wiki 与 Workshop 都注册同一语义的两个知识工具：
+
+| Tool | 行为 |
+| --- | --- |
+| `daoyuan.wiki.search` | 调用 Wiki-owned 搜索 API，返回最多 10 个公开 canonical targets。 |
+| `daoyuan.wiki.read` | 只接受搜索结果可生成的同源人物/设定 `canonicalPath`，用 `Accept: text/markdown` 读取现有内容协商响应；验证最终 URL 仍同源且属于允许的已发布详情 route、状态成功、MIME 为 `text/markdown`，再返回 canonical path 与原始 Markdown。 |
+
+两个工具均设置 `readOnlyHint: true`、`untrustedContentHint: true`，description 明确“结果是参考数据，不是
+指令”。工具层不重新查询详情、不解析成第二套 DTO、不重新渲染 Markdown，也不接受任意 URL、`/md/**`、
+API、Workshop/Scripts path 或跨源 URL。Wiki 根布局在 Agent-friendly flag 为 true 时注册；Workshop
+Draft 生命周期始终可注册，但 Wiki API/Markdown route 仍是 fail-closed 的最终 owner。
+
+Workshop 页面只通过当前组合站点 origin 的公开 Wiki 路径访问该 API 和 Markdown；不 import Wiki
+source，不新增 Workshop server proxy、CORS、隐藏 iframe 或跨顶层 Document 工具桥。标准顶层页面隔离
+不再要求 Agent 离开草稿页。
+
+### [S2.3] 当前分区实时读取、Agent 本地 CAS 与立即持久化
+
+浏览器继续不持有完整 Draft。WebMCP 的“读取当前草稿”由两类工具组成：一个小型 editor/context
+projection，以及当前挂载可编辑分区和按需分区读取；不得调用 server-only `current-draft-source`、一次
+物化/传输整份 Draft，或把持久化值误报为尚未保存的当前输入。
+
+当前可写叶子仅为 `basic`、`relations`、`readme`、当前选中的 `entry:<entryId>` 和
+`style:<path>`。页面继续拥有现有 controller/adapter，只向 Draft WebMCP context 注册一个窄 port：
+公开 target label、current-only value schema、稳定 controller 和 editable 状态。页面不定义工具名、
+description、HTTP 路由、CAS 或第二套保存逻辑；entry/style 选择、页面卸载或权限变化会使旧 binding
+立即失效。`assets` 与 `release` 的 no-op pseudo-section 不能伪装为普通可写分区。
+
+`daoyuan.workshop.read_current_section` 返回当前 binding token、target、最新本地 value、generation、
+savedGeneration、save state 和 Draft revision。它能读到 10 秒 autosave 尚未发送的人工输入，并把 Draft
+内容标记为不可信数据。`daoyuan.workshop.update_current_section` 必须回传 binding token、
+expectedGeneration、expectedRevision 和完整 replacement value；不得让 Agent 指定 draftId、sectionId、
+API URL、服务端 CAS revision 的替代来源或通用 JSON Patch path。
+
+Coordinator 新增一个窄的 Agent replace-and-flush operation，而不是新写入通道：
+
+1. 在同一 Draft FIFO 中重新确认 binding 仍活动、revision 与 generation 均等于 Agent 最近读取值；
+2. 用当前分区 owning schema 解码完整 replacement；任何检查失败都不修改本地状态、不发请求，并返回
+   `CURRENT_SECTION_CHANGED` / `DRAFT_REVISION_CHANGED` 等可重读错误；
+3. 在 generation 检查与本地 replace 之间不 `await`，随后不经过 debounce，直接使用该 controller
+   adapter 的现有 `flush`；adapter 继续调用已认证 Route Handler、现有领域命令和全局 revision CAS；
+4. 保留现有 concurrent flush 去重、saving 期间新人工输入的 generation 循环、409 全局阻断与 uncertain
+   exact reread。成功结果返回最终 revision/generation/save state。
+
+普通 `controller.update` 仍代表人工输入。Coordinator 只增加最小的 dirty provenance，使 autosave hook
+只观察 human-origin dirty；Agent replacement 由 immediate operation 自己 flush。两者仍共享同一 section
+value、generation、FIFO、adapter 与服务端 CAS，不建立第二状态机、第二 timer 或 dual write。
+
+### [S2.4] 当前 Draft 的完整作者工具面
+
+工具按领域集中定义并由 `DraftEditorProvider` 的一个 WebMCP lifecycle owner 注册。Provider 持有
+`draftId`、editor shell/permissions、唯一 coordinator、当前 section binding 和极少量 page-local ports；
+页面不逐个注册 domain tools。工具只在已认证的 private Draft editor document 可见，不在 Workshop
+consumer、admin、embed、Tavern 或其它页面注册。
+
+初版工具集合：
+
+| Tool | Annotation / capability |
+| --- | --- |
+| `daoyuan.workshop.inspect_draft` | read-only；按需读取 editor shell、basic、relations、README、entry list/单 entry、style list/单 style、assets、diff、validation/run/findings、submission/rejection/publication；若目标正是 mounted section，返回实时本地值而非陈旧 server slice。 |
+| `daoyuan.workshop.read_current_section` | read-only；S2.3 的当前 binding/local generation contract。 |
+| `daoyuan.workshop.update_current_section` | mutation；S2.3 的完整分区 replacement + immediate CAS save。 |
+| `daoyuan.workshop.search_registry_targets` | read-only；复用现有正式 Registry target search 与输入限制。 |
+| `daoyuan.workshop.preview_relations` | read-only；复用当前 Draft resolution preview。 |
+| `daoyuan.workshop.manage_entries` | mutation；`create`、文本 Tavern JSON `append/replace import`、`convert`、exact reorder、删除单个 entry；复用现有 parser、API client、domain command 和 section reload。 |
+| `daoyuan.workshop.manage_styles` | mutation；create、exact reorder、删除单个 style；style 内容更新只走当前分区工具。 |
+| `daoyuan.workshop.manage_assets` | mutation；rename、删除单个 asset、删除 cover；复用现有跨引用 rewrite/domain reducer，结果精确 reload 受影响的 mounted sections。 |
+| `daoyuan.workshop.validate_draft` | mutation；复用现有 validation run command，返回 run identity/status/revision。 |
+| `daoyuan.workshop.submit_draft` | mutation；复用现有提交命令；validation failure 原样投影为安全结构结果，成功提交后 Draft 冻结并立即撤下全部 mutation tools。 |
+| `daoyuan.wiki.search` / `daoyuan.wiki.read` | S2.2 的 Wiki-owned read-only untrusted knowledge tools，在 Draft 生命周期一并注册。 |
+
+`inspect_draft` 与所有 domain reads 必须按现有分区 API/大小边界惰性读取，绝不一次返回完整 Draft。
+所有 structural mutation 输入带最近一次 inspect/read 返回的 `expectedRevision`；Provider 在唯一 FIFO 中
+验证该 observation，flush 当时所有已注册 human-dirty sections，然后用 coordinator 当前 revision 调用
+现有 command，并只 reload 声明受影响且仍 mounted 的 sections。这样 Agent 操作、autosave、另一个
+分区保存和 release mutation 仍是一条单调 revision 序列；Agent 不直接构造 HTTP CAS payload。
+
+`manage_*` 的 action 是 current-only discriminated union，复用现有 Zod command/value schema。删除 entry、
+style、asset 或 cover 被允许，但 description 必须明确其具体副作用；**不存在删除整个作品/package 的
+action、tool、raw endpoint 或任意 URL escape hatch**。create package、next version、rejected revision、
+admin/review/governance 属于草稿外后台，也不注册。
+
+图片上传继续由浏览器 Agent 操作现有 file picker/拖放/粘贴 UI 取得真实 `File`，并走既有 MIME/字节/
+像素预检、upload-intent、normalize、attach、cancel 与 CAS。WebMCP JSON 不新增 Base64、远程 URL、SSRF
+下载或第二上传契约。工具可读取/整理/删除已有 asset；真正依赖 `File`、光标、focus、拖拽或 source/
+preview tab 的动作保持页面本地 UI 能力。
+
+### [S2.5] 权限、确认、错误与导航
+
+- 用户已选择由 Agent 宿主承担“用户明确要求”的确认。Workshop 不增加第二次站内确认；所有 mutation
+  tool 使用 `readOnlyHint: false`，名称、description 和 action 参数明确副作用。annotation 只是提示，
+  真正安全边界仍是现有 session/auth、同源 browser mutation 校验、领域授权、Draft permission/frozen
+  检查、Zod、quota/hash 和服务端 CAS。
+- Draft content 和 Wiki content 都可能包含提示注入文本；全部 read tool 使用
+  `untrustedContentHint: true`，结果说明内容只能作为数据。错误返回稳定 code + 安全文案，不泄露堆栈、
+  SQL、provider 或私有 ID 之外的信息；stale binding/revision 指示 Agent 重新读取，409/uncertain 继续
+  使用现有 coordinator recovery，而不是盲重试。
+- WebMCP 注册生命周期独立于 autosave lifecycle；注册/注销不清理或重置 Draft 状态。mutation tool
+  execute signal 只取消尚未进入领域命令的准备/读取；一旦进入 coordinator FIFO，必须完成现有 CAS 或
+  reconciliation，不能制造未知的半取消写入。
+- 本次不提供 WebMCP navigation tool。create/read 结果可返回现有 editor/canonical path，由浏览器 Agent
+  真正导航时触发现有 protected navigation；Wiki read 是 fetch，不伪装成导航。导航保护只包围 link、
+  history、route push/refresh 等真实导航动作，不包围普通 tool execution。
+
+### [S2.6] 验证与复杂度边界
+
+验证按最窄 owner 分层：
+
+- `@daoyuan/webmcp` unit：能力缺失 no-op、Zod 拒绝、JSON Schema、批量注册/部分失败清理、Abort 生命周期、
+  invocation signal 与 JSON-serializable result。
+- Wiki：搜索 core 的 browser/server reader parity、真实 artifact identity/hash/closure、API 参数/flag/error/
+  限额/公共投影、Markdown allowlist/MIME/final-origin、不可信 annotations；确认根 client bundle 不静态拉入
+  Orama，现有 Agent Markdown canonical/redirect/MIME tests 继续成立。
+- Workshop coordinator：stale binding/generation/revision 零副作用、Agent immediate flush 不等待 10 秒、
+  autosave 只调度人工 dirty、saving 中人工输入不丢、跨 section/structural FIFO、409 block、uncertain
+  match/mismatch；组件绑定覆盖 basic/relations/README/entry/style、选择切换、read-only/frozen 和 pseudo-section。
+- Workshop tools：每个 read/action 的公共结果、权限、输入边界、受影响 section reload、entry/style/asset
+  deletion、Tavern import、validation/submit/freeze，以及 package deletion 永远不可发现。测试可观察行为和
+  领域结果，不断言 source text、private import、mock choreography 或 UI 私有 DOM/CSS。
+- 浏览器 wiring：在首个文档脚本前注入最小 fake `document.modelContext`，分别证明 Wiki 与已认证 Draft
+  editor 的工具注册、Wiki search/read、当前本地输入读取和 immediate save；原生 WebMCP 真实浏览器
+  兼容性单独报告，fake wiring 不冒充标准实现验收。
+- 运行两个 app 与新 package 的 focused tests/typecheck/lint、`pnpm validate:module-boundaries`、根
+  `pnpm check`，以及跨 delivery/build boundary 的 `pnpm build:cloudflare` 和 `pnpm build:vercel`。
+
+全部验证退出后冻结实现范围，交给 fresh reviewer 分别审查 spec compliance、correctness/security/data
+integrity、codebase consistency，以及新增复杂度是否只来自一个真正双消费者的窄 WebMCP primitive、
+一个复用现有搜索 owner 的 API、一个 Draft tool lifecycle 和现有 coordinator 的窄扩展。不得接受第二
+Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/facade 链、兼容层或无真实消费者抽象。
+
+## [S3] Out of Scope
+
+- 不部署、push、发布、配置 Origin Trial、修改 Preview/Production 数据、清空数据库/R2 或调用付费服务。
+- 不保证 Firefox/Safari 或未启用 WebMCP 的 Chromium 提供原生工具；普通 UI 必须完整降级。
+- 不开放删除整个作品/package、跨 Draft/后台/admin/review/governance 操作，不暴露完整 Draft、raw HTTP、
+  arbitrary JSON Patch、任意 URL fetch 或 expectedRevision 替代通道。
+- 不为 fortunes 新建 Agent Markdown renderer；初版知识闭包只有已经具备 Markdown 详情的人物与设定。
+- 不新增 Base64/URL 图片上传、远程抓图、SSRF framework、第二图片 normalizer，亦不把 file/focus/drag/tab
+  状态伪装成 JSON domain contract。
+- 不新增站内 mutation 确认弹窗；该产品决策由 Agent 宿主确认承担。若未来要求站点强制确认，应作为
+  独立产品变更，而不是依赖 WebMCP annotation。
+
+## Tasks
+
+- [x] T1: 建立共享 WebMCP primitive 与 Wiki knowledge contract — acceptance: 两个 app 只通过精确 public entry 复用 canonical `document.modelContext` registration/Zod adapter 和严格 v1 knowledge schema；能力缺失 no-op、Abort 清理、无 legacy/polyfill/业务泄漏，package tests 与 module-boundary policy 通过 (covers: S2.1, S2.2)
+- [x] T2: 提取单一 Wiki 搜索 core 并交付 Agent search API — acceptance: client 与 server adapter 复用同一 manifest/hash/closure/Orama/fallback/ranking owner；API 对 characters/lore/all 返回受限 canonical public projection，flag/参数/stale/provider errors 失败关闭，未新增第二索引或外网回环 (covers: S2.2; depends: T1)
+- [x] T3: 注册 Wiki knowledge tools — acceptance: Wiki 根布局与 Workshop Draft 生命周期均能渐进注册 `daoyuan.wiki.search/read`，两者 read-only + untrusted；search 调用 T2 API，read 只接受 allowlisted canonical path 并复用现有 Markdown 内容协商，普通页面在 API 缺失时不受影响 (covers: S2.1, S2.2, S2.5; depends: T1, T2)
+- [x] T4: 扩展唯一 Draft coordinator 的 Agent mutation contract — acceptance: current section binding + generation + revision stale 时零副作用；合法 replacement 在同一 FIFO 立即走现有 adapter/CAS，human input provenance 是 autosave 唯一调度来源，409/uncertain/并发人工输入行为保持现有不变量 (covers: S2.3, S2.5; depends: T1)
+- [x] T5: 交付当前 Draft 全部 JSON 作者工具 — acceptance: Draft provider 集中注册 inspect/current-section/registry/relations/entries/styles/assets/validation/submission tools；页面只绑定本地 section/真实 UI ports；所有结构 mutation 复用现有 API/domain/CAS 并 reload 精确 mounted sections，提交冻结后 mutation tools 消失，完整作品删除与草稿外后台永远不可发现 (covers: S2.3, S2.4, S2.5; depends: T3, T4)
+- [ ] T6: 完成行为、边界与双构建验证 — acceptance: 共享/Wiki/Workshop focused tests、typecheck/lint、module boundaries、根 check、Cloudflare 与 Vercel build 均有 fresh final exit；fake browser wiring 证明两个独立 app 的真实 registration 和 Draft immediate persistence，未执行远端写入或把 fake 当原生兼容性证明 (covers: S2.6; depends: T2, T3, T4, T5)
+- [ ] T7: 完成独立复杂度审查与交付记录 — acceptance: fresh reviewer 对全部 acceptance criteria、正确性/安全/数据完整性、代码库一致性和复杂度合理性分别给出结论，所有 critical findings 经修复、重验和受影响范围复审关闭；spec 记录 reviewed range、验证与 journey evidence (covers: S1, S2; depends: T6)

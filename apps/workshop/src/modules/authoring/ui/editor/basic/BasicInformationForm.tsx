@@ -21,6 +21,8 @@ import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { useAutosave, useDraftSection } from '../../state';
+import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
 import { PackageCoverControl } from './PackageCoverControl';
@@ -63,6 +65,12 @@ export function BasicInformationForm({
     value: { version: initial.version, displayName: initial.displayName, summary: initial.summary },
   }, adapter);
   useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: 'basic',
+    target: { kind: 'basic', label: '基本信息' },
+    valueSchema: workshopDraftWebMcpValueSchemas.basic,
+    editable,
+  });
   const value = controller.snapshot.value;
   const versionResult = packageVersionSchema.safeParse(value.version);
   const displayNameResult = packageTitleSchema.safeParse(value.displayName);

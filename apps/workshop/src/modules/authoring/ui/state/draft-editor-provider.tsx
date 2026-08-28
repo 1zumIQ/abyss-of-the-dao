@@ -12,7 +12,10 @@ import {
   type PropsWithChildren,
 } from 'react';
 
+import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+
 import { ConfirmDialog } from '../components/confirm-dialog';
+import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import {
   DraftMutationCoordinator,
   type DraftCoordinatorSnapshot,
@@ -82,12 +85,14 @@ const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
 
 export interface DraftEditorProviderProps extends PropsWithChildren {
   draftId: string;
+  editor?: WorkshopAuthoringEditorReadModelV1;
   revision: number;
 }
 
 export function DraftEditorProvider({
   children,
   draftId,
+  editor,
   revision,
 }: DraftEditorProviderProps) {
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
@@ -482,7 +487,9 @@ export function DraftEditorProvider({
 
   return (
     <DraftEditorContext.Provider value={contextValue}>
-      {children}
+      <DraftWebMcpProvider coordinator={coordinator} editor={editor}>
+        {children}
+      </DraftWebMcpProvider>
       {flushPendingNavigation ? (
         <p className="c-ed-nav-pending" role="status">
           正在保存更改，完成后自动跳转…

@@ -55,7 +55,8 @@
     "./applause/domain/periods": "./src/applause/domain/periods.ts",
     "./applause/domain/ranking": "./src/applause/domain/ranking.ts",
     "./applause/domain/registry": "./src/applause/domain/registry.ts",
-    "./applause/protocol": "./src/applause/protocol/index.ts"
+    "./applause/protocol": "./src/applause/protocol/index.ts",
+    "./agent-knowledge": "./src/agent-knowledge/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

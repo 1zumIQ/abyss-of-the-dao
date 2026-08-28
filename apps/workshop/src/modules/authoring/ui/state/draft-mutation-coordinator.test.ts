@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DraftMutationObservationError,
   DraftMutationCoordinator,
   DraftMutationRequestError,
   DraftRevisionConflictError,
+  DraftStructuralReloadError,
   type DraftSectionAdapter,
 } from './draft-mutation-coordinator';
 
@@ -151,6 +153,134 @@ describe('DraftMutationCoordinator', () => {
     expect(coordinator.getSnapshot().revision).toBe(5);
   });
 
+  it.each([
+    {
+      name: 'binding',
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      isBindingCurrent: () => false,
+      code: 'CURRENT_SECTION_CHANGED',
+    },
+    {
+      name: 'generation',
+      expectedGeneration: 1,
+      expectedRevision: 3,
+      isBindingCurrent: () => true,
+      code: 'CURRENT_SECTION_CHANGED',
+    },
+    {
+      name: 'revision',
+      expectedGeneration: 0,
+      expectedRevision: 2,
+      isBindingCurrent: () => true,
+      code: 'DRAFT_REVISION_CHANGED',
+    },
+  ] as const)('rejects a stale Agent $name observation with zero side effects', async ({
+    code,
+    expectedGeneration,
+    expectedRevision,
+    isBindingCurrent,
+  }) => {
+    const save = vi.fn(async (_value: SectionValue, revision: number) => ({
+      revision: revision + 1,
+      changed: true,
+    }));
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 3, value: { title: '旧标题' } }),
+      save,
+    });
+    const listener = vi.fn();
+    coordinator.subscribe(listener);
+    const before = coordinator.getSnapshot();
+
+    const operation = coordinator.agentReplaceAndFlush({
+      sectionId: 'basic',
+      expectedGeneration,
+      expectedRevision,
+      value: { title: 'Agent 标题' },
+      isBindingCurrent,
+    });
+
+    const error = await operation.catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(DraftMutationObservationError);
+    expect(error).toMatchObject({ code });
+    expect(coordinator.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('replaces and immediately persists an Agent value through the section adapter', async () => {
+    const save = vi.fn(async (_value: SectionValue, revision: number) => ({
+      revision: revision + 1,
+      changed: true,
+    }));
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: 'Agent 标题' } }),
+      save,
+    });
+
+    const result = await coordinator.agentReplaceAndFlush({
+      sectionId: 'basic',
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      value: { title: 'Agent 标题' },
+      isBindingCurrent: () => true,
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ title: 'Agent 标题' }, 3);
+    expect(result).toEqual({
+      revision: 4,
+      generation: 1,
+      savedGeneration: 1,
+      state: 'clean',
+    });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: 'Agent 标题' },
+      generation: 1,
+      savedGeneration: 1,
+      state: 'clean',
+    });
+  });
+
+  it('preserves human input made while an Agent replacement is saving', async () => {
+    const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
+    const savedTitles: string[] = [];
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 5, value: { title: '人工最终值' } }),
+      save: async (value, revision) => {
+        savedTitles.push(value.title);
+        return savedTitles.length === 1
+          ? first.promise
+          : { revision: revision + 1, changed: true };
+      },
+    });
+
+    const operation = coordinator.agentReplaceAndFlush({
+      sectionId: 'basic',
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      value: { title: 'Agent 标题' },
+      isBindingCurrent: () => true,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    coordinator.update('basic', { title: '人工最终值' });
+    first.resolve({ revision: 4, changed: true });
+
+    await expect(operation).resolves.toEqual({
+      revision: 5,
+      generation: 2,
+      savedGeneration: 2,
+      state: 'clean',
+    });
+    expect(savedTitles).toEqual(['Agent 标题', '人工最终值']);
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: '人工最终值' },
+      state: 'clean',
+    });
+  });
+
   it('serializes section saves and structural mutations on one revision chain', async () => {
     const order: string[] = [];
     const coordinator = coordinatorWith({
@@ -172,6 +302,158 @@ describe('DraftMutationCoordinator', () => {
 
     expect(order).toEqual(['save:3', 'mutation:4', 'load']);
     expect(coordinator.getSnapshot().revision).toBe(5);
+  });
+
+  it('rejects a stale Agent structural observation before flushing human input', async () => {
+    const save = vi.fn(async (_value: SectionValue, revision: number) => ({
+      revision: revision + 1,
+      changed: true,
+    }));
+    const mutate = vi.fn(async (revision: number) => ({ revision: revision + 1 }));
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 3, value: { title: '人工输入' } }),
+      save,
+    });
+    coordinator.update('basic', { title: '人工输入' });
+    const before = coordinator.getSnapshot();
+
+    const operation = coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 2,
+      mutate,
+      reloadSectionIds: ['basic'],
+    });
+
+    const error = await operation.catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(DraftMutationObservationError);
+    expect(error).toMatchObject({ code: 'DRAFT_REVISION_CHANGED' });
+    expect(coordinator.getSnapshot()).toBe(before);
+    expect(save).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('flushes every human-dirty section before an Agent structural mutation', async () => {
+    const order: string[] = [];
+    const coordinator = coordinatorWith({
+      load: async () => {
+        order.push('load:basic');
+        return { revision: 6, value: { title: '基本信息' } };
+      },
+      save: async (_value, revision) => {
+        order.push(`save:basic:${revision}`);
+        return { revision: revision + 1, changed: true };
+      },
+    });
+    coordinator.register('readme', {
+      revision: 3,
+      value: { title: '旧说明' },
+    }, {
+      load: async () => {
+        order.push('load:readme');
+        return { revision: 6, value: { title: '新说明' } };
+      },
+      save: async (_value, revision) => {
+        order.push(`save:readme:${revision}`);
+        return { revision: revision + 1, changed: true };
+      },
+    });
+    coordinator.register('clean', {
+      revision: 3,
+      value: { title: '不受影响' },
+    }, {
+      load: async () => {
+        order.push('load:clean');
+        return { revision: 6, value: { title: '不应读取' } };
+      },
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    coordinator.update('basic', { title: '基本信息' });
+    coordinator.update('readme', { title: '新说明' });
+
+    const result = await coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 3,
+      mutate: async (revision) => {
+        order.push(`mutation:${revision}`);
+        return { revision: revision + 1, createdId: 'entry-1' } as const;
+      },
+      reloadSectionIds: ['readme', 'missing'],
+    });
+
+    expect(result).toEqual({ revision: 6, createdId: 'entry-1' });
+    expect(order).toEqual([
+      'save:basic:3',
+      'save:readme:4',
+      'mutation:5',
+      'load:readme',
+    ]);
+    expect(coordinator.getSnapshot().revision).toBe(6);
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'clean' });
+    expect(coordinator.read<SectionValue>('readme')).toMatchObject({
+      value: { title: '新说明' },
+      state: 'clean',
+    });
+  });
+
+  it('reports a committed Agent structural mutation whose mounted reload fails', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => {
+        throw new Error('读取失败');
+      },
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+
+    const operation = coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 3,
+      mutate: async (revision) => ({ revision: revision + 1, createdId: 'entry-1' }),
+      reloadSectionIds: ['basic'],
+    });
+
+    const error = await operation.catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(DraftStructuralReloadError);
+    expect(error).toMatchObject({
+      code: 'DRAFT_RELOAD_REQUIRED',
+      committed: true,
+    });
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      state: 'conflict',
+      message: expect.stringContaining('操作已经完成'),
+    });
+  });
+
+  it('flushes retained human input without reloading its unmounted section', async () => {
+    const load = vi.fn(async () => ({
+      revision: 5,
+      value: { title: '不应重新挂载' },
+    }));
+    const save = vi.fn(async (_value: SectionValue, revision: number) => ({
+      revision: revision + 1,
+      changed: true,
+    }));
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 5, value: { title: '基本信息' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    coordinator.register('readme', {
+      revision: 3,
+      value: { title: '旧说明' },
+    }, { load, save });
+    coordinator.update('readme', { title: '卸载前输入' });
+    coordinator.unregister('readme');
+    expect(coordinator.getSnapshot().sections).toHaveProperty('readme');
+
+    const result = await coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 3,
+      mutate: async (revision) => ({ revision: revision + 1 }),
+      reloadSectionIds: ['readme'],
+    });
+
+    expect(result).toEqual({ revision: 5 });
+    expect(save).toHaveBeenCalledWith({ title: '卸载前输入' }, 3);
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('leaves a structural section clean when the removed item is not reloaded', async () => {

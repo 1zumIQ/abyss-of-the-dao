@@ -21,7 +21,7 @@ import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import {
   replaceCatalogSearchQuery,

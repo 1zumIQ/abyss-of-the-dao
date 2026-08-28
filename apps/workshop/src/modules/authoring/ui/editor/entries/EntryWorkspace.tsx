@@ -48,6 +48,11 @@ import {
   useDraftSection,
   useDraftSectionSnapshot,
 } from '../../state';
+import {
+  useDraftWebMcpSectionPort,
+  useDraftWebMcpStructuralAnchor,
+} from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
 import { localEntryIssues } from '../local-validation';
@@ -135,6 +140,19 @@ function EntryEditor({
     value: initial.entry,
   }, adapter);
   useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: `entry:${initial.entryId}`,
+    target: {
+      kind: 'entry',
+      identity: initial.entryId,
+      label: initial.entry.type === 'regex'
+        ? initial.entry.content.scriptName
+        : initial.entry.content.displayName,
+    },
+    valueSchema: workshopDraftWebMcpValueSchemas.entry,
+    editable,
+    onTargetRemoved: () => onDeleted(initial.entryId),
+  });
   const entry = controller.snapshot.value;
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -553,6 +571,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     revision: initialList.revision,
     value: entryCollectionValue(initialList.entries),
   }, listAdapter);
+  useDraftWebMcpStructuralAnchor('entries');
   useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
   const selectedDraftSnapshot = useDraftSectionSnapshot<DraftEntryV1>(

@@ -52,7 +52,11 @@ export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   const title = editorTitle(editor);
   return (
-    <DraftEditorProvider draftId={editor.draft.draftId} revision={editor.draft.revision}>
+    <DraftEditorProvider
+      draftId={editor.draft.draftId}
+      editor={editor}
+      revision={editor.draft.revision}
+    >
       <AuthoringIssuesProvider
         key={[
           editor.validation?.validationRunId ?? 'no-validation',

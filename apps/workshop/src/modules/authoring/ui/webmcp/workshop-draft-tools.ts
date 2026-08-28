@@ -1,0 +1,149 @@
+'use client';
+
+import {
+  readWikiAgentKnowledge,
+  searchWikiAgentKnowledge,
+} from '@daoyuan/catalog/agent-knowledge';
+import type { WebMcpTool } from '@daoyuan/webmcp/registration';
+
+import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+
+import {
+  createStyle,
+  deleteAsset,
+  deleteCover,
+  deleteStyle,
+  getAssets,
+  getStyle,
+  getStyleList,
+  renameAsset,
+  reorderStyles,
+} from '../api/assets';
+import { getBasicSection } from '../api/basic';
+import {
+  convertEntry,
+  createEntry,
+  deleteEntry,
+  getEntry,
+  getEntryList,
+  importEntries,
+  reorderEntries,
+} from '../api/entries';
+import { getEditorShell } from '../api/editor-shell';
+import { getReadmeSection } from '../api/readme';
+import {
+  getDraftResolutionPreview,
+  getRelationsSection,
+  searchRegistryTargets,
+} from '../api/relations';
+import {
+  getDraftDiff,
+  getValidationRun,
+  startValidation,
+  submitDraft,
+} from '../api/release';
+import { getValidationFindings } from '../api/validation-findings';
+import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
+import {
+  type CurrentDraftSectionBinding,
+  type DraftToolRuntime,
+  type WorkshopDraftToolApi,
+} from './draft-tool-runtime';
+import { createEntriesTool } from './entries-tools';
+import { createCurrentSectionTools, createInspectTool } from './inspect-current-tools';
+import {
+  createReferenceReadTools,
+  createReleaseTools,
+  createWikiTools,
+} from './release-wiki-tools';
+import { createStylesAssetsTools } from './styles-assets-tools';
+
+const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
+  getEditorShell,
+  getBasicSection,
+  getRelationsSection,
+  getReadmeSection,
+  getEntryList,
+  getEntry,
+  getStyleList,
+  getStyle,
+  getAssets,
+  getDraftDiff,
+  getValidationRun,
+  getValidationFindings,
+  searchRegistryTargets,
+  getDraftResolutionPreview,
+  createEntry,
+  importEntries,
+  convertEntry,
+  deleteEntry,
+  reorderEntries,
+  createStyle,
+  deleteStyle,
+  reorderStyles,
+  renameAsset,
+  deleteAsset,
+  deleteCover,
+  startValidation,
+  submitDraft,
+  searchWikiKnowledge: async (input, signal) => (
+    await searchWikiAgentKnowledge(input, { origin: window.location.origin }, signal)
+  ).data,
+  readWikiKnowledge: async (input, signal) => (
+    await readWikiAgentKnowledge(input, { origin: window.location.origin }, signal)
+  ).data,
+};
+
+export interface CreateWorkshopDraftToolsOptions {
+  coordinator: DraftMutationCoordinator;
+  editor: WorkshopAuthoringEditorReadModelV1;
+  currentBinding: CurrentDraftSectionBinding | null;
+  getCurrentBinding: () => CurrentDraftSectionBinding | null;
+  getStructuralAnchor?: () => string | null;
+  invalidateCurrentBinding: (token: string) => void;
+  mutationToolsEnabled: boolean;
+  onSubmitted: () => void;
+  api?: Partial<WorkshopDraftToolApi>;
+}
+
+/**
+ * The Draft provider is the single lifecycle owner. Domain files create tools,
+ * while this composition decides which permission-scoped surface is advertised.
+ */
+export function createWorkshopDraftTools(
+  options: CreateWorkshopDraftToolsOptions,
+): WebMcpTool[] {
+  const runtime: DraftToolRuntime = {
+    api: { ...defaultWorkshopDraftToolApi, ...options.api },
+    coordinator: options.coordinator,
+    editor: options.editor,
+    draftId: options.editor.draft.draftId,
+    getCurrentBinding: options.getCurrentBinding,
+    getStructuralAnchor: options.getStructuralAnchor
+      ?? (() => options.getCurrentBinding()?.sectionId ?? null),
+    invalidateCurrentBinding: options.invalidateCurrentBinding,
+    mutationToolsEnabled: options.mutationToolsEnabled,
+    onSubmitted: options.onSubmitted,
+  };
+
+  const tools: WebMcpTool[] = [
+    createInspectTool(runtime),
+    ...createCurrentSectionTools(runtime, options.currentBinding),
+    ...createReferenceReadTools(runtime),
+  ];
+  const entries = createEntriesTool(runtime);
+  if (entries) tools.push(entries);
+  tools.push(
+    ...createStylesAssetsTools(runtime),
+    ...createReleaseTools(runtime),
+    ...createWikiTools(runtime),
+  );
+  return tools;
+}
+
+export {
+  workshopDraftWebMcpValueSchemas,
+  type CurrentDraftSectionBinding,
+  type CurrentDraftSectionTarget,
+} from './draft-tool-contracts';
+export type { WorkshopDraftToolApi } from './draft-tool-runtime';

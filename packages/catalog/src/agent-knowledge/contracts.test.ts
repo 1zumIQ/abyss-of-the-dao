@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  agentKnowledgeReadInputSchema,
+  agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchResponseCodec,
+} from './contracts';
+import {
+  isAgentKnowledgeCanonicalPath,
+  parseAgentKnowledgeCanonicalPath,
+} from './paths';
+
+describe('Agent knowledge contracts', () => {
+  it('normalizes bounded search input and applies the public defaults', () => {
+    expect(agentKnowledgeSearchInputSchema.parse({
+      query: '  e\u0301境  ',
+    })).toEqual({
+      query: 'é境',
+      scope: 'all',
+      version: 'v53',
+      limit: 5,
+    });
+
+    expect(agentKnowledgeSearchInputSchema.safeParse({ query: ' '.repeat(8) }).success)
+      .toBe(false);
+    expect(agentKnowledgeSearchInputSchema.safeParse({
+      query: '境界',
+      limit: 11,
+    }).success).toBe(false);
+    expect(agentKnowledgeSearchInputSchema.safeParse({
+      query: '境界',
+      extra: true,
+    }).success).toBe(false);
+  });
+
+  it('accepts only canonical published character and lore detail paths', () => {
+    expect(parseAgentKnowledgeCanonicalPath('/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0'))
+      .toEqual({
+        kind: 'character',
+        version: 'v53',
+        title: '林若悠',
+        canonicalPath: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      });
+    expect(parseAgentKnowledgeCanonicalPath(
+      '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+    )).toMatchObject({
+      kind: 'lore',
+      version: 'v53',
+      category: '境界体系',
+      entryId: 10,
+      title: '境界',
+    });
+
+    for (const value of [
+      'https://wiki.example/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/md/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/api/v1/catalog/agent/search',
+      '/workshop',
+      '/v99/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/v53/characters/%e6%9e%97%e8%8b%a5%e6%82%a0',
+      '/v53/characters/%E0%A4%A',
+      `/v53/characters/${String.fromCharCode(0xD800)}`,
+      '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?raw=1',
+      '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E9%9D%9E%E8%A7%84%E8%8C%83~2f%E6%A0%87%E9%A2%98',
+    ]) {
+      expect(isAgentKnowledgeCanonicalPath(value), value).toBe(false);
+      expect(agentKnowledgeReadInputSchema.safeParse({ canonicalPath: value }).success)
+        .toBe(false);
+    }
+  });
+
+  it('decodes only the strict v1 public search projection', () => {
+    const response = agentKnowledgeSearchResponseCodec.encode({
+      query: '境界',
+      scope: 'lore',
+      version: 'v53',
+      results: [{
+        kind: 'lore',
+        title: '境界',
+        version: 'v53',
+        category: '境界体系',
+        keys: ['修为'],
+        canonicalPath:
+          '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
+      }],
+    });
+    expect(agentKnowledgeSearchResponseCodec.decode(response)).toEqual(response);
+    expect(agentKnowledgeSearchResponseCodec.safeDecode({
+      ...response,
+      internalRevision: 'sha256:hidden',
+    }).success).toBe(false);
+    expect(agentKnowledgeSearchResponseCodec.safeDecode({
+      ...response,
+      data: {
+        ...response.data,
+        results: [{ ...response.data.results[0], score: 100 }],
+      },
+    }).success).toBe(false);
+    expect(agentKnowledgeSearchResponseCodec.safeDecode({
+      ...response,
+      schemaVersion: 2,
+    }).success).toBe(false);
+  });
+});

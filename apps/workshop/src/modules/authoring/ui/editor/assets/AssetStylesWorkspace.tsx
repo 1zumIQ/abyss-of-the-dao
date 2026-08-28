@@ -62,6 +62,11 @@ import {
   useDraftSection,
   WORKSHOP_AUTOSAVE_DEBOUNCE_MS,
 } from '../../state';
+import {
+  useDraftWebMcpSectionPort,
+  useDraftWebMcpStructuralAnchor,
+} from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
@@ -109,6 +114,13 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
     value: initial.content,
   }, adapter);
   useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: `style:${initial.path}`,
+    target: { kind: 'style', identity: initial.path, label: initial.path },
+    valueSchema: workshopDraftWebMcpValueSchemas.style,
+    editable,
+    onTargetRemoved: onDeleted,
+  });
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const [selectedAsset, setSelectedAsset] = useState('');
   const [lineWrapping, setLineWrapping] = useState(true);
@@ -259,6 +271,7 @@ export function AssetStylesWorkspace({
     revision: styles.revision,
     value: styles.styles,
   }, styleListAdapter);
+  useDraftWebMcpStructuralAnchor('style-list');
   const [uploadMode, setUploadMode] = useState<'create' | 'replace'>('create');
   const [replacementAssetId, setReplacementAssetId] = useState('');
   const [label, setLabel] = useState('');

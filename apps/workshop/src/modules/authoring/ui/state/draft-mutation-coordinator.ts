@@ -33,12 +33,46 @@ export type DraftStructuralMutationResult = Readonly<{
   revision: number;
 }>;
 
+export type DraftDirtyOrigin = 'human' | 'agent';
+
 export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   value: Value;
   generation: number;
   savedGeneration: number;
   state: DraftSaveState;
   message: string | null;
+  dirtyOrigin?: DraftDirtyOrigin;
+}>;
+
+export type DraftMutationObservationErrorCode =
+  | 'CURRENT_SECTION_CHANGED'
+  | 'DRAFT_REVISION_CHANGED';
+
+export type DraftAgentReplaceAndFlushInput<Value> = Readonly<{
+  sectionId: string;
+  expectedGeneration: number;
+  expectedRevision: number;
+  value: Value;
+  isBindingCurrent: () => boolean;
+}>;
+
+export type DraftAgentReplaceAndFlushResult = Readonly<{
+  revision: number;
+  generation: number;
+  savedGeneration: number;
+  state: DraftSaveState;
+}>;
+
+export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResult> = Readonly<{
+  sectionId: string;
+  expectedRevision: number;
+  mutate: (expectedRevision: number) => Promise<Result>;
+  reloadSectionIds: readonly string[];
+}>;
+
+type DraftStructuralExecution<Result extends DraftStructuralMutationResult> = Readonly<{
+  result: Result;
+  reloadFailed: boolean;
 }>;
 
 export type DraftCoordinatorSnapshot = Readonly<{
@@ -55,7 +89,27 @@ type MutableSection = {
   savedGeneration: number;
   state: DraftSaveState;
   message: string | null;
+  dirtyOrigin?: DraftDirtyOrigin;
 };
+
+export class DraftMutationObservationError extends Error {
+  constructor(readonly code: DraftMutationObservationErrorCode) {
+    super(code === 'CURRENT_SECTION_CHANGED'
+      ? '当前编辑分区已经变化，请重新读取后再试。'
+      : '草稿版本已经变化，请重新读取后再试。');
+    this.name = 'DraftMutationObservationError';
+  }
+}
+
+export class DraftStructuralReloadError extends Error {
+  readonly code = 'DRAFT_RELOAD_REQUIRED' as const;
+  readonly committed = true as const;
+
+  constructor() {
+    super('操作已经完成，但无法刷新本地内容；请重新载入最新草稿。');
+    this.name = 'DraftStructuralReloadError';
+  }
+}
 
 export class DraftRevisionConflictError extends Error {
   constructor(message = '草稿已在其它页面更新') {
@@ -87,6 +141,8 @@ export function presentDraftMutationFailure(
   error: unknown,
   fallback = '草稿操作未完成，请重新读取后再试。',
 ): string {
+  if (error instanceof DraftMutationObservationError) return error.message;
+  if (error instanceof DraftStructuralReloadError) return error.message;
   if (error instanceof DraftRevisionConflictError) {
     return '草稿已在其它页面更新，请重新读取最新版本。';
   }
@@ -109,6 +165,7 @@ export class DraftMutationCoordinator {
   readonly #listeners = new Set<() => void>();
   readonly #sectionListeners = new Map<string, Set<() => void>>();
   readonly #sections = new Map<string, MutableSection>();
+  readonly #mountedSectionIds = new Set<string>();
   readonly #pendingFlushes = new Map<string, Promise<void>>();
   #revision: number;
   #blocked = false;
@@ -157,6 +214,7 @@ export class DraftMutationCoordinator {
     read: DraftSectionRead<Value>,
     adapter: DraftSectionAdapter<Value>,
   ): void {
+    this.#mountedSectionIds.add(sectionId);
     const current = this.#sections.get(sectionId);
     if (current) {
       current.adapter = adapter as DraftSectionAdapter<unknown>;
@@ -164,6 +222,7 @@ export class DraftMutationCoordinator {
         current.value = read.value;
         current.state = 'clean';
         current.message = null;
+        delete current.dirtyOrigin;
         this.#revision = read.revision;
       }
       this.#publish();
@@ -183,6 +242,7 @@ export class DraftMutationCoordinator {
   }
 
   unregister(sectionId: string): void {
+    this.#mountedSectionIds.delete(sectionId);
     const section = this.#sections.get(sectionId);
     if (!section || section.generation !== section.savedGeneration) return;
     this.#sections.delete(sectionId);
@@ -198,11 +258,52 @@ export class DraftMutationCoordinator {
     const section = this.#requireSection(sectionId);
     section.value = value;
     section.generation += 1;
+    section.dirtyOrigin = 'human';
     section.state = this.#blocked ? 'conflict' : 'dirty';
     section.message = this.#blocked
       ? '检测到版本冲突；已保留本页输入，重新载入前不会继续保存。'
       : null;
     this.#publish();
+  }
+
+  async agentReplaceAndFlush<Value>(
+    input: DraftAgentReplaceAndFlushInput<Value>,
+  ): Promise<DraftAgentReplaceAndFlushResult> {
+    return this.#enqueue(async () => {
+      const section = this.#sections.get(input.sectionId);
+      if (
+        !this.#bindingIsCurrent(input.isBindingCurrent)
+        || !this.#mountedSectionIds.has(input.sectionId)
+        || !section
+      ) {
+        throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
+      }
+      if (this.#blocked) throw new DraftRevisionConflictError();
+      if (this.#revision !== input.expectedRevision) {
+        throw new DraftMutationObservationError('DRAFT_REVISION_CHANGED');
+      }
+      if (section.generation !== input.expectedGeneration) {
+        throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
+      }
+
+      // Observation checks and the local replacement are one synchronous step.
+      // The first await happens inside the existing adapter-backed flush loop.
+      section.value = input.value;
+      section.generation += 1;
+      section.dirtyOrigin = 'agent';
+      section.state = 'dirty';
+      section.message = null;
+      this.#publish();
+      await this.#flushNow(input.sectionId);
+
+      const saved = this.#requireSection(input.sectionId);
+      return Object.freeze({
+        revision: this.#revision,
+        generation: saved.generation,
+        savedGeneration: saved.savedGeneration,
+        state: saved.state,
+      });
+    });
   }
 
   async flush(sectionId: string): Promise<void> {
@@ -252,64 +353,35 @@ export class DraftMutationCoordinator {
     reloadSectionIds: readonly string[] = [sectionId],
   ): Promise<void> {
     await this.flush(sectionId);
-    await this.#enqueue(async () => {
-      if (this.#blocked) throw new DraftRevisionConflictError();
-      const section = this.#requireSection(sectionId);
-      section.state = 'saving';
-      section.message = null;
-      this.#activeSection = sectionId;
-      this.#publish();
+    await this.#enqueue(() => this.#structuralNow(
+      sectionId,
+      mutate,
+      reloadSectionIds,
+    ));
+  }
 
-      const revisionBeforeMutation = this.#revision;
-      const valueBeforeMutation = section.value;
-      try {
-        const result = await mutate(this.#revision);
-        this.#acceptRevision(result.revision, sectionId);
-        for (const reloadId of reloadSectionIds) {
-          const reloadSection = this.#sections.get(reloadId);
-          if (!reloadSection) continue;
-          reloadSection.state = 'reconciling';
-          this.#publish();
-          try {
-            const loaded = await reloadSection.adapter.load();
-            this.#acceptRevision(loaded.revision, reloadId);
-            if (reloadSection.generation === reloadSection.savedGeneration) {
-              reloadSection.value = loaded.value;
-            }
-            reloadSection.state = reloadSection.generation === reloadSection.savedGeneration
-              ? 'clean'
-              : 'dirty';
-          } catch (reloadError) {
-            if (reloadError instanceof DraftRevisionConflictError) throw reloadError;
-            this.#block(
-              reloadId,
-              `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,
-            );
-            return;
-          }
-        }
-        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
-        section.message = null;
-        this.#publish();
-      } catch (error) {
-        if (error instanceof DraftRevisionConflictError) {
-          this.#conflict(sectionId, presentDraftMutationFailure(error));
-        }
-        if (error instanceof DraftMutationRequestError && error.uncertain) {
-          await this.#reconcileUncertainStructural(
-            sectionId,
-            revisionBeforeMutation,
-            valueBeforeMutation,
-          );
-        }
-        section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
-        section.message = errorMessage(error);
-        this.#publish();
-        throw error;
-      } finally {
-        this.#activeSection = null;
-        this.#publish();
+  async agentStructural<Result extends DraftStructuralMutationResult>(
+    input: DraftAgentStructuralInput<Result>,
+  ): Promise<Result> {
+    return this.#enqueue(async () => {
+      if (this.#blocked) throw new DraftRevisionConflictError();
+      if (!this.#mountedSectionIds.has(input.sectionId)) {
+        throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
       }
+      if (this.#revision !== input.expectedRevision) {
+        throw new DraftMutationObservationError('DRAFT_REVISION_CHANGED');
+      }
+      await this.#flushHumanDirtySections();
+      if (!this.#mountedSectionIds.has(input.sectionId)) {
+        throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
+      }
+      const execution = await this.#structuralNow(
+        input.sectionId,
+        input.mutate,
+        input.reloadSectionIds,
+      );
+      if (execution.reloadFailed) throw new DraftStructuralReloadError();
+      return execution.result;
     });
   }
 
@@ -338,6 +410,7 @@ export class DraftMutationCoordinator {
         const result = await section.adapter.save(sentValue, this.#revision);
         this.#acceptRevision(result.revision, sectionId);
         section.savedGeneration = sentGeneration;
+        if (section.generation === sentGeneration) delete section.dirtyOrigin;
       } catch (error) {
         if (error instanceof DraftRevisionConflictError) {
           return this.#conflict(sectionId, presentDraftMutationFailure(error));
@@ -362,6 +435,7 @@ export class DraftMutationCoordinator {
 
     section.state = 'clean';
     section.message = null;
+    delete section.dirtyOrigin;
     this.#publish();
   }
 
@@ -387,6 +461,7 @@ export class DraftMutationCoordinator {
       }
       this.#revision = loaded.revision;
       section.savedGeneration = sentGeneration;
+      if (section.generation === sentGeneration) delete section.dirtyOrigin;
       section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
       section.message = null;
       this.#publish();
@@ -414,6 +489,7 @@ export class DraftMutationCoordinator {
         && equal(loaded.value, valueBeforeMutation)
       ) {
         section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+        if (section.state === 'clean') delete section.dirtyOrigin;
         section.message = null;
         this.#publish();
         return;
@@ -435,6 +511,86 @@ export class DraftMutationCoordinator {
     }
     this.#revision = revision;
     this.#publish();
+  }
+
+  async #flushHumanDirtySections(): Promise<void> {
+    while (true) {
+      const next = [...this.#sections].find(([, section]) => (
+        section.dirtyOrigin === 'human'
+        && section.savedGeneration < section.generation
+      ));
+      if (!next) return;
+      await this.#flushNow(next[0]);
+    }
+  }
+
+  async #structuralNow<Result extends DraftStructuralMutationResult>(
+    sectionId: string,
+    mutate: (expectedRevision: number) => Promise<Result>,
+    reloadSectionIds: readonly string[],
+  ): Promise<DraftStructuralExecution<Result>> {
+    if (this.#blocked) throw new DraftRevisionConflictError();
+    const section = this.#requireSection(sectionId);
+    section.state = 'saving';
+    section.message = null;
+    this.#activeSection = sectionId;
+    this.#publish();
+
+    const revisionBeforeMutation = this.#revision;
+    const valueBeforeMutation = section.value;
+    try {
+      const result = await mutate(this.#revision);
+      this.#acceptRevision(result.revision, sectionId);
+      for (const reloadId of new Set(reloadSectionIds)) {
+        if (!this.#mountedSectionIds.has(reloadId)) continue;
+        const reloadSection = this.#sections.get(reloadId);
+        if (!reloadSection) continue;
+        reloadSection.state = 'reconciling';
+        this.#publish();
+        try {
+          const loaded = await reloadSection.adapter.load();
+          this.#acceptRevision(loaded.revision, reloadId);
+          if (reloadSection.generation === reloadSection.savedGeneration) {
+            reloadSection.value = loaded.value;
+            delete reloadSection.dirtyOrigin;
+          }
+          reloadSection.state = reloadSection.generation === reloadSection.savedGeneration
+            ? 'clean'
+            : 'dirty';
+        } catch (reloadError) {
+          if (reloadError instanceof DraftRevisionConflictError) throw reloadError;
+          this.#block(
+            reloadId,
+            `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,
+          );
+          return { result, reloadFailed: true };
+        }
+      }
+      section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+      if (section.state === 'clean') delete section.dirtyOrigin;
+      section.message = null;
+      this.#publish();
+      return { result, reloadFailed: false };
+    } catch (error) {
+      if (error instanceof DraftRevisionConflictError) {
+        this.#conflict(sectionId, presentDraftMutationFailure(error));
+      }
+      if (error instanceof DraftMutationRequestError && error.uncertain) {
+        await this.#reconcileUncertainStructural(
+          sectionId,
+          revisionBeforeMutation,
+          valueBeforeMutation,
+        );
+      }
+      section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
+      if (section.state === 'error') delete section.dirtyOrigin;
+      section.message = errorMessage(error);
+      this.#publish();
+      throw error;
+    } finally {
+      this.#activeSection = null;
+      this.#publish();
+    }
   }
 
   #conflict(sectionId: string, message: string): never {
@@ -459,6 +615,14 @@ export class DraftMutationCoordinator {
     return result;
   }
 
+  #bindingIsCurrent(check: () => boolean): boolean {
+    try {
+      return check();
+    } catch {
+      return false;
+    }
+  }
+
   #requireSection(sectionId: string): MutableSection {
     const section = this.#sections.get(sectionId);
     if (!section) throw new Error(`Draft section is not registered: ${sectionId}`);
@@ -481,6 +645,7 @@ export class DraftMutationCoordinator {
             && previous.savedGeneration === section.savedGeneration
             && previous.state === section.state
             && previous.message === section.message
+            && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
           }
@@ -490,6 +655,9 @@ export class DraftMutationCoordinator {
             savedGeneration: section.savedGeneration,
             state: section.state,
             message: section.message,
+            ...(section.dirtyOrigin === undefined
+              ? {}
+              : { dirtyOrigin: section.dirtyOrigin }),
           })];
         }),
       )),
