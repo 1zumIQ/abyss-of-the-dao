@@ -1,16 +1,20 @@
 ---
 feature: workshop-card-manifest-source-aliases
-status: in-progress
+status: delivered
 updated: 2026-08-28
 branch: preview-cf
-commits:
+commits: f73806574723707871a2b7d92803141605483950..816087b1a0f1d3cfd9ac3cf13031d85e41a35cb5
 ---
 
 # Workshop Card Manifest Source Aliases
 
 ## Report
 
-Implementation and verification complete; independent review pending.
+- Delivered: v53 现在通过唯一受评审 alias `《道渊》v5.31` 识别同一 canonical `5.3.0` source；正式名保持 `《道渊》v5.3`，`《道渊》v5.3.0` 与任意改名继续失败关闭。
+- Contract: Resolver 请求直接携带 canonical `coreVersion`，旧名称 parser、`cardDataName`、不可达 issue/UI 分支及其测试已删除，没有兼容 reader、双字段或 schema bump。
+- Performance: pinned Registry 在每个 Worker/session 只准备一次 exact-name/core lookup；每个 core 的 Manifest hash 懒缓存同一 Promise，snapshot 内容与启用状态仍逐次重算。
+- Verification: 定向测试、Catalog/Workshop typecheck 与 lint、3497 个 production source 的 module boundaries、根 `pnpm check`（50/50；Workshop 515 files / 3916 tests）以及 Cloudflare/Vercel build（各 5/5）全部通过。
+- Review: fresh reviewer 对冻结范围逐项审查后 PASS，无任何等级 finding，并确认复杂度必要且接近最小；未部署、未发布新 Registry generation，也未做真实 Tavern/Preview 浏览器验收。
 
 ## [S1] Problem
 
@@ -108,4 +112,4 @@ Registry 在 Worker bootstrap 后不可变，这些 Registry 派生数据应复�
 - [x] T2: 将 Resolver 请求原子重基线为 canonical coreVersion — acceptance: 唯一生产者直接传 Manifest coreVersion，solver 精确按版本解析；名称 parser、`cardDataName` 与 `CARD_NAME_UNRECOGNIZED` 完整删除，未登记卡名不获得版本 fallback (covers: S2.2, S2.4)
 - [x] T3: 将 Registry 派生查找准备绑定到 Worker 生命周期 — acceptance: 一个 Registry bootstrap 只构建一个 exact-name index，同一 core 的 Manifest hash 只创建一个 lazy Promise；每个 snapshot 的候选和内容状态仍独立计算，不引入全局或跨 generation 缓存 (covers: S2.3, S2.4)
 - [x] T4: 完成当前合同文档和全量验证 — acceptance: schema-evolution 文档记录直接 coreVersion 当前闭包；定向测试、workspace typecheck/lint、module boundaries、根检查及双平台 build 全部通过，或精确记录非代码阻塞 (covers: S2.2, S2.4; depends: T1, T2, T3)
-- [ ] T5: 完成独立审查并收敛 findings — acceptance: fresh reviewer 对冻结实现 diff 的规格符合性、正确性/安全性/数据完整性、代码库一致性和复杂度合理性均无 critical finding (covers: S2.4; depends: T4)
+- [x] T5: 完成独立审查并收敛 findings — acceptance: fresh reviewer 对冻结实现 diff 的规格符合性、正确性/安全性/数据完整性、代码库一致性和复杂度合理性均无 critical finding (covers: S2.4; depends: T4)
