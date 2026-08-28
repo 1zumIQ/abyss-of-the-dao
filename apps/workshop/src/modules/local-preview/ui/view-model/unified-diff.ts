@@ -14,8 +14,8 @@ import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
   localPreviewEnabledLabel,
+  localPreviewViewModelAccessibleNodeTitle,
   localPreviewViewModelNodeId,
-  localPreviewViewModelNodeTitle,
 } from './shared';
 
 export const localPreviewUnifiedDiffGroupOrderV1 = [
@@ -296,15 +296,12 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const groupId = nodeGroupId(node, hasContentChanges);
     if (groupId === null) return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
-    const title = titleByNodeId.get(nodeId) ?? localPreviewViewModelNodeTitle(
+    const title = titleByNodeId.get(nodeId) ?? localPreviewViewModelAccessibleNodeTitle(
       node.kind,
       node.id,
       node.afterVersion ?? node.beforeVersion,
       input.registryIndex,
     );
-    const accessibleTitle = title === node.id
-      ? node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件'
-      : title;
     const groups = entryGroups(node.entries, packageContent, node.kind);
     const changedEntries = groups.reduce((count, group) => count + group.items.length, 0);
     const status = statusLabel(groupId, node);
@@ -325,7 +322,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       entryGroups: groups,
       statusLabel: status,
       accessibleText: nodeAccessibleText(
-        accessibleTitle,
+        title,
         status,
         node,
         changedEntries,

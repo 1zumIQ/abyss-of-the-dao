@@ -29,6 +29,7 @@ import {
 import { createLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
+import { LocalPreviewUnifiedDiff } from './LocalPreviewUnifiedDiff';
 
 const UNKNOWN_PACKAGE_ID =
   'mod:pub_v1_cccccccccccccccccccccccccccccccc.unknown_extension';
@@ -129,5 +130,32 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       '“未识别的扩展”在当前锁定、移除和版本要求下没有可选版本。',
     );
     expect(status).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
+  });
+
+  it('keeps a graphless removed package ID out of the projected diff heading', () => {
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: registryIndex(),
+      actual: actualState(),
+      closure: null,
+      packageContent: new Map(),
+      packageIntents: new Map([[UNKNOWN_PACKAGE_ID, {
+        operation: 'remove' as const,
+        version: null,
+      }]]),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds: null,
+      missingActualReason: 'pending-card-context',
+    });
+
+    const { container } = render(
+      <LocalPreviewUnifiedDiff diff={projection.diff} />,
+    );
+
+    expect(within(container).getByRole('heading', {
+      name: '未识别的扩展',
+    })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(UNKNOWN_PACKAGE_ID);
   });
 });

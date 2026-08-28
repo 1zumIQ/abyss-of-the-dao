@@ -39,9 +39,10 @@ function nodeKind(nodeId: string): 'package' | 'component' {
 function nodeTitle(
   nodeId: string,
   versions: readonly string[],
+  hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): string {
-  const exactVersion = versions.length === 1 ? versions[0]! : null;
+  const exactVersion = hardPinVersion ?? versions[0] ?? null;
   return compactInlineFact(localPreviewViewModelAccessibleNodeTitle(
     nodeKind(nodeId),
     nodeId,
@@ -53,9 +54,10 @@ function nodeTitle(
 function quotedNode(
   nodeId: string,
   versions: readonly string[],
+  hardPinVersion: string | undefined,
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): string {
-  return `“${nodeTitle(nodeId, versions, registryIndex)}”`;
+  return `“${nodeTitle(nodeId, versions, hardPinVersion, registryIndex)}”`;
 }
 
 function compactList(
@@ -89,10 +91,19 @@ function explanationForReason(
   hardPinVersions: ReadonlyMap<string, string>,
 ): string {
   const index = input.registryIndex;
+  const quoteNode = (nodeId: string, reasonVersions: readonly string[]) => (
+    quotedNode(
+      nodeId,
+      reasonVersions,
+      hardPinVersions.get(nodeId),
+      index,
+    )
+  );
   if (reason.kind === 'presence') {
-    const title = quotedNode(reason.nodeId, reason.allowedVersions, index);
+    const hardPinVersion = hardPinVersions.get(reason.nodeId);
+    const title = quoteNode(reason.nodeId, reason.allowedVersions);
     if (reason.requirement === 'hard-pin') {
-      const pinnedVersion = hardPinVersions.get(reason.nodeId)
+      const pinnedVersion = hardPinVersion
         ?? reason.allowedVersions[0];
       return pinnedVersion
         ? `${title}已锁定为 v${compactInlineFact(pinnedVersion)}，当前方案必须保留这个版本。`
@@ -104,8 +115,8 @@ function explanationForReason(
       : `${title}是当前方案必须保留的内容，但当前没有可选版本。`;
   }
   if (reason.kind === 'dependency') {
-    const source = quotedNode(reason.sourceNodeId, reason.sourceVersions, index);
-    const target = quotedNode(reason.targetNodeId, reason.allowedVersions, index);
+    const source = quoteNode(reason.sourceNodeId, reason.sourceVersions);
+    const target = quoteNode(reason.targetNodeId, reason.allowedVersions);
     const requirement = ranges(reason.ranges) || '已声明的版本范围';
     const premise = `${source}${versionSuffix(reason.sourceVersions)} 需要${target}满足 ${requirement}`;
     if (excludedNodeIds.has(reason.targetNodeId)) {
@@ -117,14 +128,14 @@ function explanationForReason(
       : `${premise}；可匹配 ${allowedVersions}，但它与当前其它选择无法同时满足。`;
   }
   if (reason.kind === 'conflict') {
-    const source = quotedNode(reason.sourceNodeId, [reason.sourceVersion], index);
-    const target = quotedNode(reason.targetNodeId, reason.targetVersions, index);
+    const source = quoteNode(reason.sourceNodeId, [reason.sourceVersion]);
+    const target = quoteNode(reason.targetNodeId, reason.targetVersions);
     const targetVersions = versionSuffix(reason.targetVersions);
     return `${source} v${compactInlineFact(reason.sourceVersion)} 与${target}${targetVersions} 冲突（范围 ${compactInlineFact(reason.range)}），不能同时保留。`;
   }
   if (reason.kind === 'no-versions') {
-    const title = quotedNode(reason.nodeId, reason.allowedVersions, index);
     const pinnedVersion = hardPinVersions.get(reason.nodeId);
+    const title = quoteNode(reason.nodeId, reason.allowedVersions);
     if (pinnedVersion) {
       return `${title}锁定的 v${compactInlineFact(pinnedVersion)} 在当前依赖条件下不可用。`;
     }
@@ -133,7 +144,7 @@ function explanationForReason(
       : `${title}在当前锁定、移除和版本要求下没有可选版本。`;
   }
   return `${reason.nodeIds.map((nodeId) => (
-    quotedNode(nodeId, [], index)
+    quoteNode(nodeId, [])
   )).join('、')}形成循环依赖。`;
 }
 
