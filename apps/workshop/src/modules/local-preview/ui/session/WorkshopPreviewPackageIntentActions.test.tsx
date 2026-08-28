@@ -97,7 +97,7 @@ function packageSelection(overrides: Readonly<{
   });
 }
 
-/** 卡片真实组合:状态在标题行右端,操作区在底部;两者共享命令状态。 */
+/** 卡片真实组合:状态在操作区下方,仅在持有实质信息时渲染;两者共享命令状态。 */
 function DirectoryCard({ interactive }: Readonly<{ interactive: boolean }>) {
   return (
     <>
@@ -484,6 +484,46 @@ describe('consumer package intent actions', () => {
     );
     expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
     expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('hides the card status while the primary button already mirrors it', () => {
+    const view = render(<DirectoryCard interactive />);
+
+    // 未安装:可用的「安装」按钮已表达状态,不再渲染状态行。
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
+
+    // 稳定已安装:主按钮镜像同一文案,状态行保持隐藏。
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByRole('button', { name: '已安装 v3.0.0' })).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // 复合方案(切换/卸载)不被按钮完整表达,状态行保留完整文案。
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ actual: '2.0.0', proposed: '3.0.0' }),
+    };
+    view.rerender(<DirectoryCard interactive />);
+    expect(screen.getByRole('status'))
+      .toHaveTextContent('已安装 v2.0.0，将切换到 v3.0.0');
+  });
+
+  it('shows only the unsupported-card note without the redundant 未安装 prefix', () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({ unsupportedCard: true }),
+    };
+    render(<DirectoryCard interactive />);
+
+    const status = screen.getByRole('status');
+    expect(status)
+      .toHaveTextContent('当前角色卡版本暂不支持安装扩展');
+    expect(status).not.toHaveTextContent('未安装');
+    expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
   });
 
   it('keeps controls busy with an explicit pending announcement', () => {

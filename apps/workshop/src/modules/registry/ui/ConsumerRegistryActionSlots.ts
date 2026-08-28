@@ -46,7 +46,7 @@ export type ConsumerRegistryStatusProps = Readonly<{
 export type ConsumerRegistryActionSlots = Readonly<{
   /** 卡片操作区(安装主按钮 + Pin 固定 + 次操作)。 */
   DirectoryPackageAction: ComponentType<ConsumerDirectoryPackageActionProps>;
-  /** 卡片标题行右端的安装状态;与操作区共享命令状态。 */
+  /** 卡片操作区下方的安装状态;与操作区共享命令状态。 */
   DirectoryPackageStatus: ComponentType<ConsumerDirectoryPackageActionProps>;
   ExactReleaseAction: ComponentType<ConsumerExactReleaseActionProps>;
   RegistryStatus: ComponentType<ConsumerRegistryStatusProps>;
