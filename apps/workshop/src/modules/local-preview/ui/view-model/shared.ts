@@ -33,15 +33,34 @@ export function localPreviewViewModelNodeTitle(
 ): string {
   if (!index) return ownerId;
   if (kind === 'component') {
-    return index.current.cardManifests
-      .find(({ coreVersion }) => coreVersion === version)
-      ?.components.find(({ id }) => id === ownerId)
-      ?.displayName ?? ownerId;
+    const manifest = version === null
+      ? [...index.current.cardManifests].reverse().find(({ components }) => (
+          components.some(({ id }) => id === ownerId)
+        ))
+      : index.current.cardManifests.find(({ coreVersion }) => (
+          coreVersion === version
+        ));
+    return manifest?.components.find(({ id }) => id === ownerId)?.displayName
+      ?? ownerId;
   }
   const pkg = index.current.packages.find(({ packageId }) => packageId === ownerId);
   if (!pkg || pkg.availability !== 'available') return ownerId;
-  return pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version)
+  const release = version === null
+    ? pkg.releases[0]
+    : pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version);
+  return release
     ?.displayName ?? ownerId;
+}
+
+export function localPreviewViewModelAccessibleNodeTitle(
+  kind: LocalPreviewViewModelNodeKindV1,
+  ownerId: string,
+  version: string | null,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): string {
+  const title = localPreviewViewModelNodeTitle(kind, ownerId, version, index);
+  if (title !== ownerId) return title;
+  return kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件';
 }
 
 export function uniqueSortedViewModelText(

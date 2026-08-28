@@ -25,6 +25,7 @@ import { localPreviewDiagnosticPresentationV1 } from './diagnostic-overlay';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
+  localPreviewViewModelAccessibleNodeTitle,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeKey,
   localPreviewViewModelNodeTitle,
@@ -332,15 +333,6 @@ function nodeTitle(
   );
 }
 
-function accessibleNodeTitle(
-  node: GraphSideNode,
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): string {
-  const title = nodeTitle(node, index);
-  if (title !== node.ownerId) return title;
-  return node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件';
-}
-
 function relationFacts(
   relations: readonly LocalPreviewHistoricalRelationV1[],
   nodeIdByOwnerId: ReadonlyMap<string, string>,
@@ -407,7 +399,12 @@ function componentChoices(
         version: candidate.version,
         action,
         actionable,
-        accessibleText: `${accessibleNodeTitle(node, index)}，版本 ${candidate.version}，${stateLabel}，${capabilityLabel}`,
+        accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
+          node.kind,
+          node.ownerId,
+          node.version,
+          index,
+        )}，版本 ${candidate.version}，${stateLabel}，${capabilityLabel}`,
       };
     });
 }
@@ -1022,7 +1019,12 @@ export function createLocalPreviewGraphViewModelV1(
     if (visibleNodeIds.has(nodeId)) representativeByNodeId.set(nodeId, node);
   }
   const accessibleTitleByNodeId = new Map([...representativeByNodeId].map(
-    ([nodeId, node]) => [nodeId, accessibleNodeTitle(node, input.registryIndex)] as const,
+    ([nodeId, node]) => [nodeId, localPreviewViewModelAccessibleNodeTitle(
+      node.kind,
+      node.ownerId,
+      node.version,
+      input.registryIndex,
+    )] as const,
   ));
   const cycleRelationKeys = relationAnalysis
     ? proposedCycleRelationKeys(relationAnalysis)
@@ -1146,7 +1148,12 @@ export function createLocalPreviewGraphViewModelV1(
         attention,
       ),
       statusLabels: labels,
-      accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}`,
+      accessibleText: `${localPreviewViewModelAccessibleNodeTitle(
+        representative.kind,
+        representative.ownerId,
+        representative.version,
+        input.registryIndex,
+      )}，${labels.join('，')}`,
     };
     });
   const selectedComponentIds = new Set(
