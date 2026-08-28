@@ -41,6 +41,22 @@ typecheck + lint 24/24 tasks PASS，`pnpm check:affected` 38/38 tasks PASS，`gi
 focus ring 可见；展开后媒体收缩、正文显示、展开 action 消失而 Wiki 外链保留，console clean。
 fresh reviewer 对 spec、correctness/accessibility/regression、codebase consistency 与新增复杂度均判定通过。
 
+录屏中的 transition 尾部跳动已在 shared vertical-cover owner 根修：compact phase 先提交最终 DOM，既有
+rAF scheduler 在首次绘制前一次落到 summary anchor，840ms completion 只收束 phase/guard，不再二次
+改写 `scrollTop`。desktop landscape cover 同时收敛为 media 唯一的可见 block-size animation owner，
+父 dialog 不再与子 media 竞争 intrinsic/fixed 高度；reduced-motion 用同 specificity 的 shared selector
+关闭该 transition，没有 app-local fallback、第二 controller 或新 timer。
+
+逐帧分析确认旧跳动发生在 reveal 后约 850ms，正文 scroll layer 单帧整体上移 74px，而 media/dialog
+逐像素稳定。修复后 Catalog 13/13、Wiki Lore 9/9、Workshop 4/4 聚焦测试及三 workspace typecheck/lint
+24/24 tasks PASS；最终 `pnpm check:affected` 38/38 tasks PASS，其中 Catalog 38 files / 238 tests、Wiki
+237 passed + 5 skipped files / 1571 passed + 34 skipped tests、Workshop 516 files / 3930 tests。真实浏览器
+中 Workshop mobile `scrollTop=42`、Wiki Lore mobile `scrollTop=141`、Wiki Lore desktop
+`scrollTop=124` 均跨过 840ms 后保持不变并可回顶展开；desktop media 单调由 416px 收缩至 201.6px，
+无尾部回弹。Chromium reduced-motion 下 computed transition 为 `none / 0s`，16ms、100ms、1000ms
+位置均稳定。fresh reviewer 提出的 reduced-motion specificity finding 已关闭，最终无剩余 finding，
+并确认复杂度合理且比基线更低。
+
 经显式授权执行 v53 managed image apply：665 sources，48 objects uploaded，641 sources skipped，最终
 manifest 745 entries；随后相同 `--dry-run --verify-content` 为零计划上传，`pnpm build:data` 二次生成
 hash 不变，24/24 sect 图片闭合。未 push、deploy 或 release。
@@ -57,6 +73,9 @@ hash 不变，24/24 sect 图片闭合。未 push、deploy 或 release。
   且 mobile-only cue 不应仅靠 CSS 在 desktop 隐藏。
 - 词条业务 actions 只需要共享无状态 flex 布局组和视觉 modifier；提升为 React header 组件、controls
   slot 或按钮 DSL 会增加传递层，不能带来新的行为复用。
+- transition timeout 只能拥有 phase/guard 完成语义，不能兼任延迟几何 correction；最终 DOM 提交后的
+  单次 rAF anchor 与 ResizeObserver 已足以覆盖首次落位和后续真实 reflow。desktop landscape 也必须只有
+  一个可见 block-size animation owner，避免父子 flex 在各自 duration 结束时再次分配空间。
 
 ## [S1] Problem
 
@@ -164,8 +183,10 @@ pressed/disabled 状态与迁移前一致；“共享”不得反向改造它的
 由 `CharacterModalShell` 与 `ModalEntryLayout` 直接消费：
 
 - 统一 45rem mobile viewport owner、transition guard、summary anchor 计算与缓存、ResizeObserver
-  重测、transition 完成后的最终几何 re-snap、expand 回顶、scroll anchoring、reduced-motion、
-  focus/inert 语义及 `ModalMedia` 横向手势让行。
+  重测、expand 回顶、scroll anchoring、reduced-motion、focus/inert 语义及 `ModalMedia` 横向手势让行。
+  collapse 必须先呈现 compact DOM，再在首次绘制前一次落到最终 summary anchor；transition completion
+  只收束 phase/guard，不得再次改写阅读位置。真实 summary/image/viewport 几何后续变化仍由既有
+  ResizeObserver 与显式 layout sync 重新锚定，不以 transition timeout 充当第二次 scroll correction。
 - cue click 或向上滚轮/触摸意图 collapse；折叠正文回到顶部后继续下拉 expand。切换当前图片或图片
   比例后保留当前 compact/expanded 意图并重新锚定，不漂到正文中间。
 - controller 只拥有纵向 cover/summary/body 生命周期，并以 refs/handlers/state 的窄接口供 shell
@@ -190,6 +211,9 @@ Frame/Entry shared CSS 是四类 modal 窄屏几何的唯一 owner：
   split；Wiki Lore/Workshop Worldbook 使用 `top` landscape stack。两者共享同一媒体、controls、
   preview 与移动端 cover 结构；adapter 不根据瞬时宽高自动切换产品布局。渐进图片 renderer 允许返回
   thumbnail/original 多层，shared Media 必须把这些层叠放在同一 stage，不能把一张图拆成并排子项。
+- desktop top cover 的 expanded dialog 继续使用 intrinsic `block-size: auto` 消除首屏空白，但 collapse
+  时只有 media 高度承担可见纵向 transition；父 dialog 不再同时插值 auto/fixed block size，避免父子
+  flex 几何在各自 duration 结束时二次分配并回弹。mobile 仍保留卡片高度与媒体高度的既有协同动画。
 - 共享布局负责 containment，Wiki/Workshop CSS 只保留颜色、字体、badge 与业务内容 skin，不再各写
   breakpoint、backdrop centering 或 anchor geometry。这里的统一不要求四类 modal 像素级同构：Workshop
   可在同一 intrinsic summary 结构上保留有意的紧凑内容密度（较短的文字区、克制的间距与字号层级），
@@ -330,3 +354,12 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
   角色证明组合和 reveal 行为；desktop/mobile embed 浏览器验收位置、视觉与 focus；fresh reviewer
   确认没有新增 action 状态、wrapper、DSL 或重复皮肤，所有 finding 在 finalize 前关闭
   (covers: S2.3, S2.7, S3; depends: T13)
+- [x] T15: 消除 cover transition 尾部二次跳动 — acceptance: compact DOM 首次绘制前即落在最终 summary
+  anchor，840ms completion 不再改写 `scrollTop`；Wiki Lore 与 Workshop entry 共用同一修复，expand、
+  reduced-motion、reset/image re-anchor 与横向媒体手势保持既有语义；desktop top cover 只由 media
+  block size 承担纵向动画，父 dialog 不再与子 media 形成两条相互竞争的 transition timeline
+  (covers: S2.4-S2.5, S2.7; depends: T14)
+- [x] T16: 验证滚动稳定性并独立审查复杂度 — acceptance: 共享组件回归测试证明 compact anchor 一次到位
+  且 transition 结束后不移动；真实 Wiki Lore 与 Workshop modal 在 desktop/mobile 验收 collapse、回顶
+  expand、console 与逐帧/几何稳定性；fresh reviewer 确认没有新增 controller、timer 或 app-local workaround
+  (covers: S2.4, S2.7, S3; depends: T15)

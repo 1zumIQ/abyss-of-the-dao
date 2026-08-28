@@ -226,33 +226,53 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
-  it('re-measures the summary anchor after the cover collapse transition', () => {
+  it('settles the compact anchor before the first paint without a transition-end jump', () => {
     vi.useFakeTimers();
     render(
       <ModalEntryLayout
-        ariaLabel="重测锚点"
-        resetKey="remeasure-entry"
+        ariaLabel="稳定锚点"
+        resetKey="stable-anchor-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
-        summary={<h1>重测锚点</h1>}
+        summary={({ canRevealContent, revealContent }) => (
+          <>
+            <h1>稳定锚点</h1>
+            {canRevealContent ? (
+              <button type="button" onClick={revealContent}>展开词条正文</button>
+            ) : null}
+          </>
+        )}
       >
-        <p>正文内容</p>
+        <a href="/body-link">正文链接</a>
       </ModalEntryLayout>,
     );
 
-    const { content, summary } = getEntryGeometry('重测锚点');
+    const dialog = screen.getByRole('dialog', { name: '稳定锚点' });
+    const { content, summary } = getEntryGeometry('稳定锚点');
     setElementLength(summary, 'offsetTop', 12);
-    let summaryHeight = 160;
-    setElementLength(summary, 'offsetHeight', () => summaryHeight);
+    setElementLength(summary, 'offsetHeight', () => (
+      screen.queryByRole('button', { name: '展开词条正文' }) ? 160 : 80
+    ));
+    setElementLength(content, 'clientHeight', 150);
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
-    expect(content.scrollTop).toBe(172);
+    fireEvent.wheel(dialog, { deltaY: 30 });
+    expect(screen.queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '正文链接' })).toBeInTheDocument();
 
-    summaryHeight = 80;
+    const settledAnchor = summary.offsetTop + summary.offsetHeight;
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(content.scrollTop).toBe(settledAnchor);
+
+    const settledScrollTop = content.scrollTop;
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    expect(content.scrollTop).toBe(92);
+    expect(content.scrollTop).toBe(settledScrollTop);
   });
 
   it('leaves claimed image swipes to ModalMedia and handles unclaimed vertical intent', () => {
