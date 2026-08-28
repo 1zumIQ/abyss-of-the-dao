@@ -394,9 +394,9 @@ mod:<publisherId>.<mod_name>
 - MOD 所有权绑定已验证的 Workshop `profileId`。
 - 一个 MOD 在创建时绑定唯一、不可变的 `ownerProfileId`；package ID 中的 `publisherId` 永久对应该所有者。
 - MOD 的公开 manifest 必须保存并校验 `publisherId`；DLC 不保存或伪造 Discord 发布者 ID。
-- `dlc_name`、`mod_name` 等技术名称段统一使用小写 ASCII `snake_case`：点号分隔命名空间，下划线分隔名称中的单词。
-- 技术名称段必须匹配 `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`；不允许大写字母、空格、中文、连字符或其它 Unicode 字符。
-- `publisherId`、规范包 ID、技术名称段和已发布版本不可修改。
+- `dlc_name`、`mod_name` 等ID段统一使用小写 ASCII `snake_case`：点号分隔命名空间，下划线分隔名称中的单词。
+- ID段必须匹配 `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`；不允许大写字母、空格、中文、连字符或其它 Unicode 字符。
+- `publisherId`、规范包 ID、ID段和已发布版本不可修改。
 - V1 不支持共同维护、所有权转移、组织发布者或 fork；独立创作只能从空白草稿创建新的 package。
 - `displayName` 与说明只能随新 PackageRelease 变化，当前 Discord 昵称可以随账户资料变化；三者都不参与依赖或鉴权。
 - `.dymod` manifest 只保存稳定 `publisherId`，不保存 Discord 昵称或头像；页面通过 Workshop 发布者资料显示当前值。
@@ -404,7 +404,7 @@ mod:<publisherId>.<mod_name>
 - 公开标题、简介与 README 都随 PackageRelease 版本化，不能脱离 release 原地修改；任何文案变化都必须使用更高 SemVer 创建新版本，历史版本保留原文，MOD 新版本仍须重新审核。
 - manifest 不保存创建、更新、审核或发布时间；这些字段只存在于 PostgreSQL/API，不参与签名或确定性归档构建。
 - 下载文件名不承担包身份语义。
-- 上述小写 ASCII 技术名称规则只约束 DLC/MOD 包 ID，不约束官方 `CardComponent.id`；后者可以使用 `daoyuan.桃花灼灼` 这类稳定中文 ID。
+- 上述小写 ASCII ID规则只约束 DLC/MOD 包 ID，不约束官方 `CardComponent.id`；后者可以使用 `daoyuan.桃花灼灼` 这类稳定中文 ID。
 
 ### 7.2 原子版本边界
 

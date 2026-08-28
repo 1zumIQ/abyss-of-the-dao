@@ -46,7 +46,7 @@ export function validationFindingMessage(finding: ValidationFindingV1): string {
   if (finding.locator.area === 'package') {
     if (field === 'displayName') return '请填写作品名称，并确认长度符合要求。';
     if (field === 'summary') return '请填写作品简介，并确认长度符合要求。';
-    if (field === 'slug') return '技术名称格式不正确，请使用小写字母、数字和连字符。';
+    if (field === 'slug') return 'ID格式不正确，请使用小写字母、数字和下划线。';
     return '基本信息不完整，请检查必填项和格式。';
   }
   if (finding.locator.area === 'version') {
