@@ -1,14 +1,61 @@
 ---
 feature: workshop-tavern-slash-command
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits:
+commits: af7d87ae577a766c67d4577bcc3b1a2bea370a18..53976dfa0068255180281891f89a5a9eb0366b95
 ---
 
 # Workshop Tavern Slash Command
 
 ## Report
+
+### What built
+
+Workshop 现在有三个汇入同一 runtime `open()` 的入口：主动注册的 `/dymod`、被动响应的已有
+「道渊工坊」button event，以及保持不变的 `DaoyuanWorkshopAPI.open()`。每次 bootstrap 都新建
+`dymod` command 并无条件覆盖 parser 当前同名 registration；callback 调用本次 `open` 后返回空字符
+串。缺少 `sourceWindow.SillyTavern` 或现代 slash-command API 时明确失败。
+
+Workshop 不再拥有按钮配置：旧 `open-button` 创建实现与测试已删除，生产 bundle 不读取按钮列表，也
+不调用任何创建、补齐或修改 API。新的 passive adapter 只用 `getButtonEvent`、`eventOn` 与
+`eventRemoveListener`；同一 script iframe 重复 bootstrap 时精确移除自身前一个 callback，再绑定捕获
+本次 `open` 的 listener，同 event 上的外部 listener 保持不变。iframe 卸载继续复用 JS-Slash-Runner
+现有 `pagehide` 清理生命周期。
+
+### Verification
+
+- button event 测试先在实现文件不存在时以 2 个 suite import failure 建立 RED；实现后 focused
+  4 files / 21 tests 通过，覆盖已有 event 打开、无 mutation API、重复 bootstrap 最新 `open`、外部
+  listener 保留，以及缺少三项事件 API 的明确失败。
+- Scripts 全套为 51 files / 553 tests，Scripts 与 E2E 的 lint/typecheck 均通过；实现提交的 affected
+  gate 为 25/25 tasks。
+- 最终根 `pnpm check` 为 50/50 tasks，module-boundary validator 覆盖 3,504 个 production sources；
+  Cloudflare 与 Vercel build 各为 5/5，Scripts `build:script` 通过。
+- readable/minified Workshop bundle 均包含 `dymod`、`SillyTavern`、`getButtonEvent`、`eventOn` 与
+  `eventRemoveListener`，且不含 `appendInexistentScriptButtons`、`replaceScriptButtons`、
+  `updateScriptButtonsWith` 或 `getScriptButtons`。构建只产生 20 行无关 Catalog `generatedAt` 变化，
+  已按精确 diff 恢复。
+- 聚焦 Chromium-mobile JS-Slash-Runner E2E 为 1/1：fixture 预先配置按钮但不暴露 mutation/list API，
+  连续四次 bootstrap 后分别通过当前 `/dymod` 和已有按钮打开 modal，并覆盖 controller reload、角色
+  切换、uninstall/reinstall、空 command 返回与聊天内容不变。
+- fresh reviewer 对 `323c396c..fea4b607` 的规格、正确性/安全/数据完整性、代码库一致性与复杂度审查
+  均无 P0-P3 findings；同时核对真实 Runner 的原始 listener 映射、解绑与 `pagehide` 清理语义。
+- 未在真实安装的 SillyTavern + JS-Slash-Runner 客户端中手工输入 `/dymod` 或点击按钮；没有发布
+  Scripts CDN 资产，没有 push、deploy 或远端写入。
+
+### Journey
+
+1. 从 bootstrap、public API、旧 button owner 与真实 SillyTavern parser 追踪入口所有权，把主动入口
+   收敛为每次新建并无条件覆盖的 `/dymod`，删除同名协调、owner marker 与 command 复用。
+2. 首轮审查纠正 slash API realm 为 JS-Slash-Runner 的 `sourceWindow.SillyTavern`，并把旧按钮型浏览
+   器 fixture 迁移为真实 parser registry 验收。
+3. 新需求保留已有按钮点击后，重新核对 JS-Slash-Runner 的 `getButtonEvent`、原始 listener wrapper map、
+   `eventRemoveListener` 与 `pagehide`，确认只需一条被动事件适配，不恢复按钮注册 owner。
+4. 用同一 iframe 上的两字段 `{ event, listener }` registration 精确替换自身旧 callback；行为测试证明
+   最新 `open` 与外部 listener 共存，E2E 则证明没有 mutation API 时真实 bundle 仍可响应宿主按钮。
+5. 完成 focused、全量 Scripts、根检查、双平台构建、bundle 扫描和 Chromium-mobile 验收后冻结范围；
+   fresh reviewer 确认没有兼容层、并行状态机或不必要抽象。
 
 ## [S1] Problem
 
@@ -69,5 +116,5 @@ JS-Slash-Runner fixture 继续证明两个入口都打开当前 modal，现有 h
 
 - [x] T1: 建立唯一 `/dymod` command registration 与公开行为测试 — acceptance: 每次 bootstrap 创建新 command 并替换 parser 当前 `dymod`；最终可访问的命令执行本次 `open` 并返回空 pipe；缺少真实宿主 context 或现代 API 时明确失败 (covers: S2.1, S2.4)
 - [x] T2: 将 Workshop bootstrap 接到 slash command 并删除 button mutation owner — acceptance: 成功 bootstrap 从 `sourceWindow.SillyTavern` 注册 `/dymod`；生产代码不再调用或保留 Workshop script-button 创建/修改实现 (covers: S2.1, S2.3; depends: T1)
-- [ ] T3: 建立被动 button event adapter — acceptance: 已有「道渊工坊」event 调用本次 bootstrap 的 `open`；重复 bootstrap 只保留当前 listener；实现不读取或修改 button 列表，缺少事件 API 时明确失败 (covers: S2.2, S2.3; depends: T2)
-- [ ] T4: 对齐 Tavern 集成文档与浏览器验收并完成验证 — acceptance: 文档区分主动 `/dymod`、被动 button event 和公共 `open()`；fixture 不暴露 button mutation API，同时证明已有按钮与当前 slash command 均打开当前 modal；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.4; depends: T3)
+- [x] T3: 建立被动 button event adapter — acceptance: 已有「道渊工坊」event 调用本次 bootstrap 的 `open`；重复 bootstrap 只保留当前 listener；实现不读取或修改 button 列表，缺少事件 API 时明确失败 (covers: S2.2, S2.3; depends: T2)
+- [x] T4: 对齐 Tavern 集成文档与浏览器验收并完成验证 — acceptance: 文档区分主动 `/dymod`、被动 button event 和公共 `open()`；fixture 不暴露 button mutation API，同时证明已有按钮与当前 slash command 均打开当前 modal；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.4; depends: T3)
