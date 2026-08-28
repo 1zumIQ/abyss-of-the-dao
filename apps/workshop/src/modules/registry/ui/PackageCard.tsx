@@ -25,8 +25,8 @@ export interface PackageCardProps {
 }
 
 /**
- * 横向紧凑卡片:左侧加宽封面(类型徽章悬浮其上),右侧依次为可两行折行的
- * 标题(行内版本号)、至多两行摘要、可折行的单行元信息与操作区;安装状态
+ * 横向紧凑卡片:左侧加宽封面(类型徽章悬浮其左下角),右侧依次为标题与
+ * 右对齐版本号、固定两行摘要、可折行的单行元信息与操作区;安装状态
  * 仅在持有实质信息时呈现于操作区下方。不展示 packageId,
  * 点击标题外区域同样进入详情。
  */
@@ -49,13 +49,14 @@ export function PackageCard({
         </span>
       </PackageCardMedia>
       <div className="c-pub-card__body">
-        <h2 className="c-pub-card__title">
-          <Link href={packagePageRoute(item.packageId)}>
-            {item.latestRelease.displayName}
-          </Link>
-          {' '}
+        <div className="c-pub-card__header">
+          <h2 className="c-pub-card__title">
+            <Link href={packagePageRoute(item.packageId)}>
+              {item.latestRelease.displayName}
+            </Link>
+          </h2>
           <span className="c-pub-card__version">v{item.latestRelease.version}</span>
-        </h2>
+        </div>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
         <div className="c-pub-card__meta">
           {showPublisher ? (

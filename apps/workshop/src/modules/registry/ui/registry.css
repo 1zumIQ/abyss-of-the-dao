@@ -125,13 +125,14 @@
   display: none;
 }
 
-/* 类型徽章:封面左上角的玻璃芯片,不占用正文元信息行。 */
+/* 类型徽章:封面左下角的玻璃芯片,不占用正文元信息行。 */
 .c-pub-card__type {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--space-2);
+  inset-block-end: var(--space-2);
   inset-inline-start: var(--space-2);
   max-inline-size: calc(100% - var(--space-4));
+  pointer-events: none;
 }
 
 .c-pub-card__type .c-badge {
@@ -165,12 +166,20 @@
   gap: var(--space-1);
 }
 
-/* 标题至多两行折行,版本号随行内弱化;整行可用,不再与状态字段竞争宽度。 */
+.c-pub-card__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* 标题至多两行折行;版本号固定在标题行右上角,不参与标题截断。 */
 .c-pub-card__title {
   display: -webkit-box;
   min-width: 0;
   margin: 0;
   overflow: hidden;
+  flex: 1;
   font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.4;
@@ -186,6 +195,7 @@
 }
 
 .c-pub-card__version {
+  flex: 0 0 auto;
   color: var(--text-faint);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
@@ -195,6 +205,7 @@
 
 .c-pub-card__summary {
   display: -webkit-box;
+  min-block-size: 3.1em;
   overflow: hidden;
   margin: 0;
   color: var(--text-muted);
