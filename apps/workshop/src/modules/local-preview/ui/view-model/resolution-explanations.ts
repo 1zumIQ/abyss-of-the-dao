@@ -6,8 +6,10 @@ import type {
 import { localPreviewViewModelProfileV1 } from './profile';
 import { localPreviewViewModelAccessibleNodeTitle } from './shared';
 
-const INLINE_FACT_MAX_LENGTH = 96;
+const TITLE_MAX_LENGTH = 56;
+const INLINE_FACT_MAX_LENGTH = 40;
 const INLINE_LIST_LIMIT = 3;
+const INLINE_LIST_MAX_LENGTH = 40;
 const EXPLANATION_MAX_LENGTH = 280;
 
 export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
@@ -18,16 +20,32 @@ export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
 }>;
 
-function compactInlineFact(value: string): string {
-  return value.length <= INLINE_FACT_MAX_LENGTH
-    ? value
-    : `${value.slice(0, INLINE_FACT_MAX_LENGTH - 1)}…`;
+function compactText(value: string, maximum: number): string {
+  if (maximum <= 0) return '';
+  if (value.length <= maximum) return value;
+  const prefixMaximum = Math.max(0, maximum - 1);
+  let prefixEnd = prefixMaximum;
+  if (
+    prefixEnd > 0
+    && value.charCodeAt(prefixEnd - 1) >= 0xD800
+    && value.charCodeAt(prefixEnd - 1) <= 0xDBFF
+  ) {
+    prefixEnd -= 1;
+  }
+  return `${value.slice(0, prefixEnd)}…`;
 }
 
-function compactExplanation(value: string): string {
-  return value.length <= EXPLANATION_MAX_LENGTH
-    ? value
-    : `${value.slice(0, EXPLANATION_MAX_LENGTH - 1)}…`;
+function compactInlineFact(value: string): string {
+  return compactText(value, INLINE_FACT_MAX_LENGTH);
+}
+
+function compactTitle(value: string): string {
+  return compactText(value, TITLE_MAX_LENGTH);
+}
+
+function compactExplanation(prefix: string, conclusion: string): string {
+  const prefixMaximum = Math.max(0, EXPLANATION_MAX_LENGTH - conclusion.length);
+  return `${compactText(prefix, prefixMaximum)}${conclusion}`;
 }
 
 function nodeKind(nodeId: string): 'package' | 'component' {
@@ -43,7 +61,7 @@ function nodeTitle(
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): string {
   const exactVersion = hardPinVersion ?? versions[0] ?? null;
-  return compactInlineFact(localPreviewViewModelAccessibleNodeTitle(
+  return compactTitle(localPreviewViewModelAccessibleNodeTitle(
     nodeKind(nodeId),
     nodeId,
     exactVersion,
@@ -65,10 +83,13 @@ function compactList(
   format: (value: string) => string = compactInlineFact,
 ): string {
   const visible = values.slice(0, INLINE_LIST_LIMIT).map(format);
-  const summary = visible.join('、');
-  return values.length > INLINE_LIST_LIMIT
-    ? `${summary} 等 ${values.length} 项`
-    : summary;
+  const suffix = values.length > INLINE_LIST_LIMIT
+    ? ` 等 ${values.length} 项`
+    : '';
+  return `${compactText(
+    visible.join('、'),
+    INLINE_LIST_MAX_LENGTH - suffix.length,
+  )}${suffix}`;
 }
 
 function versions(values: readonly string[]): string {
@@ -106,13 +127,22 @@ function explanationForReason(
       const pinnedVersion = hardPinVersion
         ?? reason.allowedVersions[0];
       return pinnedVersion
-        ? `${title}已锁定为 v${compactInlineFact(pinnedVersion)}，当前方案必须保留这个版本。`
-        : `${title}的锁定版本当前不可用。`;
+        ? compactExplanation(
+            `${title}已锁定为 v${compactInlineFact(pinnedVersion)}`,
+            '，当前方案必须保留这个版本。',
+          )
+        : compactExplanation(`${title}的锁定版本`, '当前不可用。');
     }
     const availableVersions = versions(reason.allowedVersions);
     return availableVersions.length > 0
-      ? `${title}是当前方案必须保留的内容，可选版本为 ${availableVersions}。`
-      : `${title}是当前方案必须保留的内容，但当前没有可选版本。`;
+      ? compactExplanation(
+          title,
+          `是当前方案必须保留的内容，可选版本为 ${availableVersions}。`,
+        )
+      : compactExplanation(
+          title,
+          '是当前方案必须保留的内容，但当前没有可选版本。',
+        );
   }
   if (reason.kind === 'dependency') {
     const source = quoteNode(reason.sourceNodeId, reason.sourceVersions);
@@ -120,32 +150,45 @@ function explanationForReason(
     const requirement = ranges(reason.ranges) || '已声明的版本范围';
     const premise = `${source}${versionSuffix(reason.sourceVersions)} 需要${target}满足 ${requirement}`;
     if (excludedNodeIds.has(reason.targetNodeId)) {
-      return `${premise}，但${target}已准备移除。`;
+      return compactExplanation(premise, `，但${target}已准备移除。`);
     }
     const allowedVersions = versions(reason.allowedVersions);
     return allowedVersions.length === 0
-      ? `${premise}，但当前方案没有可同时满足的版本。`
-      : `${premise}；可匹配 ${allowedVersions}，但它与当前其它选择无法同时满足。`;
+      ? compactExplanation(premise, '，但当前方案没有可同时满足的版本。')
+      : compactExplanation(
+          premise,
+          `；可匹配 ${allowedVersions}，但它与当前其它选择无法同时满足。`,
+        );
   }
   if (reason.kind === 'conflict') {
     const source = quoteNode(reason.sourceNodeId, [reason.sourceVersion]);
     const target = quoteNode(reason.targetNodeId, reason.targetVersions);
     const targetVersions = versionSuffix(reason.targetVersions);
-    return `${source} v${compactInlineFact(reason.sourceVersion)} 与${target}${targetVersions} 冲突（范围 ${compactInlineFact(reason.range)}），不能同时保留。`;
+    return compactExplanation(
+      `${source} v${compactInlineFact(reason.sourceVersion)} 与${target}${targetVersions} 冲突（范围 ${compactInlineFact(reason.range)}）`,
+      '，不能同时保留。',
+    );
   }
   if (reason.kind === 'no-versions') {
     const pinnedVersion = hardPinVersions.get(reason.nodeId);
     const title = quoteNode(reason.nodeId, reason.allowedVersions);
     if (pinnedVersion) {
-      return `${title}锁定的 v${compactInlineFact(pinnedVersion)} 在当前依赖条件下不可用。`;
+      return compactExplanation(
+        `${title}锁定的 v${compactInlineFact(pinnedVersion)}`,
+        ' 在当前依赖条件下不可用。',
+      );
     }
     return excludedNodeIds.has(reason.nodeId)
-      ? `${title}已准备移除，因此当前方案不会为它选择版本。`
-      : `${title}在当前锁定、移除和版本要求下没有可选版本。`;
+      ? compactExplanation(title, '已准备移除，因此当前方案不会为它选择版本。')
+      : compactExplanation(title, '在当前锁定、移除和版本要求下没有可选版本。');
   }
-  return `${reason.nodeIds.map((nodeId) => (
+  const cycleNodes = reason.nodeIds.slice(0, INLINE_LIST_LIMIT).map((nodeId) => (
     quoteNode(nodeId, [])
-  )).join('、')}形成循环依赖。`;
+  )).join('、');
+  const cycleSuffix = reason.nodeIds.length > INLINE_LIST_LIMIT
+    ? ` 等 ${reason.nodeIds.length} 项`
+    : '';
+  return compactExplanation(`${cycleNodes}${cycleSuffix}`, '形成循环依赖。');
 }
 
 /**
@@ -163,15 +206,16 @@ export function createLocalPreviewResolutionExplanationsV1(
   const hardPinVersions = new Map(input.hardPins.map(({ packageId, version }) => (
     [packageId, version] as const
   )));
-  const explanations = [...new Set(input.reasons.map((reason) => (
-    compactExplanation(explanationForReason(
+  const limit = localPreviewViewModelProfileV1.diagnosticExplanations;
+  const visibleReasonLimit = input.reasons.length > limit ? limit - 1 : limit;
+  const explanations = [...new Set(input.reasons.slice(0, visibleReasonLimit).map((reason) => (
+    explanationForReason(
       reason,
       input,
       excludedNodeIds,
       hardPinVersions,
-    ))
+    )
   )))];
-  const limit = localPreviewViewModelProfileV1.diagnosticExplanations;
   if (
     explanations.length <= limit
     && explanations.length === input.reasons.length

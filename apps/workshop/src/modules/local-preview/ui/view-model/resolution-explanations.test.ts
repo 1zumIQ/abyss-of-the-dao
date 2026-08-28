@@ -1,7 +1,9 @@
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
 import {
   deepFreezeLocalPreviewValue,
+  localPreviewResolutionReasonSchemaV1,
   type LocalPreviewResolutionReasonV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
@@ -64,6 +66,36 @@ function registryIndex(): VerifiedPinnedRegistryIndexV1 {
           conflicts: {},
         }],
       }],
+    },
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
+function registryIndexWithTitles(
+  sourceTitle: string,
+  targetTitle: string,
+): VerifiedPinnedRegistryIndexV1 {
+  const index = registryIndex();
+  return deepFreezeLocalPreviewValue({
+    ...index,
+    current: {
+      ...index.current,
+      packages: index.current.packages.map((pkg) => {
+        if (pkg.availability !== 'available') return pkg;
+        const displayName = pkg.packageId === SOURCE_ID
+          ? sourceTitle
+          : pkg.packageId === TARGET_ID
+            ? targetTitle
+            : null;
+        return displayName === null
+          ? pkg
+          : {
+              ...pkg,
+              releases: pkg.releases.map((release) => ({
+                ...release,
+                displayName,
+              })),
+            };
+      }),
     },
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
@@ -159,6 +191,74 @@ describe('createLocalPreviewResolutionExplanationsV1', () => {
       '“第一版角色扩展” v1.0.0、v2.0.0 需要“依赖扩展”满足 ^2.0.0；可匹配 v2.0.0，但它与当前其它选择无法同时满足。',
     ]);
     expect([...pinned, ...multiple].join('')).not.toContain('第三版角色扩展');
+  });
+
+  it('keeps truncated Registry titles as well-formed Unicode', () => {
+    const boundaryTitle = `${'甲'.repeat(94)}😀后续名称`;
+    const explanations = createLocalPreviewResolutionExplanationsV1({
+      reasons: [{
+        schemaVersion: 1,
+        kind: 'no-versions',
+        nodeId: SOURCE_ID,
+        allowedVersions: [],
+      }],
+      hardPins: [{ packageId: SOURCE_ID, version: '1.0.0' }],
+      hardExclusions: [],
+      componentExclusions: [],
+      registryIndex: registryIndexWithTitles(boundaryTitle, '依赖扩展'),
+    });
+
+    expect(explanations).toHaveLength(1);
+    expect(isWellFormedUnicode(explanations[0] ?? '')).toBe(true);
+    expect(explanations[0]).toMatch(/在当前依赖条件下不可用。$/u);
+  });
+
+  it('preserves the decisive conclusion when legal facts fill the text budget', () => {
+    const longRange = Array.from(
+      { length: 16 },
+      (_, index) => `>=1.0.${index}`,
+    ).join(' || ');
+    const index = registryIndexWithTitles('来源扩展'.repeat(30), '目标扩展'.repeat(30));
+    const dependency = localPreviewResolutionReasonSchemaV1.parse({
+      schemaVersion: 1,
+      kind: 'dependency',
+      sourceNodeId: SOURCE_ID,
+      sourceVersions: ['1.0.0', '1.0.1', '1.0.2'],
+      targetNodeId: TARGET_ID,
+      ranges: [longRange],
+      allowedVersions: ['2.0.0', '2.0.1', '2.0.2'],
+    });
+    const conflict = localPreviewResolutionReasonSchemaV1.parse({
+      schemaVersion: 1,
+      kind: 'conflict',
+      sourceNodeId: SOURCE_ID,
+      sourceVersion: '1.0.0',
+      targetNodeId: TARGET_ID,
+      range: longRange,
+      targetVersions: ['2.0.0', '2.0.1', '2.0.2'],
+    });
+
+    const dependencyText = createLocalPreviewResolutionExplanationsV1({
+      reasons: [dependency],
+      hardPins: [],
+      hardExclusions: [TARGET_ID],
+      componentExclusions: [],
+      registryIndex: index,
+    })[0] ?? '';
+    const conflictText = createLocalPreviewResolutionExplanationsV1({
+      reasons: [conflict],
+      hardPins: [],
+      hardExclusions: [],
+      componentExclusions: [],
+      registryIndex: index,
+    })[0] ?? '';
+
+    expect(dependencyText.length).toBeLessThanOrEqual(280);
+    expect(conflictText.length).toBeLessThanOrEqual(280);
+    expect(isWellFormedUnicode(dependencyText)).toBe(true);
+    expect(isWellFormedUnicode(conflictText)).toBe(true);
+    expect(dependencyText).toMatch(/已准备移除。$/u);
+    expect(conflictText).toMatch(/不能同时保留。$/u);
   });
 
   it('keeps the explanation projection bounded without changing domain reasons', () => {
