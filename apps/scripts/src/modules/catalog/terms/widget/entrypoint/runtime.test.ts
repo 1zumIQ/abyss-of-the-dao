@@ -1839,7 +1839,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(iframe.getAttribute('aria-hidden')).toBe('true');
     expect(iframe.getAttribute('tabindex')).toBe('-1');
     expect(iframe.hasAttribute('inert')).toBe(true);
-    expect(iframe.hidden).toBe(true);
+    expect(iframe.hidden).toBe(false);
     expect(loading).not.toBeNull();
     expect(loading?.getAttribute('aria-hidden')).toBeNull();
     expect(loading?.hidden).toBe(false);
@@ -2220,7 +2220,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.getAttribute('data-frame-ready')).toBe('true');
     expect(iframe.getAttribute('aria-hidden')).toBe('true');
     expect(iframe.hasAttribute('inert')).toBe(true);
-    expect(iframe.hidden).toBe(true);
+    expect(iframe.hidden).toBe(false);
 
     document.querySelector<HTMLElement>('dao-term-popover')!
       .shadowRoot!
