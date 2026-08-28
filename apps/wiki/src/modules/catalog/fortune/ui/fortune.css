@@ -527,7 +527,7 @@
 
   .c-fortune-detail-panel {
     --catalog-sticky-panel-offset: calc(
-      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 0.75rem
+      var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 0.75rem
     );
 
     padding: 0.75rem 1rem;
@@ -637,4 +637,3 @@
   --fortune-btn-text-hover: #78252b;
   --fortune-btn-text-active: #661e23;
 }
-

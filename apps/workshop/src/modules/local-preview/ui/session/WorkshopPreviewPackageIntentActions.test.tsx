@@ -143,7 +143,7 @@ describe('consumer package intent actions', () => {
       selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('button', { name: '已安装 v3.0.0' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '已安装' })).toBeDisabled();
 
     mockedPreview.value = {
       ...mockedPreview.value,
@@ -486,20 +486,20 @@ describe('consumer package intent actions', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('hides the card status while the primary button already mirrors it', () => {
+  it('hides stable card status already conveyed by the primary action', () => {
     const view = render(<DirectoryCard interactive />);
 
     // 未安装:可用的「安装」按钮已表达状态,不再渲染状态行。
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
 
-    // 稳定已安装:主按钮镜像同一文案,状态行保持隐藏。
+    // 稳定已安装:主按钮表达安装态,版本由卡片标题展示,状态行保持隐藏。
     mockedPreview.value = {
       ...mockedPreview.value,
       selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('button', { name: '已安装 v3.0.0' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '已安装' })).toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     // 复合方案(切换/卸载)不被按钮完整表达,状态行保留完整文案。

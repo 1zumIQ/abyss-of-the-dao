@@ -61,6 +61,8 @@
   padding: var(--space-2);
   margin: 0;
   overflow-y: auto;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
   list-style: none;
 }
 
@@ -249,6 +251,7 @@
 .diagnosticOverlay__items .diagnosticOverlay__subject {
   color: var(--text-faint);
   font-size: 0.6875rem;
+  overflow-wrap: anywhere;
 }
 
 /* 桌面(≥64rem)非 compact 图卡(配置预览页左列):卡片占满列高,

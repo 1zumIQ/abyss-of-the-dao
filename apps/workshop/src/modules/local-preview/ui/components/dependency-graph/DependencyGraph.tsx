@@ -86,6 +86,10 @@ const fitViewOptions = Object.freeze({
   duration: 0,
 });
 
+const reactFlowProOptions = Object.freeze({
+  hideAttribution: true,
+});
+
 const ariaLabelConfig = Object.freeze({
   'node.a11yDescription.default': '按 Enter 或空格选择内容，使用 Tab 在内容之间移动焦点。',
   'node.a11yDescription.keyboardDisabled': '依赖内容。',
@@ -408,6 +412,7 @@ function DependencyGraphFlow({
         onPaneClick={handlePaneClick}
         panOnDrag
         panOnScroll={false}
+        proOptions={reactFlowProOptions}
         selectNodesOnDrag={false}
         selectionOnDrag={false}
         zoomOnDoubleClick={false}
@@ -436,6 +441,7 @@ function DependencyGraphFlow({
         </Controls>
         <MiniMap
           aria-label="依赖关系缩略图"
+          className={styles.dependencyGraph__minimap}
           nodeColor={(node: DependencyGraphFlowNode) => (
             node.data.attention === 'none' ? 'var(--text-faint)' : 'var(--error)'
           )}
