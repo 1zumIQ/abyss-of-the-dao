@@ -11,11 +11,10 @@ function cookieNavigation(input: AuthPlanInput): 'popup' | 'redirect' | 'externa
       return input.preferredTopLevelNavigation;
     case 'wiki-iframe':
     case 'tauri-wiki-iframe':
+    case 'workshop-tavern-iframe':
       return input.capabilities.externalBrowser === 'available'
         ? 'external-browser'
         : 'popup';
-    case 'workshop-tavern-iframe':
-      return 'popup';
   }
 }
 

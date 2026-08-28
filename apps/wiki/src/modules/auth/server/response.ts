@@ -8,6 +8,7 @@ import {
   type AuthSessionResponse,
 } from '@daoyuan/auth/contracts';
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
+import { NextResponse } from 'next/server';
 import {
   createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
@@ -22,8 +23,8 @@ type AuthJsonBody = SchemaEnvelope<
   AuthSessionResponse | AuthErrorResponse
 >;
 
-export function authJson(body: AuthJsonBody, status = 200): Response {
-  return Response.json(authHttpResponseSchema.parse(body), {
+export function authJson(body: AuthJsonBody, status = 200): NextResponse {
+  return NextResponse.json(authHttpResponseSchema.parse(body), {
     status,
     headers: AUTH_NO_STORE_HEADERS,
   });

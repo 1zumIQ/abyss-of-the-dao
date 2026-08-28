@@ -269,10 +269,20 @@ describe('persistent DPoP browser credential', () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
     const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
     await repository.read();
+    const previousCredential = await credential();
+    const previousGeneration = crypto.randomUUID();
+    const previousGrant = legacyGrant(await thumbprint(previousCredential.publicJwk));
     const database = await openDatabase(factory);
     const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
     transaction.objectStore(DPOP_STATE_STORE_NAME).put(
-      { schemaVersion: 99, credential: 'broken' },
+      {
+        schemaVersion: 1,
+        generation: previousGeneration,
+        credential: {
+          ...previousCredential,
+          grant: previousGrant,
+        },
+      },
       DPOP_ACTIVE_STATE_KEY,
     );
     transaction.objectStore(DPOP_STATE_STORE_NAME).put({ keep: true }, 'unrelated');
@@ -282,9 +292,20 @@ describe('persistent DPoP browser credential', () => {
     const repaired = await repository.read();
     expect(repaired).toMatchObject({
       kind: 'success',
-      state: { credential: null },
+      state: { schemaVersion: 2, credential: null },
     });
+    if (repaired.kind !== 'success') return;
+    expect(repaired.state.generation).not.toBe(previousGeneration);
     expect(await readRaw(factory, 'unrelated')).toEqual({ keep: true });
+
+    const installed = await repository.writeCredential(
+      repaired.state.generation,
+      await credential(),
+    );
+    expect(installed).toMatchObject({
+      kind: 'committed',
+      state: { schemaVersion: 2, credential: { grant: expect.any(String) } },
+    });
 
     const malformedFactory = new IDBFactory() as unknown as IDBFactory;
     const unrelated = await openDatabase(

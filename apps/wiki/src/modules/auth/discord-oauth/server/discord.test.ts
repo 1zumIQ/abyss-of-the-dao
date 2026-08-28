@@ -64,9 +64,49 @@ describe('Discord OAuth client', () => {
   });
 
   it.each([
+    'identify guilds',
+    'guilds identify',
+  ])('accepts the historical known Discord scope set in either order: %s', async (scope) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/oauth2/token')) {
+        return Response.json({
+          access_token: 'access_token_value_long_enough',
+          token_type: 'Bearer',
+          scope,
+          expires_in: 604800,
+        });
+      }
+      if (url.endsWith('/api/users/@me')) {
+        return Response.json({
+          id: '123456789012345678',
+          username: 'dao_user',
+          global_name: '道友',
+          avatar: null,
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    await expect(exchangeDiscordCode(config, {
+      code: 'authorization_code',
+      verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
+    }, fetchMock as typeof fetch)).resolves.toEqual({
+      id: '123456789012345678',
+      username: 'dao_user',
+      displayName: '道友',
+      avatarHash: null,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
+  });
+
+  it.each([
     [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'guilds' }, null],
-    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify email' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify identify' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify  guilds' }, null],
     [
       {
         access_token: 'access_token_value_long_enough',

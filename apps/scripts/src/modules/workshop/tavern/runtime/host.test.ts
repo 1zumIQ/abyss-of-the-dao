@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  decodeExternalAuthHostCapability,
+  encodeExternalAuthOpenRequest,
+} from '@daoyuan/auth/contracts';
+import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
@@ -108,6 +113,22 @@ function installBridge(
       },
     },
   });
+}
+
+function installTauriHost(): void {
+  Object.defineProperty(window, '__TAURITAVERN__', {
+    configurable: true,
+    value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+  });
+}
+
+function workshopExternalAuthStartUrl(): string {
+  const url = new URL('/api/auth/discord/start', window.location.origin);
+  url.searchParams.set('surface', 'embed');
+  url.searchParams.set('mode', 'external');
+  url.searchParams.set('returnTo', '/workshop/configurations?tavernSurface=1');
+  url.searchParams.set('attemptId', 'a'.repeat(32));
+  return url.toString();
 }
 
 function registration(releaseId: string) {
@@ -220,6 +241,14 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
     origin: window.location.origin,
     source: frameWindow,
   }));
+}
+
+function externalAuthCapability(frameWindow: Window) {
+  const capability = vi.mocked(frameWindow.postMessage).mock.calls
+    .map(([message]) => decodeExternalAuthHostCapability(message))
+    .find((message) => message !== null);
+  if (!capability) throw new TypeError('Expected external Auth capability');
+  return capability;
 }
 
 function deferControllerMutation(
@@ -416,6 +445,7 @@ afterEach(() => {
   ];
   delete (window as unknown as Record<string, unknown>).DaoYuanWorkshop;
   delete (window as unknown as Record<string, unknown>).workshop;
+  Reflect.deleteProperty(window, '__TAURITAVERN__');
 });
 
 describe('Workshop Tavern parent host', () => {
@@ -448,6 +478,203 @@ describe('Workshop Tavern parent host', () => {
         expect(receivedThemes).toContain('dark');
       });
     } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('opens external Auth only after ready and revokes it with the frame session', async () => {
+    vi.useFakeTimers();
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+
+      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+        decodeExternalAuthHostCapability(message) !== null
+      ))).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(750);
+      const offerCalls = (
+        vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][]
+      ).filter(([message]) => {
+        const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+        return decoded.success && decoded.data.data.type === 'ready';
+      });
+      expect(offerCalls).toHaveLength(2);
+      const [offerEnvelope, , transferred] = offerCalls.at(-1)!;
+      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+      if (offer.type !== 'ready') throw new TypeError('Expected offer');
+      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      const ready = new Promise<void>((resolve) => {
+        childPort.addEventListener('message', (event) => {
+          const decoded = workshopTavernHostMessageCodec.decode(
+            (event as MessageEvent<unknown>).data,
+          ).data;
+          if (decoded.type === 'ready') resolve();
+        });
+      });
+      childPort.start();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'handshake',
+        actionId: offer.actionId,
+        capabilities: { pageOwnedChrome: true },
+      }));
+      await ready;
+
+      const capability = externalAuthCapability(frameWindow);
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: capability.bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledWith(href, '_blank');
+      expect(open.mock.calls[0]).toHaveLength(2);
+
+      api.close();
+      expect(modal.querySelector('iframe')).toBeNull();
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+    } finally {
+      open.mockRestore();
+      vi.useRealTimers();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('does not advertise external Auth outside the Tauri host ABI', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const { frameWindow } = await connectOpenModal();
+
+      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+        decodeExternalAuthHostCapability(message) !== null
+      ))).toBe(false);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('revokes external Auth while mutation recovery retains the frame', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const {
+        modal,
+        iframe,
+        frameWindow,
+        childPort,
+        offer,
+      } = await connectOpenModal();
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: externalAuthCapability(frameWindow).bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      controller.invalidateSession();
+      await vi.waitFor(() => expect(iframe.hidden).toBe(true));
+      expect(iframe.isConnected).toBe(true);
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      open.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('revokes external Auth when uninstall retains a mutating frame', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      runtime.open();
+      const {
+        modal,
+        iframe,
+        frameWindow,
+        childPort,
+        offer,
+      } = await connectOpenModal();
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: externalAuthCapability(frameWindow).bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      runtime.uninstall();
+      expect(modal.hidden).toBe(true);
+      expect(iframe.isConnected).toBe(true);
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      open.mockRestore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
