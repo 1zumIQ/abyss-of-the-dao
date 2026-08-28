@@ -221,10 +221,9 @@ event bridge 或 Widget instance。registry replacement 同步更新同 ID metad
 ### [S2.4] 一致展示与有限重构
 
 Workshop 不新增 popover、Modal renderer 或 CSS skin。共享 popover 继续拥有标题、来源/类别 badge、
-primary / alternatives、焦点、Escape、主题和“窥探天道”动作；Workshop 的通用简介只是明确说明
-“当前角色已安装并启用的 Workshop 角色/世界书词条”，不伪造 Wiki 人物简介、realm、详细分类或
-Worldbook 内容摘要。同名 Wiki / Workshop records 通过来源 badge 可辨认，仍使用现有 character/lore
-大类色彩和布局。
+primary / alternatives、焦点、Escape、主题和“窥探天道”动作；Workshop 使用已交付的
+`——「packageDisplayName」` 来源署名，不伪造 Wiki 人物简介、realm、详细分类或 Worldbook 内容摘要。
+同名 Wiki / Workshop records 通过来源 badge 可辨认，仍使用现有 character/lore 大类色彩和布局。
 
 exact Workshop iframe 继续使用已交付的共享 Frame / Media / EmbedModalBridge 与 Workshop
 `WorkshopModalContent`。无图片使用既有 displayName 文本 fallback；没有 Wiki 点赞、分享、收藏、

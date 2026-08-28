@@ -260,7 +260,7 @@ trim、去空、按首次出现去重的 `primaryKeys`，并
 使用 `workshop:${packageId}:${version}:${entryId}` identity；Character / Worldbook 分别复用现有
 character / lore 大类样式。同名时当前安装的 Workshop entry 是 primary，Wiki record 仍作为
 alternative。缺少简介、细类和缩略图时使用 `Workshop · 角色` / `Workshop · 世界书` 来源 badge 与通用
-“当前角色已安装并启用”说明，不伪造 Wiki 元数据；消费侧拼装链接后，点击继续打开 exact
+`——「作品名」` 来源署名，不伪造 Wiki 元数据；消费侧拼装链接后，点击继续打开 exact
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId` 页面，并复用共享 Frame、Media、
 EmbedModalBridge 与文本 fallback。
 

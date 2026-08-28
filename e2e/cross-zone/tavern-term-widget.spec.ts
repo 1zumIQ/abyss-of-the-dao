@@ -389,7 +389,7 @@ test('Tavern widget overlays installed Workshop entries without creating a secon
   await term.click();
   await expect(popover).toHaveCount(1);
   await expect(dialog).toContainText('Workshop · 角色');
-  await expect(dialog).toContainText('当前角色已安装并启用');
+  await expect(dialog).toContainText('——「雪境奇谭」');
   await expect(dialog.getByRole('button', { name: /林雪\s*角色$/u }))
     .toBeVisible();
 
