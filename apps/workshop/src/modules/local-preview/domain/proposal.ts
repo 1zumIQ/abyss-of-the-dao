@@ -1853,7 +1853,7 @@ function resolutionStateEqual(
   if (left.status === 'unsatisfiable' && right.status === 'unsatisfiable') {
     // Solver reasons are frozen deterministic structures; serialized
     // comparison is equivalent to field-wise equality here.
-    return JSON.stringify(left.reasons ?? []) === JSON.stringify(right.reasons ?? []);
+    return JSON.stringify(left.reasons) === JSON.stringify(right.reasons);
   }
   return true;
 }
