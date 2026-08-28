@@ -149,7 +149,7 @@ describe('ConsumerReleaseView', () => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
   });
-  it('renders hero content chips that jump to live showcase anchors', async () => {
+  it('renders a content index that jumps to live showcase anchors', async () => {
     releaseContent.open.mockResolvedValue(overview);
     renderReleaseView();
 
@@ -168,12 +168,12 @@ describe('ConsumerReleaseView', () => {
       expect(href).toMatch(/^#release-showcase-/u);
       expect(document.getElementById(href!.slice(1))).not.toBeNull();
     }
-    // 章节按 图片资源 → 条目 → 样式 → 版本说明 排列(getAllByRole 为文档顺序)。
+    // 章节按 图片资源 → 版本说明 → 条目 → 样式 排列(getAllByRole 为文档顺序)。
     const sectionNames = screen
       .getAllByRole('heading')
       .map((heading) => heading.textContent)
       .filter((name) => ['图片资源', '条目', '样式', '版本说明'].includes(name ?? ''));
-    expect(sectionNames).toEqual(['图片资源', '条目', '样式', '版本说明']);
+    expect(sectionNames).toEqual(['图片资源', '版本说明', '条目', '样式']);
   });
 
   it('uses uninstall wording for the yanked empty state', () => {

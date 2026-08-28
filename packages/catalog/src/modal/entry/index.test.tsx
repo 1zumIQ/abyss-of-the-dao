@@ -431,6 +431,41 @@ describe('ModalEntryLayout', () => {
     expect(closeButton).toHaveFocus();
   });
 
+  it('lets a mobile summary own the sole explicit reveal action', () => {
+    render(
+      <ModalEntryLayout
+        ariaLabel="摘要揭示词条"
+        resetKey="summary-reveal-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
+        mobileRevealInSummary
+        summary={({ canRevealContent, revealContent }) => (
+          <>
+            <h1>摘要揭示词条</h1>
+            {canRevealContent ? (
+              <button type="button" onClick={revealContent}>展开词条正文</button>
+            ) : null}
+          </>
+        )}
+      >
+        <a href="/summary-body-link">摘要正文链接</a>
+      </ModalEntryLayout>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '摘要揭示词条' });
+    const reveal = screen.getByRole('button', { name: '展开词条正文' });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '摘要正文链接' })).not.toBeInTheDocument();
+
+    reveal.focus();
+    fireEvent.click(reveal);
+
+    expect(dialog).toHaveFocus();
+    expect(screen.getByRole('link', { name: '摘要正文链接' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '展开词条正文' }))
+      .not.toBeInTheDocument();
+  });
+
   it('releases the transition guard immediately when reduced motion is requested', () => {
     vi.useFakeTimers();
     setViewportPreferences({ mobile: true, reducedMotion: true });
