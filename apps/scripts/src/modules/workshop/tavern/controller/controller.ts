@@ -616,6 +616,7 @@ export type WorkshopTavernRuntimeEntity = Readonly<{
   entryId: string;
   kind: 'worldbook' | 'character';
   displayName: string;
+  primaryKeys: readonly string[];
   images: readonly ImageV2[];
 }>;
 
@@ -683,6 +684,7 @@ export async function readWorkshopTavernRuntimeEntities(
       entryId: identity.entryId,
       kind: inventory.kind,
       displayName: inventory.displayName,
+      primaryKeys: Object.freeze([...entry.strategy.keys]),
       images: Object.freeze([...inventory.images]),
     }));
   }

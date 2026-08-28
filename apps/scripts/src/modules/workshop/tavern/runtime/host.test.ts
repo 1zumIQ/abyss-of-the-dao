@@ -160,6 +160,7 @@ function runtimeCharacter(
     entryId: entryIdFor(suffix),
     kind: 'character',
     displayName,
+    primaryKeys: [],
     images: [{
       url: `https://images.example/${suffix}.webp`,
       theme: 'default',
