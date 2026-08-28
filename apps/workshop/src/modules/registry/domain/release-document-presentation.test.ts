@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 
 import { describe, expect, it } from 'vitest';
 
@@ -406,11 +407,9 @@ describe('consumer ReleaseDocument presentation', () => {
       0,
     );
     expect(detail.entryId).toBe(entryId(10));
-    expect(detail.allowedImageUrls).toHaveLength(51);
-    expect(detail.allowedImageUrls).toContain(
-      `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
-        + `/assets/${assetSha(60)}.webp`,
-    );
+    expect(detail.presentation).toBe('source');
+    if (detail.presentation !== 'source') throw new Error('Expected source presentation');
+    expect(detail.kind).toBe('regex');
     expect(detail.page.nextOffset).not.toBeNull();
     expect(new TextEncoder().encode(detail.page.source).byteLength)
       .toBeLessThanOrEqual(64 * 1024);
@@ -494,11 +493,16 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(reconstructed).toBe(selectedSource);
   });
 
-  it('pages complete pretty JSON for every normalized entry kind', () => {
+  it('uses modal assets for bounded entries and source pages for oversized or Regex entries', () => {
     const current = fixture();
     const worldbookEntryId = entryId(1);
     const characterEntryId = entryId(2);
     const regexEntryId = entryId(3);
+    const oversizedWorldbookEntryId = entryId(4);
+    const matchingImageUrl = (
+      `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
+      + `/assets/${assetSha(10)}.webp`
+    );
     const document = releaseDocumentWireSchemaV1.parse({
       ...current.document,
       entries: {
@@ -507,7 +511,7 @@ describe('consumer ReleaseDocument presentation', () => {
           defaultEnabled: true,
           content: {
             displayName: '完整世界书',
-            worldbook: worldbookContent(11, '界'.repeat(30_000)),
+            worldbook: worldbookContent(11, 'Worldbook injection body'),
             images: [{
               url: 'https://workshop-content.example/worldbook.webp',
               theme: 'default',
@@ -523,7 +527,7 @@ describe('consumer ReleaseDocument presentation', () => {
             displayName: '完整角色',
             worldbook: worldbookContent(12, 'Character injection body'),
             images: [{
-              url: 'https://workshop-content.example/character.webp',
+              url: matchingImageUrl,
               theme: 'night',
               tags: ['character'],
             }],
@@ -548,21 +552,88 @@ describe('consumer ReleaseDocument presentation', () => {
             promptOnly: false,
           },
         },
+        [oversizedWorldbookEntryId]: {
+          type: 'worldbook',
+          defaultEnabled: true,
+          content: {
+            displayName: '超长世界书',
+            worldbook: worldbookContent(13, '界'.repeat(30_000)),
+            images: [],
+          },
+        },
       },
       ordering: {
         ...current.document.ordering,
-        worldbookOrder: [worldbookEntryId, characterEntryId],
+        worldbookOrder: [
+          worldbookEntryId,
+          characterEntryId,
+          oversizedWorldbookEntryId,
+        ],
         regexOrder: [regexEntryId],
       },
     });
 
-    const decoded = new Map<string, unknown>();
-    const pageCounts = new Map<string, number>();
-    for (const selectedEntryId of [
-      worldbookEntryId,
+    for (const selectedEntryId of [worldbookEntryId, characterEntryId]) {
+      const detail = projectConsumerReleaseEntryDetailPage(
+        contentBaseUrl,
+        packageId,
+        version,
+        document,
+        selectedEntryId,
+        0,
+      );
+      expect(detail.presentation).toBe('modal');
+      if (detail.presentation !== 'modal') throw new Error('Expected modal presentation');
+      expect(detail.allowedImageUrls).toHaveLength(51);
+      expect(detail.allowedImageUrls).toContain(matchingImageUrl);
+      expect(consumerReleaseEntryDetailPageCodec.decode(
+        consumerReleaseEntryDetailPageCodec.encode(detail),
+      ).data).toEqual(detail);
+
+      const decodedAsset = workshopModalAssetCodecV4.decode(detail.asset).data;
+      expect(decodedAsset).toMatchObject({
+        packageId,
+        version,
+        entryId: selectedEntryId,
+        entryType: document.entries[selectedEntryId]?.type,
+        document: document.entries[selectedEntryId]?.content,
+      });
+      if (selectedEntryId === characterEntryId) {
+        expect(decodedAsset.document.images).toEqual([
+          expect.objectContaining({
+            url: matchingImageUrl,
+            width: 64,
+            height: 96,
+          }),
+        ]);
+      }
+    }
+
+    const modalDetail = projectConsumerReleaseEntryDetailPage(
+      contentBaseUrl,
+      packageId,
+      version,
+      document,
       characterEntryId,
-      regexEntryId,
-    ]) {
+      0,
+    );
+    if (modalDetail.presentation !== 'modal') {
+      throw new Error('Expected modal presentation');
+    }
+    expect(() => consumerReleaseEntryDetailPageCodec.encode({
+      ...modalDetail,
+      asset: {
+        ...modalDetail.asset,
+        data: {
+          ...modalDetail.asset.data,
+          entryId: entryId(99),
+        },
+      },
+    })).toThrow(/Modal asset identity must match/u);
+
+    const decodedSources = new Map<string, unknown>();
+    const pageCounts = new Map<string, number>();
+    for (const selectedEntryId of [oversizedWorldbookEntryId, regexEntryId]) {
       let offset = 0;
       let source = '';
       let pages = 0;
@@ -575,9 +646,15 @@ describe('consumer ReleaseDocument presentation', () => {
           selectedEntryId,
           offset,
         );
+        expect(detail.presentation).toBe('source');
+        if (detail.presentation !== 'source') throw new Error('Expected source presentation');
+        expect(detail.kind).toBe(document.entries[selectedEntryId]?.type);
         expect(detail.page.offset).toBe(offset);
         expect(new TextEncoder().encode(detail.page.source).byteLength)
           .toBeLessThanOrEqual(64 * 1024);
+        expect(consumerReleaseEntryDetailPageCodec.decode(
+          consumerReleaseEntryDetailPageCodec.encode(detail),
+        ).data).toEqual(detail);
         source += detail.page.source;
         pages += 1;
         if (detail.page.nextOffset === null) break;
@@ -586,13 +663,14 @@ describe('consumer ReleaseDocument presentation', () => {
       }
       expect(source).toMatch(/^\{\n {2}"/u);
       expect(JSON.parse(source)).toEqual(document.entries[selectedEntryId]?.content);
-      decoded.set(selectedEntryId, JSON.parse(source));
+      decodedSources.set(selectedEntryId, JSON.parse(source));
       pageCounts.set(selectedEntryId, pages);
     }
 
-    expect(pageCounts.get(worldbookEntryId)).toBeGreaterThan(1);
-    expect(decoded.get(worldbookEntryId)).toEqual(expect.objectContaining({
-      displayName: '完整世界书',
+    expect(pageCounts.get(oversizedWorldbookEntryId)).toBeGreaterThan(1);
+    expect(pageCounts.get(regexEntryId)).toBe(1);
+    expect(decodedSources.get(oversizedWorldbookEntryId)).toEqual(expect.objectContaining({
+      displayName: '超长世界书',
       worldbook: expect.objectContaining({
         secondary_keys: ['secondary scope'],
         insertion_order: 100,
@@ -604,17 +682,9 @@ describe('consumer ReleaseDocument presentation', () => {
           triggers: ['normal', 'continue'],
         }),
       }),
-      images: [expect.objectContaining({ theme: 'default', tags: ['worldbook'] })],
+      images: [],
     }));
-    expect(decoded.get(characterEntryId)).toEqual(expect.objectContaining({
-      displayName: '完整角色',
-      worldbook: expect.objectContaining({
-        content: 'Character injection body',
-        extensions: expect.any(Object),
-      }),
-      images: [expect.objectContaining({ theme: 'night', tags: ['character'] })],
-    }));
-    expect(decoded.get(regexEntryId)).toEqual(expect.objectContaining({
+    expect(decodedSources.get(regexEntryId)).toEqual(expect.objectContaining({
       findRegex: '/scope/gi',
       replaceString: 'Regex injection body',
       placement: [1, 2, 5],

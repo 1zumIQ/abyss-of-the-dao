@@ -43,6 +43,8 @@ export type ModalEntryLayoutProps<Image extends ModalMediaImage = ModalMediaImag
   children: ReactNode;
   /** When present, the entry renders as media + content split with the mobile cover choreography. */
   media?: ModalEntryMedia<Image>;
+  /** Let the app summary own the mobile reveal action instead of rendering the shared scroll cue. */
+  mobileRevealInSummary?: boolean;
   controls?: ReactNode;
   beforeContent?: ReactNode;
   closeLabel?: string;
@@ -100,6 +102,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
   summary,
   children,
   media,
+  mobileRevealInSummary = false,
   controls,
   beforeContent,
   closeLabel,
@@ -145,7 +148,11 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
       ? { '--modal-entry-image-aspect': formatAspect(imageAspect) } as CSSProperties
       : undefined
   );
-  const scrollCue = media && isMobileViewport && !isCollapsed && !isCollapsing ? (
+  const scrollCue = media
+    && isMobileViewport
+    && !mobileRevealInSummary
+    && !isCollapsed
+    && !isCollapsing ? (
     <button
       id={scrollCueId}
       ref={cueRef}

@@ -1,8 +1,14 @@
 'use client';
 
+import {
+  BookOpen,
+  Braces,
+  Images,
+  Paintbrush,
+  UserRound,
+} from 'lucide-react';
 import type { Route } from 'next';
-import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import {
   formatBytes,
@@ -36,15 +42,20 @@ function RelationsPanel({ release }: Readonly<{
     ['冲突', release.relations.conflicts],
   ] as const;
   return (
-    <section className="c-panel" aria-labelledby="release-relations-title">
-      <div className="c-panel__head">
-        <h2 className="c-panel__title" id="release-relations-title">依赖与冲突</h2>
-        <span className="c-panel__meta">
+    <section
+      className="c-pub-side-section c-pub-relations-panel"
+      aria-labelledby="release-relations-title"
+    >
+      <div className="c-pub-side-section__head">
+        <h2 className="c-pub-side-section__title" id="release-relations-title">
+          依赖与冲突
+        </h2>
+        <span className="c-pub-side-section__meta">
           {release.relationCounts.dependencies} 项依赖 ·{' '}
           {release.relationCounts.conflicts} 项冲突
         </span>
       </div>
-      <div className="c-panel__body l-stack">
+      <div className="c-pub-side-section__body l-stack">
         <div className="c-pub-relations">
           {groups.map(([title, relations]) => (
             <section key={title}>
@@ -88,15 +99,40 @@ export function ConsumerReleaseView({
   const latestAvailableVersion = history.releases.find(({ availability }) => (
     availability === 'available'
   ))?.version ?? null;
-  // 内容芯片与 showcase 分区共享同一锚点前缀,点击芯片即跳转对应分区。
+  // 内容索引与 showcase 分区共享同一锚点前缀,点击即可跳转对应分区。
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
-  const contentChips = ([
-    ['图片资源', release.contentCounts.assets, 'assets'],
-    ['世界书', release.contentCounts.worldbook, 'entries'],
-    ['角色', release.contentCounts.character, 'entries'],
-    ['正则', release.contentCounts.regex, 'entries'],
-    ['样式', release.contentCounts.styles, 'styles'],
-  ] as const).filter(([, count]) => count > 0);
+  const contentIndex = ([
+    {
+      label: '图片资源',
+      count: release.contentCounts.assets,
+      anchor: 'assets',
+      icon: Images,
+    },
+    {
+      label: '世界书',
+      count: release.contentCounts.worldbook,
+      anchor: 'entries',
+      icon: BookOpen,
+    },
+    {
+      label: '角色',
+      count: release.contentCounts.character,
+      anchor: 'entries',
+      icon: UserRound,
+    },
+    {
+      label: '正则',
+      count: release.contentCounts.regex,
+      anchor: 'entries',
+      icon: Braces,
+    },
+    {
+      label: '样式',
+      count: release.contentCounts.styles,
+      anchor: 'styles',
+      icon: Paintbrush,
+    },
+  ] as const).filter(({ count }) => count > 0);
 
   return (
     <div className="c-pub-release l-container l-stack l-stack--lg">
@@ -107,56 +143,57 @@ export function ConsumerReleaseView({
       </nav>
 
       <header className="c-pub-hero">
-        <div className="c-pub-hero__main">
-          <div className="c-pub-hero__badges">
-            <PackageTypeBadge type={release.type} />
-            <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
-            {release.availability === 'yanked' ? (
-              <RegistryBadge tone="secondary">已撤回</RegistryBadge>
-            ) : isLatest ? (
-              <RegistryBadge tone="secondary">当前版本</RegistryBadge>
-            ) : (
-              <RegistryBadge tone="secondary">历史版本</RegistryBadge>
-            )}
+        <div className="c-pub-hero__heading">
+          <p className="c-pub-hero__kicker" aria-hidden="true">
+            Workshop / Release
+          </p>
+          <div className="c-pub-hero__identity">
+            <div className="c-pub-hero__badges">
+              <PackageTypeBadge type={release.type} />
+              <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
+              {release.availability === 'yanked' ? (
+                <RegistryBadge tone="secondary">已撤回</RegistryBadge>
+              ) : isLatest ? (
+                <RegistryBadge tone="secondary">当前版本</RegistryBadge>
+              ) : (
+                <RegistryBadge tone="secondary">历史版本</RegistryBadge>
+              )}
+            </div>
+            <p className="c-pub-hero__package-id">
+              作品编号：<code>{release.packageId}</code>
+            </p>
           </div>
           <h1 className="c-pub-hero__title">{release.displayName}</h1>
           {release.summary.length > 0 ? (
             <p className="c-pub-hero__summary">{release.summary}</p>
           ) : null}
-          <p className="c-pub-hero__package-id">
-            作品编号：<code>{release.packageId}</code>
-          </p>
         </div>
-        <div className="c-pub-hero__aside">
-          <div className="c-pub-hero__meta">
-            <PublisherIdentity publisher={release.publisher} variant="compact" />
-            <time dateTime={release.publishedAt}>
-              {formatPublishedDate(release.publishedAt)}
-            </time>
-            <span>Size: {formatBytes(release.artifact.byteLength)}</span>
-          </div>
-          <div className="c-pub-hero__controls">
-            <div className="c-pub-hero__actions">{actions}</div>
-            <div className="c-pub-hero__details">
-              {contentChips.length > 0 ? (
-                <nav className="c-pub-chips" aria-label="内容构成">
-                  {contentChips.map(([label, count, anchor]) => (
-                    <a
-                      className="c-pub-chip"
-                      href={`#${regionId}-${anchor}`}
-                      key={`${label}-${anchor}`}
-                    >
-                      <strong>{count}</strong>
-                      {label}
-                    </a>
-                  ))}
-                </nav>
-              ) : null}
-              <PackageDownloadCount count={downloadCount} />
-            </div>
-          </div>
+        <div className="c-pub-hero__actions">{actions}</div>
+        <div className="c-pub-hero__meta">
+          <PublisherIdentity publisher={release.publisher} variant="compact" />
+          <time dateTime={release.publishedAt}>
+            {formatPublishedDate(release.publishedAt)}
+          </time>
+          <span>体积 {formatBytes(release.artifact.byteLength)}</span>
+          <PackageDownloadCount count={downloadCount} />
         </div>
       </header>
+
+      {contentIndex.length > 0 ? (
+        <nav className="c-pub-index" aria-label="内容构成">
+          {contentIndex.map(({ anchor, count, icon: Icon, label }) => (
+            <a
+              className="c-pub-index__item"
+              href={`#${regionId}-${anchor}`}
+              key={`${label}-${anchor}`}
+            >
+              <Icon aria-hidden="true" className="c-pub-index__icon" />
+              <strong>{count}</strong>
+              <span>{label}</span>
+            </a>
+          ))}
+        </nav>
+      ) : null}
 
       {release.availability === 'yanked' ? (
         <section className="c-empty c-pub-empty" role="status" aria-label="版本安装状态">
@@ -216,23 +253,25 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         </ConsumerBackLink>
       </nav>
       <header className="c-pub-hero">
-        <div className="c-pub-hero__main">
-          <div className="c-pub-hero__badges">
-            <PackageTypeBadge type={type} />
-            <RegistryBadge tone="secondary">没有可选择版本</RegistryBadge>
+        <div className="c-pub-hero__heading">
+          <p className="c-pub-hero__kicker" aria-hidden="true">
+            Workshop / Package
+          </p>
+          <div className="c-pub-hero__identity">
+            <div className="c-pub-hero__badges">
+              <PackageTypeBadge type={type} />
+              <RegistryBadge tone="secondary">没有可选择版本</RegistryBadge>
+            </div>
+            <p className="c-pub-hero__package-id">
+              作品编号：<code>{packageId}</code>
+            </p>
           </div>
           <h1 className="c-pub-hero__title">{packageId}</h1>
         </div>
-        <div className="c-pub-hero__aside">
-          <div className="c-pub-hero__meta">
-            <PublisherIdentity publisher={publisher} variant="compact" />
-          </div>
-          <div className="c-pub-hero__controls">
-            <div className="c-pub-hero__actions">{actions}</div>
-            <div className="c-pub-hero__details">
-              <PackageDownloadCount count={downloadCount} />
-            </div>
-          </div>
+        <div className="c-pub-hero__actions">{actions}</div>
+        <div className="c-pub-hero__meta">
+          <PublisherIdentity publisher={publisher} variant="compact" />
+          <PackageDownloadCount count={downloadCount} />
         </div>
       </header>
       <section className="c-empty" role="status">
