@@ -8,6 +8,7 @@ import {
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '../runtime/entry-index-state';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
 import { registerWorkshopSlashCommand } from './slash-command';
 
 import {
@@ -18,6 +19,10 @@ import {
 
 vi.mock('./owner-bridge', () => ({
   createWorkshopTavernOwnerBridge: vi.fn(() => Object.freeze({})),
+}));
+
+vi.mock('./open-button-event', () => ({
+  registerWorkshopOpenButtonEvent: vi.fn(),
 }));
 
 vi.mock('./slash-command', () => ({
@@ -174,6 +179,11 @@ describe('Workshop Tavern global discovery', () => {
     expect(observedPublicApis).toEqual([runtime.api]);
     expect(registerWorkshopSlashCommand).toHaveBeenCalledTimes(2);
     expect(registerWorkshopSlashCommand).toHaveBeenCalledWith(
+      bootstrapSourceWindow,
+      runtime.open,
+    );
+    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledTimes(2);
+    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledWith(
       bootstrapSourceWindow,
       runtime.open,
     );
