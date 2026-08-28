@@ -1096,6 +1096,19 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     name: /Tavern 已连接.*关闭 Workshop/u,
   });
   await expect(pageCloseButton).toBeVisible();
+  const captureAction = surface.getByRole('button', {
+    name: '读取当前角色',
+    exact: true,
+  });
+  await expect(captureAction).toHaveCount(1);
+  await expect(captureAction).toBeVisible();
+  const configurationHeading = surface.getByRole('heading', {
+    level: 1,
+    name: '配置',
+    exact: true,
+  });
+  await expect(configurationHeading).toHaveCount(1);
+  await expect(configurationHeading).toBeVisible();
   await expect(modal.getByRole('status')).toBeHidden();
   await expect(modal.getByRole('button', { name: '关闭', exact: true }))
     .toBeHidden();

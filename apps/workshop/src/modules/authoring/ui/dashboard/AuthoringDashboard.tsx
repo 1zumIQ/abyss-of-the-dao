@@ -145,7 +145,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
           }),
         } : undefined}
       />
-      <header className="c-page-head c-page-head--landing c-dashboard__page-head">
+      <header className="c-page-head c-page-head--landing c-page-head--mobile-hidden c-dashboard__page-head">
         <div className="c-page-head__copy">
           <h1 className="c-page-head__title">创作中心</h1>
           <p className="c-page-head__description">

@@ -887,6 +887,10 @@ button.c-stat:hover {
     gap: var(--space-4);
   }
 
+  .c-page-head.c-page-head--mobile-hidden {
+    display: none;
+  }
+
   .c-page-head__actions {
     width: 100%;
   }

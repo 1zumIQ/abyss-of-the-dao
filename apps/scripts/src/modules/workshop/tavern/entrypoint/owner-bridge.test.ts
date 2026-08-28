@@ -57,8 +57,18 @@ function setCharacterEditorJsonData(value: string): void {
   document.body.replaceChildren(field);
 }
 
-function persistedWorldbookList(names: readonly string[]): readonly unknown[] {
-  return names.map((name) => ({ file_id: name }));
+function persistedTavernSettings(
+  worldbookNames: readonly string[],
+  charLore: readonly unknown[] = [],
+): Readonly<Record<string, unknown>> {
+  return {
+    settings: JSON.stringify({
+      world_info_settings: {
+        world_info: { charLore },
+      },
+    }),
+    world_names: worldbookNames,
+  };
 }
 
 function persistedWorldbookEntry(
@@ -164,6 +174,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
             },
           },
         }),
+        world_names: [],
       }),
     }));
     const source = {
@@ -374,6 +385,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
             },
           },
         }),
+        world_names: [],
       }),
     });
 
@@ -707,6 +719,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
                 },
               },
             }),
+            world_names: [],
           },
     }));
     const source = {
@@ -1159,7 +1172,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('replaceTavernRegexes');
   });
 
-  it('projects Worldbook entries from persistent bytes instead of the JSR cache', async () => {
+  it('projects Worldbook entries from persisted settings when the list route is absent', async () => {
     const cachedWorldbook = vi.fn(() => {
       throw new TypeError('The cached JSR projection must not be used');
     });
@@ -1179,6 +1192,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
         }),
       },
     };
+    const fetch = vi.fn(async (pathname: string) => {
+      if (pathname === '/api/settings/get') {
+        return {
+          ok: true,
+          json: async () => persistedTavernSettings(['Managed']),
+        };
+      }
+      if (pathname === '/api/worldinfo/get') {
+        return { ok: true, json: async () => persistedData };
+      }
+      return { ok: false };
+    });
     const source = {
       eventOn: vi.fn(),
       getCurrentCharacterId: vi.fn(),
@@ -1188,12 +1213,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       getWorldbook: cachedWorldbook,
       createOrReplaceWorldbook: vi.fn(),
       builtin: { saveSettings: vi.fn(async () => undefined) },
-      fetch: vi.fn(async (pathname: string) => ({
-        ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(['Managed'])
-          : persistedData,
-      })),
+      fetch,
       SillyTavern: { getContext: () => ({}) },
     } as unknown as Window;
     const bridge = createWorkshopTavernOwnerBridge(
@@ -1223,6 +1243,42 @@ describe('Workshop Tavern lifecycle bridge', () => {
       { uid: 2, name: 'Later' },
     ]);
     expect(cachedWorldbook).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([pathname]) => pathname)).toEqual([
+      '/api/settings/get',
+      '/api/settings/get',
+      '/api/worldinfo/get',
+    ]);
+  });
+
+  it.each([
+    ['missing names', {
+      settings: persistedTavernSettings([]).settings,
+    }],
+    ['invalid names', persistedTavernSettings(['Managed\u0000'])],
+    ['too many names', persistedTavernSettings(
+      Array.from({ length: 4_097 }, (_, index) => `Worldbook ${index}`),
+    )],
+  ] as const)('rejects persisted settings with %s', async (_, responseData) => {
+    const source = {
+      eventOn: vi.fn(),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      builtin: { saveSettings: vi.fn(async () => undefined) },
+      fetch: vi.fn(async () => ({
+        ok: true,
+        json: async () => responseData,
+      })),
+      SillyTavern: { getContext: () => ({}) },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source),
+    );
+
+    await expect((bridge.getWorldbookNames as () => Promise<unknown>)())
+      .rejects.toThrow('settings persistence was not confirmed');
   });
 
   it('reads raw managed Worldbooks and rejects owner-boundary target races', async () => {
@@ -1247,8 +1303,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(currentNames)
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(currentNames)
           : currentData,
       })),
       SillyTavern: {
@@ -1295,7 +1351,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(await readSnapshot('Managed')).toEqual({ status: 'absent' });
     currentNames = ['Managed', 'Managed'];
     await expect(readSnapshot('Managed')).rejects.toThrow(
-      'Worldbook names are incompatible',
+      'settings persistence was not confirmed',
     );
     currentNames = ['Managed'];
     await expect(replace(
@@ -1690,8 +1746,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(['Primary'])
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(['Primary'])
           : persistedData,
       })),
       SillyTavern: {
@@ -1761,8 +1817,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(currentData === null ? [] : ['Primary'])
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(currentData === null ? [] : ['Primary'])
           : currentData,
       })),
       SillyTavern: {
@@ -1828,8 +1884,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(['Primary'])
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(['Primary'])
           : persistedData,
       })),
       SillyTavern: {
@@ -1893,8 +1949,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => ({
         ok: true,
-        json: async () => pathname === '/api/worldinfo/list'
-          ? persistedWorldbookList(['Primary'])
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(['Primary'])
           : backendData,
       })),
       SillyTavern: { getContext: () => ({}) },
@@ -1937,8 +1993,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     };
     const backendData = targetData;
     const readPersisted = vi.fn(async (pathname: string) => {
-      const responseData = pathname === '/api/worldinfo/list'
-        ? persistedWorldbookList(['Managed'])
+      const responseData = pathname === '/api/settings/get'
+        ? persistedTavernSettings(['Managed'])
         : backendData;
       return {
         ok: true,
@@ -2030,10 +2086,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       rebindCharWorldbooks: vi.fn(),
       builtin: { saveSettings: vi.fn(async () => undefined) },
       fetch: vi.fn(async (pathname: string) => {
-        if (pathname === '/api/worldinfo/list') {
+        if (pathname === '/api/settings/get') {
           return {
             ok: true,
-            json: async () => persistedWorldbookList(['Primary']),
+            json: async () => persistedTavernSettings(['Primary']),
           };
         }
         worldbookReadCount += 1;

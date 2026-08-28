@@ -962,12 +962,6 @@
     gap: var(--space-4);
   }
 
-  /* 创作入口已迁入顶栏 Plus action,页头整体由顶栏替代。
-     用元素+类提升特异性,避免被全局样式表中后注入的同名基础规则(如 .c-page-head)覆盖。 */
-  header.c-dashboard__page-head {
-    display: none;
-  }
-
   .c-dashboard-overview__stats,
   .c-dashboard-skel__stats {
     grid-template-columns: repeat(6, minmax(0, 1fr));
