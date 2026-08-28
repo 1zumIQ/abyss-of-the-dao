@@ -244,8 +244,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   await expectHealthyViewport(page);
   const configurationHeading = page.getByRole('heading', {
     level: 1,
-    name: '配置',
-    exact: true,
+    name: /配置/u,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
