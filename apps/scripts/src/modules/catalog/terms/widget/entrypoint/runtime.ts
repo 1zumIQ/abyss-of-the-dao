@@ -44,6 +44,10 @@ import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/catalog/embed/pro
 import { getHostThemeObserver, type HostThemeObserver } from '@/modules/catalog/embed';
 import { createAbortTimeoutSignal } from './abort-timeout';
 import {
+  attachWorkshopEntrySource,
+  type WorkshopTermOverlay,
+} from './workshop-entry-source';
+import {
   TERM_TAG,
   unwrapWidgetTerms,
   WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE,
@@ -113,6 +117,7 @@ type RegisteredTermRecord = {
   record: TermRecord;
   safeHref?: string;
   safeEmbedHref?: string;
+  source: 'wiki' | 'workshop';
 };
 
 type WidgetState = {
@@ -1287,12 +1292,12 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   const registryKeys = registerRecords(
     id,
     index.records,
+    'wiki',
     allowedOrigins,
-    origin,
     index.canonicalOrigin,
     appOrigin,
   );
-  const matcher = createTermMatcher(index);
+  let activeMatcher = createTermMatcher(index);
   const instanceRef: { current?: InternalWidgetInstance } = {};
   const observerOptions: MutationObserverInit = {
     childList: true,
@@ -1338,7 +1343,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     widgetId: id,
     root,
     scanRules: scanContext.scanRules,
-    matcher,
+    matcher: activeMatcher,
     tavernBridge: scanContext.tavernBridge,
     binding,
     eventBridge,
@@ -1346,7 +1351,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
       widgetId: id,
       root,
       getRecord(recordId) {
-        return matcher.getRecord(recordId);
+        return activeMatcher.getRecord(recordId);
       },
     }),
     maxMatchesPerRoot: options.maxMatchesPerRoot,
@@ -1386,6 +1391,45 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     observer.observe(root, observerOptions);
     instances.set(id, instance);
     refresh();
+    let workshopOverlay: WorkshopTermOverlay | undefined;
+    const workshopEntrySource = attachWorkshopEntrySource({
+      sourceWindow: window,
+      onChange(nextOverlay) {
+        const currentInstance = instanceRef.current;
+        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+          return;
+        }
+        if (!workshopOverlay && !nextOverlay) {
+          return;
+        }
+
+        workshopOverlay = nextOverlay;
+        removeTermPopoverSurfacesForInstance(id);
+
+        const nextAllowedOrigins = new Set(allowedOrigins);
+        if (nextOverlay) {
+          nextAllowedOrigins.add(nextOverlay.workshopOrigin);
+          sealTrustedEmbedOrigins(nextAllowedOrigins);
+        }
+        replaceRegisteredRecords({
+          instance: currentInstance,
+          wikiRecords: index.records,
+          workshopRecords: nextOverlay?.records ?? [],
+          allowedOrigins: nextAllowedOrigins,
+          canonicalOrigin: index.canonicalOrigin,
+          appOrigin,
+        });
+
+        activeMatcher = createTermMatcher({
+          ...index,
+          records: [...index.records, ...(nextOverlay?.records ?? [])],
+        });
+        highlightController.replaceMatcher(activeMatcher);
+      },
+    });
+    instance.eventStops.push(() => {
+      workshopEntrySource.dispose();
+    });
   } catch (error) {
     rollbackInstall(instance);
     throw error;
@@ -1615,8 +1659,8 @@ function stampOneTermElement(termElement: Element, instanceId: string): void {
 function registerRecords(
   instanceId: string,
   records: readonly TermRecord[],
+  source: RegisteredTermRecord['source'],
   allowedOrigins: ReadonlySet<string>,
-  origin: string,
   canonicalOrigin: string,
   appOrigin: string,
 ): Set<string> {
@@ -1626,13 +1670,51 @@ function registerRecords(
     const key = registryKey(instanceId, record.id);
     recordRegistry.set(key, {
       record,
-      safeHref: sanitizeRecordLink(record.href, appOrigin, canonicalOrigin, allowedOrigins),
-      safeEmbedHref: sanitizeRecordLink(record.embedHref, appOrigin, canonicalOrigin, allowedOrigins),
+      safeHref: source === 'wiki'
+        ? sanitizeRecordLink(record.href, appOrigin, canonicalOrigin, allowedOrigins)
+        : sanitizeHttpUrl(record.href, { allowedOrigins }),
+      safeEmbedHref: source === 'wiki'
+        ? sanitizeRecordLink(record.embedHref, appOrigin, canonicalOrigin, allowedOrigins)
+        : sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
+      source,
     });
     registryKeys.add(key);
   }
 
   return registryKeys;
+}
+
+function replaceRegisteredRecords(options: {
+  instance: InternalWidgetInstance;
+  wikiRecords: readonly TermRecord[];
+  workshopRecords: readonly TermRecord[];
+  allowedOrigins: ReadonlySet<string>;
+  canonicalOrigin: string;
+  appOrigin: string;
+}): void {
+  for (const key of options.instance.registryKeys) {
+    recordRegistry.delete(key);
+  }
+
+  const nextKeys = registerRecords(
+    options.instance.id,
+    options.wikiRecords,
+    'wiki',
+    options.allowedOrigins,
+    options.canonicalOrigin,
+    options.appOrigin,
+  );
+  for (const key of registerRecords(
+    options.instance.id,
+    options.workshopRecords,
+    'workshop',
+    options.allowedOrigins,
+    options.canonicalOrigin,
+    options.appOrigin,
+  )) {
+    nextKeys.add(key);
+  }
+  options.instance.registryKeys = nextKeys;
 }
 
 function registryKey(instanceId: string, recordId: string): string {
@@ -1695,12 +1777,17 @@ function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
   return Object.keys(bridge).length > 0 ? bridge : undefined;
 }
 
-function kindLabelForRecord(record: TermRecord): string {
-  if (record.kind === 'character') {
+function kindLabelForRecord(registeredRecord: RegisteredTermRecord): string {
+  if (registeredRecord.source === 'workshop') {
+    return registeredRecord.record.kind === 'character'
+      ? 'Workshop · 角色'
+      : 'Workshop · 世界书';
+  }
+  if (registeredRecord.record.kind === 'character') {
     return '角色';
   }
 
-  const category = record.category?.trim();
+  const category = registeredRecord.record.category?.trim();
   return category || '设定';
 }
 
@@ -1806,7 +1893,7 @@ function termPopoverRecord(registeredRecord: RegisteredTermRecord): TermPopoverR
     embedHref: registeredRecord.safeEmbedHref,
     summary: registeredRecord.record.summary,
     category: registeredRecord.record.category,
-    badgeLabel: kindLabelForRecord(registeredRecord.record),
+    badgeLabel: kindLabelForRecord(registeredRecord),
     actionAvailable: Boolean(registeredRecord.safeEmbedHref),
   };
 }
@@ -1911,6 +1998,25 @@ function removeTransientElementsForInstance(instanceId: string): void {
       return;
     }
     removeTermPopoverSurface(element as HTMLElement);
+  });
+}
+
+function removeTermPopoverSurfacesForInstance(instanceId: string): void {
+  const warm = warmedEmbedFrames.get(document);
+  if (warm?.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+    clearWarmedEmbedFrame(document);
+  }
+
+  document.querySelectorAll('dao-modal-frame[data-frame-warming="true"]').forEach((element) => {
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+      removeModalFrameElement(element);
+    }
+  });
+
+  document.querySelectorAll('dao-term-popover').forEach((element) => {
+    if (element.getAttribute(WIDGET_ID_ATTRIBUTE) === instanceId) {
+      removeTermPopoverSurface(element as HTMLElement);
+    }
   });
 }
 
@@ -2030,7 +2136,10 @@ function originForUrl(url: string): string {
 }
 
 function isEmbedCloseSurfaceRoute(path: string): boolean {
-  return path === '/embed/not-found' || path === '/embed/error';
+  return path === '/embed/not-found'
+    || path === '/embed/error'
+    || path === '/workshop/embed/not-found'
+    || path === '/workshop/embed/error';
 }
 
 function supportsWidgetRuntime(): boolean {

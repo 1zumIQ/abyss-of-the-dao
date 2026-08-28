@@ -1470,28 +1470,77 @@ build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 
 的完整八成员 replacement；缺失、重复和不可观测状态不可应用，旧 nullable source plan 在
 session codec 边界失败关闭。
 
-Controller 的显式安装函数创建并冻结唯一的 `window.__DaoyuanWorkshopRuntime__`，将 host
-生命周期、`characters` 与唯一冻结的 `.api` facade 收拢到同一个内部 singleton；Host 只挂载
-该内部 Runtime。Bootstrap 必须通过 JS-Slash-Runner 的
+### 8.29 D-017a：公共 entry snapshot 与 term-widget overlay
+
+状态：**已实现**。
+
+Controller 的显式安装函数创建并冻结唯一的 `window.__DaoyuanWorkshopRuntime__`，将 Host 生命周期、
+content runtime 与唯一冻结的 `.api` facade 收拢到同一个内部 singleton；Host 只挂载该内部 Runtime。
+Bootstrap 必须通过 JS-Slash-Runner 的
 `initializeGlobal('DaoyuanWorkshopAPI', runtime.api)` 成为公开名称的唯一写入者，并在注册 bridge
 前拒绝缺失 publisher 或外部名称碰撞。两个旧全局 `window.workshop` 与
-`window.DaoYuanWorkshop` 不保留。`.api` 只暴露 `open()` 与异步 `getImages()`；公开 `open()`
-与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用与官方按钮进入同一
-modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridge 或 `characters`。
+`window.DaoYuanWorkshop` 不保留。`.api` 精确暴露 `open()`、异步 `getEntry()` 与异步
+`getImages()`；公开 `open()` 与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用
+与官方按钮进入同一 modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridge、
+characters 或 entry subscription。bootstrap 只在该 API identity 首次成功 publication 后发出一次既有
+无 payload internal entry-state invalidation；重复 same-value publish 和失败 publication 均不发出，
+从而在不增加公共协议的前提下唤醒已经先安装的 term source。
 
 第三方先用 JS-Slash-Runner 的 `waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现公开入口，再调用
-`getImages()` 等待 Host 当前角色代的刷新。发现就绪与数据就绪是两层协议；不增加固定延迟、轮询、
-状态事件或第二个 ready facade。等待期间若角色代被取代，调用继续跟随最新代，过期扫描不会发布或
-返回。当前角色可信结果没有图片、Workshop 数据不能安全投影索引、宿主读取失败、旧 facade 已失效时，
-分别拒绝 `WORKSHOP_IMAGES_EMPTY`、`WORKSHOP_IMAGES_INVALID`、`WORKSHOP_IMAGES_READ_FAILED`、
-`WORKSHOP_API_STALE`；只公开稳定 `code`，内部阶段、标识和原始异常仍由现有诊断 owner 持有。角色代或
-bridge 被取代不形成公共错误，而由同一次调用透明跟随。卸载使旧 facade 永久失效；重新安装会创建并
-发布新的冻结身份。公共图片索引从当前角色有效
-Workshop managed Worldbook、binding 与 ledger 读取所有 enabled Worldbook/Character：普通
-Worldbook 映射为 `sect`，Character 映射为 `character`，exact Image 原样注册；同名跨类型冲突
-导致整次刷新失败关闭。随机候选则独立筛选 Character，普通 Worldbook 即使有图片也不会进入 rand。
-Image URL 在写入 ledger 前必须与签名 ReleaseDocument、manifest Blob 精确绑定，相同 release
-只有在既有 ledger 元数据完整一致时才可免传 artifact。
+`getEntry()` / `getImages()` 等待 Host 当前角色代的内容刷新。发现就绪与数据就绪是两层协议；不增加
+固定延迟、第三方轮询、公开状态事件或第二个 ready facade。等待期间若角色代被取代，调用继续跟随最新
+代，过期扫描不会发布或返回。两个方法共享一个 current attempt 和同一份冻结 content snapshot；每代只
+调用一次 `readWorkshopTavernRuntimeEntities()`，公共读取不扫描 Ledger / Worldbook / Registry、不发
+网络请求，也不 clone 或重建 index。完整输入与 origin 未变化时复用 content projection；仅图片变化时
+entry metadata snapshot 与其不透明 `revision` 保持不变。
+
+`getEntry()` 返回 current-only v1 Envelope，包含 `revision + workshopOrigin + entries`。每个 enabled
+Workshop managed Character / Worldbook 只投影
+`packageId + version + entryId + kind + displayName + href + embedHref`；当前角色关联、binding、ledger、
+marker 和物理 inventory 必须完整闭合。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、
+Worldbook keys / 正文、图片字节、ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
+合法空集合成功返回 `entries: []`；非法 entry 状态与宿主读取失败分别拒绝
+`WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`。
+
+公共图片索引从同一 verified scan 读取所有 enabled Worldbook/Character：普通 Worldbook 映射为
+`sect`，Character 映射为 `character`，exact Image 原样注册；同名跨类型冲突只让图片投影失败关闭，
+不抹掉已经校验通过的 exact entry index。没有图片的 enabled entry 仍可由 `getEntry()` 返回，而
+`getImages()` 可拒绝 `WORKSHOP_IMAGES_EMPTY`。其它图片失败为 `WORKSHOP_IMAGES_INVALID` 或
+`WORKSHOP_IMAGES_READ_FAILED`；旧 facade 上的两个 async 方法都拒绝 `WORKSHOP_API_STALE`。公开错误只
+承诺稳定 `code`，内部阶段、标识和原始异常仍由现有诊断 owner 持有。随机候选独立筛选 Character，
+普通 Worldbook 即使有图片也不会进入 rand。Image URL 在写入 ledger 前必须与签名 ReleaseDocument、
+manifest Blob 精确绑定，相同 release 只有在既有 ledger 元数据完整一致时才可免传 artifact。
+
+Host 一旦收到真正进入 `mutating` 的 apply 状态就 supersede 写入前的 content attempt。成功与进入
+mutating 后的任意失败（包括 partial apply）都执行 fresh authoritative scan；preflight 或确认零写入且
+从未 mutating 的失败不额外刷新。这样 entry、图片与随机候选只会在同一 fresh materialization 后共同
+更新，不把写入前缓存当作失败 fallback。mutation 中的 chat changes 只合并到一个
+`contentRefreshPending` boolean：terminal 前变化由 mandatory terminal scan 覆盖；terminal 后、该 scan
+在途时的新变化 supersede 它；terminal ACK 或 deferred bridge activation 最终只启动一次最新状态 scan，
+不按事件数量排队或重复读取。
+
+同 bundle 的 term-widget 仍先安装静态 Wiki TermIndex，再用共享 codec 从 `unknown` 解码
+`getEntry()`，并独立验证 `workshopOrigin` 是否符合既有 first-party / local origin policy。Host 仅在 entry
+终态键变化时发出不携带数据的 Scripts-internal event；它不是公共 subscription。accepted `revision`
+变化时，Widget 把 Workshop records 作为 overlay 合并进现有 Wiki records，只编译一个 matcher，并由
+原 streaming controller 和 MutationObserver 完成一次 reconciliation。相同 revision 不重建 matcher、
+不注册 records、也不扫描 DOM；缺 API、非法 envelope、origin 拒绝、读取失败、stale 或 uninstall 都
+原子清掉 Workshop records 并回到 Wiki-only，迟到 Promise 由 request epoch 丢弃。
+
+合法 `entries: []` 仍推进 source 记录的 API identity / revision，但不产生空 overlay。当前已经是
+Wiki-only 时，runtime 在 registry replacement、matcher compilation、popover cleanup 和 page reconcile
+之前返回；从非空 Workshop overlay 变为空时才执行一次必要 removal。entry codec 的浏览器闭包只通过
+`workshop-dymod/identity-contracts` 读取 package / stable version / entry / display-name identity，并通过
+`images/limits` 读取文本长度常量；不导入宽 `workshop-dymod/contracts`、`semver` 或 artifact verifier。
+
+Workshop record 的唯一 literal term 是 `displayName`，ID 为
+`workshop:${packageId}:${version}:${entryId}`；Character 复用 `character` 大类，Worldbook 复用 `lore`
+大类，`priority: 0` 让当前安装的 Workshop record 成为同名 primary，同时保留 Wiki alternative。共享
+popover 在缺少简介、细类和缩略图时显示诚实的通用说明与 `Workshop · 角色` / `Workshop · 世界书`
+来源 badge，仍复用同一焦点、Escape、主题与 modal action，不复制第二套 Widget、popover、CSS、modal
+renderer 或状态机。`embedHref` 固定为
+`/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；exact page 继续从固定 Registry
+snapshot 验证签名 ReleaseDocument，并使用共享 Frame / Media / EmbedModalBridge 与文本 fallback。
 `randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
 tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
 Scripts 发布前证据。

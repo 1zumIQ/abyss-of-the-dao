@@ -1,4 +1,4 @@
 export * from './artifact-verifier';
-export * from './characters';
+export * from './content';
 export * from './contracts';
 export * from './host';

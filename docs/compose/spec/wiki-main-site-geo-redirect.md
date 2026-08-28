@@ -32,19 +32,20 @@ commits: 8f3c48208..e71b32cd1
 > phase 同步编排抽入 `packages/cloudflare-waf` 的 `./sync`；本 spec 的 S2.2
 > 相应更新为站点 sync 调用共享编排 `syncCloudflareWafPhases`，行为契约不变。
 
-# Wiki 主域 CN 地理重定向
+# Wiki 对外入口 CN 地理重定向
 
 ## Report
 
 **What was built** — `mayuworld.com` zone 新增一条 Cloudflare WAF 托管规则
-（ref `daoyuan_wiki_site_geo_redirect`，`apps/wiki/tooling/firewall/` 新站点防火墙
-模块持有）：`daoyuan.mayuworld.com` 主域全部路径（含 `/workshop*` 与
-`/workshop-static*` 路由，用户已确认纳入范围）来源 IP 国家为 CN 时，302 重定向到
+（ref `daoyuan_wiki_site_geo_redirect`，`apps/wiki/tooling/firewall/` 站点防火墙
+模块持有）：Production `daoyuan.mayuworld.com` 与 Preview
+`preview.example.com` 两个 Wiki 用户入口的全部路径（含 `/workshop*` 与
+`/workshop-static*` 路由）来源 IP 国家为 CN 时，302 重定向到
 `https://status.daoyuan.mayuworld.com`，丢弃 path 与 query（静态 value 精确
-跳转到状态页根路径，2026-08-11 实测确认）；非 CN 来源正常放行。条件为精确 host
-`http.host eq "daoyuan.mayuworld.com"` 与 `ip.geoip.country eq "CN"`，精确 host
-匹配天然排除 `cdn.*`、`workshop-objects.*`、`preview.*`、`check-ip.mayuworld.com`
-等子域名；无法判定国家视为非 CN，正常放行（fail-open）。仅同步 Cloudflare WAF，
+跳转到状态页根路径，2026-08-11 实测确认）；非 CN 来源正常放行。两个 condition
+group 分别精确匹配 Production 与 Preview host，并同时要求
+`ip.geoip.country eq "CN"`；其它子域名不受影响。无法判定国家视为非 CN，正常放行
+（fail-open）。仅同步 Cloudflare WAF，
 Vercel Project Firewall 与 applause 五条托管规则（`daoyuan_wiki_applause_*`）
 保持不变。
 
@@ -78,8 +79,8 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
    已预留 `mitigate.redirect`（Vercel shape），本次将其映射到 Cloudflare
    `action_parameters.from_value`（status_code / `target_url.value` /
    `preserve_query_string`）。
-2. 精确 host `http.host eq` 使子域名豁免成为结构性保证（无需路径排除），
-   `daoyuan.mayuworld.com/**` 的全路径范围由用户确认。
+2. 两个精确 `http.host eq` 条件使其它子域名豁免成为结构性保证（无需路径排除），
+   Production 与 Preview Wiki 用户入口的全路径都在范围内。
 3. **首次 `--apply` 失败教训**：初版按直觉写了 `target_url.url` 并带了
    `preserve_path_suffix`，被 Rulesets API 以 `unknown field "url"` 拒绝。
    官方 schema 的静态 URL 字段是 `target_url.value`（动态用 `expression`），
@@ -115,15 +116,14 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
 
 `mayuworld.com` 是单一 Cloudflare zone，WAF 规则按 `http.host` 表达式作用于同一
 zone 下的所有域名。当前 zone 内只有 applause API 的五条托管规则
-（`daoyuan_wiki_applause_*`），主域 `daoyuan.mayuworld.com`（含其上承载的
-Workshop `/workshop*`、`/workshop-static*` 路由）没有任何地理访问边界：CN
-来源 IP 的访客可以直接访问主站与 Workshop。
+（`daoyuan_wiki_applause_*`），Production 与 Preview Wiki 用户入口（含其上承载的
+Workshop `/workshop*`、`/workshop-static*` 路由）需要共享同一地理访问边界。
 
-需要增加一条规则：`daoyuan.mayuworld.com` 主域的所有路径，若来源 IP 的国家是
-CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`（非 CN
-来源正常放行）；同时不得影响同 zone 下的子域名（`cdn.daoyuan.mayuworld.com`、
-`workshop-objects.daoyuan.mayuworld.com`、
-`preview.example.com`、`check-ip.mayuworld.com`）。
+规则同时覆盖 `daoyuan.mayuworld.com` 与 `preview.example.com` 的所有
+路径：若来源 IP 的国家是 CN，一律 302 重定向到状态页
+`https://status.daoyuan.mayuworld.com`（非 CN 来源正常放行）；同时不得影响同 zone
+下的其它子域名（如 `cdn.daoyuan.mayuworld.com`、
+`workshop-objects.daoyuan.mayuworld.com` 与 `check-ip.mayuworld.com`）。
 
 ## [S2] Design
 
@@ -159,9 +159,8 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`（�
 
 - `site-firewall-config.ts`：托管规则清单，当前一条：
   - name `Main site CN geo redirect`；active `true`；
-  - conditionGroup：`{ type: 'environment', op: 'eq', value: 'production' }`
-    （翻译为精确 host `http.host eq "daoyuan.mayuworld.com"`，天然排除全部
-    子域名）与 `{ type: 'country', op: 'eq', value: 'CN' }`；
+  - 两个 condition group 分别组合 `environment = production|preview` 与
+    `country = CN`，翻译为两个精确 host 分支，天然排除其它子域名；
   - action：`{ mitigate: { action: 'redirect', redirect: { location:
     'https://status.daoyuan.mayuworld.com', permanent: false,
     preserveQueryString: false } } }`。
@@ -185,9 +184,10 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`（�
 | --- | --- |
 | `daoyuan.mayuworld.com/**` CN 来源 | `302` → `https://status.daoyuan.mayuworld.com`（根路径，丢弃 path 与 query；2026-08-11 实测） |
 | `daoyuan.mayuworld.com/**` 非 CN 来源 | 正常放行 |
-| `cdn.*` / `workshop-objects.*` / `preview.*` / `check-ip.mayuworld.com` | 不受影响（host 精确匹配） |
+| `preview.example.com/**` CN 来源 | 同样 `302` 到状态页根路径 |
+| `preview.example.com/**` 非 CN 来源 | 正常放行 |
+| `cdn.*` / `workshop-objects.*` / `check-ip.mayuworld.com` 等其它子域名 | 不受影响（host 精确匹配） |
 | 无法判定国家 | 视为非 CN，正常放行（fail-open） |
-| `preview.example.com` | 不重定向（仅生产主域） |
 
 ## [S3] Out of Scope
 
@@ -210,7 +210,7 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`（�
   drift；unmanaged（applause）规则 preservation 不变；根与 wiki package.json
   脚本可用（covers: S2.2; depends: T1）
 - [x] T3: 行为契约测试（表达式、preservation、共存）— acceptance: 表达式含
-  `http.host eq "daoyuan.mayuworld.com"` 与 `ip.geoip.country eq "CN"`；
+  Production 与 Preview 两个精确 host 分支及各自的 `ip.geoip.country eq "CN"`；
   重定向参数为 302 / `target_url.value` / 不保留 query；子域名与未知国家语义按
   S2.3（covers: S2.2, S2.3; depends: T2）
 - [x] T4: 文档交付 — acceptance: 本 spec 在交付时填写 Report 与 commits；

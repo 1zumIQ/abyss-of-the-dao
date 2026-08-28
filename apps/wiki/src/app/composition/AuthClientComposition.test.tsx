@@ -431,13 +431,16 @@ describe('AuthProvider', () => {
     ).toHaveAttribute('aria-current', 'page');
     const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
     expect(login).toBeDisabled();
+    expect(screen.getByText(
+      '使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。',
+    )).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '我已阅读并同意' })).not.toBeChecked();
-    expect(screen.getByRole('link', { name: '《道渊 WIKI 用户协议》' }))
-      .toHaveAttribute('href', '/legal/terms');
-    expect(screen.getByRole('link', { name: '《道渊WIKI 隐私政策》' }))
-      .toHaveAttribute('href', '/legal/privacy');
-    expect(screen.getByRole('link', { name: '《道渊 WIKI 免责声明》' }))
+    expect(screen.getByRole('link', { name: '《免责声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
+    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+      .not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',
       credentials: 'include',
@@ -537,6 +540,12 @@ describe('AuthProvider', () => {
     const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
     expect(login).toBeDisabled();
     expect(window.open).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: '《免责声明》' }))
+      .toHaveAttribute('href', '/legal/disclaimer');
+    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+      .not.toBeInTheDocument();
     await clickDiscordLogin();
 
     expect(window.open).toHaveBeenCalledWith(

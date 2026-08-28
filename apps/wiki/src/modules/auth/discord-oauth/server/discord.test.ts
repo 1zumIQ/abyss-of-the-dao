@@ -16,14 +16,14 @@ const config: DiscordOAuthRuntimeConfig = {
 };
 
 describe('Discord OAuth client', () => {
-  it('requests only identify and guilds with state and PKCE', () => {
+  it('requests only identify with state and PKCE', () => {
     const url = new URL(createDiscordAuthorizeUrl(config, {
       state: 'state_value_abcdefghijklmnopqrstuvwxyz',
       challenge: 'challenge_value_abcdefghijklmnopqrstuvwxyz012345',
     }));
     expect(url.origin).toBe('https://discord.com');
     expect(url.pathname).toBe('/oauth2/authorize');
-    expect(url.searchParams.get('scope')).toBe('identify guilds');
+    expect(url.searchParams.get('scope')).toBe('identify');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('redirect_uri')).toBe(config.callbackUrl);
   });
@@ -35,7 +35,7 @@ describe('Discord OAuth client', () => {
         return Response.json({
           access_token: 'access_token_value_long_enough',
           token_type: 'Bearer',
-          scope: 'identify guilds',
+          scope: 'identify',
           expires_in: 604800,
         });
       }
@@ -64,13 +64,14 @@ describe('Discord OAuth client', () => {
   });
 
   it.each([
-    [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify guilds' }, null],
+    [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify guilds' }, null],
     [
       {
         access_token: 'access_token_value_long_enough',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       },
       { id: 'not-a-snowflake', username: 'dao_user', global_name: null, avatar: null },
     ],

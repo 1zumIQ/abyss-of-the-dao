@@ -9,6 +9,11 @@ import {
   type ImageIndexV2,
   type ImageV2,
 } from '@daoyuan/catalog/images';
+import {
+  createWorkshopEntryIndexV1,
+  type WorkshopEntryIndexEnvelopeV1,
+  type WorkshopEntryIndexSourceEntryV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 const RUNTIME_CACHE_LIMIT = 128;
@@ -42,11 +47,21 @@ export type WorkshopRuntimeEntity = Readonly<{
   images: readonly ImageV2[];
 }>;
 
+export type WorkshopImageSnapshot =
+  | Readonly<{ status: 'available'; value: ImageIndexV2 }>
+  | Readonly<{ status: 'empty' | 'invalid' }>;
+
+export type WorkshopContentSnapshot = Readonly<{
+  entries: WorkshopEntryIndexEnvelopeV1;
+  images: WorkshopImageSnapshot;
+}>;
+
 export type WorkshopContentRuntime = Readonly<{
   characters: WorkshopCharacters;
   replaceInstalledEntities(
     entities: readonly WorkshopRuntimeEntity[],
-  ): ImageIndexV2 | null;
+    workshopOrigin: string,
+  ): WorkshopContentSnapshot;
   clear(): void;
 }>;
 
@@ -261,8 +276,56 @@ function cacheResult<Value>(
   return value;
 }
 
+function compareEntryIdentity(
+  left: WorkshopEntryIndexSourceEntryV1,
+  right: WorkshopEntryIndexSourceEntryV1,
+): number {
+  return left.packageId < right.packageId ? -1
+    : left.packageId > right.packageId ? 1
+      : left.version < right.version ? -1
+        : left.version > right.version ? 1
+          : left.entryId < right.entryId ? -1
+            : left.entryId > right.entryId ? 1
+              : 0;
+}
+
+function entrySources(
+  runtimeEntities: readonly WorkshopRuntimeEntity[],
+): readonly WorkshopEntryIndexSourceEntryV1[] {
+  return Object.freeze(runtimeEntities.map((entity) => Object.freeze({
+    packageId: entity.packageId,
+    version: entity.version,
+    entryId: entity.entryId,
+    kind: entity.kind,
+    displayName: entity.displayName,
+  })).sort(compareEntryIdentity));
+}
+
+function imageSnapshot(
+  runtimeEntities: readonly WorkshopRuntimeEntity[],
+): WorkshopImageSnapshot {
+  try {
+    const value = createImageIndex(runtimeEntities);
+    return value === null
+      ? Object.freeze({ status: 'empty' })
+      : Object.freeze({ status: 'available', value });
+  } catch {
+    return Object.freeze({ status: 'invalid' });
+  }
+}
+
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
+  let entryRevision = 0;
+  let entryCache: Readonly<{
+    signature: string;
+    value: WorkshopEntryIndexEnvelopeV1;
+  }> | null = null;
+  let projectionCache: Readonly<{
+    signature: string;
+    installed: readonly string[];
+    value: WorkshopContentSnapshot;
+  }> | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
   const legacyCache = new Map<string, Promise<ReturnType<
     typeof uniqueLegacySelection
@@ -334,28 +397,67 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     },
   });
 
+  const replaceInstalled = (nextInstalled: readonly string[]): void => {
+    if (canonicalizeJson(nextInstalled) === canonicalizeJson(installed)) return;
+    installed = nextInstalled;
+    randomCache.clear();
+    legacyCache.clear();
+  };
+
   return Object.freeze({
     characters,
     replaceInstalledEntities(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
-    ): ImageIndexV2 | null {
+      workshopOrigin: string,
+    ): WorkshopContentSnapshot {
+      const projectionSignature = canonicalizeJson({
+        workshopOrigin,
+        entities: runtimeEntities,
+      });
+      if (projectionCache?.signature === projectionSignature) {
+        replaceInstalled(projectionCache.installed);
+        return projectionCache.value;
+      }
+
       const nextInstalled = normalizedDisplayNames(
         runtimeEntities
           .filter(({ kind }) => kind === 'character')
           .map(({ displayName }) => displayName),
       );
-      const nextImageIndex = createImageIndex(runtimeEntities);
-      if (canonicalizeJson(nextInstalled) !== canonicalizeJson(installed)) {
-        installed = nextInstalled;
-        randomCache.clear();
-        legacyCache.clear();
+
+      const sources = entrySources(runtimeEntities);
+      const entrySignature = canonicalizeJson({ workshopOrigin, sources });
+      let entries = entryCache?.signature === entrySignature
+        ? entryCache.value
+        : null;
+      if (entries === null) {
+        const nextRevision = entryRevision + 1;
+        entries = createWorkshopEntryIndexV1({
+          revision: nextRevision,
+          workshopOrigin,
+          entries: sources,
+        });
+        entryRevision = nextRevision;
+        entryCache = Object.freeze({
+          signature: entrySignature,
+          value: entries,
+        });
       }
-      return nextImageIndex;
+
+      const value = Object.freeze({
+        entries,
+        images: imageSnapshot(runtimeEntities),
+      });
+      projectionCache = Object.freeze({
+        signature: projectionSignature,
+        installed: nextInstalled,
+        value,
+      });
+      replaceInstalled(nextInstalled);
+      return value;
     },
     clear(): void {
-      installed = Object.freeze([]);
-      randomCache.clear();
-      legacyCache.clear();
+      replaceInstalled(Object.freeze([]));
     },
   });
 }

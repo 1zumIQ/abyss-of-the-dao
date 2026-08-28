@@ -1,11 +1,13 @@
 import { access, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {
+  workshopExactReleasePagePath,
+  workshopPackagePagePath,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 
 import {
   registryReleaseHistoryApiPath,
-  workshopExactReleasePagePath,
-  workshopPackagePagePath,
   workshopPublisherPagePath,
 } from '@/modules/registry/domain';
 

@@ -959,6 +959,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/scripts/src/modules/workshop/tavern/runtime/index.ts',
         importPath: '@/modules/workshop/tavern/runtime',
+      },
+      {
+        entryFile: 'apps/scripts/src/modules/workshop/tavern/runtime/entry-index-state.ts',
+        importPath: '@/modules/workshop/tavern/runtime/entry-index-state',
       }
     ],
     runtimeKind: 'widget'
@@ -4112,6 +4116,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.terms.widget', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.terms.widget', to: 'catalog.embed' },
   { from: 'catalog.terms.widget', to: 'platform.embedded' },
+  { from: 'catalog.terms.widget', to: 'scripts.workshop.tavern' },
   { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
   { from: 'catalog.applause.application', to: 'catalog.character.domain' },
   { from: 'catalog.applause.application', to: 'catalog.applause.domain' },

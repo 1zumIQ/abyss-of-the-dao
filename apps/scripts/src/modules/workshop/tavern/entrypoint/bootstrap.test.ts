@@ -6,6 +6,7 @@ import {
   WORKSHOP_TAVERN_RUNTIME_KEY,
   type DaoyuanWorkshopRuntime,
 } from '../runtime/contracts';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '../runtime/entry-index-state';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { registerWorkshopOpenButton } from './open-button';
 
@@ -39,6 +40,7 @@ function ownedRuntime(): DaoyuanWorkshopRuntime {
   const open = vi.fn();
   const api = Object.freeze({
     open,
+    getEntry: vi.fn(),
     getImages: vi.fn(),
   });
   return Object.freeze({
@@ -130,19 +132,32 @@ describe('Workshop Tavern global discovery', () => {
     const initializeGlobal = vi.fn((name: string, value: unknown) => {
       (window as unknown as Record<string, unknown>)[name] = value;
     });
+    const observedPublicApis: unknown[] = [];
+    const onEntryState = () => {
+      observedPublicApis.push((window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ]);
+    };
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
 
-    const result = await bootstrapWorkshopTavern({
-      sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
-      registration: registration(),
-      initializeGlobal,
-    });
-    const repeated = await bootstrapWorkshopTavern({
-      sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
-      registration: registration(),
-      initializeGlobal,
-    });
+    let result: DaoyuanWorkshopRuntime;
+    let repeated: DaoyuanWorkshopRuntime;
+    try {
+      result = await bootstrapWorkshopTavern({
+        sourceWindow: sourceWindow(),
+        moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+        registration: registration(),
+        initializeGlobal,
+      });
+      repeated = await bootstrapWorkshopTavern({
+        sourceWindow: sourceWindow(),
+        moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+        registration: registration(),
+        initializeGlobal,
+      });
+    } finally {
+      window.removeEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
+    }
 
     expect(result).toBe(runtime);
     expect(repeated).toBe(runtime);
@@ -155,6 +170,7 @@ describe('Workshop Tavern global discovery', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBe(runtime.api);
+    expect(observedPublicApis).toEqual([runtime.api]);
     expect(registerWorkshopOpenButton).toHaveBeenCalledWith(runtime.open);
   });
 
@@ -211,13 +227,19 @@ describe('Workshop Tavern global discovery', () => {
       (window as unknown as Record<string, unknown>)[name] = value;
       throw publicationError;
     });
+    const onEntryState = vi.fn();
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
 
-    await expect(bootstrapWorkshopTavern({
-      sourceWindow: sourceWindow(),
-      moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
-      registration: registration(),
-      initializeGlobal,
-    })).rejects.toBe(publicationError);
+    try {
+      await expect(bootstrapWorkshopTavern({
+        sourceWindow: sourceWindow(),
+        moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
+        registration: registration(),
+        initializeGlobal,
+      })).rejects.toBe(publicationError);
+    } finally {
+      window.removeEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
+    }
 
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
@@ -225,6 +247,7 @@ describe('Workshop Tavern global discovery', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
+    expect(onEntryState).not.toHaveBeenCalled();
   });
 
   it('does not remove a foreign replacement after publisher failure', async () => {

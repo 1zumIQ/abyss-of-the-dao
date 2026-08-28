@@ -1,4 +1,4 @@
-import type { WorkshopCharacters } from './characters';
+import type { WorkshopCharacters } from './content';
 import type { DaoyuanWorkshopPublicApi } from './public-api';
 
 export const WORKSHOP_TAVERN_BRIDGE_KEY =
@@ -54,9 +54,11 @@ export function readOwnedDaoyuanWorkshopRuntime(
       || typeof runtimeValue.uninstall !== 'function'
       || typeof publicApiValue.open !== 'function'
       || publicApiValue.open !== runtimeValue.open
+      || typeof publicApiValue.getEntry !== 'function'
       || typeof publicApiValue.getImages !== 'function'
-      || Reflect.ownKeys(publicApi).length !== 2
+      || Reflect.ownKeys(publicApi).length !== 3
       || !Object.hasOwn(publicApi, 'open')
+      || !Object.hasOwn(publicApi, 'getEntry')
       || !Object.hasOwn(publicApi, 'getImages')
     ) {
       return null;

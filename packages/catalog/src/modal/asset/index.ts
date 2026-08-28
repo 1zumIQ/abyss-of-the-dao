@@ -1,11 +1,13 @@
 import { characterRecordSchema } from '@daoyuan/catalog/character/domain/contracts';
 import {
   WORKSHOP_DYMOD_LIMITS,
+  workshopDymodWorldbookEntitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
-  workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import {
   PUBLISHED_VERSION_KEYS,
