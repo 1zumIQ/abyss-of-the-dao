@@ -274,6 +274,20 @@ export function publicTarget(target: CurrentDraftSectionTarget) {
   return { kind: target.kind, label: target.label };
 }
 
+export function requireCurrentDraftRevision(
+  runtime: DraftToolRuntime,
+  serverRevision: number,
+): number {
+  if (serverRevision === runtime.coordinator.getSnapshot().revision) {
+    return serverRevision;
+  }
+  throw new WorkshopWebMcpError(
+    'DRAFT_RELOAD_REQUIRED',
+    '服务器草稿版本与当前编辑器不一致，请重新载入编辑器后再继续。',
+    { committed: false, action: 'reload_draft' },
+  );
+}
+
 export function bindingMatches(
   binding: CurrentDraftSectionBinding,
   getCurrentBinding: () => CurrentDraftSectionBinding | null,

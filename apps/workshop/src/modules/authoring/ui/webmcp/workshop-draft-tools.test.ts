@@ -195,6 +195,59 @@ describe('createWorkshopDraftTools', () => {
     });
   });
 
+  it('scopes mutation discoverability to the owning Draft permissions', () => {
+    const createNames = (
+      permissions: WorkshopAuthoringEditorReadModelV1['permissions'],
+      editable: boolean,
+    ) => {
+      const coordinator = registeredBasicCoordinator({
+        load: async () => ({ revision: 3, value: {
+          version: '1.0.0', displayName: '原始标题', summary: '原始简介',
+        } }),
+        save: async (_value, revision) => ({ revision, changed: false }),
+      });
+      const current = { ...binding(coordinator, () => true), editable };
+      return createWorkshopDraftTools({
+        coordinator,
+        editor: editor({ permissions }),
+        currentBinding: current,
+        getCurrentBinding: () => current,
+        invalidateCurrentBinding: vi.fn(),
+        mutationToolsEnabled: true,
+        onSubmitted: vi.fn(),
+      }).map(({ name }) => name);
+    };
+    const allPermissions = editor().permissions;
+
+    const readOnlyAuthor = createNames({
+      ...allPermissions,
+      canEdit: false,
+    }, false);
+    for (const mutationName of [
+      'daoyuan.workshop.update_current_section',
+      'daoyuan.workshop.manage_entries',
+      'daoyuan.workshop.manage_styles',
+      'daoyuan.workshop.manage_assets',
+    ]) {
+      expect(readOnlyAuthor).not.toContain(mutationName);
+    }
+    expect(readOnlyAuthor).toEqual(expect.arrayContaining([
+      'daoyuan.workshop.inspect_draft',
+      'daoyuan.workshop.read_current_section',
+      'daoyuan.wiki.search',
+      'daoyuan.wiki.read',
+    ]));
+
+    expect(createNames({
+      ...allPermissions,
+      canValidate: false,
+    }, true)).not.toContain('daoyuan.workshop.validate_draft');
+    expect(createNames({
+      ...allPermissions,
+      canSubmit: false,
+    }, true)).not.toContain('daoyuan.workshop.submit_draft');
+  });
+
   it('reads unsaved local input and immediately persists a generation-bound replacement', async () => {
     const save = vi.fn(async (_value: BasicValue, revision: number) => ({
       revision: revision + 1,
@@ -306,6 +359,82 @@ describe('createWorkshopDraftTools', () => {
       displayName: 'Agent 标题',
       summary: 'Agent 简介',
     }, 3);
+  });
+
+  it('does not submit and freeze older bytes after an Agent replacement save fails', async () => {
+    const save = vi.fn(async () => {
+      throw new Error('保存被拒绝');
+    });
+    const coordinator = registeredBasicCoordinator({
+      load: async () => ({ revision: 3, value: {
+        version: '1.0.0', displayName: '原始标题', summary: '原始简介',
+      } }),
+      save,
+    });
+    const current = binding(coordinator, () => true);
+    const submitDraft = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
+      outcome: 'submitted',
+      submission: {
+        submissionId: '01890f00-0000-7000-8000-000000000003',
+        version: '1.0.0',
+        workItemStatus: 'awaiting_review',
+        submittedAt: '2026-08-29T00:01:00+08:00',
+        changed: true,
+      },
+      validation: {
+        purpose: 'submission_evidence',
+        validationRunId: '01890f00-0000-7000-8000-000000000004',
+        revision: 4,
+        rulesetVersion: 'rules-v1',
+        matchesDraftRevision: true,
+        staleReasons: [],
+        isStale: false,
+        status: 'completed',
+        summary: {
+          errorCount: 0,
+          warningCount: 0,
+          infoCount: 0,
+          gate: 'passed',
+        },
+        canSubmit: false,
+      },
+    }));
+    const onSubmitted = vi.fn();
+    const tools = createWorkshopDraftTools({
+      coordinator,
+      editor: editor(),
+      currentBinding: current,
+      getCurrentBinding: () => current,
+      invalidateCurrentBinding: vi.fn(),
+      mutationToolsEnabled: true,
+      onSubmitted,
+      api: { submitDraft },
+    });
+
+    await expect(tool(tools, 'daoyuan.workshop.update_current_section').execute({
+      bindingToken: current.token,
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      value: {
+        version: '1.0.0',
+        displayName: '未保存的 Agent 标题',
+        summary: '不能被提交绕过',
+      },
+    }, invocation())).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'DRAFT_OPERATION_FAILED' },
+    });
+
+    await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({
+      expectedRevision: 3,
+    }, invocation())).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'DRAFT_SAVE_PENDING' },
+    });
+    expect(save).toHaveBeenCalledOnce();
+    expect(submitDraft).not.toHaveBeenCalled();
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(coordinator.getSnapshot().revision).toBe(3);
   });
 
   it('reads one validation run through its owning identity schema', async () => {
@@ -598,6 +727,49 @@ describe('createWorkshopDraftTools', () => {
         data: { view },
       });
       expect(read).toHaveBeenCalledWith(...expectedArgs);
+    },
+  );
+
+  it.each([2, 4])(
+    'requires a full reload when a server inspect returns revision %i against local revision 3',
+    async (serverRevision) => {
+      const coordinator = new DraftMutationCoordinator({
+        draftId: editor().draft.draftId,
+        revision: 3,
+      });
+      const getBasicSection = vi.fn<WorkshopDraftToolApi['getBasicSection']>(async () => ({
+        draftId: editor().draft.draftId,
+        revision: serverRevision,
+        version: '1.0.0',
+        displayName: '跨标签页内容',
+        summary: '必须重新载入整个编辑器',
+        updatedAt: '2026-08-29T00:02:00+08:00',
+      }));
+      const tools = createWorkshopDraftTools({
+        coordinator,
+        editor: editor(),
+        currentBinding: null,
+        getCurrentBinding: () => null,
+        getStructuralAnchor: () => null,
+        invalidateCurrentBinding: vi.fn(),
+        mutationToolsEnabled: true,
+        onSubmitted: vi.fn(),
+        api: { getBasicSection },
+      });
+
+      await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
+        { view: 'basic' },
+        invocation(),
+      )).resolves.toMatchObject({
+        schemaVersion: 1,
+        ok: false,
+        error: {
+          code: 'DRAFT_RELOAD_REQUIRED',
+          details: { committed: false, action: 'reload_draft' },
+        },
+      });
+      expect(getBasicSection).toHaveBeenCalledWith(editor().draft.draftId);
+      expect(coordinator.getSnapshot().revision).toBe(3);
     },
   );
 

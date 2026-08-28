@@ -27,6 +27,7 @@ import {
   nonnegativeSafeIntegerSchema,
   publicTarget,
   readToolAnnotations,
+  requireCurrentDraftRevision,
   requireBinding,
   safely,
   orderedEntries,
@@ -125,14 +126,20 @@ export async function readEntries(runtime: DraftToolRuntime, signal: AbortSignal
   const local = localEntries(runtime);
   if (local) return local;
   const loaded = await abortableRead(runtime.api.getEntryList(runtime.draftId), signal);
-  return { revision: loaded.revision, entries: loaded.entries };
+  return {
+    revision: requireCurrentDraftRevision(runtime, loaded.revision),
+    entries: loaded.entries,
+  };
 }
 
 export async function readAssets(runtime: DraftToolRuntime, signal: AbortSignal) {
   const local = localAssets(runtime);
   if (local) return local;
   const loaded = await abortableRead(runtime.api.getAssets(runtime.draftId), signal);
-  return { revision: loaded.revision, assets: loaded.assets };
+  return {
+    revision: requireCurrentDraftRevision(runtime, loaded.revision),
+    assets: loaded.assets,
+  };
 }
 
 async function inspect(
@@ -143,6 +150,7 @@ async function inspect(
   switch (input.view) {
     case 'editor': {
       const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return { view: input.view, ...sanitizeEditor(loaded) };
     }
     case 'basic': {
@@ -154,7 +162,7 @@ async function inspect(
       return {
         view: input.view,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         value: {
           version: loaded.version,
           displayName: loaded.displayName,
@@ -175,7 +183,7 @@ async function inspect(
       return {
         view: input.view,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
       };
     }
@@ -188,7 +196,7 @@ async function inspect(
       return {
         view: input.view,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         value: loaded.readme ?? '',
         byteLength: loaded.byteLength,
       };
@@ -213,7 +221,7 @@ async function inspect(
         view: input.view,
         entryId: loaded.entryId,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         value: loaded.entry,
       };
     }
@@ -224,7 +232,7 @@ async function inspect(
       return {
         view: input.view,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         styles: loaded.styles,
       };
     }
@@ -246,7 +254,7 @@ async function inspect(
         view: input.view,
         path: loaded.path,
         source: 'server',
-        revision: loaded.revision,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
         value: loaded.content,
         byteLength: loaded.byteLength,
       };
@@ -255,10 +263,15 @@ async function inspect(
       return { view: input.view, ...(await readAssets(runtime, signal)) };
     case 'diff': {
       const loaded = await abortableRead(runtime.api.getDraftDiff(runtime.draftId), signal);
-      return { view: input.view, revision: loaded.revision, diff: loaded.diff };
+      return {
+        view: input.view,
+        revision: requireCurrentDraftRevision(runtime, loaded.revision),
+        diff: loaded.diff,
+      };
     }
     case 'validation': {
       const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return {
         view: input.view,
         revision: loaded.draft.revision,
@@ -270,6 +283,7 @@ async function inspect(
         runtime.api.getEditorShell(runtime.draftId),
         signal,
       );
+      requireCurrentDraftRevision(runtime, currentEditor.draft.revision);
       if (currentEditor.validation?.validationRunId !== input.validationRunId) {
         throw new WorkshopWebMcpError(
           'NOT_CURRENT_VALIDATION_RUN',
@@ -282,7 +296,7 @@ async function inspect(
       );
       return {
         view: input.view,
-        revision: validation.revision,
+        revision: runtime.coordinator.getSnapshot().revision,
         validation,
       };
     }
@@ -295,6 +309,7 @@ async function inspect(
     }
     case 'submission': {
       const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return {
         view: input.view,
         revision: loaded.draft.revision,
