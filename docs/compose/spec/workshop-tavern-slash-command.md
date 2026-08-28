@@ -26,10 +26,11 @@ Scripts bootstrap 使用 SillyTavern 当前的
 命令不提供旧名称、别名、参数或按钮 fallback；执行后调用当前 Workshop runtime 的同一个 `open`
 capability，并返回空 pipe 值，避免把入口命令变成聊天内容。
 
-命令注册边界从 JS-Slash-Runner iframe 的 `sourceWindow` 读取并验证 parser 与 command factory。
-缺失能力或已有外部 `/dymod` owner 时 bootstrap 失败关闭，不覆盖外部命令。相同 parser 上重复执行
-bootstrap 时复用唯一命令 registration，只更新其当前 `open` capability；不得重复调用注册 API、叠加
-handler 或继续依赖 script-button API。
+命令注册边界从 JS-Slash-Runner iframe 的 `sourceWindow.SillyTavern` context 读取并验证 parser 与
+command factory。缺失能力或已有外部 `/dymod` owner 时 bootstrap 失败关闭，不覆盖外部命令。
+Workshop owner identity 由父页面 parser 持有的 command 自身携带；iframe/module 重建后，相同 parser
+上的新 bootstrap 复用唯一 command，只替换其 callback 以调用当前 `open` capability。不得重复调用
+注册 API、叠加 handler、保留旧 realm callback 或继续依赖 script-button API。
 
 ### [S2.2] Preserve the public open API
 
@@ -40,8 +41,9 @@ handler 或继续依赖 script-button API。
 ### [S2.3] Current documentation and verification boundary
 
 更新 Tavern 集成架构文档，使安装入口、重复 bootstrap、焦点恢复和公共 API 描述只表达 `/dymod`
-与保留的 `open()`，不继续声明按钮兼容。测试在最窄 Scripts 层证明命令名称、执行结果、重复注册、
-owner collision、宿主能力缺失和 bootstrap wiring；现有 host/public API 测试继续证明 `open()` 行为。
+与保留的 `open()`，不继续声明按钮兼容。测试在最窄 Scripts 层使用真实嵌套宿主形状证明命令名称、
+执行结果、跨 iframe/module 重建的重复注册、owner collision、宿主能力缺失和 bootstrap wiring；
+现有 host/public API 测试继续证明 `open()` 行为。
 
 ## [S3] Out of Scope
 
