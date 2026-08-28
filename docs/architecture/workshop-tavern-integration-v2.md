@@ -52,8 +52,9 @@ Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置�
   admin 不持有 `LocalSnapshot`。
 - 现有 Scripts term-widget loader 已证明 JS-Slash-Runner 脚本 iframe 可以
   捕获 Tavern API，并把可见 runtime 安装到 Tavern 父页面 realm。
-- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它向脚本暴露 SillyTavern
-  slash-command parser、当前角色世界书绑定、世界书读取/创建/替换/删除，
+- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它通过 iframe
+  `sourceWindow.SillyTavern` context 暴露 slash-command parser、当前角色世界书
+  绑定、世界书读取/创建/替换/删除，
   以及角色级、全局级和预设级 Tavern Regex 读写 API。
 
 ### 2.2 V2 新增能力
@@ -924,8 +925,10 @@ rebase 到新角色，也不因事件直接关闭 modal。若切换发生在 app
 Tavern 父页面持有一个固定全局键下的 Workshop host/runtime。它只负责运行时
 单例与生命周期，不是安全边界，也不试图防同权限本地代码修改：
 
-- JS-Slash-Runner 脚本幂等注册唯一的 `/dymod` slash command；重复 bootstrap
-  只更新命令当前调用的 `open` capability，不重复注册或叠加 handler；
+- JS-Slash-Runner 脚本从 `sourceWindow.SillyTavern` 幂等注册唯一的 `/dymod`
+  slash command；父页面 parser 持有的 command 携带 Workshop owner identity，
+  iframe/module 重建后的 bootstrap 复用该 command 并替换 callback，使其只调用
+  最新 `open` capability，不重复注册、叠加 handler 或保留旧 realm callback；
 - 父页面在任一时刻最多存在一个 Workshop modal、一个 active controller
   session 和一组 `message`/Tavern event listeners；
 - 同一 bootstrap 重复执行复用 host；每次有效注册产生单调递增、仅存内存的

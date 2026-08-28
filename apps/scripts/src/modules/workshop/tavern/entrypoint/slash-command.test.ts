@@ -25,12 +25,14 @@ function installSlashCommandApi(options?: Readonly<{
     commands[command.name] = command;
   });
   Object.assign(window as unknown as Record<string, unknown>, {
-    SlashCommandParser: {
-      commands,
-      addCommandObject,
-    },
-    SlashCommand: {
-      fromProps: (properties: TestSlashCommand) => ({ ...properties }),
+    SillyTavern: {
+      SlashCommandParser: {
+        commands,
+        addCommandObject,
+      },
+      SlashCommand: {
+        fromProps: (properties: TestSlashCommand) => ({ ...properties }),
+      },
     },
   });
   return {
@@ -43,6 +45,7 @@ function installSlashCommandApi(options?: Readonly<{
 
 function clearSlashCommandApi(): void {
   const target = window as unknown as Record<string, unknown>;
+  delete target.SillyTavern;
   delete target.SlashCommandParser;
   delete target.SlashCommand;
 }
@@ -52,13 +55,16 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern slash command', () => {
-  it('registers /dymod and opens Workshop without writing to the pipe', () => {
+  it('registers /dymod through the JS-Slash-Runner SillyTavern context and opens Workshop without writing to the pipe', () => {
     const api = installSlashCommandApi();
     const open = vi.fn();
 
     registerWorkshopSlashCommand(window, open);
 
+    const source = window as unknown as Record<string, unknown>;
     const command = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
+    expect(source.SlashCommandParser).toBeUndefined();
+    expect(source.SlashCommand).toBeUndefined();
     expect(command?.name).toBe('dymod');
     expect(open).not.toHaveBeenCalled();
     expect(command?.callback()).toBe('');
@@ -66,13 +72,15 @@ describe('Workshop Tavern slash command', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps one command registration and uses the latest open capability', () => {
+  it('keeps one parent command across module reload and uses the latest open capability', async () => {
     const api = installSlashCommandApi();
     const firstOpen = vi.fn();
     const currentOpen = vi.fn();
 
     registerWorkshopSlashCommand(window, firstOpen);
-    registerWorkshopSlashCommand(window, currentOpen);
+    vi.resetModules();
+    const reloadedModule = await import('./slash-command');
+    reloadedModule.registerWorkshopSlashCommand(window, currentOpen);
 
     expect(api.addCommandObject).toHaveBeenCalledTimes(1);
     expect(api.command(WORKSHOP_OPEN_SLASH_COMMAND)?.callback()).toBe('');
