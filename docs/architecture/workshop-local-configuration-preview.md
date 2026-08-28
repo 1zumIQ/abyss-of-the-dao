@@ -558,6 +558,15 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
   角色池、不可寻址或只读节点不显示伪入口；动作只改变 membership，不能用条目运行开关绕过安装集合冲突。
 - 按需在选中节点下方展开的本地真实正文或 PackageRelease 正文差异。
 
+resolver 判定版本组合不可满足时，当前 wire/result/state 必须携带至少一条已验证原因，Projection 直接把结构化
+`presence / dependency / conflict / no-versions / dependency-cycle` 外部约束事实转成同一诊断项内的
+有界中文说明，包含固定 Index 中的展示名称、精确版本/范围，以及本次 hard pin / hard exclusion 选择。
+每项最多显示 6 条，超过时保留 5 条稳定说明和剩余数量；这是可读约束摘要，不宣称为唯一根因或最小冲突
+证明。Projection V1 的 overlay item 必须携带 `explanations`（无说明时为空数组），producer、decoder 与
+consumer 按 Workshop pre-launch current-only 原子更新，不保留旧 shape。未登记内容使用“未识别的扩展/
+角色卡组件”，基础设施 failure stage、异常正文、solver metrics、原始 proof tree 和本地私有内容不得混入
+说明。
+
 依赖边直接连接一个节点到其依赖；同一依赖的多条入边表达共享关系。冲突边、缺失目标、循环和版本范围失败使用与普通依赖不同且不只依赖颜色的线型、图标与可访问名称。节点与边必须可通过键盘聚焦和选择；图只允许浏览，不允许拖动、连线或删除来修改领域状态。
 Flow 自身的通用 Delete 键和 React Flow 删除能力继续关闭；只有上述由 Projection capability 驱动的
 显式节点退出按钮可以提交既有 proposal mutation。

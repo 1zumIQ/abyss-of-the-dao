@@ -118,7 +118,7 @@ export type LocalPreviewProposalResolutionStateV1 =
     status: 'unsatisfiable';
     diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
     incompleteReason: null;
-    reasons?: readonly LocalPreviewResolutionReasonV1[];
+    reasons: readonly LocalPreviewResolutionReasonV1[];
   }>
   | Readonly<{
     status: 'incomplete';
@@ -224,8 +224,8 @@ export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status
     packages: z.array(z.never()).max(0),
     diagnosticCodes: stableDiagnosticCodesSchema.min(1),
     reasons: z.array(localPreviewResolutionReasonSchemaV1)
-      .max(LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1)
-      .optional(),
+      .min(1)
+      .max(LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1),
   }),
   z.strictObject({
     status: z.literal('incomplete'),
@@ -1718,7 +1718,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
           status: 'unsatisfiable',
           diagnosticCodes,
           incompleteReason: null,
-          ...(result.reasons === undefined ? {} : { reasons: result.reasons }),
+          reasons: result.reasons,
         })
       : Object.freeze({
           status: 'incomplete',

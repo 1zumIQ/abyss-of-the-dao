@@ -199,6 +199,15 @@ function state(): LocalPreviewProposalStateV1 {
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CONFLICT'],
       incompleteReason: null,
+      reasons: [{
+        schemaVersion: 1,
+        kind: 'conflict',
+        sourceNodeId: CHANGED_ID,
+        sourceVersion: '2.0.0',
+        targetNodeId: BLOCKED_ID,
+        range: '^1.0.0',
+        targetVersions: ['1.0.0'],
+      }],
     },
     sessionRevision: 4,
     usedActionIds: [],
@@ -984,6 +993,7 @@ describe('local preview UI view models', () => {
         diagnosticCodes: ['DECLARED_CONFLICT'],
         nodeIds: [conflictEdge.targetNodeId, 'missing', conflictEdge.sourceNodeId],
         edgeIds: ['missing', conflictEdge.edgeId],
+        explanations: [],
       },
     });
 
@@ -1276,6 +1286,20 @@ describe('local preview UI view models', () => {
           (_, index) => `node-${index}`,
         ),
         edgeIds: [],
+        explanations: [],
+      },
+    })).toThrowError(LocalPreviewViewModelProfileError);
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: graph.verdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: Array.from(
+          { length: localPreviewViewModelProfileV1.diagnosticExplanations + 1 },
+          (_, index) => `说明 ${index}`,
+        ),
       },
     })).toThrowError(LocalPreviewViewModelProfileError);
   });
@@ -1420,6 +1444,20 @@ describe('local preview UI view models', () => {
     })).toThrow();
     const firstOverlayItem = overlay.items[0];
     if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
+    const {
+      explanations,
+      ...overlayItemWithoutExplanations
+    } = firstOverlayItem;
+    expect(explanations).toEqual([]);
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: {
+        ...overlay,
+        items: overlay.items.map((item) => item === firstOverlayItem
+          ? overlayItemWithoutExplanations
+          : item),
+      },
+    })).toThrow();
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       overlay: {

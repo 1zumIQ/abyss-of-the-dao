@@ -7,6 +7,7 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   diffNodeItems: 128,
   diffEntryItems: 4_096,
   diagnostics: 64,
+  diagnosticExplanations: 6,
   minimumConflictNodeIds: 128,
   minimumConflictEdgeIds: 256,
   minimumConflictUnresolvedRelationIds: 128,

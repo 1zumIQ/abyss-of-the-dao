@@ -676,7 +676,28 @@ const diagnosticOverlayItemSchema = z.object({
   nodeIds: referencedNodeIdsSchema,
   edgeIds: referencedEdgeIdsSchema,
   unresolvedRelationIds: referencedUnresolvedIdsSchema,
+  explanations: boundedArray(
+    nonEmptyViewModelTextSchema,
+    localPreviewViewModelProfileV1.diagnosticExplanations,
+    'Diagnostic explanations',
+  ).superRefine((explanations, context) => {
+    addUniqueTextIssues(
+      explanations,
+      context,
+      [],
+      'Diagnostic explanations must be unique',
+    );
+  }),
   accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((item, context) => {
+  const expectsExplanations = item.code === 'DEPENDENCY_UNSATISFIABLE';
+  if (expectsExplanations !== (item.explanations.length > 0)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['explanations'],
+      message: 'Only an unsatisfiable dependency item must carry explanations',
+    });
+  }
 });
 
 export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({

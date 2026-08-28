@@ -17,6 +17,7 @@ export type LocalPreviewDiagnosticEvidenceV1 = Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds?: readonly string[];
+  explanations: readonly string[];
 }>;
 
 export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
@@ -27,6 +28,7 @@ export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds: readonly string[];
+  explanations: readonly string[];
   accessibleText: string;
 }>;
 
@@ -538,6 +540,10 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
   for (const evidence of [input.diagnosticEvidence, input.minimumConflict]) {
     if (!evidence) continue;
     assertLocalPreviewViewModelProfileV1(
+      'diagnosticExplanations',
+      evidence.explanations.length,
+    );
+    assertLocalPreviewViewModelProfileV1(
       'minimumConflictNodeIds',
       evidence.nodeIds.length,
     );
@@ -580,6 +586,13 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       explicitCodes,
       explicit,
     );
+    const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
+      && diagnosticEvidenceCodes.has(code)
+      ? input.diagnosticEvidence?.explanations ?? Object.freeze([])
+      : Object.freeze([]);
+    const explanationText = explanations.length > 0
+      ? `以下条件无法同时满足。${explanations.join('')}`
+      : '';
     return {
       code,
       ...presentation,
@@ -587,7 +600,8 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         ? 'warning' as const
         : 'blocked' as const,
       ...references,
-      accessibleText: `${presentation.title}。${presentation.description}`,
+      explanations,
+      accessibleText: `${presentation.title}。${explanationText}${presentation.description}`,
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
@@ -611,6 +625,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
   const highlightedUnresolvedRelationIds = uniqueSortedViewModelText(items.flatMap(
     ({ unresolvedRelationIds }) => unresolvedRelationIds,
   ));
+  const resolutionExplanationText = items.find(({ code }) => (
+    code === 'DEPENDENCY_UNSATISFIABLE'
+  ))?.explanations.join('') ?? '';
   return freezeLocalPreviewViewModel({
     state,
     title,
@@ -621,6 +638,6 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}`,
+    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

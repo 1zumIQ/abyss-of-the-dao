@@ -222,7 +222,7 @@
   list-style: none;
 }
 
-.diagnosticOverlay__items li {
+.diagnosticOverlay__items > li {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
@@ -251,6 +251,25 @@
 .diagnosticOverlay__items .diagnosticOverlay__subject {
   color: var(--text-faint);
   font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.diagnosticOverlay__explanationBlock {
+  margin-top: var(--space-2);
+}
+
+.diagnosticOverlay__explanations {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: 1.15rem;
+  margin: var(--space-1) 0 0;
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.diagnosticOverlay__explanations li {
+  padding-inline-start: var(--space-1);
   overflow-wrap: anywhere;
 }
 

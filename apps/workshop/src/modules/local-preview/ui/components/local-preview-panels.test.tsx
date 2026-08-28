@@ -41,6 +41,7 @@ function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
       nodeIds: ['package:one', 'package:two'],
       edgeIds: ['conflict:one<->two'],
       unresolvedRelationIds: [],
+      explanations: [],
       accessibleText: '启用的内容互相冲突。请查看图中标出的关系。',
     }, {
       code: 'UNAVAILABLE_PACKAGE_RELEASE',
@@ -50,6 +51,7 @@ function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
       nodeIds: ['package:other'],
       edgeIds: [],
       unresolvedRelationIds: [],
+      explanations: [],
       accessibleText: '选择中包含不可用版本。',
     }],
     minimumConflict: {
@@ -94,6 +96,7 @@ function warningOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
       nodeIds: ['package:one'],
       edgeIds: [],
       unresolvedRelationIds: [],
+      explanations: [],
       accessibleText: '扩展内容有本地修改。这些修改会保留。',
     }, {
       code: 'EXTERNAL_SCOPE_UNVERIFIED',
@@ -103,6 +106,7 @@ function warningOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
       nodeIds: [],
       edgeIds: [],
       unresolvedRelationIds: [],
+      explanations: [],
       accessibleText: '请在 SillyTavern 中确认效果。',
     }],
     minimumConflict: null,
@@ -161,6 +165,44 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
 }
 
 describe('LocalPreviewDiagnosticOverlay', () => {
+  it('shows dependency resolution explanations in the existing diagnostic item', () => {
+    const overlay = conflictOverlay();
+    render(
+      <LocalPreviewDiagnosticOverlay
+        nodes={diagnosticNodes}
+        overlay={{
+          ...overlay,
+          state: 'blocked',
+          title: '暂时无法继续',
+          description: '请先处理以下问题。',
+          items: [{
+            code: 'DEPENDENCY_UNSATISFIABLE',
+            severity: 'blocked',
+            title: '找不到兼容的版本组合',
+            description: '请更换版本、恢复需要的安装项或调整选择。',
+            nodeIds: ['package:one', 'package:two'],
+            edgeIds: [],
+            unresolvedRelationIds: [],
+            explanations: [
+              '“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0，但后者已准备移除。',
+            ],
+            accessibleText: '找不到兼容的版本组合。以下条件无法同时满足。“春日主题包”需要“夜间主题包”。',
+          }],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('以下条件无法同时满足：')).toBeInTheDocument();
+    expect(screen.getByText(
+      '“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0，但后者已准备移除。',
+    )).toBeInTheDocument();
+    expect(screen.getByText('请更换版本、恢复需要的安装项或调整选择。'))
+      .toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '“春日主题包” v1.0.0 需要“夜间主题包”满足 ^2.0.0',
+    );
+  });
+
   it('shows every actionable conflict without exposing proof internals', () => {
     render(
       <LocalPreviewDiagnosticOverlay

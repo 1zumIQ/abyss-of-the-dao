@@ -965,6 +965,12 @@ describe('local preview proposal state', () => {
         status: 'unsatisfiable' as const,
         packages: [],
         diagnosticCodes: ['HARD_EXCLUSION_REQUIRED' as const],
+        reasons: [{
+          schemaVersion: 1 as const,
+          kind: 'no-versions' as const,
+          nodeId: PACKAGE_ID,
+          allowedVersions: [],
+        }],
       })),
     };
     const after = await executeLocalPreviewProposalActionV1(before, {
@@ -980,6 +986,12 @@ describe('local preview proposal state', () => {
       status: 'unsatisfiable',
       diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
       incompleteReason: null,
+      reasons: [{
+        schemaVersion: 1,
+        kind: 'no-versions',
+        nodeId: PACKAGE_ID,
+        allowedVersions: [],
+      }],
     });
     const restored = undoLocalPreviewProposalActionV1(after);
     expect(restored.packages[0]?.id).toBe(PACKAGE_ID);
@@ -999,6 +1011,12 @@ describe('local preview proposal state', () => {
           status: 'unsatisfiable',
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+          reasons: [{
+            schemaVersion: 1,
+            kind: 'no-versions',
+            nodeId: PACKAGE_ID,
+            allowedVersions: [],
+          }],
         }),
       },
       releaseDefaults: resolvedPorts([]).releaseDefaults,
@@ -1051,6 +1069,12 @@ describe('local preview proposal state', () => {
           status: 'unsatisfiable',
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+          reasons: [{
+            schemaVersion: 1,
+            kind: 'no-versions',
+            nodeId: PACKAGE_ID,
+            allowedVersions: [],
+          }],
         }),
       },
       releaseDefaults: resolvedPorts([]).releaseDefaults,
