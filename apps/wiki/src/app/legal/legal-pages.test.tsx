@@ -78,7 +78,7 @@ describe('disclaimer legal page', () => {
 
     const navigation = screen.getByRole('navigation', { name: '法律文件' });
     expect(within(navigation).getAllByRole('link')).toHaveLength(1);
-    expect(within(navigation).getByRole('link', { name: '免责声明' })).toHaveAttribute(
+    expect(within(navigation).getByRole('link', { name: '协议与声明' })).toHaveAttribute(
       'href',
       '/legal/disclaimer',
     );

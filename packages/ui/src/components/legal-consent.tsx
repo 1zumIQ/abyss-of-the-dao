@@ -27,7 +27,7 @@ export function LegalDocumentLink({
 }: LegalDocumentLinkProps) {
   return (
     <div className="c-legal-links">
-      <span>当前免责声明（{version} 版）：</span>
+      <span>当前协议与声明（{version} 版）：</span>
       <span><DocumentAnchor document={document} /></span>
     </div>
   );
@@ -67,9 +67,9 @@ export function LegalConsent({
         <label htmlFor={checkboxId}>我已阅读并同意</label>
         <span><DocumentAnchor document={document} /></span>
         <span>
-          中的服务使用与内容许可条款，并已知悉个人信息处理说明、风险提示和责任边界。依法需要单独同意的处理会另行征求。
+          中的服务使用与内容许可条款，并已知悉个人信息处理说明、风险提示和责任边界。
         </span>
-        <small>本次确认同时适用于道渊 WIKI 与 Workshop。当前版本：{version}</small>
+        <small>当前版本：{version}</small>
       </div>
     </div>
   );

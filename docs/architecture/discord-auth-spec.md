@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-08-28 单一权威规格。共享 browser facade、统一免责声明确认、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
+状态：2026-08-28 单一权威规格。共享 browser facade、统一协议与声明确认、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 ## 1. 目标与边界
 
@@ -23,9 +23,9 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - 不渲染尚未实现的占位分区。
 - 已连接时显示 Discord 头像、展示名、连接状态、`赞数`、剩余额度数字、辅助说明“每天 0 点（北京时间）刷新”和退出按钮。
 - 未连接时显示权限说明与“使用 Discord 登录”。
-- Wiki 与 Workshop 的所有登录入口都展示同一当前版本的唯一《免责声明》。该文件集中承载风险与责任边界、投稿所需的有限内容许可，以及个人信息处理的必要告知，不再提供独立用户协议或隐私政策。原生 checkbox 默认未选中，未确认时登录动作禁用；确认后才可在同一次用户激活中启动现有认证流程。checkbox 不持久化，每次新登录都重新确认。
-- 公开免责声明按法律告知需要列明运营主体、联系渠道、信息类别、用途、保存期限，以及协助处理信息的第三方类别；用户主动选择的登录服务可以直接列名。不得公开内部存储引擎、鉴权协议、供应商连接关系、环境变量、密钥名称或安全参数。
-- Wiki、Workshop 及其登录入口不向中国大陆地区提供服务；Production 与 Preview 的 Wiki 用户入口均由站点地理访问规则限制识别为 CN 的请求。免责声明不以中国大陆法律、法院或特定未成年人年龄作为默认适用口径。
+- Wiki 与 Workshop 的所有登录入口都展示同一当前版本的唯一《协议与声明》。该文件集中承载风险与责任边界、投稿所需的有限内容许可，以及个人信息处理的必要告知，不再提供独立用户协议或隐私政策。原生 checkbox 默认未选中，未确认时登录动作禁用；确认后才可在同一次用户激活中启动现有认证流程。checkbox 不持久化，每次新登录都重新确认。
+- 公开协议与声明按法律告知需要列明运营主体、联系渠道、信息类别、用途、保存期限，以及协助处理信息的第三方类别；用户主动选择的登录服务可以直接列名。不得公开内部存储引擎、鉴权协议、供应商连接关系、环境变量、密钥名称或安全参数。
+- Wiki、Workshop 及其登录入口不向中国大陆地区提供服务；Production 与 Preview 的 Wiki 用户入口均由站点地理访问规则限制识别为 CN 的请求。协议与声明不以中国大陆法律、法院或特定未成年人年龄作为默认适用口径。
 - 权限说明必须明确：只申请 `identify` 并使用 Discord 基础资料确认账户；不申请服务器列表权限，不读取或保存服务器列表；不记录单次点赞事件或长期个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
 - 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
@@ -324,7 +324,7 @@ Cookie 不能回传
 
 Wiki 与 Workshop 是 `@daoyuan/auth/browser` 的两个真实消费者。该显式 browser-safe 子路径内部按 `policy`、`coordinator`、`failure-presenter`、`ports/adapters` 和 public facade 分责，但只公开一个高层流程入口、不可变状态/结果与最小 port types；禁止 filesystem deep import，也不提供可以任意拼装状态转换的根 barrel、插件注册表或 service locator。core 不依赖 React、Next、Discord、Redis、Cookie API 或 Workshop 数据库；所有 I/O 只能通过窄 port 进入。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 复用 `@daoyuan/ui/account-settings-dialog` 与 `@daoyuan/ui/legal-consent` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。当前法律版本和唯一免责声明 metadata 由 `@daoyuan/auth/contracts` 唯一导出，页面正文由 Wiki 认证 owner 在 `/legal/disclaimer` 公开；Workshop 不复制第二套文件或同意状态。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 复用 `@daoyuan/ui/account-settings-dialog` 与 `@daoyuan/ui/legal-consent` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。当前法律版本和唯一协议与声明 metadata 由 `@daoyuan/auth/contracts` 唯一导出，页面正文由 Wiki 认证 owner 在 `/legal/disclaimer` 公开；Workshop 不复制第二套文件或同意状态。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
 
 Wiki 与通过主域名 `/workshop/**` 进入的 Workshop 是同一浏览器 origin 下的两个 Multi-Zone delivery unit，不是跨 origin 应用。目标入口不得为了跨 zone 调用而硬导航或重新加载当前 Workshop document；Workshop iframe、其中的内存状态和当前顶层 Cookie 分区保持不变。若流程需要建立 embed Cookie，最终 bootstrap/确认请求必须落在原 Workshop iframe 所在的顶层分区中。认证完成后，Workshop 重新权威读取共享会话，然后使用自己的 profile/RBAC 生成 actor；登录成功本身不授予任何 Workshop 角色。直接 Workshop upstream origin 不属于这条同源用户入口契约，也不共享主域名 `__Host-` Cookie。
 
@@ -936,7 +936,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 以下是当前流程回归与目标迁移完成后的联合验收要求，不表示某个远程环境已经完成真机验证。至少覆盖：
 
 - OAuth state 错配、过期、重复 callback、PKCE、Discord error 和 token/User DTO 损坏；缺失、重复、旧版 `legalVersion` 与旧 state 全部失败关闭。
-- Wiki 轻量登录 Dialog、Wiki/Workshop 账户设置和 Workshop 页内登录动作的 checkbox 默认未选中，确认前不能启动 OAuth；唯一免责声明使用当前版本和固定产品名称，已移除的用户协议与隐私政策不得继续出现在入口、导航或 sitemap。
+- Wiki 轻量登录 Dialog、Wiki/Workshop 账户设置和 Workshop 页内登录动作的 checkbox 默认未选中，确认前不能启动 OAuth；唯一协议与声明使用当前版本和固定产品名称，已移除的用户协议与隐私政策不得继续出现在入口、导航或 sitemap。
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
