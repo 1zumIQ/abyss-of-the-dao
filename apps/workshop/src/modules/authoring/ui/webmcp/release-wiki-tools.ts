@@ -16,6 +16,7 @@ import {
   mutationToolAnnotations,
   nonnegativeSafeIntegerSchema,
   readToolAnnotations,
+  requireCurrentDraftRevision,
   safely,
   structural,
   throwIfAborted,
@@ -52,10 +53,14 @@ export function createReferenceReadTools(runtime: DraftToolRuntime): WebMcpTool[
       annotations: readToolAnnotations(),
       execute: (_input, invocation) => safely(
         '无法生成当前依赖解析预览。',
-        () => abortableRead(
-          runtime.api.getDraftResolutionPreview(runtime.draftId),
-          executeSignal(invocation),
-        ),
+        async () => {
+          const preview = await abortableRead(
+            runtime.api.getDraftResolutionPreview(runtime.draftId),
+            executeSignal(invocation),
+          );
+          requireCurrentDraftRevision(runtime, preview.revision);
+          return preview;
+        },
       ),
     }),
   ];

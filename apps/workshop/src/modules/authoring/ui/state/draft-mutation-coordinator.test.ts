@@ -243,6 +243,47 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
+  it('fails closed before structural work while an Agent replacement is unsaved', async () => {
+    const saveFailure = new Error('请求已拒绝');
+    const save = vi.fn(async () => {
+      throw saveFailure;
+    });
+    const mutate = vi.fn(async (revision: number) => ({ revision: revision + 1 }));
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 3, value: { title: '旧标题' } }),
+      save,
+    });
+
+    await expect(coordinator.agentReplaceAndFlush({
+      sectionId: 'basic',
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      value: { title: '尚未保存的 Agent 标题' },
+      isBindingCurrent: () => true,
+    })).rejects.toBe(saveFailure);
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: '尚未保存的 Agent 标题' },
+      generation: 1,
+      savedGeneration: 0,
+      dirtyOrigin: 'agent',
+      state: 'error',
+    });
+
+    const operation = coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 3,
+      mutate,
+      reloadSectionIds: ['basic'],
+    });
+
+    await expect(operation).rejects.toMatchObject({
+      code: 'DRAFT_SAVE_PENDING',
+    });
+    expect(save).toHaveBeenCalledOnce();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(coordinator.getSnapshot().revision).toBe(3);
+  });
+
   it('preserves human input made while an Agent replacement is saving', async () => {
     const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
     const savedTitles: string[] = [];

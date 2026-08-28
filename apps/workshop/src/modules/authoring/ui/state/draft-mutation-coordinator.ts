@@ -46,7 +46,8 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
 
 export type DraftMutationObservationErrorCode =
   | 'CURRENT_SECTION_CHANGED'
-  | 'DRAFT_REVISION_CHANGED';
+  | 'DRAFT_REVISION_CHANGED'
+  | 'DRAFT_SAVE_PENDING';
 
 export type DraftAgentReplaceAndFlushInput<Value> = Readonly<{
   sectionId: string;
@@ -96,7 +97,9 @@ export class DraftMutationObservationError extends Error {
   constructor(readonly code: DraftMutationObservationErrorCode) {
     super(code === 'CURRENT_SECTION_CHANGED'
       ? '当前编辑分区已经变化，请重新读取后再试。'
-      : '草稿版本已经变化，请重新读取后再试。');
+      : code === 'DRAFT_REVISION_CHANGED'
+        ? '草稿版本已经变化，请重新读取后再试。'
+        : '先前的 Agent 修改尚未保存，请重新读取当前分区并明确重试保存。');
     this.name = 'DraftMutationObservationError';
   }
 }
@@ -370,6 +373,15 @@ export class DraftMutationCoordinator {
       }
       if (this.#revision !== input.expectedRevision) {
         throw new DraftMutationObservationError('DRAFT_REVISION_CHANGED');
+      }
+      if ([...this.#sections.values()].some((section) => (
+        section.dirtyOrigin === 'agent'
+        && section.savedGeneration < section.generation
+      ))) {
+        // An Agent replacement is installed locally before its immediate CAS.
+        // If that CAS failed with a known error, a later structural command must
+        // not validate or freeze the older persisted Draft behind the local value.
+        throw new DraftMutationObservationError('DRAFT_SAVE_PENDING');
       }
       await this.#flushHumanDirtySections();
       if (!this.#mountedSectionIds.has(input.sectionId)) {
