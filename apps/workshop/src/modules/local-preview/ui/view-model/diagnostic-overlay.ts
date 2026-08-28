@@ -5,7 +5,11 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
-import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import {
+  assertLocalPreviewViewModelProfileV1,
+  localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewViewModelTextMaxLengthV1,
+} from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
@@ -541,7 +545,28 @@ function requireUnsatisfiableDependencyExplanations(
       'An unsatisfiable dependency diagnostic requires explanation evidence',
     );
   }
+  const seen = new Set<string>();
+  for (const explanation of diagnosticEvidence.explanations) {
+    if (
+      typeof explanation !== 'string'
+      || explanation.length === 0
+      || explanation.length > localPreviewResolutionExplanationMaxLengthV1
+      || seen.has(explanation)
+    ) {
+      throw new TypeError(
+        'Unsatisfiable dependency explanations must be unique bounded text',
+      );
+    }
+    seen.add(explanation);
+  }
   return diagnosticEvidence.explanations;
+}
+
+function requireBoundedViewModelText(value: string): string {
+  if (value.length === 0 || value.length > localPreviewViewModelTextMaxLengthV1) {
+    throw new TypeError('Local preview view-model text exceeds its profile');
+  }
+  return value;
 }
 
 /** Creates a bounded overlay without inventing node ownership for global findings. */
@@ -624,7 +649,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         : 'blocked' as const,
       ...references,
       explanations,
-      accessibleText: `${presentation.title}。${explanationText}${presentation.description}`,
+      accessibleText: requireBoundedViewModelText(
+        `${presentation.title}。${explanationText}${presentation.description}`,
+      ),
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
@@ -661,6 +688,8 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
+    accessibleText: requireBoundedViewModelText(
+      `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
+    ),
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

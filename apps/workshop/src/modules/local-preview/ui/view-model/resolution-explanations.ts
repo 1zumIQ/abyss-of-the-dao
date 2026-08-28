@@ -3,14 +3,16 @@ import type {
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import { localPreviewViewModelProfileV1 } from './profile';
+import {
+  localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewViewModelProfileV1,
+} from './profile';
 import { localPreviewViewModelAccessibleNodeTitle } from './shared';
 
 const TITLE_MAX_LENGTH = 56;
 const INLINE_FACT_MAX_LENGTH = 40;
 const INLINE_LIST_LIMIT = 3;
 const INLINE_LIST_MAX_LENGTH = 40;
-const EXPLANATION_MAX_LENGTH = 280;
 
 export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   reasons: readonly LocalPreviewResolutionReasonV1[];
@@ -44,7 +46,10 @@ function compactTitle(value: string): string {
 }
 
 function compactExplanation(prefix: string, conclusion: string): string {
-  const prefixMaximum = Math.max(0, EXPLANATION_MAX_LENGTH - conclusion.length);
+  const prefixMaximum = Math.max(
+    0,
+    localPreviewResolutionExplanationMaxLengthV1 - conclusion.length,
+  );
   return `${compactText(prefix, prefixMaximum)}${conclusion}`;
 }
 
