@@ -670,8 +670,9 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (iframe) {
+      // Keep the document lifecycle active while the frame is visually concealed.
+      iframe.hidden = false;
       iframe.toggleAttribute('inert', !revealIframe);
-      iframe.hidden = !revealIframe;
       if (revealIframe) {
         iframe.removeAttribute('aria-hidden');
         iframe.removeAttribute('tabindex');
@@ -737,7 +738,7 @@ class DaoModalFrameElement extends HTMLElement {
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" hidden inert tabindex="-1"'}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -855,10 +856,12 @@ class DaoModalFrameElement extends HTMLElement {
           block-size: 100%;
           grid-area: 1 / 1;
           inline-size: 100%;
+          opacity: 0;
           pointer-events: none;
         }
 
         :host([data-frame-ready="true"]) .c-dao-modal-frame__iframe {
+          opacity: 1;
           pointer-events: auto;
         }
 
