@@ -176,6 +176,7 @@ describe('ConsumerReleaseEntryModal', () => {
 
     expect(await screen.findByRole('heading', { name: '完整世界书' }))
       .toBeInTheDocument();
+    expect(screen.getByText('启用')).toBeInTheDocument();
     expect(screen.getByText('道源')).toBeInTheDocument();
 
     const settings = screen.getByText('详细设置').closest('details');
@@ -221,6 +222,9 @@ describe('ConsumerReleaseEntryModal', () => {
     expect(screen.getByRole('heading', { name: '结构化正则' }))
       .toBeInTheDocument();
     expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
+
+    expect(screen.getByText('启用')).toBeInTheDocument();
+    expect(screen.getByText('仅 Markdown')).toBeInTheDocument();
 
     const settings = screen.getByText('详细设置').closest('details');
     expect(settings).not.toBeNull();

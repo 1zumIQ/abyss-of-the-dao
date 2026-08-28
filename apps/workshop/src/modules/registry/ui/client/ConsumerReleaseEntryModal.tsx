@@ -98,9 +98,11 @@ function EntryDetailSettings({
 }
 
 function EntryModalSummaryHead({
+  children,
   kindLabel,
   title,
 }: Readonly<{
+  children?: React.ReactNode;
   kindLabel: string;
   title: string;
 }>) {
@@ -108,7 +110,29 @@ function EntryModalSummaryHead({
     <header className="c-workshop-modal__header">
       <span className="c-workshop-modal__badge">{kindLabel}</span>
       <h1 className="c-workshop-modal__title">{title}</h1>
+      {children}
     </header>
+  );
+}
+
+function WorkshopEntryHeaderMeta({
+  entity,
+}: Readonly<{
+  entity: WorkshopEntryDocument;
+}>) {
+  const { worldbook } = entity;
+  return (
+    <div className="c-pub-entry-modal__badges">
+      <RegistryBadge tone={worldbook.enabled ? 'secondary' : 'outline'}>
+        {worldbook.enabled ? '启用' : '停用'}
+      </RegistryBadge>
+      {worldbook.constant ? (
+        <RegistryBadge tone="outline">常驻</RegistryBadge>
+      ) : null}
+      {worldbook.selective ? (
+        <RegistryBadge tone="outline">选择性</RegistryBadge>
+      ) : null}
+    </div>
   );
 }
 
@@ -117,29 +141,14 @@ function WorkshopEntrySummaryMeta({
 }: Readonly<{
   entity: WorkshopEntryDocument;
 }>) {
-  const { worldbook } = entity;
-  return (
-    <div className="c-pub-entry-modal__summary">
-      <div className="c-pub-entry-modal__badges">
-        <RegistryBadge tone={worldbook.enabled ? 'secondary' : 'outline'}>
-          {worldbook.enabled ? '启用' : '停用'}
-        </RegistryBadge>
-        {worldbook.constant ? (
-          <RegistryBadge tone="outline">常驻</RegistryBadge>
-        ) : null}
-        {worldbook.selective ? (
-          <RegistryBadge tone="outline">选择性</RegistryBadge>
-        ) : null}
-      </div>
-      {worldbook.keys.length > 0 ? (
-        <div className="c-pub-chip-row">
-          {worldbook.keys.map((keyword) => (
-            <span className="c-pub-chip" key={keyword}>{keyword}</span>
-          ))}
-        </div>
-      ) : null}
+  const { keys } = entity.worldbook;
+  return keys.length > 0 ? (
+    <div className="c-pub-chip-row">
+      {keys.map((keyword) => (
+        <span className="c-pub-chip" key={keyword}>{keyword}</span>
+      ))}
     </div>
-  );
+  ) : null;
 }
 
 function WorkshopEntrySettings({
@@ -254,6 +263,9 @@ export function ConsumerReleaseEntryModal({
             entity={data.document}
           />
         )}
+        renderHeaderMeta={(data) => (
+          <WorkshopEntryHeaderMeta entity={data.document} />
+        )}
         renderSummaryMeta={(data) => (
           <WorkshopEntrySummaryMeta entity={data.document} />
         )}
@@ -299,11 +311,10 @@ export function ConsumerReleaseEntryModal({
       dialogClassName="c-workshop-modal"
       summaryClassName="c-workshop-modal__summary"
       summary={(
-        <div className="c-pub-entry-modal__summary">
-          <EntryModalSummaryHead
-            kindLabel={entryKindLabels.regex}
-            title={regex.scriptName}
-          />
+        <EntryModalSummaryHead
+          kindLabel={entryKindLabels.regex}
+          title={regex.scriptName}
+        >
           <div className="c-pub-entry-modal__badges">
             <RegistryBadge tone={regex.disabled ? 'outline' : 'secondary'}>
               {regex.disabled ? '停用' : '启用'}
@@ -318,7 +329,7 @@ export function ConsumerReleaseEntryModal({
               <RegistryBadge tone="outline">仅提示词</RegistryBadge>
             ) : null}
           </div>
-        </div>
+        </EntryModalSummaryHead>
       )}
     >
       <RegexEntryModalContent detail={detail} regex={regex} />
