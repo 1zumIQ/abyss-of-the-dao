@@ -26,7 +26,10 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-import { localPreviewProjectionSchemaV1 } from './contracts';
+import {
+  localPreviewDiagnosticOverlayViewModelSchemaV1,
+  localPreviewProjectionSchemaV1,
+} from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -1224,6 +1227,42 @@ describe('local preview UI view models', () => {
         expect(entry.accessibleText).not.toContain(entry.entryId);
       }
     }
+  });
+
+  it('requires explanation evidence for an unsatisfiable dependency overlay', () => {
+    const proposal = contextState('pending');
+    const unsatisfiableVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'verdict',
+      verdict: 'invalid',
+      reason: null,
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+    };
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      readOnly: false,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: unsatisfiableVerdict,
+      registryIndex: contextIndex(),
+    });
+
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+    })).toThrowError(TypeError);
+
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: ['扩展 A 需要扩展 B 1.x，但当前固定为 2.0.0。'],
+      },
+    });
+
+    expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay))
+      .not.toThrow();
   });
 
   it('fails closed instead of truncating an over-profile projection', () => {

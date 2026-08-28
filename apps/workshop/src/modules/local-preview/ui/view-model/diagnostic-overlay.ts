@@ -525,6 +525,25 @@ function overlayCopy(
   return ['检查完成', '没有发现问题。'];
 }
 
+function requireUnsatisfiableDependencyExplanations(
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
+  diagnosticEvidence: LocalPreviewDiagnosticEvidenceV1 | null | undefined,
+): readonly string[] {
+  if (!diagnosticCodes.includes('DEPENDENCY_UNSATISFIABLE')) {
+    return Object.freeze([]);
+  }
+  if (
+    !diagnosticEvidence
+    || !diagnosticEvidence.diagnosticCodes.includes('DEPENDENCY_UNSATISFIABLE')
+    || diagnosticEvidence.explanations.length === 0
+  ) {
+    throw new TypeError(
+      'An unsatisfiable dependency diagnostic requires explanation evidence',
+    );
+  }
+  return diagnosticEvidence.explanations;
+}
+
 /** Creates a bounded overlay without inventing node ownership for global findings. */
 export function createLocalPreviewDiagnosticOverlayViewModelV1(
   input: LocalPreviewDiagnosticOverlayInputV1,
@@ -571,6 +590,11 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     ...(input.diagnosticEvidence?.diagnosticCodes ?? []),
     ...(input.minimumConflict?.diagnosticCodes ?? []),
   ]) as readonly LocalPreviewVerdictDiagnosticCode[];
+  const unsatisfiableDependencyExplanations =
+    requireUnsatisfiableDependencyExplanations(
+      diagnosticCodes,
+      input.diagnosticEvidence,
+    );
   const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
     const presentation = localPreviewDiagnosticPresentationV1[code];
     const usesConflictEvidence = conflictEvidenceCodes.has(code);
@@ -587,8 +611,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       explicit,
     );
     const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
-      && diagnosticEvidenceCodes.has(code)
-      ? input.diagnosticEvidence?.explanations ?? Object.freeze([])
+      ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
     const explanationText = explanations.length > 0
       ? `以下条件无法同时满足。${explanations.join('')}`
