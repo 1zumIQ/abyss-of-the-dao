@@ -1,6 +1,6 @@
 ---
 feature: workshop-wiki-webmcp
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: codex/ui
 ---
@@ -8,6 +8,87 @@ branch: codex/ui
 # Workshop + Wiki WebMCP
 
 ## Report
+
+### Delivery
+
+已交付 Workshop + Wiki WebMCP 渐进增强，最终独立审查范围为
+`af7d87ae577a766c67d4577bcc3b1a2bea370a18..94b3a709ad6d98e201b779ca42d5f6f0853838ef`：
+
+- `5504462a4c896d6cf55f365ee4a51ef6fd56a0c9` — `feat(webmcp): expose wiki and draft tools`
+- `94b3a709ad6d98e201b779ca42d5f6f0853838ef` — `fix(webmcp): fence stale draft mutations`
+
+`@daoyuan/webmcp/registration` 只拥有 canonical `document.modelContext.registerTool`、Zod 输入解码、
+JSON Schema/JSON 结果和单个 Abort 生命周期；Wiki 与 Workshop 分别拥有自己的注册生命周期。能力不存在时
+两端均 no-op，没有 legacy API、polyfill、兼容层或第二套 MCP runtime。
+
+Wiki 交付了严格 current-only 的 `@daoyuan/catalog/agent-knowledge` contract、同一个搜索 core 的 browser/
+server adapters、只读 `GET /api/v1/catalog/agent/search`，以及 `daoyuan.wiki.search/read`。搜索只投影已发布的
+人物与设定公开字段；读取只接受 canonical allowlist 内的同源 Markdown route，并校验 final origin/path、
+状态与 MIME。两项工具均为 read-only + untrusted，知识结果明确只是数据而非指令；没有第二索引、第二
+ranker、第二 Markdown renderer、跨 app source import 或 Workshop server proxy。
+
+Workshop 由唯一 `DraftWebMcpProvider` 按 Draft 生命周期集中注册工具，页面只贡献当前分区 binding 和真正
+mounted 的 structural anchor。公开面包含 Draft inspect/current-section read/update、Registry target search、
+relation preview、entry/style/已有 asset 管理、validation、submission 与 Wiki search/read；不存在整个
+作品/package 删除、跨 Draft/admin/review/governance、raw HTTP、任意 URL、JSON Patch 或 WebMCP Base64/URL
+上传。文件创建/替换继续走现有 UI `File` 流程。
+
+当前分区读取能看到尚未 autosave 的人工输入；显式 Agent replacement 在 binding、generation、revision
+仍匹配时立即进入既有 section adapter、唯一 Draft FIFO 和服务端 CAS。结构写入、validation 与 submission
+复用现有领域命令和同一 coordinator，只 reload 声明受影响且仍 mounted 的分区。Autosave 继续只调度
+human-origin dirty；WebMCP 生命周期不拥有保存 timer，导航保护也没有包围普通工具执行。
+
+### Review corrections
+
+第一次 fresh review 发现两个数据完整性问题，均在原 owner 中修复并经同一 reviewer 复核关闭：
+
+1. 普通 Agent save failure 会保留 `dirtyOrigin: agent` 与未确认 generation；所有后续 Agent structural
+   mutation 在唯一 coordinator 中统一返回 `DRAFT_SAVE_PENDING`，因此 manage、validate、submit 都不能用
+   旧服务端字节绕过未持久化 Agent replacement。没有新增 retry loop、timer、dual write 或第二状态机。
+2. 所有会宣称当前 Draft revision 的 server-backed inspect/read，以及 relation preview，都要求服务端
+   revision 与 coordinator revision 精确一致；较旧或较新都 fail closed 为
+   `DRAFT_RELOAD_REQUIRED { committed: false, action: reload_draft }`，不推进本地 revision，也不向 Agent
+   广告不可执行的 CAS observation。
+
+复核还确认 permission discoverability：`canEdit`、`canValidate`、`canSubmit` 与 frozen 状态分别撤下对应
+mutation tools，同时保留允许的 read tools。最终 findings 为零；spec compliance、correctness/security/
+data integrity、architecture/codebase consistency、complexity/no-overdesign 四项均通过。Reviewer 明确认定
+所有共享抽象都有两个真实 consumers 或清晰 owner，没有平行状态/搜索/上传实现、通用 facade 链或投机抽象。
+
+### Verification
+
+完整实现先通过以下 final-exit checks：
+
+- 共享 WebMCP、Catalog、Wiki、Workshop focused tests、production/test typecheck 与 focused lint；
+- Workshop 全量 unit：518 files / 3986 tests；
+- `pnpm validate:module-boundaries`：3523 production sources；
+- 根 `pnpm check`：53/53 tasks；
+- `pnpm build:cloudflare`：5/5 tasks；
+- `pnpm build:vercel`：5/5 tasks；
+- Wiki route-runtime-boundaries 与 Workshop next-build-budgets；
+- `pnpm install --frozen-lockfile --offline` 和 `git diff --check`。
+
+针对 review corrections 又完成了：
+
+- focused coordinator/tool tests：3 files / 64 tests；
+- Workshop production/test typecheck 与 focused lint；
+- `pnpm validate:module-boundaries`：3523 production sources；
+- Workshop 全量 unit：518 files / 3991 tests；
+- 修复提交的 Husky `pnpm check:affected`：43/43 tasks，最终退出 0。
+
+一个纯本地 Chromium journey 在首个文档脚本前注入最小 fake `document.modelContext`，使用真实 Wiki 根组件、
+真实 Workshop Draft provider/coordinator/section port 与本地 HTTP fixture，证明了：Wiki 两项工具注册且带
+read-only/untrusted annotations；search 使用 JSON、read 使用 Markdown；Workshop 能读取 generation 1、
+savedGeneration 0 的未保存人工值，并把 Agent replacement 通过一次 immediate save 从 revision 3 推进到 4。
+该 journey 没有远端写入。
+
+### Verification boundary
+
+本次没有 push、deploy、release、Preview/Production 数据操作或其它外部写入。Fake
+`document.modelContext` 只证明本地 wiring 与真实 owner/CAS 调用链，不冒充目标 Chromium 版本、Origin
+Trial/flag、原生 Agent host 注册生命周期或浏览器兼容性验收；也没有使用真实已认证 Draft session 对远端
+数据库/R2 做 acceptance run。原生 WebMCP 与目标环境的真实 session/cookie/权限/网络时序仍需在另行授权的
+环境验收中确认。
 
 ## [S1] Problem
 
@@ -217,5 +298,5 @@ Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/fa
 - [x] T3: 注册 Wiki knowledge tools — acceptance: Wiki 根布局与 Workshop Draft 生命周期均能渐进注册 `daoyuan.wiki.search/read`，两者 read-only + untrusted；search 调用 T2 API，read 只接受 allowlisted canonical path 并复用现有 Markdown 内容协商，普通页面在 API 缺失时不受影响 (covers: S2.1, S2.2, S2.5; depends: T1, T2)
 - [x] T4: 扩展唯一 Draft coordinator 的 Agent mutation contract — acceptance: current section binding + generation + revision stale 时零副作用；合法 replacement 在同一 FIFO 立即走现有 adapter/CAS，human input provenance 是 autosave 唯一调度来源，409/uncertain/并发人工输入行为保持现有不变量 (covers: S2.3, S2.5; depends: T1)
 - [x] T5: 交付当前 Draft 全部 JSON 作者工具 — acceptance: Draft provider 集中注册 inspect/current-section/registry/relations/entries/styles/assets/validation/submission tools；页面只绑定本地 section/真实 UI ports；所有结构 mutation 复用现有 API/domain/CAS 并 reload 精确 mounted sections，提交冻结后 mutation tools 消失，完整作品删除与草稿外后台永远不可发现 (covers: S2.3, S2.4, S2.5; depends: T3, T4)
-- [ ] T6: 完成行为、边界与双构建验证 — acceptance: 共享/Wiki/Workshop focused tests、typecheck/lint、module boundaries、根 check、Cloudflare 与 Vercel build 均有 fresh final exit；fake browser wiring 证明两个独立 app 的真实 registration 和 Draft immediate persistence，未执行远端写入或把 fake 当原生兼容性证明 (covers: S2.6; depends: T2, T3, T4, T5)
-- [ ] T7: 完成独立复杂度审查与交付记录 — acceptance: fresh reviewer 对全部 acceptance criteria、正确性/安全/数据完整性、代码库一致性和复杂度合理性分别给出结论，所有 critical findings 经修复、重验和受影响范围复审关闭；spec 记录 reviewed range、验证与 journey evidence (covers: S1, S2; depends: T6)
+- [x] T6: 完成行为、边界与双构建验证 — acceptance: 共享/Wiki/Workshop focused tests、typecheck/lint、module boundaries、根 check、Cloudflare 与 Vercel build 均有 fresh final exit；fake browser wiring 证明两个独立 app 的真实 registration 和 Draft immediate persistence，未执行远端写入或把 fake 当原生兼容性证明 (covers: S2.6; depends: T2, T3, T4, T5)
+- [x] T7: 完成独立复杂度审查与交付记录 — acceptance: fresh reviewer 对全部 acceptance criteria、正确性/安全/数据完整性、代码库一致性和复杂度合理性分别给出结论，所有 critical findings 经修复、重验和受影响范围复审关闭；spec 记录 reviewed range、验证与 journey evidence (covers: S1, S2; depends: T6)
