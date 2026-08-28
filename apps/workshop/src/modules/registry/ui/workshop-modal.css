@@ -14,27 +14,8 @@
 }
 
 .c-workshop-modal__detail-action {
-  margin-inline-start: auto;
   --button-border: var(--line-gold);
   color: var(--gold-bright);
-}
-
-.c-workshop-modal .c-workshop-modal__expand-action {
-  margin-inline-start: auto;
-  border-color: var(--gold-bright);
-  color: var(--panel-strong);
-  background: var(--gold-bright);
-  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--gold) 22%, transparent);
-}
-
-.c-workshop-modal .c-workshop-modal__expand-action:hover:not(:disabled) {
-  border-color: var(--gold-bright);
-  color: var(--panel-strong);
-  background: color-mix(in srgb, var(--gold-bright) 88%, white);
-}
-
-.c-workshop-modal__detail-action + .c-workshop-modal__expand-action {
-  margin-inline-start: 0;
 }
 
 .c-workshop-modal .c-modal-entry__content {

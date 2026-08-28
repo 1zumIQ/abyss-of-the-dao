@@ -1,6 +1,6 @@
 ---
 feature: shared-modal-presentation-parity
-status: delivered
+status: in-progress
 updated: 2026-08-28
 branch: dev-cf
 commits: 14724ab91..316443bbf
@@ -22,6 +22,10 @@ Wiki Lore 的 sect 图片已接入既有 managed-image source → R2 manifest �
 隐藏态。Workshop 外链回到 badge/title header 同行，新增的金色反色右箭头与外置 cue 调用同一个
 `revealContent`；稀疏摘要为 intrinsic 紧凑高度，不引入 Workshop 私有 anchor 或第二状态机。
 
+Wiki Lore 的 Wiki 外链与展开动作也已收敛到词条 header 的 inline-end action group，稳定保持外链在前、
+展开在后；Frame 绝对 controls 只保留 close。Lore 与 Workshop Worldbook 共用 Catalog 的金色反色
+展开 modifier，两个 adapter 只做语义组合，没有新增 action 组件、prop、状态或按钮 DSL。
+
 **Verification** — `pnpm check:affected` 最终 40/40 tasks PASS，其中 Catalog 38 files / 238 tests、Wiki
 237 passed + 5 skipped files / 1571 passed + 34 skipped tests、Workshop 516 files / 3930 tests、Catalog
 Data 32 passed + 1 skipped files / 309 passed + 1 skipped tests，module boundaries 覆盖 3495 production
@@ -30,6 +34,12 @@ typecheck/lint 与 `git diff --check` PASS。真实浏览器在 393×852 与 128
 首屏紧凑居中且 header action 同行；有图 Lore 点击键盘可达的展开 action 后顶部媒体从 416px 收缩到
 201.6px、正文解除 `inert/aria-hidden`，回顶恢复；无图 Lore 正文直接显示。独立 reviewer 最终确认
 spec、correctness/accessibility、codebase consistency 与 complexity 均无剩余 blocker。
+
+本轮 Lore header amendment 的 Wiki 9/9 与 Workshop 4/4 聚焦测试 PASS，Catalog/Wiki/Workshop
+typecheck + lint 24/24 tasks PASS，`pnpm check:affected` 38/38 tasks PASS，`git diff --check` PASS。
+真实浏览器在 1280×720 与 390×844 验证外链和金色展开 action 同行靠右、DOM/Tab 顺序稳定、
+focus ring 可见；展开后媒体收缩、正文显示、展开 action 消失而 Wiki 外链保留，console clean。
+fresh reviewer 对 spec、correctness/accessibility/regression、codebase consistency 与新增复杂度均判定通过。
 
 经显式授权执行 v53 managed image apply：665 sources，48 objects uploaded，641 sources skipped，最终
 manifest 745 entries；随后相同 `--dry-run --verify-content` 为零计划上传，`pnpm build:data` 二次生成
@@ -45,8 +55,8 @@ hash 不变，24/24 sect 图片闭合。未 push、deploy 或 release。
   phase、anchor、gesture 与 scroll lifecycle，同时让 desktop side Character 保持静态。
 - 卡片外 cue/nav 必须同时进入 focus trap 和 dialog 的可访问性关系；稳定 ID + `aria-owns` 关闭该边界，
   且 mobile-only cue 不应仅靠 CSS 在 desktop 隐藏。
-- Catalog Data 的真实构建测试在重负载并行时曾触发 120s timeout；隔离运行约 10–23s PASS，最终无并发
-  争用的受影响门禁也完整 PASS。
+- 词条业务 actions 只需要共享无状态 flex 布局组和视觉 modifier；提升为 React header 组件、controls
+  slot 或按钮 DSL 会增加传递层，不能带来新的行为复用。
 
 ## [S1] Problem
 
@@ -137,6 +147,13 @@ Catalog modal styles 提取当前 Wiki character 的圆形 action chrome（尺�
 - Frame 绝对 controls 只承载 close 与真正属于 modal chrome 的全局动作。Workshop 的“在 Workshop
   查看此版本”属于 entry 业务动作，沿用同一个无状态 action class，但由 Workshop header 与
   badge/title 同行组合；不得为此新增第二个 controls 容器或把 close 移入业务 header。
+- Wiki Lore 的“在道渊 WIKI 中打开”同样属于词条业务动作，不再占用 Frame 绝对 controls；它与
+  `revealContent` 动作由 Lore header 的无状态 summary-action 布局组在 badge/title 同行的 inline end
+  组合。两者同时存在时保持 Wiki link → 展开动作的稳定顺序，只有一个动作时仍靠右；Frame controls
+  继续只承载 close。该布局组只负责 flex 排布，不引入 React 组件、controls slot 或状态 owner。
+- `revealContent` 使用 Catalog action chrome 的共享强调态 modifier，呈现金色反色背景并保留同一
+  hover/focus/active/disabled 语义；Wiki Lore 与 Workshop Worldbook 共用该 modifier，不复制两份
+  app-local 强调皮肤，也不增加 stateful action wrapper 或按钮 DSL。
 
 Wiki character embed 是视觉回归基线：迁移后的 desktop/mobile 截图、action 顺序、focus、hover、
 pressed/disabled 状态与迁移前一致；“共享”不得反向改造它的产品样式。
@@ -305,3 +322,11 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
   Workshop Worldbook desktop scroll lifecycle 通过组件与真实浏览器验收；fresh reviewer 确认没有第二
   controller、第二 anchor、app-local gesture 或不合理 render API，所有 finding 在 finalize 前关闭
   (covers: S2.1-S3; depends: T11)
+- [x] T13: 对齐 Lore header 业务动作 — acceptance: embed Lore 的 Wiki 外链与可用时的展开动作均位于
+  词条 header inline end，顺序稳定、可访问名称及外链安全属性不变；展开动作与 Workshop Worldbook
+  共用 Catalog 金色反色强调态，Frame 绝对 controls 只保留 close，Wiki Character 不变
+  (covers: S2.3, S2.7; depends: T12)
+- [x] T14: 验证 amendment 并独立审查复杂度 — acceptance: Lore 组件测试以 heading/header、link/button
+  角色证明组合和 reveal 行为；desktop/mobile embed 浏览器验收位置、视觉与 focus；fresh reviewer
+  确认没有新增 action 状态、wrapper、DSL 或重复皮肤，所有 finding 在 finalize 前关闭
+  (covers: S2.3, S2.7, S3; depends: T13)

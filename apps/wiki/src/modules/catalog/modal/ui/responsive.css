@@ -451,10 +451,6 @@
     pointer-events: auto;
   }
 
-  .c-lore-modal .c-character-modal__header {
-    padding-right: calc(1.875rem + 0.5rem);
-  }
-
   .c-lore-modal__badges {
     gap: 0.375rem;
   }

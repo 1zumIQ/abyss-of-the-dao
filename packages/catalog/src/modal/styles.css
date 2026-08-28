@@ -92,6 +92,19 @@
   box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color, black) 30%, transparent);
 }
 
+.c-modal-frame__action.c-modal-entry__expand-action {
+  border-color: var(--gold-bright, currentColor);
+  color: var(--panel-strong, Canvas);
+  background: var(--gold-bright, currentColor);
+  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--gold, currentColor) 22%, transparent);
+}
+
+.c-modal-frame__action.c-modal-entry__expand-action:hover:not(:disabled) {
+  border-color: var(--gold-bright, currentColor);
+  color: var(--panel-strong, Canvas);
+  background: color-mix(in srgb, var(--gold-bright, currentColor) 88%, white);
+}
+
 .c-modal-frame__action:focus-visible {
   outline: 0.125rem solid var(--ring, currentColor);
   outline-offset: 0.125rem;
@@ -489,6 +502,14 @@
   flex: 0 0 auto;
   display: grid;
   gap: 1rem;
+}
+
+.c-modal-entry__summary-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  margin-inline-start: auto;
 }
 
 .c-modal-entry__body {
