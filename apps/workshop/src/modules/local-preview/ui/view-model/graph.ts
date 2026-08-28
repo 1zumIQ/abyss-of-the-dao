@@ -28,7 +28,6 @@ import {
   localPreviewViewModelAccessibleNodeTitle,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeKey,
-  localPreviewViewModelNodeTitle,
   uniqueSortedViewModelText,
   type LocalPreviewViewModelNodeKindV1,
 } from './shared';
@@ -325,7 +324,7 @@ function nodeTitle(
   node: GraphSideNode,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): string {
-  return localPreviewViewModelNodeTitle(
+  return localPreviewViewModelAccessibleNodeTitle(
     node.kind,
     node.ownerId,
     node.version,

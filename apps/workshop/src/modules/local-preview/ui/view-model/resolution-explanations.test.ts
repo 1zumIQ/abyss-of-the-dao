@@ -6,11 +6,15 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
-import { localPreviewViewModelNodeTitle } from './shared';
+import {
+  localPreviewViewModelAccessibleNodeTitle,
+  localPreviewViewModelNodeTitle,
+} from './shared';
 import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
 
 const SOURCE_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.character_extension';
 const TARGET_ID = 'mod:pub_v1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.required_extension';
+const WITHDRAWN_ID = 'dlc:daoyuan.withdrawn_extension';
 const COMPONENT_ID = 'daoyuan.regex.workshop_character_injection';
 
 function registryIndex(): VerifiedPinnedRegistryIndexV1 {
@@ -47,6 +51,15 @@ function registryIndex(): VerifiedPinnedRegistryIndexV1 {
         packageId: TARGET_ID,
         availability: 'available',
         releases: [{ version: '2.0.0', displayName: '依赖扩展' }],
+      }, {
+        packageId: WITHDRAWN_ID,
+        availability: 'withdrawn',
+        releases: [{
+          version: '1.0.0',
+          artifact: { sha256: 'f'.repeat(64) },
+          dependencies: {},
+          conflicts: {},
+        }],
       }],
     },
   }) as unknown as VerifiedPinnedRegistryIndexV1;
@@ -157,5 +170,22 @@ describe('localPreviewViewModelNodeTitle', () => {
       .toBe('角色扩展');
     expect(localPreviewViewModelNodeTitle('component', COMPONENT_ID, null, index))
       .toBe('角色池组件');
+  });
+
+  it('distinguishes a withdrawn package from an unknown package', () => {
+    const index = registryIndex();
+
+    expect(localPreviewViewModelAccessibleNodeTitle(
+      'package',
+      WITHDRAWN_ID,
+      null,
+      index,
+    )).toBe('已撤回的扩展');
+    expect(localPreviewViewModelAccessibleNodeTitle(
+      'package',
+      WITHDRAWN_ID,
+      '1.0.0',
+      index,
+    )).toBe('已撤回的扩展');
   });
 });
