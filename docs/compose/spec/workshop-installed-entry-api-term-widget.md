@@ -1,12 +1,70 @@
 ---
 feature: workshop-installed-entry-api-term-widget
-status: designed
+status: delivered
 updated: 2026-08-28
 branch: preview-cf
-commits: pending
+commits: 14591e295, 37db795a9
 ---
 
 # Workshop Installed Entry API And Term Widget Integration
+
+## Report
+
+### What built
+
+`DaoyuanWorkshopAPI` 已原子切换为冻结的精确三方法 facade：`open()`、异步 `getEntry()` 与异步
+`getImages()`。Catalog 的 current-only v1 protocol leaf 统一拥有 entry identity、规范 Workshop origin、
+稳定排序、deep-freeze Envelope 以及 exact release / exact entry embed URL；Workshop route adapter 与
+Scripts projection 直接消费该 leaf，没有 app source 互相导入、重复 URL template、旧两键 reader、alias、
+dual write 或第二 public global。
+
+Scripts 的原 `characters` runtime 已收敛为唯一 content owner。一次 authoritative Tavern entity scan 同代
+生成 entry index、ImageIndex 和随机 Character candidates；`getEntry()` / `getImages()` 只等待同一个
+current attempt 并读取冻结的缓存 snapshot，不在公开调用时重新扫描 Ledger、重建 index、clone 或
+freeze。entry 与 image projection 保持独立失败语义；相同规范化输入复用 entry identity / revision，
+supersession、stale、uninstall、mutation、partial failure、terminal ACK 与 deferred bridge 仍由既有 Host
+attempt/latch 负责。mutation 内角色变化只增加一个 `contentRefreshPending` 位来合并最终 fresh scan，
+没有第二 generation、队列、轮询器或缓存服务。
+
+term-widget 继续 Wiki-first 安装，并把 accepted Workshop revision 作为动态 records overlay 合并到既有
+instance 的同一 registry、matcher、streaming controller、MutationObserver、popover 与 modal lifecycle。
+Workshop entry 只使用 `displayName` 作为 literal term；同名时以 `priority: 0` 成为当前安装来源 primary，
+Wiki 候选仍保留为 alternative。缺少 Wiki 简介和细类时使用紧凑的真实通用说明与
+`Workshop · 角色` / `Workshop · 世界书` badge，并复用现有大类视觉和 exact embed modal。相同 API
+identity + revision 是完全 no-op；合法空 index 在已经 Wiki-only 时不会替换 registry / matcher、关闭
+popover 或 reconcile DOM。late API publication、迟到 Promise、invalid/stale/uninstall 回退与
+alternative-only candidate 更新均由现有单一 lifecycle 闭合。
+
+### Performance and verification
+
+同一 minified esbuild entrypoint / metafile 的功能前基线为 `452,811 B`，最终为 `458,287 B`，增加
+`5,476 B / 1.21%`。审计曾捕获误引宽 Dymod contract 后的 `522,922 B` 中间态；最终通过精确
+`identity-contracts` 与 `images/limits` owner 删除该根因，metafile 中宽 Dymod contract、SemVer、
+Workshop Host/content/artifact verifier retained closure 均为 `0`。长期架构文档只保留可复现门禁和
+forbidden closure，具体字节证据仅记录在本交付报告。
+
+新鲜验证结果：
+
+- Catalog focused protocol：`2 files / 8 tests`；Scripts content/API/term-widget：
+  `8 files / 190 tests`；Workshop route/modal：`2 files / 7 tests`；全部通过。
+- Catalog、Scripts、Workshop、E2E 的 typecheck 与 lint 全部通过；
+  `pnpm validate:module-boundaries` 检查 `3,498` 个 production sources 通过。
+- `pnpm check --force`：`50/50` tasks 通过；`pnpm build:script`、
+  `pnpm build:cloudflare --force` 与 `pnpm build:vercel --force` 全部通过。
+- streaming performance browser suite：`2/2` 通过；代表性 Playwright 分别证明
+  Tavern text → Workshop candidate → exact Workshop iframe，以及 JS-Slash-Runner reload / role switch /
+  uninstall 仍只有一个 modal owner，均为 `1/1` 通过。
+- `git diff --check` 通过；build 产生的 Catalog `generatedAt` side effects 已精确恢复，临时浏览器验证
+  assets 已移出 worktree，未纳入 feature diff。
+
+### Review and delivery boundary
+
+完整验证结束后才启动独立 reviewer。最终审查相对设计基线 `14591e295` 回读全部 feature diff、spec、
+contract/route owner、Host concurrency/lifecycle、origin trust chain、term overlay、tests、bundle closure 与
+文档，未发现仍需整改的 P0-P3 correctness、security、authorization、data-integrity、compatibility、
+performance 或过度设计问题。审查曾指出的临时验证产物与易失 bundle 数字归属两项 P3 交付卫生问题
+均已关闭。交付仅包含 `preview-cf` 的本地提交；没有 deploy、Scripts publish、R2/Registry/DB 写入、
+push 或其他远端变更。
 
 ## [S1] Problem
 
@@ -61,6 +119,9 @@ type WorkshopEntryIndexV1 = Readonly<{
 契约由 `packages/catalog` 的一个精确 protocol leaf 使用 Zod 和 current-version Envelope codec 拥有，
 因为 Scripts 生产/消费它，而 Workshop app 也消费其中的 canonical exact-release / exact-entry path
 builder。不得让 Scripts 导入 Workshop app source，不得在两边复制 URL 模板，也不得新增 root barrel。
+该浏览器 protocol 只从精确的 `workshop-dymod/identity-contracts` 与 `images/limits` leaf 读取 identity
+grammar 和 display-name 长度；完整 Dymod contract 继续消费这个唯一 owner，但不得反向成为 entry index
+的静态依赖，从而避免把 ReleaseDocument、media、asset-path 和 SemVer closure 带进 term runtime。
 
 `workshopOrigin` 必须是规范 HTTP(S) origin。`href` 必须是同 origin 的 exact release page，
 `embedHref` 必须是同 origin 的
@@ -122,6 +183,12 @@ apply）也必须 fresh scan 并落入 available / invalid / read-failed，而�
 快照。preflight 阶段、确认零写入且从未进入 mutating 的失败不额外清空。不得为 entries 新增第二个
 generation counter、轮询器、Ledger reader 或 retry 状态机。
 
+mutation 内的角色变化只使用一个 `contentRefreshPending` boolean 与既有 attempt 协同：terminal 前的变化
+折叠进 mandatory terminal scan；terminal scan 已开始后的首个变化立即 supersede 该 attempt，后续变化
+继续合并；ACK 后恰好启动一次最新 scan。若 controller reload 已留下 deferred bridge，则 bridge activation
+的 mandatory scan 消费该 pending 状态；没有 deferred bridge 的 recovery 才显式补一次 refresh。该规则
+不增加队列、计数器或第二套 mutation 状态机。
+
 ### [S2.3] term-widget 使用一个动态 overlay 和一个 matcher
 
 静态 Wiki TermIndex 仍按现有流程 fetch / decode / register，并立即安装现有 Widget；Workshop API
@@ -129,11 +196,15 @@ generation counter、轮询器、Ledger reader 或 retry 状态机。
 source adapter：
 
 1. 先注册一个 Scripts-internal entry-index-state event listener，再异步 capability-check
-   `window.DaoyuanWorkshopAPI.getEntry`；
+   `window.DaoyuanWorkshopAPI.getEntry`；首次成功把 exact public API identity 发布到 window 后恰好发送
+   一次同一无 payload event，保证 source 早于 API 加载时也能闭合；重复 bootstrap 或 publication 失败
+   不发送；
 2. 从 `unknown` 用共享 v1 codec 解码返回值，并独立校验 `workshopOrigin` 满足既有 first-party / local
    origin admission policy；API 返回 URL 本身不能扩大 iframe trust；
 3. 只在 API identity、success/failure 状态或 `revision` 真正变化时更新 overlay；相同 revision 不
-   注册 records、不编译 matcher、不扫描 DOM；
+   注册 records、不编译 matcher、不扫描 DOM；合法空 revision 仍更新 source identity/revision，但当前
+   已是 Wiki-only 时在 registry、matcher、popover 和 reconcile 之前结束；只有从非空 overlay 变空才
+   执行一次必要清除；
 4. Host 只在 entry 状态键从上一终态发生变化时发出内部 event。该 event 不携带数据、不是新增公开
    subscription API；第三方持续刷新策略仍不属于 `getEntry()` 契约；
 5. 缺 API、非法/future envelope、origin 拒绝、entries invalid/read-failed、stale 或 Workshop uninstall
@@ -190,8 +261,9 @@ registry、事件总线、缓存服务、React 状态层或新的依赖。
   alternative-only DOM 更新、unsafe origin fallback、exact embed open / ready / close / focus；继续只有一个
   Widget、observer、controller 和 Tavern subscription owner。
 - graph / docs：Catalog explicit export、Scripts Widget/Workshop exact leaves、Workshop exact embed page
-  transitive closure和公共 API guide / readiness ADR / project structure 同步；不依赖源码字符串冒充行为
-  证明。
+  transitive closure和公共 API guide / readiness ADR / project structure 同步；以同一 minified esbuild
+  entrypoint/metafile 对 HEAD baseline 与工作区做可复现体积对比，确认 term runtime 不含宽 Dymod
+  contracts、SemVer、Workshop Host/content/artifact-verifier closure；不依赖源码字符串冒充行为证明。
 - fresh verification 从 focused Vitest 开始，再运行相关 workspace typecheck/lint、
   `pnpm validate:module-boundaries`、根 `pnpm check`、Scripts asset build、Cloudflare / Vercel build，以及
   current listener 或由 Playwright 启动的跨区 Tavern text → Workshop candidate → exact Workshop iframe
@@ -215,9 +287,9 @@ registry、事件总线、缓存服务、React 状态层或新的依赖。
 
 ## Tasks
 
-- [ ] T1: 建立 shared Workshop entry index / route protocol — acceptance: current-only v1 Envelope 从 `unknown` 严格解码，规范 origin、identity、排序与 exact URLs；Workshop routes 与 Scripts 共用一个精确 public leaf，现有 URL 不变（covers: S2.1, S2.4, S2.5）
-- [ ] T2: 将 Scripts 内容投影收敛为一个缓存的同代 snapshot — acceptance: 一次 verified scan 原子生成 entries、random candidates 与独立 image result；相同输入复用 projection，mutation/partial failure 不再保留写前快照（covers: S2.2, S2.5; depends: T1）
-- [ ] T3: 原子扩展 `DaoyuanWorkshopAPI.getEntry()` — acceptance: frozen facade 只含 `open/getEntry/getImages`；两个 async 方法共用 current attempt，空/invalid/read-failed/superseded/stale 行为与文档一致且公开调用不触发 scan/rebuild（covers: S2.1, S2.2, S2.5; depends: T2）
-- [ ] T4: 将 Workshop overlay 接入现有 term-widget — acceptance: Wiki 先可用；accepted revision 只编译一个 merged matcher 并由原 controller reconcile 一次；同 revision no-op，失败/卸载回到 Wiki-only，candidate alternatives 与来源 badge 正确且无第二 lifecycle owner（covers: S2.3, S2.4, S2.5; depends: T1, T3）
-- [ ] T5: 更新架构、第三方 API 与模块边界文档 — acceptance: public shape、Envelope、eligibility、errors、cache/lifecycle、exact route 和 unsupported surfaces 在唯一 owners 中准确记录，不留下旧两键契约或重复设计文档（covers: S2.1, S2.3, S2.4, S2.5; depends: T3, T4）
-- [ ] T6: 完成 fresh gate 与独立复杂度审查 — acceptance: focused/full relevant tests、typecheck/lint、module boundaries、根 check、双平台 build、Scripts asset/browser flow 有新鲜证据；独立 reviewer 在验证后检查 spec、correctness、安全/data integrity、codebase consistency 与新增复杂度，所有 critical findings 关闭后才交付（covers: S2.5; depends: T1, T2, T3, T4, T5）
+- [x] T1: 建立 shared Workshop entry index / route protocol — acceptance: current-only v1 Envelope 从 `unknown` 严格解码，规范 origin、identity、排序与 exact URLs；Workshop routes 与 Scripts 共用一个精确 public leaf，现有 URL 不变（covers: S2.1, S2.4, S2.5）
+- [x] T2: 将 Scripts 内容投影收敛为一个缓存的同代 snapshot — acceptance: 一次 verified scan 原子生成 entries、random candidates 与独立 image result；相同输入复用 projection，mutation/partial failure 不再保留写前快照（covers: S2.2, S2.5; depends: T1）
+- [x] T3: 原子扩展 `DaoyuanWorkshopAPI.getEntry()` — acceptance: frozen facade 只含 `open/getEntry/getImages`；两个 async 方法共用 current attempt，空/invalid/read-failed/superseded/stale 行为与文档一致且公开调用不触发 scan/rebuild（covers: S2.1, S2.2, S2.5; depends: T2）
+- [x] T4: 将 Workshop overlay 接入现有 term-widget — acceptance: Wiki 先可用；accepted revision 只编译一个 merged matcher 并由原 controller reconcile 一次；同 revision no-op，失败/卸载回到 Wiki-only，candidate alternatives 与来源 badge 正确且无第二 lifecycle owner（covers: S2.3, S2.4, S2.5; depends: T1, T3）
+- [x] T5: 更新架构、第三方 API 与模块边界文档 — acceptance: public shape、Envelope、eligibility、errors、cache/lifecycle、exact route 和 unsupported surfaces 在唯一 owners 中准确记录，不留下旧两键契约或重复设计文档（covers: S2.1, S2.3, S2.4, S2.5; depends: T3, T4）
+- [x] T6: 完成 fresh gate 与独立复杂度审查 — acceptance: focused/full relevant tests、typecheck/lint、module boundaries、根 check、双平台 build、Scripts asset/browser flow 有新鲜证据；独立 reviewer 在验证后检查 spec、correctness、安全/data integrity、codebase consistency 与新增复杂度，所有 critical findings 关闭后才交付（covers: S2.5; depends: T1, T2, T3, T4, T5）
