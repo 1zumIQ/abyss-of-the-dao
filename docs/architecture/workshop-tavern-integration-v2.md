@@ -925,10 +925,11 @@ rebase 到新角色，也不因事件直接关闭 modal。若切换发生在 app
 Tavern 父页面持有一个固定全局键下的 Workshop host/runtime。它只负责运行时
 单例与生命周期，不是安全边界，也不试图防同权限本地代码修改：
 
-- JS-Slash-Runner 脚本从 `sourceWindow.SillyTavern` 幂等注册唯一的 `/dymod`
-  slash command；父页面 parser 持有的 command 携带 Workshop owner identity，
-  iframe/module 重建后的 bootstrap 复用该 command 并替换 callback，使其只调用
-  最新 `open` capability，不重复注册、叠加 handler 或保留旧 realm callback；
+- JS-Slash-Runner 脚本从 `sourceWindow.SillyTavern` 注册唯一的 `/dymod`
+  slash command；每次 bootstrap 都创建捕获本次 `open` capability 的新
+  command，并由 parser 的 `addCommandObject` 原子式替换当前 `dymod`
+  registration。parser 最终只通过 `dymod` 访问最新 command，旧 registration
+  不再从 parser 可访问；
 - 父页面在任一时刻最多存在一个 Workshop modal、一个 active controller
   session 和一组 `message`/Tavern event listeners；
 - 同一 bootstrap 重复执行复用 host；每次有效注册产生单调递增、仅存内存的
