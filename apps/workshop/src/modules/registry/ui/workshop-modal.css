@@ -8,9 +8,7 @@
 .c-workshop-modal {
   --modal-entry-line: color-mix(in srgb, var(--line-gold) 72%, var(--line));
   border-color: color-mix(in srgb, var(--line-gold) 76%, var(--line-strong));
-  background:
-    linear-gradient(145deg, var(--gold-softer), transparent 44%),
-    var(--panel-strong);
+  background: var(--panel-strong);
 }
 
 .c-workshop-modal__detail-action {
@@ -89,6 +87,27 @@
 
 .c-workshop-modal__empty {
   color: var(--text-muted);
+}
+
+@media (max-width: 45rem) {
+  /* Keep Catalog's own compact geometry (2.125rem base plus its mobile
+   * adjustment). Only the transparent hit area grows, so Workshop does not
+   * consume extra modal room. */
+  .c-workshop-modal .c-modal-frame__action {
+    position: relative;
+  }
+
+  .c-workshop-modal .c-modal-frame__action::before {
+    position: absolute;
+    inset: -0.3125rem;
+    content: "";
+  }
+
+  body .c-modal-media__preview-close::before {
+    position: absolute;
+    inset: -0.125rem;
+    content: "";
+  }
 }
 
 .c-workshop-embed-status {

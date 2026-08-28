@@ -28,10 +28,17 @@ export function ReleaseHistory({
   latestAvailableVersion,
 }: ReleaseHistoryProps) {
   return (
-    <section className="c-panel c-pub-history" aria-labelledby="release-history-title">
-      <div className="c-panel__head">
-        <h2 className="c-panel__title" id="release-history-title">版本历史</h2>
-        <span className="c-panel__meta">{history.releases.length} 个版本</span>
+    <section
+      className="c-pub-side-section c-pub-history"
+      aria-labelledby="release-history-title"
+    >
+      <div className="c-pub-side-section__head">
+        <h2 className="c-pub-side-section__title" id="release-history-title">
+          版本历史
+        </h2>
+        <span className="c-pub-side-section__meta">
+          {history.releases.length} 个版本
+        </span>
       </div>
       <ol className="c-pub-history__list">
         {history.releases.map((release) => {

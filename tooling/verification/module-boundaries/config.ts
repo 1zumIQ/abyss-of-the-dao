@@ -2427,6 +2427,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/domain/modal-entry-presentation.ts',
+        importPath:
+          '@/modules/registry/domain/modal-entry-presentation',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/domain/readme-preview.ts',
         importPath: '@/modules/registry/domain/readme-preview',
       },
@@ -4858,6 +4864,7 @@ const catalogDataAllowedEdges = [
     from: 'workshop.registry.domain',
     to: 'catalog.modal.embed.protocol',
   },
+  { from: 'workshop.registry.domain', to: 'catalog.modal.asset' },
   { from: 'workshop.registry.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.publication.domain' },

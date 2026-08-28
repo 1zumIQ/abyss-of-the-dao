@@ -48,7 +48,7 @@ export function ConsumerReleaseReadmeSection({
         <h2 id={`${regionId}-readme-title`}>版本说明</h2>
       </div>
       {page?.page ? (
-        <>
+        <div className="c-pub-readme">
           <SafeReadme
             source={page.page.source}
             allowedImageUrls={readme.allowedImageUrls}
@@ -61,9 +61,9 @@ export function ConsumerReleaseReadmeSection({
             onPrevious={onPrevious}
             onNext={onNext}
           />
-        </>
+        </div>
       ) : (
-        <>
+        <div className="c-pub-readme">
           <SafeReadme
             source={preview}
             allowedImageUrls={readme.allowedImageUrls}
@@ -90,7 +90,7 @@ export function ConsumerReleaseReadmeSection({
               {pending ? '读取中' : '继续查看'}
             </button>
           ) : null}
-        </>
+        </div>
       )}
     </section>
   );

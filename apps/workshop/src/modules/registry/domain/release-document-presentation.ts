@@ -1,4 +1,7 @@
 import {
+  workshopModalAssetCodecV4,
+} from '@daoyuan/catalog/modal/asset';
+import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -19,6 +22,7 @@ import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
+import { projectWorkshopModalAsset } from './modal-entry-presentation';
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
@@ -629,15 +633,47 @@ export const consumerReleaseReadmePageSchemaV1 = z.object({
   page: consumerTextPageSchemaV1.nullable(),
 });
 
-export const consumerReleaseEntryDetailPageSchemaV1 = z.object({
+const consumerReleaseEntryDetailCommonShapeV1 = {
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   entryId: consumerReleaseEntryIdSchemaV1,
-  kind: publicReleaseEntrySchemaV1.shape.kind,
-  defaultEnabled: z.boolean(),
+} as const;
+
+const consumerReleaseEntryModalPageSchemaV1 = z.object({
+  ...consumerReleaseEntryDetailCommonShapeV1,
+  presentation: z.literal('modal'),
   allowedImageUrls: publicReleaseReadmeSchemaV1.shape.allowedImageUrls,
+  asset: workshopModalAssetCodecV4.currentSchema,
+}).superRefine((detail, context) => {
+  const asset = detail.asset.data;
+  for (const [field, expected, actual] of [
+    ['packageId', detail.packageId, asset.packageId],
+    ['version', detail.version, asset.version],
+    ['entryId', detail.entryId, asset.entryId],
+  ] as const) {
+    if (expected === actual) continue;
+    context.addIssue({
+      code: 'custom',
+      path: ['asset', 'data', field],
+      message: 'Modal asset identity must match its consumer projection',
+    });
+  }
+});
+
+const consumerReleaseEntrySourcePageSchemaV1 = z.object({
+  ...consumerReleaseEntryDetailCommonShapeV1,
+  presentation: z.literal('source'),
+  kind: publicReleaseEntrySchemaV1.shape.kind,
   page: consumerTextPageSchemaV1,
 });
+
+export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
+  'presentation',
+  [
+    consumerReleaseEntryModalPageSchemaV1,
+    consumerReleaseEntrySourcePageSchemaV1,
+  ],
+);
 
 export const consumerReleaseStyleDetailPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
@@ -1016,9 +1052,9 @@ export function projectConsumerReleaseReadmePage(
 }
 
 /**
- * Projects only one selected entry. Pretty JSON preserves every normalized
- * body/setting in a readable form, while the byte page prevents a
- * multi-megabyte React payload.
+ * Projects one selected entry. A bounded character/worldbook is emitted once
+ * as the shared ModalAsset; Regex and oversized entries retain bounded source
+ * pages so no multi-megabyte React payload enters the document.
  */
 export function projectConsumerReleaseEntryDetailPage(
   contentBaseUrl: string,
@@ -1031,14 +1067,34 @@ export function projectConsumerReleaseEntryDetailPage(
   const entry = document.entries[entryId];
   if (!entry) throw new ReleaseDocumentPresentationError();
   const source = JSON.stringify(entry.content, null, 2);
+  const page = projectTextPage(source, offset);
+  if (
+    entry.type !== 'regex'
+    && page.totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
+  ) {
+    if (offset !== 0) throw new ReleaseDocumentPresentationError();
+    return consumerReleaseEntryDetailPageSchemaV1.parse({
+      presentation: 'modal',
+      packageId,
+      version,
+      entryId,
+      allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
+      asset: projectWorkshopModalAsset(
+        contentBaseUrl,
+        packageId,
+        version,
+        document,
+        entryId,
+      ),
+    });
+  }
   return consumerReleaseEntryDetailPageSchemaV1.parse({
+    presentation: 'source',
     packageId,
     version,
     entryId,
     kind: entry.type,
-    defaultEnabled: entry.defaultEnabled,
-    allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
-    page: projectTextPage(source, offset),
+    page,
   });
 }
 
