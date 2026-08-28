@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DraftEditorProvider,
   useDraftSection,
+  type DraftSectionController,
 } from './draft-editor-provider';
 import { AutosaveStatus } from '../editor/AutosaveStatus';
-import { useAutosave } from './use-autosave';
+import { useAutosave, WORKSHOP_AUTOSAVE_DEBOUNCE_MS } from './use-autosave';
 
 function AutosaveProbe({ onSave }: Readonly<{
   onSave: (value: string, revision: number) => Promise<Readonly<{
@@ -31,6 +32,31 @@ function AutosaveProbe({ onSave }: Readonly<{
       <button type="button" onClick={() => controller.update('latest')}>输入最终版</button>
     </>
   );
+}
+
+function DirtyOriginProbe({
+  dirtyOrigin,
+  flush,
+}: Readonly<{
+  dirtyOrigin: 'human' | 'agent';
+  flush: () => Promise<void>;
+}>) {
+  const controller: DraftSectionController<string> = {
+    snapshot: {
+      value: 'changed',
+      generation: 1,
+      savedGeneration: 0,
+      state: 'dirty',
+      message: null,
+      dirtyOrigin,
+    },
+    update: () => undefined,
+    flush,
+    reconcile: async () => ({ revision: 1, value: 'changed' }),
+    structural: async () => undefined,
+  };
+  useAutosave(controller);
+  return null;
 }
 
 describe('useAutosave', () => {
@@ -71,5 +97,24 @@ describe('useAutosave', () => {
 
     expect(persisted).toEqual(['latest']);
     expect(screen.getByRole('status')).toHaveTextContent('已保存');
+  });
+
+  it('does not schedule Agent-origin dirty work', async () => {
+    vi.useFakeTimers();
+    const flush = vi.fn(async () => undefined);
+    const { rerender } = render(
+      <DirtyOriginProbe dirtyOrigin="agent" flush={flush} />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+    });
+    expect(flush).not.toHaveBeenCalled();
+
+    rerender(<DirtyOriginProbe dirtyOrigin="human" flush={flush} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+    });
+    expect(flush).toHaveBeenCalledTimes(1);
   });
 });

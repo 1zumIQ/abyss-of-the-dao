@@ -79,6 +79,7 @@ const nextConfig = {
     '@daoyuan/monitoring',
     '@daoyuan/schema',
     '@daoyuan/ui',
+    '@daoyuan/webmcp',
   ],
   experimental: {
     serverActions: {

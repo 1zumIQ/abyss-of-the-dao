@@ -21,6 +21,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'tooling/cli/src',
   'packages/schema/src',
   'packages/search/src',
+  'packages/webmcp/src',
   'packages/ui/src',
   'packages/config/testing',
 ] as const;

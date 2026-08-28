@@ -36,6 +36,7 @@ import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useOpenCreatedDraft } from '../../open-created-draft';
 import { authoringDashboardPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
+import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
@@ -341,6 +342,7 @@ export function VersionSubmissionWorkspace({
     revision: initialEditor.draft.revision,
     value: releaseWorkflowValue(initialEditor),
   }, adapter);
+  useDraftWebMcpStructuralAnchor('release');
   const editor = {
     ...initialEditor,
     ...releaseController.snapshot.value,

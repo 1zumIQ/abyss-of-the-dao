@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-14
+> 最近更新：2026-08-29
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -160,6 +160,11 @@ turbo.json
 - Catalog 搜索 API 使用 Wiki app-local `#wiki/provider/catalog-search` 交付边界：Vercel 从
   Catalog Data Node loader 读取生成物，Cloudflare 从 build-local ASSETS 投影读取相同字节，
   两者复用 Catalog 的同一资源校验器；内部 ASSETS pathname 不构成公开 API。
+- Agent 知识搜索固定为 Wiki-owned `GET /api/v1/catalog/agent/search`：server adapter
+  复用同一 manifest/hash/closure/Orama/fallback/ranking owner，只投影已发布人物和设定的
+  canonical public fields，并受 Agent-friendly 开关控制。Wiki 与 Workshop 浏览器工具只
+  调用该公开同源 API，再通过既有人物/设定 URL 的 `Accept: text/markdown` 内容协商读取正文；
+  Workshop 不导入 Wiki source，也不新增 server proxy、第二索引或 Markdown renderer。
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
@@ -571,9 +576,16 @@ Lore 与 Fortune 共享该 Catalog contract；Workshop Registry Search 不依赖
 Registry Index substring 查询做 provider 形状适配。Wiki 的 Gallery、Lore 与
 Fortune 已使用 Orama primary 与同一文档闭包的 deterministic substring fallback；
 Workshop 不读取 Catalog 搜索资源。
+
 该入口同时拥有 browser/workerd-safe 的有限字节解码与 SHA-256 校验 primitive，供
 Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接收字节与显式
 版本/revision，不读取 env、文件系统或 app provider。
+
+`@daoyuan/catalog/agent-knowledge` 是 Wiki producer 与 Wiki/Workshop 浏览器 consumer
+共享的 current-only 知识协议：它只定义已发布人物/设定的严格 v1 搜索、错误与 Markdown
+读取 envelope，固定 Agent 搜索 API 路径，以及人物/设定 canonical path allowlist。Wiki
+继续拥有搜索资源、公开字段投影、API 和 Markdown 内容协商；共享入口不读取 Catalog
+Data、环境变量或任一 app source，也不成为通用 URL fetcher。
 
 公开入口：
 
@@ -603,6 +615,7 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/search
 @daoyuan/catalog/search/contracts
 @daoyuan/catalog/search/substring
+@daoyuan/catalog/agent-knowledge
 @daoyuan/catalog/modal/asset
 @daoyuan/catalog/modal/entry
 @daoyuan/catalog/modal/frame
@@ -711,6 +724,21 @@ Sensitive。共享 package 不拥有 Redis、Neon、Blob、Registry 或其它业
 `readyz`；Workflow/Cron 应由独立 heartbeat、队列积压和非终态任务年龄监控，
 Flags 应由带测试账号的合成检查覆盖。当前监控矩阵与 Better Stack 手工配置见
 [`status-monitoring.md`](../operations/status-monitoring.md)。
+
+### 6.8 `@daoyuan/webmcp`
+
+公开入口固定为：
+
+```text
+@daoyuan/webmcp/registration
+```
+
+这是 Wiki 与 Workshop 两个交付单元共同消费的 browser-safe 渐进增强 primitive，只拥有
+当前 `document.modelContext` 能力检测、从 owning Zod schema 生成输入 JSON Schema 并在
+执行时从 `unknown` 解码、JSON 结果校验，以及以一个 `AbortSignal` 注册和清理一批工具。
+它不依赖 React/Next，不拥有任一业务 tool、权限、确认、Draft 状态、搜索、上传或错误文案。
+各 app 在自己的 Client Component 生命周期组合具体工具；不提供根 barrel、旧
+`navigator.modelContext` 别名、runtime polyfill、非标准注销 API 或 output schema 扩展。
 
 ## 7. Auth
 

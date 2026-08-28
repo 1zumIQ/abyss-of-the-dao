@@ -137,6 +137,7 @@ const nextConfig = {
     '@daoyuan/catalog-data',
     '@daoyuan/monitoring',
     '@daoyuan/ui',
+    '@daoyuan/webmcp',
   ],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,

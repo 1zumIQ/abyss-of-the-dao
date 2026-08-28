@@ -28,6 +28,8 @@ import type {
   TextCodeEditorHandle,
 } from '../../components/text-code-editor/TextCodeEditor';
 import { useAutosave, useDraftSection } from '../../state';
+import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 
 
@@ -72,6 +74,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     value: initial.readme ?? '',
   }, adapter);
   useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: 'readme',
+    target: { kind: 'readme', label: 'README' },
+    valueSchema: workshopDraftWebMcpValueSchemas.readme,
+    editable,
+  });
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const insertMenuRef = useRef<HTMLDetailsElement>(null);
   const [view, setView] = useState<MarkdownView>('source');

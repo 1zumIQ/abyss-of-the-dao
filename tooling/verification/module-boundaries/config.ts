@@ -902,15 +902,40 @@ const corePublicEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server'
   },
   {
+    id: 'catalog.agent-knowledge.client',
+    sourceRoot: 'apps/wiki/src/modules/catalog/agent-knowledge/client',
+    entryFile:
+      'apps/wiki/src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.tsx',
+    importPath:
+      '@/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp',
+    runtimeKind: 'client'
+  },
+  {
+    id: 'catalog.agent-knowledge.server',
+    sourceRoot: 'apps/wiki/src/modules/catalog/agent-knowledge/server',
+    entryFile: 'apps/wiki/src/modules/catalog/agent-knowledge/server/http.ts',
+    importPath: '@/modules/catalog/agent-knowledge/server/http',
+    runtimeKind: 'server'
+  },
+  {
+    id: 'catalog.search.core',
+    sourceRoot: 'apps/wiki/src/modules/catalog/search/core',
+    entryFile: 'apps/wiki/src/modules/catalog/search/core/provider.ts',
+    importPath: '@/modules/catalog/search/core/provider',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/search/core/ranking.ts',
+        importPath: '@/modules/catalog/search/core/ranking',
+      }
+    ],
+    runtimeKind: 'browser-safe'
+  },
+  {
     id: 'catalog.search.client',
     sourceRoot: 'apps/wiki/src/modules/catalog/search/client',
     entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts',
     importPath: '@/modules/catalog/search/client/provider',
     additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/search/client/ranking.ts',
-        importPath: '@/modules/catalog/search/client/ranking',
-      },
       {
         entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts',
         importPath: '@/modules/catalog/search/client/use-catalog-search',
@@ -923,6 +948,12 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/search/server',
     entryFile: 'apps/wiki/src/modules/catalog/search/server/index.ts',
     importPath: '@/modules/catalog/search/server',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/search/server/provider.ts',
+        importPath: '@/modules/catalog/search/server/provider',
+      }
+    ],
     runtimeKind: 'server'
   },
   {
@@ -975,6 +1006,7 @@ const {
   ui: uiEntries,
   schema: schemaEntries,
   search: searchEntries,
+  webmcp: webmcpEntries,
   auth: sharedAuthEntries,
   monitoring: monitoringPackageEntries,
   'cloudflare-waf': cloudflareWafEntries,
@@ -4294,6 +4326,9 @@ const uiEntryFamilySourceIds = [
   'catalog.client-data.domain',
   'catalog.client-data.client',
   'catalog.client-data.server',
+  'catalog.agent-knowledge.client',
+  'catalog.agent-knowledge.server',
+  'catalog.search.core',
   'catalog.search.client',
   'catalog.search.server',
   'catalog.lore.client',
@@ -4470,8 +4505,9 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.search.server', to: 'catalog-data.search-metadata' },
   { from: 'catalog.search.server', to: 'platform.providers.server' },
   { from: 'catalog.gallery.client', to: 'catalog.search.client' },
-  { from: 'catalog.gallery.client', to: 'search.ranking' },
+  { from: 'catalog.gallery.client', to: 'catalog.search.core' },
   { from: 'catalog.lore.client', to: 'catalog.search.client' },
+  { from: 'catalog.lore.client', to: 'catalog.search.core' },
   { from: 'catalog.fortune.contracts', to: 'catalog.versioning' },
   { from: 'catalog.fortune.contracts', to: 'catalog-data.artifacts' },
   { from: 'catalog.fortune.client', to: 'catalog.client-data.client' },
@@ -4483,6 +4519,7 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.fortune.ui', to: 'catalog.fortune.client' },
   { from: 'catalog.fortune.ui', to: 'catalog.fortune.contracts' },
   { from: 'catalog.fortune.ui', to: 'catalog.search.client' },
+  { from: 'catalog.fortune.ui', to: 'catalog.search.core' },
   { from: 'catalog.fortune.ui', to: 'search.query' },
 ]
 
@@ -4656,6 +4693,8 @@ const catalogDataAllowedEdges = [
     from: 'workshop.authoring.ui',
     to: 'catalog.modal.embed.protocol',
   },
+  { from: 'workshop.authoring.ui', to: 'catalog.agent-knowledge' },
+  { from: 'workshop.authoring.ui', to: 'webmcp.registration' },
   { from: 'workshop.authoring.ui', to: 'workshop.assets.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.authoring.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.client-data' },
@@ -5166,6 +5205,75 @@ const searchAllowedEdges = [
   { from: 'workshop.registry.domain', to: 'search.substring' },
 ]
 
+const agentKnowledgeAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'catalog.agent-knowledge', to: 'catalog.character.domain' },
+  { from: 'catalog.agent-knowledge', to: 'catalog.character.routes' },
+  { from: 'catalog.agent-knowledge', to: 'catalog.lore.domain' },
+  { from: 'catalog.agent-knowledge', to: 'catalog.lore.routes' },
+  { from: 'catalog.agent-knowledge', to: 'catalog.versioning' },
+  { from: 'catalog.agent-knowledge', to: 'schema.versioned-envelope' },
+  {
+    from: 'catalog.agent-knowledge.client',
+    to: 'catalog.agent-knowledge',
+  },
+  {
+    from: 'catalog.agent-knowledge.client',
+    to: 'webmcp.registration',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.agent-knowledge',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.character.query',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.character.routes',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.gallery.contracts',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.lore.query',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.lore.routes',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.publishing.config',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.search.core',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.search.server',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'catalog.versioning',
+  },
+  {
+    from: 'catalog.agent-knowledge.server',
+    to: 'search.ranking',
+  },
+  { from: 'catalog.search.client', to: 'catalog.search.core' },
+  { from: 'catalog.search.core', to: 'catalog.search' },
+  { from: 'catalog.search.core', to: 'catalog.versioning' },
+  { from: 'catalog.search.core', to: 'search.orama' },
+  { from: 'catalog.search.core', to: 'search.provider' },
+  { from: 'catalog.search.core', to: 'search.ranking' },
+  { from: 'catalog.search.core', to: 'search.substring' },
+  { from: 'catalog.search.server', to: 'catalog.search.core' },
+]
+
 const sharedAuthAllowedEdges = [
   {
     from: 'workshop.content.server',
@@ -5371,6 +5479,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'tooling/cli/src',
     'packages/schema/src',
     'packages/search/src',
+    'packages/webmcp/src',
     'packages/ui/src',
     'packages/config/testing',
   ],
@@ -5394,6 +5503,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'tooling/cli/src',
     'packages/schema/src',
     'packages/search/src',
+    'packages/webmcp/src',
     'packages/ui/src',
   ],
   acyclicModuleRoots: ['apps/workshop/src/modules'],
@@ -5405,6 +5515,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...catalogDataEntries,
     ...schemaEntries,
     ...searchEntries,
+    ...webmcpEntries,
     ...monitoringEntries,
     ...checkIpEntries,
     ...sharedAuthEntries,
@@ -5424,6 +5535,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...workshopProviderAllowedEdges,
     ...wikiProviderAllowedEdges,
     ...searchAllowedEdges,
+    ...agentKnowledgeAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,
   ],

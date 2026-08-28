@@ -1,5 +1,3 @@
-'use client';
-
 import { compareSearchRank, type SearchHit } from '@daoyuan/search/ranking';
 
 export function rankCatalogSearchItems<T>(

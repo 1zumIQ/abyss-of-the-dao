@@ -39,6 +39,8 @@ import {
   useDraftCoordinatorSelector,
   useDraftSection,
 } from '../../state';
+import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import {
   draftProjectionRevision,
 } from '../data/projection-state';
@@ -287,6 +289,12 @@ export function RelationsEditor({
     value: { dependencies: initial.dependencies, conflicts: initial.conflicts },
   }, adapter);
   useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: 'relations',
+    target: { kind: 'relations', label: '依赖与冲突' },
+    valueSchema: workshopDraftWebMcpValueSchemas.relations,
+    editable,
+  });
   const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
   const previewState = useDraftResolutionPreviewProjection(
     initial.draftId,

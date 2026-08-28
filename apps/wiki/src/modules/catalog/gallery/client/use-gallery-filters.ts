@@ -27,7 +27,7 @@ import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/mod
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];

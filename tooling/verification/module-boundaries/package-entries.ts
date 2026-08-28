@@ -114,6 +114,14 @@ const sources: ExportSource[] = [
     grouping: 'file',
   },
   {
+    name: 'webmcp',
+    packageJsonPath: 'packages/webmcp/package.json',
+    idPrefix: 'webmcp',
+    importPrefix: '@daoyuan/webmcp',
+    runtimeKind: 'browser-safe',
+    grouping: 'file',
+  },
+  {
     name: 'auth',
     packageJsonPath: 'packages/auth/package.json',
     idPrefix: 'shared-auth',

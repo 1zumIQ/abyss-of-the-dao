@@ -13,6 +13,8 @@ import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
+import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import { WikiAgentKnowledgeWebMcp } from '@/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp';
 import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import './globals.css';
 
@@ -59,6 +61,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  let agentKnowledgeEnabled = false;
+  try {
+    agentKnowledgeEnabled = isAgentFriendlyEnabled(process.env);
+  } catch {
+    // Invalid configuration must fail closed instead of exposing Agent tools.
+  }
+
   return (
     <html
       lang="zh-CN"
@@ -86,6 +95,7 @@ export default function RootLayout({
           </ToastProvider>
         </ThemeProvider>
         <WikiPlatformAnalytics />
+        <WikiAgentKnowledgeWebMcp enabled={agentKnowledgeEnabled} />
         <WikiScrollbarCompatibility />
         {/* 路由 modal(拦截路由)打开时 URL 与 history.length 都变化,但背景滚动必须
             保持:浮层存在(role=dialog)即视为 modal 打开,跳过滚顶 */}
