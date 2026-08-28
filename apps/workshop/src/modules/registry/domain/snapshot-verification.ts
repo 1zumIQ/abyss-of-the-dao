@@ -202,6 +202,7 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   }
   if (
     document.summary !== release.summary
+    || !canonicalValuesEqual(document.tags, release.tags)
     || document.package.displayName !== release.displayName
   ) {
     fail('release-presentation-mismatch');

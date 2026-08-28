@@ -12,6 +12,7 @@ const draft = {
   version: '',
   displayName: 'Snow',
   summary: '',
+  tags: ['story'],
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
   entries: {},
@@ -41,6 +42,7 @@ describe('authoring draft storage encoding', () => {
       conflicts: {},
       dependencies: { 'daoyuan.core': '^5.2.0' },
       summary: '',
+      tags: ['story'],
       displayName: 'Snow',
       version: '',
     });

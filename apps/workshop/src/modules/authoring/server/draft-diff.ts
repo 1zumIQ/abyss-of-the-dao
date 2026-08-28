@@ -76,6 +76,7 @@ function packageProjection(source: WorkshopAuthoringDraftDiffSource) {
         version: source.draft.version,
         displayName: source.draft.displayName,
         summary: source.draft.summary,
+        tags: source.draft.tags,
       }
     : {
         type: 'mod' as const,
@@ -85,6 +86,7 @@ function packageProjection(source: WorkshopAuthoringDraftDiffSource) {
         displayName: source.draft.displayName,
         publisherId: name.split('.', 1)[0] ?? '',
         summary: source.draft.summary,
+        tags: source.draft.tags,
       };
 }
 

@@ -105,6 +105,7 @@ function createSubmissionEnvelope() {
         publisherId,
       },
       summary: 'A reviewed snow package.',
+      tags: ['story', 'character'],
       dependencies: {
         'daoyuan.core': '^5.2.0',
         'dlc:daoyuan.weather': '~1.4.0',
@@ -199,6 +200,7 @@ describe('rejected submission revision projection', () => {
       version: '2.3.4',
       displayName: 'Snow Workshop',
       summary: 'A reviewed snow package.',
+      tags: ['story', 'character'],
       dependencies: submission.data.dependencies,
       conflicts: submission.data.conflicts,
       ordering: submission.data.ordering,

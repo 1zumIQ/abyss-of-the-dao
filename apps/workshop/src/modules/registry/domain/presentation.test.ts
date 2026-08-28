@@ -25,8 +25,12 @@ describe('Workshop Registry presentation projections', () => {
     expect(workshopDirectoryPath({
       query: '雪 景',
       type: 'mod',
+      tag: 'character',
       cursor: 'cursor_value',
-    })).toBe('/workshop?query=%E9%9B%AA+%E6%99%AF&type=mod&cursor=cursor_value');
+    })).toBe(
+      '/workshop?query=%E9%9B%AA+%E6%99%AF&type=mod&tag=character&cursor=cursor_value',
+    );
+    expect(workshopDirectoryPath({ query: null, type: 'all', tag: null })).toBe('/workshop');
   });
 
   it('projects release content into stable, user-facing summaries', () => {

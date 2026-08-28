@@ -194,6 +194,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
     },
     summary: 'Character name transfer fixture',
+    tags: ['character'],
     artifact: {
       sha256: CHARACTER_ARTIFACT_HASH,
       byteLength: 1_024,
@@ -270,6 +271,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       availability: 'available' as const,
       displayName: 'Character name fixture',
       summary: 'Character name transfer fixture',
+      tags: ['character'],
       publishedAt: '2026-08-17T00:00:00.000Z',
       counts: {
         dependencies: 1,
@@ -329,6 +331,7 @@ function bodyReleaseFixture() {
       displayName: 'Body intent fixture',
     },
     summary: 'Preserve and restore body fixture',
+    tags: ['gameplay'],
     artifact: {
       sha256: BODY_ARTIFACT_HASH,
       byteLength: 2_048,
@@ -387,6 +390,7 @@ function bodyReleaseFixture() {
       availability: 'available' as const,
       displayName: 'Body intent fixture',
       summary: 'Preserve and restore body fixture',
+      tags: ['gameplay'],
       publishedAt: '2026-08-24T00:00:00.000Z',
       counts: {
         dependencies: 1,

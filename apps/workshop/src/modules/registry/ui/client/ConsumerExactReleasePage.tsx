@@ -70,7 +70,7 @@ export function ConsumerExactReleasePage({
         isLatest={isLatest}
         back={isLatest
           ? {
-            fallbackHref: workshopDirectoryPath({ query: null, type: 'all' }),
+            fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
             label: '返回目录',
           }
           : {

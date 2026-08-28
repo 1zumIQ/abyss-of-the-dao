@@ -78,6 +78,7 @@ function releasePublishedSource(input: Readonly<{
     availability: 'available',
     displayName: 'Registry Adapter',
     summary: 'An exact Registry publication persistence fixture.',
+    tags: ['utility'] as ['utility'],
     publishedAt,
     counts: {
       dependencies: Object.keys(dependencies).length,

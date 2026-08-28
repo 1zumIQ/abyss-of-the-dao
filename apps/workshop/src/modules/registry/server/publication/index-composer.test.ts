@@ -48,6 +48,7 @@ function release(
     version,
     displayName: `Composer fixture ${version}`,
     summary: 'A deterministic Registry Index composer fixture',
+    tags: ['story'] as ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
       dependencies: 1,
@@ -73,12 +74,10 @@ function release(
       mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
     },
   } as const;
-  return {
-    ...common,
-    availability: options.availability === 'yanked'
-      ? 'yanked' as const
-      : 'available' as const,
-  };
+  if (options.availability === 'yanked') {
+    return { ...common, availability: 'yanked' as const };
+  }
+  return { ...common, availability: 'available' as const };
 }
 
 function publisher(

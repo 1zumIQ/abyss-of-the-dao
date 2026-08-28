@@ -35,6 +35,7 @@ export function ConsumerDirectoryPage({
     isDefault,
     setCursor,
     setQuery,
+    setTag,
     setType,
   } = useDirectoryQueryState();
   const registryQuery = useMemo(() => ({
@@ -68,7 +69,7 @@ export function ConsumerDirectoryPage({
       </>
     );
   }
-  const hasActiveFilters = query.query !== null || query.type !== 'all';
+  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null;
 
   return (
     <div
@@ -93,6 +94,7 @@ export function ConsumerDirectoryPage({
         key={routeKey}
         query={query}
         setQuery={setQuery}
+        setTag={setTag}
         setType={setType}
       />
       <ConsumerPackageDirectory

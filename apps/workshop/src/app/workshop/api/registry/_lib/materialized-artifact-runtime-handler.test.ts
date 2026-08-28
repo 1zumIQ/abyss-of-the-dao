@@ -43,6 +43,7 @@ function release(
     availability,
     displayName: `Release ${version}`,
     summary: `Summary ${version}`,
+    tags: ['story'],
     publishedAt: '2026-07-20T00:00:00.000000Z',
     counts: {
       dependencies: 1,

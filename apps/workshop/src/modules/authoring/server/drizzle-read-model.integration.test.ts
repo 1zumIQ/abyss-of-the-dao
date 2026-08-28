@@ -138,6 +138,7 @@ function createValidationFixtureDraft() {
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
+    tags: ['story', 'visual'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     entries: {
@@ -625,13 +626,13 @@ async function seedDashboard(): Promise<void> {
     await database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at
       ) values (
         $1, $2, $3, $4, $5, '1.0.0', 'Removed',
-        'A small Workshop test package.', 'preview',
+        'A small Workshop test package.', array[]::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         $5, 1, 'Ed25519', 'test-key', 'preview', $6,
         '2026-07-19T00:00:00Z'

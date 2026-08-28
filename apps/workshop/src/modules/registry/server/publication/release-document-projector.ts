@@ -256,6 +256,7 @@ export function projectReleaseDocumentWireV1(
       schemaVersion: ReleaseDocumentSchemaVersion,
       package: content.package,
       summary: content.summary,
+      tags: content.tags,
       artifact: {
         sha256: release.artifact.sha256,
         byteLength: release.artifact.byteLength,

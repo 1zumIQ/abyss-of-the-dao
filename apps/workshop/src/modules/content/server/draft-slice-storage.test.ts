@@ -19,6 +19,7 @@ const baseDraft: AuthoringDraftDataV1 = {
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'before',
+  tags: ['story'],
   dependencies: {},
   conflicts: {},
   entries: {},
@@ -49,6 +50,7 @@ describe('authoring Draft slice storage', () => {
         version: proposed.version,
         displayName: proposed.displayName,
         summary: proposed.summary,
+        tags: proposed.tags,
       },
     });
 
@@ -81,6 +83,7 @@ describe('authoring Draft slice storage', () => {
         version: edited.version,
         displayName: edited.displayName,
         summary: edited.summary,
+        tags: edited.tags,
       },
     });
     const reverting = encodeAuthoringDraftSliceForStorage(basicAddress, {
@@ -89,6 +92,7 @@ describe('authoring Draft slice storage', () => {
         version: baseDraft.version,
         displayName: baseDraft.displayName,
         summary: baseDraft.summary,
+        tags: baseDraft.tags,
       },
     });
 
@@ -101,6 +105,7 @@ describe('authoring Draft slice storage', () => {
           version: baseDraft.version,
           displayName: baseDraft.displayName,
           summary: baseDraft.summary,
+          tags: baseDraft.tags,
         },
       },
     });
@@ -128,6 +133,7 @@ describe('authoring Draft slice storage', () => {
         version: proposed.version,
         displayName: proposed.displayName,
         summary: proposed.summary,
+        tags: proposed.tags,
       },
     });
 
@@ -154,7 +160,12 @@ describe('authoring Draft slice storage', () => {
   it('verifies slice bytes before decoding and rejects unknown future versions', () => {
     const encoded = encodeAuthoringDraftSliceForStorage(basicAddress, {
       present: true,
-      value: { version: '1.0.0', displayName: 'Snow', summary: 'after' },
+      value: {
+        version: '1.0.0',
+        displayName: 'Snow',
+        summary: 'after',
+        tags: ['story'],
+      },
     });
     expect(() => decodeAuthoringDraftSliceFromStorage(
       basicAddress,
@@ -170,7 +181,12 @@ describe('authoring Draft slice storage', () => {
     const future = {
       ...authoringDraftSliceCodec.encode({
         present: true,
-        value: { version: '1.0.0', displayName: 'Snow', summary: 'after' },
+        value: {
+          version: '1.0.0',
+          displayName: 'Snow',
+          summary: 'after',
+          tags: ['story'],
+        },
       }),
       schemaVersion: 2,
     };

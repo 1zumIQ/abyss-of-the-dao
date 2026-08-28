@@ -84,7 +84,7 @@ describe('Workshop public page routes', () => {
     expect(order).toEqual(['request-boundary', 'registry-read']);
     expect(routeState.requestDirectory).toHaveBeenCalledOnce();
     expect(routeState.loadDirectory).toHaveBeenCalledOnce();
-    expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null);
+    expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null, null);
     expect(routeState.notFound).not.toHaveBeenCalled();
   });
 

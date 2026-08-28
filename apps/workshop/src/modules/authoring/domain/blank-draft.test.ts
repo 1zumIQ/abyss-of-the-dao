@@ -11,6 +11,7 @@ describe('blank Workshop authoring draft', () => {
       version: WORKSHOP_INITIAL_RELEASE_VERSION,
       displayName: '雪景增强',
       summary: '',
+      tags: [],
       dependencies: {},
       conflicts: {},
       entries: {},

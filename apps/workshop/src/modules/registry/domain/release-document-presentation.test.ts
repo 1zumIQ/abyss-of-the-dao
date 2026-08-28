@@ -73,6 +73,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       displayName: 'Presentation release',
     },
     summary: 'Bounded consumer presentation',
+    tags: ['story', 'visual'],
     artifact: {
       sha256: artifactSha256,
       byteLength: 2_048,
@@ -116,6 +117,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     availability,
     displayName: document.package.displayName,
     summary: document.summary,
+    tags: document.tags,
     publishedAt: '2026-07-20T00:00:00.000000Z',
     counts: {
       dependencies: Object.keys(document.dependencies).length,

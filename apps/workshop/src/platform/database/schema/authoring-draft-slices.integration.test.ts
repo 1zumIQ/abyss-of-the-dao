@@ -30,6 +30,7 @@ const basic = encodeAuthoringDraftSliceForStorage(
       version: currentDraft.version,
       displayName: currentDraft.displayName,
       summary: currentDraft.summary,
+      tags: currentDraft.tags,
     },
   },
 );

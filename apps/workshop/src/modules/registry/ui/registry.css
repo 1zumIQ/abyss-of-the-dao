@@ -215,6 +215,24 @@
   -webkit-line-clamp: 2;
 }
 
+.c-pub-tags {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.c-pub-tags .c-badge {
+  min-height: 1.25rem;
+  padding-inline: var(--space-2);
+  font-size: var(--text-xs);
+}
+
 .c-pub-card__meta {
   position: relative;
   z-index: 1;
@@ -1790,8 +1808,13 @@ a.c-pub-byline:hover strong {
 
   .c-pub-filter-sheet__options {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-4);
     padding: var(--space-4);
+  }
+
+  .c-pub-filter-sheet__group {
+    display: grid;
+    gap: var(--space-2);
   }
 
   .c-pub-filter-sheet__option {
