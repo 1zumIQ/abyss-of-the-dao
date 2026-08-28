@@ -239,10 +239,11 @@ facade 为 `WORKSHOP_API_STALE`。公开错误只承诺 `code`，原始诊断仍
 返回部分、陈旧或伪造的空 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
 `getEntry()` 批量返回 current-only v1 Envelope。每个 entry 只包含
-`packageId + version + entryId + kind + displayName + href + embedHref`；仅当前角色关联、Binding、Ledger、
-marker 和完整物理 inventory 闭合且实际 enabled 的受控 Character / Worldbook 有资格进入。Regex、
-控制词条、普通 Worldbook、disabled/unmanaged 内容、Worldbook keys / 正文、ReleaseDocument、Registry
-locator、mutation 与 session 信息都不公开。合法空集合 resolve `entries: []`；非法投影与宿主读取失败
+`packageId + version + entryId + kind + displayName + primaryKeys + href + embedHref`；仅当前角色关联、
+Binding、Ledger、marker 和完整物理 inventory 闭合且实际 enabled 的受控 Character / Worldbook 有资格
+进入。`primaryKeys` 只取当前受控物理 entry 的主 keys；Regex、控制词条、普通 Worldbook、
+disabled/unmanaged 内容、secondary keys、正文、ReleaseDocument、Registry locator、mutation 与 session
+信息都不公开。合法空集合 resolve `entries: []`；非法投影与宿主读取失败
 分别拒绝 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`，旧 facade 仍拒绝
 `WORKSHOP_API_STALE`。
 
@@ -252,13 +253,20 @@ Envelope 的 `revision` 只是同一 API identity 内 entry metadata 的 equalit
 entry 仍可由 `getEntry()` 返回，而 `getImages()` 可按图片语义返回 empty。
 
 term-widget 把当前 Workshop entries 合并到静态 Wiki records，只维护一个 matcher、一个 streaming
-controller、一个 MutationObserver 和同一套 popover/modal。Workshop record 只匹配 `displayName`，并
+controller、一个 MutationObserver 和同一套 popover/modal。Workshop record 匹配 `displayName` 与
+trim、去空、按首次出现去重的 `primaryKeys`，并
 使用 `workshop:${packageId}:${version}:${entryId}` identity；Character / Worldbook 分别复用现有
 character / lore 大类样式。同名时当前安装的 Workshop entry 是 primary，Wiki record 仍作为
 alternative。缺少简介、细类和缩略图时使用 `Workshop · 角色` / `Workshop · 世界书` 来源 badge 与通用
 “当前角色已安装并启用”说明，不伪造 Wiki 元数据；点击继续打开 exact
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId` 页面，并复用共享 Frame、Media、
 EmbedModalBridge 与文本 fallback。
+
+被临时 access policy 拒绝的 exact embed 请求不会再落到没有 modal handshake 的普通 Workshop shell。
+Proxy 只对 embed path 改写到复用 `EmbedModalBridge`、Workshop BrowserAuth facade 与 session refresh
+bridge 的专用门禁；它先向 term-widget 宿主发送 ready，再按 unauthenticated、denied、provider
+unavailable 分别展示登录、切换账户或同 URL 重试，认证成功后刷新原 exact URL。普通页面门禁、
+allowed entry route、授权判定、cookie、sandbox 与 postMessage origin 边界不变。
 
 随机角色池、entry index 与公共图片索引投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
 筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片

@@ -18,6 +18,12 @@ export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
 export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
   '/workshop/access-gate/denied';
+export const WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH =
+  '/workshop/embed/access-gate/unauthenticated';
+export const WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH =
+  '/workshop/embed/access-gate/denied';
+export const WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH =
+  '/workshop/embed/access-gate/unavailable';
 export const WORKSHOP_AUTH_SESSION_PATH = '/workshop/api/auth/session';
 export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
@@ -66,6 +72,9 @@ export function classifyWorkshopAccessRequest(
   if (
     pathname === WORKSHOP_ACCESS_GATE_PREPARING_PATH
     || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
+    || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH
+    || pathname === WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH
+    || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
   ) {
     return 'gate-display';
   }
@@ -159,18 +168,32 @@ function rejectedPageResponse(
   result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
 ): NextResponse {
   const destination = request.nextUrl.clone();
+  const embedded = isPathOrDescendant(
+    request.nextUrl.pathname,
+    '/workshop/embed',
+  );
+  const returnTo = `${request.nextUrl.pathname}${request.nextUrl.search}`;
   switch (result.kind) {
     case 'denied':
-      destination.pathname = WORKSHOP_ACCESS_GATE_DENIED_PATH;
+      destination.pathname = embedded
+        ? WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH
+        : WORKSHOP_ACCESS_GATE_DENIED_PATH;
       break;
     case 'unauthenticated':
+      destination.pathname = embedded
+        ? WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH
+        : WORKSHOP_ACCESS_GATE_PREPARING_PATH;
+      break;
     case 'unavailable':
-      destination.pathname = WORKSHOP_ACCESS_GATE_PREPARING_PATH;
+      destination.pathname = embedded
+        ? WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
+        : WORKSHOP_ACCESS_GATE_PREPARING_PATH;
       break;
     default:
       return assertNever(result);
   }
   destination.search = '';
+  if (embedded) destination.searchParams.set('returnTo', returnTo);
   destination.hash = '';
   return setHeaders(
     NextResponse.rewrite(destination),

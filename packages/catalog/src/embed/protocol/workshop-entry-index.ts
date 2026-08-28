@@ -9,6 +9,8 @@ import { z } from 'zod';
 
 export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_ENTRY_INDEX_MAX_ENTRIES = 4_096 as const;
+export const WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEYS = 256 as const;
+export const WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEY_LENGTH = 4_096 as const;
 const WORKSHOP_PAGE_ROOT = '/workshop' as const;
 
 const canonicalHttpOriginSchema = z.string()
@@ -35,6 +37,9 @@ const workshopEntryIndexSourceEntrySchemaV1 = z.strictObject({
   entryId: workshopDymodEntryIdSchemaV1,
   kind: z.enum(['character', 'worldbook']),
   displayName: workshopDymodEntityDisplayNameSchemaV1,
+  primaryKeys: z.array(
+    z.string().max(WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEY_LENGTH),
+  ).max(WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEYS),
 });
 
 export const workshopEntryIndexEntrySchemaV1 =
@@ -151,12 +156,14 @@ export const workshopEntryIndexCodecV1 = createCurrentVersionedEnvelopeCodec({
   dataSchema: workshopEntryIndexDataSchemaV1,
 });
 
-export type WorkshopEntryIndexSourceEntryV1 = Readonly<z.infer<
-  typeof workshopEntryIndexSourceEntrySchemaV1
->>;
-export type WorkshopEntryIndexEntryV1 = Readonly<z.infer<
-  typeof workshopEntryIndexEntrySchemaV1
->>;
+export type WorkshopEntryIndexSourceEntryV1 = Readonly<
+  Omit<z.infer<typeof workshopEntryIndexSourceEntrySchemaV1>, 'primaryKeys'>
+  & { primaryKeys: readonly string[] }
+>;
+export type WorkshopEntryIndexEntryV1 = Readonly<
+  Omit<z.infer<typeof workshopEntryIndexEntrySchemaV1>, 'primaryKeys'>
+  & { primaryKeys: readonly string[] }
+>;
 export type WorkshopEntryIndexDataV1 = Readonly<{
   revision: number;
   workshopOrigin: string;
@@ -189,6 +196,7 @@ export function createWorkshopEntryIndexV1(input: Readonly<{
       entryId: entry.entryId,
       kind: entry.kind,
       displayName: entry.displayName,
+      primaryKeys: entry.primaryKeys,
     })
   ));
   sourceEntries.sort(compareEntryIdentity);

@@ -2167,6 +2167,24 @@ describe('Workshop Tavern controller', () => {
     await apply(harness, selectedPlan, 'action_apply_character_01');
     adapter.state = {
       ...adapter.state,
+      worldbooks: adapter.state.worldbooks.map((worldbook) => ({
+        ...worldbook,
+        entries: worldbook.entries.map((candidate) => (
+          candidate.name.includes(`[${entryId}]`)
+            ? {
+                ...candidate,
+                strategy: {
+                  ...candidate.strategy,
+                  keys: ['林雪', '雪女'],
+                  keysSecondary: {
+                    ...candidate.strategy.keysSecondary,
+                    keys: ['不应公开的次要 key'],
+                  },
+                },
+              }
+            : candidate
+        )),
+      })),
       regexes: [{
         ...builtinRegex(9, 'locally edited'),
         id: 'LEGACY-IMPORTED-ID',
@@ -2181,6 +2199,7 @@ describe('Workshop Tavern controller', () => {
         entryId,
         kind: 'character',
         displayName: '林雪',
+        primaryKeys: ['林雪', '雪女'],
         images: [{ url: imageUrl, theme: 'default', tags: [] }],
       }]);
 

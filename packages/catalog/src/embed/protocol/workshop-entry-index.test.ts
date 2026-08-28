@@ -26,6 +26,7 @@ function createValidEnvelope() {
         entryId: secondEntryId,
         kind: 'worldbook',
         displayName: '雪原志',
+        primaryKeys: ['雪原', '  雪原志  ', ''],
       },
       {
         packageId,
@@ -33,6 +34,7 @@ function createValidEnvelope() {
         entryId: firstEntryId,
         kind: 'character',
         displayName: '雪女',
+        primaryKeys: ['雪姬'],
       },
     ],
   });
@@ -54,6 +56,7 @@ describe('Workshop installed entry index protocol', () => {
             entryId: firstEntryId,
             kind: 'character',
             displayName: '雪女',
+            primaryKeys: ['雪姬'],
             href: `${workshopOrigin}${workshopExactReleasePagePath(packageId, '10.2.0')}`,
             embedHref: `${workshopOrigin}${workshopModalEntryEmbedPath(packageId, '10.2.0', firstEntryId)}`,
           },
@@ -63,6 +66,7 @@ describe('Workshop installed entry index protocol', () => {
             entryId: secondEntryId,
             kind: 'worldbook',
             displayName: '雪原志',
+            primaryKeys: ['雪原', '  雪原志  ', ''],
             href: `${workshopOrigin}${workshopExactReleasePagePath(packageId, '10.2.0')}`,
             embedHref: `${workshopOrigin}${workshopModalEntryEmbedPath(packageId, '10.2.0', secondEntryId)}`,
           },
@@ -74,6 +78,8 @@ describe('Workshop installed entry index protocol', () => {
     expect(Object.isFrozen(envelope.data)).toBe(true);
     expect(Object.isFrozen(envelope.data.entries)).toBe(true);
     expect(envelope.data.entries.every(Object.isFrozen)).toBe(true);
+    expect(envelope.data.entries.every((entry) => Object.isFrozen(entry.primaryKeys)))
+      .toBe(true);
   });
 
   it('rejects old, future, malformed, duplicate, and unsorted snapshots', () => {
@@ -93,6 +99,40 @@ describe('Workshop installed entry index protocol', () => {
         workshopOrigin: `${workshopOrigin}/`,
       },
     }).success).toBe(false);
+
+    expect(workshopEntryIndexCodecV1.safeDecode({
+      ...envelope,
+      data: {
+        ...envelope.data,
+        entries: envelope.data.entries.map(({ primaryKeys: _primaryKeys, ...entry }) => entry),
+      },
+    }).success).toBe(false);
+
+    expect(() => createWorkshopEntryIndexV1({
+      revision: 8,
+      workshopOrigin,
+      entries: [{
+        packageId,
+        version: '10.2.0',
+        entryId: firstEntryId,
+        kind: 'character',
+        displayName: '雪女',
+        primaryKeys: ['x'.repeat(4_097)],
+      }],
+    })).toThrow();
+
+    expect(() => createWorkshopEntryIndexV1({
+      revision: 8,
+      workshopOrigin,
+      entries: [{
+        packageId,
+        version: '10.2.0',
+        entryId: firstEntryId,
+        kind: 'character',
+        displayName: '雪女',
+        primaryKeys: Array.from({ length: 257 }, () => '雪女'),
+      }],
+    })).toThrow();
 
     expect(workshopEntryIndexCodecV1.safeDecode({
       ...envelope,
