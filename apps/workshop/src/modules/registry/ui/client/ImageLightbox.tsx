@@ -1,7 +1,15 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 
 import {
   Dialog,
@@ -29,7 +37,14 @@ export interface ImageLightboxProps {
   onNavigate(index: number): void;
 }
 
-/** 全屏图片灯箱: radix Dialog 自带焦点圈定与 Esc 关闭,这里补 ←/→ 切换。 */
+/** 切换方向:1 前进、-1 后退、0 初次打开(仅缩放淡入,不做横向位移)。 */
+type LightboxDirection = -1 | 0 | 1;
+
+/**
+ * 沉浸式全屏灯箱:内容层铺满视口且自身透明,画面以 max 约束完整居中落位,
+ * chrome 为浮动玻璃控件。radix Dialog 自带焦点圈定与 Esc 关闭,
+ * 这里补 ←/→ 键与触摸滑动切换、相邻图预取和方向感知的转场。
+ */
 export function ImageLightbox({
   images,
   index,
@@ -44,42 +59,114 @@ export function ImageLightbox({
     (count, candidate) => (candidate === null ? count : count + 1),
     0,
   ) > 1;
+
+  const [direction, setDirection] = useState<LightboxDirection>(0);
+  const [leaving, setLeaving] = useState<LightboxImage | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const close = () => {
+    setLeaving(null);
+    onClose();
+  };
+
+  const navigate = (target: number) => {
+    if (index === null || !canNavigate(target)) return;
+    setDirection(target > index ? 1 : -1);
+    if (image !== undefined) setLeaving(image);
+    onNavigate(target);
+  };
+
+  // 预取相邻图片,让方向键/滑动的转场不被加载打断。
+  useEffect(() => {
+    if (index === null) return;
+    for (const slot of [index - 1, index + 1]) {
+      const candidate = images[slot];
+      if (candidate) {
+        const preload = new Image();
+        preload.src = candidate.url;
+      }
+    }
+  }, [index, images]);
+
   const handleKeyDown = (event: KeyboardEvent) => {
     if (index === null) return;
-    if (event.key === 'ArrowLeft' && canNavigate(index - 1)) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      onNavigate(index - 1);
+      navigate(event.key === 'ArrowRight' ? index + 1 : index - 1);
     }
-    if (event.key === 'ArrowRight' && canNavigate(index + 1)) {
-      event.preventDefault();
-      onNavigate(index + 1);
+  };
+
+  // 内容层覆盖整个视口,点按画面以外的区域即关闭。
+  const handleBackdropClick = (event: MouseEvent) => {
+    if (event.target === event.currentTarget) close();
+  };
+
+  const handleTouchStart = (event: TouchEvent) => {
+    const touch = event.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (event: TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (start === null || index === null) return;
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    // 仅响应明确的横向滑动,避免与点按关闭、纵向滚动手势混淆。
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) {
+      return;
     }
+    navigate(deltaX < 0 ? index + 1 : index - 1);
   };
 
   return (
     <Dialog
       open={image !== undefined}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       {image !== undefined && index !== null ? (
         <DialogContent
           className="c-pub-lightbox"
+          overlayClassName="c-pub-lightbox__overlay"
           closeLabel="关闭图片预览"
+          onClick={handleBackdropClick}
           onKeyDown={handleKeyDown}
+          style={{ '--lightbox-direction': direction } as CSSProperties}
         >
-          <div className="c-pub-lightbox__stage">
+          <div
+            className="c-pub-lightbox__stage"
+            onClick={handleBackdropClick}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
+            {leaving !== null && leaving.url !== image.url ? (
+              /* 转场中的离场画面,与入场画面叠放做交叉过渡。 */
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                key={`leaving-${leaving.url}`}
+                className="c-pub-lightbox__image c-pub-lightbox__image--out"
+                src={leaving.url}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                onAnimationEnd={() => setLeaving(null)}
+              />
+            ) : null}
             {/* 发布物图片来自不可变 CDN,无需 next/image 优化。 */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              key={image.url}
               className="c-pub-lightbox__image"
               src={image.url}
               alt={image.label}
               decoding="async"
+              draggable={false}
             />
           </div>
-          <div className="c-pub-lightbox__bar">
+          <div className="c-pub-lightbox__chrome">
             <div className="c-pub-lightbox__caption">
               <DialogTitle className="c-pub-lightbox__label">
                 {image.label}
@@ -97,7 +184,7 @@ export function ImageLightbox({
                   type="button"
                   aria-label="上一张图片"
                   disabled={!canNavigate(index - 1)}
-                  onClick={() => onNavigate(index - 1)}
+                  onClick={() => navigate(index - 1)}
                 >
                   <ChevronLeft aria-hidden="true" />
                 </button>
@@ -109,7 +196,7 @@ export function ImageLightbox({
                   type="button"
                   aria-label="下一张图片"
                   disabled={!canNavigate(index + 1)}
-                  onClick={() => onNavigate(index + 1)}
+                  onClick={() => navigate(index + 1)}
                 >
                   <ChevronRight aria-hidden="true" />
                 </button>
