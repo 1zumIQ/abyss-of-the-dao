@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react';
 
 import type { ConsumerReleaseAssetItemV1 } from '@/modules/registry/domain/release-document-presentation';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import {
   ReleaseImageGallery,
   type ReleaseGalleryImage,
@@ -34,7 +33,7 @@ export function ConsumerReleaseAssetsSection({
     >
       <div className="c-pub-showcase__head">
         <h2 id={`${regionId}-assets-title`}>图片资源</h2>
-        <RegistryBadge tone="outline">{images.length} 项</RegistryBadge>
+        <span className="c-pub-showcase__count">共 {images.length} 项</span>
       </div>
       <ReleaseImageGallery
         images={images.map((asset): ReleaseGalleryImage | null => (asset === null

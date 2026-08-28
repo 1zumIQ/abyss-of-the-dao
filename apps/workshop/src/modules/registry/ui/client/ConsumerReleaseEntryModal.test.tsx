@@ -3,11 +3,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import {
+  workshopDymodWorldbookEntitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 
-import { ConsumerReleaseEntryDetailView } from './ConsumerReleaseEntryDetailView';
+import { ConsumerReleaseEntryModal } from './ConsumerReleaseEntryModal';
 
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
@@ -16,7 +21,7 @@ const bodyImageUrl = 'https://workshop-content.example/body-only.webp';
 const galleryImageUrl = 'https://workshop-content.example/entry-cover.webp';
 
 function worldbookEntity() {
-  return {
+  return workshopDymodWorldbookEntitySchemaV1.parse({
     displayName: '完整世界书',
     worldbook: {
       id: 11,
@@ -85,17 +90,39 @@ function worldbookEntity() {
         tags: ['night'],
       },
     ],
-  };
+  });
 }
 
-function detailPage(source: string): ConsumerReleaseEntryDetailPageV1 {
+function modalDetail(
+  document = worldbookEntity(),
+): ConsumerReleaseEntryDetailPageV1 {
   return {
+    presentation: 'modal',
     packageId,
     version,
     entryId,
-    kind: 'worldbook',
-    defaultEnabled: true,
     allowedImageUrls: [bodyImageUrl],
+    asset: workshopModalAssetCodecV4.encode({
+      type: 'workshop',
+      packageId,
+      version,
+      entryId,
+      entryType: 'worldbook',
+      document,
+    }),
+  };
+}
+
+function sourceDetail(
+  source: string,
+  kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
+): ConsumerReleaseEntryDetailPageV1 {
+  return {
+    presentation: 'source',
+    packageId,
+    version,
+    entryId,
+    kind,
     page: {
       offset: 0,
       source,
@@ -106,22 +133,33 @@ function detailPage(source: string): ConsumerReleaseEntryDetailPageV1 {
   };
 }
 
-function renderDetail(detail: ConsumerReleaseEntryDetailPageV1) {
+function renderModal(
+  detail: ConsumerReleaseEntryDetailPageV1,
+  overrides: Readonly<Partial<{
+    entryLabel: string;
+    onClose: () => void;
+  }>> = {},
+) {
   return render(
-    <ConsumerReleaseEntryDetailView
+    <ConsumerReleaseEntryModal
       detail={detail}
       detailOffsetCount={1}
+      entryLabel={overrides.entryLabel}
       pending={false}
+      onClose={overrides.onClose ?? vi.fn()}
       onPrevious={vi.fn()}
       onNext={vi.fn()}
     />,
   );
 }
 
-describe('ConsumerReleaseEntryDetailView', () => {
+describe('ConsumerReleaseEntryModal', () => {
   it('renders worldbook content as Markdown with only allowlisted images', async () => {
-    renderDetail(detailPage(JSON.stringify(worldbookEntity())));
+    // 无条目图片时模态无媒体位,正文直接可见;Markdown 内联图片仍受白名单约束。
+    const entity = { ...worldbookEntity(), images: [] };
+    renderModal(modalDetail(entity));
 
+    expect(screen.getByRole('dialog', { name: '完整世界书' })).toBeInTheDocument();
     expect(
       await screen.findByRole('heading', { name: '设定正文' }),
     ).toBeInTheDocument();
@@ -134,7 +172,7 @@ describe('ConsumerReleaseEntryDetailView', () => {
   });
 
   it('shows primary keywords directly and folds secondary settings', async () => {
-    renderDetail(detailPage(JSON.stringify(worldbookEntity())));
+    renderModal(modalDetail());
 
     expect(await screen.findByRole('heading', { name: '完整世界书' }))
       .toBeInTheDocument();
@@ -148,14 +186,17 @@ describe('ConsumerReleaseEntryDetailView', () => {
       .toBeInTheDocument();
   });
 
-  it('opens entry images in the lightbox', async () => {
-    renderDetail(detailPage(JSON.stringify(worldbookEntity())));
+  it('presents entry images through the shared modal media', async () => {
+    renderModal(modalDetail());
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: '主设立绘' }),
-    );
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('主设立绘');
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: '完整世界书' });
+    expect(await within(dialog).findByRole('img', { name: '主设立绘' }))
+      .toHaveAttribute('src', galleryImageUrl);
+
+    const indexSwitch = within(dialog).getByRole('group', { name: '切换图片' });
+    fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 2 张图片' }));
+    expect(within(dialog).getByRole('img', { name: '夜景' }))
+      .toHaveAttribute('src', 'https://workshop-content.example/entry-alt.webp');
   });
 
   it('keeps regex find/replace direct and folds scope settings', () => {
@@ -174,11 +215,9 @@ describe('ConsumerReleaseEntryDetailView', () => {
       markdownOnly: true,
       promptOnly: false,
     });
-    renderDetail({
-      ...detailPage(regexSource),
-      kind: 'regex',
-    });
+    renderModal(sourceDetail(regexSource, 'regex'));
 
+    expect(screen.getByRole('dialog', { name: '结构化正则' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '结构化正则' }))
       .toBeInTheDocument();
     expect(screen.getByText('/consumer/gi')).toBeInTheDocument();
@@ -189,5 +228,44 @@ describe('ConsumerReleaseEntryDetailView', () => {
       .toBeInTheDocument();
     expect(within(settings as HTMLElement).getByText('0 ~ 9'))
       .toBeInTheDocument();
+  });
+
+  it('falls back to the paged source view for oversized entries', () => {
+    const detail = sourceDetail(JSON.stringify(worldbookEntity()));
+    if (detail.presentation !== 'source') throw new TypeError('Expected source');
+    renderModal(
+      {
+        ...detail,
+        page: { ...detail.page, nextOffset: 1_024 },
+      },
+      { entryLabel: '超长条目' },
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '超长条目' });
+    expect(within(dialog).getByText(/条目原文/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/"displayName"/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: '完整世界书' }))
+      .not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '下一段' }))
+      .toBeInTheDocument();
+  });
+
+  it('uses the entry id as the accessible fallback title without a list label', () => {
+    renderModal(sourceDetail('not valid JSON'));
+
+    const dialog = screen.getByRole('dialog', { name: entryId });
+    expect(within(dialog).getByRole('heading', { name: entryId }))
+      .toBeInTheDocument();
+  });
+
+  it('requests close from the chrome close button and Escape', () => {
+    const onClose = vi.fn();
+    renderModal(modalDetail(), { onClose });
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

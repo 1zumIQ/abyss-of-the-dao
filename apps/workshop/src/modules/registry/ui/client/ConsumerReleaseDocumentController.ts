@@ -119,7 +119,11 @@ function matchesRequestedView(
     case 'entry-detail':
       return result.kind === 'entry-detail'
         && result.projection.entryId === view.entryId
-        && result.projection.page.offset === view.offset;
+        && (
+          result.projection.presentation === 'modal'
+            ? view.offset === 0
+            : result.projection.page.offset === view.offset
+        );
     case 'style-detail':
       return result.kind === 'style-detail'
         && result.projection.path === view.path
@@ -341,6 +345,9 @@ export function useConsumerReleaseDocumentController(
     void query({ kind: 'entries', offset });
   };
   const showEntryDetail = (entryId: string, offset = 0): void => {
+    invalidateView('style-detail');
+    setStyleDetail(null);
+    setStyleDetailOffsets([]);
     if (entryDetail?.entryId !== entryId) setEntryDetail(null);
     if (entryDetail?.entryId !== entryId || offset === 0) {
       setEntryDetailOffsets([0]);
@@ -353,7 +360,7 @@ export function useConsumerReleaseDocumentController(
     setEntryDetailOffsets([]);
   };
   const showPreviousEntryDetail = (): void => {
-    if (!entryDetail) return;
+    if (!entryDetail || entryDetail.presentation === 'modal') return;
     const previous = entryDetailOffsets.at(-2);
     if (previous === undefined) return;
     void query({
@@ -367,7 +374,11 @@ export function useConsumerReleaseDocumentController(
     });
   };
   const showNextEntryDetail = (): void => {
-    if (!entryDetail || entryDetail.page.nextOffset === null) return;
+    if (
+      !entryDetail
+      || entryDetail.presentation === 'modal'
+      || entryDetail.page.nextOffset === null
+    ) return;
     const next = entryDetail.page.nextOffset;
     void query({
       kind: 'entry-detail',
@@ -385,6 +396,9 @@ export function useConsumerReleaseDocumentController(
     void query({ kind: 'styles', offset });
   };
   const showStyleDetail = (path: string, offset = 0): void => {
+    invalidateView('entry-detail');
+    setEntryDetail(null);
+    setEntryDetailOffsets([]);
     if (styleDetail?.path !== path) setStyleDetail(null);
     if (styleDetail?.path !== path || offset === 0) setStyleDetailOffsets([0]);
     void query({ kind: 'style-detail', path, offset });

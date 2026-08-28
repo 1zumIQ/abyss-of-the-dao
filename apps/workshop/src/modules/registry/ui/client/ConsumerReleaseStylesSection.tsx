@@ -1,21 +1,15 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
+
 import {
   CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
-  type ConsumerReleaseStyleDetailPageV1,
   type ConsumerReleaseStylePageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import { formatBytes } from '@/modules/registry/domain/presentation';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
-import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 
 export function ConsumerReleaseStylesSection({
-  detail,
-  detailOffsetCount,
-  onDetailHide,
-  onDetailNext,
-  onDetailPrevious,
   onDetailShow,
   onPage,
   page,
@@ -23,11 +17,6 @@ export function ConsumerReleaseStylesSection({
   pendingPage,
   regionId,
 }: Readonly<{
-  detail: ConsumerReleaseStyleDetailPageV1 | null;
-  detailOffsetCount: number;
-  onDetailHide(): void;
-  onDetailNext(): void;
-  onDetailPrevious(): void;
   onDetailShow(path: string): void;
   onPage(offset: number): void;
   page: ConsumerReleaseStylePageV1;
@@ -35,7 +24,6 @@ export function ConsumerReleaseStylesSection({
   pendingPage: boolean;
   regionId: string;
 }>) {
-  const detailRegionId = `${regionId}-style-detail`;
   return (
     <section
       className="c-pub-showcase__section"
@@ -44,46 +32,31 @@ export function ConsumerReleaseStylesSection({
     >
       <div className="c-pub-showcase__head">
         <h2 id={`${regionId}-styles-title`}>样式</h2>
-        <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
+        <span className="c-pub-showcase__count">共 {page.totalCount} 项</span>
       </div>
-      <ol className="c-pub-entry-list" start={page.offset + 1}>
-        {page.items.map((style) => {
-          const selected = detail?.path === style.path;
-          return (
-            <li className="c-pub-entry" key={style.path}>
+      <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
+        {page.items.map((style) => (
+          <li className="c-pub-entry" key={style.path}>
               <button
-                className="c-pub-entry__toggle"
+                className="c-pub-entry__trigger"
                 type="button"
-                aria-expanded={selected}
-                aria-controls={detailRegionId}
-                disabled={pendingDetail && !selected}
-                onClick={() => selected
-                  ? onDetailHide()
-                  : onDetailShow(style.path)}
+                aria-haspopup="dialog"
+                aria-disabled={pendingDetail || undefined}
+                onClick={() => {
+                  if (!pendingDetail) onDetailShow(style.path);
+                }}
               >
-                <span className="c-pub-entry__label">{style.path}</span>
-                <small className="c-pub-entry__size">
-                  {formatBytes(style.byteLength)}
-                </small>
-                <span className="c-pub-entry__chevron" aria-hidden="true">›</span>
-              </button>
-              {/* selected 蕴含 detail 非空(selected 由 detail.path 匹配而来)。 */}
-              {selected && detail ? (
-                <div className="c-pub-entry__detail" id={detailRegionId}>
-                  <ConsumerReleaseTextFragment
-                    caption={`样式代码，${formatBytes(detail.page.totalByteLength)}`}
-                    nextOffset={detail.page.nextOffset}
-                    pending={pendingDetail}
-                    previousAvailable={detailOffsetCount > 1}
-                    source={detail.page.source}
-                    onPrevious={onDetailPrevious}
-                    onNext={onDetailNext}
-                  />
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
+              <span className="c-pub-entry__label">{style.path}</span>
+              <small className="c-pub-entry__size">
+                {formatBytes(style.byteLength)}
+              </small>
+              <ChevronRight
+                aria-hidden="true"
+                className="c-pub-entry__chevron"
+              />
+            </button>
+          </li>
+        ))}
       </ol>
       <ConsumerReleaseInventoryPager
         currentEnd={page.offset + page.items.length}

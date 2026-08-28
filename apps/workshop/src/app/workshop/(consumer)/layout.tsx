@@ -12,6 +12,7 @@ import {
 
 import '@/modules/local-preview/ui/local-preview.css';
 import '@/modules/registry/ui/registry.css';
+import '@/modules/registry/ui/workshop-modal.css';
 
 export default function WorkshopConsumerLayout({ children }: Readonly<{
   children: ReactNode;

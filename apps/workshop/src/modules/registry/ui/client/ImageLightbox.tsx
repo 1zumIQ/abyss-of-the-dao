@@ -40,6 +40,15 @@ export interface ImageLightboxProps {
 /** 切换方向:1 前进、-1 后退、0 初次打开(仅缩放淡入,不做横向位移)。 */
 type LightboxDirection = -1 | 0 | 1;
 
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+function reducedMotionQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return null;
+  }
+  return window.matchMedia(REDUCED_MOTION_QUERY);
+}
+
 /**
  * 沉浸式全屏灯箱:内容层铺满视口且自身透明,画面以 max 约束完整居中落位,
  * chrome 为浮动玻璃控件。radix Dialog 自带焦点圈定与 Esc 关闭,
@@ -62,6 +71,7 @@ export function ImageLightbox({
 
   const [direction, setDirection] = useState<LightboxDirection>(0);
   const [leaving, setLeaving] = useState<LightboxImage | null>(null);
+  const reducedMotionQueryRef = useRef<MediaQueryList | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const close = () => {
@@ -71,10 +81,38 @@ export function ImageLightbox({
 
   const navigate = (target: number) => {
     if (index === null || !canNavigate(target)) return;
-    setDirection(target > index ? 1 : -1);
-    if (image !== undefined) setLeaving(image);
+    const prefersReducedMotion = (
+      reducedMotionQueryRef.current ?? reducedMotionQuery()
+    )?.matches === true;
+    if (prefersReducedMotion) {
+      setDirection(0);
+      setLeaving(null);
+    } else {
+      setDirection(target > index ? 1 : -1);
+      setLeaving(image ?? null);
+    }
     onNavigate(target);
   };
+
+  // 偏好在灯箱打开期间也可能改变。进入 reduce 时立即移除正在离场的画面；
+  // 否则 CSS 关闭 animation 后不会再产生 animationend 来清理它。
+  useEffect(() => {
+    const query = reducedMotionQuery();
+    reducedMotionQueryRef.current = query;
+    if (query === null) return undefined;
+
+    const handleChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setDirection(0);
+        setLeaving(null);
+      }
+    };
+    query.addEventListener('change', handleChange);
+    return () => {
+      query.removeEventListener('change', handleChange);
+      reducedMotionQueryRef.current = null;
+    };
+  }, []);
 
   // 预取相邻图片,让方向键/滑动的转场不被加载打断。
   useEffect(() => {

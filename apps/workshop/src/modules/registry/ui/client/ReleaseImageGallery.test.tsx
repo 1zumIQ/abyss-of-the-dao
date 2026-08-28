@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ReleaseImageGallery } from './ReleaseImageGallery';
 
@@ -25,6 +25,10 @@ const images = [
     height: 960,
   },
 ] as const;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('ReleaseImageGallery', () => {
   it('opens the lightbox from a thumbnail and browses with buttons', () => {
@@ -63,6 +67,47 @@ describe('ReleaseImageGallery', () => {
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not retain transition images when reduced motion is preferred', () => {
+    let reducedMotion = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mediaQuery = {
+      get matches() {
+        return reducedMotion;
+      },
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addEventListener: (
+        _type: string,
+        listener: (event: MediaQueryListEvent) => void,
+      ) => listeners.add(listener),
+      removeEventListener: (
+        _type: string,
+        listener: (event: MediaQueryListEvent) => void,
+      ) => listeners.delete(listener),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    } as MediaQueryList;
+    vi.stubGlobal('matchMedia', vi.fn(() => mediaQuery));
+
+    render(<ReleaseImageGallery images={[...images]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '封面' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(2);
+
+    reducedMotion = true;
+    const preferenceChange = { matches: true } as MediaQueryListEvent;
+    act(() => {
+      listeners.forEach((listener) => listener(preferenceChange));
+    });
+    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('封底');
+    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
   });
 
   it('keeps lightbox navigation off while a neighbouring slot is not loaded', () => {

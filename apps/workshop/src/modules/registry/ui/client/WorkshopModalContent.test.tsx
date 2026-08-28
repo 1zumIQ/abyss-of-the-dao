@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
@@ -35,6 +35,21 @@ const themedImages = [
   themedImage('special', '特殊立绘'),
 ] satisfies ReturnType<typeof createWorkshopModalTestDocument>['images'];
 
+const originalMatchMedia = window.matchMedia;
+
+function useMobileViewport() {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query === '(max-width: 45rem)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    onchange: null,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
 function asset(
   entryType: 'character' | 'worldbook',
   images?: ReturnType<typeof createWorkshopModalTestDocument>['images'],
@@ -53,6 +68,10 @@ function asset(
 describe('WorkshopModalContent', () => {
   beforeEach(() => {
     vi.mocked(postEmbedClose).mockClear();
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
   });
 
   it('renders the Workshop projection with shared media and no Wiki actions', async () => {
@@ -156,6 +175,28 @@ describe('WorkshopModalContent', () => {
 
     fireEvent.click(revealButton);
     expect(within(header!).queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+  });
+
+  it('uses one summary action to reveal the mobile body and preserve focus', async () => {
+    useMobileViewport();
+    render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
+
+    const dialog = screen.getByRole('dialog', { name: '云海访客' });
+    const header = screen.getByRole('heading', { name: '云海访客' }).closest('header');
+    expect(header).not.toBeNull();
+    const reveal = within(header!).getByRole('button', { name: '展开词条正文' });
+    expect(screen.getAllByRole('button', { name: /^(阅读正文|展开词条正文)$/ }))
+      .toEqual([reveal]);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '来自 Workshop 的正文' }))
+      .not.toBeInTheDocument();
+
+    reveal.focus();
+    fireEvent.click(reveal);
+
+    expect(dialog).toHaveFocus();
+    expect(await screen.findByRole('heading', { name: '来自 Workshop 的正文' }))
+      .toBeInTheDocument();
   });
 
   it('falls back to a plain reading surface when the entry has no images', async () => {

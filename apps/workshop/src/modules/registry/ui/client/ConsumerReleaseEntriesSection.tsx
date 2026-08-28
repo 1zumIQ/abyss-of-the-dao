@@ -1,23 +1,17 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
+
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  type ConsumerReleaseEntryDetailPageV1,
   type ConsumerReleaseEntryPageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import { entryKindLabels } from '@/modules/registry/domain/presentation';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
-import { ConsumerReleaseEntryDetailView } from './ConsumerReleaseEntryDetailView';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 
 const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex'] as const;
 
 export function ConsumerReleaseEntriesSection({
-  detail,
-  detailOffsetCount,
-  onDetailHide,
-  onDetailNext,
-  onDetailPrevious,
   onDetailShow,
   onPage,
   page,
@@ -25,11 +19,6 @@ export function ConsumerReleaseEntriesSection({
   pendingPage,
   regionId,
 }: Readonly<{
-  detail: ConsumerReleaseEntryDetailPageV1 | null;
-  detailOffsetCount: number;
-  onDetailHide(): void;
-  onDetailNext(): void;
-  onDetailPrevious(): void;
   onDetailShow(entryId: string): void;
   onPage(offset: number): void;
   page: ConsumerReleaseEntryPageV1;
@@ -37,7 +26,6 @@ export function ConsumerReleaseEntriesSection({
   pendingPage: boolean;
   regionId: string;
 }>) {
-  const detailRegionId = `${regionId}-entry-detail`;
   const groups = ENTRY_GROUP_ORDER
     .map((kind) => ({
       kind,
@@ -53,63 +41,54 @@ export function ConsumerReleaseEntriesSection({
     >
       <div className="c-pub-showcase__head">
         <h2 id={`${regionId}-entries-title`}>条目</h2>
-        <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
+        <span className="c-pub-showcase__count">共 {page.totalCount} 项</span>
       </div>
-      {groups.map((group) => (
-        <section
-          className="c-pub-entry-group"
-          key={group.kind}
-          aria-labelledby={`${regionId}-entries-${group.kind}-title`}
-        >
-          <div className="c-pub-entry-group__head">
-            <h3 id={`${regionId}-entries-${group.kind}-title`}>
-              {entryKindLabels[group.kind]}
-            </h3>
-            <span className="c-pub-entry-group__count">
-              {group.items.length} 项
-            </span>
-          </div>
-          <ol className="c-pub-entry-list">
-            {group.items.map((entry) => {
-              const selected = detail?.entryId === entry.entryId;
-              return (
+      <div className="c-pub-entry-groups">
+        {groups.map((group) => (
+          <section
+            className="c-pub-entry-group"
+            key={group.kind}
+            aria-labelledby={`${regionId}-entries-${group.kind}-title`}
+          >
+            <div className="c-pub-entry-group__head">
+              <h3 id={`${regionId}-entries-${group.kind}-title`}>
+                {entryKindLabels[group.kind]}
+              </h3>
+              <span className="c-pub-entry-group__count">
+                {group.items.length} 项
+              </span>
+            </div>
+            <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
+              {group.items.map((entry) => (
                 <li className="c-pub-entry" key={entry.entryId}>
                   <button
-                    className="c-pub-entry__toggle"
+                    className="c-pub-entry__trigger"
                     type="button"
-                    aria-expanded={selected}
-                    aria-controls={detailRegionId}
-                    disabled={pendingDetail && !selected}
-                    onClick={() => selected
-                      ? onDetailHide()
-                      : onDetailShow(entry.entryId)}
+                    aria-haspopup="dialog"
+                    aria-disabled={pendingDetail || undefined}
+                    onClick={() => {
+                      if (!pendingDetail) onDetailShow(entry.entryId);
+                    }}
                   >
                     <span className="c-pub-entry__label">{entry.label}</span>
-                    <RegistryBadge
-                      tone={entry.defaultEnabled ? 'secondary' : 'outline'}
+                    <span
+                      className="c-pub-entry__state"
+                      data-enabled={entry.defaultEnabled || undefined}
                     >
+                      <span aria-hidden="true" />
                       {entry.defaultEnabled ? '默认开启' : '默认关闭'}
-                    </RegistryBadge>
-                    <span className="c-pub-entry__chevron" aria-hidden="true">›</span>
+                    </span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="c-pub-entry__chevron"
+                    />
                   </button>
-                  {/* selected 蕴含 detail 非空(selected 由 detail.entryId 匹配而来)。 */}
-                  {selected && detail ? (
-                    <div className="c-pub-entry__detail" id={detailRegionId}>
-                      <ConsumerReleaseEntryDetailView
-                        detail={detail}
-                        detailOffsetCount={detailOffsetCount}
-                        pending={pendingDetail}
-                        onPrevious={onDetailPrevious}
-                        onNext={onDetailNext}
-                      />
-                    </div>
-                  ) : null}
                 </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
       <ConsumerReleaseInventoryPager
         currentEnd={page.offset + page.items.length}
         nextOffset={page.nextOffset}

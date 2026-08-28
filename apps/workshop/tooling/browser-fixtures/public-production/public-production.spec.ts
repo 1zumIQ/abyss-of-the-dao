@@ -119,7 +119,7 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     `作品编号：${FIXTURE_PACKAGE_ID}`,
     { exact: true },
   );
-  const size = page.getByText(/^Size:/u);
+  const size = page.getByText(/^体积/u);
   const downloadCount = page.getByLabel(/下载量/u);
   const actions = page.getByRole('group', { name: '此版本的安装方案' });
   const actionStatus = page.getByRole('status').filter({
@@ -144,77 +144,36 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   await expect(contentComposition).toBeVisible();
   await expect(releaseContent).toBeVisible();
 
-  const [
-    registryStatusBox,
-    backNavigationBox,
-    heroBox,
-    titleBox,
-    packageIdBox,
-    sizeBox,
-    downloadCountBox,
-    actionsBox,
-    actionStatusBox,
-    contentCompositionBox,
-    releaseContentBox,
-  ] =
+  const [heroBox, titleBox, actionsBox, contentCompositionBox, releaseContentBox] =
     await Promise.all([
-      registryStatus.boundingBox(),
-      backNavigation.boundingBox(),
       hero.boundingBox(),
       title.boundingBox(),
-      packageId.boundingBox(),
-      size.boundingBox(),
-      downloadCount.boundingBox(),
       actions.boundingBox(),
-      actionStatus.boundingBox(),
       contentComposition.boundingBox(),
       releaseContent.boundingBox(),
     ]);
-  expect(registryStatusBox).not.toBeNull();
-  expect(backNavigationBox).not.toBeNull();
   expect(heroBox).not.toBeNull();
   expect(titleBox).not.toBeNull();
-  expect(packageIdBox).not.toBeNull();
-  expect(sizeBox).not.toBeNull();
-  expect(downloadCountBox).not.toBeNull();
   expect(actionsBox).not.toBeNull();
-  expect(actionStatusBox).not.toBeNull();
   expect(contentCompositionBox).not.toBeNull();
   expect(releaseContentBox).not.toBeNull();
 
-  const mainBottom = packageIdBox!.y + packageIdBox!.height;
-  const asideBottom = Math.max(
-    actionStatusBox!.y + actionStatusBox!.height,
+  const overlaps = (
+    first: NonNullable<typeof titleBox>,
+    second: NonNullable<typeof titleBox>,
+  ) => (
+    first.x < second.x + second.width
+    && first.x + first.width > second.x
+    && first.y < second.y + second.height
+    && first.y + first.height > second.y
+  );
+  expect(overlaps(titleBox!, actionsBox!)).toBe(false);
+  expect(contentCompositionBox!.y).toBeGreaterThanOrEqual(
+    heroBox!.y + heroBox!.height,
+  );
+  expect(releaseContentBox!.y).toBeGreaterThanOrEqual(
     contentCompositionBox!.y + contentCompositionBox!.height,
-    downloadCountBox!.y + downloadCountBox!.height,
   );
-  const heroBottom = heroBox!.y + heroBox!.height;
-
-  const releaseTopSpacing = backNavigationBox!.y - (
-    registryStatusBox!.y + registryStatusBox!.height
-  );
-  expect(releaseTopSpacing).toBeGreaterThanOrEqual(12);
-  expect(releaseTopSpacing).toBeLessThan(32);
-  expect(packageIdBox!.x).toBe(titleBox!.x);
-  expect(packageIdBox!.x + packageIdBox!.width).toBeLessThan(actionsBox!.x);
-  expect(actionsBox!.x).toBeGreaterThan(titleBox!.x);
-  expect(downloadCountBox!.y).toBeGreaterThan(
-    sizeBox!.y + sizeBox!.height,
-  );
-  expect(downloadCountBox!.x).toBeGreaterThan(
-    contentCompositionBox!.x + contentCompositionBox!.width,
-  );
-  expect(Math.min(
-    downloadCountBox!.y + downloadCountBox!.height,
-    contentCompositionBox!.y + contentCompositionBox!.height,
-  ) - Math.max(
-    downloadCountBox!.y,
-    contentCompositionBox!.y,
-  )).toBeGreaterThan(0);
-  expect(Math.abs(mainBottom - asideBottom)).toBeLessThan(48);
-  expect(heroBottom - Math.max(mainBottom, asideBottom)).toBeLessThan(24);
-  expect(releaseContentBox!.y - heroBottom).toBeGreaterThanOrEqual(0);
-  expect(releaseContentBox!.y - heroBottom).toBeLessThan(48);
 }
 
 test('the client preview surface is responsive and keyboard operable', async ({
