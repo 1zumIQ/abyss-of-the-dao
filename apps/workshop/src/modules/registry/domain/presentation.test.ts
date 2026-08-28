@@ -4,6 +4,7 @@ import type { PublicReleaseEntryV1 } from './contracts';
 import {
   exactReleasePageRoute,
   formatBytes,
+  formatPublishedDateCompact,
   packagePageRoute,
   publisherInitial,
   sortedReleaseRelations,
@@ -51,5 +52,10 @@ describe('Workshop Registry presentation projections', () => {
     ]);
     expect(formatBytes(1_536)).toBe('1.5 KiB');
     expect(publisherInitial(' 雪 作者')).toBe('雪');
+  });
+
+  it('keeps card dates compact and pinned to the canonical timezone', () => {
+    expect(formatPublishedDateCompact('2026-08-27T16:00:00.000Z'))
+      .toBe('2026/8/28');
   });
 });

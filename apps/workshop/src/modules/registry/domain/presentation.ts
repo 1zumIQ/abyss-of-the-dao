@@ -21,6 +21,11 @@ const publishedDateFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
 });
 
+const compactPublishedDateFormatter = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'short',
+  timeZone: 'Asia/Shanghai',
+});
+
 const compactNumberFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 1,
 });
@@ -66,6 +71,11 @@ export function publisherDirectoryPath(
 
 export function formatPublishedDate(value: string): string {
   return publishedDateFormatter.format(new Date(value));
+}
+
+/** 卡片元信息等高密度位置的紧凑日期(2026/8/27),避免「年月日」宽字形。 */
+export function formatPublishedDateCompact(value: string): string {
+  return compactPublishedDateFormatter.format(new Date(value));
 }
 
 export function formatBytes(value: number): string {

@@ -92,8 +92,9 @@ export function PackageIntentRegistryStatus({
 }
 
 /**
- * 卡片标题行右端的安装状态。与操作区组件共享同一命令状态存储,
- * 命令进行中/失败时给出瞬态反馈,其余展示安装方案状态。
+ * 卡片操作区下方的安装状态。与操作区组件共享同一命令状态存储;
+ * 「未安装」等已被主按钮完整表达的稳定态不再重复渲染,
+ * 仅在命令进行中/失败、方案存在切换/卸载/固定或不支持提示时呈现。
  */
 export function DirectoryPackageIntentStatus({
   item,
@@ -102,15 +103,23 @@ export function DirectoryPackageIntentStatus({
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection);
-  const text = installStatusText(
-    model.statusText,
-    selection,
-    command.state.status,
-  );
+  if (command.state.status === 'idle' && !selection.unsupportedCard) {
+    // 复合方案(将切换/将卸载)不被主按钮完整表达,始终保留状态行。
+    const simple = !model.statusText.includes('，');
+    const mirroredByPrimary = model.primary !== null
+      && model.primary.intent === null
+      && model.primary.disabled;
+    if (simple && (model.statusText === '未安装' || mirroredByPrimary)) {
+      return null;
+    }
+  }
+  const text = command.state.status === 'idle' && model.statusText === '未安装'
+    ? '当前角色卡版本暂不支持安装扩展'
+    : installStatusText(model.statusText, selection, command.state.status);
   return (
-    <span className="c-pub-card__status" role="status" title={text}>
+    <p className="c-pub-action-status" role="status" title={text}>
       {text}
-    </span>
+    </p>
   );
 }
 

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import type { PublicThumbnailV1 } from '@/modules/registry/domain/contracts';
 import { Image } from '#workshop/image';
 
@@ -11,8 +13,9 @@ const PLACEHOLDER_PALETTES = Object.freeze([
 ] as const);
 
 export const PACKAGE_CARD_IMAGE_SIZES = [
-  '(min-width: 40rem) 9rem,',
-  '26vw',
+  '(min-width: 64rem) 11.5rem,',
+  '(min-width: 40rem) 17vw,',
+  '36vw',
 ].join(' ');
 
 function paletteForPackage(packageId: string) {
@@ -76,13 +79,16 @@ export function PackageCardMedia({
   packageId,
   thumbnail,
   title,
+  children,
 }: Readonly<{
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
+  /** 封面左上角的悬浮内容(类型徽章),盖在图片与占位之上。 */
+  children?: ReactNode;
 }>) {
   return (
-    <div className="c-pub-card__media" style={{ position: 'relative' }}>
+    <div className="c-pub-card__media">
       {thumbnail === null ? null : (
         <Image
           alt=""
@@ -100,6 +106,7 @@ export function PackageCardMedia({
         />
       )}
       <TitlePlaceholder packageId={packageId} title={title} />
+      {children}
     </div>
   );
 }
