@@ -1,9 +1,9 @@
 ---
 feature: workshop-installed-entry-api-term-widget
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits:
+commits: a0c8d8d72c63a7d05a56ab94877dded42655b230..14c1b5ad41c72d3bb850deb3fa9a03a8f0f887ca
 ---
 
 # Workshop Installed Entry API And Term Widget Integration
@@ -39,6 +39,48 @@ Workshop embed 文档重写到专用 embedded gate；该 gate 复用 Catalog 的
 鉴权判定、cookie、CSP、sandbox 与正常 Wiki/Workshop modal 均不变。
 
 ## Report
+
+**What was built** — `getEntry()` 的 current-only v1 entry 已原子收窄为
+`packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`，不再生成、编码或
+暴露 `href/embedHref`。普通 Envelope、data 与 entry object 继续遵守仓库统一的同版本未知字段剥离规则，
+没有为旧 URL 增加历史 reader、alias、migration、双写、v2 或 compatibility branch。
+
+term-widget 只在 public result 通过共享 codec 且 `workshopOrigin` 通过 first-party/local admission 后，
+直接调用同一 protocol leaf 的既有 canonical builders 生成 exact release/embed links；结果继续进入既有
+registry sanitizer、sealed origin allowlist、单一 matcher、popover 与 modal lifecycle。producer 的
+revision/cache identity 仍包含 origin 和全部剩余 entry metadata，图片单独变化仍复用 entry snapshot。
+
+**Verification**
+
+- Catalog contract Vitest 1 file / 6 tests 通过；Scripts term/runtime/content/host/public API Vitest 5 files /
+  128 tests 通过；首个实现提交的 affected gate 为 38/38 tasks，Workshop 516 files / 3932 tests 等通过。
+- `pnpm validate:module-boundaries` 对 3499 个 production sources 通过；最终 `pnpm check` 为 50/50 tasks
+  通过；Catalog、Scripts、E2E 的相关 typecheck/lint 与 `pnpm build:script` 均通过。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均为 5/5 zones 通过。Catalog build 产生的 20 个纯
+  `generatedAt` side effect 已逐文件恢复到提交值，最终工作树无 generated diff。
+- 隔离当前 worktree 的 Scripts dev server 后，Chromium mobile 的 Workshop overlay → canonical exact
+  embed → `ready`/close → failure/recovery/uninstall 旅程 1/1 通过；未复用其它 worktree 的 3001/3002
+  listener。
+- Fresh reviewer 审查并复审范围
+  `a0c8d8d72c63a7d05a56ab94877dded42655b230..14c1b5ad41c72d3bb850deb3fa9a03a8f0f887ca`：
+  spec compliance、correctness/security/data integrity、codebase consistency 与 complexity 全部通过，
+  最终无 P0–P3 finding。
+- 未部署、未发布 Scripts/CDN、未写 Preview/Production 数据、未 push。浏览器 fixture 证明首方消费与
+  modal 协议，但没有替代真实 Preview Discord session、access policy 与 Registry 全链验收；本范围未修改
+  这些 owner。
+
+**Journey log**
+
+- `href/embedHref` 完全等于 `workshopOrigin + canonical path(identity)`，不是独立事实或授权信息；把它们
+  留在公共 Envelope 只会扩大契约和重复校验。
+- 安全顺序必须保持 `unknown → codec → origin admission → URL derivation → sanitizer/allowlist`；保留
+  `workshopOrigin` 是为了可信部署上下文，不等于让 API 自己扩大 iframe trust。
+- Zod 对普通同版本 object 剥离未知字段是全仓统一 Envelope 规则，不是 URL 历史兼容 reader；encoder 和
+  decoded data 都不再暴露已移除字段。
+- 首次浏览器验证揭露的不是链接回归，而是旧 E2E 仍期待已被作品来源署名替换的通用文案；最终对齐到
+  既有 `——「packageDisplayName」` presentation owner 后，完整旅程通过。
+- 独立审查发现 feature spec 的类型示例漏写 `packageDisplayName`、映射表仍保留旧文案；只修正规范并
+  复审关闭，没有用运行时分支或新抽象掩盖文档矛盾。
 
 ## [S1] Problem
 
@@ -286,15 +328,15 @@ gate composition；不引入通用 source framework、URL resolver/template、pr
 
 ## Tasks
 
-- [ ] T11: 原子收窄 current-only entry index v1 — acceptance: `getEntry()` 的 entry 只含 identity/metadata，
+- [x] T11: 原子收窄 current-only entry index v1 — acceptance: `getEntry()` 的 entry 只含 identity/metadata，
   `href/embedHref` 不再生成或出现在 decoded data；同版本未知字段按统一 object 策略剥离，不增加旧字段
   reader；排序、边界、deep-freeze、revision/cache 与现有 route builders 保持唯一 owner
   （covers: S2.1, S2.2, S2.5）
-- [ ] T12: 在 term-widget 展示边界派生 canonical links — acceptance: adapter 只在 codec 与 origin admission
+- [x] T12: 在 term-widget 展示边界派生 canonical links — acceptance: adapter 只在 codec 与 origin admission
   成功后复用现有 builders 生成 exact release/embed URL，随后继续经过既有 sanitizer/allowlist；可观察
   popover/modal 行为、same-revision no-op 与 unsafe-origin fail-closed 不变，且不新增 resolver 或第二投影层
   （covers: S2.3, S2.4, S2.5; depends: T11）
-- [ ] T13: 同步公开契约并完成验证与独立复杂度审查 — acceptance: guide、readiness ADR、架构与 feature
+- [x] T13: 同步公开契约并完成验证与独立复杂度审查 — acceptance: guide、readiness ADR、架构与 feature
   document 只描述 identity/metadata API；focused tests、相关 typecheck/lint、module boundaries、根 check 与
   两个平台 build 有新鲜证据；fresh reviewer 分别确认 spec compliance、correctness/security/data integrity、
   codebase consistency 与新增复杂度合理，critical findings 全部关闭（covers: S2.1, S2.3, S2.5; depends: T11, T12）
