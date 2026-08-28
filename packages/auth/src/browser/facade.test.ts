@@ -55,6 +55,7 @@ const REPLACEMENT_SESSION = {
 const AUTH_ATTEMPT_TIMEOUT_MS = 5 * 60 * 1_000;
 const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
 const EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${'a'.repeat(32)}`;
+const WORKSHOP_EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fdrafts%2Factive&attemptId=${'a'.repeat(32)}`;
 const UNAUTHENTICATED_SESSION = {
   authenticated: false,
   reason: 'cookie-missing',
@@ -474,11 +475,9 @@ const activeFacades: BrowserAuthFacade[] = [];
 function startFacade(
   harness: ReturnType<typeof createHarness>,
   surface: AuthSurface = 'wiki-top-level',
-  embedCookieStrategy: 'assume-available' | 'probe-on-login' = 'assume-available',
 ) {
   const facade = createBrowserAuthFacade({
     surface,
-    embedCookieStrategy,
     ports: harness.ports,
   });
   const results: BrowserAuthLoginResult[] = [];
@@ -1059,7 +1058,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active?tab=assets' });
@@ -1084,7 +1082,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', {
@@ -1109,6 +1106,129 @@ describe('browser Auth facade characterization', () => {
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
   });
 
+  it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
+    const harness = createHarness();
+    const bridge = {
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    };
+    harness.setExternalBridge(bridge);
+    harness.readSession
+      .mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32),
+      pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+
+    expect(harness.readSession).toHaveBeenCalledTimes(1);
+    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+    expect(harness.createExternalAttempt).toHaveBeenCalledWith(
+      '/workshop/drafts/active',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      expect.any(AbortSignal),
+    );
+    expect(harness.openExternal).toHaveBeenCalledWith(
+      bridge,
+      WORKSHOP_EXTERNAL_AUTH_START_URL,
+    );
+
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    expect(harness.pollExternalAttempt).toHaveBeenCalledTimes(1);
+    expect(results[0]).toMatchObject({
+      kind: 'authenticated',
+      context: {
+        transport: 'embed-cookie',
+        authorizationClass: 'full-session',
+      },
+    });
+  });
+
+  it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {
+    const harness = createHarness();
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.createExternalAttempt).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
+    const harness = createHarness();
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal',
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+  });
+
   it('stops before OAuth on explicit Cookie unavailability and does not cache it', async () => {
     const harness = createHarness();
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
@@ -1122,7 +1242,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
@@ -1163,7 +1282,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });

@@ -354,7 +354,7 @@ code_challenge_method=S256
 - `state` 必须使用密码学安全随机值，并与最多 10 分钟有效的一次性、加密、HttpOnly OAuth 状态 Cookie 严格绑定。
 - 状态保存 PKCE verifier、发起界面、相对 `returnTo` 和创建时间；不得接受绝对外部回跳 URL。
 - callback 必须先校验 `state` 和状态 Cookie，再交换 code。状态 Cookie 无论成功或失败都立即删除。
-- token 交换成功后必须精确验证 Discord 返回的 scope 为 `identify`，验证通过后只调用一次 Discord `/users/@me`。不调用服务器列表 API，不保存 access token、refresh token 或服务器数据。
+- token 交换成功后必须把 Discord 返回的 scope 解码为有界、使用单个 ASCII 空格分隔且无重复项的 capability 集合。集合必须包含 `identify`，并且只允许当前 `identify` 与历史授权可能保留的 `guilds`；顺序不影响语义，缺少 `identify`、未知项、重复项或非规范分隔全部失败关闭。出站授权仍只请求 `identify`；返回的 `guilds` 只作为历史 grant metadata 被兼容，不触发能力使用。验证通过后只调用一次 Discord `/users/@me`，不调用服务器列表 API，不保存 access token、refresh token 或服务器数据。
 - Discord token 与原始响应不得进入应用日志。
 
 普通 Wiki/Workshop 登录只接受同源 `POST /api/auth/discord/start`。浏览器发送 current-only Discord start Envelope v1，`data` 包含受约束的 `surface`、`popup | redirect`、相对 `returnTo`、可选 popup `requestId` 与精确当前 `legalVersion`；服务端执行来源校验与严格 JSON 解码，在同一次响应中创建 PKCE/OAuth state Cookie，并以 `201` Envelope 返回 Discord `authorizeUrl`。普通 `GET`、query 中自报 `legalVersion`、缺失/旧版正文和跨源 POST 均不能创建普通登录 state。该 POST 证明当前同源客户端执行了当前版本的登录确认动作；checkbox 的实际阅读与点击仍是 UI/产品证据，不能被表述为人的密码学证明。
@@ -390,14 +390,14 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 #### 3.5.1 触发与 capability/bridge
 
 1. 人物 embed 只在用户真正点赞且当前没有已确认会话时打开轻量登录 Dialog；这次点赞意图已丢弃。OAuth 只能由 Dialog 内“使用 Discord 登录”的第二次明确点击启动，成功后也不补发原点赞。
-2. applause runtime 和 term-widget 的 `dao-modal-frame` 共用 Scripts external-auth host adapter。adapter 只在顶层检测到稳定 `__TAURITAVERN__` ABI（合法 `abiVersion` 与 `invoke.safeInvoke`）时创建 bridge；普通浏览器、第三方 Scripts 副本和不完整 ABI 不宣告能力。
+2. applause runtime、term-widget 的 `dao-modal-frame` 与 Workshop Tavern controller 共用 Scripts external-auth host adapter。adapter 只在顶层检测到稳定 `__TAURITAVERN__` ABI（合法 `abiVersion` 与 `invoke.safeInvoke`）时创建 bridge；普通浏览器、第三方 Scripts 副本和不完整 ABI 不宣告能力。
 3. adapter 为已知 DaoYuan iframe window 生成随机 `bridgeId`，向精确 DaoYuan app origin 发送 `external-auth-capability`。隐藏预热 frame 只能完成这一步，不得创建 attempt、打开浏览器或开始轮询。
 4. capability 与后续 `open-external-auth` 都是严格的 current-only external Auth **Envelope v2**，即 `{ schemaVersion: 2, data: ... }`。iframe 只接受 `event.source === window.parent` 且可解码的 capability；父 runtime 只接受精确 frame window、DaoYuan origin、当前 `bridgeId` 与 URL policy 全部匹配的打开请求。
 5. WebKit 如果把父 origin 序列化为 `null`，iframe 可仅对该已验证父 window 使用 `targetOrigin='*'`；父侧仍要求来自 DaoYuan iframe 的精确、非 `null` origin，并执行全部 bridge 与 URL 校验。
 
 #### 3.5.2 attempt 创建与 OAuth start
 
-1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 current-only external Auth Envelope v2，`data` 只包含规范化的内部 `/embed/**` `returnTo` 与精确当前 `legalVersion`。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
+1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 current-only external Auth Envelope v2，`data` 只包含规范化的内部 `returnTo` 与精确当前 `legalVersion`。唯一共享 allowlist 为 `/embed/**`、`/workshop` 与 `/workshop/**`；绝对 URL、scheme-relative URL、dot-segment 逃逸、相邻前缀和非规范表示全部拒绝。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
 2. 服务端在环境隔离的 Redis 中创建固定 5 分钟 TTL 的 current-only Envelope v2 `created` attempt，把法律版本与 secret digest 一起保存，并返回 `201` Envelope v2：公开 `attemptId`、只能留在 iframe 内存的 `pollSecret`、绝对 `expiresAt` 和服务端构造的 `startUrl`。`pollSecret` 不得进入 URL、bridge、Web Storage、Analytics 或日志。
 3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。URL 不公开或承担 `legalVersion` 权威；版本只来自已创建的一次性 attempt。bridge 不返回任何 secret，也不成为通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
 4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 在生成 PKCE/OAuth state 前原子认领对应 attempt，并只从认领结果取得当前法律版本；只有 `created`、未过期且版本精确当前的 attempt 才能变为 `started`、以 `302` 导航 Discord 并写入 state Cookie。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，所有 state 都签入 `legalVersion`；external state 记录 `attemptId` 但不记录 `pollSecret`，DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。URL 中额外/重复的 `legalVersion`、旧 external/DPoP attempt 以及 v1-v4/flat 旧 state 全部失败关闭并要求重新发起登录。
@@ -534,6 +534,7 @@ type AuthSessionResponseWire = {
 
 - 请求中所有允许的会话 Cookie 都缺失：`cookie-missing`。
 - 至少存在一个候选 Cookie，但所有候选都无法通过 JWE/schema/环境/时效验证：`session-invalid`。如果调用方显式允许 embed fallback，损坏的主 Cookie 不会阻止继续检查合法 embed Cookie。
+- canonical `GET /api/auth/session` 在聚合检查后负责收敛无效状态：`session-invalid` 时按原 writer 属性过期 primary 与当前分区 embed Cookie；损坏 primary 后仍有合法 embed 时继续返回已认证，并只过期 primary。`cookie-missing` 与合法 primary 都不产生清理 `Set-Cookie`。不得在单个 JWE decrypt catch 中提前删除 Cookie，否则会误删后续仍可验证的 fallback。
 - `unknown` 只存在于 `AuthSessionReaderData`，作为浏览器兼容 reader 对旧响应的安全降级：旧版裸 DTO 或旧 Envelope v2 如果只有 `{ authenticated: false }`，会规范化为 `unknown`。服务端 writer 类型和 encoder 不接受 `unknown`。
 - 浏览器 reader 在迁移期仍可以解码旧的裸 DTO，但未知未来 Envelope 版本不得回退到 legacy reader。
 
@@ -711,7 +712,7 @@ route composition 和日志分类，不进入用户 DPoP 分支。
 1. 如果已有 partitioned embed Cookie，直接确认会话。
 2. 如果浏览器报告当前页面已有 Storage Access，通过同源服务端操作验证主会话，并把同一个加密 token 同步到当前顶层站点的 partitioned embed Cookie；读取时主会话仍优先。
 3. 只有在 iframe 自身处理用户点击时，才调用 `document.requestStorageAccess()`；宿主通过 `postMessage` 转发的点赞手势不能传递浏览器 user activation，因此由 iframe 内的登录按钮承担授权动作。
-4. 授权成功后执行同样的主会话验证与同步，再重新读取会话。同步操作只接受有效主会话，绝不把 embed fallback 提升为主会话；主会话缺失或损坏时必须清除当前分区的陈旧 fallback，避免账户串用。
+4. 授权成功后执行同样的聚合会话验证与同步，再重新读取会话。同步操作只有在 primary 验证成功时才把该 token 写入 embed，绝不把 embed fallback 提升为主会话；primary 损坏但现有 embed 有效时必须保留 embed 并只过期 primary。只有两种来源都无法验证时才一起过期，避免清理动作把仍有效的分区会话误删。
 5. WebKit 的 Storage Access 是 per-page 状态，顶层页面刷新后活动访问权会重置，即使授权决定仍被浏览器记住。partitioned fallback 必须在授权生效期间完成同步，以便刷新后的第三方页面仍可被动恢复同一会话。
 6. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
 7. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant。已有 Storage Access 时 iframe 验证 callback 写入的主会话并同步 fallback；未获得 Storage Access 时才通过同源接口原子兑换 grant，在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
@@ -746,7 +747,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 
 | 方法与路径 | 身份 | 作用 |
 | --- | --- | --- |
-| `GET /api/auth/session` | 可选 | 懒加载当前会话快照 |
+| `GET /api/auth/session` | 可选 | 懒加载当前会话快照；聚合验证失败时对无效 Cookie 执行对称过期，合法 embed fallback 不被损坏 primary 误删 |
 | `POST /api/auth/discord/start` | 同源浏览器 + 当前 consent Envelope | 创建 PKCE 与含当前法律版本的 OAuth state，返回 Discord authorize URL；普通登录的唯一 start |
 | `GET /api/auth/discord/start` | 已创建且可原子认领的 external/DPoP attempt | 只接受受约束的 attempt locator，从服务端 attempt 取得法律版本并跳转 Discord；普通 GET 与公开 `legalVersion` query 拒绝 |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
@@ -758,7 +759,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | `POST /api/auth/dpop/attempt/result` | 绑定 attempt + 内存 poll secret | 查询并原子消费 DPoP callback 结果；成功时签发 30 天、`cnf.jkt` 与当前法律版本绑定的 grant，不写 session Cookie |
 | `POST /api/auth/dpop/token` | current-only grant + DPoP proof | 为 grant 冻结且当前仍启用的一个 policy 签发 5 分钟、同 key/法律版本绑定的 access token |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
-| `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
+| `PUT /api/auth/embed/fallback` | 可选会话 | primary 有效时把同一 token 同步到当前顶层分区的 embed Cookie；embed 已有效时保持原值且不提升为 primary；仅两种来源均无效时清理两者 |
 | `DELETE /api/auth/embed/fallback` | 可选 | 显式清退当前顶层分区的 embed Cookie |
 | `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
 | `POST /api/v1/characters/applause` | Cookie session 或 `wiki.applause.v1` DPoP | 执行既有点赞 request schema、账户/角色配额和 consumer 限流 |
@@ -908,7 +909,8 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 分别让 attempt、result 与 session 返回 `5xx`：都显示服务暂时不可用文案。
 - 分别返回不是 JSON、当前 schema 不接受的 JSON 和未知未来 Envelope：产生 `response-not-json`、`invalid-schema` 与 `unsupported-schema` 三个不同分类和表中对应文案；未知未来版本不得降级为 legacy。
 - 让 result 返回 `succeeded` 但在目标 WebView 丢弃/拒绝 `Partitioned` `Set-Cookie`：最终 session 返回 `cookie-missing`，并显示 TauriTavern/WebView 更新文案。
-- 向最终 session 请求注入损坏、过期、错误环境或未知 schema 的 JWE：返回 `session-invalid`，并显示重新登录文案。
+- 向最终 session 请求注入损坏、过期、错误环境或未知 schema 的 JWE：返回 `session-invalid`、按原属性过期无效 Cookie，并显示重新登录文案；损坏 primary 与合法 embed 并存时仍以 embed 认证且只清 primary。
+- 向 DPoP IndexedDB active key 注入精确旧 v1、损坏 grant 或 key/JWK 不匹配记录：首次读取必须原子替换为新的匿名 v2 generation；随后当前授权可以通过同一 CAS owner 安装并恢复新的 v2 credential，不能恢复 v1 reader 或 retained key。
 - browser session contract 必须证明 writer/encoder 拒绝 `unknown`，同时兼容 reader 仍把缺少 reason 的历史响应规范化为 `unknown`。
 - Workshop Cookie reader 同时收到两个有效但 Discord subject 不同的 primary/embed Cookie 时必须选择 primary，不产生冲突 DTO、第二个 actor 或服务端状态；primary 缺失或损坏时仍可选择合法 embed。显式 adoption 覆盖当前可见 embed Cookie 后再次读取必须收敛到 primary，普通 session/profile/RBAC GET 则不得写 Cookie 或触碰其它分区。
 - 将 TauriTavern 切到后台后在 5 分钟以内返回：已完成 callback 时应继续成功；超过服务端 `expiresAt` 再返回：显示等待超时或接力失效，不显示断网。

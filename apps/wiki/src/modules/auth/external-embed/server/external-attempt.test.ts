@@ -72,7 +72,7 @@ describe('external embed Auth attempt', () => {
     const repository = new MemoryRepository();
     let fill = 0;
     const created = await createExternalEmbedAuthAttempt(
-      '/embed/v52/characters/example?tab=profile#detail',
+      '/workshop/configurations?tavernSurface=1#details',
       DAOYUAN_WIKI_LEGAL_VERSION,
       'https://daoyuan.example',
       repository,
@@ -91,6 +91,8 @@ describe('external embed Auth attempt', () => {
     expect(startUrl.searchParams.get('mode')).toBe('external');
     expect(startUrl.searchParams.get('surface')).toBe('embed');
     expect(startUrl.searchParams.get('attemptId')).toBe(created.attemptId);
+    expect(startUrl.searchParams.get('returnTo'))
+      .toBe('/workshop/configurations?tavernSurface=1#details');
     expect(startUrl.searchParams.has('legalVersion')).toBe(false);
     expect(created.startUrl).not.toContain(created.pollSecret);
     expect(repository.attempts.get(created.attemptId)).toEqual({

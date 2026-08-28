@@ -74,12 +74,12 @@ describe('Discord OAuth start request', () => {
     expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({
       surface: 'embed',
       mode: 'external',
-      returnTo: '/embed/v52/characters/example',
+      returnTo: '/workshop/configurations?tavernSurface=1',
       attemptId: ATTEMPT_ID,
     }), ORIGIN)).toEqual({
       surface: 'embed',
       mode: 'external',
-      returnTo: '/embed/v52/characters/example',
+      returnTo: '/workshop/configurations?tavernSurface=1',
       attemptId: ATTEMPT_ID,
     });
     expect(parseDiscordOAuthAttemptStartRequest(new URLSearchParams({

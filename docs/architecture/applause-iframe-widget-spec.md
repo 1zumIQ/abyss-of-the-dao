@@ -267,7 +267,7 @@ allow-storage-access-by-user-activation
 
 Storage Access 不依赖父页面点击转移用户激活。需要授权时，由 iframe Auth Modal 内现有的 Discord 登录按钮在真实用户点击中调用 Storage Access 并打开 OAuth popup。
 
-官方 runtime 检测到稳定 TauriTavern ABI 时，使用独立 schema v1 Auth bridge 向同一个 iframe 宣告 capability。iframe 的第二次登录点击改为创建短期 attempt，并只把不含 `pollSecret` 的服务端 start URL 发回。runtime 必须同时验证精确 frame window、DaoYuan app origin、随机 bridge ID、固定 start pathname、唯一查询参数、external embed mode、attempt ID 与内部 `/embed/**` return path，之后才调用顶层 `window.open(startUrl, '_blank')`，且不得传第三个 features 参数。
+官方 runtime 检测到稳定 TauriTavern ABI 时，使用共享的 current-only external Auth Envelope v2 bridge 向同一个 iframe 宣告 capability。iframe 的第二次登录点击改为创建短期 attempt，并只把不含 `pollSecret` 的服务端 start URL 发回。runtime 必须同时验证精确 frame window、DaoYuan app origin、随机 bridge ID、固定 start pathname、唯一查询参数、external embed mode、attempt ID 与共享的内部 `/embed/** | /workshop | /workshop/**` return-path allowlist，之后才调用顶层 `window.open(startUrl, '_blank')`，且不得传第三个 features 参数；applause 自身仍只生成 `/embed/**` return path。
 
 Auth bridge 不并入 Catalog applause protocol，不传递 session、grant、账户资料或 secret。普通浏览器不宣告 capability，继续使用既有 Storage Access + popup；external 创建或消息失败不降级为 Tauri WebView popup。最后一个实例销毁共享 iframe 时必须同步移除 bridge listener 和计时器。
 

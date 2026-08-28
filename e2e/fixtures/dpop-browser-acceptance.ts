@@ -29,6 +29,7 @@ export type DpopBrowserRestoreFinishResult = Readonly<{
   operationGeneration: string;
   resourceStatus: number;
   authorizationCountAfterFocus: number;
+  repairedSchemaVersion: 2;
 }>;
 
 declare global {
@@ -40,7 +41,7 @@ declare global {
 }
 
 type StoredDpopState = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 2;
   generation: string;
   credential: null | Readonly<{
     privateKey: CryptoKey;
@@ -90,7 +91,7 @@ function isStoredDpopState(value: unknown): value is StoredDpopState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (
-    record.schemaVersion !== 1
+    record.schemaVersion !== 2
     || typeof record.generation !== 'string'
     || !('credential' in record)
   ) return false;
@@ -119,13 +120,17 @@ async function readActiveState(): Promise<StoredDpopState> {
   return value;
 }
 
-async function writeActiveState(state: StoredDpopState): Promise<void> {
+async function writeRawActiveState(state: unknown): Promise<void> {
   const database = await openDpopDatabase();
   const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
   const done = transactionDone(transaction);
   transaction.objectStore(DPOP_STATE_STORE_NAME).put(state, DPOP_ACTIVE_STATE_KEY);
   await done;
   database.close();
+}
+
+function writeActiveState(state: StoredDpopState): Promise<void> {
+  return writeRawActiveState(state);
 }
 
 async function waitFor(
@@ -183,7 +188,7 @@ async function runDpopBrowserAcceptance(): Promise<DpopBrowserAcceptanceResult> 
   try {
     const [settled, openedUrl] = await Promise.all([result, opened]);
     if (settled.kind !== 'authorized') {
-      throw new Error(`DPoP browser acceptance failed: ${settled.kind}`);
+      throw new Error(`DPoP browser acceptance failed: ${JSON.stringify(settled)}`);
     }
     const resource = await facade.fetchConsumer(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -266,7 +271,7 @@ async function finishDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreF
     !== operationGeneration
   ) throw new Error('Operation did not re-read the active DPoP generation.');
 
-  await writeActiveState({
+  await writeRawActiveState({
     schemaVersion: 1,
     generation: crypto.randomUUID(),
     credential: null,
@@ -275,11 +280,16 @@ async function finishDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreF
   await waitFor(() => (
     restoredFacade?.getSnapshot().consumerAuthorizations.length === 0
   ));
+  const repaired = await readActiveState();
+  if (repaired.credential !== null) {
+    throw new Error('Expected the legacy DPoP record to be cleared.');
+  }
   const result = {
     operationGeneration,
     resourceStatus: resource.status,
     authorizationCountAfterFocus:
       restoredFacade.getSnapshot().consumerAuthorizations.length,
+    repairedSchemaVersion: repaired.schemaVersion,
   };
   restoredFacade.stop();
   restoredFacade = undefined;

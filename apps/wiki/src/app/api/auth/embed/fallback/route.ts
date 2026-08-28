@@ -5,8 +5,10 @@ import {
   authError,
   authServiceUnavailable,
   clearEmbedSessionCookie,
+  clearPrimarySessionCookie,
+  clearSessionCookies,
+  inspectRequestSession,
   readAuthSessionRuntimeConfig,
-  readPrimaryRequestSession,
   setEmbedSessionCookie,
 } from '@/modules/auth/server';
 
@@ -19,15 +21,17 @@ export async function PUT(request: Request) {
   }
   try {
     const config = readAuthSessionRuntimeConfig();
-    const primarySession = await readPrimaryRequestSession(request, config);
+    const inspection = await inspectRequestSession(request, config);
     const response = new NextResponse(null, {
-      status: primarySession ? 204 : 401,
+      status: inspection.authenticated ? 204 : 401,
       headers: AUTH_NO_STORE_HEADERS,
     });
-    if (primarySession) {
-      setEmbedSessionCookie(response, primarySession.token, config);
-    } else {
-      clearEmbedSessionCookie(response, config);
+    if (inspection.authenticated && inspection.requestSession.source === 'primary') {
+      setEmbedSessionCookie(response, inspection.requestSession.token, config);
+    } else if (inspection.authenticated) {
+      clearPrimarySessionCookie(response, config);
+    } else if (inspection.reason === 'session-invalid') {
+      clearSessionCookies(response, config);
     }
     return response;
   } catch {
