@@ -38,6 +38,8 @@ const catalogKinds: Record<string, ModuleRuntimeKind> = {
   './modal/entry': 'client',
   './modal/frame': 'client',
   './modal/media': 'client',
+  './modal/portrait-controls': 'client',
+  './modal/vertical-cover': 'client',
   './terms/popover/markdown': 'client',
 };
 

@@ -3,14 +3,12 @@
 import {
   type ReactNode,
   type Ref,
-  type UIEvent,
   useCallback,
   useMemo,
 } from 'react';
 import {
-  characterPortraitAssetsFor,
   hasFemalePortraitVariant,
-  hasSpecialPortraitVariant,
+  NAI_IMAGE_THEME,
   type CharacterRecord,
   type PortraitAsset,
   type PortraitVariant,
@@ -29,14 +27,19 @@ import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
-import { ModalPortraitControls } from './ModalPortraitControls';
 import {
   ModalMedia,
-  type ModalMediaGroup,
   type ModalMediaRenderRequest,
 } from '@daoyuan/catalog/modal/media';
-import { ProgressiveImage } from '@/platform/image/client';
-import { prefetchCharacterPortraitThumbnails } from './prefetch-character-portrait-thumbnails';
+import {
+  ModalPortraitControls,
+  projectCharacterModalImageGroups,
+} from '@daoyuan/catalog/modal/portrait-controls';
+import {
+  prefetchWikiModalImageThumbnails,
+  WikiModalMediaImage,
+  WikiModalPortraitPreviewImage,
+} from '../ui/WikiModalImage';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -66,8 +69,9 @@ export interface CharacterDetailContentProps {
   mediaPreviewCloseSignal?: number;
   contentRef?: Ref<HTMLDivElement>;
   contentClassName?: string;
-  onContentScroll?: (event: UIEvent<HTMLDivElement>) => void;
   summaryRef?: Ref<HTMLDivElement>;
+  bodyRef?: Ref<HTMLDivElement>;
+  isBodyHidden?: boolean;
   mobileActionMenu?: ReactNode;
   mediaAction?: ReactNode;
   isMobileViewport?: boolean;
@@ -98,15 +102,11 @@ type CharacterPortraitMediaProps = Pick<
   | 'onPortraitVariantChange'
   | 'openingImage'
   | 'version'
-> & {
-  alternatePortraitVariants: readonly ('female' | 'special')[];
-  initialPortraitVariant?: PortraitVariant;
-};
+> & { initialPortraitVariant?: PortraitVariant };
 
 function CharacterPortraitMedia({
   activePortraitIndex,
   activePortraitVariant,
-  alternatePortraitVariants,
   character,
   includeNaiPortraits = true,
   initialPortraitVariant,
@@ -120,50 +120,28 @@ function CharacterPortraitMedia({
   version,
 }: CharacterPortraitMediaProps) {
   const effectivePortraitVariant = activePortraitVariant ?? initialPortraitVariant ?? 'male';
-  const portraitGroups = useMemo(() => ({
-    male: characterPortraitAssetsFor(character, 'male', { includeNai: includeNaiPortraits }),
-    female: characterPortraitAssetsFor(character, 'female'),
-    special: characterPortraitAssetsFor(character, 'special'),
-  }), [character, includeNaiPortraits]);
-  const groups = useMemo<ModalMediaGroup<PortraitAsset>[]>(() => [
-    { id: 'male', label: '默认', images: portraitGroups.male },
-    ...alternatePortraitVariants.map((variant) => ({
-      id: variant,
-      label: variant === 'female' ? '女版' : '特殊',
-      images: portraitGroups[variant],
-    })),
-  ], [alternatePortraitVariants, portraitGroups]);
+  const portraits = useMemo(() => character.images.filter((image) => (
+    image.url.trim().length > 0
+    && (includeNaiPortraits || image.theme !== NAI_IMAGE_THEME)
+  )), [character.images, includeNaiPortraits]);
+  const groups = useMemo(
+    () => projectCharacterModalImageGroups(portraits),
+    [portraits],
+  );
 
   const renderPortrait = useCallback((request: ModalMediaRenderRequest<PortraitAsset>) => (
-    <ProgressiveImage
-      key={`${request.presentation}:${request.image.url}`}
-      source={request.image}
+    <WikiModalMediaImage
+      request={request}
       handoff={
         request.presentation === 'main'
         && openingImage?.portrait.url === request.image.url
           ? openingImage.handoff
           : undefined
       }
-      preserveThumbnail={request.presentation === 'main'}
-      deferOriginal={request.deferOriginal}
-      alt={request.alt}
-      className={request.className}
-      fallback={null}
-      style={request.style}
-      draggable={request.draggable}
-      onPresentationReady={() => request.onPresentationReady()}
-      onLoad={() => request.onLoad()}
-      onError={() => request.onError()}
-      onMouseDown={request.onMouseDown}
-      onMouseMove={request.onMouseMove}
-      onMouseUp={request.onMouseUp}
-      onTouchStart={request.onTouchStart}
-      onTouchMove={request.onTouchMove}
-      onTouchEnd={request.onTouchEnd}
     />
   ), [openingImage]);
   const warmPortraits = useCallback((images: readonly PortraitAsset[]) => (
-    prefetchCharacterPortraitThumbnails(images)
+    prefetchWikiModalImageThumbnails(images)
   ), []);
 
   return (
@@ -195,19 +173,16 @@ function CharacterPortraitMedia({
         }
         onPortraitIndexChange?.(index);
       }}
-      renderControls={({ activeGroupId: groupId, activeIndex: index, select, selectIndex }) => {
-        const variant = groupId as PortraitVariant;
-        const portraitAssets = portraitGroups[variant];
-        const showControls = alternatePortraitVariants.length > 0 || portraitAssets.length > 1;
+      renderControls={(controls) => {
+        const showControls = controls.groups.length > 1
+          || (controls.groups[0]?.images.length ?? 0) > 1;
         return showControls ? (
           <ModalPortraitControls
-            portraitGroups={portraitGroups}
-            activeIndex={index}
-            activeVariant={variant}
-            alternateVariants={alternatePortraitVariants}
+            controls={controls}
             isMobileViewport={isMobileViewport}
-            onIndexChange={selectIndex}
-            onVariantChange={(nextVariant) => select(nextVariant, 0)}
+            renderPreviewImage={(request) => (
+              <WikiModalPortraitPreviewImage request={request} />
+            )}
           />
         ) : null;
       }}
@@ -241,8 +216,9 @@ export function CharacterDetailContent({
   mediaPreviewCloseSignal,
   contentRef,
   contentClassName,
-  onContentScroll,
   summaryRef,
+  bodyRef,
+  isBodyHidden = false,
   mobileActionMenu,
   mediaAction,
   isMobileViewport = false,
@@ -286,10 +262,6 @@ export function CharacterDetailContent({
     ? shareLanding
     : undefined;
   const showFemalePortraitToggle = hasFemalePortraitVariant(character);
-  const alternatePortraitVariants = [
-    ...(showFemalePortraitToggle ? ['female' as const] : []),
-    ...(hasSpecialPortraitVariant(character) ? ['special' as const] : []),
-  ];
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
 
@@ -310,7 +282,6 @@ export function CharacterDetailContent({
       <CharacterPortraitMedia
         activePortraitIndex={activePortraitIndex}
         activePortraitVariant={activePortraitVariant}
-        alternatePortraitVariants={alternatePortraitVariants}
         character={character}
         includeNaiPortraits={includeNaiPortraits}
         initialPortraitVariant={activeShareLanding?.portrait}
@@ -329,7 +300,6 @@ export function CharacterDetailContent({
         className={['c-character-modal__content', 'c-scroll-region', contentClassName]
           .filter(Boolean)
           .join(' ')}
-        onScroll={onContentScroll}
       >
         <div ref={summaryRef} className="c-character-modal__summary">
           <div className="c-character-modal__header">
@@ -357,26 +327,33 @@ export function CharacterDetailContent({
           </div>
           <InfoGrid character={character} />
         </div>
-        <MarkdownSection
-          value={character.rawText}
-          characterNames={allMatchableNames}
-          excludeNames={currentExcludeNames}
-          onNavigate={onNavigate}
-          onNavigateCharacterLink={navigateCharacterMarkdownLink}
-          onNavigateLoreLink={onNavigateLoreLink}
-          onIntentPrefetchCharacter={onIntentPrefetchCharacter}
-          onIntentPrefetchCharacterLink={onIntentPrefetchCharacter ? prefetchCharacterMarkdownLink : undefined}
-          onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
-          linkCharacters={linkCharacters}
-          characterLinks={characterMarkdownLinks}
-          loreLinks={loreLinks}
-          onFragmentSelectionChange={onFragmentSelectionChange}
-          isFragmentShareOpen={isFragmentShareOpen}
-          sharedMessageDismissSignal={sharedMessageDismissSignal}
-          sharedFragment={sharedFragment}
-          sharedMessage={sharedMessage}
-          SharedFragmentHighlightComponent={SharedFragmentHighlight}
-        />
+        <div
+          ref={bodyRef}
+          className="c-character-modal__body c-modal-cover__body"
+          inert={isBodyHidden || undefined}
+          aria-hidden={isBodyHidden || undefined}
+        >
+          <MarkdownSection
+            value={character.rawText}
+            characterNames={allMatchableNames}
+            excludeNames={currentExcludeNames}
+            onNavigate={onNavigate}
+            onNavigateCharacterLink={navigateCharacterMarkdownLink}
+            onNavigateLoreLink={onNavigateLoreLink}
+            onIntentPrefetchCharacter={onIntentPrefetchCharacter}
+            onIntentPrefetchCharacterLink={onIntentPrefetchCharacter ? prefetchCharacterMarkdownLink : undefined}
+            onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
+            linkCharacters={linkCharacters}
+            characterLinks={characterMarkdownLinks}
+            loreLinks={loreLinks}
+            onFragmentSelectionChange={onFragmentSelectionChange}
+            isFragmentShareOpen={isFragmentShareOpen}
+            sharedMessageDismissSignal={sharedMessageDismissSignal}
+            sharedFragment={sharedFragment}
+            sharedMessage={sharedMessage}
+            SharedFragmentHighlightComponent={SharedFragmentHighlight}
+          />
+        </div>
       </div>
     </div>
   );

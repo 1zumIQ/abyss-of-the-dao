@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
     "entry": {
@@ -9,7 +9,8 @@
       "keys": [],
       "enabled": false,
       "sourceComment": "-内容控制开关-仙界 (二选一)",
-      "rawText": "<%- await getwi(null, '仙界介绍') -%>\n<%- await getwi(null, '仙界核心区域') -%>\n<%- await getwi(null, '仙界特殊区域') -%>\n<%- await getwi(null, '仙界天骄大比') -%>\n<%- await getwi(null, '仙界飞升') -%>\n<%- await getwi(null, '仙界关键人物') -%>\n<%- await getwi(null, '仙界宗门生成') -%>"
+      "rawText": "<%- await getwi(null, '仙界介绍') -%>\n<%- await getwi(null, '仙界核心区域') -%>\n<%- await getwi(null, '仙界特殊区域') -%>\n<%- await getwi(null, '仙界天骄大比') -%>\n<%- await getwi(null, '仙界飞升') -%>\n<%- await getwi(null, '仙界关键人物') -%>\n<%- await getwi(null, '仙界宗门生成') -%>",
+      "images": []
     }
   }
 }

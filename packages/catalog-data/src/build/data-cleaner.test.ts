@@ -1088,8 +1088,7 @@ describe('buildLoreData', () => {
 
   it('extracts only lore entries sorted by id with stats', () => {
     const data = buildLoreData(source, new Date('2024-01-01T00:00:00Z'), 'v51', defaultTestConfig);
-
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.sourceVersion).toBe('v51');
     expect(data.stats.sourceEntries).toBe(9);
     expect(data.stats.loreCount).toBe(6);

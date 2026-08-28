@@ -1,11 +1,17 @@
 /* --- Character Detail Navigation Arrows --- */
-.l-modal-wrapper {
+.l-modal-wrapper:not(.c-modal-frame__wrapper) {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: min(77.5rem, 100%);
   height: var(--modal-desktop-height);
+  pointer-events: none;
+}
+
+.c-modal-frame__wrapper:has(> .c-character-modal) {
+  inline-size: min(77.5rem, 100%);
+  block-size: var(--modal-desktop-height);
   pointer-events: none;
 }
 
@@ -90,7 +96,7 @@
 
 /* Mobile viewports */
 @media (max-width: 45rem) {
-  .l-modal-wrapper {
+  .l-modal-wrapper:not(.c-modal-frame__wrapper) {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -99,6 +105,14 @@
     width: 100%;
     height: auto;
     pointer-events: none;
+    flex-shrink: 0;
+  }
+
+  .c-modal-frame__wrapper:has(> .c-character-modal) {
+    flex-direction: column;
+    gap: 0.5rem;
+    inline-size: 100%;
+    block-size: auto;
     flex-shrink: 0;
   }
 
