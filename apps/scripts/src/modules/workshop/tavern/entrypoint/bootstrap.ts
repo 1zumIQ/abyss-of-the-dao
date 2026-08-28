@@ -11,6 +11,7 @@ import {
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
 import { notifyWorkshopEntryIndexStateChanged } from '../runtime/entry-index-state';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { registerWorkshopSlashCommand } from './slash-command';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
@@ -131,6 +132,7 @@ export async function bootstrapWorkshopTavern(
     })();
   publishPublicApi(targetWindow, runtime, initializeGlobal);
   registerWorkshopSlashCommand(options.sourceWindow, runtime.open);
+  registerWorkshopOpenButtonEvent(options.sourceWindow, runtime.open);
   return runtime;
 }
 

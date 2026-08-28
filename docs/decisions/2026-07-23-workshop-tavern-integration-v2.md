@@ -18,7 +18,8 @@ generation、验证 ReleaseDocument、求解依赖与冲突，并以统一差异
 
 V2 要在 `apps/scripts` 增加一个运行于 JS-Slash-Runner 的脚本。该脚本注册
 唯一的 `/dymod` slash command，在 Tavern 父页面打开 Workshop iframe
-modal；用户从 iframe 管理当前角色的 DLC/MOD 安装、卸载和条目开关。
+modal；若宿主已经配置「道渊工坊」button，脚本还被动响应其 click event，
+但不创建或修改按钮。用户从 iframe 管理当前角色的 DLC/MOD 安装、卸载和条目开关。
 DLC/MOD 正文进入脚本管理的关联副世界书，主世界书只允许安全匹配后的开关
 投影。
 
@@ -412,6 +413,10 @@ D-009b 的已确认后果：
   每次 bootstrap 创建新 command，并由 parser 原子式替换当前 `dymod`
   registration，使最终可访问的 command 只调用本次最新 `open`。父页面
   runtime 仍保持幂等，任一时刻最多一个可访问 command/host/modal/session。
+- 「道渊工坊」button 仍由宿主配置；Workshop 只通过 `sourceWindow` 的
+  `getButtonEvent`/`eventOn` 订阅 click event。重复 bootstrap 精确移除自身旧
+  listener 并绑定本次最新 `open`，不调用 button mutation API，也不清除外部
+  listener。
 - 每次有效 bootstrap 注册新的内存 capability generation；最新 generation
   接管并清理旧 bridge、listeners 和 pre-write 工作。
 - 热重载使已打开 modal 显示“控制器已重新加载”，用户必须显式建立新 session。
