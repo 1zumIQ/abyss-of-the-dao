@@ -29,6 +29,7 @@ export {
   clearEmbedCookieProbe,
   clearEmbedSessionCookie,
   clearOAuthStateCookie,
+  clearPrimarySessionCookie,
   clearSessionCookies,
   embedCookieProbeName,
   EMBED_COOKIE_PROBE_TTL_SECONDS,

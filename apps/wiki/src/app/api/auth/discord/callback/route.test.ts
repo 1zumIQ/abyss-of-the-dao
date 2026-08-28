@@ -73,6 +73,27 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
   });
 }
 
+async function homepagePopupCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
+  const config = readDiscordOAuthRuntimeConfig();
+  const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    verifier: 'v'.repeat(48),
+    surface: 'settings',
+    mode: 'popup',
+    returnTo: '/',
+    requestId: 'p'.repeat(32),
+  }, config);
+  const url = new URL('/api/auth/discord/callback', ORIGIN);
+  for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
+    url.searchParams.set(key, value);
+  }
+  return new NextRequest(url, {
+    headers: {
+      Cookie: `${oauthStateCookieName(config, oauth.value.state)}=${oauth.token}`,
+    },
+  });
+}
+
 async function dpopCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
@@ -94,7 +115,7 @@ async function dpopCallbackRequest(query: Record<string, string>): Promise<NextR
   });
 }
 
-describe('/api/auth/discord/callback external mode', () => {
+describe('/api/auth/discord/callback', () => {
   beforeEach(() => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
@@ -109,6 +130,37 @@ describe('/api/auth/discord/callback external mode', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('keeps an ordinary homepage popup login working for a historical Discord grant', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({
+        access_token: 'discord-token-1234',
+        token_type: 'Bearer',
+        scope: 'identify guilds',
+      }))
+      .mockResolvedValueOnce(Response.json({
+        id: '123456789012345678',
+        username: 'dao_user',
+        global_name: '道友',
+        avatar: null,
+      }));
+
+    const response = await GET(await homepagePopupCallbackRequest({ code: 'discord_code' }));
+    const html = await response.text();
+    const setCookie = response.headers.get('set-cookie') ?? '';
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('Discord 已连接');
+    expect(html).toContain('window.opener.postMessage');
+    expect(html).toContain('"ok":true');
+    expect(setCookie).toContain('__Host-daoyuan-session=');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('Max-Age=0');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
+    expect(repository.complete).not.toHaveBeenCalled();
+    expect(dpopRepository.complete).not.toHaveBeenCalled();
   });
 
   it('records Discord cancellation and renders a transport-free return page', async () => {

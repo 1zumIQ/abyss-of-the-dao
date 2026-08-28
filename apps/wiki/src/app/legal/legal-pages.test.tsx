@@ -33,9 +33,12 @@ describe('disclaimer legal page', () => {
     expect(container).toHaveTextContent('只在完成该目的所需的短期内保留');
     expect(container).toHaveTextContent('访问和安全记录一般不超过 7 天');
     expect(container).toHaveTextContent('Discord');
-    expect(container).toHaveTextContent('协助运行网站和传送内容的服务商');
-    expect(container).toHaveTextContent('协助保存服务资料的服务商');
-    expect(container).toHaveTextContent('协助提供互动和安全功能的服务商');
+    expect(container).toHaveTextContent('网站运行、内容传送和安全防护服务商');
+    expect(container).toHaveTextContent('资料与文件保存服务商');
+    expect(container).toHaveTextContent('互动、统计和滥用防护服务商');
+    expect(container).toHaveTextContent('邮件与用户支持服务商');
+    expect(container).toHaveTextContent('不得仅因提供技术或支持服务而自行决定');
+    expect(container).toHaveTextContent('询问当前涉及的具体服务商、主要处理地点和保护方式');
     expect(screen.getAllByRole('link', {
       name: DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail,
     })[0]).toHaveAttribute(
@@ -78,7 +81,7 @@ describe('disclaimer legal page', () => {
 
     const navigation = screen.getByRole('navigation', { name: '法律文件' });
     expect(within(navigation).getAllByRole('link')).toHaveLength(1);
-    expect(within(navigation).getByRole('link', { name: '免责声明' })).toHaveAttribute(
+    expect(within(navigation).getByRole('link', { name: '协议与声明' })).toHaveAttribute(
       'href',
       '/legal/disclaimer',
     );
