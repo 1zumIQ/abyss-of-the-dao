@@ -84,6 +84,7 @@ type WorkshopEntryIndexV1 = Readonly<{
     workshopOrigin: string;
     entries: readonly Readonly<{
       packageId: string;
+      packageDisplayName: string;
       version: string;
       entryId: string;
       kind: 'character' | 'worldbook';
@@ -203,7 +204,7 @@ source adapter：
 | `displayName` | `title` 与首个 literal term |
 | `primaryKeys` | trim 后去空、按首次出现去重并追加为 literal terms；不使用 secondary keys / body / Regex |
 | 当前安装来源 | `priority: 0`，同名时优先当前 Workshop，Wiki 候选仍保留为 alternative |
-| 缺少简介/细类 | 简短通用说明，并显示 `Workshop · 角色` / `Workshop · 世界书` 来源 badge |
+| `packageDisplayName` / 来源 | `summary = ——「packageDisplayName」`，并显示 `Workshop · 角色` / `Workshop · 世界书` 来源 badge |
 | `workshopOrigin + packageId + version` | 使用共享 builder 派生 exact release `href` |
 | `workshopOrigin + packageId + version + entryId` | 使用共享 builder 派生 exact entry `embedHref` |
 | 图片 | 不进入 popover；exact modal 继续拥有共享 Media 与文本 fallback |
