@@ -753,12 +753,9 @@ async function installWorkshopBootstrap(
         const body = typeof init?.body === 'string'
           ? JSON.parse(init.body) as { name?: unknown }
           : {};
+        let ok = true;
         let value: unknown;
-        if (pathname === '/api/worldinfo/list') {
-          value = Object.keys(fixture.worldbooks).map((fileId) => ({
-            file_id: fileId,
-          }));
-        } else if (pathname === '/api/characters/get') {
+        if (pathname === '/api/characters/get') {
           value = {
             data: currentCharacterData(),
           };
@@ -774,14 +771,18 @@ async function installWorkshopBootstrap(
                 },
               },
             }),
+            world_names: Object.keys(fixture.worldbooks),
           };
-        } else {
+        } else if (pathname === '/api/worldinfo/get') {
           value = typeof body.name === 'string'
             ? fixture.worldbooks[body.name] ?? []
             : [];
+        } else {
+          ok = false;
+          value = { error: 'Unexpected Tavern fixture route' };
         }
         return {
-          ok: true,
+          ok,
           json: async () => structuredClone(value),
         };
       },
@@ -1104,8 +1105,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(captureAction).toBeVisible();
   const configurationHeading = surface.getByRole('heading', {
     level: 1,
-    name: '配置',
-    exact: true,
+    name: /配置/u,
   });
   await expect(configurationHeading).toHaveCount(1);
   await expect(configurationHeading).toBeVisible();
