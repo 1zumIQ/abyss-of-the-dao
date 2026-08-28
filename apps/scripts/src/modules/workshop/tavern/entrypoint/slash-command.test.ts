@@ -72,33 +72,40 @@ describe('Workshop Tavern slash command', () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps one parent command across module reload and uses the latest open capability', async () => {
+  it('replaces the current command on every bootstrap and uses the latest open capability', () => {
     const api = installSlashCommandApi();
     const firstOpen = vi.fn();
     const currentOpen = vi.fn();
 
     registerWorkshopSlashCommand(window, firstOpen);
-    vi.resetModules();
-    const reloadedModule = await import('./slash-command');
-    reloadedModule.registerWorkshopSlashCommand(window, currentOpen);
+    const previousCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
+    registerWorkshopSlashCommand(window, currentOpen);
 
-    expect(api.addCommandObject).toHaveBeenCalledTimes(1);
-    expect(api.command(WORKSHOP_OPEN_SLASH_COMMAND)?.callback()).toBe('');
+    const currentCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
+    expect(api.addCommandObject).toHaveBeenCalledTimes(2);
+    expect(currentCommand).not.toBe(previousCommand);
+    expect(currentCommand?.callback()).toBe('');
     expect(firstOpen).not.toHaveBeenCalled();
     expect(currentOpen).toHaveBeenCalledOnce();
   });
 
-  it('rejects an externally owned /dymod command', () => {
-    const foreignCommand: TestSlashCommand = {
+  it('replaces any existing /dymod command with the current Workshop command', () => {
+    const previousCallback = vi.fn();
+    const previousCommand: TestSlashCommand = {
       name: WORKSHOP_OPEN_SLASH_COMMAND,
-      callback: vi.fn(),
+      callback: previousCallback,
     };
-    const api = installSlashCommandApi({ existingCommand: foreignCommand });
+    const api = installSlashCommandApi({ existingCommand: previousCommand });
+    const open = vi.fn();
 
-    expect(() => registerWorkshopSlashCommand(window, vi.fn()))
-      .toThrow('/dymod is already registered');
-    expect(api.addCommandObject).not.toHaveBeenCalled();
-    expect(api.command(WORKSHOP_OPEN_SLASH_COMMAND)).toBe(foreignCommand);
+    registerWorkshopSlashCommand(window, open);
+
+    const currentCommand = api.command(WORKSHOP_OPEN_SLASH_COMMAND);
+    expect(api.addCommandObject).toHaveBeenCalledOnce();
+    expect(currentCommand).not.toBe(previousCommand);
+    expect(currentCommand?.callback()).toBe('');
+    expect(previousCallback).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it('fails closed when the slash-command API is unavailable', () => {

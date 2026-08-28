@@ -409,9 +409,9 @@ D-009a 的已确认后果：
 D-009b 的已确认后果：
 
 - `/dymod` 从 JS-Slash-Runner 的 `sourceWindow.SillyTavern` context 注册；
-  command 自身携带 Workshop owner identity，因此 iframe/module 重建后只替换
-  callback 并接管最新 `open`，不重复注册。父页面 runtime 同样幂等，任一时刻
-  最多一个 command/host/modal/session。
+  每次 bootstrap 创建新 command，并由 parser 原子式替换当前 `dymod`
+  registration，使最终可访问的 command 只调用本次最新 `open`。父页面
+  runtime 仍保持幂等，任一时刻最多一个可访问 command/host/modal/session。
 - 每次有效 bootstrap 注册新的内存 capability generation；最新 generation
   接管并清理旧 bridge、listeners 和 pre-write 工作。
 - 热重载使已打开 modal 显示“控制器已重新加载”，用户必须显式建立新 session。

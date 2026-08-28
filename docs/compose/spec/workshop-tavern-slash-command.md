@@ -27,10 +27,10 @@ Scripts bootstrap 使用 SillyTavern 当前的
 capability，并返回空 pipe 值，避免把入口命令变成聊天内容。
 
 命令注册边界从 JS-Slash-Runner iframe 的 `sourceWindow.SillyTavern` context 读取并验证 parser 与
-command factory。缺失能力或已有外部 `/dymod` owner 时 bootstrap 失败关闭，不覆盖外部命令。
-Workshop owner identity 由父页面 parser 持有的 command 自身携带；iframe/module 重建后，相同 parser
-上的新 bootstrap 复用唯一 command，只替换其 callback 以调用当前 `open` capability。不得重复调用
-注册 API、叠加 handler、保留旧 realm callback 或继续依赖 script-button API。
+command factory；缺失 context 或现代 slash-command API 时 bootstrap 明确失败。每次 bootstrap 都
+创建一个捕获本次 runtime `open` 的新 command，并通过一次 `addCommandObject` 调用原子式替换
+parser 当前的 `dymod` registration。注册后 parser 必须只通过 `dymod` 访问这个新 command，从而
+自然采用最新 `open` 并淘汰旧 callback。
 
 ### [S2.2] Preserve the public open API
 
@@ -42,8 +42,8 @@ Workshop owner identity 由父页面 parser 持有的 command 自身携带；ifr
 
 更新 Tavern 集成架构文档，使安装入口、重复 bootstrap、焦点恢复和公共 API 描述只表达 `/dymod`
 与保留的 `open()`，不继续声明按钮兼容。测试在最窄 Scripts 层使用真实嵌套宿主形状证明命令名称、
-执行结果、跨 iframe/module 重建的重复注册、owner collision、宿主能力缺失和 bootstrap wiring；
-现有 host/public API 测试继续证明 `open()` 行为。
+执行结果、每次 bootstrap 替换已有 registration、宿主能力缺失和 bootstrap wiring；现有
+host/public API 测试继续证明 `open()` 行为。
 
 ## [S3] Out of Scope
 
@@ -54,6 +54,6 @@ Workshop owner identity 由父页面 parser 持有的 command 自身携带；ifr
 
 ## Tasks
 
-- [ ] T1: 建立唯一 `/dymod` command owner 与公开行为测试 — acceptance: `/dymod` 执行当前 `open` 并返回空 pipe；同一 parser 重复 bootstrap 只有一个 registration 且改用最新 `open`；能力缺失和外部同名 owner 均失败关闭 (covers: S2.1, S2.3)
-- [ ] T2: 将 Workshop bootstrap 接到 slash command 并删除 button owner — acceptance: 成功 bootstrap 从 `sourceWindow` 注册 `/dymod`；`DaoyuanWorkshopAPI.open()` 保持原契约；生产代码与测试不再调用或保留 Workshop script-button 注册实现 (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 对齐 Tavern 集成文档并完成 Scripts 验证 — acceptance: 架构文档只描述 `/dymod` 与公共 `open()` 两个入口；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.3; depends: T2)
+- [ ] T1: 建立唯一 `/dymod` command registration 与公开行为测试 — acceptance: 每次 bootstrap 创建新 command 并替换 parser 当前 `dymod`；最终可访问的命令执行本次 `open` 并返回空 pipe；缺少真实宿主 context 或现代 API 时明确失败 (covers: S2.1, S2.3)
+- [ ] T2: 将 Workshop bootstrap 接到 slash command 并删除 button owner — acceptance: 成功 bootstrap 从 `sourceWindow.SillyTavern` 注册 `/dymod`；`DaoyuanWorkshopAPI.open()` 保持原契约；生产代码与测试不再调用或保留 Workshop script-button 注册实现 (covers: S2.1, S2.2; depends: T1)
+- [ ] T3: 对齐 Tavern 集成文档并完成 Scripts 验证 — acceptance: 架构文档只描述 `/dymod` 与公共 `open()` 两个入口，并明确 current registration replacement；focused tests、Scripts typecheck/lint、相关 module/build gates 与 diff hygiene 通过 (covers: S2.3; depends: T2)
