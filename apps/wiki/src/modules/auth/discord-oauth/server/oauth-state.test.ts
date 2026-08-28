@@ -116,7 +116,7 @@ describe('OAuth state and PKCE', () => {
       verifier: 'v'.repeat(48),
       surface: 'embed',
       mode: 'external',
-      returnTo: '/embed/v52/characters/example',
+      returnTo: '/workshop/configurations?tavernSurface=1',
       attemptId: 'a'.repeat(32),
     }, config, NOW);
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
@@ -130,6 +130,7 @@ describe('OAuth state and PKCE', () => {
       data: {
         mode: 'external',
         surface: 'embed',
+        returnTo: '/workshop/configurations?tavernSurface=1',
         attemptId: 'a'.repeat(32),
       },
     });

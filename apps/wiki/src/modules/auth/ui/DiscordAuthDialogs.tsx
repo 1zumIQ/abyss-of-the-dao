@@ -46,7 +46,7 @@ function DiscordDisclosure() {
   return (
     <div className="c-auth-disclosure">
       <ShieldCheck aria-hidden="true" />
-      <p>使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。</p>
+      <p>使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户</p>
     </div>
   );
 }

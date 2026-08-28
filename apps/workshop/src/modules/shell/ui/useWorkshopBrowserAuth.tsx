@@ -21,6 +21,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { resolveWorkshopEmbedMode } from './useWorkshopEmbedMode';
+
 export function normalizeWorkshopReturnTo(value: string): string {
   const normalized = normalizeAuthReturnTo(value);
   if (!normalized) return '/workshop';
@@ -63,7 +65,6 @@ function createWorkshopBrowserAuthFacade(): BrowserAuthFacade {
   return createBrowserAuthFacade({
     surface: 'workshop-top-level',
     adoptGrantedStorageAccessOnStart: false,
-    embedCookieStrategy: 'probe-on-login',
     sessionFallbackPath: '/workshop/api/auth/session',
   });
 }
@@ -97,7 +98,7 @@ export function WorkshopBrowserAuthProvider({
 
   useEffect(() => {
     facade.setSurface(
-      window.parent === window
+      resolveWorkshopEmbedMode(window) === 'independent'
         ? 'workshop-top-level'
         : 'workshop-tavern-iframe',
     );

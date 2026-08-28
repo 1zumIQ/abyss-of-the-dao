@@ -132,8 +132,6 @@ export type BrowserAuthFacadeOptions = Readonly<{
   surface: AuthSurface;
   /** Passive startup may adopt primary storage only for the legacy Wiki flow. */
   adoptGrantedStorageAccessOnStart?: boolean;
-  /** Workshop enables the per-attempt Cookie round-trip only on explicit login. */
-  embedCookieStrategy?: 'assume-available' | 'probe-on-login';
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
   sessionFallbackPath?: string;
   ports?: BrowserAuthPorts;
@@ -280,7 +278,6 @@ function exactDpopStartUrl(
 class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   readonly #ports: BrowserAuthPorts;
   readonly #adoptGrantedStorageAccessOnStart: boolean;
-  readonly #embedCookieStrategy: 'assume-available' | 'probe-on-login';
   #surface: AuthSurface;
   readonly #listeners = new Set<() => void>();
   readonly #sessionListeners = new Set<
@@ -326,7 +323,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     });
     this.#adoptGrantedStorageAccessOnStart =
       options.adoptGrantedStorageAccessOnStart ?? true;
-    this.#embedCookieStrategy = options.embedCookieStrategy ?? 'assume-available';
     this.#surface = options.surface;
     this.#coordinator = new AuthFlowCoordinator({
       clock: this.#ports.clock,
@@ -675,11 +671,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
       return;
     }
-    if (
-      surface === 'workshop-tavern-iframe'
-      && this.#embedCookieStrategy === 'probe-on-login'
-    ) {
-      this.#startWorkshopEmbedLogin(intent, surface, returnTo);
+    if (surface === 'workshop-tavern-iframe') {
+      this.#startWorkshopEmbedLogin(intent, surface, returnTo, externalBridge);
       return;
     }
     const decision = selectAuthPlan({
@@ -1574,12 +1567,13 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     intent: BrowserAuthLoginIntent,
     surface: Extract<AuthSurface, 'workshop-tavern-iframe'>,
     returnTo: string,
+    bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
     const initialMeta: FlowMeta = {
       intent,
       plan: {
         kind: 'cookie-session',
-        navigation: 'popup',
+        navigation: bridge ? 'external-browser' : 'popup',
         session: 'embed-cookie',
       },
       protocolSurface: 'embed',
@@ -1587,16 +1581,22 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       surface,
     };
     const flow = this.#beginFlow(initialMeta, 'probing');
-    const popup = this.#ports.navigation.reservePopup();
-    const attempt: PopupAttempt = {
-      kind: 'popup',
-      flow,
-      meta: initialMeta,
-      popup,
-      requestId: this.#ports.navigation.createRequestId(),
-      reserved: true,
-      resultAccepted: false,
-    };
+    const attempt: BrowserAttempt = bridge
+      ? {
+          kind: 'external',
+          flow,
+          meta: initialMeta,
+          resultAccepted: false,
+        }
+      : {
+          kind: 'popup',
+          flow,
+          meta: initialMeta,
+          popup: this.#ports.navigation.reservePopup(),
+          requestId: this.#ports.navigation.createRequestId(),
+          reserved: true,
+          resultAccepted: false,
+        };
     this.#attempt = attempt;
     flow.setDeadline(
       this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
@@ -1615,7 +1615,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         if (!flow.isActive()) return;
         if (existingSession.kind === 'authenticated') {
-          if (popup) this.#ports.navigation.closePopup(popup);
+          if (attempt.kind === 'popup' && attempt.popup) {
+            this.#ports.navigation.closePopup(attempt.popup);
+          }
           flow.complete({
             kind: 'authenticated',
             intent,
@@ -1636,7 +1638,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           flow.fail(sessionFailure(existingSession));
           return;
         }
-        if (!popup) {
+        if (attempt.kind === 'popup' && !attempt.popup) {
           flow.fail({
             kind: 'terminal',
             stage: 'navigation',
@@ -1664,7 +1666,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
                 embedCookieRoundTrip: 'unavailable',
                 dpopKey: 'unavailable',
                 storageAccess: 'unknown',
-                externalBrowser: 'unavailable',
+                externalBrowser: bridge ? 'available' : 'unavailable',
               },
               consumerPolicyId: null,
               preferredTopLevelNavigation: 'popup',
@@ -1689,7 +1691,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
             embedCookieRoundTrip: 'available',
             dpopKey: 'unavailable',
             storageAccess: 'unknown',
-            externalBrowser: 'unavailable',
+            externalBrowser: bridge ? 'available' : 'unavailable',
           },
           consumerPolicyId: null,
           preferredTopLevelNavigation: 'popup',
@@ -1705,6 +1707,35 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         const meta: FlowMeta = { ...initialMeta, plan: decision.plan };
         attempt.meta = meta;
         this.#flowMeta.set(flow.generation, meta);
+        if (decision.plan.navigation === 'external-browser') {
+          if (!bridge || attempt.kind !== 'external') {
+            flow.fail({
+              kind: 'terminal',
+              stage: 'navigation',
+              reason: 'navigation-unavailable',
+            });
+            return;
+          }
+          flow.transition('authorizing');
+          flow.setDeadline(
+            this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
+            {
+              kind: 'retryable',
+              stage: 'attempt-create',
+              reason: 'deadline-exceeded',
+            },
+          );
+          this.#runExternalLogin(flow, attempt, meta, bridge);
+          return;
+        }
+        if (attempt.kind !== 'popup') {
+          flow.fail({
+            kind: 'terminal',
+            stage: 'navigation',
+            reason: 'navigation-unavailable',
+          });
+          return;
+        }
         this.#startReservedPopupNavigation(flow, attempt, meta);
       } catch (error) {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;

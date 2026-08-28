@@ -126,9 +126,21 @@ export function clearSessionCookies(
   response: CookieResponse,
   config: AuthSessionRuntimeConfig,
 ): void {
-  const sameSite = sessionSameSite(config);
-  expireCookie(response, config.primaryCookieName, config, false, sameSite);
+  clearPrimarySessionCookie(response, config);
   clearEmbedSessionCookie(response, config);
+}
+
+export function clearPrimarySessionCookie(
+  response: CookieResponse,
+  config: AuthSessionRuntimeConfig,
+): void {
+  expireCookie(
+    response,
+    config.primaryCookieName,
+    config,
+    false,
+    sessionSameSite(config),
+  );
 }
 
 export function clearEmbedSessionCookie(

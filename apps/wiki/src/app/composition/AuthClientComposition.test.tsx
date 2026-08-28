@@ -15,7 +15,8 @@ import { InertApplauseStore } from '@/modules/catalog/applause/client/inert-clie
 import { claimApplauseLongPress } from '@/modules/catalog/applause/client/long-press-events';
 import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
 import {
-  APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods, } from '@daoyuan/catalog/applause/domain';
+  APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods,
+} from '@daoyuan/catalog/applause/domain';
 import { ApplauseButton } from '@/modules/catalog/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 import { ToastProvider } from '@/shared/ui';
@@ -59,9 +60,11 @@ const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(
   'indexedDB',
 );
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
-  usePathname: () => pathname,
-}); });
+vi.mock('next/navigation', async () => {
+  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+    usePathname: () => pathname,
+  });
+});
 
 const AUTHENTICATED_SESSION = {
   authenticated: true,
@@ -247,7 +250,7 @@ function mockAuthSessionChannel() {
   const listeners = new Map<string, Set<(event: MessageEvent) => void>>();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
   class MockBroadcastChannel {
-    constructor(private readonly name: string) {}
+    constructor(private readonly name: string) { }
 
     addEventListener(type: string, callback: unknown): void {
       if (type !== 'message') return;
@@ -261,9 +264,9 @@ function mockAuthSessionChannel() {
       listeners.get(this.name)?.delete(callback as (event: MessageEvent) => void);
     }
 
-    postMessage(): void {}
+    postMessage(): void { }
 
-    close(): void {}
+    close(): void { }
   }
 
   Object.defineProperty(globalThis, 'BroadcastChannel', {
@@ -432,10 +435,10 @@ describe('AuthProvider', () => {
     const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
     expect(login).toBeDisabled();
     expect(screen.getByText(
-      '使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。',
+      '使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户',
     )).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '我已阅读并同意' })).not.toBeChecked();
-    expect(screen.getByRole('link', { name: '《免责声明》' }))
+    expect(screen.getByRole('link', { name: '《协议与声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
     expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
       .not.toBeInTheDocument();
@@ -540,7 +543,7 @@ describe('AuthProvider', () => {
     const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
     expect(login).toBeDisabled();
     expect(window.open).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: '《免责声明》' }))
+    expect(screen.getByRole('link', { name: '《协议与声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
     expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
       .not.toBeInTheDocument();
@@ -776,13 +779,13 @@ describe('AuthProvider', () => {
         return Response.json(encodeEmbedCookieProbeResponse(
           cookieProbeCount === 1
             ? {
-                operation: 'issued',
-                challenge: 'c'.repeat(43),
-              }
+              operation: 'issued',
+              challenge: 'c'.repeat(43),
+            }
             : {
-                operation: 'confirmed',
-                cookieRoundTrip: 'unavailable',
-              },
+              operation: 'confirmed',
+              cookieRoundTrip: 'unavailable',
+            },
         ));
       }
       if (url === '/api/auth/dpop/attempt') {

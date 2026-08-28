@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test';
 import {
   boundDpopAttemptCodec,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   dpopTokenExchangeRequestCodec,
   dpopAttemptResultRequestCodec,
   DPOP_GRANT_AUDIENCE,
+  DPOP_CONSUMER_SCHEMA_VERSION,
   DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TTL_SECONDS,
   DPOP_GRANT_TYPE,
   embedCookieProbeRequestCodec,
   encodeAuthSessionResponse,
@@ -12,6 +15,8 @@ import {
   encodeDpopAttemptResultResponse,
   encodeDpopTokenExchangeSuccess,
   encodeEmbedCookieProbeResponse,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultResponse,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type BoundDpopAttemptEnvelope,
@@ -85,29 +90,26 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     await route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          attemptId: ATTEMPT_ID,
-          pollSecret: POLL_SECRET,
-          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-          startUrl: startUrl.toString(),
-        },
-      }),
+      body: JSON.stringify(encodeExternalAuthAttemptCreateResponse({
+        attemptId: ATTEMPT_ID,
+        pollSecret: POLL_SECRET,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+        startUrl: startUrl.toString(),
+      })),
     });
   });
   await page.route('**/api/auth/embed/external/attempt/result', async (route) => {
     if (!externalAttemptCompleted) {
       await route.fulfill({
         contentType: 'application/json',
-        body: JSON.stringify({ schemaVersion: 1, data: { status: 'pending' } }),
+        body: JSON.stringify(encodeExternalAuthAttemptResultResponse({ status: 'pending' })),
       });
       return;
     }
     authenticated = true;
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ schemaVersion: 1, data: { status: 'succeeded' } }),
+      body: JSON.stringify(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' })),
     });
   });
 
@@ -129,6 +131,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
 
   const authFrame = page.frameLocator('[data-daoyuan-applause-runtime] iframe');
   await expect(authFrame.getByRole('heading', { name: '登录后点赞' })).toBeVisible();
+  await authFrame.getByRole('checkbox', { name: '我已阅读并同意' }).check();
   await authFrame.getByRole('button', { name: /使用 Discord 登录/u }).click();
 
   await expect.poll(() => page.evaluate(() => (
@@ -141,8 +144,12 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   expect(applauseStartUrl.pathname).toBe('/api/auth/discord/start');
   expect(applauseStartUrl.searchParams.get('mode')).toBe('external');
   expect(applauseStartUrl.searchParams.get('surface')).toBe('embed');
-  expect(applauseStartUrl.searchParams.get('returnTo'))
-    .toMatch(/^\/embed\/applause#channel=[a-f0-9]{32}$/u);
+  const applauseReturnTo = applauseStartUrl.searchParams.get('returnTo');
+  expect(applauseReturnTo).not.toBeNull();
+  const applauseReturnUrl = new URL(applauseReturnTo!, appOrigin);
+  expect(applauseReturnUrl.origin).toBe(appOrigin);
+  expect(applauseReturnUrl.pathname).toBe('/embed/applause');
+  expect(applauseReturnUrl.hash).toMatch(/^#channel=[a-f0-9]{32}$/u);
   expect(applauseOpen).toMatchObject({ target: '_blank', args: 2 });
   expect(applauseOpen!.href).not.toContain(POLL_SECRET);
   await expect(authFrame.getByText(
@@ -175,6 +182,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   const termFrame = page.frameLocator('dao-modal-frame iframe');
   await termFrame.getByRole('button', { name: '为 林若悠 点赞' }).click();
   await expect(termFrame.getByRole('heading', { name: '登录后点赞' })).toBeVisible();
+  await termFrame.getByRole('checkbox', { name: '我已阅读并同意' }).check();
   await termFrame.getByRole('button', { name: /使用 Discord 登录/u }).click();
 
   await expect.poll(() => page.evaluate(() => (
@@ -327,7 +335,7 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
   expect(result.resourceStatus).toBe(204);
   expect(result.keyExtractable).toBe(false);
   expect(boundAttempt).toMatchObject({
-    schemaVersion: 1,
+    schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
     data: {
       consumerPolicyId: 'wiki.applause.v1',
       jkt: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
@@ -419,6 +427,7 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
   expect(converged).toMatchObject({
     resourceStatus: 204,
     authorizationCountAfterFocus: 0,
+    repairedSchemaVersion: 2,
   });
   expect(converged.operationGeneration).not.toBe(result.generation);
   expect(exchangeProofs).toHaveLength(2);
@@ -504,7 +513,8 @@ function dpopGrant(jkt: string): string {
       aud: DPOP_GRANT_AUDIENCE,
       sub: 'a'.repeat(64),
       iat: issuedAt,
-      exp: issuedAt + 30 * 24 * 60 * 60,
+      exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

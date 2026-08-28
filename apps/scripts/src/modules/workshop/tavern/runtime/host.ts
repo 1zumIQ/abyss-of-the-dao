@@ -17,7 +17,11 @@ import {
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { getHostThemeObserver } from '@/modules/catalog/embed';
-import { IFRAME_LOCAL_NETWORK_PERMISSIONS } from '@/platform/embedded';
+import {
+  createExternalAuthHostBridge,
+  IFRAME_LOCAL_NETWORK_PERMISSIONS,
+  type ExternalAuthHostBridge,
+} from '@/platform/embedded';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
@@ -70,6 +74,7 @@ type ActiveSession = {
     | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
+  externalAuthBridge: ExternalAuthHostBridge | undefined;
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
@@ -419,9 +424,15 @@ function disposeAttempt(attempt: ConnectionAttempt | null): void {
   }
 }
 
+function disposeExternalAuthBridge(session: ActiveSession): void {
+  session.externalAuthBridge?.dispose();
+  session.externalAuthBridge = undefined;
+}
+
 function disposeSession(session: ActiveSession): void {
   if (session.retryTimer !== null) clearTimeout(session.retryTimer);
   if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+  disposeExternalAuthBridge(session);
   disposeAttempt(session.attempt);
   session.attempt = null;
   session.iframe.remove();
@@ -590,6 +601,7 @@ function enterSessionRecovery(
   recovery: SessionRecovery,
 ): void {
   session.recovery = recovery;
+  disposeExternalAuthBridge(session);
   isolateFrame(session.iframe);
   setDismissible(state, state.mutation === null);
   if (state.modal) {
@@ -1328,6 +1340,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       session.retryTimer = null;
       session.deadlineTimer = null;
       if (state.modal) revealFrame(state.modal, session.iframe);
+      session.externalAuthBridge?.announce();
       postModalState(state);
       postTheme(state);
       return;
@@ -1510,6 +1523,7 @@ function startSession(state: HostState): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
+    externalAuthBridge: undefined,
     recovery: null,
     retryTimer: null,
     deadlineTimer: null,
@@ -1538,6 +1552,12 @@ function startSession(state: HostState): void {
       );
       return;
     }
+    disposeExternalAuthBridge(session);
+    session.externalAuthBridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow: iframe.contentWindow,
+      appOrigin: state.registration.workshopOrigin,
+    });
     startConnectionAttempt(state, session);
   });
   iframe.addEventListener('error', (event) => {
@@ -1694,6 +1714,7 @@ function createRuntime(
       state.contentRefreshPending = false;
       state.opener = null;
       if (state.mutation !== null) {
+        disposeExternalAuthBridge(state.mutation.session);
         if (state.modal !== null) {
           state.modal.root.hidden = true;
           state.modal.root.removeAttribute('id');
