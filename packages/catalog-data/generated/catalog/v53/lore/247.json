@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v53",
     "entry": {
@@ -11,7 +11,22 @@
       ],
       "enabled": true,
       "sourceComment": "势力详情:青玉宗",
-      "rawText": "青玉宗:\n    基本信息:\n      类型: 中央神州大型宗门\n      领袖: 玄璃(合体后期)\n      驻地: 中央神州西南部青音湖\n      地貌: 湖心岛。水面生青色玉莲，建竹楼水榭，风过伴金石之音\n    核心设定:\n      理念: 以音入道，音波化刃\n      建制: 按琴、瑟、钟、笛分四阁，只收女修\n      行事: 拨动乐器释放音波幻境斩杀目标\n    实力底蕴:\n      武备: 门人配特制法器乐器\n      资源: 藏仙器残件伏羲琴弦\n    地缘交涉:\n      距离: 距蜀山五百亿里，距百花谷两百亿里\n      外交: 遭合欢宗觊觎，向天机阁买乐谱，与蜀山女修交流"
+      "rawText": "青玉宗:\n    基本信息:\n      类型: 中央神州大型宗门\n      领袖: 玄璃(合体后期)\n      驻地: 中央神州西南部青音湖\n      地貌: 湖心岛。水面生青色玉莲，建竹楼水榭，风过伴金石之音\n    核心设定:\n      理念: 以音入道，音波化刃\n      建制: 按琴、瑟、钟、笛分四阁，只收女修\n      行事: 拨动乐器释放音波幻境斩杀目标\n    实力底蕴:\n      武备: 门人配特制法器乐器\n      资源: 藏仙器残件伏羲琴弦\n    地缘交涉:\n      距离: 距蜀山五百亿里，距百花谷两百亿里\n      外交: 遭合欢宗觊觎，向天机阁买乐谱，与蜀山女修交流",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%8E%89%E5%AE%97.image.1b06cb6a95.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoKAAYAAkA4JYgCdADzfHzwUADODk9XGN6rbLuXENfaAplMroyF1zFiFO3u9jfXDxPtyUWWC32swAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%8E%89%E5%AE%97.og.23dcc257a4.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
     }
   }
 }

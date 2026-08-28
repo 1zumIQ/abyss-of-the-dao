@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type { CharacterData } from '@daoyuan/catalog/character/domain';
+import { LORE_CATEGORIES, type LoreData, type LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +10,7 @@ import {
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from '../images/sync-r2-images';
-import type { SourceImageMap } from '../images/portrait-sources';
+import type { SourceImageDomains, SourceImageMap } from '../images/portrait-sources';
 import {
   applyImageAssetManifest,
   buildApplauseFeaturedTopDatasetFingerprint,
@@ -88,6 +89,29 @@ function data(
   };
 }
 
+function loreData(entries: LoreRecord[] = []): LoreData {
+  return {
+    schemaVersion: 2,
+    sourceVersion: 'v53',
+    generatedAt,
+    stats: {
+      sourceEntries: entries.length,
+      loreCount: entries.length,
+      byCategory: Object.fromEntries(
+        LORE_CATEGORIES.map((category) => [
+          category,
+          entries.filter((entry) => entry.category === category).length,
+        ]),
+      ) as LoreData['stats']['byCategory'],
+    },
+    entries,
+  };
+}
+
+function imageDomains(character: SourceImageMap, sect: SourceImageMap = {}): SourceImageDomains {
+  return { character, sect };
+}
+
 function canonicalData(
   version: ConcreteVersionKey,
   primaryImage: ReturnType<typeof image>,
@@ -124,16 +148,17 @@ function manifestEntry(
   version: ConcreteVersionKey,
   index: number,
   suffix: string,
+  name = '林若悠',
 ): ImageAssetManifestEntry {
   return {
     sourceUrl,
     sourceHash: hash,
     profileFingerprint,
-    usages: [{ version, name: '林若悠', index }],
+    usages: [{ version, name, index }],
     variants: {
       image: {
-        key: `characters/images/v1/林若悠.image.${suffix}.webp`,
-        url: `https://cdn.example/林若悠.image.${suffix}.webp`,
+        key: `characters/images/v1/${name}.image.${suffix}.webp`,
+        url: `https://cdn.example/${name}.image.${suffix}.webp`,
         outputHash: hash,
         width: 1024,
         height: 1536,
@@ -141,8 +166,8 @@ function manifestEntry(
         blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
       og: {
-        key: `characters/images/v1/林若悠.og.${suffix}.jpg`,
-        url: `https://cdn.example/林若悠.og.${suffix}.jpg`,
+        key: `characters/images/v1/${name}.og.${suffix}.jpg`,
+        url: `https://cdn.example/${name}.og.${suffix}.jpg`,
         outputHash: hash,
         width: 512,
         height: 768,
@@ -234,8 +259,13 @@ describe('image manifest projection', () => {
   ]);
 
   it('projects ordered canonical images and preserves open theme metadata', () => {
-    const result = applyImageAssetManifest(data('v53'), sourceImages, imageManifest(entries));
-    const projected = result.characters[0]!;
+    const result = applyImageAssetManifest(
+      data('v53'),
+      loreData(),
+      imageDomains(sourceImages),
+      imageManifest(entries),
+    );
+    const projected = result.characters.characters[0]!;
 
     expect(projected.images).toHaveLength(4);
     expect(projected.images[0]?.blurDataURL)
@@ -245,9 +275,9 @@ describe('image manifest projection', () => {
       tags: ['portrait', 'night'],
       comment: '月下立绘',
     });
-    expect(result.stats.imageCount).toBe(4);
-    expect(result.stats.femalePortraitVariantCount).toBe(1);
-    expect(result.stats.missingImageCount).toBe(0);
+    expect(result.characters.stats.imageCount).toBe(4);
+    expect(result.characters.stats.femalePortraitVariantCount).toBe(1);
+    expect(result.characters.stats.missingImageCount).toBe(0);
     expect(projected).not.toHaveProperty('image');
     expect(projected).not.toHaveProperty('imageSize');
     expect(projected).not.toHaveProperty('imageOg');
@@ -260,16 +290,64 @@ describe('image manifest projection', () => {
     for (const name of ['__proto__', 'constructor', 'toString']) {
       const result = applyImageAssetManifest(
         data('v53', character(name)),
-        {},
+        loreData(),
+        imageDomains({}),
         imageManifest({}),
       );
 
-      expect(result.characters[0]?.name).toBe(name);
-      expect(result.characters[0]?.images).toEqual([]);
-      expect(result.stats.imageCount).toBe(0);
-      expect(result.stats.femalePortraitVariantCount).toBe(0);
-      expect(result.stats.missingImageCount).toBe(1);
+      expect(result.characters.characters[0]?.name).toBe(name);
+      expect(result.characters.characters[0]?.images).toEqual([]);
+      expect(result.characters.stats.imageCount).toBe(0);
+      expect(result.characters.stats.femalePortraitVariantCount).toBe(0);
+      expect(result.characters.stats.missingImageCount).toBe(1);
     }
+  });
+
+  it('projects complete managed images to an exact Lore title through the same manifest', () => {
+    const sectSourceUrl = 'https://source.example/yuling-map.png';
+    const sectManifestEntry = manifestEntry(
+      sectSourceUrl,
+      'v53',
+      0,
+      'eeeeeeeeee',
+      '玉灵宫',
+    );
+    const lore = loreData([{
+      id: 1,
+      category: '宗门体系',
+      title: '玉灵宫',
+      keys: [],
+      enabled: true,
+      sourceComment: '世界书:玉灵宫',
+      rawText: '宗门资料',
+      images: [],
+    }]);
+    const domains = imageDomains({}, {
+      玉灵宫: [{ url: sectSourceUrl, theme: 'map', tags: ['WIKI-2026-W35'] }],
+    });
+    const manifest = imageManifest({ [sectSourceUrl]: sectManifestEntry });
+
+    const result = applyImageAssetManifest(data('v53'), lore, domains, manifest);
+
+    expect(result.lore.entries[0]?.images).toEqual([{
+      url: 'https://cdn.example/玉灵宫.image.eeeeeeeeee.webp',
+      width: 1024,
+      height: 1536,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+      og: {
+        url: 'https://cdn.example/玉灵宫.og.eeeeeeeeee.jpg',
+        width: 512,
+        height: 768,
+      },
+      theme: 'map',
+      tags: ['WIKI-2026-W35'],
+    }]);
+    expect(() => applyImageAssetManifest(
+      data('v53'),
+      lore,
+      domains,
+      imageManifest({}),
+    )).toThrow('Image Manifest is missing usage for sect');
   });
 
   it('fails closed when an exact usage is absent', () => {
@@ -277,13 +355,14 @@ describe('image manifest projection', () => {
     delete incomplete['https://source.example/default-2.png'];
     expect(() => applyImageAssetManifest(
       data('v53'),
-      sourceImages,
+      loreData(),
+      imageDomains(sourceImages),
       imageManifest(incomplete),
     )).toThrow('Image Manifest is missing usage');
   });
 
   it('fails closed when the manifest profile is stale', () => {
-    expect(() => applyImageAssetManifest(data('v53'), sourceImages, {
+    expect(() => applyImageAssetManifest(data('v53'), loreData(), imageDomains(sourceImages), {
       ...imageManifest(entries),
       profileFingerprint: 'f'.repeat(64),
     })).toThrow('Image Manifest profile is stale');

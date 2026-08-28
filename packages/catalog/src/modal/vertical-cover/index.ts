@@ -1,0 +1,454 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+
+import { isModalMediaTouchGestureClaimed } from '@daoyuan/catalog/modal/media';
+
+const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
+const COVER_TRANSITION_MS = 840;
+const COLLAPSE_SCROLL_EPSILON = 4;
+const EXPAND_SCROLL_TOLERANCE = 2;
+const TOUCH_DIRECTION_THRESHOLD = 10;
+const EXPAND_TOUCH_PULL_DISTANCE = 15;
+
+export type ModalVerticalCoverMode = 'expanded' | 'compact';
+export type ModalVerticalCoverPhase =
+  | 'expanded'
+  | 'collapsing'
+  | 'compact'
+  | 'expanding';
+
+export type UseModalVerticalCoverOptions = {
+  enabled: boolean;
+  /** Extend the shared cover lifecycle to a desktop top-media composition. */
+  desktopEnabled?: boolean;
+  /** Stable entry identity. Changing it restores the first-screen cover. */
+  resetKey: string;
+  onModeChange?(mode: ModalVerticalCoverMode): void;
+};
+
+function getMobileModalMediaQueryList(): MediaQueryList | undefined {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return undefined;
+  }
+  return window.matchMedia(MOBILE_MODAL_QUERY);
+}
+
+export function isModalVerticalCoverViewport(): boolean {
+  const mediaQueryList = getMobileModalMediaQueryList();
+  if (mediaQueryList) return mediaQueryList.matches;
+  return typeof window !== 'undefined'
+    && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
+}
+
+export function subscribeToModalVerticalCoverViewport(
+  onStoreChange: () => void,
+): () => void {
+  const mediaQueryList = getMobileModalMediaQueryList();
+  if (!mediaQueryList) {
+    if (typeof window === 'undefined') return () => {};
+    window.addEventListener('resize', onStoreChange);
+    return () => window.removeEventListener('resize', onStoreChange);
+  }
+
+  mediaQueryList.addEventListener('change', onStoreChange);
+  return () => mediaQueryList.removeEventListener('change', onStoreChange);
+}
+
+export function getModalVerticalCoverServerSnapshot(): boolean {
+  return false;
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+/**
+ * Owns the mobile cover's vertical lifecycle. Media controls retain horizontal
+ * image gestures; consumers retain routing and any horizontal card navigation.
+ */
+export function useModalVerticalCover({
+  enabled,
+  desktopEnabled = false,
+  resetKey,
+  onModeChange,
+}: UseModalVerticalCoverOptions) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const cueRef = useRef<HTMLButtonElement>(null);
+  const [phase, setPhase] = useState<ModalVerticalCoverPhase>('expanded');
+  const phaseRef = useRef<ModalVerticalCoverPhase>('expanded');
+  const modeRef = useRef<ModalVerticalCoverMode>('expanded');
+  const anchorRef = useRef(0);
+  const expandedIntentRef = useRef(0);
+  const transitionGuardRef = useRef(false);
+  const transitionTimeoutRef = useRef<number | null>(null);
+  const layoutFrameRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchDirectionRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const previousResetKeyRef = useRef(resetKey);
+  const onModeChangeRef = useRef(onModeChange);
+  onModeChangeRef.current = onModeChange;
+
+  const mobileViewportMatches = useSyncExternalStore(
+    subscribeToModalVerticalCoverViewport,
+    isModalVerticalCoverViewport,
+    getModalVerticalCoverServerSnapshot,
+  );
+  const isMobileViewport = enabled && mobileViewportMatches;
+  const isCoverViewport = enabled && (mobileViewportMatches || desktopEnabled);
+
+  const updatePhase = useCallback((nextPhase: ModalVerticalCoverPhase) => {
+    phaseRef.current = nextPhase;
+    setPhase(nextPhase);
+  }, []);
+
+  const measureSummaryAnchor = useCallback(() => {
+    const summary = summaryRef.current;
+    if (!summary) return 0;
+    const anchor = summary.offsetTop + summary.offsetHeight;
+    anchorRef.current = anchor;
+    return anchor;
+  }, []);
+
+  const writeSummaryAnchor = useCallback(() => {
+    const content = contentRef.current;
+    const anchor = measureSummaryAnchor();
+    if (!content || anchor <= 0) return 0;
+    content.style.setProperty('--modal-cover-summary-anchor', `${anchor}px`);
+    return anchor;
+  }, [measureSummaryAnchor]);
+
+  const snapToCompactAnchor = useCallback((force = false) => {
+    const content = contentRef.current;
+    const anchor = writeSummaryAnchor();
+    if (!content || anchor <= 0) return;
+    if (!force && content.scrollTop > anchor) return;
+    content.scrollTop = anchor;
+  }, [writeSummaryAnchor]);
+
+  const snapToExpandedAnchor = useCallback(() => {
+    expandedIntentRef.current = 0;
+    const content = contentRef.current;
+    if (content) content.scrollTop = 0;
+  }, []);
+
+  const syncCurrentLayout = useCallback((force = false) => {
+    if (!isCoverViewport) return;
+    if (modeRef.current === 'compact') {
+      snapToCompactAnchor(force);
+    } else if (force) {
+      snapToExpandedAnchor();
+    } else {
+      writeSummaryAnchor();
+    }
+  }, [isCoverViewport, snapToCompactAnchor, snapToExpandedAnchor, writeSummaryAnchor]);
+
+  const scheduleLayoutSync = useCallback((force = false) => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.requestAnimationFrame !== 'function') {
+      syncCurrentLayout(force);
+      return;
+    }
+    if (layoutFrameRef.current !== null) {
+      window.cancelAnimationFrame(layoutFrameRef.current);
+    }
+    layoutFrameRef.current = window.requestAnimationFrame(() => {
+      layoutFrameRef.current = null;
+      syncCurrentLayout(force);
+    });
+  }, [syncCurrentLayout]);
+
+  const requestLayoutSync = useCallback(() => {
+    expandedIntentRef.current = 0;
+    syncCurrentLayout(true);
+    scheduleLayoutSync(true);
+  }, [scheduleLayoutSync, syncCurrentLayout]);
+
+  const clearTransition = useCallback(() => {
+    if (transitionTimeoutRef.current !== null) {
+      window.clearTimeout(transitionTimeoutRef.current);
+      transitionTimeoutRef.current = null;
+    }
+    transitionGuardRef.current = false;
+  }, []);
+
+  const completeTransition = useCallback((mode: ModalVerticalCoverMode) => {
+    transitionGuardRef.current = false;
+    transitionTimeoutRef.current = null;
+    updatePhase(mode);
+    if (mode === 'compact') {
+      snapToCompactAnchor(true);
+    } else {
+      snapToExpandedAnchor();
+    }
+  }, [snapToCompactAnchor, snapToExpandedAnchor, updatePhase]);
+
+  const beginTransition = useCallback((mode: ModalVerticalCoverMode) => {
+    clearTransition();
+    if (prefersReducedMotion()) {
+      completeTransition(mode);
+      return;
+    }
+    transitionGuardRef.current = true;
+    transitionTimeoutRef.current = window.setTimeout(() => {
+      completeTransition(mode);
+    }, COVER_TRANSITION_MS);
+  }, [clearTransition, completeTransition]);
+
+  const focusDialogBeforeHidingContent = useCallback((mode: ModalVerticalCoverMode) => {
+    const activeElement = document.activeElement;
+    if (!(activeElement instanceof HTMLElement)) return;
+
+    const shouldMoveFocus = mode === 'compact'
+      ? summaryRef.current?.contains(activeElement)
+        || activeElement === cueRef.current
+      : bodyRef.current?.contains(activeElement);
+    if (!shouldMoveFocus) return;
+
+    try {
+      dialogRef.current?.focus({ preventScroll: true });
+    } catch {
+      dialogRef.current?.focus();
+    }
+  }, []);
+
+  const changeMode = useCallback((mode: ModalVerticalCoverMode) => {
+    if (!isCoverViewport || transitionGuardRef.current || modeRef.current === mode) {
+      return;
+    }
+
+    focusDialogBeforeHidingContent(mode);
+    modeRef.current = mode;
+    onModeChangeRef.current?.(mode);
+    if (mode === 'compact') {
+      expandedIntentRef.current = 0;
+      snapToCompactAnchor(true);
+      updatePhase('collapsing');
+    } else {
+      snapToExpandedAnchor();
+      updatePhase('expanding');
+    }
+    beginTransition(mode);
+  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, snapToCompactAnchor, snapToExpandedAnchor, updatePhase]);
+
+  const collapse = useCallback(() => changeMode('compact'), [changeMode]);
+  const expand = useCallback(() => changeMode('expanded'), [changeMode]);
+
+  const getCollapseThreshold = useCallback(() => {
+    const content = contentRef.current;
+    if (!content) return 15;
+    const anchor = anchorRef.current || measureSummaryAnchor();
+    return Math.max(15, anchor - content.clientHeight);
+  }, [measureSummaryAnchor]);
+
+  const hasReachedCompactAnchor = useCallback((scrollTop: number) => (
+    scrollTop >= getCollapseThreshold() - COLLAPSE_SCROLL_EPSILON
+  ), [getCollapseThreshold]);
+
+  const moveExpandedContent = useCallback((deltaY: number) => {
+    const content = contentRef.current;
+    const anchor = anchorRef.current || measureSummaryAnchor();
+    if (!content || deltaY === 0 || anchor <= 0) return false;
+    const previousProgress = Math.max(content.scrollTop, expandedIntentRef.current);
+    const progress = Math.min(
+      anchor,
+      Math.max(0, previousProgress + deltaY),
+    );
+    expandedIntentRef.current = progress;
+    content.scrollTop = progress;
+    if (deltaY > 0 && hasReachedCompactAnchor(progress)) collapse();
+    return deltaY > 0 || progress !== previousProgress;
+  }, [collapse, hasReachedCompactAnchor, measureSummaryAnchor]);
+
+  const handleWheel = useCallback((event: WheelEvent) => {
+    if (!isCoverViewport) return;
+    if (transitionGuardRef.current) {
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    if (modeRef.current === 'expanded' && moveExpandedContent(event.deltaY)) {
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    if (modeRef.current === 'compact' && event.deltaY < 0) {
+      const scrollTop = contentRef.current?.scrollTop ?? 0;
+      if (scrollTop <= EXPAND_SCROLL_TOLERANCE
+        || scrollTop + event.deltaY <= EXPAND_SCROLL_TOLERANCE) {
+        expand();
+        if (event.cancelable) event.preventDefault();
+      }
+    }
+  }, [expand, isCoverViewport, moveExpandedContent]);
+
+  const handleTouchStart = useCallback((event: TouchEvent) => {
+    if (!isCoverViewport) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    touchDirectionRef.current = 'none';
+  }, [isCoverViewport]);
+
+  const handleTouchMove = useCallback((event: TouchEvent) => {
+    if (!isCoverViewport) return;
+    if (isModalMediaTouchGestureClaimed(event)) {
+      touchStartRef.current = null;
+      touchDirectionRef.current = 'none';
+      return;
+    }
+
+    const start = touchStartRef.current;
+    const touch = event.touches[0];
+    if (!start || !touch) return;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = start.y - touch.clientY;
+
+    if (touchDirectionRef.current === 'none') {
+      const absX = Math.abs(deltaX);
+      const absY = Math.abs(deltaY);
+      if (absX <= TOUCH_DIRECTION_THRESHOLD && absY <= TOUCH_DIRECTION_THRESHOLD) return;
+      touchDirectionRef.current = absX > absY ? 'horizontal' : 'vertical';
+    }
+    if (touchDirectionRef.current !== 'vertical') return;
+
+    if (transitionGuardRef.current) {
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    if (modeRef.current === 'expanded' && moveExpandedContent(deltaY)) {
+      if (event.cancelable) event.preventDefault();
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+      return;
+    }
+    if (modeRef.current === 'compact' && deltaY < -EXPAND_TOUCH_PULL_DISTANCE) {
+      const scrollTop = contentRef.current?.scrollTop ?? 0;
+      if (scrollTop <= EXPAND_SCROLL_TOLERANCE
+        || scrollTop + deltaY <= EXPAND_SCROLL_TOLERANCE) {
+        expand();
+        if (event.cancelable) event.preventDefault();
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+      }
+    }
+  }, [expand, isCoverViewport, moveExpandedContent]);
+
+  const handleTouchEnd = useCallback((event: TouchEvent) => {
+    if (isModalMediaTouchGestureClaimed(event) && event.cancelable) {
+      event.preventDefault();
+    }
+    touchStartRef.current = null;
+    touchDirectionRef.current = 'none';
+  }, []);
+
+  const handleScroll = useCallback((event: Event) => {
+    if (!isCoverViewport || transitionGuardRef.current) return;
+    const content = event.currentTarget;
+    if (!(content instanceof HTMLDivElement)) return;
+    if (modeRef.current === 'expanded') {
+      expandedIntentRef.current = content.scrollTop;
+      if (hasReachedCompactAnchor(content.scrollTop)) collapse();
+      return;
+    }
+    if (content.scrollTop <= EXPAND_SCROLL_TOLERANCE) expand();
+  }, [collapse, expand, hasReachedCompactAnchor, isCoverViewport]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const content = contentRef.current;
+    if (!enabled || !dialog || !content) return undefined;
+    dialog.addEventListener('touchstart', handleTouchStart, { passive: false });
+    dialog.addEventListener('touchmove', handleTouchMove, { passive: false });
+    dialog.addEventListener('touchend', handleTouchEnd, { passive: false });
+    dialog.addEventListener('wheel', handleWheel, { passive: false });
+    content.addEventListener('scroll', handleScroll);
+    return () => {
+      dialog.removeEventListener('touchstart', handleTouchStart);
+      dialog.removeEventListener('touchmove', handleTouchMove);
+      dialog.removeEventListener('touchend', handleTouchEnd);
+      dialog.removeEventListener('wheel', handleWheel);
+      content.removeEventListener('scroll', handleScroll);
+    };
+  }, [enabled, handleScroll, handleTouchEnd, handleTouchMove, handleTouchStart, handleWheel]);
+
+  useEffect(() => {
+    if (!isCoverViewport) return undefined;
+    const summary = summaryRef.current;
+    if (!summary) return undefined;
+
+    const measure = () => syncCurrentLayout(false);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(measure);
+    observer?.observe(summary);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isCoverViewport, resetKey, syncCurrentLayout]);
+
+  useLayoutEffect(() => {
+    if (previousResetKeyRef.current === resetKey) return;
+    previousResetKeyRef.current = resetKey;
+    clearTransition();
+    modeRef.current = 'expanded';
+    updatePhase('expanded');
+    snapToExpandedAnchor();
+    scheduleLayoutSync(true);
+  }, [clearTransition, resetKey, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
+
+  useEffect(() => {
+    if (isCoverViewport) return;
+    clearTransition();
+    modeRef.current = 'expanded';
+    anchorRef.current = 0;
+    touchStartRef.current = null;
+    touchDirectionRef.current = 'none';
+    contentRef.current?.style.removeProperty('--modal-cover-summary-anchor');
+    if (phaseRef.current !== 'expanded') updatePhase('expanded');
+    snapToExpandedAnchor();
+  }, [clearTransition, isCoverViewport, snapToExpandedAnchor, updatePhase]);
+
+  useEffect(() => () => {
+    clearTransition();
+    if (layoutFrameRef.current !== null) {
+      if (typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(layoutFrameRef.current);
+      }
+    }
+  }, [clearTransition]);
+
+  const isCollapsed = phase === 'collapsing' || phase === 'compact';
+  const isCollapsing = phase === 'collapsing';
+  const isExpanding = phase === 'expanding';
+
+  return {
+    dialogRef,
+    contentRef,
+    summaryRef,
+    bodyRef,
+    cueRef,
+    phase,
+    isMobileViewport,
+    isCoverViewport,
+    isCollapsed,
+    isCollapsing,
+    isExpanding,
+    isBodyHidden: isCoverViewport && !isCollapsed,
+    collapse,
+    requestLayoutSync,
+  } as const;
+}

@@ -6,9 +6,11 @@ import {
   characterImagesFromIndex,
   decodeLegacySourcePortraits,
   decodeImagesJson,
+  discoverSourceImages,
   flattenSourceImages,
   parsePortraitUrlArray,
   resolveSourceImageCharacterNames,
+  resolveSourceImageLoreTitles,
   sourcePortraitsToImages,
 } from './portrait-sources';
 
@@ -53,6 +55,44 @@ describe('images.json decoding', () => {
       ...index,
       data: { entities: { 林若悠: { type: 'character', images: [] } } },
     })).toThrow();
+  });
+
+  it('preserves character and sect discovery as separate ownership domains', () => {
+    expect(discoverSourceImages({
+      imageDiscovery: 'images-json',
+      source: {},
+      sourceLabel: 'source.json',
+      imagesJson: index,
+      imagesLabel: 'images.json',
+    })).toEqual({
+      character: {
+        林若悠: [{
+          url: 'https://example.com/one.png',
+          theme: 'nai',
+          tags: ['WIKI-2026-W34'],
+          comment: 'Nai',
+        }],
+      },
+      sect: {
+        玉灵宫: [{
+          url: 'https://example.com/map.png',
+          theme: 'map',
+          tags: [],
+        }],
+      },
+    });
+  });
+
+  it('fails closed when a sect name is not a unique exact Lore title', () => {
+    expect(() => resolveSourceImageLoreTitles(
+      { 玉灵宫: [{ url: 'https://example.com/map.png', theme: 'map', tags: [] }] },
+      [
+        { title: '玉灵宫' },
+        { title: '玉灵宫' },
+      ],
+      'v53 sect source images',
+    ))
+      .toThrow(/sect.*玉灵宫.*(ambiguous|unique|duplicate)/iu);
   });
 });
 

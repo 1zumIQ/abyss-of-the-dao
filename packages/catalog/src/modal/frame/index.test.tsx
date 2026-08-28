@@ -52,4 +52,33 @@ describe('ModalFrame', () => {
     fireEvent.click(backdrop);
     expect(onRequestClose).toHaveBeenCalledTimes(1);
   });
+
+  it('orders an app action before close in the modal focus sequence', async () => {
+    const onRequestClose = vi.fn();
+    const { unmount } = render(
+      <ModalFrame
+        ariaLabel="云海访客"
+        onRequestClose={onRequestClose}
+        controls={<button type="button">在应用中查看</button>}
+      >
+        <p>正文</p>
+      </ModalFrame>,
+    );
+
+    const appAction = screen.getByRole('button', { name: '在应用中查看' });
+    const close = screen.getByRole('button', { name: '关闭详情' });
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(appAction).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await Promise.resolve();
+  });
+
 });

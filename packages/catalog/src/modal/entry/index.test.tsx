@@ -40,7 +40,7 @@ function setViewportPreferences({
   reducedMotion?: boolean;
 }) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: query === '(max-width: 40rem)'
+    matches: query === '(max-width: 40rem)' || query === '(max-width: 45rem)'
       ? mobile
       : query === '(prefers-reduced-motion: reduce)' && reducedMotion,
     media: query,
@@ -86,6 +86,7 @@ describe('ModalEntryLayout', () => {
     render(
       <ModalEntryLayout
         ariaLabel="纯文本词条"
+        resetKey="plain-entry"
         onRequestClose={() => undefined}
         summary={<h1>纯文本词条</h1>}
       >
@@ -96,8 +97,40 @@ describe('ModalEntryLayout', () => {
     expect(screen.getByRole('dialog', { name: '纯文本词条' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '纯文本词条' })).toBeInTheDocument();
     expect(screen.getByText('正文内容')).toBeInTheDocument();
+    expect(screen.getByText('正文内容').closest('.c-modal-entry__body'))
+      .not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('dialog', { name: '纯文本词条' }))
+      .not.toHaveClass('c-modal-entry--cover-active');
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('activates the mobile cover choreography through the shared 45rem boundary', () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 45rem)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      onchange: null,
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    render(
+      <ModalEntryLayout
+        ariaLabel="中等宽度词条"
+        resetKey="medium-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
+        summary={<h1>中等宽度词条</h1>}
+      >
+        <a href="/body-link">正文链接</a>
+      </ModalEntryLayout>,
+    );
+
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
   });
 
   it('progressively reaches the summary threshold before collapsing and expands from the top', () => {
@@ -105,6 +138,7 @@ describe('ModalEntryLayout', () => {
     render(
       <ModalEntryLayout
         ariaLabel="具图词条"
+        resetKey="media-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
         summary={<h1>具图词条</h1>}
@@ -144,11 +178,60 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
+  it('collapses from wheel and touch intent when the expanded content cannot scroll', () => {
+    vi.useFakeTimers();
+    render(
+      <ModalEntryLayout
+        ariaLabel="无溢出词条"
+        resetKey="non-scrollable-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
+        summary={<h1>无溢出词条</h1>}
+      >
+        <p>正文内容</p>
+      </ModalEntryLayout>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '无溢出词条' });
+    const { content, summary } = getEntryGeometry('无溢出词条');
+    setElementLength(summary, 'offsetTop', 12);
+    setElementLength(summary, 'offsetHeight', 120);
+    setElementLength(content, 'clientHeight', 110);
+    Object.defineProperty(content, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: () => undefined,
+    });
+
+    fireEvent.wheel(dialog, { deltaY: 10 });
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+    fireEvent.wheel(dialog, { deltaY: 15 });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    fireEvent.scroll(content);
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+
+    fireEvent.touchStart(dialog, {
+      touches: [{ clientX: 220, clientY: 260 }],
+    });
+    fireEvent.touchMove(dialog, {
+      touches: [{ clientX: 220, clientY: 230 }],
+    });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+  });
+
   it('re-measures the summary anchor after the cover collapse transition', () => {
     vi.useFakeTimers();
     render(
       <ModalEntryLayout
         ariaLabel="重测锚点"
+        resetKey="remeasure-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
         summary={<h1>重测锚点</h1>}
@@ -157,18 +240,15 @@ describe('ModalEntryLayout', () => {
       </ModalEntryLayout>,
     );
 
-    const dialog = screen.getByRole('dialog', { name: '重测锚点' });
     const { content, summary } = getEntryGeometry('重测锚点');
     setElementLength(summary, 'offsetTop', 12);
-    setElementLength(
-      summary,
-      'offsetHeight',
-      () => (dialog.classList.contains('is-collapsed') ? 80 : 160),
-    );
+    let summaryHeight = 160;
+    setElementLength(summary, 'offsetHeight', () => summaryHeight);
 
     fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
     expect(content.scrollTop).toBe(172);
 
+    summaryHeight = 80;
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
@@ -180,6 +260,7 @@ describe('ModalEntryLayout', () => {
     render(
       <ModalEntryLayout
         ariaLabel="手势词条"
+        resetKey="gesture-entry"
         onRequestClose={() => undefined}
         media={mediaProp([
           { url: 'https://assets.example/a.webp', label: '第一张' },
@@ -216,6 +297,20 @@ describe('ModalEntryLayout', () => {
       touches: [{ clientX: 220, clientY: 230 }],
     });
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.touchEnd(dialog);
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    content.scrollTop = 1;
+    fireEvent.touchStart(dialog, {
+      touches: [{ clientX: 220, clientY: 220 }],
+    });
+    fireEvent.touchMove(dialog, {
+      touches: [{ clientX: 220, clientY: 250 }],
+    });
+    expect(content.scrollTop).toBe(0);
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
   });
 
   it('keeps the cover static on desktop viewports', () => {
@@ -223,6 +318,7 @@ describe('ModalEntryLayout', () => {
     render(
       <ModalEntryLayout
         ariaLabel="桌面词条"
+        resetKey="desktop-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
         summary={<h1>桌面词条</h1>}
@@ -237,10 +333,57 @@ describe('ModalEntryLayout', () => {
     expect(screen.getByText('正文内容')).toBeVisible();
   });
 
+  it('reuses the cover lifecycle for desktop top media without changing desktop side media', () => {
+    vi.useFakeTimers();
+    setViewportPreferences({ mobile: false });
+    render(
+      <ModalEntryLayout
+        ariaLabel="桌面横图词条"
+        resetKey="desktop-top-entry"
+        onRequestClose={() => undefined}
+        media={{
+          ...mediaProp([{ url: 'https://assets.example/landscape.webp' }]),
+          placement: 'top',
+        }}
+        summary={({ canRevealContent, revealContent }) => (
+          <>
+            <h1>桌面横图词条</h1>
+            {canRevealContent ? (
+              <button type="button" onClick={revealContent}>展开词条正文</button>
+            ) : null}
+          </>
+        )}
+      >
+        <a href="/desktop-body">桌面正文链接</a>
+      </ModalEntryLayout>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '桌面横图词条' });
+    const { content, summary } = getEntryGeometry('桌面横图词条');
+    setElementLength(summary, 'offsetTop', 12);
+    setElementLength(summary, 'offsetHeight', 120);
+    setElementLength(content, 'clientHeight', 110);
+
+    expect(dialog).toHaveClass('c-modal-entry--cover-active');
+    expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
+    fireEvent.wheel(dialog, { deltaY: 30 });
+    expect(dialog).toHaveClass('is-collapsed');
+    expect(screen.getByRole('link', { name: '桌面正文链接' })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    content.scrollTop = 0;
+    fireEvent.scroll(content);
+    expect(dialog).not.toHaveClass('is-collapsed');
+    expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
+  });
+
   it('keeps the hidden mobile body outside the modal tab order until collapse', () => {
     render(
       <ModalEntryLayout
         ariaLabel="键盘词条"
+        resetKey="keyboard-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
         summary={<h1>键盘词条</h1>}
@@ -251,6 +394,10 @@ describe('ModalEntryLayout', () => {
 
     const closeButton = screen.getByRole('button', { name: '关闭详情' });
     const scrollCue = screen.getByRole('button', { name: '阅读正文' });
+    const dialog = screen.getByRole('dialog', { name: '键盘词条' });
+    expect(dialog).not.toContainElement(scrollCue);
+    expect(dialog.parentElement).toContainElement(scrollCue);
+    expect(dialog).toHaveAttribute('aria-owns', scrollCue.id);
     expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
 
     scrollCue.focus();
@@ -264,12 +411,13 @@ describe('ModalEntryLayout', () => {
     expect(closeButton).toHaveFocus();
   });
 
-  it('does not retain the transition guard when reduced motion is requested', () => {
+  it('releases the transition guard immediately when reduced motion is requested', () => {
     vi.useFakeTimers();
     setViewportPreferences({ mobile: true, reducedMotion: true });
     render(
       <ModalEntryLayout
         ariaLabel="减弱动效词条"
+        resetKey="reduced-motion-entry"
         onRequestClose={() => undefined}
         media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
         summary={<h1>减弱动效词条</h1>}
@@ -282,18 +430,63 @@ describe('ModalEntryLayout', () => {
     setElementLength(summary, 'offsetHeight', 120);
     fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
 
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
     content.scrollTop = 0;
     fireEvent.scroll(content);
     expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+  });
+
+  it('preserves expanded or compact intent and re-anchors after the active image changes', () => {
+    vi.useFakeTimers();
+    render(
+      <ModalEntryLayout
+        ariaLabel="切图锚点"
+        resetKey="media-anchor-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([
+          { url: 'https://assets.example/a.webp', label: '第一张' },
+          { url: 'https://assets.example/b.webp', label: '第二张' },
+        ])}
+        summary={<h1>切图锚点</h1>}
+      >
+        <p>正文内容</p>
+      </ModalEntryLayout>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '切图锚点' });
+    const { content, summary } = getEntryGeometry('切图锚点');
+    setElementLength(summary, 'offsetTop', 12);
+    let summaryHeight = 120;
+    setElementLength(summary, 'offsetHeight', () => summaryHeight);
+    setElementLength(content, 'clientHeight', 110);
+
+    fireEvent.wheel(dialog, { deltaY: 10 });
+    expect(content.scrollTop).toBe(10);
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
+    expect(content.scrollTop).toBe(0);
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    summaryHeight = 80;
+    content.scrollTop = 180;
+    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
+    expect(content.scrollTop).toBe(92);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
   it('tracks the active image aspect as a dialog styling variable', () => {
     render(
       <ModalEntryLayout
         ariaLabel="多图词条"
+        resetKey="multi-image-entry"
         onRequestClose={() => undefined}
         media={mediaProp([
           { url: 'https://assets.example/a.webp', label: '竖图', width: 800, height: 1600 },
@@ -316,6 +509,7 @@ describe('ModalEntryLayout', () => {
     const html = renderToStaticMarkup(
       <ModalEntryLayout
         ariaLabel="首屏比例"
+        resetKey="ssr-aspect-entry"
         onRequestClose={() => undefined}
         media={mediaProp([
           { url: 'https://assets.example/portrait.webp', width: 800, height: 1600 },

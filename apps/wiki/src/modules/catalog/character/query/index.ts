@@ -20,12 +20,7 @@ import {
   decodeCharacterRouteName,
   type CharacterRouteParams,
 } from '@daoyuan/catalog/character/routes';
-import {
-  projectAssetUrl,
-} from '@/platform/assets/config';
-import {
-  parseWikiProviderAssetOriginConfig,
-} from '#wiki/provider/assets';
+import { projectManagedImagesToAssetOrigin } from '@/modules/catalog/images/server/managed-image-origin';
 import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 
 export type CharacterRouteResolution = {
@@ -217,22 +212,9 @@ function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigation
   };
 }
 
-export function projectCharacterAssetOrigin(
-  character: CharacterRecord,
-  origin: string | null = parseWikiProviderAssetOriginConfig(process.env).origin,
-): CharacterRecord {
-  if (!origin) return character;
-
-  const projectImage = (image: CharacterRecord['images'][number]) => ({
-    ...image,
-    url: projectAssetUrl(image.url, origin),
-    og: {
-      ...image.og,
-      url: projectAssetUrl(image.og.url, origin),
-    },
-  });
+function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
   return {
     ...character,
-    images: character.images.map(projectImage),
+    images: projectManagedImagesToAssetOrigin(character.images),
   };
 }

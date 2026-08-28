@@ -5,13 +5,14 @@ import {
   characterRecordSchema,
 } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
+import { managedImageSchema } from '@daoyuan/catalog/images';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;
 export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
-export const DATASET_LORE_FILE_SCHEMA_VERSION = 2 as const;
+export const DATASET_LORE_FILE_SCHEMA_VERSION = 3 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 2 as const;
 export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
 
@@ -133,6 +134,7 @@ const loreRecordSchema = z.object({
   enabled: z.boolean(),
   sourceComment: z.string(),
   rawText: z.string(),
+  images: z.array(managedImageSchema),
 });
 const datasetLoreFileDataSchema = z.object({
   sourceVersion: concreteVersionSchema,

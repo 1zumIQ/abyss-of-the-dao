@@ -299,6 +299,7 @@ export function buildLoreData(
         enabled: entry.enabled !== false,
         sourceComment: normalizeInlineText(entry.comment ?? ''),
         rawText: normalizeText(entry.content ?? ''),
+        images: [],
       };
       return record;
     })
@@ -313,7 +314,7 @@ export function buildLoreData(
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
