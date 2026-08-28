@@ -84,7 +84,7 @@ export function PackageCardMedia({
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
-  /** 封面左上角的悬浮内容(类型徽章),盖在图片与占位之上。 */
+  /** 封面左下角的悬浮内容(类型徽章),盖在图片与占位之上。 */
   children?: ReactNode;
 }>) {
   return (
