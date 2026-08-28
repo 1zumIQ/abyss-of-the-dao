@@ -18,10 +18,12 @@ export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
 export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
   '/workshop/access-gate/denied';
-export const WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH =
-  '/workshop/embed/access-gate/preparing';
+export const WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH =
+  '/workshop/embed/access-gate/unauthenticated';
 export const WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH =
   '/workshop/embed/access-gate/denied';
+export const WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH =
+  '/workshop/embed/access-gate/unavailable';
 export const WORKSHOP_AUTH_SESSION_PATH = '/workshop/api/auth/session';
 export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
@@ -70,8 +72,9 @@ export function classifyWorkshopAccessRequest(
   if (
     pathname === WORKSHOP_ACCESS_GATE_PREPARING_PATH
     || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
-    || pathname === WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH
+    || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH
     || pathname === WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH
+    || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
   ) {
     return 'gate-display';
   }
@@ -177,9 +180,13 @@ function rejectedPageResponse(
         : WORKSHOP_ACCESS_GATE_DENIED_PATH;
       break;
     case 'unauthenticated':
+      destination.pathname = embedded
+        ? WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH
+        : WORKSHOP_ACCESS_GATE_PREPARING_PATH;
+      break;
     case 'unavailable':
       destination.pathname = embedded
-        ? WORKSHOP_EMBED_ACCESS_GATE_PREPARING_PATH
+        ? WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
         : WORKSHOP_ACCESS_GATE_PREPARING_PATH;
       break;
     default:

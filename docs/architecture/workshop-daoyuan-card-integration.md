@@ -264,8 +264,9 @@ EmbedModalBridge 与文本 fallback。
 
 被临时 access policy 拒绝的 exact embed 请求不会再落到没有 modal handshake 的普通 Workshop shell。
 Proxy 只对 embed path 改写到复用 `EmbedModalBridge`、Workshop BrowserAuth facade 与 session refresh
-bridge 的专用门禁；它先向 term-widget 宿主发送 ready，再展示登录/切换账户操作，成功后刷新原 exact
-URL。普通页面门禁、allowed entry route、授权判定、cookie、sandbox 与 postMessage origin 边界不变。
+bridge 的专用门禁；它先向 term-widget 宿主发送 ready，再按 unauthenticated、denied、provider
+unavailable 分别展示登录、切换账户或同 URL 重试，认证成功后刷新原 exact URL。普通页面门禁、
+allowed entry route、授权判定、cookie、sandbox 与 postMessage origin 边界不变。
 
 随机角色池、entry index 与公共图片索引投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
 筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片

@@ -14,7 +14,11 @@ export default async function WorkshopEmbedAccessGatePage({
   searchParams,
 }: WorkshopEmbedAccessGatePageProps) {
   const { state } = await params;
-  if (state !== 'preparing' && state !== 'denied') notFound();
+  if (
+    state !== 'unauthenticated'
+    && state !== 'denied'
+    && state !== 'unavailable'
+  ) notFound();
   const returnTo = (await searchParams).returnTo;
 
   return (
