@@ -1,6 +1,7 @@
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
+  workshopDymodPackageDisplayNameSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
@@ -33,6 +34,7 @@ const canonicalHttpOriginSchema = z.string()
 
 const workshopEntryIndexSourceEntrySchemaV1 = z.strictObject({
   packageId: workshopDymodPackageIdSchemaV1,
+  packageDisplayName: workshopDymodPackageDisplayNameSchemaV1,
   version: workshopDymodVersionSchemaV1,
   entryId: workshopDymodEntryIdSchemaV1,
   kind: z.enum(['character', 'worldbook']),
@@ -192,6 +194,7 @@ export function createWorkshopEntryIndexV1(input: Readonly<{
   const sourceEntries = input.entries.map((entry) => (
     workshopEntryIndexSourceEntrySchemaV1.parse({
       packageId: entry.packageId,
+      packageDisplayName: entry.packageDisplayName,
       version: entry.version,
       entryId: entry.entryId,
       kind: entry.kind,

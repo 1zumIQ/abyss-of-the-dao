@@ -1496,7 +1496,8 @@ entry metadata snapshot 与其不透明 `revision` 保持不变。
 
 `getEntry()` 返回 current-only v1 Envelope，包含 `revision + workshopOrigin + entries`。每个 enabled
 Workshop managed Character / Worldbook 只投影
-`packageId + version + entryId + kind + displayName + primaryKeys + href + embedHref`；当前角色关联、
+`packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys + href + embedHref`；
+`packageDisplayName` 来自同一受信 Ledger package 保存的签名 mod / DLC 作品名。当前角色关联、
 binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
 ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
@@ -1531,14 +1532,16 @@ mutating 后的任意失败（包括 partial apply）都执行 fresh authoritati
 合法 `entries: []` 仍推进 source 记录的 API identity / revision，但不产生空 overlay。当前已经是
 Wiki-only 时，runtime 在 registry replacement、matcher compilation、popover cleanup 和 page reconcile
 之前返回；从非空 Workshop overlay 变为空时才执行一次必要 removal。entry codec 的浏览器闭包只通过
-`workshop-dymod/identity-contracts` 读取 package / stable version / entry / display-name identity，并通过
+`workshop-dymod/identity-contracts` 读取 package / stable version / entry / package 与 entry display-name
+identity，并通过
 `images/limits` 读取文本长度常量；不导入宽 `workshop-dymod/contracts`、`semver` 或 artifact verifier。
 
 Workshop record 的 literal terms 是 `displayName` 加 trim、去空并按首次出现去重的 `primaryKeys`，ID 为
 `workshop:${packageId}:${version}:${entryId}`；Character 复用 `character` 大类，Worldbook 复用 `lore`
 大类，`priority: 0` 让当前安装的 Workshop record 成为同名 primary，同时保留 Wiki alternative。共享
-popover 在缺少简介、细类和缩略图时显示诚实的通用说明与 `Workshop · 角色` / `Workshop · 世界书`
-来源 badge，仍复用同一焦点、Escape、主题与 modal action，不复制第二套 Widget、popover、CSS、modal
+popover 在缺少简介、细类和缩略图时把 `packageDisplayName` 显示为右对齐的 `——「作品名」` 来源署名，
+并保留 `Workshop · 角色` / `Workshop · 世界书` 来源 badge；普通 Wiki summary 保持原样。它仍复用同一
+焦点、Escape、主题与 modal action，不复制第二套 Widget、popover、CSS、modal
 renderer 或状态机。`embedHref` 固定为
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；exact page 继续从固定 Registry
 snapshot 验证签名 ReleaseDocument，并使用共享 Frame / Media / EmbedModalBridge 与文本 fallback。

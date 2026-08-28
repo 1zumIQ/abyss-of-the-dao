@@ -22,6 +22,7 @@ function createValidEnvelope() {
     entries: [
       {
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '10.2.0',
         entryId: secondEntryId,
         kind: 'worldbook',
@@ -30,6 +31,7 @@ function createValidEnvelope() {
       },
       {
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '10.2.0',
         entryId: firstEntryId,
         kind: 'character',
@@ -52,6 +54,7 @@ describe('Workshop installed entry index protocol', () => {
         entries: [
           {
             packageId,
+            packageDisplayName: '雪境奇谭',
             version: '10.2.0',
             entryId: firstEntryId,
             kind: 'character',
@@ -62,6 +65,7 @@ describe('Workshop installed entry index protocol', () => {
           },
           {
             packageId,
+            packageDisplayName: '雪境奇谭',
             version: '10.2.0',
             entryId: secondEntryId,
             kind: 'worldbook',
@@ -104,6 +108,17 @@ describe('Workshop installed entry index protocol', () => {
       ...envelope,
       data: {
         ...envelope.data,
+        entries: envelope.data.entries.map(({
+          packageDisplayName: _packageDisplayName,
+          ...entry
+        }) => entry),
+      },
+    }).success).toBe(false);
+
+    expect(workshopEntryIndexCodecV1.safeDecode({
+      ...envelope,
+      data: {
+        ...envelope.data,
         entries: envelope.data.entries.map(({ primaryKeys: _primaryKeys, ...entry }) => entry),
       },
     }).success).toBe(false);
@@ -113,6 +128,7 @@ describe('Workshop installed entry index protocol', () => {
       workshopOrigin,
       entries: [{
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '10.2.0',
         entryId: firstEntryId,
         kind: 'character',
@@ -126,6 +142,7 @@ describe('Workshop installed entry index protocol', () => {
       workshopOrigin,
       entries: [{
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '10.2.0',
         entryId: firstEntryId,
         kind: 'character',

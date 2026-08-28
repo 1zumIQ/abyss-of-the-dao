@@ -323,8 +323,9 @@ Term Widget 先从静态 Wiki TermIndex 安装现有单一 matcher / streaming c
 再把 `DaoyuanWorkshopAPI.getEntry()` 的 accepted current revision 作为动态 overlay 合并进同一 record
 registry。相同 API identity + revision 不重编 matcher 或重扫 DOM；缺 API、非法 envelope、origin 拒绝、
 读取失败、stale 或 uninstall 只移除 Workshop records 并回到 Wiki-only。Workshop entry 复用同一
-popover、来源 badge、大类样式和 exact embed modal；`displayName` 与受控物理 entry 的主 keys 进入同一
-literal-term matcher，不使用 secondary keys、正文或 Regex。不新增第二 Widget、popover、CSS skin、modal
+popover、来源 badge、大类样式和 exact embed modal；签名作品 `packageDisplayName` 生成右对齐来源署名，
+entry `displayName` 与受控物理 entry 的主 keys 进入同一 literal-term matcher，不使用 secondary keys、
+正文或 Regex。不新增第二 Widget、popover、CSS skin、modal
 renderer、轮询器或公开 subscription。合法空 `entries` 仍更新 source identity / revision；若当前已经
 Wiki-only，则不替换 registry / matcher、不关闭 popover，也不触发 page reconciliation。
 

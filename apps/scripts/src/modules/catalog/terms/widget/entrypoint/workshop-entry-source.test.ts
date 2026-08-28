@@ -15,6 +15,7 @@ function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.e
     entries: [
       {
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '1.2.3',
         entryId: characterEntryId,
         kind: 'character',
@@ -23,6 +24,7 @@ function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.e
       },
       {
         packageId,
+        packageDisplayName: '雪境奇谭',
         version: '1.2.3',
         entryId: worldbookEntryId,
         kind: 'worldbook',
@@ -82,7 +84,7 @@ describe('Workshop term entry source', () => {
           kind: 'character',
           title: '雪女',
           terms: ['雪女', '雪姬'],
-          summary: '当前角色已安装并启用的 Workshop 角色词条。',
+          summary: '——「雪境奇谭」',
           priority: 0,
         },
         {
@@ -90,7 +92,7 @@ describe('Workshop term entry source', () => {
           kind: 'lore',
           title: '雪原志',
           terms: ['雪原志', '雪原', '霜原'],
-          summary: '当前角色已安装并启用的 Workshop 世界书词条。',
+          summary: '——「雪境奇谭」',
           priority: 0,
         },
       ],

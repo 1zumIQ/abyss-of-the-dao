@@ -826,6 +826,7 @@ describe('Workshop Tavern protocol codecs', () => {
       planHash: 'c'.repeat(64),
       packages: [{
         packageId: release.packageId,
+        displayName: 'Snow Pack',
         version: release.version,
         artifactSha256: release.artifact.sha256,
         releaseDocumentSha256: release.releaseDocumentSha256,
@@ -835,6 +836,13 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernInstallationSummarySchemaV1.parse(
       currentInstallation,
     )).toEqual(currentInstallation);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: currentInstallation.packages.map(({
+        displayName: _displayName,
+        ...pkg
+      }) => pkg),
+    }).success).toBe(false);
 
     expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
       release: planRelease,

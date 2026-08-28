@@ -30,3 +30,6 @@ export const workshopDymodEntryIdSchemaV1 = z.string().regex(
 
 export const workshopDymodEntityDisplayNameSchemaV1 =
   workshopDymodDisplayLabelSchemaV1.max(IMAGE_NAME_MAX_LENGTH);
+
+export const workshopDymodPackageDisplayNameSchemaV1 =
+  workshopDymodDisplayLabelSchemaV1.max(120);

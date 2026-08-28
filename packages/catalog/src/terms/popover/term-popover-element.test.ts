@@ -97,6 +97,31 @@ describe('dao-term-popover element', () => {
     expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
   });
 
+  it('renders source attribution separately from an ordinary summary', () => {
+    const { popover, anchor } = configuredPopover();
+    popover.configure({
+      anchor,
+      actionLabel: '打开词条',
+      records: {
+        primary: record({
+          id: 'workshop:character:雪女',
+          kind: 'character',
+          title: '雪女',
+          href: '/workshop/packages/snow',
+          badgeLabel: 'Workshop · 角色',
+          summary: '——「雪境奇谭」',
+          summaryKind: 'attribution',
+        }),
+        alternatives: [],
+      },
+    });
+
+    const attribution = popover.shadowRoot?.querySelector('cite');
+    expect(attribution?.textContent).toBe('——「雪境奇谭」');
+    expect(popover.shadowRoot?.querySelector('[data-term-popover-summary]'))
+      .toBeNull();
+  });
+
   it('writes the configured theme before the first render so no dark flash occurs', () => {
     const { popover } = configuredPopover();
     popover.configure({

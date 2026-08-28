@@ -156,6 +156,7 @@ function runtimeCharacter(
 ): WorkshopRuntimeEntity {
   return {
     packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.host',
+    packageDisplayName: '宿主测试作品',
     version: '1.0.0',
     entryId: entryIdFor(suffix),
     kind: 'character',

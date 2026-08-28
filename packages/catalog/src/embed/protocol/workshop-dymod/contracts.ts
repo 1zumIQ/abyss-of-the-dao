@@ -12,6 +12,7 @@ import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
+  workshopDymodPackageDisplayNameSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from './identity-contracts';
@@ -59,7 +60,6 @@ const labelSchema = normalizedTextSchema
   .refine((value) => value === value.trim());
 const displayTextSchema = normalizedTextSchema.max(256);
 const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
-const packageTitleSchema = labelSchema.max(120);
 const packageSummarySchema = labelSchema.max(120);
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const lowercaseUuidV4Schema = z.uuidv4().refine(
@@ -88,7 +88,7 @@ const dlcPackageSchema = z.strictObject({
   ),
   name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
   version: workshopDymodVersionSchemaV1,
-  displayName: packageTitleSchema,
+  displayName: workshopDymodPackageDisplayNameSchemaV1,
 });
 const modPackageSchema = z.strictObject({
   type: z.literal('mod'),
@@ -99,7 +99,7 @@ const modPackageSchema = z.strictObject({
     /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u,
   ),
   version: workshopDymodVersionSchemaV1,
-  displayName: packageTitleSchema,
+  displayName: workshopDymodPackageDisplayNameSchemaV1,
   publisherId: publisherIdSchema,
 });
 export const workshopDymodPackageIdentitySchemaV1 =

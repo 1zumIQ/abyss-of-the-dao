@@ -2195,6 +2195,7 @@ describe('Workshop Tavern controller', () => {
     expect(await readWorkshopTavernRuntimeEntities(adapter))
       .toEqual([{
         packageId,
+        packageDisplayName: 'Example',
         version: '1.0.0',
         entryId,
         kind: 'character',

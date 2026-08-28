@@ -612,6 +612,7 @@ function validateExistingInventory(
 
 export type WorkshopTavernRuntimeEntity = Readonly<{
   packageId: string;
+  packageDisplayName: string;
   version: string;
   entryId: string;
   kind: 'worldbook' | 'character';
@@ -662,15 +663,17 @@ export async function readWorkshopTavernRuntimeEntities(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
 
-  const { entries } = inventoryMaps(managed.ledger);
+  const { entries, releases } = inventoryMaps(managed.ledger);
   const entities: WorkshopTavernRuntimeEntity[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
     if (!identity) continue;
+    const release = releases.get(identity.packageId);
     const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
     if (
-      inventory === undefined
+      release === undefined
+      || inventory === undefined
       || inventory.kind === 'regex'
       || inventory.kind !== identity.kind
       || inventory.displayName === null
@@ -680,6 +683,7 @@ export async function readWorkshopTavernRuntimeEntities(
     }
     entities.push(Object.freeze({
       packageId: identity.packageId,
+      packageDisplayName: release.displayName,
       version: identity.version,
       entryId: identity.entryId,
       kind: inventory.kind,
@@ -1212,6 +1216,7 @@ function materializeApplySource(
     }
     packages.push({
       packageId: pkg.release.packageId,
+      displayName: verified.material.package.displayName,
       version: pkg.release.version,
       artifactSha256: pkg.release.artifactSha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
@@ -1290,6 +1295,11 @@ function materializeApplyTarget(
     const logicalSourcePackage = sourcePackagesById.get(pkg.release.packageId);
     const verified = evidence.get(planReleaseKey(pkg.release));
     const material = verified?.material;
+    const packageDisplayName = material?.package.displayName
+      ?? sourcePackage?.displayName;
+    if (packageDisplayName === undefined) {
+      throw new TypeError('Target package display name is unavailable');
+    }
     if (
       verified !== undefined
       && (
@@ -1466,6 +1476,7 @@ function materializeApplyTarget(
     }
     packages.push({
       packageId: pkg.release.packageId,
+      displayName: packageDisplayName,
       version: pkg.release.version,
       artifactSha256: pkg.release.artifactSha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
