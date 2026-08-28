@@ -72,6 +72,9 @@ describe('Workshop cleanup administration contracts', () => {
       nextCursor: null,
     });
     expect(encoded.data.items[0]).not.toHaveProperty('outboxId');
+    expect(encoded.data.items[0]).not.toHaveProperty('latestAttemptAt');
+    expect(encoded.data.items[0]).not.toHaveProperty('attemptCount');
+    expect(encoded.data.items[0]).not.toHaveProperty('failureSummary');
     expect(JSON.stringify(encoded)).not.toContain('asset_expiry');
   });
 });

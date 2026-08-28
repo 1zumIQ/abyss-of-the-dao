@@ -705,7 +705,7 @@
 }
 
 /* ---- 协作领取 ---- */
-.c-review-claim {
+.c-review-feedback-group {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -713,7 +713,7 @@
   border-radius: var(--radius-md);
 }
 
-.c-review-claim__head {
+.c-review-feedback-group__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -721,7 +721,7 @@
   gap: var(--space-2) var(--space-3);
 }
 
-.c-review-claim__title {
+.c-review-feedback-group__title {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;

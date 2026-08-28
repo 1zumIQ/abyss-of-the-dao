@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,7 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
-import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
-import { resolveWorkshopRegistryPublishConfiguration } from '../registry/publish-registry';
+import { prepareWorkshopRegistryDeploymentHook } from '../deployment/registry-metadata-hook';
 import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
@@ -37,6 +36,7 @@ import { withNeonPoolClient } from './neon-pool-session';
 import {
   readWorkshopRebaselineCloudflareContract,
   readWorkshopRebaselineCloudflareEvidence,
+  workshopRebaselineCloudflareRetainedInventoryIsExact,
   type WorkshopRebaselineCloudflareBucketInventory,
   type WorkshopRebaselineCloudflareContract,
   type WorkshopRebaselineCloudflareEvidence,
@@ -55,12 +55,14 @@ import {
   evaluateWorkshopRebaselineGates,
   parseWorkshopRebaselineArguments,
   workshopRebaselineReadinessContract,
+  workshopRebaselineRegistryTableNames,
   workshopRebaselineEnvironmentVariables,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
 import { readWorkshopRebaselineDatabaseEvidence } from './rebaseline-database-evidence';
 import { readWorkshopRebaselineNeonConnectionIdentity } from './rebaseline-neon';
 import {
+  executeWorkshopAssetInPlaceRebaseline,
   executeWorkshopRebaseline,
   readWorkshopRebaselineFenceEvidence,
   workshopRebaselineOperatorFailure,
@@ -70,7 +72,6 @@ import {
   projectWorkshopRebaselineError,
   withWorkshopRebaselineStage,
   WorkshopRebaselineError,
-  wrapWorkshopRebaselineError,
 } from './rebaseline-errors';
 import {
   readWorkshopRemoteCatalogSnapshotDuringRebaseline,
@@ -102,8 +103,8 @@ type SafeInventorySummary = Readonly<{
 
 type RuntimePreflightEvidence = Readonly<{
   origin: string;
-  maintenanceConfigurationValid: boolean;
-  maintenanceConfigurationFailureCode: string | null;
+  registryQueueConfigurationValid: boolean;
+  registryQueueConfigurationFailureCode: string | null;
   healthStatus: number | null;
   healthFailureCode: string | null;
   readinessStatus: number | null;
@@ -213,6 +214,16 @@ function targetJournalRows(): readonly FullRecordedMigrationJournalRow[] {
   )));
 }
 
+function exactJournalRows(
+  actual: readonly FullRecordedMigrationJournalRow[],
+  expected: readonly FullRecordedMigrationJournalRow[],
+): boolean {
+  const project = (rows: readonly FullRecordedMigrationJournalRow[]) => (
+    rows.map(({ id, hash, createdAt }) => ({ id, hash, createdAt }))
+  );
+  return JSON.stringify(project(actual)) === JSON.stringify(project(expected));
+}
+
 async function readRepositoryEvidence() {
   const plan = readWorkshopMigrationPlan();
   const journalBytes = await readFile(resolve(
@@ -304,55 +315,35 @@ async function readRepositoryEvidence() {
   });
 }
 
-async function canRebuildEmptyRegistry(): Promise<boolean> {
-  try {
-    const metadata = await stat(resolve(
-      workshopRoot,
-      'tooling/registry/rebuild-empty-cloudflare-registry.ts',
-    ));
-    return metadata.isFile();
-  } catch (error) {
-    if (
-      error instanceof Error
-      && 'code' in error
-      && error.code === 'ENOENT'
-    ) return false;
-    throw wrapWorkshopRebaselineError(error, {
-      code: 'EMPTY_REGISTRY_REBUILD_CAPABILITY_CHECK_FAILED',
-    });
-  }
-}
-
 async function readRuntimePreflightEvidence(
   target: WorkshopRebaselineTarget,
   environment: Readonly<Record<string, string | undefined>>,
   allowRegistryUnready: boolean,
+  cloudflare: Readonly<{ accountId: string; apiToken: string }>,
 ): Promise<RuntimePreflightEvidence> {
   const blockers: string[] = [];
   const origin = targetOrigins[target.environment];
   const readinessContract = workshopRebaselineReadinessContract(
     target.environment,
   );
-  let maintenanceConfigurationValid = false;
-  let maintenanceConfigurationFailureCode: string | null = null;
+  let registryQueueConfigurationValid = false;
+  let registryQueueConfigurationFailureCode: string | null = null;
   try {
-    const configuration = resolveWorkshopRegistryPublishConfiguration(
-      target.environment,
-      'cloudflare',
-      environment,
-    );
-    maintenanceConfigurationValid = new URL(configuration.endpointUrl).origin
-      === origin;
+    await prepareWorkshopRegistryDeploymentHook({
+      ...cloudflare,
+      target: target.environment,
+    });
+    registryQueueConfigurationValid = true;
   } catch (error) {
-    maintenanceConfigurationFailureCode = projectWorkshopRebaselineError(
+    registryQueueConfigurationFailureCode = projectWorkshopRebaselineError(
       error,
-      { fallbackCode: 'REGISTRY_MAINTENANCE_CONFIGURATION_INVALID' },
+      { fallbackCode: 'REGISTRY_QUEUE_CONFIGURATION_INVALID' },
     ).code;
   }
-  if (!maintenanceConfigurationValid) {
-    maintenanceConfigurationFailureCode ??=
-      'REGISTRY_MAINTENANCE_ORIGIN_MISMATCH';
-    blockers.push('REGISTRY_MAINTENANCE_CONFIGURATION_INVALID');
+  if (!registryQueueConfigurationValid) {
+    registryQueueConfigurationFailureCode ??=
+      'REGISTRY_QUEUE_CONFIGURATION_INVALID';
+    blockers.push('REGISTRY_QUEUE_CONFIGURATION_INVALID');
   }
 
   const readinessSecret = environment.DAOYUAN_PRODUCTION_READINESS_SECRET;
@@ -418,8 +409,8 @@ async function readRuntimePreflightEvidence(
   }
   return Object.freeze({
     origin,
-    maintenanceConfigurationValid,
-    maintenanceConfigurationFailureCode,
+    registryQueueConfigurationValid,
+    registryQueueConfigurationFailureCode,
     healthStatus: health.status,
     healthFailureCode: health.failureCode,
     readinessStatus: readiness.status,
@@ -453,7 +444,7 @@ function countWorkshopBusinessRows(
   rowCounts: readonly Readonly<{ table: string; count: string }>[],
 ): number {
   const registryTables = new Set<string>(
-    emptyCloudflareRegistryRebuildTableNames,
+    workshopRebaselineRegistryTableNames,
   );
   const count = rowCounts.reduce((total, row) => (
     total + (registryTables.has(row.table) ? 0 : Number(row.count))
@@ -487,7 +478,6 @@ function isCertifiedEmptyRegistry(
     && input.database.registry.snapshotCount === 1
     && input.database.registry.descriptorCount === 1
     && input.database.registry.indexObjectCount === 1
-    && input.database.registry.releaseStateCount === 0
     && input.database.registry.publicationRequestCount === 1
     && publicKeys.length === 1
     && publicKeys[0]?.startsWith(input.contract.registryIndexPrefix) === true
@@ -508,8 +498,6 @@ function cloudflareCollectionFailure(
       workerName: contract.workerName,
       publicBucketName: contract.publicBucketName,
       privateBucketName: contract.privateBucketName,
-      quarantineBucketName: contract.quarantineBucketName,
-      quarantinePrefix: contract.quarantinePrefix,
       hyperdriveId: contract.hyperdriveId,
       validationWorkflowName: contract.validationWorkflowName,
       publicationWorkflowName: contract.publicationWorkflowName,
@@ -549,10 +537,19 @@ export async function runWorkshopRebaseline(
     ...injectedEnvironment,
     ...isolatedCloudflareEnvironment,
   });
+  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_ACCOUNT_ID',
+  ));
+  const cloudflareApiToken = requiredEnvironmentValue(
+    environment,
+    'CLOUDFLARE_API_TOKEN',
+  );
   const runtimePreflight = await readRuntimePreflightEvidence(
     target,
     environment,
     command.allowRegistryUnready,
+    { accountId: cloudflareAccountId, apiToken: cloudflareApiToken },
   );
   collectionBlockers.push(...runtimePreflight.blockers);
   const projectId = projectIdSchema.parse(requiredEnvironmentValue(
@@ -588,10 +585,6 @@ export async function runWorkshopRebaseline(
 
   let cloudflareProvider: WorkshopRebaselineCloudflareEvidence | null = null;
   let cloudflareProviderFailureCode: string | null = null;
-  const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
-    environment,
-    'CLOUDFLARE_ACCOUNT_ID',
-  ));
   const r2AccountId = accountIdSchema.parse(requiredEnvironmentValue(
     environment,
     'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
@@ -604,10 +597,7 @@ export async function runWorkshopRebaseline(
       contract,
       {
         accountId: cloudflareAccountId,
-        apiToken: requiredEnvironmentValue(
-          environment,
-          'CLOUDFLARE_API_TOKEN',
-        ),
+        apiToken: cloudflareApiToken,
       },
     );
   } catch (error) {
@@ -638,6 +628,7 @@ export async function runWorkshopRebaseline(
     if (control !== null) {
       try {
         assertWorkshopRebaselineControlTarget(control, {
+          operation: command.operation,
           target,
           endpointId: connectionIdentity.endpointId,
           roleName: connectionIdentity.roleName,
@@ -717,9 +708,6 @@ export async function runWorkshopRebaseline(
     const exactPurgeInventory = bucketsResolvedExactly
       ? 'verified' as const
       : 'unavailable' as const;
-    const emptyRegistryRebuild = await canRebuildEmptyRegistry()
-      ? 'available' as const
-      : 'unavailable' as const;
     const counterpartProjectId = environment[counterpartVariables.project];
     const counterpartIdentityCollision = counterpartProjectId === projectId;
     const cloudflareReadbackExact = cloudflareProvider !== null
@@ -740,6 +728,7 @@ export async function runWorkshopRebaseline(
     });
     const registryRebuildCheckpointCertified = certifiedEmptyRegistry
       && control !== null
+      && control.operation === 'destructive-reset'
       && (
         control.phase === 'registry-write-window'
         || control.phase === 'registry-rebuilt'
@@ -748,22 +737,34 @@ export async function runWorkshopRebaseline(
     const currentInventoryIsControlSubset = control === null
       || registryRebuildCheckpointCertified
       || (cloudflareProvider !== null
-        && inventoryIsAuthorizedSubset(
-          cloudflareProvider.buckets.public,
-          control.initialStorage.public,
-        )
-        && inventoryIsAuthorizedSubset(
-          cloudflareProvider.buckets.private,
-          control.initialStorage.private,
-          new Map([[
-            control.r2WriteProbeKey,
-            workshopRebaselineR2ProbeByteLength,
-          ]]),
-        ));
+        && (control.operation === 'asset-in-place'
+          && control.assetRawObjectKeys !== null
+          ? workshopRebaselineCloudflareRetainedInventoryIsExact({
+              initial: control.initialStorage.public,
+              current: cloudflareProvider.buckets.public,
+              removedKeys: new Set(),
+            })
+            && workshopRebaselineCloudflareRetainedInventoryIsExact({
+              initial: control.initialStorage.private,
+              current: cloudflareProvider.buckets.private,
+              removedKeys: new Set(control.assetRawObjectKeys),
+            })
+          : inventoryIsAuthorizedSubset(
+              cloudflareProvider.buckets.public,
+              control.initialStorage.public,
+            )
+            && inventoryIsAuthorizedSubset(
+              cloudflareProvider.buckets.private,
+              control.initialStorage.private,
+              new Map([[
+                control.r2WriteProbeKey,
+                workshopRebaselineR2ProbeByteLength,
+              ]]),
+            )));
     const businessRowCount = countWorkshopBusinessRows(
       preflight.data.rowCounts,
     );
-    const gate = evaluateWorkshopRebaselineGates(target, {
+    const baseGate = evaluateWorkshopRebaselineGates(target, {
       collectionBlockers,
       identity: {
         environment: target.environment,
@@ -812,7 +813,6 @@ export async function runWorkshopRebaseline(
       },
       capabilities: {
         exactPurgeInventory,
-        emptyRegistryRebuild,
       },
       expected: {
         targetJournalRows: expectedTargetJournal,
@@ -820,12 +820,54 @@ export async function runWorkshopRebaseline(
         targetCatalogTableCount: repository.catalogTableCount,
       },
     });
+    const assetMode = command.operation === 'asset-in-place';
+    const assetTargetVerifyOnly = assetMode
+      && baseGate.lineage === 'current-target'
+      && control === null
+      && fence.databaseDefaultReadOnly === 'off';
+    const assetTargetIrrelevantBlockers = new Set([
+      'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
+      'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
+      'DATABASE_HAS_OPEN_TRANSACTIONS',
+      'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
+    ]);
+    const assetBlockers = baseGate.blockers.filter(
+      (blocker) => !assetMode
+        || !assetTargetVerifyOnly
+        || !assetTargetIrrelevantBlockers.has(blocker),
+    );
+    const assetLineageUnsafe = assetMode && (
+      repository.migrations.at(-1)?.phase !== 'rebaseline'
+      || (!exactJournalRows(database.journalRows, expectedTargetJournal)
+        && !exactJournalRows(
+          database.journalRows,
+          expectedTargetJournal.slice(0, -1),
+        ))
+    );
+    if (assetLineageUnsafe) assetBlockers.push('ASSET_REBASELINE_LINEAGE_UNSAFE');
+    if (
+      assetMode
+      && control === null
+      && fence.databaseDefaultReadOnly !== 'off'
+    ) assetBlockers.push('UNOWNED_DATABASE_READ_ONLY_FENCE');
+    if (
+      assetTargetVerifyOnly
+      && cloudflareProvider?.deployment.compatible !== true
+    ) assetBlockers.push('COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED');
+    const gate = assetMode
+      ? Object.freeze({
+          ...baseGate,
+          state: assetTargetVerifyOnly ? 'complete' as const : baseGate.state,
+          disposition: assetBlockers.length === 0
+            ? assetTargetVerifyOnly
+              || baseGate.disposition === 'idempotent-verify-only'
+              ? 'idempotent-verify-only' as const
+              : 'rebaseline-plan-ready' as const
+            : 'blocked' as const,
+          blockers: Object.freeze([...new Set(assetBlockers)].sort()),
+        })
+      : baseGate;
 
-    const quarantineInventory = cloudflareProvider === null
-      ? null
-      : stableInventory(cloudflareProvider.buckets.private.objects.filter(
-          ({ key }) => key.startsWith(contract.quarantinePrefix),
-        ));
     const registryPointerInventory = cloudflareProvider === null
       ? null
       : stableInventory(cloudflareProvider.buckets.private.objects.filter(
@@ -844,6 +886,7 @@ export async function runWorkshopRebaseline(
       schemaVersion: 1 as const,
       data: Object.freeze({
         mode: command.mode,
+        operation: command.operation,
         mutationPerformed: false,
         observedAt: identity.observedAt,
         target: Object.freeze({
@@ -868,8 +911,6 @@ export async function runWorkshopRebaseline(
                   workerName: contract.workerName,
                   publicBucketName: contract.publicBucketName,
                   privateBucketName: contract.privateBucketName,
-                  quarantineBucketName: contract.quarantineBucketName,
-                  quarantinePrefix: contract.quarantinePrefix,
                   hyperdriveId: contract.hyperdriveId,
                   validationWorkflowName: contract.validationWorkflowName,
                   publicationWorkflowName: contract.publicationWorkflowName,
@@ -919,10 +960,11 @@ export async function runWorkshopRebaseline(
             ownershipPolicySafe: catalog.ownershipPolicySafe,
           }),
           resetPolicy: Object.freeze({
-            sourceLineage: 'fixed-target-source-agnostic',
+            sourceLineage: 'fixed-target-explicit-operation',
             exactEnvironmentIdentityRequired: true,
             exactBucketInventoryRequired: true,
-            emptyR2RequiredBeforeDatabaseReset: true,
+            emptyR2RequiredBeforeDatabaseReset:
+              !assetMode,
           }),
           expectedTarget: repository,
         }),
@@ -951,11 +993,6 @@ export async function runWorkshopRebaseline(
               accountId: cloudflareProvider.account.id,
               public: safeBucketSummary(cloudflareProvider.buckets.public),
               private: safeBucketSummary(cloudflareProvider.buckets.private),
-              quarantine: Object.freeze({
-                name: contract.quarantineBucketName,
-                prefix: contract.quarantinePrefix,
-                inventory: quarantineInventory,
-              }),
               authorization: Object.freeze({
                 publicUnledgered,
                 privateUnledgered,
@@ -991,7 +1028,6 @@ export async function runWorkshopRebaseline(
           history: Object.freeze({
             durableSnapshotRowCount: database.registry.snapshotCount,
             durableHeadRowCount: database.registry.headCount,
-            releaseStateRowCount: database.registry.releaseStateCount,
           }),
           objectLedgers: externalObjectLedgers.filter(
             ({ table }) => table.startsWith('workshop_registry_'),
@@ -1000,10 +1036,10 @@ export async function runWorkshopRebaseline(
         safety: Object.freeze({
           runtimePreflight: Object.freeze({
             origin: runtimePreflight.origin,
-            maintenanceConfigurationValid:
-              runtimePreflight.maintenanceConfigurationValid,
-            maintenanceConfigurationFailureCode:
-              runtimePreflight.maintenanceConfigurationFailureCode,
+            registryQueueConfigurationValid:
+              runtimePreflight.registryQueueConfigurationValid,
+            registryQueueConfigurationFailureCode:
+              runtimePreflight.registryQueueConfigurationFailureCode,
             healthStatus: runtimePreflight.healthStatus,
             healthFailureCode: runtimePreflight.healthFailureCode,
             readinessStatus: runtimePreflight.readinessStatus,
@@ -1017,7 +1053,7 @@ export async function runWorkshopRebaseline(
             status: fence.databaseDefaultReadOnly === 'on'
               ? 'database-read-only-fenced' as const
               : 'not-fenced' as const,
-            requirement: 'A persistent database-default read-only fence must cover the complete destructive window.',
+            requirement: 'A persistent database-default read-only fence must cover the complete mutation window.',
             observedActiveWorkflowCount: cloudflareProvider?.activeWorkflowCount ?? null,
             observedNonIdleClientConnections:
               preflight.data.activity.nonIdleClientConnections,
@@ -1044,20 +1080,38 @@ export async function runWorkshopRebaseline(
             guardTriggerCount: fence.guardTriggerCount,
           }),
           exactPurgeInventory,
-          emptyRegistryRebuild,
-          irreversibleBoundary: `Deleting ${target.environment} R2 objects or rebaselining the ${target.environment} database is irreversible without an explicit backup.`,
-          recoveryBoundary: `Keep ${target.environment} stopped after the first destructive action; recover only from a separately verified backup, never from ${counterpart} or another database.`,
+          irreversibleBoundary: `Only the explicit ${command.operation} plan may mutate ${target.environment} R2 or database state.`,
+          recoveryBoundary: `Keep ${target.environment} stopped after a failed mutation; never recover from ${counterpart} or another database.`,
         }),
         plan: Object.freeze({
           state: gate.state,
           disposition: gate.disposition,
           blockers: gate.blockers,
-          applySequence: createWorkshopRebaselineApplySequence(
-            target.environment,
-          ),
-          partialFailureBoundaries: createWorkshopRebaselineFailureBoundaries(
-            target.environment,
-          ),
+          applySequence: assetMode
+            ? Object.freeze([
+                'acquire-fixed-target-operator-lock',
+                'establish-persistent-database-read-only-fence',
+                'freeze-legacy-raw-pathnames-and-gc-outbox-identities',
+                'drain-legacy-upload-grants',
+                'delete-exact-legacy-raw-objects-and-verify-absence',
+                'verify-retained-r2-inventory',
+                'apply-and-reapply-current-migration-lineage',
+                'verify-catalog-worker-and-runtime-probes',
+                'release-write-fence',
+              ])
+            : createWorkshopRebaselineApplySequence(target.environment),
+          partialFailureBoundaries: assetMode
+            ? Object.freeze([
+                Object.freeze({
+                  after: 'legacy-raw-delete-or-head-failure',
+                  action: 'stop-before-migration-and-keep-write-fence',
+                }),
+                Object.freeze({
+                  after: 'migration-or-verification-failure',
+                  action: `keep-${target.environment}-stopped`,
+                }),
+              ])
+            : createWorkshopRebaselineFailureBoundaries(target.environment),
         }),
       }),
     });
@@ -1072,15 +1126,15 @@ export async function runWorkshopRebaseline(
         if (cloudflareProvider === null) {
           throw new Error('Workshop Cloudflare apply evidence is unavailable');
         }
-        const result = await executeWorkshopRebaseline({
+        const execute = assetMode
+          ? executeWorkshopAssetInPlaceRebaseline
+          : executeWorkshopRebaseline;
+        const result = await execute({
           target,
           contract,
           cloudflare: {
             accountId: cloudflareAccountId,
-            apiToken: requiredEnvironmentValue(
-              environment,
-              'CLOUDFLARE_API_TOKEN',
-            ),
+            apiToken: cloudflareApiToken,
             initialEvidence: cloudflareProvider,
           },
           database: {

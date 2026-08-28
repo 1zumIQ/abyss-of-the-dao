@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -8,16 +8,41 @@ import {
   type Page,
 } from '@playwright/test';
 
+import {
+  decodePublicRouteRegistryFixture,
+} from '../../http/public-route-registry-fixture-file';
+import {
+  PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE,
+} from './fixture-contract';
+
 const SCREENSHOT_DIRECTORY =
   '/tmp/daoyuan-workshop-public-production-screenshots';
-const FIXTURE_PACKAGE_PATH =
-  '/workshop/packages/'
-  + 'mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.http_semantics';
+const FIXTURE_PACKAGE_ID =
+  'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.http_semantics';
+const FIXTURE_PACKAGE_PATH = `/workshop/packages/${encodeURIComponent(
+  FIXTURE_PACKAGE_ID,
+)}`;
+const SESSION_PATHNAMES = [
+  '/api/auth/session',
+  '/workshop/api/auth/session',
+] as const;
 
-function captureBrowserErrors(page: Page): string[] {
+function captureBrowserErrors(
+  page: Page,
+  expectedMissingSessionOrigin?: string,
+): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') {
+    const locationUrl = message.location().url;
+    const expectedResponseFailure = message.type() === 'error'
+      && message.text().startsWith('Failed to load resource:')
+      && expectedMissingSessionOrigin !== undefined
+      && locationUrl.startsWith(expectedMissingSessionOrigin)
+      && new URL(locationUrl).pathname === SESSION_PATHNAMES[0];
+    if (
+      (message.type() === 'error' || message.type() === 'warning')
+      && !expectedResponseFailure
+    ) {
       errors.push(`${message.type()}: ${message.text()}`);
     }
   });
@@ -25,6 +50,33 @@ function captureBrowserErrors(page: Page): string[] {
     errors.push(`pageerror: ${error.message}`);
   });
   return errors;
+}
+
+async function routeFixtureRegistryIndex(
+  page: Page,
+  origin: string,
+): Promise<void> {
+  const fixturePath = process.env[PUBLIC_PRODUCTION_FIXTURE_PATH_VARIABLE];
+  if (!fixturePath) {
+    throw new Error('Public production Registry fixture is unavailable');
+  }
+  const fixture = decodePublicRouteRegistryFixture(
+    await readFile(fixturePath, 'utf8'),
+  );
+  const indexUrl = new URL(
+    fixture.indexPathname.slice(1),
+    fixture.contentBaseUrl,
+  ).toString();
+  await page.route(indexUrl, (route) => route.fulfill({
+    body: Buffer.from(fixture.indexBytes),
+    headers: {
+      'access-control-allow-origin': origin,
+      'cache-control': 'public, max-age=31536000, immutable',
+      'content-type': 'application/json',
+      etag: '"public-production-index"',
+    },
+    status: 200,
+  }));
 }
 
 async function expectHealthyViewport(page: Page): Promise<void> {
@@ -53,14 +105,141 @@ async function expectMinimumTouchTarget(
   expect(box?.height).toBeGreaterThanOrEqual(44);
 }
 
+async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
+  const title = page.getByRole('heading', {
+    level: 1,
+    name: /HTTP semantics fixture/u,
+  });
+  const registryStatus = page.getByRole('status').filter({
+    hasText: '当前目录内容可以浏览',
+  });
+  const backNavigation = page.getByRole('navigation', { name: '返回' });
+  const hero = page.locator('header').filter({ has: title });
+  const packageId = page.getByText(
+    `作品编号：${FIXTURE_PACKAGE_ID}`,
+    { exact: true },
+  );
+  const size = page.getByText(/^Size:/u);
+  const downloadCount = page.getByLabel(/下载量/u);
+  const actions = page.getByRole('group', { name: '此版本的安装方案' });
+  const actionStatus = page.getByRole('status').filter({
+    hasText: /未安装/u,
+  });
+  const contentComposition = page.getByRole('navigation', {
+    name: '内容构成',
+  });
+  const releaseContent = page.getByRole('status', {
+    name: '正在读取版本内容',
+  });
+
+  await expect(registryStatus).toBeVisible();
+  await expect(backNavigation).toBeVisible();
+  await expect(hero).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(packageId).toBeVisible();
+  await expect(size).toBeVisible();
+  await expect(downloadCount).toBeVisible();
+  await expect(actions).toBeVisible();
+  await expect(actionStatus).toBeVisible();
+  await expect(contentComposition).toBeVisible();
+  await expect(releaseContent).toBeVisible();
+
+  const [
+    registryStatusBox,
+    backNavigationBox,
+    heroBox,
+    titleBox,
+    packageIdBox,
+    sizeBox,
+    downloadCountBox,
+    actionsBox,
+    actionStatusBox,
+    contentCompositionBox,
+    releaseContentBox,
+  ] =
+    await Promise.all([
+      registryStatus.boundingBox(),
+      backNavigation.boundingBox(),
+      hero.boundingBox(),
+      title.boundingBox(),
+      packageId.boundingBox(),
+      size.boundingBox(),
+      downloadCount.boundingBox(),
+      actions.boundingBox(),
+      actionStatus.boundingBox(),
+      contentComposition.boundingBox(),
+      releaseContent.boundingBox(),
+    ]);
+  expect(registryStatusBox).not.toBeNull();
+  expect(backNavigationBox).not.toBeNull();
+  expect(heroBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(packageIdBox).not.toBeNull();
+  expect(sizeBox).not.toBeNull();
+  expect(downloadCountBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  expect(actionStatusBox).not.toBeNull();
+  expect(contentCompositionBox).not.toBeNull();
+  expect(releaseContentBox).not.toBeNull();
+
+  const mainBottom = packageIdBox!.y + packageIdBox!.height;
+  const asideBottom = Math.max(
+    actionStatusBox!.y + actionStatusBox!.height,
+    contentCompositionBox!.y + contentCompositionBox!.height,
+    downloadCountBox!.y + downloadCountBox!.height,
+  );
+  const heroBottom = heroBox!.y + heroBox!.height;
+
+  const releaseTopSpacing = backNavigationBox!.y - (
+    registryStatusBox!.y + registryStatusBox!.height
+  );
+  expect(releaseTopSpacing).toBeGreaterThanOrEqual(12);
+  expect(releaseTopSpacing).toBeLessThan(32);
+  expect(packageIdBox!.x).toBe(titleBox!.x);
+  expect(packageIdBox!.x + packageIdBox!.width).toBeLessThan(actionsBox!.x);
+  expect(actionsBox!.x).toBeGreaterThan(titleBox!.x);
+  expect(downloadCountBox!.y).toBeGreaterThan(
+    sizeBox!.y + sizeBox!.height,
+  );
+  expect(downloadCountBox!.x).toBeGreaterThan(
+    contentCompositionBox!.x + contentCompositionBox!.width,
+  );
+  expect(Math.min(
+    downloadCountBox!.y + downloadCountBox!.height,
+    contentCompositionBox!.y + contentCompositionBox!.height,
+  ) - Math.max(
+    downloadCountBox!.y,
+    contentCompositionBox!.y,
+  )).toBeGreaterThan(0);
+  expect(Math.abs(mainBottom - asideBottom)).toBeLessThan(48);
+  expect(heroBottom - Math.max(mainBottom, asideBottom)).toBeLessThan(24);
+  expect(releaseContentBox!.y - heroBottom).toBeGreaterThanOrEqual(0);
+  expect(releaseContentBox!.y - heroBottom).toBeLessThan(48);
+}
+
 test('the client preview surface is responsive and keyboard operable', async ({
   page,
 }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith('-config'));
-  const browserErrors = captureBrowserErrors(page);
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  const browserErrors = captureBrowserErrors(page, origin);
+  await routeFixtureRegistryIndex(page, origin);
+  const sessionResponses = Promise.all(SESSION_PATHNAMES.map(
+    (pathname) => page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.origin === origin && url.pathname === pathname;
+    }),
+  ));
   const response = await page.goto('/workshop/configurations');
 
   expect(response?.status()).toBe(200);
+  expect((await sessionResponses).map((sessionResponse) => (
+    sessionResponse.status()
+  ))).toEqual([404, 200]);
   await expect(page).toHaveTitle(/配置/u);
   await expectHealthyViewport(page);
 
@@ -131,6 +310,9 @@ test('the no-JavaScript public path defers directory filters to client state and
   await expectHealthyViewport(page);
 
   // 无 JS 的公开导航仍走真实 HTTP 页面:包详情页由服务端渲染。
+  if (testInfo.project.name === 'desktop-public-no-javascript') {
+    await page.setViewportSize({ width: 1_030, height: 1_078 });
+  }
   await page.goto(FIXTURE_PACKAGE_PATH);
   await expect(page).toHaveURL(FIXTURE_PACKAGE_PATH);
   await expect(
@@ -138,6 +320,9 @@ test('the no-JavaScript public path defers directory filters to client state and
       .filter({ hasText: 'HTTP semantics fixture' }),
   ).toBeVisible();
   await expectHealthyViewport(page);
+  if (testInfo.project.name === 'desktop-public-no-javascript') {
+    await expectCompactDesktopPackageHero(page);
+  }
   await saveScreenshot(page, testInfo.project.name);
   expect(browserErrors).toEqual([]);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
@@ -21,6 +22,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 const GRANT = 'grant.payload.signature';
 

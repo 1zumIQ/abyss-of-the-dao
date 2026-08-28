@@ -68,12 +68,6 @@ vi.mock('workflow', () => ({
   getWorkflowMetadata: () => ({ workflowRunId }),
 }));
 
-vi.mock('@/modules/publication/server', () => ({
-  WorkshopPublicationError: class WorkshopPublicationError extends Error {
-    readonly failure = safeFailure;
-  },
-}));
-
 vi.mock('@/modules/publication/workflow/step-service', () => ({
   getWorkshopPublicationWorkflowStepService: () => mockStepService,
   getWorkshopRegistryPublicationWorkflowStepService: () => mockRegistryStepService,

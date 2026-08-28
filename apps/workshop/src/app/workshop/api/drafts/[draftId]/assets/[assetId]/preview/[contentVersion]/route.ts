@@ -1,4 +1,6 @@
-import { workshopAssetHttpHandlers } from '@/app/workshop/api/assets/_lib/runtime-handlers';
+import {
+  workshopAssetPreviewHttpHandlers,
+} from '@/app/workshop/api/_lib/image-asset-preview-operations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +14,7 @@ export async function GET(
   context: DraftAssetContentVersionedPreviewRouteContext,
 ): Promise<Response> {
   const { draftId, assetId } = await context.params;
-  return workshopAssetHttpHandlers.getDraftAssetPreview(
+  return workshopAssetPreviewHttpHandlers.getDraftAssetPreview(
     request,
     Promise.resolve({ draftId, assetId }),
   );

@@ -41,6 +41,7 @@ const baseLore: LoreRecord = {
   enabled: true,
   sourceComment: '',
   rawText: '境界体系用于描述修为层次。\n\n第二段不应进入短摘要。',
+  images: [],
 };
 
 describe('buildTermIndex', () => {

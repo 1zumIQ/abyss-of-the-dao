@@ -1,6 +1,6 @@
 'use client';
 
-import { postEmbedClose } from './EmbedModalBridge';
+import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
 
 type EmbedCloseSurfaceProps = {
   title: string;

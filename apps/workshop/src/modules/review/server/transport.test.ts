@@ -18,6 +18,9 @@ import {
   reviewTestIds,
 } from './test-fixtures';
 import {
+  authorRejectionCasTokenMatches,
+  projectAuthorRejectedRevisionTransport,
+  projectAuthorSubmissionRejectionTransport,
   projectReviewMarkdownPreview,
   projectReviewResolutionSummaryTransport,
   projectReviewSourcePreview,
@@ -48,7 +51,6 @@ function reviewDetail(draft = createReviewTestDraft()) {
     snapshotHash: hash,
     validationRunId: reviewTestIds.validationRunId,
     rulesetVersion: 'workshop-v1',
-    rulesetManifestHash: 'b'.repeat(64),
     reportHash: 'c'.repeat(64),
     contentHash: 'd'.repeat(64),
     packageId: content.package.id,
@@ -61,7 +63,6 @@ function reviewDetail(draft = createReviewTestDraft()) {
       displayName: content.package.displayName,
       ownerProfileId: viewerProfileId,
       submittedAt: '2026-07-19T00:00:00.000Z',
-      advisoryClaim: null,
     },
     content: submissionContentCodec.encode(content),
     validationReport: {
@@ -75,7 +76,6 @@ function reviewDetail(draft = createReviewTestDraft()) {
         snapshotHash: lineage.snapshotHash,
         catalogHash: 'f'.repeat(64),
         rulesetVersion: lineage.rulesetVersion,
-        rulesetManifestHash: lineage.rulesetManifestHash,
         status: 'completed',
         findings: [],
         summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
@@ -127,12 +127,55 @@ function reviewDetail(draft = createReviewTestDraft()) {
 }
 
 describe('Workshop review server transport', () => {
+  it('keeps the author rejection CAS opaque and bound to the exact snapshot', () => {
+    const rejection = {
+      decisionId: '01890d57-02d8-7cc1-98a1-123456789a10',
+      submissionId,
+      packageRecordId: reviewTestIds.packageRecordId,
+      workItemId: reviewTestIds.workItemId,
+      snapshotId: reviewTestIds.snapshotId,
+      snapshotHash: hash,
+      validationRunId: reviewTestIds.validationRunId,
+      rulesetVersion: 'workshop-v1',
+      reportHash: 'c'.repeat(64),
+      contentHash: 'd'.repeat(64),
+      packageId: `mod:pub_v1_${'b'.repeat(32)}.snow`,
+      version: '1.0.0',
+      reason: 'Clarify the summary.',
+      feedback: [],
+      decidedAt: '2026-07-19T00:10:00.000Z',
+    };
+    const projected = projectAuthorSubmissionRejectionTransport(rejection);
+
+    expect(projected).toEqual({
+      revisionCasToken: expect.stringMatching(/^rejection_cas_v1_/u),
+    });
+    expect(authorRejectionCasTokenMatches(
+      rejection,
+      projected.revisionCasToken,
+    )).toBe(true);
+    expect(authorRejectionCasTokenMatches(
+      { ...rejection, snapshotHash: 'f'.repeat(64) },
+      projected.revisionCasToken,
+    )).toBe(false);
+    expect(projectAuthorRejectedRevisionTransport({
+      revisedFromSubmissionId: submissionId,
+      packageRecordId: reviewTestIds.packageRecordId,
+      workItemId: reviewTestIds.workItemId,
+      draftId: reviewTestIds.draftId,
+      revision: 0,
+      reason: rejection.reason,
+      feedback: [],
+      createdAt: '2026-07-19T00:11:00.000Z',
+    })).toEqual({ draftId: reviewTestIds.draftId });
+  });
+
   it('keeps frozen bodies and lineage hashes out of the initial overview', () => {
     const detail = reviewDetail(authoringDraftDataSchemaV1.parse({
       ...createReviewTestDraft(),
       readme: 'Private body marker',
     }));
-    const overview = projectReviewSubmissionDetailTransport(detail, viewerProfileId);
+    const overview = projectReviewSubmissionDetailTransport(detail);
     const serialized = JSON.stringify(overview);
 
     expect(overview.contentSummary).toMatchObject({ entryCount: 1, hasReadme: true });

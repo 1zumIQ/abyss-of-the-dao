@@ -221,10 +221,6 @@ async function createHarness(options: Readonly<{
     status: 'published',
     descriptor: previousDescriptor.descriptor,
     descriptorHash: previousDescriptor.identity.sha256,
-    signatureAlgorithm: 'Ed25519',
-    signingKeyId: signingKey.keyId,
-    descriptorCreatedAt: previousDescriptor.descriptor.createdAt,
-    descriptorExpiresAt: previousDescriptor.descriptor.expiresAt,
     expectedCurrentEtag: null,
     expectedHeadRevision: null,
     publishedPointerEtag: 'pointer-1',
@@ -391,10 +387,6 @@ async function createHarness(options: Readonly<{
         status: 'building',
         descriptor: null,
         descriptorHash: null,
-        signatureAlgorithm: null,
-        signingKeyId: null,
-        descriptorCreatedAt: null,
-        descriptorExpiresAt: null,
         expectedCurrentEtag: head.currentEtag,
         expectedHeadRevision: head.revision,
         publishedPointerEtag: null,
@@ -436,10 +428,6 @@ async function createHarness(options: Readonly<{
         status: 'ready',
         descriptor,
         descriptorHash: sha256Canonical(descriptor),
-        signatureAlgorithm: 'Ed25519',
-        signingKeyId: descriptor.signature.keyId,
-        descriptorCreatedAt: descriptor.createdAt,
-        descriptorExpiresAt: descriptor.expiresAt,
         objectsVerifiedAt: NOW,
       };
       return snapshot;
@@ -546,8 +534,6 @@ async function createHarness(options: Readonly<{
       head: unsupported,
       put: unsupported,
       delete: unsupported,
-      issueUploadGrant: unsupported,
-      handleUpload: unsupported,
     },
   } satisfies WorkshopBlobPlatformPort;
 

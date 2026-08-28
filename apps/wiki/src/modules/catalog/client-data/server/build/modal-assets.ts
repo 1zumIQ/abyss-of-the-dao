@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
-import { projectCharacterAssetOrigin } from '@/modules/catalog/character/query';
+import { projectManagedImagesToAssetOrigin } from '@/modules/catalog/images/server/managed-image-origin';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import {
   MODAL_ASSETS_MANIFEST_SCHEMA_VERSION,
@@ -161,8 +161,15 @@ async function getCharacterAssetResource(
     }
 
     return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
+      type: 'wiki',
       sourceVersion: version,
-      character: projectCharacterAssetOrigin(file.character, resolveBuildAssetOrigin()),
+      character: {
+        ...file.character,
+        images: projectManagedImagesToAssetOrigin(
+          file.character.images,
+          resolveBuildAssetOrigin(),
+        ),
+      },
       versionsWithCharacter: availability.versions,
     });
   });

@@ -1,0 +1,194 @@
+/* --- Character Detail Navigation Arrows --- */
+.l-modal-wrapper:not(.c-modal-frame__wrapper) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(77.5rem, 100%);
+  height: var(--modal-desktop-height);
+  pointer-events: none;
+}
+
+.c-modal-frame__wrapper:has(> .c-character-modal) {
+  inline-size: min(77.5rem, 100%);
+  block-size: var(--modal-desktop-height);
+  pointer-events: none;
+}
+
+.c-character-modal,
+.c-modal-wrapper__desktop-nav-btn,
+.c-modal-wrapper__mobile-nav-row {
+  pointer-events: auto;
+}
+
+.c-modal-wrapper__desktop-nav-btn {
+  --modal-nav-btn-bg: color-mix(in srgb, var(--panel) 75%, transparent);
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-modal-nav);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 25%, transparent);
+  border-radius: 50%;
+  color: var(--gold-bright);
+  background: var(--modal-nav-btn-bg);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  backdrop-filter: blur(0.25rem);
+  -webkit-backdrop-filter: blur(0.25rem);
+}
+
+.c-modal-wrapper__desktop-nav-btn:hover:not(:disabled) {
+  --modal-nav-btn-bg: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
+  color: var(--gold-bright);
+  transform: translateY(-50%) scale(1.08);
+}
+
+.c-modal-wrapper__desktop-nav-btn:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.c-modal-wrapper__desktop-nav-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+  border-color: color-mix(in srgb, var(--gold-bright) 10%, transparent);
+  color: var(--text-muted);
+}
+
+.c-modal-wrapper__desktop-nav-btn--prev {
+  right: 100%;
+  margin-right: 1.5rem;
+}
+
+.c-modal-wrapper__desktop-nav-btn--next {
+  left: 100%;
+  margin-left: 1.5rem;
+}
+
+.c-modal-wrapper__mobile-nav-row {
+  display: none;
+}
+
+.c-modal-wrapper__mobile-nav-overlay-btn {
+  display: none;
+}
+
+/* Responsive adjustment for narrower desktop viewports */
+@media (max-width: 86.5rem) {
+  .c-modal-wrapper__desktop-nav-btn--prev {
+    right: auto;
+    left: 1rem;
+    margin-right: 0;
+  }
+
+  .c-modal-wrapper__desktop-nav-btn--next {
+    left: auto;
+    right: 1rem;
+    margin-left: 0;
+  }
+}
+
+/* Mobile viewports */
+@media (max-width: 45rem) {
+  .l-modal-wrapper:not(.c-modal-frame__wrapper) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
+    flex-shrink: 0;
+  }
+
+  .c-modal-frame__wrapper:has(> .c-character-modal) {
+    flex-direction: column;
+    gap: 0.5rem;
+    inline-size: 100%;
+    block-size: auto;
+    flex-shrink: 0;
+  }
+
+  .c-modal-wrapper__desktop-nav-btn {
+    display: none;
+  }
+
+  .c-modal-wrapper__mobile-nav-overlay-btn {
+    display: none;
+  }
+
+  .c-modal-wrapper__mobile-nav-overlay-btn:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.92);
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+  }
+
+  .c-modal-wrapper__mobile-nav-overlay-btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+  }
+
+  .c-modal-wrapper__mobile-nav-overlay-btn--prev {
+    left: 0.5rem;
+  }
+
+  .c-modal-wrapper__mobile-nav-overlay-btn--next {
+    right: 0.5rem;
+  }
+}
+
+/* Card slide transition animations. */
+.c-character-modal {
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.16s ease;
+}
+
+@media (max-width: 45rem) {
+  /* Portrait changes interpolate one typed length consumed by the frame and
+   * its direct media child; responsive.css stops inheritance at that edge. */
+  .c-character-modal {
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
+      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.16s ease;
+  }
+
+  /* Collapse/expand also changes the viewport-capped outer frame. */
+  .c-character-modal:is(.is-collapsed, .is-expanding) {
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
+      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      height var(--modal-media-motion),
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.16s ease;
+  }
+}
+
+.c-character-modal.is-exit-left {
+  transform: translateX(-100vw) rotate(-6deg);
+  opacity: 0;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-modal-wrapper__desktop-nav-btn {
+  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
+}
+
+/* Kept last: must win over the frame transition list above for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .c-character-modal {
+    transition: none;
+  }
+}

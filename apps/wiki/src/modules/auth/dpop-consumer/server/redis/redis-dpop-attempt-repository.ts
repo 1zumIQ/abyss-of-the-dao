@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   boundDpopAttemptCodec,
   dpopCompactJwtSchema,
   type BoundDpopAttemptEnvelope,
@@ -23,7 +24,7 @@ import type {
 } from '../dpop-attempt-repository';
 
 const DPOP_ATTEMPT_REDIS_DEADLINE_MS = 2_000;
-export const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 1 as const;
+export const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 2 as const;
 
 const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const completionSchema = z.discriminatedUnion('ok', [
@@ -62,15 +63,16 @@ export const CLAIM_DPOP_ATTEMPT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return nil end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
-if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 1 then return nil end
+if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 2 then return nil end
 local data = envelope.data
 if type(data) ~= 'table' or data.status ~= 'created' then return nil end
 local attempt = data.attempt
-if type(attempt) ~= 'table' or attempt.schemaVersion ~= 1 or type(attempt.data) ~= 'table' then return nil end
+if type(attempt) ~= 'table' or attempt.schemaVersion ~= 2 or type(attempt.data) ~= 'table' then return nil end
 if attempt.data.attemptId ~= ARGV[1] then return nil end
+if attempt.data.legalVersion ~= ARGV[2] then return nil end
 if type(data.secretDigest) ~= 'string' then return nil end
 local next_value = {
-  schemaVersion = 1,
+  schemaVersion = 2,
   data = {
     status = 'started',
     attempt = attempt,
@@ -85,19 +87,20 @@ export const COMPLETE_DPOP_ATTEMPT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
-if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 1 then return 0 end
+if not decoded_ok or type(envelope) ~= 'table' or envelope.schemaVersion ~= 2 then return 0 end
 local data = envelope.data
 if type(data) ~= 'table' or data.status ~= 'started' or type(data.attempt) ~= 'table' then return 0 end
 local binding_ok, binding = pcall(cjson.decode, ARGV[1])
-if not binding_ok or type(binding) ~= 'table' or binding.schemaVersion ~= 1 then return 0 end
+if not binding_ok or type(binding) ~= 'table' or binding.schemaVersion ~= 2 then return 0 end
 if type(binding.data) ~= 'table' or type(data.attempt.data) ~= 'table' then return 0 end
 if binding.data.attemptId ~= data.attempt.data.attemptId
   or binding.data.consumerPolicyId ~= data.attempt.data.consumerPolicyId
-  or binding.data.jkt ~= data.attempt.data.jkt then return 0 end
+  or binding.data.jkt ~= data.attempt.data.jkt
+  or binding.data.legalVersion ~= data.attempt.data.legalVersion then return 0 end
 local result_ok, result = pcall(cjson.decode, ARGV[2])
 if not result_ok or type(result) ~= 'table' then return 0 end
 local next_value = {
-  schemaVersion = 1,
+  schemaVersion = 2,
   data = {
     status = 'completed',
     attempt = data.attempt,
@@ -167,7 +170,7 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
   async claim(attemptId: string): Promise<BoundDpopAttemptEnvelope | null> {
     return decodeClaimedAttempt(await this.claimScript.execute(
       [this.attemptKey(attemptId)],
-      [attemptId],
+      [attemptId, DAOYUAN_WIKI_LEGAL_VERSION],
     ));
   }
 
@@ -192,7 +195,7 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
   }
 
   private attemptKey(attemptId: string): string {
-    return `daoyuan:auth:${this.config.environment}:dpop-attempt:v1:${attemptId}`;
+    return `daoyuan:auth:${this.config.environment}:dpop-attempt:v2:${attemptId}`;
   }
 }
 

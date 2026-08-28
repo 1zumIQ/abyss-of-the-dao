@@ -803,17 +803,9 @@ function assertResourceClosure(
   const referenced = new Set(
     workshopDymodPackageReleaseRootAssetIds(document.assets),
   );
-  for (const entry of Object.values(document.entries)) {
-    if (entry.type === 'regex') continue;
-    for (const image of entry.content.images) {
-      const assetId = assetIdByUrl.get(image.url);
-      if (!assetId) fail();
-      referenced.add(assetId);
-    }
-  }
   try {
-    if (document.readme !== null) {
-      const inspection = inspectWorkshopMarkdownResources(document.readme);
+    const addMarkdownReferences = (source: string) => {
+      const inspection = inspectWorkshopMarkdownResources(source);
       if (inspection.rawHtmlRanges.length > 0) fail();
       for (const reference of inspection.references) {
         const assetId = assetIdByUrl.get(reference.destination);
@@ -826,6 +818,18 @@ function assertResourceClosure(
           fail();
         }
       }
+    };
+    for (const entry of Object.values(document.entries)) {
+      if (entry.type === 'regex') continue;
+      for (const image of entry.content.images) {
+        const assetId = assetIdByUrl.get(image.url);
+        if (!assetId) fail();
+        referenced.add(assetId);
+      }
+      addMarkdownReferences(entry.content.worldbook.content);
+    }
+    if (document.readme !== null) {
+      addMarkdownReferences(document.readme);
     }
     for (const css of Object.values(document.styles)) {
       const inspection = inspectWorkshopCssResources(css);

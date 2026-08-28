@@ -27,7 +27,11 @@ export type WorkshopModerationPersistenceFailureCode =
   | 'MODERATION_DATA_INTEGRITY_FAILED';
 
 export type WorkshopModerationPersistenceResult =
-  | Readonly<{ ok: true; value: WorkshopPackageModerationMutationV1 }>
+  | Readonly<{
+      ok: true;
+      value: WorkshopPackageModerationMutationV1;
+      registryRequestId: string | null;
+    }>
   | Readonly<{ ok: false; code: WorkshopModerationPersistenceFailureCode }>;
 
 export type WorkshopModerationPersistence<Transaction> = Readonly<{

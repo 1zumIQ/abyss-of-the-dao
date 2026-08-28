@@ -14,9 +14,9 @@ import {
 import {
   characterPrimaryPortraitFor,
   type CharacterData,
-  type CharacterImage,
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
+import type { ManagedImage } from '@daoyuan/catalog/images';
 import {
   APPLAUSE_CHARACTERS,
   applauseCharacterRegistryCodec,
@@ -56,8 +56,11 @@ import {
   applySourceImageOverrides,
   appendSourceImageHistory,
   discoverSourceImages,
-  flattenSourceImages,
+  flattenSourceImageDomains,
   resolveSourceImageCharacterNames,
+  resolveSourceImageLoreTitles,
+  type SourceImageDomains,
+  type SourceImageEntry,
   type SourceImageMap,
 } from '../images/portrait-sources';
 import { getOwnRecordValue } from '../own-record';
@@ -360,10 +363,10 @@ function buildManifestUsageIndex(
   return index;
 }
 
-function projectCharacterImage(
+function projectManagedImage(
   sourceImage: SourceImageMap[string][number],
   entry: ImageAssetManifestEntry,
-): CharacterImage {
+): ManagedImage {
   return {
     theme: sourceImage.theme,
     tags: [...sourceImage.tags],
@@ -380,11 +383,18 @@ function projectCharacterImage(
   };
 }
 
-export function applyImageAssetManifest(
-  data: ExtractedCharacterData,
-  sourceImages: SourceImageMap,
+type ManagedImageProjector = (
+  entityType: SourceImageEntry['entityType'],
+  name: string,
+  index: number,
+  sourceImage: SourceImageMap[string][number],
+) => ManagedImage;
+
+function createManagedImageProjector(
+  version: ConcreteVersionKey,
+  sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
-): CatalogArtifactData {
+): ManagedImageProjector {
   const expectedProfile = createImageProfileFingerprint();
   if (manifest.profileFingerprint !== expectedProfile) {
     throw new Error(
@@ -395,61 +405,59 @@ export function applyImageAssetManifest(
   }
 
   const usageIndex = buildManifestUsageIndex(manifest);
-  const expectedUsageKeys = new Set(
-    flattenSourceImages(data.sourceVersion, sourceImages).map((entry) => (
-      manifestUsageKey(
-        entry.version,
-        entry.name,
-        entry.index,
-      )
-    )),
-  );
-  const characterNames = new Set(data.characters.map(({ name }) => name));
-  for (const name of Object.keys(sourceImages)) {
-    if (!characterNames.has(name)) {
-      throw new Error(`${data.sourceVersion} images reference unknown character: ${name}`);
-    }
-  }
+  const sourceEntries = flattenSourceImageDomains(version, sourceImages);
+  const expectedUsageKeys = new Set(sourceEntries.map((entry) => (
+    manifestUsageKey(entry.version, entry.name, entry.index)
+  )));
   for (const entry of Object.values(manifest.entries)) {
     for (const usage of entry.usages) {
-      if (usage.version !== data.sourceVersion) continue;
-      const key = manifestUsageKey(
-        usage.version,
-        usage.name,
-        usage.index,
-      );
+      if (usage.version !== version) continue;
+      const key = manifestUsageKey(usage.version, usage.name, usage.index);
       if (!expectedUsageKeys.has(key)) {
         throw new Error(`Image Manifest contains stale usage: ${key}`);
       }
     }
   }
 
+  return (entityType, name, index, sourceImage) => {
+    const key = manifestUsageKey(version, name, index);
+    const manifestEntry = usageIndex.get(key);
+    if (!manifestEntry) {
+      throw new Error(`Image Manifest is missing usage for ${entityType}: ${key}`);
+    }
+    if (manifestEntry.sourceUrl !== sourceImage.url) {
+      throw new Error(
+        `Image Manifest source mismatch for ${entityType} ${key}: expected ${
+          sourceImage.url
+        }, got ${manifestEntry.sourceUrl}`,
+      );
+    }
+    return projectManagedImage(sourceImage, manifestEntry);
+  };
+}
+
+function projectCharacterImages(
+  data: ExtractedCharacterData,
+  sourceImages: SourceImageMap,
+  projector: ManagedImageProjector,
+): CatalogArtifactData {
+  const characterNames = new Set(data.characters.map(({ name }) => name));
+  for (const name of Object.keys(sourceImages)) {
+    if (!characterNames.has(name)) {
+      throw new Error(`${data.sourceVersion} images reference unknown character: ${name}`);
+    }
+  }
+
   const characters = data.characters.map((character) => {
     const images = (getOwnRecordValue(sourceImages, character.name) ?? []).map(
-      (sourceImage, index) => {
-          const key = manifestUsageKey(
-            data.sourceVersion,
-            character.name,
-            index,
-          );
-          const manifestEntry = usageIndex.get(key);
-          if (!manifestEntry) {
-            throw new Error(`Image Manifest is missing usage: ${key}`);
-          }
-          if (manifestEntry.sourceUrl !== sourceImage.url) {
-            throw new Error(
-              `Image Manifest source mismatch for ${key}: expected ${sourceImage.url}, got ${
-                manifestEntry.sourceUrl
-              }`,
-            );
-          }
-          return projectCharacterImage(sourceImage, manifestEntry);
-        },
+      (sourceImage, index) => projector(
+        'character',
+        character.name,
+        index,
+        sourceImage,
+      ),
     );
-    return {
-      ...character,
-      images,
-    };
+    return { ...character, images };
   });
 
   return {
@@ -470,6 +478,62 @@ export function applyImageAssetManifest(
       ).length,
     },
     characters,
+  };
+}
+
+function projectLoreImages(
+  data: LoreData,
+  sourceImages: SourceImageMap,
+  projector: ManagedImageProjector,
+): LoreData {
+  const loreTitles = new Set<string>();
+  for (const entry of data.entries) {
+    if (loreTitles.has(entry.title) && Object.hasOwn(sourceImages, entry.title)) {
+      throw new Error(
+        `${data.sourceVersion} sect image title is ambiguous: ${entry.title}`,
+      );
+    }
+    loreTitles.add(entry.title);
+  }
+  for (const title of Object.keys(sourceImages)) {
+    if (!loreTitles.has(title)) {
+      throw new Error(`${data.sourceVersion} images reference unknown Lore title: ${title}`);
+    }
+  }
+
+  return {
+    ...data,
+    entries: data.entries.map((entry) => ({
+      ...entry,
+      images: (getOwnRecordValue(sourceImages, entry.title) ?? []).map(
+        (sourceImage, index) => projector(
+          'sect',
+          entry.title,
+          index,
+          sourceImage,
+        ),
+      ),
+    })),
+  };
+}
+
+export function applyImageAssetManifest(
+  characterData: ExtractedCharacterData,
+  loreData: LoreData,
+  sourceImages: SourceImageDomains,
+  manifest: ImageAssetManifest,
+): Readonly<{ characters: CatalogArtifactData; lore: LoreData }> {
+  if (characterData.sourceVersion !== loreData.sourceVersion) {
+    throw new Error('Character and Lore image projections must use the same source version');
+  }
+  const projector = createManagedImageProjector(
+    characterData.sourceVersion,
+    sourceImages,
+    manifest,
+  );
+  return {
+    characters: projectCharacterImages(characterData, sourceImages.character, projector),
+    lore: projectLoreImages(loreData, sourceImages.sect, projector),
   };
 }
 
@@ -958,12 +1022,18 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
     });
     return [
       version,
-      appendSourceImageHistory(
-        applySourceImageOverrides(discovered, manualOverlays.sourceImages[version]),
-        manualOverlays.historyImages[version],
-      ),
+      {
+        character: appendSourceImageHistory(
+          applySourceImageOverrides(
+            discovered.character,
+            manualOverlays.sourceImages[version],
+          ),
+          manualOverlays.historyImages[version],
+        ),
+        sect: discovered.sect,
+      },
     ];
-  })) as Record<ConcreteVersionKey, SourceImageMap>;
+  })) as Record<ConcreteVersionKey, SourceImageDomains>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
     ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
@@ -998,17 +1068,32 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
       manualOverlays.textReplacements,
       extractionConfig,
     );
-    const sourceImages = resolveSourceImageCharacterNames(
-      discoveredSourceImages[version],
-      data.characters,
-      `${version} source images`,
+    const loreData = buildLoreData(
+      sources[version],
+      generatedAt,
+      version,
+      extractionConfig,
     );
-    datasets[version] = applyImageAssetManifest(
+    const sourceImages: SourceImageDomains = {
+      character: resolveSourceImageCharacterNames(
+        discoveredSourceImages[version].character,
+        data.characters,
+        `${version} character source images`,
+      ),
+      sect: resolveSourceImageLoreTitles(
+        discoveredSourceImages[version].sect,
+        loreData.entries,
+        `${version} sect source images`,
+      ),
+    };
+    const imageProjection = applyImageAssetManifest(
       data,
+      loreData,
       sourceImages,
       imageAssetManifest,
     );
-    loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
+    datasets[version] = imageProjection.characters;
+    loreDatasets[version] = imageProjection.lore;
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
     const termSummaryFile = readTermSummaryFile(termSummaryOutputPath(packageRoot, version));
     const termIndex = buildTermIndex({

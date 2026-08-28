@@ -15,6 +15,7 @@ import {
   normalizedTextSchema,
   projectPublishedWorldbookEntityV1,
   resolvePackageResourceReference,
+  WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
 } from '@/modules/content/domain';
 import {
   inspectCssResourceReferences,
@@ -92,6 +93,7 @@ export const dymodContentCompilerErrorCodeSchema = z.enum([
   'ASSET_CLOSURE_INVALID',
   'PUBLIC_BLOB_CLOSURE_INVALID',
   'README_RAW_HTML_FORBIDDEN',
+  'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
   'CSS_IMPORT_FORBIDDEN',
   'RESOURCE_REFERENCE_INVALID',
   'CONTENT_SERIALIZATION_FAILED',
@@ -109,6 +111,7 @@ const ERROR_MESSAGES = {
   ASSET_CLOSURE_INVALID: 'Dymod asset references are not closed',
   PUBLIC_BLOB_CLOSURE_INVALID: 'Dymod public Blob metadata is not closed',
   README_RAW_HTML_FORBIDDEN: 'Dymod README raw HTML is forbidden',
+  ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN: 'Dymod entry Markdown raw HTML is forbidden',
   CSS_IMPORT_FORBIDDEN: 'Dymod CSS imports are forbidden',
   RESOURCE_REFERENCE_INVALID: 'Dymod resource reference is invalid',
   CONTENT_SERIALIZATION_FAILED: 'Dymod content serialization failed',
@@ -267,15 +270,16 @@ function resolveAssetDestination(
   throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID');
 }
 
-function compileReadme(
+function compilePackageMarkdown(
   source: string,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
+  rawHtmlErrorCode: 'README_RAW_HTML_FORBIDDEN' | 'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
 ): string {
   try {
     const inspection = inspectMarkdownResourceReferences(source);
     if (inspection.rawHtmlRanges.length > 0) {
-      throw new DymodContentCompilerError('README_RAW_HTML_FORBIDDEN');
+      throw new DymodContentCompilerError(rawHtmlErrorCode);
     }
     for (const reference of inspection.references) {
       if (
@@ -284,14 +288,22 @@ function compileReadme(
       ) {
         continue;
       }
-      const asset = resolveAssetDestination(README_PATH, reference.destination, assetsByPath);
+      const asset = resolveAssetDestination(
+        WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+        reference.destination,
+        assetsByPath,
+      );
       referencedAssetIds.add(asset.assetId);
     }
     const compiled = transformMarkdownResourceReferences({
       source,
       transformDestination(destination) {
         if (isSafeWorkshopMarkdownExternalLink(destination)) return null;
-        return resolveAssetDestination(README_PATH, destination, assetsByPath).url;
+        return resolveAssetDestination(
+          WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+          destination,
+          assetsByPath,
+        ).url;
       },
     }).source;
     return normalizedTextSchema.parse(compiled);
@@ -349,13 +361,26 @@ function defaultEnabled(entry: SubmissionContentDataV1['entries'][string]): bool
 function compileEntryContent(
   entry: SubmissionContentDataV1['entries'][string],
   assetsById: ReadonlyMap<string, ResolvedAsset>,
+  assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
 ): DymodEntryDocumentV1 {
   if (entry.type === 'regex') return entry.content;
 
   try {
+    const compiledContent = compilePackageMarkdown(
+      entry.content.worldbook.content,
+      assetsByPath,
+      referencedAssetIds,
+      'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
+    );
     const projection = projectPublishedWorldbookEntityV1(
-      entry.content,
+      {
+        ...entry.content,
+        worldbook: {
+          ...entry.content.worldbook,
+          content: compiledContent,
+        },
+      },
       (assetId) => {
         const asset = assetsById.get(assetId);
         if (asset === undefined) {
@@ -438,6 +463,7 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
     const publishedContent = compileEntryContent(
       entry,
       assetsById,
+      assetsByPath,
       referencedAssetIds,
     );
     files.push(Object.freeze({
@@ -458,7 +484,12 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
 
   let readme: string | null = null;
   if (content.readme !== null) {
-    readme = compileReadme(content.readme, assetsByPath, referencedAssetIds);
+    readme = compilePackageMarkdown(
+      content.readme,
+      assetsByPath,
+      referencedAssetIds,
+      'README_RAW_HTML_FORBIDDEN',
+    );
     files.push(Object.freeze({
       path: README_PATH,
       bytes: normalizedTextBytes(readme),

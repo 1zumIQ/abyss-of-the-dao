@@ -3,7 +3,6 @@ import 'server-only';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
@@ -51,31 +50,6 @@ export function createWorkshopValidationCatalogPort<Transaction>(
           'The current trusted Workshop catalog could not be frozen',
         );
       }
-    },
-  });
-}
-
-/** Useful for tests and code-owned immutable providers. */
-export function createStaticWorkshopValidationCatalogPort<Transaction>(
-  catalog: TrustedCatalogSnapshotDataV1,
-): WorkshopValidationCatalogPort<Transaction> {
-  const frozen = freezeCatalog(catalog);
-  return Object.freeze({ readCurrent: async () => frozen });
-}
-
-/**
- * Runtime composition must supply the reviewed CardManifest/release catalog.
- * Failing explicitly is safer than validating every Draft against partial or
- * invented platform facts.
- */
-export function createUnavailableWorkshopValidationCatalogPort<Transaction>():
-WorkshopValidationCatalogPort<Transaction> {
-  return Object.freeze({
-    async readCurrent() {
-      throw new WorkshopValidationError(
-        'CATALOG_SNAPSHOT_FAILED',
-        'The trusted Workshop catalog provider is not configured',
-      );
     },
   });
 }

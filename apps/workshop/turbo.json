@@ -19,22 +19,7 @@
         "PUBLIC_SITE_ORIGIN",
         "SENTRY_DSN",
         "SOURCE_DATE_EPOCH",
-        "VERCEL_ENV",
-        "WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN"
-      ]
-    },
-    "test:affected": {
-      "cache": true,
-      "dependsOn": ["^typecheck"],
-      "env": [
-        "CI",
-        "NODE_ENV",
-        "TURBO_SCM_STATE"
-      ],
-      "passThroughEnv": ["TURBO_SCM_BASE"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/config/testing/**"
+        "VERCEL_ENV"
       ]
     },
     "test:resolver-wasm": {
@@ -45,27 +30,29 @@
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
     },
-    "test:runtime-inputs": {
+    "test:unit": {
+      "dependsOn": ["^typecheck"],
+      "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "!solver/target/**",
-        "!src/**/ui/**",
-        "!src/app/**/page.tsx",
-        "!src/app/**/layout.tsx",
-        "!src/app/**/loading.tsx",
-        "!src/app/**/error.tsx",
-        "!src/**/*.css"
+        "$TURBO_ROOT$/packages/config/testing/**"
       ]
     },
     "test:workflow": {
-      "dependsOn": ["test:runtime-inputs", "^typecheck"],
+      "dependsOn": ["^typecheck"],
       "env": ["CI", "NODE_ENV"],
-      "inputs": ["package.json", "vitest.workflow.config.ts"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
     },
     "test:workflow:cloudflare": {
-      "dependsOn": ["test:runtime-inputs", "^typecheck"],
+      "dependsOn": ["^typecheck"],
       "env": ["CI", "NODE_ENV"],
-      "inputs": ["package.json", "vitest.workers.config.ts"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ]
     }
   }
 }

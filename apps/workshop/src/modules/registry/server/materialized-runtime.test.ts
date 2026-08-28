@@ -6,7 +6,10 @@ import {
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
-import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
+import {
+  buildRegistryCurrentBlobPathname,
+  type WorkshopBlobReadStorePort,
+} from '@/platform/blob';
 
 import {
   createWorkshopMaterializedRegistryRuntime,
@@ -34,12 +37,13 @@ function response(
 function currentPointerStore(
   bytes: Uint8Array,
   declaredByteLength = bytes.byteLength,
-): WorkshopRegistryCurrentPointerStorePort {
+): WorkshopBlobReadStorePort<'private'> {
   return {
-    readFresh: vi.fn<WorkshopRegistryCurrentPointerStorePort['readFresh']>(async () => ({
+    access: 'private',
+    get: vi.fn<WorkshopBlobReadStorePort<'private'>['get']>(async (pathname) => ({
       stream: new Response(Uint8Array.from(bytes)).body!,
       metadata: {
-        pathname: 'workshop-static/registry/v1/current.json',
+        pathname,
         url: 'https://private-provider.example/current.json',
         contentType: 'application/json',
         contentDisposition: 'inline',
@@ -49,12 +53,6 @@ function currentPointerStore(
         uploadedAt: new Date('2026-07-20T00:00:00.000Z'),
       },
     })),
-    createIfAbsent: async () => {
-      throw new Error('not available in reader tests');
-    },
-    compareAndSwap: async () => {
-      throw new Error('not available in reader tests');
-    },
   };
 }
 
@@ -150,9 +148,10 @@ describe('Workshop materialized Registry SSR runtime', () => {
       descriptor: { trustDomain: 'preview', contentBaseUrl },
       index: { packages: [] },
     });
-    expect(pointerStore.readFresh).toHaveBeenCalledWith({
-      bodyTimeoutMs: 30_000,
-    });
+    expect(pointerStore.get).toHaveBeenCalledWith(
+      buildRegistryCurrentBlobPathname(),
+      { bodyTimeoutMs: 30_000 },
+    );
     expect(fetchImplementation).toHaveBeenCalledOnce();
     expect(fetchImplementation).toHaveBeenCalledWith(
       chain.indexUrl,

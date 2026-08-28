@@ -9,7 +9,7 @@ export * from './contracts';
 export * from './cursor';
 export * from './download-rankings';
 export * from './errors';
-export * from './maintenance-transport';
+export * from './metadata-queue-message';
 export * from './presentation';
 export * from './public-index-query';
 export * from './routes';

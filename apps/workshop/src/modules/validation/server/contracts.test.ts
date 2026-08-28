@@ -102,7 +102,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       staleReasons: [],
       isStale: false,
     };
@@ -157,6 +156,75 @@ describe('validation domain contracts', () => {
     }).success).toBe(false);
   });
 
+  it('distinguishes Workflow start failures from started execution failures', () => {
+    const snapshot = createValidValidationSnapshot();
+    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const identity = {
+      validationRunId: validationTestIds.validationRunId,
+      snapshotId: validationTestIds.snapshotId,
+      draftId: snapshot.draftId,
+      revision: snapshot.revision,
+      sourceDraftHash: snapshot.sourceDraftHash,
+      snapshotHash,
+      catalogHash: snapshot.catalogHash,
+      rulesetVersion: 'v1',
+    };
+    const readIdentity = {
+      ...identity,
+      staleReasons: [],
+      isStale: false,
+      queuedAt: '2026-07-18T00:00:00.000Z',
+      failedAt: '2026-07-18T00:00:01.000Z',
+      canSubmit: false as const,
+    };
+    const workflowStartReport = {
+      ...identity,
+      status: 'failed' as const,
+      failure: {
+        code: 'workflow_start_failed' as const,
+        message: 'Validation Workflow could not start',
+        retryable: true,
+      },
+    };
+    const executionReport = {
+      ...identity,
+      status: 'failed' as const,
+      failure: {
+        code: 'rule_execution_failed' as const,
+        message: 'Validation rule execution failed',
+        retryable: true,
+      },
+    };
+
+    expect(validationExecutionReportDataSchemaV1.safeParse(
+      workflowStartReport,
+    ).success).toBe(true);
+    expect(validationRunReadModelSchemaV1.safeParse({
+      ...readIdentity,
+      status: 'failed',
+      startedAt: null,
+      report: workflowStartReport,
+    }).success).toBe(true);
+    expect(validationRunReadModelSchemaV1.safeParse({
+      ...readIdentity,
+      status: 'failed',
+      startedAt: '2026-07-18T00:00:00.500Z',
+      report: workflowStartReport,
+    }).success).toBe(false);
+    expect(validationRunReadModelSchemaV1.safeParse({
+      ...readIdentity,
+      status: 'failed',
+      startedAt: null,
+      report: executionReport,
+    }).success).toBe(false);
+    expect(validationRunReadModelSchemaV1.safeParse({
+      ...readIdentity,
+      status: 'failed',
+      startedAt: '2026-07-18T00:00:00.500Z',
+      report: executionReport,
+    }).success).toBe(true);
+  });
+
   it('bounds immutable report findings', () => {
     const snapshot = createValidValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
@@ -179,7 +247,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       status: 'completed',
       findings: Array.from({ length: MAX_VALIDATION_REPORT_FINDINGS + 1 }, () => finding),
       summary: {
@@ -203,7 +270,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
     };
     const passingReport = {
       ...reportIdentity,
@@ -227,7 +293,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       reportHash: 'e'.repeat(64),
       contentHash: 'd'.repeat(64),
       version: snapshot.draft.data.version,
@@ -274,7 +339,6 @@ describe('validation domain contracts', () => {
       snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'v1',
-      rulesetManifestHash: 'f'.repeat(64),
       staleReasons: [],
       isStale: false,
       status: 'queued' as const,

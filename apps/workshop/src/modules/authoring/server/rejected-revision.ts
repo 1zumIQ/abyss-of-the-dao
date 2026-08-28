@@ -13,6 +13,21 @@ import {
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
+  rejectedRevisionReadModelSchemaV1,
+  type CreateAuthorRejectedRevisionRequestCommandV1,
+} from '@/modules/review/domain';
+import {
+  createDrizzleWorkshopReviewReadPersistence,
+} from '@/modules/review/server/drizzle-read-persistence';
+import {
+  readReviewSubmissionRejection,
+  reviewFailure,
+} from '@/modules/review/server/review-access';
+import {
+  authorRejectionCasTokenMatches,
+  projectAuthorRejectedRevisionTransport,
+} from '@/modules/review/server/transport';
+import {
   submissionContentCodec,
   type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
@@ -39,6 +54,7 @@ import {
   inArray,
   isNull,
 } from 'drizzle-orm';
+import { v7 as uuidV7 } from 'uuid';
 
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 
@@ -567,3 +583,71 @@ export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmissio
     return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED');
   }
 };
+
+const reviewReadPersistence = createDrizzleWorkshopReviewReadPersistence();
+
+/**
+ * Authoring owns the rejected-submission-to-Draft mutation, including its
+ * author-visible CAS token. Review contributes only the immutable rejection read.
+ */
+export async function createAuthorRejectedRevision(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: CreateAuthorRejectedRevisionRequestCommandV1,
+  generateId: () => string = uuidV7,
+) {
+  const rejection = await readReviewSubmissionRejection(
+    reviewReadPersistence,
+    actor,
+    transaction,
+    command.submissionId,
+  );
+  if (!authorRejectionCasTokenMatches(rejection, command.revisionCasToken)) {
+    throw reviewFailure(
+      'REVIEW_REVISION_CONFLICT',
+      'The author rejection CAS token is stale',
+    );
+  }
+  const created = await createDraftFromRejectedSubmission(transaction, {
+    actor,
+    submissionId: command.submissionId,
+    expectedSnapshotHash: rejection.snapshotHash,
+    workItemId: generateId(),
+    draftId: generateId(),
+  });
+  if (!created.ok) {
+    const code = created.code;
+    if (code === 'SUBMISSION_NOT_FOUND') {
+      throw reviewFailure('SUBMISSION_NOT_FOUND');
+    }
+    if (code === 'SUBMISSION_SNAPSHOT_CONFLICT') {
+      throw reviewFailure('SUBMISSION_SNAPSHOT_CONFLICT');
+    }
+    if (code === 'REJECTED_REVISION_FORBIDDEN') {
+      throw reviewFailure('SUBMISSION_NOT_FOUND');
+    }
+    if (
+      code === 'SUBMISSION_NOT_REJECTED'
+      || code === 'REJECTED_REVISION_CONFLICT'
+      || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
+      || code === 'PRIVATE_BLOB_QUOTA_EXCEEDED'
+    ) {
+      throw reviewFailure('REVIEW_REVISION_CONFLICT');
+    }
+    throw reviewFailure(
+      code === 'SUBMISSION_DATA_INVALID'
+        ? 'REVIEW_DATA_INTEGRITY_FAILED'
+        : 'REVIEW_INFRASTRUCTURE_FAILED',
+    );
+  }
+  return Object.freeze({
+    value: projectAuthorRejectedRevisionTransport(
+      rejectedRevisionReadModelSchemaV1.parse({
+        ...created.value,
+        reason: rejection.reason,
+        feedback: rejection.feedback,
+      }),
+    ),
+    changed: created.changed,
+  });
+}

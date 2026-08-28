@@ -4,6 +4,11 @@ import type {
   AuthTerminalPresentation,
   BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
+import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+} from '@daoyuan/auth/contracts';
+import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
 import {
   useEffect,
@@ -46,12 +51,14 @@ export function WorkshopLoginAction({
   const router = useRouter();
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const [presentation, setPresentation] = useState<AuthTerminalPresentation>();
+  const [legalAccepted, setLegalAccepted] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
   const pending = pendingPhases.has(snapshot.flow.phase);
 
   useEffect(() => facade.subscribeLoginResults((result) => {
     if (result.kind === 'authenticated') {
       setPresentation(undefined);
+      setLegalAccepted(false);
       router.refresh();
       return;
     }
@@ -60,13 +67,22 @@ export function WorkshopLoginAction({
 
   return (
     <>
+      <LegalConsent
+        checked={legalAccepted}
+        disabled={pending}
+        document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+        version={DAOYUAN_WIKI_LEGAL_VERSION}
+        onCheckedChange={setLegalAccepted}
+      />
       <button
         aria-busy={pending || undefined}
         className={className}
-        disabled={pending}
+        disabled={pending || !legalAccepted}
         type="button"
         onClick={() => {
+          if (!legalAccepted) return;
           setPresentation(undefined);
+          setLegalAccepted(false);
           facade.startLogin('prompt', { returnTo: safeReturnTo });
         }}
       >

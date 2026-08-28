@@ -5,6 +5,10 @@
 > 创建日期：2026-08-01
 >
 > 最近更新：2026-08-01
+
+> Workshop active deployment 的 CardManifest drift handoff 已于 2026-08-27 由
+> [`../decisions/2026-08-27-workshop-registry-metadata-queue.md`](../decisions/2026-08-27-workshop-registry-metadata-queue.md)
+> 修订；本规格中“不增加部署后 smoke/通知/自动回滚”仍有效，但不再排除这个单一 Queue completion hook。
 >
 > 冻结日期：2026-08-01。后续只允许补充验收证据和无语义勘误；改变本规格必须先有新 ADR。
 >
@@ -47,6 +51,9 @@
     归本地 pre-push，不在托管 build 环境重复执行。
 13. V1 不增加部署后 smoke 编排、自动 rollback、通知系统、跨 Worker 原子层或远端配置
     drift 系统；现有 health/readiness endpoints 不改变，也不成为 Workers Builds 新依赖。
+14. Workshop 的 active `cloudflare-builds:deploy` 在部署前只读解析目标 Registry metadata Queue，
+    `wrangler deploy` 成功后向同一 Queue 发送 `card_manifest_reconciliation`。Queue 失败使 deploy command
+    失败；`cloudflare-builds:upload`、prepare/build 与 Wiki/Check IP 不触发该 hook。
 
 ## 2. 用户工作流
 

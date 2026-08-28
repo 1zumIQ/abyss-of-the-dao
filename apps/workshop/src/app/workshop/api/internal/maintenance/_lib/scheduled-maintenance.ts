@@ -3,15 +3,12 @@ import 'server-only';
 import {
   reconcileWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxReconciliationResult,
-} from '@/modules/cleanup/server/publisher';
+} from '@/modules/cleanup/server/reconciliation';
 import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
 } from '@/modules/administration/server/drizzle-cleanup-administration';
-import {
-  getWorkshopRegistryMaintenanceService,
-} from '@/modules/publication/server/registry-publication-runtime';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -25,9 +22,11 @@ export type WorkshopScheduledMaintenanceResult = Readonly<{
   assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  registry: PromiseSettledResult<Awaited<ReturnType<
-    ReturnType<typeof getWorkshopRegistryMaintenanceService>['runMaintenance']
-  >>>;
+  registry: PromiseSettledResult<void>;
+}>;
+
+export type WorkshopScheduledMaintenanceDependencies = Readonly<{
+  sendRegistryReconciliation: () => Promise<void>;
 }>;
 
 function requireDeployedEnvironment(
@@ -98,11 +97,13 @@ async function reconcileCleanupLane(
 
 /**
  * Reconciles only already-committed Queue handoffs. Domain cleanup remains
- * exclusively owned by Queue consumers; Registry keeps its independent Cron.
+ * exclusively owned by Queue consumers. Registry Cron only wakes the same
+ * Queue for committed-request reconciliation and descriptor renewal.
  */
 export async function runWorkshopScheduledMaintenance(
   scheduledAt: number,
   runtimeEnvironment: WorkshopRuntimeEnvironment,
+  dependencies: WorkshopScheduledMaintenanceDependencies,
 ): Promise<WorkshopScheduledMaintenanceResult> {
   const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
   const environment = Object.freeze({
@@ -141,8 +142,8 @@ export async function runWorkshopScheduledMaintenance(
         'observe_overdue_publication_cleanup',
       )
     )),
-    runBranch('registry', 'run_registry_maintenance', () => (
-      getWorkshopRegistryMaintenanceService().runMaintenance()
+    runBranch('registry', 'reconcile_registry_metadata_queue', () => (
+      dependencies.sendRegistryReconciliation()
     )),
   ]);
 

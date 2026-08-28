@@ -34,6 +34,7 @@ import {
   type WorkshopPublicationCleanupItemV1,
   type WorkshopUploadCleanupItemV1,
 } from '@/modules/administration/domain';
+import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
 import {
   decodeWorkshopCleanupOutboxPayload,
   scheduleAssetExpiryCleanup,
@@ -97,33 +98,16 @@ function safeFailureCode(value: string | null): string | null {
 }
 
 function uploadPlannedAt() {
-  return sql<Date>`date_trunc('milliseconds', case
-    when ${workshopImageUploadIntents.state} in ('reserved', 'uploaded', 'processing')
-      then ${workshopImageUploadIntents.expiresAt}
-    when ${workshopImageUploadIntents.state} = 'ready'
-      and ${workshopImageUploadIntents.rawReconciledAt} is null
-      then least(
-        ${workshopImageUploadIntents.expiresAt},
-        coalesce(
-          ${workshopImageUploadIntents.cleanupNextAttemptAt},
-          ${workshopImageUploadIntents.expiresAt}
-        )
-      )
-    when ${workshopImageUploadIntents.state} = 'ready'
-      then ${workshopImageUploadIntents.expiresAt}
-    else ${workshopImageUploadIntents.cleanupNextAttemptAt}
-  end)`.mapWith(workshopImageUploadIntents.expiresAt);
+  return sql<Date>`date_trunc(
+    'milliseconds',
+    ${workshopImageUploadIntents.uploadDeadlineAt}
+  )`.mapWith(workshopImageUploadIntents.uploadDeadlineAt);
 }
 
 function privateObjectPlannedAt() {
   return sql<Date>`date_trunc('milliseconds', case
     when ${workshopPrivateImageObjects.state} = 'active'
-      then ${workshopPrivateImageObjects.unreferencedAt} + interval '24 hours'
-    when ${workshopPrivateImageObjects.state} = 'abandoning'
-      then greatest(
-        ${workshopPrivateImageObjects.pendingDeleteAt} + interval '3 minutes',
-        ${workshopPrivateImageObjects.deleteNextAttemptAt}
-      )
+      then ${workshopPrivateImageObjects.unreferencedAt}
     else ${workshopPrivateImageObjects.deleteNextAttemptAt}
   end)`.mapWith(workshopPrivateImageObjects.updatedAt);
 }
@@ -150,7 +134,7 @@ function publicationPlannedAt() {
   const failedItemDueAt = failedPublicationItemDueAt();
   return sql<Date>`date_trunc('milliseconds', case
     when ${workshopBlobCleanupBatches.status} = 'waiting_for_workflows'
-      then ${workshopBlobCleanupBatches.updatedAt} + interval '2 hours'
+      then ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute'
     when ${workshopBlobCleanupBatches.status} = 'pending'
       then ${workshopBlobCleanupBatches.updatedAt}
     when ${workshopBlobCleanupBatches.status} = 'running'
@@ -169,37 +153,14 @@ function uploadIssueConditions(
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ) {
-  const cutoff = overdueCutoff(now);
+  const plannedAt = uploadPlannedAt();
   return and(
     eq(workshopImageUploadIntents.environment, environment),
-    isNull(workshopImageUploadIntents.rawReconciledAt),
+    lte(plannedAt, now),
     or(
-      and(
-        lte(workshopImageUploadIntents.expiresAt, cutoff),
-        or(
-          inArray(workshopImageUploadIntents.state, ['reserved', 'uploaded', 'ready']),
-          and(
-            eq(workshopImageUploadIntents.state, 'processing'),
-            or(
-              isNull(workshopImageUploadIntents.leaseExpiresAt),
-              lte(workshopImageUploadIntents.leaseExpiresAt, now),
-            ),
-          ),
-        ),
-      ),
-      and(
-        inArray(workshopImageUploadIntents.state, [
-          'ready',
-          'attached',
-          'failed',
-          'expired',
-        ]),
-        lte(workshopImageUploadIntents.cleanupNextAttemptAt, cutoff),
-        or(
-          isNull(workshopImageUploadIntents.cleanupLeaseExpiresAt),
-          lte(workshopImageUploadIntents.cleanupLeaseExpiresAt, now),
-        ),
-      ),
+      eq(workshopImageUploadIntents.state, 'reserved'),
+      eq(workshopImageUploadIntents.state, 'processing'),
+      eq(workshopImageUploadIntents.state, 'ready'),
     ),
   );
 }
@@ -208,12 +169,12 @@ function privateObjectIssueConditions(
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ) {
-  const cutoff = overdueCutoff(now);
   const plannedAt = privateObjectPlannedAt();
   return and(
     eq(workshopPrivateImageObjects.environment, environment),
     eq(workshopPrivateImageObjects.referenceCount, 0),
-    lte(plannedAt, cutoff),
+    isNull(workshopPrivateImageObjects.quotaReleasedAt),
+    lte(plannedAt, now),
     or(
       isNull(workshopPrivateImageObjects.deleteLeaseExpiresAt),
       lte(workshopPrivateImageObjects.deleteLeaseExpiresAt, now),
@@ -221,17 +182,12 @@ function privateObjectIssueConditions(
     or(
       and(
         eq(workshopPrivateImageObjects.state, 'active'),
+        inArray(workshopImageUploadIntents.state, ['attached', 'expired']),
         isNull(workshopPrivateImageObjects.deletedAt),
         sql`${workshopPrivateImageObjects.unreferencedAt} is not null`,
-        sql`${workshopPrivateImageObjects.quotaReleasedAt} is not null`,
       ),
       and(
-        inArray(workshopPrivateImageObjects.state, ['pending_delete', 'abandoning']),
-        sql`${workshopPrivateImageObjects.deleteNextAttemptAt} is not null`,
-      ),
-      and(
-        eq(workshopPrivateImageObjects.state, 'abandoned'),
-        isNull(workshopPrivateImageObjects.reconciledAt),
+        eq(workshopPrivateImageObjects.state, 'pending_delete'),
         sql`${workshopPrivateImageObjects.deleteNextAttemptAt} is not null`,
       ),
     ),
@@ -281,9 +237,6 @@ type UploadIssueRow = Readonly<{
   uploadIntentId: string;
   state: string;
   plannedAt: Date;
-  updatedAt: Date;
-  attemptCount: number;
-  failureCode: string | null;
   packageId: string | null;
   publisherLabel: string | null;
   outboxId: string | null;
@@ -298,9 +251,6 @@ function projectUploadIssue(row: UploadIssueRow, now: Date): WorkshopUploadClean
     state: row.state,
     plannedAt: row.plannedAt.toISOString(),
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
-    latestAttemptAt: row.attemptCount > 0 ? row.updatedAt.toISOString() : null,
-    attemptCount: row.attemptCount,
-    failureSummary: safeFailureCode(row.failureCode),
     scheduling: row.outboxId !== null,
   });
 }
@@ -399,9 +349,6 @@ async function queryUploadIssues(
     uploadIntentId: workshopImageUploadIntents.uploadIntentId,
     state: workshopImageUploadIntents.state,
     plannedAt,
-    updatedAt: workshopImageUploadIntents.updatedAt,
-    attemptCount: workshopImageUploadIntents.cleanupAttemptCount,
-    failureCode: workshopImageUploadIntents.cleanupFailureCode,
     packageId: workshopPackages.packageId,
     publisherLabel: workshopPublisherProfiles.publicDisplayName,
     outboxId: workshopCleanupOutbox.outboxId,
@@ -468,6 +415,12 @@ async function queryPrivateObjectIssues(
     publisherLabel: workshopPublisherProfiles.publicDisplayName,
     outboxId: workshopCleanupOutbox.outboxId,
   }).from(workshopPrivateImageObjects).leftJoin(
+    workshopImageUploadIntents,
+    eq(
+      workshopImageUploadIntents.uploadIntentId,
+      workshopPrivateImageObjects.sourceUploadIntentId,
+    ),
+  ).leftJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopPrivateImageObjects.packageRecordId),
   ).leftJoin(
@@ -774,7 +727,7 @@ WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
 
       const [intent] = await transaction.select({
         ownerProfileId: workshopImageUploadIntents.ownerProfileId,
-        rawReconciledAt: workshopImageUploadIntents.rawReconciledAt,
+        state: workshopImageUploadIntents.state,
       }).from(workshopImageUploadIntents).where(and(
         eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
         eq(workshopImageUploadIntents.environment, record.environment),
@@ -798,7 +751,11 @@ WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
           createdOutboxId: null,
         });
       }
-      if (intent.rawReconciledAt !== null) {
+      if (
+        intent.state === 'attached'
+        || intent.state === 'failed'
+        || intent.state === 'expired'
+      ) {
         return Object.freeze({
           data: Object.freeze({ result: 'completed' as const, view: null }),
           createdOutboxId: null,
@@ -883,7 +840,7 @@ WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
         ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
         state: workshopPrivateImageObjects.state,
         referenceCount: workshopPrivateImageObjects.referenceCount,
-        reconciledAt: workshopPrivateImageObjects.reconciledAt,
+        unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
       }).from(workshopPrivateImageObjects).where(and(
         eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
         eq(workshopPrivateImageObjects.environment, record.environment),
@@ -911,13 +868,24 @@ WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
         });
       }
       const completed = object.state === 'deleted'
-        || (object.state === 'abandoned' && object.reconciledAt !== null)
         || (object.state === 'active' && object.referenceCount > 0);
       if (completed) {
         return Object.freeze({
           data: Object.freeze({ result: 'completed' as const, view: null }),
           createdOutboxId: null,
         });
+      }
+      if (
+        object.state === 'active'
+        && object.referenceCount === 0
+        && object.unreferencedAt !== null
+        && !await transitionDisposablePrivateImageToPendingDelete(
+          transaction,
+          privateObjectId,
+          record.now,
+        )
+      ) {
+        throw stateConflict();
       }
       const pending = await readPendingOutbox(transaction, 'asset_gc', privateObjectId);
       if (pending) {

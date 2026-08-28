@@ -21,7 +21,7 @@
     "preview": "next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tooling vitest.config.ts next.config.mjs --max-warnings=0",
-    "test": "vitest run --config vitest.config.ts"
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",

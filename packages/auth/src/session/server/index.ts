@@ -3,25 +3,24 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 
 import {
+  daoyuanWikiLegalVersionSchema,
   discordAvatarHashSchema,
   discordDisplayNameSchema,
   discordSubjectSchema,
   discordUsernameSchema,
+  type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
-  createEnvelopeSchema,
-  createUnversionedLegacySchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { parseCookie } from 'cookie';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 
 export const AUTH_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
-export const AUTH_SESSION_SCHEMA_VERSION = 2 as const;
+export const AUTH_SESSION_SCHEMA_VERSION = 3 as const;
 export const AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session';
-export const LEGACY_AUTH_SESSION_AUDIENCE = 'daoyuan-browser-session:v1';
 
 export const AUTH_SESSION_PRIMARY_ONLY = ['primary'] as const;
 export const AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK = ['primary', 'embed'] as const;
@@ -33,34 +32,11 @@ const discordSessionClaimsDataSchema = z.object({
   displayName: discordDisplayNameSchema,
   avatarHash: discordAvatarHashSchema,
   sessionKey: authSessionKeySchema,
+  legalVersion: daoyuanWikiLegalVersionSchema,
 });
-const discordSessionClaimsEnvelopeSchema = createEnvelopeSchema(
-  AUTH_SESSION_SCHEMA_VERSION,
-  discordSessionClaimsDataSchema,
-);
-const legacyDiscordSessionClaimsSchema = createUnversionedLegacySchema(z.object({
-  version: z.literal(1),
-  discordUserId: discordSubjectSchema,
-  username: discordUsernameSchema,
-  displayName: discordDisplayNameSchema,
-  avatarHash: discordAvatarHashSchema,
-  sessionKey: authSessionKeySchema,
-}));
-const persistedDiscordSessionClaimsSchema = z.union([
-  discordSessionClaimsEnvelopeSchema,
-  legacyDiscordSessionClaimsSchema,
-]);
-const discordSessionClaimsCodec = createVersionedEnvelopeCodec({
+const discordSessionClaimsCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: AUTH_SESSION_SCHEMA_VERSION,
   dataSchema: discordSessionClaimsDataSchema,
-  persistedSchema: persistedDiscordSessionClaimsSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : {
-    discordUserId: persisted.discordUserId,
-    username: persisted.username,
-    displayName: persisted.displayName,
-    avatarHash: persisted.avatarHash,
-    sessionKey: persisted.sessionKey,
-  }),
 });
 const jwtTimingSchema = z.object({
   iat: z.number().int().nonnegative(),
@@ -76,6 +52,7 @@ export type DiscordIdentity = Readonly<{
 
 export type DiscordSession = DiscordIdentity & Readonly<{
   version: typeof AUTH_SESSION_SCHEMA_VERSION;
+  legalVersion: DaoyuanWikiLegalVersion;
   sessionKey: string;
   issuedAt: number;
   expiresAt: number;
@@ -108,6 +85,7 @@ function issuerFor(config: AuthSessionRuntimeConfig): string {
 export async function createDiscordSessionToken(
   identityInput: DiscordIdentity,
   config: AuthSessionRuntimeConfig,
+  legalVersionInput: DaoyuanWikiLegalVersion,
   now = new Date(),
 ): Promise<{ token: string; session: DiscordSession }> {
   const identity = z.object({
@@ -119,16 +97,19 @@ export async function createDiscordSessionToken(
   const issuedAt = Math.floor(now.getTime() / 1000);
   const expiresAt = issuedAt + AUTH_SESSION_TTL_SECONDS;
   const sessionKey = randomBytes(18).toString('base64url');
+  const legalVersion = daoyuanWikiLegalVersionSchema.parse(legalVersionInput);
   const claims = discordSessionClaimsCodec.encode({
     discordUserId: identity.id,
     username: identity.username,
     displayName: identity.displayName,
     avatarHash: identity.avatarHash,
     sessionKey,
+    legalVersion,
   });
   const session: DiscordSession = {
     version: AUTH_SESSION_SCHEMA_VERSION,
     ...identity,
+    legalVersion,
     sessionKey,
     issuedAt,
     expiresAt,
@@ -153,7 +134,7 @@ export async function decryptDiscordSessionToken(
     new Uint8Array(config.sessionSecret),
     {
       issuer: issuerFor(config),
-      audience: [AUTH_SESSION_AUDIENCE, LEGACY_AUTH_SESSION_AUDIENCE],
+      audience: AUTH_SESSION_AUDIENCE,
       currentDate: now,
       clockTolerance: 1,
       keyManagementAlgorithms: ['dir'],
@@ -169,6 +150,7 @@ export async function decryptDiscordSessionToken(
     username: claims.username,
     displayName: claims.displayName,
     avatarHash: claims.avatarHash,
+    legalVersion: claims.legalVersion,
     sessionKey: claims.sessionKey,
     issuedAt: timing.iat,
     expiresAt: timing.exp,

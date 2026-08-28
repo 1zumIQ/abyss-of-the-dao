@@ -13,10 +13,10 @@ import {
 
 import '@/modules/authoring/ui/editor/assets/assets.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: '图片与样式 · Workshop 编辑器' };
 
@@ -41,7 +41,7 @@ export default async function DraftAssetsPage({ params, searchParams }: {
     && assets.assets.some((asset) => asset.assetId === navigation.assetId)
     ? navigation.assetId
     : null;
-  const props = assertAuthoringBrowserProps({
+  const props = assertWorkshopBrowserJsonSize({
     assets,
     styles,
     selectedAssetId,

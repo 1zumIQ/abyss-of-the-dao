@@ -6,33 +6,29 @@ import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
 
-import { releasePublicationStatusSchema } from '@/modules/publication/domain';
+import {
+  retryWorkshopPublicationCommandSchemaV1,
+  workshopPublicationRetryResponseSchemaV1,
+} from '@/modules/publication/domain/browser-transport';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
-import { retryPublicationUiCommandSchema } from './commands';
 import {
   executeReviewCommand,
   refreshReviewProjection,
 } from './command-outcome';
 import {
-  HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
-  RefreshActionButton,
   sendWorkshopMutation,
   WorkshopMutationError,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/client-http';
+import {
+  HighRiskConfirmDialog,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
-
-const retryResponseSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({
-    releasePublicationId: retryPublicationUiCommandSchema.shape.data
-      .shape.releasePublicationId,
-    status: releasePublicationStatusSchema,
-  }),
-});
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
@@ -79,14 +75,14 @@ export function PublicationRetry({
     setMessage(null);
     setRefreshFailed(false);
     const outcome = await executeReviewCommand(async () => {
-      const command = retryPublicationUiCommandSchema.parse({
+      const command = retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,
-        data: { releasePublicationId, clientRequestId },
+        data: { clientRequestId },
       });
       return sendWorkshopMutation({
         pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
         body: command,
-        responseSchema: retryResponseSchema,
+        responseSchema: workshopPublicationRetryResponseSchemaV1,
       });
     });
     setPending(false);
@@ -102,7 +98,7 @@ export function PublicationRetry({
       setMessage(
         outcome.error instanceof WorkshopMutationError
           && outcome.error.status === 409
-          && outcome.error.code === 'PUBLICATION_STATE_CONFLICT'
+          && outcome.error.code === 'PUBLICATION_NOT_RETRYABLE'
           ? '当前状态不允许重试'
           : presentWorkshopMutationFailure(
               outcome.error,

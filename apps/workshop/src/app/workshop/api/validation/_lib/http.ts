@@ -18,9 +18,7 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  parseWorkshopJson,
   workshopApiJsonErrorCodeSchema,
-  type ParsedWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -261,11 +259,4 @@ export function projectWorkshopValidationHttpError(
   return Object.freeze({ response, code, status: response.status });
 }
 
-export function mapWorkshopValidationHttpError(error: unknown): Response {
-  return projectWorkshopValidationHttpError(error).response;
-}
-
-export type ParsedWorkshopValidationJson<Value> = ParsedWorkshopJson<Value>;
-
-export const parseWorkshopValidationJson = parseWorkshopJson;
 export { hasNoQueryParameters };

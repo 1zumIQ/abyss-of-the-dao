@@ -40,12 +40,12 @@ SWR 读取资源。
 ## 2. 当前问题
 
 Workshop 当前大量私有页面使用动态 Server Component。Dashboard 在存在
-`validating`、`submitted`、`approved` 或 `publishing` 状态时每 5 秒调用一次
-`router.refresh()`；审核领取、审核决定、发布重试和多项管理 mutation 成功后
+`validating`、`awaiting_review`、`approved` 或派生 `publishing` 状态时每 5 秒调用一次
+`router.refresh()`；审核决定、发布重试和多项管理 mutation 成功后
 也依赖整页刷新。
 
 这些刷新会重新执行页面拥有的全部读取和 RSC 投影，即使实际变化只属于一个
-Dashboard read model、一条 review claim 或一个 publication status。当前已经
+Dashboard read model、一条 review submission 或一个 publication status。当前已经
 存在以下可复用边界：
 
 - `/workshop/api/authoring/dashboard`；
@@ -66,7 +66,7 @@ Dashboard read model、一条 review claim 或一个 publication status。当前
 | --- | --- | --- |
 | 创作 Dashboard | 当前账户 Dashboard read model | 初次接管、focus/reconnect、存在瞬态 stage 时定时刷新、相关 mutation 成功 |
 | 审核队列 | 规范化 query/cursor 对应的 queue page | 导航、focus、审核 mutation 成功 |
-| Submission 审核详情 | detail 与当前 section 的独立读取模型 | 导航、focus、claim/decision 成功 |
+| Submission 审核详情 | detail 与当前 section 的独立读取模型 | 导航、focus、decision 成功 |
 | 发布状态页 | publication status/attempt projection | focus、retry 成功、状态非终态时定时刷新 |
 | Submission 内嵌发布状态 | 与独立发布页共享同一 publication key | 与发布状态页相同 |
 | Admin 发布者列表/详情 | 规范化 query/cursor 与独立 history page | 导航、focus、账号状态或角色 mutation 成功 |
@@ -278,15 +278,15 @@ SWR contract；未来认证变化只能替换 adapter。DPoP consumer transport 
 
 | 资源 | Focus/Reconnect | Interval |
 | --- | --- | --- |
-| Dashboard | 开启 | 含 `validating`、`submitted`、`approved` 或 `publishing` 时 5 秒，否则关闭 |
+| Dashboard | 开启 | 含 `validating`、`awaiting_review`、`approved` 或派生 `publishing` 时 5 秒，否则关闭 |
 | Publication status | 开启 | `pending` 或 `running` 时 5 秒，`failed`/`succeeded` 关闭 |
 | Validation run status | 开启 | queued/running 时保留 1.5 秒起步、1.5 倍退避、6 秒封顶 |
-| Review queue/detail | 开启 | 关闭；claim/decision 后精确 `mutate(key)` |
+| Review queue/detail | 开启 | 关闭；decision 后精确 `mutate(key)` |
 | Administration | 开启 | 关闭；管理 mutation 后精确 `mutate(key)` |
 | Revision/run-pinned Editor projection | 关闭 | 关闭；identity 变化生成新 key |
 
 Review 与 Administration 是人工驱动资源，不为“看起来更实时”新增后台轮询。
-并发变化由 focus/reconnect、明确 mutation 和服务端 CAS/claim conflict 收敛。
+并发变化由 focus/reconnect、明确 mutation 和服务端 snapshot/decision CAS 收敛。
 
 错误重试固定：
 
@@ -302,7 +302,7 @@ SWR 不接管服务端 mutation 语义。现有 typed mutation client 继续拥�
 
 - same-origin/Origin 防护；
 - Zod command 与 response codec；
-- revision/CAS、claim generation 与 mutation ID；
+- revision/CAS、submission mutation token 与 mutation ID；
 - outcome unknown；
 - 冲突、权限和业务错误分类；
 - audit 与事务提交。
@@ -324,7 +324,7 @@ Draft Editor mutation 不走这套路径，继续完全由 `DraftMutationCoordin
 
 - primary、embed fallback、不同账户 primary 优先与每请求 RBAC 行为保持不变；
 - 退出、账户切换、角色撤销和 banned 后不显示旧私有数据；
-- Dashboard 瞬态状态、review claim/decision 和 publication attempt 能在不
+- Dashboard 瞬态状态、review decision 和 publication attempt 能在不
   整页刷新的情况下收敛；
 - URL query/cursor、返回导航、loading/error/not-found/forbidden 语义不变；
 - 硬导航不在 Flight 中携带私有 projection，先显示 skeleton 再由 SWR 收敛；

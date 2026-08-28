@@ -15,7 +15,9 @@ import type {
   DiffSectionVisibility,
   ReviewDiffDisplayData,
 } from '@/modules/review/ui/display/ReviewDiff';
-import { TextDiffScopeHint } from '@/modules/review/ui';
+import {
+  TextDiffScopeHint,
+} from '@/modules/review/ui/text-diff-scope-hint';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import './ReviewDiffCompact.css';

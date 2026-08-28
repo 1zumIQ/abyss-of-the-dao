@@ -1,7 +1,10 @@
 'use client';
 
+import { ImageOff, ImagePlus, Plus } from 'lucide-react';
 import {
+  type DragEvent,
   type KeyboardEvent,
+  useEffect,
   useRef,
   useState,
 } from 'react';
@@ -18,11 +21,23 @@ import {
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
+
+/**
+ * 触发器形态:
+ * - `media`:卡片左侧的整幅预览,已选图铺满,未选图为虚线框。
+ * - `add-tile`:缩略图分页条末尾的虚线添加格。
+ * - `add-block`:空态下的整幅虚线添加框。
+ * 三种形态共用同一个选择弹窗;传入 onQuickUpload 时触发器本身也接受拖放直传。
+ */
+export type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
 
 export interface EntryImagePickerProps {
   ariaLabel: string;
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
+  dialogTitle?: string;
   disabled: boolean;
   id: string;
   labelledBy?: string;
@@ -32,24 +47,41 @@ export interface EntryImagePickerProps {
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
   value: string | null;
+  variant?: EntryImagePickerVariant;
 }
 
 export function EntryImagePicker({
   ariaLabel,
   assets,
+  dialogTitle = '选择图片',
   disabled,
   id,
   labelledBy,
   onChange,
   onQuickUpload,
   value,
+  variant = 'media',
 }: EntryImagePickerProps) {
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
+  const [dropPending, setDropPending] = useState(false);
+  const [dropProgress, setDropProgress] = useState<number | null>(null);
+  const [dropError, setDropError] = useState<string | null>(null);
   const uploadPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const typeaheadRef = useRef({ query: '', timestamp: 0 });
+  const dropDepth = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const selected = value ? assets.find((asset) => asset.assetId === value) ?? null : null;
   const selectedAssetIndex = value
     ? assets.findIndex((asset) => asset.assetId === value)
@@ -72,6 +104,53 @@ export function EntryImagePicker({
     uploadPendingRef.current = nextUploading;
     setUploading(nextUploading);
   };
+
+  async function uploadDropped(file: File) {
+    if (!onQuickUpload || disabled || dropPending) return;
+    setDropPending(true);
+    setDropProgress(0);
+    setDropError(null);
+    try {
+      const assetId = await onQuickUpload(file, (nextProgress) => {
+        if (mountedRef.current) setDropProgress(nextProgress);
+      });
+      if (!mountedRef.current) return;
+      onChange(assetId);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setDropError(presentWorkshopAuthoringFailure(error, '图片上传失败'));
+    } finally {
+      if (mountedRef.current) {
+        setDropPending(false);
+        setDropProgress(null);
+      }
+    }
+  }
+
+  function handleTriggerDragEnter(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    dropDepth.current += 1;
+    if (onQuickUpload && !disabled && !dropPending) setDropActive(true);
+  }
+
+  function handleTriggerDragOver(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+  }
+
+  function handleTriggerDragLeave() {
+    dropDepth.current = Math.max(0, dropDepth.current - 1);
+    if (dropDepth.current === 0) setDropActive(false);
+  }
+
+  function handleTriggerDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    dropDepth.current = 0;
+    setDropActive(false);
+    if (!onQuickUpload || disabled || dropPending) return;
+    const picked = pickImageFile(event.dataTransfer.files);
+    if (!picked) return;
+    void uploadDropped(picked);
+  }
 
   function focusOption(index: number): void {
     optionRefs.current[index]?.focus({ preventScroll: true });
@@ -116,36 +195,91 @@ export function EntryImagePicker({
     focusOption(match);
   }
 
+  const triggerClassName = variant === 'media'
+    ? `c-entries-picker__media${selected ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
+    : `c-entries-picker__add c-entries-picker__add--${variant === 'add-tile' ? 'tile' : 'block'}${dropActive ? ' is-active' : ''}`;
+
+  const dropStatusLabel = dropProgress !== null && dropProgress < 100
+    ? variant === 'add-tile'
+      ? `${Math.round(dropProgress)}%`
+      : `正在上传 ${Math.round(dropProgress)}%`
+    : variant === 'add-tile'
+      ? '…'
+      : '正在处理…';
+
   return (
     <div className="c-entries-picker">
       <button
         type="button"
         id={id}
-        className="c-entries-picker__current"
+        className={triggerClassName}
         aria-label={labelledBy ? undefined : ariaLabel}
         aria-labelledby={labelledBy}
         aria-haspopup="dialog"
+        aria-disabled={dropPending || undefined}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          if (!dropPending) setOpen(true);
+        }}
+        onDragEnter={handleTriggerDragEnter}
+        onDragOver={handleTriggerDragOver}
+        onDragLeave={handleTriggerDragLeave}
+        onDrop={handleTriggerDrop}
         ref={triggerRef}
       >
-        {selected ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
-            <img
-              className="c-entries-picker__thumb"
-              src={draftAssetPreviewPath(selected.previewTarget)}
-              alt=""
-              loading="lazy"
-            />
-            <span className="c-entries-picker__name">{selected.label}</span>
-          </>
+        {variant === 'media' ? (
+          selected ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
+              <img
+                className="c-entries-picker__media-img"
+                src={draftAssetPreviewPath(selected.previewTarget)}
+                alt=""
+                loading="lazy"
+              />
+              <span className="c-entries-picker__media-caption">
+                <span className="c-entries-picker__media-name">{selected.label}</span>
+                <span className="c-entries-picker__media-action">更换图片</span>
+              </span>
+            </>
+          ) : (
+            <span className="c-entries-picker__frame">
+              <span className="c-entries-picker__frame-icon" aria-hidden="true">
+                {value ? <ImageOff /> : <ImagePlus />}
+              </span>
+              <span className="c-entries-picker__frame-text">
+                {value
+                  ? <>找不到这张图片 <code className="c-mono">{value}</code></>
+                  : '点击选择,或拖入图片'}
+              </span>
+            </span>
+          )
+        ) : variant === 'add-tile' ? (
+          <Plus className="c-entries-picker__add-glyph" aria-hidden="true" />
         ) : (
-          <span className="c-entries-picker__empty">
-            {value ? <>找不到这张图片 <code className="c-mono">{value}</code></> : '选择图片'}
-          </span>
+          <>
+            <span className="c-entries-picker__frame-icon" aria-hidden="true">
+              <ImagePlus />
+            </span>
+            <span className="c-entries-picker__frame-text">
+              拖拽图片到这里,或点击添加
+            </span>
+          </>
         )}
       </button>
+      {dropPending ? (
+        <span className="c-entries-picker__status" role="status">
+          {dropStatusLabel}
+        </span>
+      ) : null}
+      {dropError ? (
+        <p
+          className={`c-entries-picker__error${variant === 'add-tile' ? ' c-entries-picker__error--bubble' : ''}`}
+          role="alert"
+        >
+          {dropError}
+        </p>
+      ) : null}
       <WorkshopModal open={open} onOpenChange={handleOpenChange}>
         <WorkshopModalContent
           showCloseButton={!uploading}
@@ -167,7 +301,7 @@ export function EntryImagePicker({
           }}
         >
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>选择图片</WorkshopModalTitle>
+            <WorkshopModalTitle>{dialogTitle}</WorkshopModalTitle>
             <WorkshopModalDescription>
               上传新图片，或从草稿图片库中选择。
             </WorkshopModalDescription>

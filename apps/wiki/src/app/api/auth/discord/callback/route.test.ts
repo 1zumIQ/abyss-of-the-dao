@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TYPE,
@@ -11,6 +12,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import {
   createOAuthState,
+  decryptDiscordSessionToken,
   oauthStateCookieName,
   readDiscordOAuthRuntimeConfig,
 } from '@/modules/auth/server';
@@ -47,11 +49,13 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   attemptId: ATTEMPT_ID,
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'external',
@@ -69,9 +73,31 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
   });
 }
 
+async function homepagePopupCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
+  const config = readDiscordOAuthRuntimeConfig();
+  const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    verifier: 'v'.repeat(48),
+    surface: 'settings',
+    mode: 'popup',
+    returnTo: '/',
+    requestId: 'p'.repeat(32),
+  }, config);
+  const url = new URL('/api/auth/discord/callback', ORIGIN);
+  for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
+    url.searchParams.set(key, value);
+  }
+  return new NextRequest(url, {
+    headers: {
+      Cookie: `${oauthStateCookieName(config, oauth.value.state)}=${oauth.token}`,
+    },
+  });
+}
+
 async function dpopCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
     surface: 'embed',
     mode: 'dpop',
@@ -89,7 +115,7 @@ async function dpopCallbackRequest(query: Record<string, string>): Promise<NextR
   });
 }
 
-describe('/api/auth/discord/callback external mode', () => {
+describe('/api/auth/discord/callback', () => {
   beforeEach(() => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
@@ -104,6 +130,50 @@ describe('/api/auth/discord/callback external mode', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('keeps an ordinary homepage popup login working for a historical Discord grant', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({
+        access_token: 'discord-token-1234',
+        token_type: 'Bearer',
+        scope: 'email identify guilds',
+      }))
+      .mockResolvedValueOnce(Response.json({
+        id: '123456789012345678',
+        username: 'dao_user',
+        global_name: '道友',
+        avatar: null,
+        email: 'ignored@example.test',
+        verified: true,
+      }));
+
+    const response = await GET(await homepagePopupCallbackRequest({ code: 'discord_code' }));
+    const html = await response.text();
+    const setCookie = response.headers.get('set-cookie') ?? '';
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('Discord 已连接');
+    expect(html).toContain('window.opener.postMessage');
+    expect(html).toContain('"ok":true');
+    expect(setCookie).toContain('__Host-daoyuan-session=');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('Max-Age=0');
+    const sessionToken = /__Host-daoyuan-session=([^;]+)/u.exec(setCookie)?.[1] ?? '';
+    const session = await decryptDiscordSessionToken(
+      sessionToken,
+      readDiscordOAuthRuntimeConfig(),
+    );
+    expect(session).toMatchObject({
+      username: 'dao_user',
+      displayName: '道友',
+      avatarHash: null,
+    });
+    expect(session).not.toHaveProperty('email');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
+    expect(repository.complete).not.toHaveBeenCalled();
+    expect(dpopRepository.complete).not.toHaveBeenCalled();
   });
 
   it('records Discord cancellation and renders a transport-free return page', async () => {
@@ -126,7 +196,7 @@ describe('/api/auth/discord/callback external mode', () => {
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       }))
       .mockResolvedValueOnce(Response.json({
         id: '123456789012345678',
@@ -142,6 +212,12 @@ describe('/api/auth/discord/callback external mode', () => {
     expect(completion).toMatchObject({ ok: true });
     expect(completion?.sessionToken).toEqual(expect.any(String));
     expect(completion?.sessionToken.length).toBeGreaterThan(100);
+    await expect(decryptDiscordSessionToken(
+      completion?.sessionToken ?? '',
+      readDiscordOAuthRuntimeConfig(),
+    )).resolves.toMatchObject({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
     expect(response.status).toBe(200);
     expect(html).toContain('Discord 已连接，请返回 TauriTavern；当前页面可以关闭。');
     expect(html).not.toContain(completion?.sessionToken);
@@ -180,7 +256,7 @@ describe('/api/auth/discord/callback external mode', () => {
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       }))
       .mockResolvedValueOnce(Response.json({
         id: '123456789012345678',

@@ -112,7 +112,7 @@ function request(
   overrides: Partial<ResolverRequestDataV1> = {},
 ): ResolverRequestDataV1 {
   return {
-    cardDataName: '《道渊》v5.2.0',
+    coreVersion: '5.2.0',
     retainedComponentIds: [],
     replaceableComponentPreferences: [],
     packages: [],
@@ -392,7 +392,7 @@ describe('Workshop installation resolver', () => {
     ]));
   });
 
-  it('reports cycles, incompatible core ranges and unrecognized card names', () => {
+  it('reports cycles, incompatible core ranges and unsupported core versions', () => {
     const cyclic = expectFailed(resolve(request({
       packages: [{ id: alphaId, selection: { kind: 'solve' } }],
     }), catalog([], [availablePackage(alphaId, [
@@ -411,9 +411,12 @@ describe('Workshop installation resolver', () => {
       expect.objectContaining({ code: 'DEPENDENCY_RANGE_UNSATISFIED' }),
     ]));
 
-    const unknownCard = expectFailed(resolve(request({ cardDataName: 'unknown' }), catalog()));
-    expect(unknownCard.issues).toEqual([
-      expect.objectContaining({ code: 'CARD_NAME_UNRECOGNIZED' }),
+    const unsupportedCore = expectFailed(resolve(request({ coreVersion: '5.3.0' }), catalog()));
+    expect(unsupportedCore.issues).toEqual([
+      expect.objectContaining({
+        code: 'CORE_VERSION_UNSUPPORTED',
+        coreVersion: '5.3.0',
+      }),
     ]);
   });
 });

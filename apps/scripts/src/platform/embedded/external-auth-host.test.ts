@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
@@ -154,6 +155,10 @@ describe('external Auth start URL policy', () => {
     const duplicated = new URL(startUrl());
     duplicated.searchParams.append('attemptId', ATTEMPT_ID);
     expect(isAllowedExternalAuthStartUrl(duplicated.toString(), APP_ORIGIN)).toBe(false);
+    expect(isAllowedExternalAuthStartUrl(
+      `${startUrl()}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
+      APP_ORIGIN,
+    )).toBe(false);
   });
 
   it('accepts only the bound DPoP attempt locator without client policy fields', () => {
@@ -170,5 +175,9 @@ describe('external Auth start URL policy', () => {
       .toBe(false);
     expect(isAllowedExternalAuthStartUrl(`${dpopStartUrl()}#fragment`, APP_ORIGIN))
       .toBe(false);
+    expect(isAllowedExternalAuthStartUrl(
+      `${dpopStartUrl()}&legalVersion=${DAOYUAN_WIKI_LEGAL_VERSION}`,
+      APP_ORIGIN,
+    )).toBe(false);
   });
 });

@@ -7,10 +7,10 @@ import {
 
 import '@/modules/authoring/ui/editor/release/release.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: '版本与提交 · Workshop 编辑器' };
 
@@ -19,6 +19,6 @@ export default async function DraftReleasePage({ params }: { params: Promise<{ d
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
   const { editor } = bundle;
-  const props = assertAuthoringBrowserProps({ editor });
+  const props = assertWorkshopBrowserJsonSize({ editor });
   return <VersionSubmissionWorkspace editor={props.editor} />;
 }

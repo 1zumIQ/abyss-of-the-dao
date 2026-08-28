@@ -6,7 +6,9 @@ import {
 } from '@/modules/local-preview/domain/actual-state';
 import {
   bindLocalSnapshotToCardManifest,
+  prepareLocalCardManifestCatalogV1,
   type LocalCardManifestBindingV1,
+  type PreparedLocalCardManifestCatalogV1,
 } from '@/modules/local-preview/domain/card-manifest-binding';
 import {
   LocalSnapshotDecodeError,
@@ -131,6 +133,7 @@ import {
 type RegistryState = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   index: VerifiedPinnedRegistryIndexV1;
+  cardManifestCatalog: PreparedLocalCardManifestCatalogV1;
 }>;
 
 type PendingReleaseDocumentResource = Readonly<{
@@ -864,6 +867,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#registryAttempted = true;
     let accepted;
     let resolver: LocalPreviewResolverV1;
+    let cardManifestCatalog: PreparedLocalCardManifestCatalogV1;
     try {
       accepted = await this.#acceptRegistrySnapshotBytes({
         descriptorBytes: request.descriptorBytes,
@@ -875,6 +879,7 @@ export class WorkshopPreviewWorkerRuntime {
         kernel: this.#resolverKernel,
         isCancelled: () => this.#disposed || this.#readOnly,
       });
+      cardManifestCatalog = prepareLocalCardManifestCatalogV1(accepted.index);
     } catch (error) {
       if (error instanceof RegistrySnapshotFreshnessError) throw error;
       if (error instanceof RegistryAcceptanceError) throw error;
@@ -884,6 +889,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#registry = Object.freeze({
       descriptor: accepted.descriptor,
       index: accepted.index,
+      cardManifestCatalog,
     });
     this.#resolver = resolver;
     this.#scheduleExpiry();
@@ -906,7 +912,7 @@ export class WorkshopPreviewWorkerRuntime {
     const isFirstCard = !this.#hasImportedCard;
     const [binding, recognition] = registry
       ? await Promise.all([
-        bindLocalSnapshotToCardManifest(snapshot, registry.index),
+        bindLocalSnapshotToCardManifest(snapshot, registry.cardManifestCatalog),
         Promise.resolve(recognizeInstalledPackageReleases(snapshot, registry.index)),
       ])
       : [null, null] as const;

@@ -5,7 +5,6 @@ import './DashboardStatusProgress.css';
 export const DASHBOARD_STAGE_COPY: Readonly<Record<WorkshopAuthoringDashboardStageV1, string>> = {
   draft: '草稿',
   validating: '正在校验',
-  submitted: '已提交',
   awaiting_review: '等待审核',
   rejected: '已驳回',
   approved: '已批准',
@@ -18,7 +17,6 @@ export const DASHBOARD_STAGE_COPY: Readonly<Record<WorkshopAuthoringDashboardSta
 export const DASHBOARD_STAGE_OPTIONS = [
   'draft',
   'validating',
-  'submitted',
   'awaiting_review',
   'rejected',
   'approved',
@@ -54,7 +52,6 @@ export function dashboardProgressStates(
     case 'draft':
     case 'validating':
       return ['current', 'pending', 'pending'];
-    case 'submitted':
     case 'awaiting_review':
       return ['done', 'current', 'pending'];
     case 'rejected':
@@ -74,7 +71,7 @@ function progressTone(
   stage: WorkshopAuthoringDashboardStageV1,
 ): 'gold' | 'info' | 'danger' | 'success' | 'muted' {
   if (stage === 'rejected' || stage === 'publish_failed') return 'danger';
-  if (stage === 'submitted' || stage === 'awaiting_review') return 'info';
+  if (stage === 'awaiting_review') return 'info';
   if (stage === 'published') return 'success';
   if (stage === 'removed') return 'muted';
   return 'gold';

@@ -1,0 +1,109 @@
+import 'server-only';
+
+import pMapImport from 'p-map';
+
+import {
+  projectWorkshopCleanupQueueFailure,
+} from '#workshop/provider/cleanup-queues';
+import { withWorkshopDb } from '@/platform/database/server/client';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+
+import {
+  readWorkshopCleanupOutboxPage,
+  type WorkshopCleanupOutboxTopic,
+} from './outbox';
+import { publishWorkshopCleanupOutboxRow } from './publisher';
+
+type PMap = typeof pMapImport;
+const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
+const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
+
+const RECONCILIATION_PAGE_SIZE = 100;
+const RECONCILIATION_SEND_CONCURRENCY = 5;
+const OUTBOX_OVERDUE_MS = 2 * 60 * 60 * 1_000;
+
+export type WorkshopCleanupOutboxReconciliationResult = Readonly<{
+  topic: WorkshopCleanupOutboxTopic;
+  attemptedCount: number;
+  sentCount: number;
+  failedCount: number;
+  hasMore: boolean;
+  oldestCreatedAt: Date | null;
+}>;
+
+function subsystemForTopic(
+  topic: WorkshopCleanupOutboxTopic,
+): 'assets' | 'publication' {
+  return topic === 'publication_cleanup' ? 'publication' : 'assets';
+}
+
+export async function reconcileWorkshopCleanupOutbox(
+  topic: WorkshopCleanupOutboxTopic,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  now: Date = new Date(),
+): Promise<WorkshopCleanupOutboxReconciliationResult> {
+  const rows = await withWorkshopDb(
+    database => database.transaction(transaction => (
+      readWorkshopCleanupOutboxPage(
+        transaction,
+        topic,
+        RECONCILIATION_PAGE_SIZE + 1,
+      )
+    )),
+    environment,
+  );
+  const page = rows.slice(0, RECONCILIATION_PAGE_SIZE);
+  const results = await pMap(page, async (row) => {
+    try {
+      await publishWorkshopCleanupOutboxRow(row, environment, now);
+      return Object.freeze({ sent: true, row });
+    } catch (error) {
+      reportWorkshopFailure(error, {
+        boundary: 'scheduled',
+        subsystem: subsystemForTopic(topic),
+        operation: 'reconcile_cleanup_outbox',
+        requestId: row.outboxId,
+        retryable: true,
+        errorProjection: projectWorkshopCleanupQueueFailure(error),
+      });
+      return Object.freeze({ sent: false, row });
+    }
+  }, { concurrency: RECONCILIATION_SEND_CONCURRENCY });
+  const sentCount = results.filter(result => result.sent).length;
+  const hasMore = rows.length > RECONCILIATION_PAGE_SIZE;
+  const oldestCreatedAt = [
+    ...results.filter(result => !result.sent).map(result => result.row),
+    ...rows.slice(RECONCILIATION_PAGE_SIZE),
+  ].sort((left, right) => (
+    left.createdAt.getTime() - right.createdAt.getTime()
+    || left.outboxId.localeCompare(right.outboxId)
+  ))[0]?.createdAt ?? null;
+  if (
+    hasMore
+    || (
+      oldestCreatedAt !== null
+      && now.getTime() - oldestCreatedAt.getTime() >= OUTBOX_OVERDUE_MS
+    )
+  ) {
+    reportWorkshopFailure(new Error('Workshop cleanup Outbox lane is overdue'), {
+      level: 'warning',
+      boundary: 'scheduled',
+      subsystem: subsystemForTopic(topic),
+      operation: 'cleanup_outbox_overdue',
+      retryable: true,
+      errorProjection: {
+        kind: 'CleanupOutboxOverdue',
+        classification: topic,
+        retryable: true,
+      },
+    });
+  }
+  return Object.freeze({
+    topic,
+    attemptedCount: page.length,
+    sentCount,
+    failedCount: page.length - sentCount,
+    hasMore,
+    oldestCreatedAt,
+  });
+}

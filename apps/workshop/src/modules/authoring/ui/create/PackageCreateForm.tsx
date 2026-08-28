@@ -14,12 +14,12 @@ import { useState, type FormEvent } from 'react';
 import {
   packageTitleSchema,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain';
+} from '@/modules/content/domain/primitives';
 import {
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
-} from '@/modules/authoring/domain';
-import { createWorkshopPackage } from '../api/packages';
+} from '@/modules/authoring/domain/contracts';
+import { createWorkshopPackage } from '../api/create-package';
 import { presentWorkshopAuthoringFailure } from '../api/request';
 import { useOpenCreatedDraft } from '../open-created-draft';
 

@@ -11,7 +11,9 @@ import {
 import {
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  decodeDiscordAuthStartRequest,
   encodeAuthSessionBroadcast,
+  encodeDiscordAuthStartResponse,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
@@ -60,6 +62,10 @@ vi.mock('next/link', async () => {
 
 const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+
+function acceptLegalConsent(): void {
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+}
 
 type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
 
@@ -115,6 +121,17 @@ function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0
   });
 }
 
+const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
+
+function discordStartResponse(): Response {
+  return new Response(JSON.stringify(encodeDiscordAuthStartResponse({
+    authorizeUrl: DISCORD_AUTHORIZE_URL,
+  })), {
+    status: 201,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 function embedWindow(): void {
   Object.defineProperty(window, 'parent', {
     configurable: true,
@@ -150,6 +167,7 @@ describe('WorkshopHeader', () => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
     window.history.replaceState(null, '', '/workshop/configurations');
     TestBroadcastChannel.instances = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
   });
 
   afterEach(() => {
@@ -160,10 +178,14 @@ describe('WorkshopHeader', () => {
   });
 
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
 
     expect(screen.getByRole('link', { name: '道渊工坊' }))
       .toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: '道渊工坊' }))
+      .toHaveAttribute('data-prefetch', 'false');
     expect(screen.queryByText('道')).not.toBeInTheDocument();
     expect(screen.queryByText('DaoYuan Workshop')).not.toBeInTheDocument();
 
@@ -353,7 +375,9 @@ describe('WorkshopHeader', () => {
       'fetch',
       vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
     );
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -389,7 +413,9 @@ describe('WorkshopHeader', () => {
       'fetch',
       vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
     );
-    renderWorkshopShell();
+    await act(async () => {
+      renderWorkshopShell();
+    });
     const menuTrigger = screen.getByRole('button', {
       name: '打开筛选与设置菜单',
     });
@@ -419,23 +445,30 @@ describe('WorkshopHeader', () => {
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
 
-  it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
+  it('opens shared account settings from the mobile sidebar and preserves the return target', async () => {
     window.history.replaceState(
       null,
       '',
       '/workshop/configurations?entry=entry-1#details',
     );
-    const fetchMock = vi.fn().mockResolvedValue(sessionResponse({ authenticated: false }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => (
+      String(input) === '/api/auth/discord/start'
+        ? discordStartResponse()
+        : sessionResponse({ authenticated: false })
+    ));
     vi.stubGlobal('fetch', fetchMock);
-    const openMock = vi.fn().mockReturnValue({
+    const popup = {
       closed: false,
       close: vi.fn(),
       focus: vi.fn(),
-    });
+      location: { replace: vi.fn() },
+    };
+    const openMock = vi.fn().mockReturnValue(popup);
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => {
+      renderHeader();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
     const navigation = await screen.findByRole('navigation', {
@@ -446,12 +479,33 @@ describe('WorkshopHeader', () => {
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
     expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
       .toBeInTheDocument();
+    expect(screen.getByText(
+      '当前登录只向 Discord 申请账户标识、昵称和头像；历史授权附带的邮箱与服务器列表不会使用或保存。',
+    )).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+      .toHaveAttribute('href', '/legal/disclaimer');
+    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+      .not.toBeInTheDocument();
+    acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     expect(openMock).toHaveBeenCalledTimes(1);
-    const loginHref = openMock.mock.calls[0]?.[0];
-    expect(typeof loginHref).toBe('string');
-    expect(new URL(String(loginHref), window.location.origin).searchParams.get('returnTo'))
-      .toBe('/workshop/configurations?entry=entry-1#details');
+    expect(openMock.mock.calls[0]?.[0]).toBe('');
+    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(
+      DISCORD_AUTHORIZE_URL,
+    ));
+    const startCall = fetchMock.mock.calls.find(
+      ([input]) => String(input) === '/api/auth/discord/start',
+    );
+    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
+      String(startCall?.[1]?.body),
+    ));
+    expect(startRequest).toMatchObject({
+      surface: 'settings',
+      mode: 'popup',
+      returnTo: '/workshop/configurations?entry=entry-1#details',
+    });
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',
@@ -473,7 +527,9 @@ describe('WorkshopHeader', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -494,6 +550,7 @@ describe('WorkshopHeader', () => {
   it('refreshes an open dialog for current and legacy cross-tab session changes', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
       .mockResolvedValueOnce(sessionResponse({
         authenticated: true,
         profile: {
@@ -508,7 +565,9 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
@@ -528,7 +587,7 @@ describe('WorkshopHeader', () => {
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
       .toBeInTheDocument());
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('probes the current embed attempt before navigating the reserved OAuth popup', async () => {
@@ -545,6 +604,9 @@ describe('WorkshopHeader', () => {
       if (String(input) === '/api/auth/session') {
         return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
       }
+      if (String(input) === '/api/auth/discord/start') {
+        return discordStartResponse();
+      }
       const body = JSON.parse(String(init?.body)) as {
         data?: { operation?: string };
       };
@@ -555,22 +617,37 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '使用 Discord 登录' }));
+    const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    acceptLegalConsent();
+    fireEvent.click(login);
 
     await waitFor(() => expect(popup.location.replace).toHaveBeenCalledTimes(1));
-    const startUrl = popup.location.replace.mock.calls[0]?.[0];
-    expect(new URL(String(startUrl)).searchParams.get('returnTo'))
-      .toBe('/workshop/configurations');
+    expect(popup.location.replace).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    const startCall = fetchMock.mock.calls.find(
+      ([input]) => String(input) === '/api/auth/discord/start',
+    );
+    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
+      String(startCall?.[1]?.body),
+    ));
+    expect(startRequest).toMatchObject({
+      surface: 'embed',
+      mode: 'popup',
+      returnTo: '/workshop/configurations',
+    });
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
       '/api/auth/session',
       '/api/auth/session',
+      '/api/auth/session',
       '/api/auth/embed/cookie-probe',
       '/api/auth/embed/cookie-probe',
+      '/api/auth/discord/start',
     ]);
   });
 
@@ -607,12 +684,15 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    renderHeader();
+    await act(async () => {
+      renderHeader();
+    });
     const desktopNavigation = screen.getByRole('navigation', {
       name: '道渊工坊主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
     const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    acceptLegalConsent();
     fireEvent.click(login);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -626,6 +706,7 @@ describe('WorkshopHeader', () => {
     expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
     expect(popups[0]?.location.replace).not.toHaveBeenCalled();
 
+    acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     await waitFor(() => expect(openMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(fetchMock.mock.calls.filter(

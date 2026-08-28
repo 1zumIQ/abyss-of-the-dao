@@ -1,37 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
-
-import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import { WorkshopImageError } from '@/modules/assets/domain';
 import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
 
 import {
-  WORKSHOP_ASSET_JSON_MAX_BYTES,
-  mapWorkshopAssetError,
-  parseWorkshopAssetJson,
   projectWorkshopAssetError,
   workshopAssetHttpErrorSchemaV1,
 } from './http';
 
 describe('Workshop asset HTTP compatibility', () => {
-  it('keeps the existing asset parser contract on the shared bounded JSON utility', async () => {
-    expect(WORKSHOP_ASSET_JSON_MAX_BYTES).toBe(WORKSHOP_API_JSON_MAX_BYTES);
-    const request = new Request('https://daoyuan.example/workshop/api/assets/upload-intents', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: '{}',
-    });
-
-    await expect(parseWorkshopAssetJson(
-      request,
-      z.strictObject({ schemaVersion: z.literal(1) }),
-    )).resolves.toEqual({
-      ok: false,
-      code: 'UNSUPPORTED_MEDIA_TYPE',
-      status: 415,
-    });
-  });
-
   it('strips additive error fields and rejects future schema versions', () => {
     expect(workshopAssetHttpErrorSchemaV1.parse({
       schemaVersion: 1,
@@ -52,10 +28,10 @@ describe('Workshop asset HTTP compatibility', () => {
   });
 
   it('returns retryable HTTP capacity semantics without exposing permit details', async () => {
-    const response = mapWorkshopAssetError(new WorkshopImageError(
+    const response = projectWorkshopAssetError(new WorkshopImageError(
       'NORMALIZATION_CAPACITY_EXCEEDED',
       'internal slot detail',
-    ));
+    )).response;
 
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('1');
@@ -64,6 +40,71 @@ describe('Workshop asset HTTP compatibility', () => {
       data: {
         code: 'NORMALIZATION_CAPACITY_EXCEEDED',
         message: 'Image normalization is busy; retry shortly',
+      },
+    });
+  });
+
+  it('projects only a validated normalization phase into structured logs', async () => {
+    const response = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'private provider detail',
+      {
+        cause: new Error('private provider cause'),
+        phase: 'main_transform',
+      },
+    ));
+
+    expect(response.status).toBe(422);
+    expect(response.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_FAILED',
+      phase: 'main_transform',
+    });
+    await expect(response.response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'NORMALIZATION_FAILED',
+        message: 'The source image could not be normalized',
+      },
+    });
+
+    const invalidPhase = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'private provider detail',
+      {
+        phase: 'private/provider/path',
+        reason: 'private/provider/reason',
+      } as never,
+    ));
+    expect(invalidPhase.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_FAILED',
+    });
+  });
+
+  it('returns provider unavailability as a committed upload failure', async () => {
+    const outcome = projectWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      'private provider detail',
+      {
+        cause: new Error('private provider cause'),
+        phase: 'main_transform',
+        reason: 'provider_usage_limit',
+      },
+    ));
+
+    expect(outcome.status).toBe(503);
+    expect(outcome.errorProjection).toEqual({
+      kind: 'WorkshopImageError',
+      code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+      phase: 'main_transform',
+      reason: 'provider_usage_limit',
+    });
+    await expect(outcome.response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'NORMALIZATION_PROVIDER_UNAVAILABLE',
+        message: 'Image normalization provider is temporarily unavailable',
       },
     });
   });

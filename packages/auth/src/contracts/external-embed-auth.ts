@@ -3,8 +3,9 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { daoyuanWikiLegalVersionSchema } from './legal';
 
-export const EXTERNAL_AUTH_SCHEMA_VERSION = 1 as const;
+export const EXTERNAL_AUTH_SCHEMA_VERSION = 2 as const;
 export const EXTERNAL_AUTH_HOST_SOURCE = 'daoyuan-auth-host' as const;
 export const EXTERNAL_AUTH_FRAME_SOURCE = 'daoyuan-auth-frame' as const;
 
@@ -19,18 +20,22 @@ export const externalAuthEmbedReturnToSchema = z.string()
   .max(2_048)
   .refine((value) => {
     if (
-      !value.startsWith('/embed/')
+      !value.startsWith('/')
       || value.startsWith('//')
       || value.includes('\\')
     ) return false;
     try {
       const url = new URL(value, EXTERNAL_AUTH_RETURN_TO_BASE);
-      return url.origin === EXTERNAL_AUTH_RETURN_TO_BASE
+      const allowedPath = url.pathname.startsWith('/embed/')
+        || url.pathname === '/workshop'
+        || url.pathname.startsWith('/workshop/');
+      return allowedPath
+        && url.origin === EXTERNAL_AUTH_RETURN_TO_BASE
         && `${url.pathname}${url.search}${url.hash}` === value;
     } catch {
       return false;
     }
-  }, { message: 'Expected a canonical internal DaoYuan embed path' });
+  }, { message: 'Expected a canonical external-auth return path' });
 
 const canonicalIsoTimestampSchema = z.string().refine((value) => {
   const timestamp = Date.parse(value);
@@ -39,6 +44,7 @@ const canonicalIsoTimestampSchema = z.string().refine((value) => {
 
 const externalAuthAttemptCreateRequestDataSchema = z.strictObject({
   returnTo: externalAuthEmbedReturnToSchema,
+  legalVersion: daoyuanWikiLegalVersionSchema,
 });
 const externalAuthAttemptCreateResponseDataSchema = z.strictObject({
   attemptId: externalAuthAttemptIdSchema,
@@ -110,7 +116,7 @@ export type ExternalAuthAttemptResultResponse = z.infer<
 export type ExternalAuthHostCapability = z.infer<typeof externalAuthHostCapabilityDataSchema>;
 export type ExternalAuthOpenRequest = z.infer<typeof externalAuthOpenRequestDataSchema>;
 
-/** Host-owned navigation port shared by Scripts today and Workshop later. */
+/** Host-owned navigation port shared by embedded DaoYuan surfaces. */
 export interface ExternalAuthNavigator {
   openExternalAuth(href: string): void;
 }

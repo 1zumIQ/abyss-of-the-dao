@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   createDiscordSessionToken,
   readAuthSessionRuntimeConfig,
@@ -38,7 +39,7 @@ describe('/api/auth/embed/fallback', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
 
     const response = await PUT(browserRequest(
       'PUT',
@@ -58,24 +59,45 @@ describe('/api/auth/embed/fallback', () => {
     expect(response.headers.get('set-cookie')).not.toContain(config.primaryCookieName);
   });
 
-  it('clears a stale fallback instead of promoting it without a valid primary session', async () => {
+  it('preserves a valid fallback while retiring an invalid primary session', async () => {
     const config = readAuthSessionRuntimeConfig();
     const { token } = await createDiscordSessionToken({
       id: '987654321098765432',
       username: 'stale_user',
       displayName: '旧会话',
       avatarHash: null,
-    }, config);
+    }, config, DAOYUAN_WIKI_LEGAL_VERSION);
 
     const response = await PUT(browserRequest(
       'PUT',
       `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${token}`,
     ));
 
-    expect(response.status).toBe(401);
-    expect(response.headers.get('set-cookie')).toContain(`${config.embedCookieName}=`);
+    expect(response.status).toBe(204);
+    expect(response.headers.get('set-cookie')).toContain(`${config.primaryCookieName}=`);
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
-    expect(response.headers.get('set-cookie')).toContain('Partitioned');
+    expect(response.headers.get('set-cookie')).not.toContain(`${config.embedCookieName}=`);
+  });
+
+  it('retires both session Cookies only after neither source can authenticate', async () => {
+    const config = readAuthSessionRuntimeConfig();
+    const response = await PUT(browserRequest(
+      'PUT',
+      `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=also-corrupt`,
+    ));
+
+    expect(response.status).toBe(401);
+    const setCookie = response.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain(`${config.primaryCookieName}=`);
+    expect(setCookie).toContain(`${config.embedCookieName}=`);
+    expect(setCookie.match(/Max-Age=0/gu)).toHaveLength(2);
+  });
+
+  it('does not emit cleanup Cookies when the browser has no session', async () => {
+    const response = await PUT(browserRequest('PUT'));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 
   it('rejects non-browser-shaped synchronization requests', async () => {

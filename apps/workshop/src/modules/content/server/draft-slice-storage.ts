@@ -4,21 +4,20 @@ import { createHash } from 'node:crypto';
 
 import {
   applyAuthoringDraftSlice,
-  authoringDraftDataSchemaV1,
   authoringDraftSliceAddressSchemaV1,
-  authoringDraftSliceAddresses,
   authoringDraftSliceCodec,
-  parseAuthoringDraftSliceValue,
-  readAuthoringDraftSlice,
+  parseAuthoringDraftSlice,
   type AuthoringDraftDataV1,
   type AuthoringDraftSliceAddressV1,
   type AuthoringDraftSliceDataV1,
+  type ParsedAuthoringDraftSliceV1,
 } from '@/modules/content/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   decodeAuthoringDraftFromStorage,
-  encodeAuthoringDraftForStorage,
+  encodeValidatedAuthoringDraftForStorage,
+  parseAuthoringDraftForStorage,
   type DecodedAuthoringDraft,
 } from './draft-storage';
 
@@ -73,16 +72,26 @@ function sha256(value: Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function addressIdentity(address: AuthoringDraftSliceAddressV1): string {
+function addressIdentity(
+  address: Pick<AuthoringDraftSliceAddressV1, 'kind' | 'itemKey'>,
+): string {
   return `${address.kind}\0${address.itemKey}`;
+}
+
+function parsedSliceData(
+  slice: ParsedAuthoringDraftSliceV1,
+): AuthoringDraftSliceDataV1 {
+  return slice.present
+    ? Object.freeze({ present: true, value: slice.value })
+    : Object.freeze({ present: false });
 }
 
 export function encodeAuthoringDraftSliceForStorage(
   address: AuthoringDraftSliceAddressV1,
   rawData: AuthoringDraftSliceDataV1,
 ): EncodedAuthoringDraftSlice {
-  const data = parseAuthoringDraftSliceValue(address, rawData);
-  const envelope = authoringDraftSliceCodec.encode(data);
+  const slice = parseAuthoringDraftSlice(address, rawData);
+  const envelope = authoringDraftSliceCodec.encode(parsedSliceData(slice));
   const canonicalJson = requireCanonicalJson(envelope);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   return Object.freeze({
@@ -96,10 +105,7 @@ export function decodeAuthoringDraftSliceFromStorage(
   rawAddress: Readonly<{ kind: string; itemKey: string }>,
   value: unknown,
   expected: Readonly<{ contentHash: string; payloadBytes: number }>,
-): Readonly<{
-  address: AuthoringDraftSliceAddressV1;
-  data: AuthoringDraftSliceDataV1;
-}> {
+): ParsedAuthoringDraftSliceV1 {
   const address = authoringDraftSliceAddressSchemaV1.parse(rawAddress);
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
@@ -110,10 +116,7 @@ export function decodeAuthoringDraftSliceFromStorage(
     throw new AuthoringDraftSliceIntegrityError('SLICE_PAYLOAD_BYTES_MISMATCH');
   }
   const decoded = authoringDraftSliceCodec.decode(value);
-  return Object.freeze({
-    address,
-    data: parseAuthoringDraftSliceValue(address, decoded.data),
-  });
+  return parseAuthoringDraftSlice(address, decoded.data);
 }
 
 export function materializeAuthoringDraftFromStorage(
@@ -124,7 +127,7 @@ export function materializeAuthoringDraftFromStorage(
     contentHash: row.baseContentHash,
     payloadBytes: row.basePayloadBytes,
   });
-  let data = structuredClone(base.data);
+  let data = base.data;
   const seen = new Set<string>();
   for (const slice of slices) {
     if (
@@ -139,14 +142,13 @@ export function materializeAuthoringDraftFromStorage(
       slice.valueEnvelope,
       { contentHash: slice.valueHash, payloadBytes: slice.valueBytes },
     );
-    const identity = addressIdentity(decoded.address);
+    const identity = addressIdentity(decoded);
     if (seen.has(identity)) {
       throw new AuthoringDraftSliceIntegrityError('DUPLICATE_SLICE');
     }
     seen.add(identity);
-    data = applyAuthoringDraftSlice(data, decoded.address, decoded.data);
+    data = applyAuthoringDraftSlice(data, decoded);
   }
-  data = authoringDraftDataSchemaV1.parse(data);
   let envelope = base.envelope;
 
   if (slices.length === 0) {
@@ -157,7 +159,8 @@ export function materializeAuthoringDraftFromStorage(
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
     }
   } else {
-    const encoded = encodeAuthoringDraftForStorage(data);
+    data = parseAuthoringDraftForStorage(data);
+    const encoded = encodeValidatedAuthoringDraftForStorage(data);
     envelope = encoded.envelope;
     if (encoded.contentHash !== row.contentHash) {
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
@@ -173,30 +176,4 @@ export function materializeAuthoringDraftFromStorage(
     baseData: base.data,
     envelope,
   });
-}
-
-function sliceDataEqual(
-  left: AuthoringDraftSliceDataV1,
-  right: AuthoringDraftSliceDataV1,
-): boolean {
-  return requireCanonicalJson(authoringDraftSliceCodec.encode(left))
-    === requireCanonicalJson(authoringDraftSliceCodec.encode(right));
-}
-
-export function planAuthoringDraftSliceWrites(
-  base: AuthoringDraftDataV1,
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
-): readonly AuthoringDraftSliceWrite[] {
-  const writes: AuthoringDraftSliceWrite[] = [];
-  for (const address of authoringDraftSliceAddresses(base, current, proposed)) {
-    const currentData = readAuthoringDraftSlice(current, address);
-    const proposedData = readAuthoringDraftSlice(proposed, address);
-    if (sliceDataEqual(currentData, proposedData)) continue;
-    writes.push(Object.freeze({
-      address,
-      encoded: encodeAuthoringDraftSliceForStorage(address, proposedData),
-    }));
-  }
-  return Object.freeze(writes);
 }

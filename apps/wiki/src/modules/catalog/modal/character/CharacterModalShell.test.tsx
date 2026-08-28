@@ -26,7 +26,7 @@ import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
-import { EMBED_MODAL_ROUTE_ADAPTER } from '@/modules/catalog/modal/embed/client';
+import { EMBED_MODAL_ROUTE_ADAPTER } from '../ui/modal-surface';
 import type { LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
@@ -76,6 +76,11 @@ const linPortrait = portrait(
   1000,
   1250,
 );
+const linSecondPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin-second.webp',
+  900,
+  1200,
+);
 const lin = {
   id: 1,
   name: '林若悠',
@@ -95,6 +100,11 @@ const lin = {
   deeds: '',
   rawText: '相关人物：乔梦玉\n- 功法/能力：空明幻体',
   images: [image(linPortrait)],
+} satisfies CharacterRecord;
+
+const multiPortraitLin = {
+  ...lin,
+  images: [image(linPortrait), image(linSecondPortrait)],
 } satisfies CharacterRecord;
 
 const qiaoPortrait = portrait(
@@ -822,7 +832,7 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
   });
 
-  it('snaps the mobile modal to the compact details anchor without smooth scroll drift', async () => {
+  it('snaps the mobile modal to the compact details anchor', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
@@ -834,13 +844,6 @@ describe('CharacterModalShell', () => {
 
     Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
     Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
-
     fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 260 }] });
     const touchMoveResult = fireEvent.touchMove(dialog, {
       cancelable: true,
@@ -849,9 +852,9 @@ describe('CharacterModalShell', () => {
 
     expect(touchMoveResult).toBe(false);
     await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
       expect(content.scrollTop).toBe(20);
     });
-    expect(scrollToMock).toHaveBeenCalledWith({ top: 20, behavior: 'auto' });
   });
 
   it('restores the mobile modal to the full image anchor without a stale scroll frame', async () => {
@@ -862,13 +865,6 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
-
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
 
     vi.useFakeTimers();
     try {
@@ -886,7 +882,7 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -946,13 +942,6 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
-
     vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
@@ -969,7 +958,7 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -1911,6 +1900,30 @@ describe('CharacterModalShell', () => {
     });
     expect(pushMock).not.toHaveBeenCalled();
     expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBeNull();
+  });
+
+  it('lets a long mobile portrait swipe change only the active image', async () => {
+    setViewportWidth(390);
+    window.history.replaceState({}, '', currentLinPath());
+    renderShell({
+      character: multiPortraitLin,
+      navigationCharacters: [multiPortraitLin, qiao],
+    });
+    await waitForPreferenceHydration();
+
+    const previewTrigger = screen.getByRole('button', { name: '预览 林若悠 大图' });
+    fireEvent.touchStart(previewTrigger, { touches: [{ clientX: 320, clientY: 260 }] });
+    fireEvent.touchMove(previewTrigger, { touches: [{ clientX: 100, clientY: 266 }] });
+    fireEvent.touchEnd(previewTrigger, {
+      changedTouches: [{ clientX: 100, clientY: 266 }],
+    });
+
+    expect(screen.getByRole('img', { name: '林若悠' }))
+      .toHaveAttribute('src', linSecondPortrait.url);
+    expect(replaceMock).not.toHaveBeenCalledWith(
+      currentQiaoModalPath(),
+      MODAL_NAVIGATION_OPTIONS,
+    );
   });
 
   it('cancels a pending mobile swipe route replace when closing before the swipe transition ends', async () => {

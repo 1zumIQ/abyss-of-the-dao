@@ -13,7 +13,7 @@ import type {
 } from '@/modules/authoring/domain';
 import {
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import {
   workshopDataInvalidations,
@@ -58,11 +58,10 @@ import { locatorLinkLabel, validationFindingMessage } from '../issue-presentatio
 const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 
 const WORKFLOW_STATUS_COPY: Readonly<Record<
-  WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  WorkshopAuthoringEditorReadModelV1['stage'],
   string
 >> = {
   draft: '草稿',
-  submitted: '已提交',
   awaiting_review: '等待审核',
   rejected: '已驳回',
   approved: '已批准',
@@ -73,12 +72,12 @@ const WORKFLOW_STATUS_COPY: Readonly<Record<
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
-  'workflowStatus' | 'validation' | 'submission' | 'rejection' | 'publication'
+  'stage' | 'validation' | 'submission' | 'rejection' | 'publication'
 > & Readonly<{ frozen: boolean }>;
 
 function releaseWorkflowValue(editor: WorkshopAuthoringEditorReadModelV1): ReleaseWorkflowValue {
   return {
-    workflowStatus: editor.workflowStatus,
+    stage: editor.stage,
     frozen: editor.draft.frozen,
     validation: editor.validation,
     submission: editor.submission,
@@ -114,9 +113,36 @@ function canSubmitValidation(
     && validation.canSubmit;
 }
 
+function submissionReadinessDescription(
+  validation: AuthoringValidationView | null,
+  currentRevision: number,
+): string {
+  if (!validation) return '先运行完整校验；通过后才能提交审核。';
+  if (validation.status === 'queued' || validation.status === 'running') {
+    return '校验正在进行；完成且通过后才能提交审核。';
+  }
+  if (validation.status === 'failed') {
+    return '校验服务未完成本次检查；请重新校验。';
+  }
+  if (validation.purpose === 'submission_evidence') {
+    return '当前版本已经提交审核。';
+  }
+  if (isAuthoringValidationStale(validation, currentRevision)) {
+    return '内容已发生变化；请针对当前内容重新校验。';
+  }
+  if (validation.summary.gate !== 'passed') {
+    return '请修复校验问题，然后重新校验。';
+  }
+  return validation.canSubmit
+    ? '当前内容已通过完整校验，可以提交审核。'
+    : '当前报告不能用于提交；请重新校验。';
+}
+
 function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string {
   if (editor.publication?.status === 'succeeded') return '正式版本已经发布。';
-  if (editor.publication?.status === 'failed') return '发布时遇到问题；审核结果仍然有效，稍后可以重试。';
+  if (editor.publication?.status === 'failed') {
+    return '发布时遇到问题；审核结果仍然有效，有权限的审核者可在“发布任务”中重试。';
+  }
   if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return '审核已通过，正式发布正在后台执行。';
   if (editor.rejection) return '审核员已驳回此版本；请根据反馈创建修订草稿。';
   if (editor.submission) return '已提交审核；审核期间当前草稿只读。';
@@ -202,13 +228,13 @@ export function releasePipelineSteps(
 
 /* 映射到 dashboard 流水线阶段;草稿校验进行中时按「正在校验」展示。 */
 function releaseDashboardStage(
-  workflowStatus: WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  stage: WorkshopAuthoringEditorReadModelV1['stage'],
   validation: AuthoringValidationView | null,
 ): WorkshopAuthoringDashboardStageV1 {
   if (isAuthoringValidationRunActive(validation)) {
     return 'validating';
   }
-  return workflowStatus;
+  return stage;
 }
 
 export interface VersionSubmissionWorkspaceProps {
@@ -423,9 +449,11 @@ export function VersionSubmissionWorkspace({
   }
 
   const submitReady = canSubmitValidation(validationState.validation, currentRevision);
-  const releaseLocked = editor.draft.frozen
-    || pending !== null
+  const mutationLocked = editor.draft.frozen || pending !== null;
+  const submissionLocked = mutationLocked
     || isAuthoringValidationRunActive(validationState.validation);
+  const validationRunning = validationState.validation?.purpose === 'draft_gate'
+    && validationState.validation.status === 'running';
   const isValidationStale = isAuthoringValidationStale(validationState.validation, currentRevision);
   const hasFindings = validationState.findings.length > 0;
   const findingsError = validationState.loadError;
@@ -469,7 +497,7 @@ export function VersionSubmissionWorkspace({
 
       <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
         <ReleaseCard
-          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>}
+          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
           className="c-release-pipeline"
           title="发布进度"
           titleId="release-pipeline-title"
@@ -477,7 +505,7 @@ export function VersionSubmissionWorkspace({
           <div className="c-panel__body c-release-pipeline__body">
             <div className="c-release-pipeline__track">
               <DashboardStatusProgress
-                stage={releaseDashboardStage(editor.workflowStatus, validationState.validation)}
+                stage={releaseDashboardStage(editor.stage, validationState.validation)}
               />
               {pipelineDetail ? (
                 <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>
@@ -586,16 +614,20 @@ export function VersionSubmissionWorkspace({
               actions={(
                 <>
                   <Button
-                    disabled={!editor.permissions.canValidate || releaseLocked}
+                    disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
                     onClick={() => void validate()}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {pending === 'validation' ? '正在校验…' : '开始校验'}
+                    {pending === 'validation'
+                      ? '正在校验…'
+                      : validationState.validation?.status === 'queued'
+                        ? '重试启动'
+                        : '开始校验'}
                   </Button>
                   <Button
-                    disabled={!editor.permissions.canSubmit || releaseLocked}
+                    disabled={!editor.permissions.canSubmit || submissionLocked || !submitReady}
                     onClick={() => void submit()}
                     size="sm"
                     type="button"
@@ -604,7 +636,10 @@ export function VersionSubmissionWorkspace({
                   </Button>
                 </>
               )}
-              description="保存草稿时不会自动运行；提交审核前需要通过一次完整检查。"
+              description={submissionReadinessDescription(
+                validationState.validation,
+                currentRevision,
+              )}
               notice={notice}
             />
             {showValidationDetails ? (

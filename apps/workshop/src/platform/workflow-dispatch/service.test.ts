@@ -16,8 +16,10 @@ const validationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
   work: Object.freeze({
     kind: 'validation' as const,
     validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+    dispatchId: '019b1022-8a8e-7a86-96e8-3d458ac37111',
   }),
-  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37111',
+  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37115',
+  expectedWorkflowRunId: null,
   deadlineAt: new Date('2030-01-01T00:03:00.000Z'),
 });
 const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
@@ -27,6 +29,7 @@ const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
     attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37113',
   }),
   leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37114',
+  expectedWorkflowRunId: null,
   deadlineAt: null,
 });
 
@@ -37,7 +40,7 @@ function createPersistence(
     claimValidation: vi.fn(async () => validationClaim),
     claimPublication: vi.fn(async () => null),
     acknowledge: vi.fn(async () => ({ status: 'acknowledged' as const })),
-    recordFailure: vi.fn(async () => true),
+    failValidation: vi.fn(async () => true),
     failPublication: vi.fn(async () => true),
     ...overrides,
   };
@@ -171,7 +174,7 @@ describe('Workshop explicit Workflow dispatch', () => {
     })).resolves.toEqual({ claimed: true, acknowledged: false });
 
     expect(provider.start).toHaveBeenCalledOnce();
-    expect(persistence.recordFailure).toHaveBeenCalledWith(
+    expect(persistence.failValidation).toHaveBeenCalledWith(
       transaction,
       validationClaim,
       {
@@ -183,11 +186,52 @@ describe('Workshop explicit Workflow dispatch', () => {
     expect(persistence.acknowledge).not.toHaveBeenCalled();
   });
 
-  it('fails an invalid provider identity without acknowledging it', async () => {
-    const persistence = createPersistence();
-    const service = createService(persistence, {
-      start: async () => ({ workflowRunId: ' invalid ' }),
+  it('ends a publication attempt when its provider cannot start', async () => {
+    const persistence = createPersistence({
+      claimPublication: async () => publicationClaim,
     });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => {
+        throw new Error('secret provider response');
+      }),
+    };
+    const service = createService(persistence, provider, 'preview');
+
+    await expect(service.dispatch({
+      kind: 'publication',
+      releasePublicationId: publicationClaim.work.kind === 'publication'
+        ? publicationClaim.work.releasePublicationId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(persistence.failPublication).toHaveBeenCalledWith(
+      transaction,
+      publicationClaim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    );
+    expect(persistence.failValidation).not.toHaveBeenCalled();
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a null result', () => null],
+    ['a missing identity', () => ({})],
+    ['a non-canonical identity', () => ({ workflowRunId: 'e\u0301' })],
+    ['an unreadable identity', () => Object.defineProperty({}, 'workflowRunId', {
+      get() {
+        throw new Error('private provider response');
+      },
+    })],
+  ])('fails %s without acknowledging it', async (_name, result) => {
+    const persistence = createPersistence();
+    const provider = {
+      start: async () => result(),
+    } satisfies WorkshopWorkflowDispatchProvider;
+    const service = createService(persistence, provider);
 
     await expect(service.dispatch({
       kind: 'validation',
@@ -196,7 +240,7 @@ describe('Workshop explicit Workflow dispatch', () => {
         : '',
     })).resolves.toEqual({ claimed: true, acknowledged: false });
 
-    expect(persistence.recordFailure).toHaveBeenCalledWith(
+    expect(persistence.failValidation).toHaveBeenCalledWith(
       transaction,
       validationClaim,
       {

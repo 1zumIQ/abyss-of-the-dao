@@ -1,4 +1,8 @@
 import type { MetadataRoute } from 'next';
+import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
+  DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
+} from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { getAllCharacterRouteParams } from '@/modules/catalog/character/query';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
@@ -8,6 +12,10 @@ import {
   loadLoreIndex,
 } from '@daoyuan/catalog-data/server';
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+
+const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
+  `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
+);
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;
@@ -37,6 +45,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: latestGeneratedAt,
     changeFrequency: 'daily',
     priority: 1.0,
+  });
+
+  entries.push({
+    url: `${baseUrl}${DAOYUAN_WIKI_LEGAL_DOCUMENT.href}`,
+    lastModified: LEGAL_DOCUMENT_LAST_MODIFIED,
+    changeFrequency: 'yearly',
+    priority: 0.3,
   });
 
   // 3. Add version indices (e.g. /v51)

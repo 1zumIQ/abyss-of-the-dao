@@ -1,6 +1,6 @@
 import {
   workshopAuthoringResolutionPreviewHttpHandlers,
-} from '../../../_lib/authoring-runtime-handlers';
+} from '../../../_lib/authoring-resolution-preview-runtime-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

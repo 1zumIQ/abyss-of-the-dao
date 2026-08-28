@@ -149,22 +149,7 @@
   overflow-wrap: anywhere;
 }
 
-.c-readme__preview img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-block: var(--space-4);
-  border-radius: var(--radius-md);
-}
-
-.c-readme__preview pre {
-  overflow-x: auto;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-}
-
-.c-readme__blocked {
+.c-readme__preview .c-authoring-markdown-preview__blocked {
   display: inline-block;
   padding: var(--space-2) var(--space-3);
   border: 0.0625rem dashed var(--error);
@@ -207,7 +192,7 @@
 }
 
 @media (max-width: 64rem) {
-  .c-readme__view-split {
+  .c-readme__toolbar .c-markdown-view-tabs__split {
     display: none;
   }
 

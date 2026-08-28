@@ -45,7 +45,6 @@ function configuredPlanEnvelope() {
       snapshotHash: hash,
       validationRunId: ids.validationRun,
       rulesetVersion: 'canonical-test-v1',
-      rulesetManifestHash: hash,
       reportHash: hash,
       contentHash: hash,
       packageId: `mod:pub_v1_${'b'.repeat(32)}.canonical`,

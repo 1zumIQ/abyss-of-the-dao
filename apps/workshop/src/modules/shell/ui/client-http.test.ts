@@ -1,11 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import {
   presentWorkshopMutationFailure,
   refreshWorkshopProjection,
+  sendWorkshopMutation,
   WorkshopMutationError,
   workshopMutationErrorSchema,
 } from './client-http';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('Workshop shell mutation HTTP errors', () => {
   it('presents shared transport failures without exposing server detail', () => {
@@ -55,5 +61,55 @@ describe('Workshop shell mutation HTTP errors', () => {
     expect(await refreshWorkshopProjection(vi.fn().mockRejectedValue(
       new Error('private refresh detail'),
     ))).toBe(false);
+  });
+
+  it('preserves a command identity for an explicit unknown server outcome', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        origin: 'https://daoyuan.example',
+        href: 'https://daoyuan.example/workshop/review',
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'private server detail',
+        outcomeUnknown: true,
+      },
+    }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    })));
+
+    await expect(sendWorkshopMutation({
+      pathname: '/workshop/api/review/publications/example/attempts',
+      body: {},
+      responseSchema: z.unknown(),
+    })).rejects.toMatchObject({
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      outcomeUnknown: true,
+      message: expect.stringContaining('结果尚未确认'),
+    });
+  });
+
+  it('conservatively treats a non-JSON 5xx response as unknown', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        origin: 'https://daoyuan.example',
+        href: 'https://daoyuan.example/workshop/review',
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain' },
+    })));
+
+    await expect(sendWorkshopMutation({
+      pathname: '/workshop/api/review/publications/example/attempts',
+      body: {},
+      responseSchema: z.unknown(),
+    })).rejects.toMatchObject({ status: 503, outcomeUnknown: true });
   });
 });

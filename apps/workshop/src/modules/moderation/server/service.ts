@@ -26,17 +26,22 @@ const failureMessages = Object.freeze({
 
 export type WorkshopModerationClock = () => Date;
 
+export type WorkshopModerationCommit = Readonly<{
+  mutation: WorkshopPackageModerationMutationV1;
+  registryRequestId: string | null;
+}>;
+
 export type WorkshopModerationService<Transaction> = Readonly<{
   softDeletePackage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageModerationMutationV1>;
+  ) => Promise<WorkshopModerationCommit>;
   restorePackage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageModerationMutationV1>;
+  ) => Promise<WorkshopModerationCommit>;
 }>;
 
 function requireHiddenModerationCapability(actor: WorkshopActor): void {
@@ -50,8 +55,13 @@ function requireHiddenModerationCapability(actor: WorkshopActor): void {
 
 function unwrapPersistenceResult(
   result: WorkshopModerationPersistenceResult,
-): WorkshopPackageModerationMutationV1 {
-  if (result.ok) return workshopPackageModerationMutationSchemaV1.parse(result.value);
+): WorkshopModerationCommit {
+  if (result.ok) {
+    return Object.freeze({
+      mutation: workshopPackageModerationMutationSchemaV1.parse(result.value),
+      registryRequestId: result.registryRequestId,
+    });
+  }
   throw new WorkshopModerationError(result.code, failureMessages[result.code]);
 }
 

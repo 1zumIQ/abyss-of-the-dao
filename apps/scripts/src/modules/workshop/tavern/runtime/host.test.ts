@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  decodeExternalAuthHostCapability,
+  encodeExternalAuthOpenRequest,
+} from '@daoyuan/auth/contracts';
+import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
@@ -13,11 +18,14 @@ import {
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
-  type DaoyuanWorkshopPublicApi,
   type DaoyuanWorkshopRuntime,
 } from './contracts';
 import * as workshopController from '../controller';
-import type { WorkshopRuntimeEntity } from './characters';
+import {
+  createWorkshopContentRuntime,
+  type WorkshopRuntimeEntity,
+} from './content';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from './entry-index-state';
 import { installWorkshopTavernHost } from './host';
 
 const modalId = 'daoyuan-workshop-modal';
@@ -107,6 +115,22 @@ function installBridge(
   });
 }
 
+function installTauriHost(): void {
+  Object.defineProperty(window, '__TAURITAVERN__', {
+    configurable: true,
+    value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+  });
+}
+
+function workshopExternalAuthStartUrl(): string {
+  const url = new URL('/api/auth/discord/start', window.location.origin);
+  url.searchParams.set('surface', 'embed');
+  url.searchParams.set('mode', 'external');
+  url.searchParams.set('returnTo', '/workshop/configurations?tavernSurface=1');
+  url.searchParams.set('attemptId', 'a'.repeat(32));
+  return url.toString();
+}
+
 function registration(releaseId: string) {
   return {
     releaseId,
@@ -115,14 +139,25 @@ function registration(releaseId: string) {
   };
 }
 
+function entryIdFor(value: string): string {
+  let hash = 0x811c9dc5;
+  for (const character of value) {
+    hash ^= character.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  const suffix = hash.toString(16).padStart(8, '0')
+    + value.length.toString(16).padStart(4, '0');
+  return `entry_01890d57-02d8-7cc1-98a1-${suffix}`;
+}
+
 function runtimeCharacter(
   displayName: string,
   suffix: string,
 ): WorkshopRuntimeEntity {
   return {
-    packageId: `mod:host-${suffix}`,
+    packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.host',
     version: '1.0.0',
-    entryId: `entry-${suffix}`,
+    entryId: entryIdFor(suffix),
     kind: 'character',
     displayName,
     images: [{
@@ -131,6 +166,20 @@ function runtimeCharacter(
       tags: [],
     }],
   };
+}
+
+async function expectPromisePending(promise: Promise<unknown>): Promise<void> {
+  let settled = false;
+  void promise.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  await Promise.resolve();
+  expect(settled).toBe(false);
 }
 
 async function findInstalledLegacySeed(
@@ -194,7 +243,17 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
   }));
 }
 
-function deferControllerMutation() {
+function externalAuthCapability(frameWindow: Window) {
+  const capability = vi.mocked(frameWindow.postMessage).mock.calls
+    .map(([message]) => decodeExternalAuthHostCapability(message))
+    .find((message) => message !== null);
+  if (!capability) throw new TypeError('Expected external Auth capability');
+  return capability;
+}
+
+function deferControllerMutation(
+  terminal: 'result' | 'partial-failure' = 'result',
+) {
   let finishMutation: (() => void) | null = null;
   let invalidateSession: (() => void) | null = null;
   const handle = vi.spyOn(
@@ -230,14 +289,21 @@ function deferControllerMutation() {
           type: 'apply-state',
           state: 'mutating',
         });
-        finishMutation = () => emit({
-          ...base,
-          type: 'result',
-          sourceSnapshotId: 'snapshot_source_0123456789',
-          snapshotId: 'snapshot_terminal_0123456789',
-          snapshotBytes: new Uint8Array([1]),
-          partial: false,
-        });
+        finishMutation = terminal === 'result'
+          ? () => emit({
+              ...base,
+              type: 'result',
+              sourceSnapshotId: 'snapshot_source_0123456789',
+              snapshotId: 'snapshot_terminal_0123456789',
+              snapshotBytes: new Uint8Array([1]),
+              partial: false,
+            })
+          : () => emit({
+              ...base,
+              type: 'failure',
+              code: 'partial-apply',
+              partial: true,
+            });
         invalidateSession = () => emit({
           ...base,
           type: 'session-invalidated',
@@ -379,6 +445,7 @@ afterEach(() => {
   ];
   delete (window as unknown as Record<string, unknown>).DaoYuanWorkshop;
   delete (window as unknown as Record<string, unknown>).workshop;
+  Reflect.deleteProperty(window, '__TAURITAVERN__');
 });
 
 describe('Workshop Tavern parent host', () => {
@@ -415,15 +482,218 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('opens external Auth only after ready and revokes it with the frame session', async () => {
+    vi.useFakeTimers();
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+
+      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+        decodeExternalAuthHostCapability(message) !== null
+      ))).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(750);
+      const offerCalls = (
+        vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][]
+      ).filter(([message]) => {
+        const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+        return decoded.success && decoded.data.data.type === 'ready';
+      });
+      expect(offerCalls).toHaveLength(2);
+      const [offerEnvelope, , transferred] = offerCalls.at(-1)!;
+      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+      if (offer.type !== 'ready') throw new TypeError('Expected offer');
+      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+      const ready = new Promise<void>((resolve) => {
+        childPort.addEventListener('message', (event) => {
+          const decoded = workshopTavernHostMessageCodec.decode(
+            (event as MessageEvent<unknown>).data,
+          ).data;
+          if (decoded.type === 'ready') resolve();
+        });
+      });
+      childPort.start();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'handshake',
+        actionId: offer.actionId,
+        capabilities: { pageOwnedChrome: true },
+      }));
+      await ready;
+
+      const capability = externalAuthCapability(frameWindow);
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: capability.bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledWith(href, '_blank');
+      expect(open.mock.calls[0]).toHaveLength(2);
+
+      api.close();
+      expect(modal.querySelector('iframe')).toBeNull();
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+    } finally {
+      open.mockRestore();
+      vi.useRealTimers();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('does not advertise external Auth outside the Tauri host ABI', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const { frameWindow } = await connectOpenModal();
+
+      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+        decodeExternalAuthHostCapability(message) !== null
+      ))).toBe(false);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('revokes external Auth while mutation recovery retains the frame', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const {
+        modal,
+        iframe,
+        frameWindow,
+        childPort,
+        offer,
+      } = await connectOpenModal();
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: externalAuthCapability(frameWindow).bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      controller.invalidateSession();
+      await vi.waitFor(() => expect(iframe.hidden).toBe(true));
+      expect(iframe.isConnected).toBe(true);
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      open.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('revokes external Auth when uninstall retains a mutating frame', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      installTauriHost();
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      runtime.open();
+      const {
+        modal,
+        iframe,
+        frameWindow,
+        childPort,
+        offer,
+      } = await connectOpenModal();
+      const href = workshopExternalAuthStartUrl();
+      const request = encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId: externalAuthCapability(frameWindow).bridgeId,
+        href,
+      });
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      runtime.uninstall();
+      expect(modal.hidden).toBe(true);
+      expect(iframe.isConnected).toBe(true);
+
+      dispatchFrameMessage(frameWindow, request);
+      expect(open).toHaveBeenCalledOnce();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      acknowledgeMutationTerminal(childPort, offer);
+      await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      open.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('opens Workshop through the frozen third-party API', () => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
-    const publicApi = (window as unknown as Record<string, unknown>)[
-      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ] as DaoyuanWorkshopPublicApi;
+    const publicApi = runtime.api;
 
     expect(Object.isFrozen(publicApi)).toBe(true);
     expect(publicApi.open).toBe(runtime.open);
+    expect(Object.keys(publicApi).sort()).toEqual([
+      'getEntry',
+      'getImages',
+      'open',
+    ]);
+    expect((window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ]).toBeUndefined();
     const { open } = publicApi;
     open();
 
@@ -706,7 +976,6 @@ describe('Workshop Tavern parent host', () => {
 
       reloadButton.click();
       api.close();
-      api.uninstall();
       expect(modal.hidden).toBe(false);
       expect(document.getElementById(modalId)).not.toBeNull();
       expect(reloadButton.disabled).toBe(true);
@@ -773,7 +1042,6 @@ describe('Workshop Tavern parent host', () => {
         expect(reloadButton.disabled).toBe(true);
       });
       reloadButton.click();
-      api.uninstall();
       expect(document.getElementById(modalId)).not.toBeNull();
 
       controller.finishMutation();
@@ -1100,15 +1368,22 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('atomically refreshes installed character candidates and public images', async () => {
+  it('atomically refreshes installed entries, character candidates, and images', async () => {
     const firstName = '宿主角色甲';
     const secondName = '宿主角色乙';
     const firstCharacter = runtimeCharacter(firstName, 'first');
     const secondCharacter = runtimeCharacter(secondName, 'second');
+    type RuntimeEntities = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeEntities
+    >>;
+    let finishInitial!: (entities: RuntimeEntities) => void;
+    const initialScan = new Promise<RuntimeEntities>((resolve) => {
+      finishInitial = resolve;
+    });
     const reader = vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeEntities',
-    ).mockResolvedValue([firstCharacter]);
+    ).mockReturnValueOnce(initialScan);
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     let notifyChatChanged: () => void = () => {
@@ -1123,39 +1398,70 @@ describe('Workshop Tavern parent host', () => {
         },
       );
       const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
+      const publicApi = runtime.api;
+      const firstEntryWaiter = publicApi.getEntry();
+      const firstWaiter = publicApi.getImages();
+      const concurrentWaiter = publicApi.getImages();
 
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([firstName]);
+      await expectPromisePending(firstWaiter);
+      expect(reader).toHaveBeenCalledTimes(1);
+      finishInitial([firstCharacter]);
+      const [firstEntries, firstIndex, concurrentIndex] = await Promise.all([
+        firstEntryWaiter,
+        firstWaiter,
+        concurrentWaiter,
+      ]);
+      expect(concurrentIndex).toBe(firstIndex);
+      expect(Object.keys(firstIndex.data.entities)).toEqual([firstName]);
+      expect(firstEntries.data.entries).toHaveLength(1);
+      expect(firstEntries.data.entries[0]).toMatchObject({
+        displayName: firstName,
+        kind: 'character',
+        packageId: firstCharacter.packageId,
+        version: firstCharacter.version,
+        entryId: firstCharacter.entryId,
       });
+      expect(Object.isFrozen(firstEntries)).toBe(true);
+      expect(Object.isFrozen(firstEntries.data.entries)).toBe(true);
+      await expect(publicApi.getEntry()).resolves.toBe(firstEntries);
+      await expect(publicApi.getImages()).resolves.toBe(firstIndex);
       const firstSeed = await findInstalledLegacySeed(
         runtime.characters,
         firstName,
       );
 
-      type RuntimeCharacters = Awaited<ReturnType<
-        typeof workshopController.readWorkshopTavernRuntimeEntities
-      >>;
-      let finishSwitch!: (characters: RuntimeCharacters) => void;
-      const switching = new Promise<RuntimeCharacters>((resolve) => {
-        finishSwitch = resolve;
+      let finishSuperseded!: (entities: RuntimeEntities) => void;
+      const supersededScan = new Promise<RuntimeEntities>((resolve) => {
+        finishSuperseded = resolve;
       });
-      reader.mockImplementationOnce(() => switching);
+      reader.mockReturnValueOnce(supersededScan);
       notifyChatChanged();
+      const switchingEntryWaiter = publicApi.getEntry();
+      const switchingWaiter = publicApi.getImages();
+      await expectPromisePending(switchingEntryWaiter);
+      await expectPromisePending(switchingWaiter);
 
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
       expect((await runtime.characters.randLegacy(firstSeed))?.includes(
         firstName,
       )).toBe(false);
 
-      finishSwitch([secondCharacter]);
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([secondName]);
+      let finishCurrent!: (entities: RuntimeEntities) => void;
+      const currentScan = new Promise<RuntimeEntities>((resolve) => {
+        finishCurrent = resolve;
       });
+      reader.mockReturnValueOnce(currentScan);
+      notifyChatChanged();
+      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
+      finishSuperseded([firstCharacter]);
+      await expectPromisePending(switchingEntryWaiter);
+      await expectPromisePending(switchingWaiter);
+      finishCurrent([secondCharacter]);
+      const [secondEntries, secondIndex] = await Promise.all([
+        switchingEntryWaiter,
+        switchingWaiter,
+      ]);
+      expect(secondEntries.data.entries[0]?.displayName).toBe(secondName);
+      expect(Object.keys(secondIndex.data.entities)).toEqual([secondName]);
       const secondSeed = await findInstalledLegacySeed(
         runtime.characters,
         secondName,
@@ -1163,27 +1469,64 @@ describe('Workshop Tavern parent host', () => {
 
       reader.mockResolvedValueOnce([]);
       notifyChatChanged();
-      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      await expect(publicApi.getEntry()).resolves.toMatchObject({
+        data: { entries: [] },
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_EMPTY',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_EMPTY',
+      });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
       )).toBe(false);
 
       reader.mockResolvedValueOnce([secondCharacter]);
       notifyChatChanged();
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([secondName]);
+      await expect(publicApi.getImages()).resolves.toMatchObject({
+        data: { entities: { [secondName]: expect.any(Object) } },
       });
 
-      const refreshError = new TypeError('ambiguous ownership');
+      reader.mockResolvedValueOnce([
+        secondCharacter,
+        {
+          ...secondCharacter,
+          entryId: entryIdFor('conflicting-worldbook'),
+          kind: 'worldbook',
+        },
+      ]);
+      notifyChatChanged();
+      await expect(publicApi.getEntry()).resolves.toMatchObject({
+        data: { entries: [{}, {}] },
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_INVALID',
+      });
+
+      reader.mockRejectedValueOnce(
+        new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
+      );
+      notifyChatChanged();
+      await expect(publicApi.getEntry()).rejects.toMatchObject({
+        code: 'WORKSHOP_ENTRIES_INVALID',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_INVALID',
+      });
+
+      const refreshError = new TypeError('host read failure');
       reader.mockRejectedValueOnce(refreshError);
       notifyChatChanged();
-      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(5));
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      await expect(publicApi.getEntry()).rejects.toMatchObject({
+        code: 'WORKSHOP_ENTRIES_READ_FAILED',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
+      });
       expect((await runtime.characters.randLegacy(secondSeed))?.includes(
         secondName,
       )).toBe(false);
@@ -1192,7 +1535,80 @@ describe('Workshop Tavern parent host', () => {
         refreshError,
       );
     } finally {
+      consoleError.mockRestore();
       reader.mockRestore();
+    }
+  });
+
+  it('reuses entry state when only images change', async () => {
+    const character = runtimeCharacter('图片更新角色', 'image-only');
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    )
+      .mockResolvedValueOnce([{ ...character, images: [] }])
+      .mockResolvedValueOnce([character]);
+    const onEntryState = vi.fn();
+    let notifyChatChanged: () => void = () => {
+      throw new TypeError('Character listener is unavailable');
+    };
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
+    try {
+      installBridge(undefined, undefined, (listener) => {
+        notifyChatChanged = listener;
+      });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const initialEntries = await runtime.api.getEntry();
+      await expect(runtime.api.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_EMPTY',
+      });
+      expect(onEntryState).toHaveBeenCalledOnce();
+
+      notifyChatChanged();
+      const [refreshedEntries, images] = await Promise.all([
+        runtime.api.getEntry(),
+        runtime.api.getImages(),
+      ]);
+
+      expect(refreshedEntries).toBe(initialEntries);
+      expect(refreshedEntries.data.revision).toBe(
+        initialEntries.data.revision,
+      );
+      expect(Object.keys(images.data.entities)).toEqual(['图片更新角色']);
+      expect(reader).toHaveBeenCalledTimes(2);
+      expect(onEntryState).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(
+        WORKSHOP_ENTRY_INDEX_STATE_EVENT,
+        onEntryState,
+      );
+      reader.mockRestore();
+    }
+  });
+
+  it('classifies a lifecycle subscription failure for both public projections', async () => {
+    const subscriptionError = new TypeError('fixture subscription failure');
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      installBridge(undefined, undefined, () => {
+        throw subscriptionError;
+      });
+
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+
+      await expect(runtime.api.getEntry()).rejects.toMatchObject({
+        code: 'WORKSHOP_ENTRIES_READ_FAILED',
+      });
+      await expect(runtime.api.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_IMAGES_READ_FAILED',
+      });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('content runtime lifecycle subscription'),
+        subscriptionError,
+      );
+    } finally {
+      consoleError.mockRestore();
     }
   });
 
@@ -1209,12 +1625,9 @@ describe('Workshop Tavern parent host', () => {
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([displayName]);
-      });
+      const publicApi = runtime.api;
+      const initialIndex = await publicApi.getImages();
+      expect(Object.keys(initialIndex.data.entities)).toEqual([displayName]);
       const installedSeed = await findInstalledLegacySeed(
         runtime.characters,
         displayName,
@@ -1228,10 +1641,9 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
       runtime.registerBridge(registration('release-2'));
+      const deferredImages = publicApi.getImages();
 
-      expect(() => publicApi.images).toThrow(expect.objectContaining({
-        code: 'WORKSHOP_IMAGES_UNAVAILABLE',
-      }));
+      await expectPromisePending(deferredImages);
       expect((await runtime.characters.randLegacy(installedSeed))?.includes(
         displayName,
       )).toBe(false);
@@ -1239,10 +1651,12 @@ describe('Workshop Tavern parent host', () => {
       const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
       await terminal;
+      await expectPromisePending(deferredImages);
+      expect(reader).toHaveBeenCalledOnce();
       acknowledgeMutationTerminal(childPort, offer);
-      await vi.waitFor(() => {
-        expect(Object.keys(publicApi.images.data.entities)).toEqual([displayName]);
-      });
+      const refreshedIndex = await deferredImages;
+      expect(reader).toHaveBeenCalledTimes(2);
+      expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
     } finally {
       controller.finishMutationIfPending();
       reader.mockRestore();
@@ -1251,23 +1665,313 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('restores the singleton UI and theme inheritance after reinstall', async () => {
+  it('supersedes content at mutation start and rescans after a partial failure', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation('partial-failure');
+    const firstCharacter = runtimeCharacter('写入前角色', 'before-partial');
+    const secondCharacter = runtimeCharacter('部分写入后角色', 'after-partial');
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    )
+      .mockResolvedValueOnce([firstCharacter])
+      .mockResolvedValueOnce([secondCharacter]);
+    const onEntryState = vi.fn();
+    let notifyChatChanged: () => void = () => {
+      throw new TypeError('Character listener is unavailable');
+    };
+    let hostChatListenerCaptured = false;
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
+    try {
+      installBridge(undefined, undefined, (listener) => {
+        if (!hostChatListenerCaptured) {
+          hostChatListenerCaptured = true;
+          notifyChatChanged = listener;
+        }
+      });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const initialEntries = await runtime.api.getEntry();
+      expect(initialEntries.data.entries[0]?.displayName).toBe('写入前角色');
+      expect(reader).toHaveBeenCalledOnce();
+      expect(onEntryState).toHaveBeenCalledOnce();
+
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+
+      const pendingEntries = runtime.api.getEntry();
+      const pendingImages = runtime.api.getImages();
+      await expectPromisePending(pendingEntries);
+      await expectPromisePending(pendingImages);
+      notifyChatChanged();
+      await Promise.resolve();
+      expect(reader).toHaveBeenCalledOnce();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await expect(terminal).resolves.toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+      });
+
+      const [entries, images] = await Promise.all([
+        pendingEntries,
+        pendingImages,
+      ]);
+      expect(entries.data.entries[0]?.displayName).toBe('部分写入后角色');
+      expect(Object.keys(images.data.entities)).toEqual(['部分写入后角色']);
+      expect(reader).toHaveBeenCalledTimes(2);
+      expect(onEntryState).toHaveBeenCalledTimes(2);
+      acknowledgeMutationTerminal(childPort, offer);
+    } finally {
+      window.removeEventListener(
+        WORKSHOP_ENTRY_INDEX_STATE_EVENT,
+        onEntryState,
+      );
+      controller.finishMutationIfPending();
+      reader.mockRestore();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('coalesces a post-terminal chat change into one fresh scan after ACK', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const firstCharacter = runtimeCharacter('终态扫描角色甲', 'terminal-a');
+    const secondCharacter = runtimeCharacter('ACK 后角色乙', 'terminal-b');
+    type RuntimeEntities = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeEntities
+    >>;
+    let finishTerminalScan!: (entities: RuntimeEntities) => void;
+    const terminalScan = new Promise<RuntimeEntities>((resolve) => {
+      finishTerminalScan = resolve;
+    });
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    )
+      .mockResolvedValueOnce([firstCharacter])
+      .mockReturnValueOnce(terminalScan)
+      .mockResolvedValueOnce([secondCharacter]);
+    let notifyChatChanged: () => void = () => {
+      throw new TypeError('Character listener is unavailable');
+    };
+    let hostChatListenerCaptured = false;
+    const onEntryState = vi.fn();
+    window.addEventListener(WORKSHOP_ENTRY_INDEX_STATE_EVENT, onEntryState);
+    try {
+      installBridge(undefined, undefined, (listener) => {
+        if (!hostChatListenerCaptured) {
+          hostChatListenerCaptured = true;
+          notifyChatChanged = listener;
+        }
+      });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const initialEntries = await runtime.api.getEntry();
+      expect(initialEntries.data.entries[0]?.displayName).toBe('终态扫描角色甲');
+
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      const pendingEntries = runtime.api.getEntry();
+      await expectPromisePending(pendingEntries);
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      expect(reader).toHaveBeenCalledTimes(2);
+
+      notifyChatChanged();
+      finishTerminalScan([firstCharacter]);
+      await expectPromisePending(pendingEntries);
+      expect(onEntryState).toHaveBeenCalledOnce();
+
+      acknowledgeMutationTerminal(childPort, offer);
+      const finalEntries = await pendingEntries;
+      expect(finalEntries.data.entries[0]?.displayName).toBe('ACK 后角色乙');
+      expect(reader).toHaveBeenCalledTimes(3);
+      expect(onEntryState).toHaveBeenCalledTimes(2);
+      await Promise.resolve();
+      expect(reader).toHaveBeenCalledTimes(3);
+    } finally {
+      window.removeEventListener(
+        WORKSHOP_ENTRY_INDEX_STATE_EVENT,
+        onEntryState,
+      );
+      controller.finishMutationIfPending();
+      reader.mockRestore();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('keeps the current snapshot after a failure that never enters mutation', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const character = runtimeCharacter('未写入角色', 'preflight-failure');
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    ).mockResolvedValue([character]);
+    try {
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const initialEntries = await runtime.api.getEntry();
+
+      runtime.open();
+      const { childPort, offer } = await connectOpenModal();
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'cancel',
+        actionId: 'action_preflight_failure_0123456789',
+      }));
+      await vi.waitFor(() => {
+        expect(controller.handle.mock.calls.some(([input]) => (
+          (input as WorkshopTavernFrameMessage).type === 'cancel'
+        ))).toBe(true);
+      });
+
+      expect(reader).toHaveBeenCalledOnce();
+      await expect(runtime.api.getEntry()).resolves.toBe(initialEntries);
+    } finally {
+      controller.finishMutationIfPending();
+      reader.mockRestore();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('terminalizes the runtime during mutation and cleans up after the ACK', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    const displayName = '宿主角色乙';
+    const character = runtimeCharacter(displayName, 'mutation-uninstall');
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    ).mockResolvedValue([character]);
+    try {
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const publicApi = runtime.api;
+      await expect(publicApi.getImages()).resolves.toMatchObject({
+        data: { entities: { [displayName]: expect.any(Object) } },
+      });
+      const installedSeed = await findInstalledLegacySeed(
+        runtime.characters,
+        displayName,
+      );
+      (window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ] = publicApi;
+
+      runtime.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+
+      runtime.registerBridge(registration('release-2'));
+      const pendingEntries = publicApi.getEntry();
+      const pendingImages = publicApi.getImages();
+      await expectPromisePending(pendingEntries);
+      await expectPromisePending(pendingImages);
+
+      runtime.uninstall();
+
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBeUndefined();
+      expect((window as unknown as Record<string, unknown>)[
+        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+      ]).toBeUndefined();
+      expect(() => runtime.registerBridge(registration('release-3')))
+        .toThrow('Workshop runtime has been disposed');
+      await expect(pendingEntries).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(pendingImages).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(publicApi.getEntry()).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(publicApi.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      publicApi.open();
+      expect(document.getElementById(modalId)).toBeNull();
+      expect(modal.hidden).toBe(true);
+      expect(modal.isConnected).toBe(true);
+
+      const scansBeforeReplacement = reader.mock.calls.length;
+      expect(() => installWorkshopTavernHost(registration('release-3')))
+        .toThrow('Workshop runtime disposal is pending');
+      expect(reader).toHaveBeenCalledTimes(scansBeforeReplacement);
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBeUndefined();
+      expect(document.getElementById(modalId)).toBeNull();
+
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      expect(modal.isConnected).toBe(true);
+      acknowledgeMutationTerminal(childPort, offer);
+
+      await vi.waitFor(() => expect(modal.isConnected).toBe(false));
+      expect(childPort.peer?.closed).toBe(true);
+      expect((await runtime.characters.randLegacy(installedSeed))?.includes(
+        displayName,
+      )).toBe(false);
+      expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
+
+      const replacement = installWorkshopTavernHost(registration('release-3'));
+      expect(replacement).not.toBe(runtime);
+      expect(replacement.api).not.toBe(publicApi);
+      expect((window as unknown as Record<string, unknown>)[
+        WORKSHOP_TAVERN_RUNTIME_KEY
+      ]).toBe(replacement);
+    } finally {
+      controller.finishMutationIfPending();
+      reader.mockRestore();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('creates a new frozen singleton after terminal uninstall', async () => {
     installBridge();
     document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
+    (window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ] = first.api;
     const second = installWorkshopTavernHost(registration('release-2'));
     const runtime = (window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
-    ];
-    const publicApi = (window as unknown as Record<string, unknown>)[
-      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ];
 
     expect(second).toBe(first);
     expect(runtime).toBe(first);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.characters)).toBe(true);
-    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect(Object.isFrozen(first.api)).toBe(true);
     expect((window as unknown as Record<string, unknown>).DaoYuanWorkshop)
       .toBeUndefined();
     expect((window as unknown as Record<string, unknown>).workshop)
@@ -1280,30 +1984,94 @@ describe('Workshop Tavern parent host', () => {
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
-    first.registerBridge(registration('release-3'));
+    expect(() => first.registerBridge(registration('release-3')))
+      .toThrow('Workshop runtime has been disposed');
+    await expect(first.api.getEntry()).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+    await expect(first.api.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+
+    const replacement = installWorkshopTavernHost(registration('release-3'));
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
-    ]).toBe(first);
+    ]).toBe(replacement);
     expect((window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ]).toBe(publicApi);
+    ]).toBeUndefined();
+    expect(replacement).not.toBe(first);
+    expect(replacement.api).not.toBe(first.api);
 
     document.documentElement.dataset.theme = 'dark';
-    first.open();
+    replacement.open();
     const modal = document.getElementById(modalId)!;
     await vi.waitFor(() => expect(modal.getAttribute('data-theme')).toBe('dark'));
 
-    first.close();
-    first.open();
+    replacement.close();
+    replacement.open();
     const frame = modal.querySelector('iframe');
     expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
+  });
+
+  it('settles pending and future retained content reads on uninstall', async () => {
+    type RuntimeEntities = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeEntities
+    >>;
+    let finishScan!: (entities: RuntimeEntities) => void;
+    const scan = new Promise<RuntimeEntities>((resolve) => {
+      finishScan = resolve;
+    });
+    const reader = vi.spyOn(
+      workshopController,
+      'readWorkshopTavernRuntimeEntities',
+    ).mockReturnValueOnce(scan);
+    const staleCharacter = runtimeCharacter('过期角色', 'stale');
+    const referenceRuntime = createWorkshopContentRuntime();
+    referenceRuntime.replaceInstalledEntities([
+      staleCharacter,
+    ], window.location.origin);
+    const staleSeed = await findInstalledLegacySeed(
+      referenceRuntime.characters,
+      staleCharacter.displayName,
+    );
+    try {
+      installBridge();
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const pendingEntries = runtime.api.getEntry();
+      const pendingImages = runtime.api.getImages();
+      await expectPromisePending(pendingEntries);
+      await expectPromisePending(pendingImages);
+
+      runtime.uninstall();
+
+      await expect(pendingEntries).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(pendingImages).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(runtime.api.getEntry()).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      await expect(runtime.api.getImages()).rejects.toMatchObject({
+        code: 'WORKSHOP_API_STALE',
+      });
+      finishScan([staleCharacter]);
+      await Promise.resolve();
+      expect((await runtime.characters.randLegacy(staleSeed))?.includes(
+        staleCharacter.displayName,
+      )).toBe(false);
+    } finally {
+      reader.mockRestore();
+    }
   });
 
   it('fails closed when either runtime global is already owned', () => {
     installBridge();
     (window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-    ] = Object.freeze({ images: {} });
+    ] = Object.freeze({ getImages: async () => Object.freeze({}) });
 
     expect(() => installWorkshopTavernHost(registration('release-1')))
       .toThrow('Workshop runtime globals are already owned');
@@ -1313,11 +2081,13 @@ describe('Workshop Tavern parent host', () => {
     expect(document.getElementById(modalId)).toBeNull();
   });
 
-  it('leaves no host side effects when remount ownership changes', () => {
+  it('leaves no host side effects when a disposed runtime is retained', () => {
     installBridge();
     const runtime = installWorkshopTavernHost(registration('release-1'));
     runtime.uninstall();
-    const foreignPublicApi = Object.freeze({ images: Object.freeze({}) });
+    const foreignPublicApi = Object.freeze({
+      getImages: async () => Object.freeze({}),
+    });
     const addEventListener = vi.spyOn(window, 'addEventListener');
     (window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
@@ -1325,7 +2095,7 @@ describe('Workshop Tavern parent host', () => {
 
     try {
       expect(() => runtime.registerBridge(registration('release-2')))
-        .toThrow('Workshop runtime ownership changed');
+        .toThrow('Workshop runtime has been disposed');
 
       expect((window as unknown as Record<string, unknown>)[
         WORKSHOP_TAVERN_RUNTIME_KEY
@@ -1424,7 +2194,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('releases modal document listeners before reinstalling the singleton UI', () => {
+  it('releases modal document listeners before installing a new singleton', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const removeEventListener = vi.spyOn(document, 'removeEventListener');
@@ -1434,7 +2204,9 @@ describe('Workshop Tavern parent host', () => {
       api.open();
 
       api.uninstall();
-      api.registerBridge(registration('release-2'));
+      expect(() => api.registerBridge(registration('release-2')))
+        .toThrow('Workshop runtime has been disposed');
+      installWorkshopTavernHost(registration('release-2'));
 
       expect(removeEventListener).toHaveBeenCalledWith(
         'keydown',
@@ -1446,26 +2218,22 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('stays inert while uninstalled and reopens after the next registration', () => {
+  it('keeps retained open inert and only reopens through the replacement API', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = (window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ] as DaoyuanWorkshopPublicApi;
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      const publicApi = runtime.api;
       const { open } = publicApi;
 
-      api.uninstall();
+      runtime.uninstall();
       open();
       expect(document.getElementById(modalId)).toBeNull();
 
-      api.registerBridge(registration('release-2'));
-      expect((window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ]).toBe(publicApi);
-      open();
+      const replacement = installWorkshopTavernHost(registration('release-2'));
+      expect(replacement.api).not.toBe(publicApi);
+      replacement.api.open();
       expect(document.getElementById(modalId)).not.toBeNull();
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });

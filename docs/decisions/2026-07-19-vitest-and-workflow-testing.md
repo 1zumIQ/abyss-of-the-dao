@@ -75,12 +75,14 @@ Workflow integration tests：
 Workshop 提供：
 
 ```text
-test:unit      -> Vitest unit/integration config
-test:workflow  -> @workflow/vitest Local World config
-test           -> test:unit && test:workflow
+test:resolver-wasm        -> Rust Resolver tests
+test:unit                 -> Vitest unit/integration config
+test:workflow             -> @workflow/vitest Local World config
+test:workflow:cloudflare  -> Cloudflare Workers config
+test                      -> the four suites above, in order
 ```
 
-根 `pnpm test` 仍通过 Turbo 执行各 workspace 的 `test`，因此会包含本地 Workflow integration suite；根级 `test:workflow` 只负责显式转发 Workshop，便于单独调试。`pnpm check` 与 `check:affected` 保持现有任务边界，只有 Workshop 或其依赖受影响时才执行其 Workflow suite。
+根 `pnpm test`、`pnpm check` 与 `pnpm check:affected` 直接请求同一组真实 Turbo 任务：普通 workspace 的 `test:unit`，以及 Workshop 的 Resolver、unit、Local World Workflow 与 Cloudflare Workers 四个独立任务。affected 门禁只增加 `--affected` 选择范围，不替换任务身份或测试命令，因此完整门禁可复用每个子任务的内容哈希缓存。Workshop 自己的公开 `test` 仍保留顺序聚合语义，根级 `test:workflow` 只负责显式转发 Workshop，便于单独调试。
 
 Local World 测试无外部副作用，可以随 Workshop `test` 使用 Turbo cache。真实 Redis、Blob 或其他 provider tests 继续显式执行且禁止缓存。
 

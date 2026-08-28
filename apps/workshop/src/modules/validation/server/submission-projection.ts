@@ -14,7 +14,6 @@ import { compareBinaryText } from '@/modules/resolution/domain';
 
 import {
   encodeSubmissionContent,
-  encodeValidationSnapshot,
 } from './canonical';
 import { analyzeSnapshotResourceReferences } from './rules/resource-analysis';
 
@@ -108,10 +107,8 @@ export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
     });
   }
 
-  const encodedSnapshot = encodeValidationSnapshot(input.snapshot);
   if (
-    encodedSnapshot.snapshotHash !== input.snapshotHash
-    || report.validationRunId !== input.validationRunId
+    report.validationRunId !== input.validationRunId
     || report.snapshotId !== input.snapshotId
     || report.draftId !== input.snapshot.draftId
     || report.revision !== input.snapshot.revision

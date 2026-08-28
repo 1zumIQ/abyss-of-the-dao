@@ -8,6 +8,30 @@ pnpm cloudflare-builds:deploy
 pnpm cloudflare-builds:upload
 ```
 
+`cloudflare-builds:deploy` 是活动 Preview/Production deployment 入口：部署前只读确认目标
+Registry metadata Queue，`wrangler deploy` 成功后发送一条
+`card_manifest_reconciliation` 唤醒消息。`cloudflare-builds:upload` 只上传隔离 version，不切换活动
+deployment，因此不发送 Registry 消息。本地 `workshop:deploy:publish:cloudflare:*` 与
+`workshop:deploy:cloudflare:*` 复用同一 hook；prepare、check/dry-run、build 与 Vercel 路径均不触发。
+
+Registry metadata 的正常异步执行由每环境唯一的 Cloudflare Queue 唤醒，既有 Registry
+publication request ledger 继续拥有 FIFO、writer lease、失败事实与 generation/CAS。双小时 Cron
+只补偿三条 cleanup Outbox、观测 overdue，并发送一次 Registry scheduled reconciliation；旧的
+Registry maintenance HTTP route、跨环境 relay 与 `registry:publish:*` CLI 已删除。
+
+部署后需要验证完整 revalidation 链路时，显式选择一个环境运行：
+
+```sh
+pnpm workshop:smoke:revalidation:preview
+pnpm workshop:smoke:revalidation:production
+```
+
+该 smoke 会向目标环境的 Registry metadata Queue 写入一条现有的
+`card_manifest_reconciliation`，因此属于远端写操作，不进入本地 `test`、`check` 或部署编排。
+它先将公开 `/workshop` 预热到 `CF-Cache-Status: HIT`，再发送 Queue 消息；只有同一
+Cloudflare data center 随后观测到 `HIT -> (MISS|EXPIRED) -> HIT` 时才成功。Queue API 接受消息、
+consumer 内部 `204` 或来自另一 data center 的冷缓存都不能单独构成成功证据。
+
 本地开发使用仓库根目录的 `pnpm dev:workshop:cloudflare`（Vercel 运行时用
 `pnpm dev:workshop:vercel`）。Git 分支、构建变量、监视路径和发布边界以
 [`docs/architecture/cloudflare-workers-builds-runtime.md`](../../docs/architecture/cloudflare-workers-builds-runtime.md)

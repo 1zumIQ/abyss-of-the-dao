@@ -13,7 +13,6 @@ import {
 import { workshopRegistryHeads, workshopRegistrySnapshots } from './registry';
 import {
   workshopSubmissions,
-  workshopValidationRulesets,
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from './validation';
@@ -33,15 +32,9 @@ export const workshopValidationRunLineage = pgView(
   revision: workshopValidationSnapshots.revision,
   snapshotHash: sql<string>`${workshopValidationSnapshots.snapshotHash}`
     .as('validation_snapshot_hash'),
-  rulesetManifestHash: sql<string>`${workshopValidationRulesets.manifestHash}`
-    .as('ruleset_manifest_hash'),
 }).from(workshopValidationRuns).innerJoin(
   workshopValidationSnapshots,
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
-).innerJoin(
-  workshopValidationRulesets,
-  sql`${workshopValidationRulesets.rulesetVersion}
-    = ${workshopValidationRuns.rulesetVersion}`,
 ));
 
 export const workshopSubmissionLineage = pgView(
@@ -53,7 +46,6 @@ export const workshopSubmissionLineage = pgView(
   snapshotId: workshopValidationRuns.snapshotId,
   snapshotHash: workshopValidationSnapshots.snapshotHash,
   rulesetVersion: workshopValidationRuns.rulesetVersion,
-  rulesetManifestHash: workshopValidationRulesets.manifestHash,
   reportHash: workshopValidationRuns.reportHash,
   reportEnvelope: workshopValidationRuns.reportEnvelope,
   validationStatus: workshopValidationRuns.status,
@@ -66,10 +58,6 @@ export const workshopSubmissionLineage = pgView(
 ).innerJoin(
   workshopValidationSnapshots,
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
-).innerJoin(
-  workshopValidationRulesets,
-  sql`${workshopValidationRulesets.rulesetVersion}
-    = ${workshopValidationRuns.rulesetVersion}`,
 ));
 
 export const workshopReleasePublicationLineage = pgView(
@@ -81,7 +69,6 @@ export const workshopReleasePublicationLineage = pgView(
   snapshotHash: workshopValidationSnapshots.snapshotHash,
   validationRunId: workshopSubmissions.validationRunId,
   rulesetVersion: workshopValidationRuns.rulesetVersion,
-  rulesetManifestHash: workshopValidationRulesets.manifestHash,
   reportHash: workshopValidationRuns.reportHash,
   contentHash: workshopSubmissions.contentHash,
   packageId: workshopSubmissions.packageId,
@@ -96,10 +83,6 @@ export const workshopReleasePublicationLineage = pgView(
 ).innerJoin(
   workshopValidationSnapshots,
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
-).innerJoin(
-  workshopValidationRulesets,
-  sql`${workshopValidationRulesets.rulesetVersion}
-    = ${workshopValidationRuns.rulesetVersion}`,
 ));
 
 export const workshopReleasePublicationObjectLineage = pgView(
@@ -125,8 +108,6 @@ export const workshopPackageReleaseLineage = pgView(
     .as('validation_snapshot_hash'),
   validationRunId: workshopSubmissions.validationRunId,
   rulesetVersion: workshopValidationRuns.rulesetVersion,
-  rulesetManifestHash: sql<string>`${workshopValidationRulesets.manifestHash}`
-    .as('ruleset_manifest_hash'),
   reportHash: workshopValidationRuns.reportHash,
   packageId: workshopPackages.packageId,
   buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
@@ -166,10 +147,6 @@ export const workshopPackageReleaseLineage = pgView(
 ).innerJoin(
   workshopValidationSnapshots,
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
-).innerJoin(
-  workshopValidationRulesets,
-  sql`${workshopValidationRulesets.rulesetVersion}
-    = ${workshopValidationRuns.rulesetVersion}`,
 ).innerJoin(
   workshopPublicationBuilds,
   sql`${workshopPublicationBuilds.buildId} = ${workshopPackageReleases.buildId}`,

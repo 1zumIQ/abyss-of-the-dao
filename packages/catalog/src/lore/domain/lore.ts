@@ -2,6 +2,7 @@ import type {
   ConcreteVersionKey,
   VersionKey,
 } from '@daoyuan/catalog/versioning';
+import type { ManagedImage } from '@daoyuan/catalog/images';
 
 export const LORE_CATEGORIES = [
   '境界体系',
@@ -32,10 +33,11 @@ export interface LoreRecord {
   enabled: boolean;
   sourceComment: string;
   rawText: string;
+  images: ManagedImage[];
 }
 
 export interface LoreData {
-  schemaVersion: 1;
+  schemaVersion: 2;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: {

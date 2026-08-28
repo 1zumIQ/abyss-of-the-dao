@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
@@ -56,12 +57,14 @@ async function fixture(
     attemptId: 'a'.repeat(32),
     consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
     jkt,
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
   });
   const grant = consumerPolicyIds
-    ? await new SignJWT(createDpopGrantClaims({
+      ? await new SignJWT(createDpopGrantClaims({
         subject: SUBJECT,
         jkt,
         consumerPolicyIds,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
         config: CONFIG,
         now: NOW,
       }))

@@ -2,7 +2,6 @@
 
 import {
   createdNextVersionDraftSchemaV1,
-  createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
 } from '@/modules/authoring/domain/contracts';
 import {
@@ -28,21 +27,6 @@ function packageRequest(init?: RequestInit): RequestInit {
   };
 }
 
-export function createWorkshopPackage(input: Readonly<{
-  type: 'mod' | 'dlc';
-  displayName: string;
-  slug: string;
-}>) {
-  return requestData(
-    `/workshop/api/authoring/${input.type === 'mod' ? 'mods' : 'dlcs'}`,
-    createdPackageDraftSchemaV1,
-    packageRequest(jsonRequest('POST', {
-      schemaVersion: 1,
-      data: { displayName: input.displayName, slug: input.slug },
-    })),
-  );
-}
-
 export function createNextVersionDraft(packageRecordId: string) {
   return requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
@@ -50,7 +34,7 @@ export function createNextVersionDraft(packageRecordId: string) {
     packageRequest(
       jsonRequest('POST', {
         schemaVersion: 1,
-        data: { packageRecordId },
+        data: {},
       }),
     ),
   );
@@ -76,7 +60,7 @@ export async function createRejectedRevision(
     authorRejectedRevisionTransportResponseSchemaV1,
     packageRequest(jsonRequest('POST', {
       schemaVersion: 1,
-      data: { submissionId, revisionCasToken },
+      data: { revisionCasToken },
     })),
   );
   return response.data;
@@ -88,7 +72,7 @@ export function deleteUnpublishedPackage(packageRecordId: string) {
     deletedUnpublishedPackageSchemaV1,
     packageRequest(jsonRequest('DELETE', {
       schemaVersion: 1,
-      data: { packageRecordId },
+      data: {},
     })),
   );
 }

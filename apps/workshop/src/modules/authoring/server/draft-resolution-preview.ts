@@ -9,7 +9,9 @@ import {
 } from '@/modules/authoring/domain';
 import { packageVersionSchema } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server';
+import type {
+  WorkshopReadOnlyRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
@@ -198,13 +200,13 @@ export function createWorkshopDraftResolutionPreviewService<Transaction>(
 }
 
 export function createWorkshopDraftResolutionPreviewRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
+  identity: WorkshopReadOnlyRequestIdentity<Transaction>,
   service: WorkshopDraftResolutionPreviewService<Transaction>,
 ): WorkshopDraftResolutionPreviewRequestService {
   return Object.freeze({
     async getResolutionPreview(request, rawDraftId, environment) {
       const draftId = workshopDraftIdSchema.parse(rawDraftId);
-      const outcome = await identity.withExistingActor(
+      const outcome = await identity.withReadOnlyActor(
         request,
         (actor, transaction) => service.readResolutionPreview(
           transaction,

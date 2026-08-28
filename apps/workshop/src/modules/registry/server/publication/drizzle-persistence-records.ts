@@ -6,19 +6,22 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
-  decodeRegistrySnapshotDescriptorWire,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
   registrySha256Schema,
-  registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
+} from '@/modules/registry/domain/snapshot-common';
+import {
+  decodeRegistrySnapshotDescriptorWire,
+} from '@/modules/registry/domain/snapshot-descriptor';
+import {
+  registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV1,
   type RegistrySnapshotPublicationSourceEnvelopeV1,
   type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-publication';
 import {
   cardComponentIdSchemaV1,
   compareBinaryText,
@@ -30,7 +33,10 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
 } from '@/platform/database/schema';
-import { findPostgresError } from '@/platform/database/server';
+import {
+  findPostgresError,
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server';
 
 import {
   RegistryPublicationPersistenceError,
@@ -280,8 +286,7 @@ export function normalizeSource(input: unknown): Readonly<{
   hash: string;
 }> {
   try {
-    const current = registrySnapshotPublicationSourceCodec.currentSchema.parse(input);
-    const envelope = registrySnapshotPublicationSourceCodec.encode(current.data);
+    const envelope = registrySnapshotPublicationSourceCodec.decode(input);
     return Object.freeze({
       envelope,
       source: envelope.data,
@@ -380,6 +385,43 @@ function exactIso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
 }
 
+function sourceFrozenChangedAt(
+  source: RegistrySnapshotPublicationSourceReadData,
+): string | null {
+  switch (source.kind) {
+    case 'release_published':
+      return source.release.publishedAt;
+    case 'package_withdrawn':
+    case 'package_restored':
+    case 'release_yanked':
+    case 'release_restored':
+      return source.availabilityUpdatedAt;
+    case 'publisher_profile_changed':
+      return source.publicProjectionChangedAt;
+    case 'card_manifests_changed':
+    case 'snapshot_renewal':
+      return null;
+  }
+}
+
+export function assertSourceChangedAtMatchesSource(
+  sourceChangedAt: string,
+  source: RegistrySnapshotPublicationSourceReadData,
+  errorCode: 'invalid_input' | 'data_integrity',
+): void {
+  const frozenChangedAt = sourceFrozenChangedAt(source);
+  if (
+    frozenChangedAt !== null
+    && new Date(sourceChangedAt).toISOString()
+      !== new Date(frozenChangedAt).toISOString()
+  ) {
+    throw persistenceError(
+      errorCode,
+      'Registry request source timestamp does not match its frozen source',
+    );
+  }
+}
+
 export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRead {
   try {
     const environment = environmentSchema.parse(row.environment);
@@ -391,6 +433,13 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
     if (source.source.kind !== row.kind) {
       throw new TypeError('Registry request kind mismatch');
     }
+    const sourceChangedAt = row.sourceChangedAt?.toISOString()
+      ?? (() => { throw new TypeError('Registry source timestamp is missing'); })();
+    assertSourceChangedAtMatchesSource(
+      sourceChangedAt,
+      source.source,
+      'data_integrity',
+    );
     const lineage = sourceLineage(source.source, row.packageRecordId);
     if (
       row.packageRecordId !== lineage.packageRecordId
@@ -422,8 +471,7 @@ export function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRea
       releasePublicationId: row.releasePublicationId,
       plannedReleaseId: row.plannedReleaseId,
       sourceAvailabilityRevision: row.sourceAvailabilityRevision,
-      sourceChangedAt: row.sourceChangedAt?.toISOString()
-        ?? (() => { throw new TypeError('Registry source timestamp is missing'); })(),
+      sourceChangedAt,
       sourceEnvelope: source.envelope,
       source: source.source,
       sourceHash: source.hash,
@@ -564,12 +612,6 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
       status: row.status,
       descriptor: descriptor?.descriptor ?? null,
       descriptorHash: descriptor?.hash ?? null,
-      signatureAlgorithm: row.signatureAlgorithm === null
-        ? null
-        : z.literal('Ed25519').parse(row.signatureAlgorithm),
-      signingKeyId: row.signingKeyId,
-      descriptorCreatedAt: exactIso(row.descriptorCreatedAt),
-      descriptorExpiresAt: exactIso(row.descriptorExpiresAt),
       expectedCurrentEtag: row.expectedCurrentEtag,
       expectedHeadRevision: row.expectedHeadRevision,
       publishedPointerEtag: row.publishedPointerEtag,

@@ -16,14 +16,13 @@ import {
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
   publicationFailureCodec,
-  projectReviewerVisiblePublicationState,
+  projectVisiblePublicationState,
   workshopPublicationOperationSchema,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleases,
   workshopPackages,
-  workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
   workshopRegistryPublicationRequests,
   workshopReleasePublicationLineage,
@@ -38,7 +37,6 @@ import type {
   PublicationOperationsReadQuery,
   PublicationPersistenceResult,
   PublicationStatusRead,
-  RecordPublicationFailureRecord,
   RegisterManualPublicationRetryRecord,
   RegisterManualPublicationRetryResult,
 } from '../persistence';
@@ -47,7 +45,10 @@ import {
   decodePersistedPublicationFailure,
 } from '../canonical';
 import {
-  canonicalEqual,
+  publicationAttemptRetryAvailableAt,
+  publicationRetryAvailableAt,
+} from '../retry-availability';
+import {
   canonicalHash,
   decodePlan,
   exactFence,
@@ -62,20 +63,6 @@ import {
 } from './shared';
 
 const STATUS_ATTEMPT_LIMIT = 100;
-
-function retryAvailableAt() {
-  return sql<string | null>`(
-    select to_char(
-      max(registry_request.lease_expires_at) at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )
-    from ${workshopRegistryPublicationRequests} registry_request
-    where registry_request.release_publication_id
-      = ${workshopReleasePublications.releasePublicationId}
-      and registry_request.status = 'running'
-      and registry_request.lease_expires_at > statement_timestamp()
-  )`;
-}
 
 export async function listOperations(
   transaction: WorkshopDatabaseTransaction,
@@ -135,7 +122,7 @@ export async function listOperations(
       when ${workshopReleasePublications.leaseExpiresAt} is null then null
       else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
     end`,
-    retryAvailableAt: retryAvailableAt(),
+    retryAvailableAt: publicationRetryAvailableAt(),
     createdAt: sql<string>`to_char(
       ${workshopReleasePublications.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
@@ -173,7 +160,16 @@ export async function listOperations(
 
   try {
     const items = rows.slice(0, input.query.limit).map((row) => {
-      const projection = projectReviewerVisiblePublicationState({
+      if ((row.failureEnvelope === null) !== (row.failureHash === null)) {
+        throw new TypeError('Publication attempt failure identity is invalid');
+      }
+      const failure = row.failureEnvelope === null
+        ? null
+        : decodePersistedPublicationFailure(
+            row.failureEnvelope,
+            row.failureHash!,
+          ).data;
+      const projection = projectVisiblePublicationState({
         aggregateStatus: row.aggregateStatus,
         leaseGeneration: row.leaseGeneration,
         activeAttemptId: row.activeAttemptId,
@@ -181,6 +177,7 @@ export async function listOperations(
         leaseExpired: row.leaseExpired,
         retryAvailableAt: row.retryAvailableAt,
         activityUpdatedAt: row.activityUpdatedAt,
+        latestAttemptFailureRetryable: failure?.retryable ?? null,
         latestAttempt: {
           attemptId: row.latestAttemptId,
           status: row.latestAttemptStatus,
@@ -188,15 +185,9 @@ export async function listOperations(
           workflowRunId: row.latestAttemptWorkflowRunId,
         },
       });
-      const failure = projection.status === 'failed'
-        ? decodePersistedPublicationFailure(
-            row.failureEnvelope,
-            row.failureHash ?? '',
-          ).data
-        : null;
       if (
         projection.status !== 'failed'
-        && (row.failureEnvelope !== null || row.failureHash !== null)
+        && failure !== null
       ) {
         throw new TypeError('Active publication operation cannot expose a failure');
       }
@@ -209,7 +200,7 @@ export async function listOperations(
         status: projection.status,
         canRetry: projection.canRetry,
         retryAvailableAt: projection.retryAvailableAt,
-        failure,
+        failure: projection.status === 'failed' ? failure : null,
         createdAt: row.createdAt,
         updatedAt: projection.updatedAt,
       });
@@ -284,7 +275,7 @@ export async function readStatus(
           when ${workshopReleasePublications.leaseExpiresAt} is null then null
           else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
         end`,
-        retryAvailableAt: retryAvailableAt(),
+        retryAvailableAt: publicationRetryAvailableAt(),
         activityUpdatedAt: sql<string>`to_char(
           greatest(
             ${workshopReleasePublications.updatedAt},
@@ -310,7 +301,12 @@ export async function readStatus(
     if (!leaseState?.activityUpdatedAt) {
       throw new TypeError('Publication has no latest attempt activity');
     }
-    const projection = projectReviewerVisiblePublicationState({
+    const attempts = Object.freeze([...attemptRows].reverse().map(mapAttempt));
+    const latestAttempt = attempts.at(-1);
+    if (!latestAttempt) {
+      throw new TypeError('Publication has no mapped lifecycle attempt');
+    }
+    const projection = projectVisiblePublicationState({
       aggregateStatus: publication.status,
       leaseGeneration: publication.leaseGeneration,
       activeAttemptId: publication.activeAttemptId,
@@ -318,6 +314,7 @@ export async function readStatus(
       leaseExpired: leaseState?.expired ?? null,
       retryAvailableAt: leaseState.retryAvailableAt,
       activityUpdatedAt: leaseState.activityUpdatedAt,
+      latestAttemptFailureRetryable: latestAttempt.failure?.data.retryable ?? null,
       latestAttempt: {
         attemptId: latestAttemptRow.attemptId,
         status: latestAttemptRow.status,
@@ -325,7 +322,6 @@ export async function readStatus(
         workflowRunId: latestAttemptRow.workflowRunId,
       },
     });
-    const attempts = Object.freeze([...attemptRows].reverse().map(mapAttempt));
     return success(Object.freeze({
       releasePublicationId,
       packageId: publication.packageId,
@@ -342,24 +338,6 @@ export async function readStatus(
   } catch {
     return failure('data_integrity');
   }
-}
-
-export async function prepareWorkflowDispatch(
-  transaction: WorkshopDatabaseTransaction,
-  releasePublicationId: string,
-): Promise<PublicationPersistenceResult<PublicationDispatchPreparation>> {
-  const publication = await lockPublication(transaction, releasePublicationId);
-  if (!publication) return failure('not_found');
-  try {
-    decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
-  }
-  const [attempt] = await transaction.select().from(workshopPublicationAttempts).where(and(
-    eq(workshopPublicationAttempts.releasePublicationId, releasePublicationId),
-    eq(workshopPublicationAttempts.status, 'pending'),
-  )).orderBy(desc(workshopPublicationAttempts.createdAt)).limit(1).for('update');
-  return success(dispatchPreparation(publication, attempt ?? null));
 }
 
 export async function registerManualRetry(
@@ -419,6 +397,16 @@ export async function registerManualRetry(
     inArray(workshopPublicationAttempts.status, ['pending', 'running']),
   )).limit(1).for('update');
   if (active) {
+    if (active.status === 'pending') {
+      const retryAvailableAt = publicationAttemptRetryAvailableAt();
+      const [dispatching] = await transaction.select({
+        attemptId: workshopPublicationAttempts.attemptId,
+      }).from(workshopPublicationAttempts).where(and(
+        eq(workshopPublicationAttempts.attemptId, active.attemptId),
+        sql`${retryAvailableAt} is not null`,
+      )).limit(1);
+      if (dispatching) return failure('state_conflict');
+    }
     const activeFailureEnvelope = publicationFailureCodec.encode(
       active.status === 'running'
         ? publicationAttemptLeaseExpiredFailureV1
@@ -455,22 +443,15 @@ export async function registerManualRetry(
         sql`${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()`,
       )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
       if (!released) return failure('state_conflict');
-      const [workflowUpdated] = await transaction.update(
-        workshopPackageVersionWorkflows,
-      ).set({
-        status: 'publish_failed',
-        updatedAt: sql`statement_timestamp()`,
-      }).where(and(
-        eq(workshopPackageVersionWorkflows.packageRecordId, publication.packageRecordId),
-        eq(workshopPackageVersionWorkflows.workItemId, publication.workItemId),
-        eq(workshopPackageVersionWorkflows.status, 'publishing'),
-      )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
-      if (!workflowUpdated) {
-        throw new Error('Workshop publication takeover lost its workflow transition');
-      }
     }
     const [terminated] = await transaction.update(workshopPublicationAttempts).set({
       status: 'failed',
+      nextDispatchAt: null,
+      dispatchLeaseToken: null,
+      dispatchLeaseExpiresAt: null,
+      dispatchFailureEnvelope: null,
+      dispatchFailureHash: null,
+      dispatchUpdatedAt: sql`statement_timestamp()`,
       failureEnvelope: activeFailureEnvelope,
       failureHash: activeFailureHash,
       finishedAt: sql`statement_timestamp()`,
@@ -502,90 +483,6 @@ export async function registerManualRetry(
   }));
 }
 
-export async function recordWorkflowStarted(
-  transaction: WorkshopDatabaseTransaction,
-  record: Readonly<{
-    releasePublicationId: string;
-    attemptId: string;
-    workflowRunId: string;
-    recordedAt: string;
-  }>,
-) {
-  const publication = await lockPublication(transaction, record.releasePublicationId);
-  if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(transaction, record.releasePublicationId, record.attemptId);
-  if (!attempt) return failure('not_found');
-  if (attempt.status !== 'pending') {
-    return attempt.workflowRunId === record.workflowRunId
-      ? success(Object.freeze({ changed: false }))
-      : failure('fence_lost');
-  }
-  if (attempt.workflowRunId !== null) {
-    return attempt.workflowRunId === record.workflowRunId
-      ? success(Object.freeze({ changed: false }))
-      : failure('fence_lost');
-  }
-  const [updated] = await transaction.update(workshopPublicationAttempts).set({
-    workflowRunId: record.workflowRunId,
-    dispatchAcknowledgedAt: sql`coalesce(
-      ${workshopPublicationAttempts.dispatchAcknowledgedAt},
-      statement_timestamp()
-    )`,
-    nextDispatchAt: null,
-    dispatchLeaseToken: null,
-    dispatchLeaseExpiresAt: null,
-    dispatchFailureEnvelope: null,
-    dispatchFailureHash: null,
-    dispatchUpdatedAt: sql`statement_timestamp()`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopPublicationAttempts.attemptId, record.attemptId),
-    eq(workshopPublicationAttempts.status, 'pending'),
-    isNull(workshopPublicationAttempts.workflowRunId),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
-  return updated
-    ? success(Object.freeze({ changed: true }))
-    : failure('fence_lost');
-}
-
-export async function recordStartFailure(
-  transaction: WorkshopDatabaseTransaction,
-  record: Omit<RecordPublicationFailureRecord, 'generation' | 'workflowRunId'>,
-) {
-  const publication = await lockPublication(transaction, record.releasePublicationId);
-  if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(transaction, record.releasePublicationId, record.attemptId);
-  if (!attempt) return failure('not_found');
-  const envelope = publicationFailureCodec.encode(record.failure);
-  const failureHash = canonicalHash(envelope);
-  if (attempt.status === 'failed') {
-    return canonicalEqual(attempt.failureEnvelope, envelope)
-      ? success(Object.freeze({ changed: false }))
-      : failure('state_conflict');
-  }
-  if (attempt.status !== 'pending' || attempt.workflowRunId !== null) {
-    return failure('fence_lost');
-  }
-  const [updated] = await transaction.update(workshopPublicationAttempts).set({
-    status: 'failed',
-    failureEnvelope: envelope,
-    failureHash,
-    nextDispatchAt: null,
-    dispatchLeaseToken: null,
-    dispatchLeaseExpiresAt: null,
-    dispatchUpdatedAt: sql`statement_timestamp()`,
-    finishedAt: sql`statement_timestamp()`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopPublicationAttempts.attemptId, record.attemptId),
-    eq(workshopPublicationAttempts.status, 'pending'),
-    isNull(workshopPublicationAttempts.workflowRunId),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
-  return updated
-    ? success(Object.freeze({ changed: true }))
-    : failure('fence_lost');
-}
-
 export async function claimAttempt(
   transaction: WorkshopDatabaseTransaction,
   record: Readonly<{
@@ -614,13 +511,6 @@ export async function claimAttempt(
       })
       && attempt.workflowRunId === record.workflowRunId
     ) {
-      const [workflow] = await transaction.select({
-        status: workshopPackageVersionWorkflows.status,
-      }).from(workshopPackageVersionWorkflows).where(and(
-        eq(workshopPackageVersionWorkflows.packageRecordId, publication.packageRecordId),
-        eq(workshopPackageVersionWorkflows.workItemId, publication.workItemId),
-      ));
-      if (workflow?.status !== 'publishing') return failure('data_integrity');
       return success(Object.freeze({ status: 'acquired', lease: mapAttempt(attempt).lease!.data }));
     }
     return failure('fence_lost');
@@ -707,22 +597,6 @@ export async function claimAttempt(
     isNull(workshopReleasePublications.activeAttemptId),
   )).returning();
   if (!claimedPublication) return failure('fence_lost');
-  const [workflowUpdated] = await transaction.update(
-    workshopPackageVersionWorkflows,
-  ).set({
-    status: 'publishing',
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopPackageVersionWorkflows.packageRecordId, publication.packageRecordId),
-    eq(workshopPackageVersionWorkflows.workItemId, publication.workItemId),
-    eq(
-      workshopPackageVersionWorkflows.status,
-      publication.status === 'pending' ? 'approved' : 'publish_failed',
-    ),
-  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
-  if (!workflowUpdated) {
-    throw new Error('Workshop publication claim lost its workflow transition');
-  }
   return success(Object.freeze({
     status: 'acquired',
     lease: mapAttempt(claimedAttempt).lease!.data,

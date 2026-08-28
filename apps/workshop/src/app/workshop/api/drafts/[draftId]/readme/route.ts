@@ -1,7 +1,9 @@
 import {
-  workshopAuthoringHttpHandlers,
-  workshopAuthoringReadHttpHandlers,
-} from '../../../_lib/authoring-runtime-handlers';
+  workshopAuthoringSectionMutationHandlers,
+} from '../../../_lib/authoring-section-mutation-handlers';
+import {
+  workshopAuthoringSectionReadHandlers,
+} from '../../../_lib/authoring-section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,9 +13,9 @@ type DraftReadmeRouteContext = Readonly<{
 }>;
 
 export function GET(request: Request, context: DraftReadmeRouteContext): Promise<Response> {
-  return workshopAuthoringReadHttpHandlers.getReadme(request, context.params);
+  return workshopAuthoringSectionReadHandlers.getReadme(request, context.params);
 }
 
 export function PUT(request: Request, context: DraftReadmeRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.updateReadme(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.updateReadme(request, context.params);
 }

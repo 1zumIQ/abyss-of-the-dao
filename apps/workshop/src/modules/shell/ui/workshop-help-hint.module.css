@@ -30,11 +30,19 @@
 }
 
 .trigger[data-size="compact"] {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border-color: transparent;
+  position: relative;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  border: 0;
   background: transparent;
   font-size: 0.625rem;
+}
+
+/* 命中区不参与行盒尺寸，避免紧凑帮助入口撑高字段标签与小标题。 */
+.trigger[data-size="compact"]::before {
+  position: absolute;
+  inset: -0.1875rem;
+  content: "";
 }
 
 .trigger[data-size="compact"] > span {

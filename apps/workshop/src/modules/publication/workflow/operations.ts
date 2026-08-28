@@ -45,36 +45,24 @@ import {
 import {
   getWorkshopPublicationWorkflowStepService,
   getWorkshopRegistryPublicationWorkflowStepService,
-} from './step-service';
+} from '@/modules/publication/workflow/step-service';
+import {
+  PublicationWorkflowBoundaryError,
+  PublicationWorkflowRetryError,
+  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+} from './operation-policy';
 import { executePublicationWorkflowOperation } from './step-execution';
 
-export const PUBLICATION_WORKFLOW_STEP_MAX_RETRIES = 3;
+export {
+  PublicationWorkflowBoundaryError,
+  PublicationWorkflowRetryError,
+  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+} from './operation-policy';
 
 export type PublicationWorkflowOperationContext = Readonly<{
   workflowRunId: string;
   attempt: number;
 }>;
-
-export class PublicationWorkflowBoundaryError extends Error {
-  readonly code = 'PUBLICATION_WORKFLOW_BOUNDARY_INVALID';
-
-  constructor(message: string) {
-    super(message);
-    this.name = 'PublicationWorkflowBoundaryError';
-  }
-}
-
-export class PublicationWorkflowRetryError extends Error {
-  readonly code = 'PUBLICATION_WORKFLOW_RETRY';
-
-  constructor(
-    message: string,
-    readonly retryAfterMs?: number,
-  ) {
-    super(message);
-    this.name = 'PublicationWorkflowRetryError';
-  }
-}
 
 function runId(value: string): string {
   const parsed = publicationWorkflowRunIdSchema.safeParse(value);

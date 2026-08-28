@@ -56,9 +56,7 @@ export const WORKSHOP_REQUIRED_FUNCTION_ROUTES: Readonly<
   'workshop/api/drafts/[draftId]/submissions/route': 'orchestration',
   'workshop/api/drafts/[draftId]/validation-runs/route': 'orchestration',
   'workshop/api/healthz/route': 'lightweight',
-  'workshop/api/internal/maintenance/assets/route': 'asset',
-  'workshop/api/internal/maintenance/publication-cleanup/route': 'maintenance',
-  'workshop/api/internal/maintenance/registry/route': 'maintenance',
+  'workshop/api/internal/maintenance/consumer-cache/route': 'maintenance',
   'workshop/api/readyz/registry/route': 'public',
   'workshop/api/review/publications/[releasePublicationId]/attempts/route':
     'orchestration',
@@ -67,8 +65,6 @@ export const WORKSHOP_REQUIRED_FUNCTION_ROUTES: Readonly<
   'workshop/api/review/submissions/[submissionId]/decisions/route':
     'orchestration',
   'workshop/api/review/submissions/[submissionId]/route': 'orchestration',
-  'workshop/api/review/validations/[validationRunId]/attempts/route':
-    'orchestration',
   'workshop/api/validation-runs/[runId]/route': 'orchestration',
 };
 
@@ -85,7 +81,6 @@ export const WORKSHOP_WORKFLOW_TRACE_OWNER_ROUTES = Object.freeze([
   'workshop/api/drafts/[draftId]/validation-runs/route',
   'workshop/api/review/publications/[releasePublicationId]/attempts/route',
   'workshop/api/review/submissions/[submissionId]/decisions/route',
-  'workshop/api/review/validations/[validationRunId]/attempts/route',
 ] as const);
 
 export type ClientChunkMeasurement = Readonly<{
@@ -352,7 +347,6 @@ function classifyFunction(
   if (
     route.startsWith('workshop/api/assets/')
     || route.startsWith('workshop/api/internal/blob/')
-    || route.startsWith('workshop/api/internal/maintenance/assets/')
   ) return 'asset';
   if (
     route.startsWith('.well-known/workflow/')

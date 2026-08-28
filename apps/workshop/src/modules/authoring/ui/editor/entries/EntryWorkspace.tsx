@@ -58,7 +58,11 @@ import {
   focusTextPosition,
 } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
-import { RegexFields, WorldbookFields } from './EntryFields';
+import {
+  RegexFields,
+  WorldbookFields,
+  type WorldbookFieldsHandle,
+} from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
 import {
   TavernJsonImportDialog,
@@ -135,6 +139,7 @@ function EntryEditor({
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
   const focusTargetId = entryFieldIdForPointer(entry, idPrefix, focusPointer);
@@ -152,17 +157,28 @@ function EntryEditor({
     }))
     .filter((issue) => issue.fieldId && touchedFieldIds.has(issue.fieldId));
 
+  const focusEntryField = useCallback((
+    fieldId: string | null,
+    position: EditorTextPosition | null = null,
+  ) => {
+    if (fieldId === `${idPrefix}-worldbook-content`) {
+      worldbookFieldsRef.current?.focusContent(position);
+      return;
+    }
+    const target = fieldId ? document.getElementById(fieldId) : null;
+    if (target instanceof HTMLTextAreaElement && position) {
+      focusTextPosition(target, position);
+      return;
+    }
+    focusEditorElement(fieldId);
+  }, [idPrefix]);
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      const target = focusTargetId ? document.getElementById(focusTargetId) : null;
-      if (target instanceof HTMLTextAreaElement && textPosition) {
-        focusTextPosition(target, textPosition);
-        return;
-      }
-      focusEditorElement(focusTargetId);
+      focusEntryField(focusTargetId, textPosition);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusTargetId, textPosition]);
+  }, [focusEntryField, focusTargetId, textPosition]);
 
   async function removeEntry() {
     if (pending) return;
@@ -281,13 +297,13 @@ function EntryEditor({
               const fieldId = entryFieldIdForPointer(entry, idPrefix, issue.pointer);
               return (
                 <li key={`authoritative:${issue.pointer}:${issue.message}`}>
-                  <button type="button" onClick={() => focusEditorElement(fieldId)}>{issue.message}</button>
+                  <button type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
                 </li>
               );
             })}
             {localIssues.map((issue) => (
               <li key={`${issue.pointer}:${issue.message}`}>
-                <button type="button" onClick={() => focusEditorElement(issue.fieldId)}>{issue.message}</button>
+                <button type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
               </li>
             ))}
           </ul>
@@ -327,15 +343,15 @@ function EntryEditor({
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
                 <h4 id={`entry-${initial.entryId}-worldbook`}>世界书正文</h4>
-                <WorkshopHelpHint label="世界书正文">这些内容按世界书规则参与关键词匹配并注入对话。</WorkshopHelpHint>
+                <WorkshopHelpHint label="世界书正文" size="compact">这些内容按世界书规则参与关键词匹配并注入对话。</WorkshopHelpHint>
               </div>
             </div>
             <WorldbookFields
+              ref={worldbookFieldsRef}
+              assets={assets}
               idPrefix={`${idPrefix}-worldbook`}
               content={entry.content.worldbook}
               disabled={!editable}
-              focusTargetId={focusTargetId}
-              textPosition={textPosition}
               onChange={(worldbook) => controller.update({ ...entry, content: { ...entry.content, worldbook } })}
             />
           </section>
@@ -537,7 +553,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     revision: initialList.revision,
     value: entryCollectionValue(initialList.entries),
   }, listAdapter);
-  useAutosave(listController, 800);
+  useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
   const selectedDraftSnapshot = useDraftSectionSnapshot<DraftEntryV1>(
     selected ? `entry:${selected.entryId}` : null,

@@ -1,6 +1,6 @@
 import {
   workshopPublicationRetryHttpHandler,
-} from '../../_lib/retry-runtime-handler';
+} from '../../_lib/retry-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

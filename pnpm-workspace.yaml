@@ -9,7 +9,7 @@ catalog:
   '@codemirror/lang-markdown': ^6.5.1
   '@codemirror/state': ^6.7.1
   '@codemirror/view': ^6.43.6
-  '@cloudflare/vite-plugin': 1.48.0
+  '@cloudflare/vite-plugin': 1.49.0
   '@dagrejs/graphlib': ^4.0.1
   '@dnd-kit/core': ^6.3.1
   '@dnd-kit/sortable': ^10.0.0
@@ -87,7 +87,7 @@ catalog:
   jsondiffpatch: 0.7.6
   lucide-react: ^0.492.0
   mdast-util-definitions: ^6.0.0
-  miniflare: 4.20260722.1
+  miniflare: 4.20260730.0
   minimatch: 10.2.5
   next: 16.2.12
   next-themes: ^0.4.6
@@ -131,7 +131,7 @@ catalog:
   vite: ^8.0.0
   vinext: 1.0.0-beta.5
   vitest: ^4.1.10
-  wrangler: ^4.115.0
+  wrangler: 4.116.0
   yaml: ^2.9.0
   uuid: ^14.0.1
   workflow: 4.6.2
@@ -181,9 +181,9 @@ minimumReleaseAgeExclude:
   - '@vercel/static-build@2.11.7'
   - vercel@56.2.1
   - flags@4.2.3
-  - '@cloudflare/vite-plugin@1.48.0'
-  - miniflare@4.20260722.1
-  - wrangler@4.115.0
+  - '@cloudflare/vite-plugin@1.49.0'
+  - miniflare@4.20260730.0
+  - wrangler@4.116.0
   - nanoid@3.3.18
   - '@vinext/cloudflare@1.0.0-beta.5'
   - vinext@1.0.0-beta.5

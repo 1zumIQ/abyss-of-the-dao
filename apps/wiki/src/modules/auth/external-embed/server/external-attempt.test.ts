@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import type {
   ExternalEmbedAttemptCompletion,
   ExternalEmbedAttemptRepository,
@@ -17,17 +18,25 @@ class MemoryRepository implements ExternalEmbedAttemptRepository {
   readonly attempts = new Map<string, ExternalEmbedAttemptState>();
   readonly consumed: string[] = [];
 
-  async create(attemptId: string, secretDigest: string): Promise<boolean> {
+  async create(
+    attemptId: string,
+    secretDigest: string,
+    legalVersion: typeof DAOYUAN_WIKI_LEGAL_VERSION,
+  ): Promise<boolean> {
     if (this.attempts.has(attemptId)) return false;
-    this.attempts.set(attemptId, { status: 'created', secretDigest });
+    this.attempts.set(attemptId, { status: 'created', secretDigest, legalVersion });
     return true;
   }
 
-  async claim(attemptId: string): Promise<boolean> {
+  async claim(attemptId: string): Promise<typeof DAOYUAN_WIKI_LEGAL_VERSION | null> {
     const current = this.attempts.get(attemptId);
-    if (current?.status !== 'created') return false;
-    this.attempts.set(attemptId, { status: 'started', secretDigest: current.secretDigest });
-    return true;
+    if (current?.status !== 'created') return null;
+    this.attempts.set(attemptId, {
+      status: 'started',
+      secretDigest: current.secretDigest,
+      legalVersion: current.legalVersion,
+    });
+    return current.legalVersion;
   }
 
   async complete(attemptId: string, result: ExternalEmbedAttemptCompletion): Promise<boolean> {
@@ -36,6 +45,7 @@ class MemoryRepository implements ExternalEmbedAttemptRepository {
     this.attempts.set(attemptId, {
       status: 'completed',
       secretDigest: current.secretDigest,
+      legalVersion: current.legalVersion,
       result,
     });
     return true;
@@ -62,7 +72,8 @@ describe('external embed Auth attempt', () => {
     const repository = new MemoryRepository();
     let fill = 0;
     const created = await createExternalEmbedAuthAttempt(
-      '/embed/v52/characters/example?tab=profile#detail',
+      '/workshop/configurations?tavernSurface=1#details',
+      DAOYUAN_WIKI_LEGAL_VERSION,
       'https://daoyuan.example',
       repository,
       NOW,
@@ -80,10 +91,14 @@ describe('external embed Auth attempt', () => {
     expect(startUrl.searchParams.get('mode')).toBe('external');
     expect(startUrl.searchParams.get('surface')).toBe('embed');
     expect(startUrl.searchParams.get('attemptId')).toBe(created.attemptId);
+    expect(startUrl.searchParams.get('returnTo'))
+      .toBe('/workshop/configurations?tavernSurface=1#details');
+    expect(startUrl.searchParams.has('legalVersion')).toBe(false);
     expect(created.startUrl).not.toContain(created.pollSecret);
     expect(repository.attempts.get(created.attemptId)).toEqual({
       status: 'created',
       secretDigest: digestExternalAuthPollSecret(created.pollSecret),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
   });
 
@@ -96,6 +111,7 @@ describe('external embed Auth attempt', () => {
 
     const created = await createExternalEmbedAuthAttempt(
       '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
       'https://daoyuan.example',
       repository,
       NOW,
@@ -111,6 +127,7 @@ describe('external embed Auth attempt', () => {
     const repository = new MemoryRepository();
     const created = await createExternalEmbedAuthAttempt(
       '/embed/applause',
+      DAOYUAN_WIKI_LEGAL_VERSION,
       'https://daoyuan.example',
       repository,
       NOW,
@@ -122,8 +139,10 @@ describe('external embed Auth attempt', () => {
       created.pollSecret,
       repository,
     )).resolves.toEqual({ kind: 'pending' });
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository)).resolves.toBe(true);
-    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository)).resolves.toBe(false);
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+      .resolves.toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository))
+      .resolves.toBeNull();
     await expect(completeExternalEmbedAuthAttempt(
       created.attemptId,
       { ok: true, sessionToken: 'encrypted-session' },

@@ -4,13 +4,12 @@ import semver from 'semver';
 
 import { packageVersionSchema } from '@/modules/content/domain';
 
-import { defineHashedValidationRule } from '../types';
+import { defineValidationRule } from '../types';
 import { ruleFinding, versionLocator } from './helpers';
 
-export const packageIdentitySemverRule = defineHashedValidationRule({
+export const packageIdentitySemverRule = defineValidationRule({
   ruleId: 'package.identity-semver',
   ruleVersion: '1',
-  semanticFingerprint: 'canonical-stable-semver-strictly-above-frozen-base-v1',
   target: 'version',
   evaluate(snapshot) {
     const version = snapshot.draft.data.version;

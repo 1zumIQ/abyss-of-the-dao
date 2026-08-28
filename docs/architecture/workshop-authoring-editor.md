@@ -76,7 +76,7 @@ V1 不允许选择历史 release 作为新草稿基线，也不提供空白续�
 
 第一个固定卡片汇总当前账户的 Workshop 创作用量：
 
-- private Blob 已用字节数与 128 MiB 配额，包括仍计费的 quarantine，以及可变 draft 新增或替换后引用的不同 private 图片；从 `baseReleaseId` 继承的正式 public 图片不计入该配额。
+- private Blob 已用字节数与 128 MiB 配额，包括短期 upload reservation，以及仍物理存在、由 ready intent/draft/submission/GC settlement 拥有的不同 private canonical 图片；从 `baseReleaseId` 继承的正式 public 图片不计入该配额。
 - Neon 中作者可变草稿的规范 UTF-8 payload 字节数与 8 MiB 配额；该值不伪装成 Neon 账单级物理存储量。
 - 自有 MOD、当前 admin 有权管理的全部官方 DLC、可变草稿、待审版本和已发布 package 的基本数量。
 
@@ -86,10 +86,10 @@ V1 不允许选择历史 release 作为新草稿基线，也不提供空白续�
 
 - draft：继续编辑。
 - 当前 revision 正在校验：查看校验进度；它仍是可变 draft，继续编辑会使该次运行过期。
-- submitted/awaiting_review：查看审核状态。
+- awaiting_review：查看 immutable submission 的审核状态。
 - rejected：处理驳回并继续修改。
-- approved/publishing：查看已经批准、正在生成正式版本的状态，内容继续只读。
-- publish_failed：查看人话故障状态并等待有权限的审核员重试；不能把技术失败当成驳回后继续编辑。
+- approved/派生 publishing：查看已经批准、正在生成正式版本的状态，内容继续只读。
+- 派生 publish_failed：查看人话故障状态并等待有权限的审核员重试；不能把技术失败当成驳回后继续编辑。`publishing`/`publish_failed` 来自 publication aggregate、attempt、lease 与 failure，不是 WorkItem 持久化状态。
 - published：查看正式版本或创建下一版本。
 - 已被管理员软删除：只读显示已移除状态，不能伪装成普通可编辑 package。
 
@@ -117,13 +117,19 @@ Dashboard 使用响应式卡片网格，手机端退化为单列。V1 不增加�
 - revision 不匹配表示该页面基于已经过时的内容，服务端拒绝整次写入，不能只保存其中一部分，也不能让最后到达的请求静默覆盖较新的 revision。
 - 冲突后编辑器保留当前页面尚未写入的内容并停止继续自动保存，明确提示作者重新载入最新草稿；重新载入前不得伪装成“已保存”。
 
+mutation URL 中的 package、draft、entry、asset、style 或 submission locator 是该资源身份的
+唯一 HTTP owner，body 不重复携带同一个 path ID。Route Handler 分别从 `unknown` 解码 params
+与 body，再组装一次 typed command；同进程 request/domain service 不把它降回 `unknown` 重复解析。
+`expectedRevision`、mutation token、snapshot hash、client request ID 与新目标路径等内容/CAS/幂等
+字段继续属于 body。
+
 V1 不做标签页身份判断、客户端时钟排序、字段级自动合并、实时协作或 CRDT。这里的“新保存覆盖旧保存”只指基于服务器最新 revision 的保存成功后生成更高 revision；没有读过最新 revision 的页面没有覆盖权。
 
 脏草稿的同文档、可取消且可拦截的历史 traverse 必须先完成保存或取得作者明确决定，再准确到达原始目标。支持 Navigation API 时，真实 Provider/HistoryTracker 以 `destination.key` 识别目标，并通过 `info` 携带一次性绕过标记重放 `navigation.traverseTo()`；不支持时只使用页面生命周期内写入 history state 的同会话位置标记计算回退距离，不能猜测跨会话历史。跨文档导航只由 `beforeunload` 兜底。真实 Chromium E2E 使用测试自有的 `127.0.0.1:0` 临时端口，固定覆盖五个场景：Forward 保存后回放精确目标、`history.go(-2)` 保存后回放精确目标、保存中的连续 Back 合并到首个目标、`409` 冲突下取消/接受都保留确定行为，以及 popstate fallback 的 `go(-2)` 保存与回放。
 
 ### 3.2 分区传输仍共享全局 CAS
 
-完整 Draft 读取和写入只供服务端内部的校验、submission、差异与发布用例使用，不能通过 Route Handler、Server Component props 或其它浏览器边界暴露。浏览器按编辑区域惰性读取和保存以下分区：
+完整 Draft 读取和写入只供服务端内部的校验、submission、差异与发布用例使用，不能通过 Route Handler、Server Component props 或其它浏览器边界暴露。服务端内部通过唯一 current-draft source 和 materializer 读取完整 Draft；不保留无浏览器消费者的 Whole-Draft `getDraft/listPackages` command façade。浏览器按编辑区域惰性读取和保存以下分区：
 
 - shell / 基本信息；
 - dependencies 与 conflicts；
@@ -307,7 +313,7 @@ background-image: url("./snow.webp");
 
 图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Worldbook/Character、README 或 CSS；实体条目中的共享编辑器另外维护 Image 的 theme/tags/comment 与顺序。新上传/替换资源的预览必须展示服务端规范化的最终 private WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
 
-V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。原始上传在规范化后按既定 quarantine 规则删除，不能作为可恢复编辑源。
+V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。source bytes 只在当前 3 分钟 upload invocation 内存中存在，不能作为可恢复编辑源。
 
 删除资源不因存在引用而被阻止。删除 mutation 使用当前 draft `expectedRevision`，在同一次原子保存中删除资源映射并清空全部当前引用：所有 Worldbook/Character Image 行保留 theme/tags/comment 但把 `assetId` 设为 `null`，README link/image destination 和 CSS `url(...)` 通过同一 AST 解析器改为空引用。清空后草稿仍可保存，但即时提示和完整校验必须精确标出这些待修复位置；存在空引用时不能提交。禁止用字符串搜索清引用，也不能顺带删除整段 Markdown、CSS declaration 或其它作者文本。
 

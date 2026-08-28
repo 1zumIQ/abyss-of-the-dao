@@ -4,10 +4,11 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { withWorkshopDb } from '@/platform/database/server';
 import {
   WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS,
-} from '@/platform/maintenance';
+} from '@/platform/workflow-dispatch/policy';
 
 import {
   workshopWorkflowDispatchFailureDataSchemaV1,
+  workshopWorkflowDispatchProviderResultSchema,
   type WorkshopWorkflowDispatchFailure,
   type WorkshopWorkflowDispatchProvider,
 } from './contract';
@@ -21,15 +22,17 @@ export type WorkshopWorkflowDispatchTarget =
   | Readonly<{ kind: 'validation'; validationRunId: string }>
   | Readonly<{ kind: 'publication'; releasePublicationId: string }>;
 
+export type WorkshopWorkflowDispatchResult = Readonly<{
+  claimed: boolean;
+  acknowledged: boolean;
+}>;
+
 export interface WorkshopWorkflowDispatchService {
   /**
    * Dispatches exactly one explicitly addressed business target. This service
    * never scans, retries, or reconciles durable work on its own.
    */
-  dispatch(target: WorkshopWorkflowDispatchTarget): Promise<Readonly<{
-    claimed: boolean;
-    acknowledged: boolean;
-  }>>;
+  dispatch(target: WorkshopWorkflowDispatchTarget): Promise<WorkshopWorkflowDispatchResult>;
 }
 
 export type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
@@ -68,13 +71,6 @@ function providerContractFailure(): WorkshopWorkflowDispatchFailure {
   });
 }
 
-function hasCanonicalWorkflowRunId(value: unknown): value is string {
-  return typeof value === 'string'
-    && value.length >= 1
-    && value.length <= 512
-    && value === value.trim();
-}
-
 async function withTimeout<Result>(operation: Promise<Result>): Promise<Result> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -111,28 +107,15 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
     ));
   }
 
-  async function settleTerminalFailure(
+  async function settleFailure(
     claim: WorkshopWorkflowDispatchClaim,
     failure: WorkshopWorkflowDispatchFailure,
   ): Promise<void> {
     await options.runTransaction((transaction) => (
       claim.work.kind === 'validation'
-        ? options.persistence.recordFailure(transaction, claim, failure)
+        ? options.persistence.failValidation(transaction, claim, failure)
         : options.persistence.failPublication(transaction, claim, failure)
     ));
-  }
-
-  async function recordStartFailure(
-    claim: WorkshopWorkflowDispatchClaim,
-    failure: WorkshopWorkflowDispatchFailure,
-  ): Promise<void> {
-    await options.runTransaction(
-      (transaction) => options.persistence.recordFailure(
-        transaction,
-        claim,
-        failure,
-      ),
-    );
   }
 
   return Object.freeze({
@@ -147,7 +130,7 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
         && claim.deadlineAt !== null
         && claim.deadlineAt.getTime() <= now().getTime()
       ) {
-        await recordStartFailure(claim, transientProviderFailure());
+        await settleFailure(claim, transientProviderFailure());
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
@@ -155,23 +138,26 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
         claim.work.kind === 'publication'
         && options.environment === 'development'
       ) {
-        await settleTerminalFailure(
+        await settleFailure(
           claim,
           developmentPublicationUnsupportedFailure(),
         );
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
-      let started: Readonly<{ workflowRunId: string }>;
+      let providerResult: unknown;
       try {
-        started = await withTimeout(options.provider.start(claim.work));
+        providerResult = await withTimeout(options.provider.start(claim.work));
       } catch {
-        await recordStartFailure(claim, transientProviderFailure());
+        await settleFailure(claim, transientProviderFailure());
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
-      if (!hasCanonicalWorkflowRunId(started.workflowRunId)) {
-        await settleTerminalFailure(claim, providerContractFailure());
+      let started;
+      try {
+        started = workshopWorkflowDispatchProviderResultSchema.parse(providerResult);
+      } catch {
+        await settleFailure(claim, providerContractFailure());
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 

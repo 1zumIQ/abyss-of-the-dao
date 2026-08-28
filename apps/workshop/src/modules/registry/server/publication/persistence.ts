@@ -171,10 +171,6 @@ export type RegistryPublicationSnapshotRead = Readonly<{
   status: RegistryPublicationSnapshotStatus;
   descriptor: RegistrySnapshotDescriptorWireV1 | null;
   descriptorHash: string | null;
-  signatureAlgorithm: 'Ed25519' | null;
-  signingKeyId: string | null;
-  descriptorCreatedAt: string | null;
-  descriptorExpiresAt: string | null;
   expectedCurrentEtag: string | null;
   expectedHeadRevision: number | null;
   publishedPointerEtag: string | null;
@@ -576,10 +572,9 @@ export interface RegistryPublicationPersistence<Transaction> {
   ): Promise<RegistryPackageWithdrawalReservationRead>;
   hasPublishedReleases(transaction: Transaction): Promise<boolean>;
   /**
-   * Advances snapshot/head/release visibility/request facts after the exact
-   * descriptor is proven at the private origin. The caller must compose this
-   * in the same transaction as PackageRelease materialization and core
-   * publication completion.
+   * Advances snapshot/head/request facts after the exact descriptor is proven
+   * at the private origin. The caller must compose this in the same transaction
+   * as PackageRelease materialization and core publication completion.
    */
   finalizePostCas(
     transaction: Transaction,

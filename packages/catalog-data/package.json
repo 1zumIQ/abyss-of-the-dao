@@ -25,7 +25,7 @@
     "sync:image:clean": "NODE_OPTIONS=--conditions=react-server tsx src/images/clean-r2-images.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
-    "test": "vitest run",
+    "test:unit": "vitest run",
     "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/terms/generate-term-summaries.provider.test.ts"
   },
   "dependencies": {

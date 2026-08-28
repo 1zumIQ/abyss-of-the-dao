@@ -1,6 +1,10 @@
+'use client';
+
 import type { ReactNode } from 'react';
 
-import type { WorkshopPublicationOperationsData } from '@/modules/publication/domain';
+import type {
+  WorkshopPublicationOperationsData,
+} from '@/modules/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';

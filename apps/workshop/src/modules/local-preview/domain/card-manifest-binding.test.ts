@@ -21,7 +21,10 @@ import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   decodeLocalSnapshotBytes,
 } from './local-snapshot';
-import { bindLocalSnapshotToCardManifest } from './card-manifest-binding';
+import {
+  bindLocalSnapshotToCardManifest,
+  prepareLocalCardManifestCatalogV1,
+} from './card-manifest-binding';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const encoder = new TextEncoder();
@@ -149,6 +152,16 @@ async function bind(
   card: ReturnType<typeof createCard>,
   manifests: readonly unknown[] = [createManifest()],
 ) {
+  const { catalog } = await prepareCatalog(manifests);
+  return bindLocalSnapshotToCardManifest(
+    decodeLocalSnapshotBytes(encode(card)),
+    catalog,
+  );
+}
+
+async function prepareCatalog(
+  manifests: readonly unknown[] = [createManifest()],
+) {
   const wire = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: manifests,
@@ -156,10 +169,10 @@ async function bind(
   });
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
-  return bindLocalSnapshotToCardManifest(
-    decodeLocalSnapshotBytes(encode(card)),
+  return Object.freeze({
     pinnedIndex,
-  );
+    catalog: prepareLocalCardManifestCatalogV1(pinnedIndex),
+  });
 }
 
 function createTavernSnapshotFixture(options: Readonly<{
@@ -289,7 +302,10 @@ async function bindTavernSnapshotFixture(
     wire,
   );
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
-  return bindLocalSnapshotToCardManifest(fixture.snapshot, pinnedIndex);
+  return bindLocalSnapshotToCardManifest(
+    fixture.snapshot,
+    prepareLocalCardManifestCatalogV1(pinnedIndex),
+  );
 }
 
 function poolRegex(index: number, replaceString: string, enabled = false) {
@@ -536,10 +552,91 @@ async function bindImplementationGroup(
   });
   const encodedIndex = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
-  return bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+  return bindLocalSnapshotToCardManifest(
+    snapshot,
+    prepareLocalCardManifestCatalogV1(pinnedIndex),
+  );
 }
 
 describe('V1 exact local CardManifest binding', () => {
+  it('prepares immutable Registry name and Manifest hash facts once', async () => {
+    const { catalog, pinnedIndex } = await prepareCatalog();
+    expect(Object.isFrozen(catalog)).toBe(true);
+
+    const formalMatch = catalog.findName('Café Card');
+    expect(formalMatch).toBe(catalog.findName('Café Card'));
+    expect(formalMatch).toMatchObject({
+      coreVersion: '5.2.0',
+      kind: 'formal',
+    });
+    expect(catalog.findName('DaoYuan Card')).toMatchObject({
+      coreVersion: '5.2.0',
+      kind: 'alias',
+    });
+    expect(catalog.findName('Café Card ')).toBeUndefined();
+
+    const preparedManifest = catalog.getManifest('5.2.0');
+    if (!preparedManifest) throw new TypeError('Expected prepared CardManifest');
+    expect(preparedManifest).toBe(catalog.getManifest('5.2.0'));
+    expect(Object.isFrozen(preparedManifest)).toBe(true);
+    expect(preparedManifest.manifest).toBe(pinnedIndex.current.cardManifests[0]);
+    expect(catalog.getManifest('5.3.0')).toBeUndefined();
+    const firstHash = preparedManifest.loadCardManifestHash();
+    expect(firstHash).toBe(preparedManifest.loadCardManifestHash());
+
+    const nextSessionCatalog = prepareLocalCardManifestCatalogV1(pinnedIndex);
+    const nextSessionManifest = nextSessionCatalog.getManifest('5.2.0');
+    if (!nextSessionManifest) throw new TypeError('Expected prepared CardManifest');
+    expect(nextSessionCatalog).not.toBe(catalog);
+    expect(nextSessionManifest).not.toBe(preparedManifest);
+    const nextSessionHash = nextSessionManifest.loadCardManifestHash();
+    expect(nextSessionHash).not.toBe(firstHash);
+    await expect(Promise.all([firstHash, nextSessionHash])).resolves.toEqual([
+      expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
+      expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
+    ]);
+  });
+
+  it('reuses Registry facts while binding each snapshot independently', async () => {
+    const { catalog } = await prepareCatalog();
+
+    const formal = await bindLocalSnapshotToCardManifest(
+      decodeLocalSnapshotBytes(encode(createCard())),
+      catalog,
+    );
+    const aliasWithModifiedWorldbook = await bindLocalSnapshotToCardManifest(
+      decodeLocalSnapshotBytes(encode(createCard({
+        cardName: 'DaoYuan Card',
+        worldbooks: [{
+          content: 'locally modified',
+          enabled: false,
+          comment: 'Core Lore',
+          id: 7,
+        }],
+      }))),
+      catalog,
+    );
+
+    expect(formal).toMatchObject({
+      status: 'exact',
+      matchedNameKind: 'formal',
+      entries: [
+        { entryId: 'daoyuan.worldbook.core_lore', status: 'exact', enabled: true },
+        { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
+      ],
+    });
+    expect(aliasWithModifiedWorldbook).toMatchObject({
+      status: 'exact',
+      cardManifestHash: formal.cardManifestHash,
+      matchedNameKind: 'alias',
+      entries: [
+        { entryId: 'daoyuan.worldbook.core_lore', status: 'modified', enabled: false },
+        { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
+      ],
+    });
+    expect(aliasWithModifiedWorldbook.manifest).toBe(formal.manifest);
+  });
+
   it.each([
     ['source', 'daoyuan.regex.legacy_character_injection'],
     ['generated', 'daoyuan.regex.workshop_character_injection'],
@@ -655,12 +752,11 @@ describe('V1 exact local CardManifest binding', () => {
       cardManifests: [createManifest()],
       packages: [],
     });
-    await expect(bindLocalSnapshotToCardManifest(
-      decodeLocalSnapshotBytes(encode(createCard())),
-      bareIndex as never,
-    )).rejects.toMatchObject({
-      code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
-    });
+    expect(() => prepareLocalCardManifestCatalogV1(bareIndex as never)).toThrowError(
+      expect.objectContaining({
+        code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
+      }),
+    );
   });
 
   it('binds a formal name and hashes complete raw source records with JCS/WebCrypto', async () => {
@@ -736,7 +832,10 @@ describe('V1 exact local CardManifest binding', () => {
     );
     const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
 
-    const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+    const result = await bindLocalSnapshotToCardManifest(
+      snapshot,
+      prepareLocalCardManifestCatalogV1(pinnedIndex),
+    );
 
     expect(result.entries).toEqual([
       {

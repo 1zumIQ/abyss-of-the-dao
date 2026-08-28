@@ -6,28 +6,30 @@ import { evaluateModuleBoundaries } from './rules';
 
 const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
+export const moduleBoundaryProductionSourceRoots = [
+  'apps/check-ip/src',
+  'apps/wiki/src',
+  'apps/workshop/generated',
+  'apps/workshop/src',
+  'apps/scripts/src',
+  'packages/catalog/src',
+  'packages/catalog-data/src',
+  'packages/catalog-data/generated',
+  'packages/auth/src',
+  'packages/monitoring/src',
+  'packages/cloudflare-waf/src',
+  'tooling/cli/src',
+  'packages/schema/src',
+  'packages/search/src',
+  'packages/ui/src',
+  'packages/config/testing',
+] as const;
+
 export function validateModuleBoundaries(projectRoot = monorepoRoot): number {
   const graph = buildImportGraph({
     projectRoot: path.resolve(projectRoot),
     tsconfigPath: 'tsconfig.json',
-    sourceRoots: [
-      'apps/check-ip/src',
-      'apps/wiki/src',
-      'apps/workshop/generated',
-      'apps/workshop/src',
-      'apps/scripts/src',
-      'packages/catalog/src',
-      'packages/catalog-data/src',
-      'packages/catalog-data/generated',
-      'packages/auth/src',
-      'packages/monitoring/src',
-      'packages/cloudflare-waf/src',
-      'tooling/cli/src',
-      'packages/schema/src',
-      'packages/search/src',
-      'packages/ui/src',
-      'packages/config/testing',
-    ],
+    sourceRoots: moduleBoundaryProductionSourceRoots,
   });
   const report = evaluateModuleBoundaries(graph, moduleBoundaryConfig);
 

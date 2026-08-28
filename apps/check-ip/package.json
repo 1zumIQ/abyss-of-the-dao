@@ -19,7 +19,7 @@
     "cloudflare-builds:deploy": "tsx tooling/cloudflare/workers-builds.ts deploy",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vite.config.ts vitest.config.ts --max-warnings=0",
-    "test": "vitest run"
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@vercel/functions": "catalog:",

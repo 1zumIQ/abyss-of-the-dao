@@ -14,11 +14,13 @@ import {
 import {
   createWorkshopRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
+  type WorkshopRequestIdentity,
 } from './request-actor';
 
 export type WorkshopIdentityRuntime = Readonly<{
   identityService: WorkshopIdentityService<WorkshopDatabaseTransaction>;
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+    & WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
 }>;
 
 /**
@@ -31,11 +33,13 @@ export function createWorkshopIdentityRuntime(
   publicProjectionProducer: WorkshopPublisherPublicProjectionProducer<
     WorkshopDatabaseTransaction
   >,
+  deferRegistryRequest: (requestId: string) => void,
 ): WorkshopIdentityRuntime {
   const identityService = createWorkshopIdentityService(
     createDrizzleProfilePersistence(
       withWorkshopDb,
       publicProjectionProducer,
+      deferRegistryRequest,
     ),
   );
   return Object.freeze({

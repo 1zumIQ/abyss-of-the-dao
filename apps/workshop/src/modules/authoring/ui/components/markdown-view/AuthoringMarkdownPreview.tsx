@@ -1,0 +1,126 @@
+'use client';
+
+import {
+  Markdown,
+  type MarkdownComponents,
+} from '@daoyuan/ui/markdown';
+import type { ComponentProps } from 'react';
+import { useMemo } from 'react';
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+
+import type {
+  WorkshopAuthoringAssetDescriptorV1,
+} from '@/modules/authoring/domain/editor-read-model';
+import {
+  tryResolvePackageResourceReference,
+  WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+} from '@/modules/content/domain';
+
+import { draftAssetPreviewPath } from '../../api/asset-preview';
+
+function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
+  const opensNewContext = href?.startsWith('https://') || href?.startsWith('http://');
+  return (
+    <a
+      {...props}
+      href={href}
+      {...(opensNewContext ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function AuthoringMarkdownPreview({
+  assets,
+  className,
+  emptyClassName,
+  emptyMessage,
+  label,
+  value,
+}: Readonly<{
+  assets: readonly WorkshopAuthoringAssetDescriptorV1[];
+  className: string;
+  emptyClassName: string;
+  emptyMessage: string;
+  label: string;
+  value: string;
+}>) {
+  const assetByPath = useMemo(
+    () => new Map(assets.map((asset) => [asset.path, asset])),
+    [assets],
+  );
+  const components = useMemo<MarkdownComponents>(() => ({
+    a: ({ href, children, ...props }) => {
+      if (href && isSafeWorkshopMarkdownExternalLink(href)) {
+        return <SafeLink {...props} href={href}>{children}</SafeLink>;
+      }
+      const path = href
+        ? tryResolvePackageResourceReference(
+            WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+            href,
+          )
+        : null;
+      const asset = path ? assetByPath.get(path) : undefined;
+      if (!asset) {
+        return (
+          <span className="c-authoring-markdown-preview__blocked" role="note">
+            {children}
+          </span>
+        );
+      }
+      return (
+        <a
+          {...props}
+          href={draftAssetPreviewPath(asset.previewTarget)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {children}
+        </a>
+      );
+    },
+    img: ({ src, alt }) => {
+      const path = typeof src === 'string'
+        ? tryResolvePackageResourceReference(
+            WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
+            src,
+          )
+        : null;
+      const asset = path ? assetByPath.get(path) : undefined;
+      if (!asset) {
+        return (
+          <span className="c-authoring-markdown-preview__blocked" role="note">
+            {alt ? `未授权图片：${alt}` : '未授权图片已隐藏'}
+          </span>
+        );
+      }
+      return (
+        // Authenticated media should bypass Next's server-side image optimizer.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={draftAssetPreviewPath(asset.previewTarget)}
+          alt={alt ?? ''}
+          width={asset.width}
+          height={asset.height}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      );
+    },
+  }), [assetByPath]);
+
+  return value.length === 0 ? (
+    <div className={`c-markdown ${className}`} aria-label={label}>
+      <p className={emptyClassName}>{emptyMessage}</p>
+    </div>
+  ) : (
+    <Markdown
+      className={className}
+      components={components}
+      label={label}
+      skipHtml
+      source={value}
+    />
+  );
+}

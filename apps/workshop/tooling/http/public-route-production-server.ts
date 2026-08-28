@@ -17,6 +17,7 @@ const HOST = '127.0.0.1';
 const STARTUP_DEADLINE_MILLISECONDS = 20_000;
 const MAX_DIAGNOSTIC_LOG_CHARACTERS = 16_384;
 const READINESS_PATH = `/workshop?query=${'x'.repeat(257)}`;
+const AUTH_SESSION_SECRET = Buffer.alloc(32, 0x41).toString('base64');
 
 export type RunningWorkshopProductionServer = Readonly<{
   child: ChildProcess;
@@ -64,11 +65,12 @@ function productionServerEnvironment(
     LC_ALL: process.env.LC_ALL,
     TMPDIR: process.env.TMPDIR,
     ...fixture.environment,
+    DAOYUAN_AUTH_SESSION_SECRET: AUTH_SESSION_SECRET,
     NODE_ENV: 'production',
     NODE_OPTIONS: loopbackDispatcherNodeOptions(fixture),
     NEXT_TELEMETRY_DISABLED: '1',
     __NEXT_PROCESSED_ENV: 'true',
-    DAOYUAN_ENVIRONMENT: 'production',
+    DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
     DAOYUAN_WORKSHOP_ZONE_ENABLED: zoneEnabled ? 'true' : 'false',
   };

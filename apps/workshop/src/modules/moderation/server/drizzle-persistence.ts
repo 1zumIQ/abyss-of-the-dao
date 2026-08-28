@@ -342,6 +342,7 @@ async function readExactReplay(
   return {
     ok: true,
     value: mutationResult(record.command, replayState.data, true),
+    registryRequestId: null,
   };
 }
 
@@ -481,13 +482,14 @@ async function mutatePackage(
   ) {
     abortClaimedMutation();
   }
-  await registryGovernance.prepareCurrentPackageAvailability(
+  const prepared = await registryGovernance.prepareCurrentPackageAvailability(
     transaction,
     row.packageRecordId,
   );
   return {
     ok: true,
     value: mutationResult(record.command, after, true),
+    registryRequestId: prepared.requestId,
   };
 }
 

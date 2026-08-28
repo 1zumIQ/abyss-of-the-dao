@@ -4,16 +4,18 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
+import type {
+  RegistryAvailablePackageReleaseV1,
+} from '@/modules/registry/domain/snapshot-index';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPublisherProfileChangedMutationV1,
   type RegistryPackageRestoredMutationV1,
   type RegistryPackageWithdrawnMutationV1,
-  type RegistryAvailablePackageReleaseV1,
+  type RegistryPublisherProfileChangedMutationV1,
   type RegistryReleasePublishedPackageV1,
   type RegistryReleaseRestoredMutationV1,
   type RegistryReleaseYankedMutationV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-publication';
 
 import type {
   PrepareRegistryPublicationRequestResult,

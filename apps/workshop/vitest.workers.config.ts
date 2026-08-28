@@ -95,7 +95,7 @@ export default defineConfig({
         replacement: vinextFetchHandlerStub,
       },
       {
-        find: /^#workshop\/provider\/scheduled-maintenance$/u,
+        find: /^@\/app\/workshop\/api\/internal\/maintenance\/_lib\/scheduled-maintenance$/u,
         replacement: scheduledMaintenanceStub,
       },
       {

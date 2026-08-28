@@ -1,26 +1,31 @@
 import {
   assetIdSchema,
   displayTextSchema,
+  entryIdSchema,
+  packageSummaryInputSchema,
+  packageTitleInputSchema,
+} from '@/modules/content/domain/primitives';
+import {
   draftEntrySchemaV1,
   draftRegexEntrySchemaV1,
   draftStylePathSchemaV1,
   draftWorldbookEntrySchemaV1,
-  entryIdSchema,
-  packageVersionSchema,
-  packageSummaryInputSchema,
-  packageTitleInputSchema,
+} from '@/modules/content/domain/draft';
+import { packageVersionSchema } from '@/modules/content/domain/manifest';
+import {
   reviewFeedbackSchemaV1,
   validationFindingSchemaV1,
-} from '@/modules/content/domain';
-import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
+} from '@/modules/content/domain/validation';
+import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain/shared';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
-} from '@/modules/validation/domain';
+} from '@/modules/validation/domain/contracts';
 import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
+import { workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
@@ -32,7 +37,6 @@ import {
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
   workshopPackageTypeSchema,
-  workshopWorkItemStatusSchema,
 } from './contracts';
 
 export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
@@ -97,7 +101,7 @@ export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion
   z.strictObject({
     ...validationIdentityShapeV1,
     status: z.literal('failed'),
-    startedAt: timestampSchema,
+    startedAt: timestampSchema.nullable(),
     failedAt: timestampSchema,
     failure: validationInfrastructureFailureSchemaV1,
     canSubmit: z.literal(false),
@@ -147,6 +151,18 @@ export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion
       message: 'Validation submission permission must match gate and freshness',
     });
   }
+  if (
+    run.status === 'failed'
+    && ((run.failure.code === 'workflow_start_failed') === (run.startedAt !== null))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['startedAt'],
+      message: run.failure.code === 'workflow_start_failed'
+        ? 'A Workflow start failure cannot have an execution start time'
+        : 'An execution failure requires its execution start time',
+    });
+  }
 });
 
 /** Browser/RSC transport root: nested findings retain their owning contracts. */
@@ -177,6 +193,9 @@ export const workshopAuthoringPublicationSchemaV1 = z.strictObject({
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });
+
+export const workshopAuthoringEditorStageSchemaV1 =
+  workshopAuthoringDashboardStageSchemaV1.exclude(['validating', 'removed']);
 
 export const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
   canEdit: z.boolean(),
@@ -275,7 +294,7 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
     slug: workshopPackageSlugSchema,
     removedAt: timestampSchema.nullable(),
   }),
-  workflowStatus: workshopWorkItemStatusSchema,
+  stage: workshopAuthoringEditorStageSchemaV1,
   draft: z.strictObject({
     draftId: workshopDraftIdSchema,
     revision: z.number().int().nonnegative().safe(),

@@ -27,11 +27,16 @@ import {
   type ReviewLocatorOptions,
 } from './commands';
 import {
-  HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
-  RefreshActionButton,
   sendWorkshopMutation,
-} from '@/modules/shell/ui';
+  WorkshopMutationError,
+} from '@/modules/shell/ui/client-http';
+import {
+  HighRiskConfirmDialog,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 import {
   executeReviewCommand,
   refreshReviewProjection,
@@ -135,10 +140,16 @@ export function ReviewDecisionForm({
 
     if (outcome.status === 'failed') {
       submissionPending.current = false;
-      setMessage(presentWorkshopMutationFailure(
-        outcome.error,
-        '审核决定未完成，请重新读取后重试',
-      ));
+      setMessage(
+        outcome.error instanceof WorkshopMutationError
+          && outcome.error.status === 409
+          && outcome.error.code === 'REVIEW_OWNER_INELIGIBLE'
+          ? 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。'
+          : presentWorkshopMutationFailure(
+              outcome.error,
+              '审核决定未完成，请重新读取后重试',
+            ),
+      );
       return;
     }
 
@@ -187,7 +198,6 @@ export function ReviewDecisionForm({
       setPrepared({
         action: 'approve',
         command: buildApproveCommand({
-          submissionId,
           mutationToken,
           note,
         }),
@@ -206,7 +216,6 @@ export function ReviewDecisionForm({
       setPrepared({
         action: 'reject',
         command: buildRejectCommand({
-          submissionId,
           mutationToken,
           reason,
           feedback,
@@ -233,7 +242,7 @@ export function ReviewDecisionForm({
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-decision-title">审核决定</h2>
         <p className="c-panel__meta">
-          提交时会重新校验角色、提交版本与依赖状态。
+          提交时会重新校验角色、MOD 作者资格、提交版本与依赖状态。
         </p>
       </div>
 
@@ -297,9 +306,9 @@ export function ReviewDecisionForm({
             <Separator />
 
             <div className="c-review-form">
-              <div className="c-review-claim__head">
+              <div className="c-review-feedback-group__head">
                 <div>
-                  <h4 className="c-review-claim__title">精确反馈（可选）</h4>
+                  <h4 className="c-review-feedback-group__title">精确反馈（可选）</h4>
                   <p className="c-review-message">
                     定位反馈会随驳回决定一并交给作者。
                   </p>

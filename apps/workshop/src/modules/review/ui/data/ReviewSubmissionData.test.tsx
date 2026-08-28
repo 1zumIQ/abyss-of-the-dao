@@ -46,21 +46,34 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
-vi.mock('@/modules/review/ui', () => ({
-  isReviewClaimControlVisible: () => false,
+vi.mock('@/modules/review/ui/display/PublicationStatus', () => ({
   PublicationStatus: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
+vi.mock('@/modules/review/ui/display/ResolutionEvidence', () => ({
   ResolutionEvidence: () => <div>resolution</div>,
+}));
+vi.mock('@/modules/review/ui/display/ReviewDecision', () => ({
   ReviewDecision: () => <div>decision</div>,
+}));
+vi.mock('@/modules/review/ui/display/ReviewDiffSummary', () => ({
   ReviewDiffSummary: () => <div>diff</div>,
-  ReviewNotice: ({ children }: { children: ReactNode }) => <>{children}</>,
-  ReviewPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-  reviewSubmissionPagePath: () => '/workshop/review/submissions/test',
+}));
+vi.mock('@/modules/review/ui/display/SubmissionContent', () => ({
   SubmissionContent: () => <div>content</div>,
+}));
+vi.mock('@/modules/review/ui/display/SubmissionSummary', () => ({
   SubmissionSummary: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
+vi.mock('@/modules/review/ui/display/ValidationReport', () => ({
   ValidationReport: () => <div>validation</div>,
 }));
-vi.mock('@/modules/shell/ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
+vi.mock('@/modules/review/ui/review-notice', () => ({
+  ReviewNotice: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+vi.mock('@/modules/review/ui/review-page', () => ({
+  ReviewPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+}));
+vi.mock('@/modules/shell/static-ui/StatePanel', () => ({
   StatePanel: () => <div>loading detail</div>,
 }));
 vi.mock('./hooks', () => ({
@@ -77,7 +90,6 @@ function detail(id = submissionId) {
       packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
       displayName: 'Snow',
       version: '1.0.0',
-      advisoryClaim: { claimed: false },
     },
     decision: null,
     mutationToken,

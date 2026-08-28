@@ -1,4 +1,9 @@
+import {
+  discordAuthStartResponseCodec,
+  encodeDiscordAuthStartResponse,
+} from '@daoyuan/auth/contracts';
 import { NextRequest, NextResponse } from 'next/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   AUTH_NO_STORE_HEADERS,
   authError,
@@ -7,6 +12,7 @@ import {
   createOAuthState,
   createPkcePair,
   oauthStateCookieName,
+  parseDiscordOAuthAttemptStartRequest,
   parseDiscordOAuthStartRequest,
   readDiscordOAuthRuntimeConfig,
   setOAuthStateCookie,
@@ -23,10 +29,52 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function applyOAuthStartHeaders(response: NextResponse): void {
+  for (const [name, value] of Object.entries(AUTH_NO_STORE_HEADERS)) {
+    response.headers.set(name, value);
+  }
+  response.headers.set('Referrer-Policy', 'no-referrer');
+}
+
+export async function POST(request: NextRequest) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
+    return authError('FORBIDDEN', 403);
+  }
+  try {
+    const config = readDiscordOAuthRuntimeConfig();
+    const parsed = await parseDiscordOAuthStartRequest(request, config.authOrigin);
+    if (!parsed) return authError('INVALID_REQUEST', 400);
+    const pkce = createPkcePair();
+    const oauth = await createOAuthState({ ...parsed, verifier: pkce.verifier }, config);
+    const authorizeUrl = createDiscordAuthorizeUrl(config, {
+      state: oauth.value.state,
+      challenge: pkce.challenge,
+    });
+    const body = encodeDiscordAuthStartResponse({ authorizeUrl });
+    const response = NextResponse.json(
+      discordAuthStartResponseCodec.currentSchema.parse(body),
+      { status: 201 },
+    );
+    applyOAuthStartHeaders(response);
+    setOAuthStateCookie(
+      response,
+      oauthStateCookieName(config, oauth.value.state),
+      oauth.token,
+      config,
+    );
+    return response;
+  } catch {
+    return authServiceUnavailable();
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const config = readDiscordOAuthRuntimeConfig();
-    const parsed = parseDiscordOAuthStartRequest(request.nextUrl.searchParams, config.authOrigin);
+    const parsed = parseDiscordOAuthAttemptStartRequest(
+      request.nextUrl.searchParams,
+      config.authOrigin,
+    );
     if (!parsed) return authError('INVALID_REQUEST', 400);
     const pkce = createPkcePair();
     const stateInput = parsed.mode === 'dpop'
@@ -38,27 +86,30 @@ export async function GET(request: NextRequest) {
               surface: 'embed' as const,
               mode: 'dpop' as const,
               returnTo: '/embed/applause' as const,
+              legalVersion: attempt.data.legalVersion,
               attempt,
               verifier: pkce.verifier,
             }
           : null)
-      : { ...parsed, verifier: pkce.verifier };
+      : await claimExternalEmbedAuthAttempt(
+          parsed.attemptId,
+          createRuntimeExternalEmbedAttemptRepository(config.environment),
+        ).then((legalVersion) => legalVersion
+          ? { ...parsed, legalVersion, verifier: pkce.verifier }
+          : null);
     if (!stateInput) return authError('INVALID_REQUEST', 400);
-    if (
-      parsed.mode === 'external'
-      && !await claimExternalEmbedAuthAttempt(
-        parsed.attemptId,
-        createRuntimeExternalEmbedAttemptRepository(config.environment),
-      )
-    ) return authError('INVALID_REQUEST', 400);
     const oauth = await createOAuthState(stateInput, config);
     const response = NextResponse.redirect(createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,
     }), 302);
-    for (const [name, value] of Object.entries(AUTH_NO_STORE_HEADERS)) response.headers.set(name, value);
-    response.headers.set('Referrer-Policy', 'no-referrer');
-    setOAuthStateCookie(response, oauthStateCookieName(config, oauth.value.state), oauth.token, config);
+    applyOAuthStartHeaders(response);
+    setOAuthStateCookie(
+      response,
+      oauthStateCookieName(config, oauth.value.state),
+      oauth.token,
+      config,
+    );
     return response;
   } catch {
     return authServiceUnavailable();

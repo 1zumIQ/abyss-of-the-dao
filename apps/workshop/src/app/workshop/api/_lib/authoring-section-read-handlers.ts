@@ -1,0 +1,200 @@
+import 'server-only';
+
+import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import {
+  workshopAuthoringAssetsReadModelSchemaV1,
+  workshopAuthoringEditorBasicSchemaV1,
+  workshopAuthoringEditorRelationsSchemaV1,
+  workshopAuthoringEntryListSchemaV1,
+  workshopAuthoringEntryReadModelSchemaV1,
+  workshopAuthoringReadmeReadModelSchemaV1,
+  workshopAuthoringStyleListSchemaV1,
+  workshopAuthoringStyleReadModelSchemaV1,
+} from '@/modules/authoring/domain/editor-read-model';
+import {
+  readAuthoringAssets,
+  readAuthoringEditorBasic,
+  readAuthoringEditorRelations,
+  readAuthoringEntry,
+  readAuthoringEntryList,
+  readAuthoringReadme,
+  readAuthoringStyle,
+  readAuthoringStyleList,
+} from '@/modules/authoring/server/section-read-query';
+import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
+import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import { z } from 'zod';
+
+import {
+  workshopAuthoringDataResponse,
+  workshopAuthoringHttpError,
+} from './authoring-http';
+import {
+  preflightAuthoringRead,
+  readAuthoringParameters,
+  reportAuthoringReadError,
+  type DynamicParameters,
+} from './authoring-read-http';
+
+const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
+const entryParametersSchema = z.strictObject({
+  draftId: workshopDraftIdSchema,
+  entryId: entryIdSchema,
+});
+const styleParametersSchema = z.strictObject({
+  draftId: workshopDraftIdSchema,
+  styleName: z.string().regex(/^[a-z][a-z0-9_-]*\.css$/u),
+}).transform(({ draftId, styleName }) => ({
+  draftId,
+  path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
+}));
+
+async function readSection<Parameters, Result>(
+  request: Request,
+  params: Promise<DynamicParameters>,
+  options: Readonly<{
+    parametersSchema: z.ZodType<Parameters>;
+    responseSchema: z.ZodType<Result>;
+    operation: string;
+    read: (
+      transaction: WorkshopDatabaseTransaction,
+      actor: WorkshopActor,
+      parameters: Parameters,
+    ) => Promise<Result | null>;
+  }>,
+): Promise<Response> {
+  const rejected = preflightAuthoringRead(request, process.env);
+  if (rejected) return rejected;
+  const parameters = await readAuthoringParameters(params, options.parametersSchema);
+  if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
+  try {
+    const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => options.read(transaction, actor, parameters),
+      process.env,
+    );
+    return outcome?.result
+      ? workshopAuthoringDataResponse(options.responseSchema, outcome.result)
+      : workshopAuthoringHttpError('NOT_FOUND', 404);
+  } catch (error) {
+    return reportAuthoringReadError(error, options.operation, request);
+  }
+}
+
+export const workshopAuthoringSectionReadHandlers = Object.freeze({
+  getBasic: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringEditorBasicSchemaV1,
+      operation: 'get_editor_basic',
+      read: (transaction, actor, { draftId }) => readAuthoringEditorBasic(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getRelations: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringEditorRelationsSchemaV1,
+      operation: 'get_editor_relations',
+      read: (transaction, actor, { draftId }) => readAuthoringEditorRelations(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getEntries: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringEntryListSchemaV1,
+      operation: 'get_entry_list',
+      read: (transaction, actor, { draftId }) => readAuthoringEntryList(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getEntry: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: entryParametersSchema,
+      responseSchema: workshopAuthoringEntryReadModelSchemaV1,
+      operation: 'get_entry',
+      read: (transaction, actor, address) => readAuthoringEntry(
+        transaction,
+        actor,
+        address,
+      ),
+    },
+  ),
+  getReadme: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringReadmeReadModelSchemaV1,
+      operation: 'get_readme',
+      read: (transaction, actor, { draftId }) => readAuthoringReadme(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getStyles: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringStyleListSchemaV1,
+      operation: 'get_style_list',
+      read: (transaction, actor, { draftId }) => readAuthoringStyleList(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getStyle: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: styleParametersSchema,
+      responseSchema: workshopAuthoringStyleReadModelSchemaV1,
+      operation: 'get_style',
+      read: (transaction, actor, address) => readAuthoringStyle(
+        transaction,
+        actor,
+        address,
+      ),
+    },
+  ),
+  getAssets: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringAssetsReadModelSchemaV1,
+      operation: 'get_assets',
+      read: (transaction, actor, { draftId }) => readAuthoringAssets(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+});

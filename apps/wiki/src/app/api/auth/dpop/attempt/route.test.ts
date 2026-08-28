@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDpopAttemptCreateResponse,
   encodeBoundDpopAttempt,
@@ -25,6 +26,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 function createRequest(body: unknown = ATTEMPT, attested = true): Request {
@@ -68,6 +70,7 @@ describe('/api/auth/dpop/attempt', () => {
     expect([...startUrl.searchParams.keys()]).toEqual(['mode', 'attemptId']);
     expect(startUrl.searchParams.get('mode')).toBe('dpop');
     expect(startUrl.searchParams.get('attemptId')).toBe(ATTEMPT.data.attemptId);
+    expect(startUrl.searchParams.has('legalVersion')).toBe(false);
     expect(repository.create).toHaveBeenCalledWith(
       ATTEMPT,
       expect.stringMatching(/^[a-f0-9]{64}$/u),

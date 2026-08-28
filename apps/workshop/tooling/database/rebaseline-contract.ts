@@ -7,6 +7,13 @@ import type {
 
 export type WorkshopRebaselineEnvironment = 'preview' | 'production';
 
+export const workshopRebaselineRegistryTableNames = Object.freeze([
+  'workshop_registry_heads',
+  'workshop_registry_objects',
+  'workshop_registry_publication_requests',
+  'workshop_registry_snapshots',
+] as const);
+
 export type WorkshopRebaselineTarget = Readonly<{
   environment: WorkshopRebaselineEnvironment;
   platform: 'cloudflare';
@@ -72,7 +79,7 @@ export function createWorkshopRebaselineApplySequence(
     'fresh-apply-current-lineage',
     'verify-journal-idempotence-and-catalog',
     `require-compatible-${environment}-worker-version`,
-    'rebuild-empty-registry',
+    'publish-and-certify-empty-registry',
     'reverify-database-registry-and-objects',
     'health-readiness-registry-and-log-smoke',
     `release-${environment}-write-fence-after-smoke`,
@@ -93,7 +100,7 @@ export function createWorkshopRebaselineFailureBoundaries(
       action: `keep-${environment}-stopped-and-forbid-deployment`,
     }),
     Object.freeze({
-      after: 'registry-rebuild-failure',
+      after: 'registry-publication-failure',
       action: `keep-${environment}-stopped`,
     }),
     Object.freeze({
@@ -111,6 +118,7 @@ export type WorkshopRebaselineMode = 'apply' | 'dry-run';
 
 export type WorkshopRebaselineCommand = Readonly<{
   mode: WorkshopRebaselineMode;
+  operation: 'asset-in-place' | 'destructive-reset';
   allowRegistryUnready: boolean;
 }>;
 
@@ -181,7 +189,6 @@ export type WorkshopRebaselineGateInput = Readonly<{
   }>;
   capabilities: Readonly<{
     exactPurgeInventory: 'unavailable' | 'verified';
-    emptyRegistryRebuild: 'available' | 'unavailable';
   }>;
   expected: Readonly<{
     targetJournalRows: readonly FullRecordedMigrationJournalRow[];
@@ -204,25 +211,31 @@ export function parseWorkshopRebaselineArguments(
   const commandArguments = arguments_[0] === '--'
     ? arguments_.slice(1)
     : arguments_;
-  if (commandArguments.length === 0) {
-    return Object.freeze({ mode: 'dry-run', allowRegistryUnready: false });
-  }
-  if (commandArguments.length === 1 && commandArguments[0] === '--apply') {
-    return Object.freeze({ mode: 'apply', allowRegistryUnready: false });
-  }
-  if (
-    environment === 'production'
-    && commandArguments.length === 2
-    && commandArguments[0] === '--apply'
-    && commandArguments[1] === '--allow-registry-unready'
-  ) {
-    return Object.freeze({ mode: 'apply', allowRegistryUnready: true });
-  }
-  throw new Error(
-    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply${
+  const flags = new Set(commandArguments);
+  const invalid = flags.size !== commandArguments.length
+    || [...flags].some((flag) => ![
+      '--allow-registry-unready',
+      '--apply',
+      '--destructive-reset',
+    ].includes(flag))
+    || flags.has('--allow-registry-unready')
+      && (
+        environment !== 'production'
+        || !flags.has('--apply')
+        || !flags.has('--destructive-reset')
+      );
+  if (invalid) throw new Error(
+    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply] [--destructive-reset${
       environment === 'production' ? ' [--allow-registry-unready]' : ''
     }]`,
   );
+  return Object.freeze({
+    mode: flags.has('--apply') ? 'apply' : 'dry-run',
+    operation: flags.has('--destructive-reset')
+      ? 'destructive-reset'
+      : 'asset-in-place',
+    allowRegistryUnready: flags.has('--allow-registry-unready'),
+  });
 }
 
 function exactRows(
@@ -441,11 +454,6 @@ export function evaluateWorkshopRebaselineGates(
       blockers,
       input.capabilities.exactPurgeInventory !== 'verified',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
-    );
-    pushIf(
-      blockers,
-      input.capabilities.emptyRegistryRebuild !== 'available',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
     );
   }
 

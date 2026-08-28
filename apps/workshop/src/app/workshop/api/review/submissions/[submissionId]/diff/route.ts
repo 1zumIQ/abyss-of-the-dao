@@ -1,4 +1,4 @@
-import { workshopReviewHttpHandlers } from '../../../_lib/runtime-handlers';
+import { workshopReviewReadHttpHandlers } from '../../../_lib/read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +11,5 @@ export function GET(
   request: Request,
   context: SubmissionDiffRouteContext,
 ): Promise<Response> {
-  return workshopReviewHttpHandlers.getDiff(request, context.params);
+  return workshopReviewReadHttpHandlers.getDiff(request, context.params);
 }

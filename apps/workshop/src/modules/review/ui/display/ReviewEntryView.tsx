@@ -1,3 +1,5 @@
+'use client';
+
 import {
   regexEntrySchemaV1,
   worldbookEntitySchemaV1,

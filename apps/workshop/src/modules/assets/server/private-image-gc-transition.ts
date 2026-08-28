@@ -1,0 +1,63 @@
+import 'server-only';
+
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import {
+  workshopImageUploadIntents,
+  workshopPrivateImageObjects,
+} from '@/platform/database/schema';
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
+
+export async function transitionDisposablePrivateImageToPendingDelete(
+  transaction: WorkshopDatabaseTransaction,
+  privateObjectId: string,
+  transitionedAt: Date,
+): Promise<Readonly<{ privateObjectId: string; pendingDeleteAt: Date }> | null> {
+  const [transitioned] = await transaction.update(workshopPrivateImageObjects).set({
+    state: 'pending_delete',
+    pendingDeleteAt: sql`coalesce(${workshopPrivateImageObjects.unreferencedAt}, ${transitionedAt})`,
+    deleteNextAttemptAt:
+      sql`coalesce(${workshopPrivateImageObjects.unreferencedAt}, ${transitionedAt})`,
+    updatedAt: sql`greatest(${workshopPrivateImageObjects.updatedAt}, ${transitionedAt})`,
+  }).where(and(
+    eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+    eq(workshopPrivateImageObjects.referenceCount, 0),
+    isNull(workshopPrivateImageObjects.quotaReleasedAt),
+    exists(transaction.select({ value: sql`1` }).from(
+      workshopImageUploadIntents,
+    ).where(and(
+      eq(
+        workshopImageUploadIntents.uploadIntentId,
+        workshopPrivateImageObjects.sourceUploadIntentId,
+      ),
+      or(
+        inArray(workshopImageUploadIntents.state, ['attached', 'failed', 'expired']),
+        isNull(workshopImageUploadIntents.packageRecordId),
+        isNull(workshopImageUploadIntents.draftId),
+      ),
+    ))),
+    or(
+      eq(workshopPrivateImageObjects.state, 'planned'),
+      and(
+        eq(workshopPrivateImageObjects.state, 'active'),
+        isNotNull(workshopPrivateImageObjects.unreferencedAt),
+      ),
+    ),
+  )).returning({
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    pendingDeleteAt: workshopPrivateImageObjects.pendingDeleteAt,
+  });
+  if (!transitioned?.pendingDeleteAt) return null;
+  return Object.freeze({
+    privateObjectId: transitioned.privateObjectId,
+    pendingDeleteAt: transitioned.pendingDeleteAt,
+  });
+}

@@ -15,7 +15,10 @@ import type {
   WorkshopWorkflowDispatchWork,
 } from '@/platform/workflow-dispatch';
 
-import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
+import {
+  cloudflareValidationWorkflowInstanceId,
+  cloudflareWorkflowInstanceId,
+} from './workflow-instance-id';
 
 async function resolveExisting(
   binding: Workflow,
@@ -43,9 +46,9 @@ WorkshopWorkflowDispatchProvider = Object.freeze({
   async start(work: WorkshopWorkflowDispatchWork) {
     if (work.kind === 'validation') {
       const validationRunId = validationRunIdSchema.parse(work.validationRunId);
-      const workflowRunId = cloudflareWorkflowInstanceId(
-        'validation',
+      const workflowRunId = cloudflareValidationWorkflowInstanceId(
         validationRunId,
+        work.dispatchId,
       );
       try {
         const instance = await env.WORKSHOP_VALIDATION_WORKFLOW.create({

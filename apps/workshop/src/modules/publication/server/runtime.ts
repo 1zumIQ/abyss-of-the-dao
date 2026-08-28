@@ -7,44 +7,28 @@ import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
+import type {
+  WorkshopPublicationWorkflowStepService,
+} from '@/modules/publication/domain';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import {
   createPublicationCryptoPort,
-  createWorkshopPublicationService,
-  type WorkshopPublicationAdministrationService,
-  type WorkshopPublicationAdministrationMutationService,
-  type WorkshopPublicationDispatchService,
-  type WorkshopPublicationStepService,
+  createWorkshopPublicationStepService,
 } from './service';
 import {
   resolveWorkshopPublicationRuntimeComponents,
-  type WorkshopPublicationPlanSelection,
-} from './runtime-configuration';
-export type {
-  WorkshopPublicationPlanSelection,
 } from './runtime-configuration';
 
-export type WorkshopPublicationRuntime = Readonly<{
-  stepService: WorkshopPublicationStepService;
-  dispatchService: WorkshopPublicationDispatchService;
-  administrationService: WorkshopPublicationAdministrationService;
-  administrationMutationService:
-    WorkshopPublicationAdministrationMutationService<WorkshopDatabaseTransaction>;
-  /** Safe approval-time selection; contains no token, key bytes, or connection string. */
-  planSelection: WorkshopPublicationPlanSelection;
-}>;
-
-export function createWorkshopPublicationRuntime(
+function createWorkshopPublicationWorkflowStepRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): WorkshopPublicationRuntime {
+): WorkshopPublicationWorkflowStepService {
   const {
     blob,
     signing,
-    planSelection,
   } = resolveWorkshopPublicationRuntimeComponents(environment);
 
-  const services = createWorkshopPublicationService<WorkshopDatabaseTransaction>({
+  return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),
     runTransaction: (operation) => withWorkshopDb(
       (workshopDatabase) => workshopDatabase.transaction(operation),
@@ -53,19 +37,15 @@ export function createWorkshopPublicationRuntime(
     blobPlatform: createWorkshopBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
   });
-  return Object.freeze({ ...services, planSelection });
 }
 
-let runtime: WorkshopPublicationRuntime | undefined;
+let stepService: WorkshopPublicationWorkflowStepService | undefined;
 
 /** Secrets and remote clients are composed only after an enabled runtime path is reached. */
-export function getWorkshopPublicationRuntime(): WorkshopPublicationRuntime {
-  runtime ??= createWorkshopPublicationRuntime();
-  return runtime;
-}
-
-export function getWorkshopPublicationWorkflowStepService(): WorkshopPublicationStepService {
-  return getWorkshopPublicationRuntime().stepService;
+export function getWorkshopPublicationWorkflowStepService():
+  WorkshopPublicationWorkflowStepService {
+  stepService ??= createWorkshopPublicationWorkflowStepRuntime();
+  return stepService;
 }
 
 export {

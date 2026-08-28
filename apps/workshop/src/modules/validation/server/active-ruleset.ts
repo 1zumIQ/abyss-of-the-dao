@@ -9,8 +9,7 @@ import {
   submissionSchemaRule,
   unusedAssetsRule,
 } from './rules';
-
-export const ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION = '2026-08-22.v1' as const;
+import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 
 /** The only executable ruleset: code review and deployment own activation. */
 export const activeWorkshopValidationRuleset = createValidationRulesetRegistry({

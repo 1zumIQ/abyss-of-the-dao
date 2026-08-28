@@ -54,7 +54,6 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const reviewerPublisherId = `pub_v1_${'c'.repeat(32)}`;
 const snapshotHash = 'b'.repeat(64);
-const rulesetManifestHash = 'c'.repeat(64);
 const reportHash = 'd'.repeat(64);
 const detailsHash = 'e'.repeat(64);
 const privateSha256 = 'f'.repeat(64);
@@ -94,14 +93,12 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
     await testDatabase.database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id,
-        package_record_id, draft_id, environment, quarantine_pathname,
-        declared_byte_length, reserved_bytes, private_object_id,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
+        package_record_id, draft_id, environment, declared_byte_length,
+        declared_media_type, reserved_bytes, private_object_id,
+        upload_deadline_at
       ) values (
-        $1, $2, $3, $4, $5, 'preview', $6, $7, $8, $9,
-        now() + interval '5 minutes',
-        now() + interval '6 hours',
-        now() + interval '6 hours'
+        $1, $2, $3, $4, $5, 'preview', $6, 'image/png', $7, $8,
+        now() + interval '3 minutes'
       )
     `, [
       uploadIntentId,
@@ -109,7 +106,6 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
       ownerProfileId,
       packageRecordId,
       sourceDraftId,
-      `quarantine/${uploadIntentId}/source`,
       declaredByteLength,
       reservedBytes,
       reservedObjectId,
@@ -407,21 +403,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       packageRecordId,
     ]);
     await testDatabase.database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values ('workshop-v1', $1, $2::jsonb)
-    `, [
-      rulesetManifestHash,
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'workshop-v1',
-          manifestHash: rulesetManifestHash,
-          rules: [],
-        },
-      }),
-    ]);
-    await testDatabase.database.query(`
       insert into workshop_validation_snapshots (
         snapshot_id, package_record_id, work_item_id, draft_id, revision,
         source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
@@ -450,14 +431,14 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, ruleset_version, status,
-        next_dispatch_at, dispatch_updated_at, claim_token, claim_generation,
+        dispatch_updated_at, claim_token, claim_generation,
         attempt_count, claim_acquired_at, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes,
         created_by_profile_id, created_at, deadline_at, started_at,
         completed_at, updated_at
       ) values (
-        $1, $2, 'workshop-v1', 'completed', null,
+        $1, $2, 'workshop-v1', 'completed',
         '2026-07-18T01:00:00Z', $3, 1, 1, '2026-07-18T01:00:00Z',
         $4::jsonb, $5, 0, 0, 0, $6::jsonb, $7, $8, $9,
         '2026-07-18T01:00:00Z', '2026-07-18T01:01:00Z',

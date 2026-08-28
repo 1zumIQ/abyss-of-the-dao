@@ -17,13 +17,33 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopBrowserAuthProvider,
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(
+  window,
+  'parent',
+);
+
+function setWindowParent(value: unknown): void {
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value,
+  });
+}
+
+function restoreWindowParent(): void {
+  if (originalParentDescriptor) {
+    Object.defineProperty(window, 'parent', originalParentDescriptor);
+  } else {
+    Reflect.deleteProperty(window, 'parent');
+  }
+}
 
 const INITIAL_SNAPSHOT: BrowserAuthSnapshot = Object.freeze({
   status: 'unauthenticated',
@@ -139,6 +159,44 @@ function ConsumerDialogHost() {
 }
 
 describe('Workshop browser Auth provider', () => {
+  beforeEach(() => restoreWindowParent());
+  afterEach(() => restoreWindowParent());
+
+  it('loads the initial browser session when the provider starts', async () => {
+    const facade = createFacade(async () => ({
+      kind: 'unauthenticated',
+      reason: 'cookie-missing',
+    }));
+    const { unmount } = render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    await waitFor(() => expect(facade.loadSession).toHaveBeenCalledTimes(1));
+    expect(facade.start).toHaveBeenCalledTimes(1);
+    expect(facade.setSurface).toHaveBeenCalledWith('workshop-top-level');
+
+    unmount();
+    expect(facade.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('selects the Tavern iframe Auth surface when Workshop is embedded', async () => {
+    setWindowParent({ postMessage: () => undefined });
+    const facade = createFacade(async () => ({
+      kind: 'unauthenticated',
+      reason: 'cookie-missing',
+    }));
+    render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+
+    await waitFor(() => expect(facade.setSurface)
+      .toHaveBeenCalledWith('workshop-tavern-iframe'));
+  });
+
   it('retains one consumer intent until explicit reauthorization completes once', async () => {
     const requireConsumer = vi.fn(async (): Promise<BrowserAuthConsumerResult> => ({
       kind: 'failure',
@@ -225,6 +283,7 @@ describe('Workshop browser Auth provider', () => {
       .toBeInTheDocument();
     expect(facade.startConsumerLogin).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     expect(facade.startConsumerLogin).toHaveBeenCalledWith(
       WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

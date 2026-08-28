@@ -1,15 +1,17 @@
 import 'server-only';
 
 import {
-  getValidationRunCommandSchemaV1,
   submitDraftOutcomeSchemaV1,
   WorkshopValidationError,
+  type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
+  type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import {
   commitWorkshopProfileMutation,
 } from '@/modules/identity/server/profile-persistence';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
@@ -19,17 +21,12 @@ import type { WorkshopValidationService } from './service';
 export type WorkshopValidationRequestService = Readonly<{
   validateDraft: (
     request: Request,
-    command: unknown,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<ValidationRunReadModelV1>;
-  getValidationRun: (
-    request: Request,
-    command: unknown,
+    command: ValidateDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<ValidationRunReadModelV1>;
   submitDraft: (
     request: Request,
-    command: unknown,
+    command: SubmitDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
@@ -44,10 +41,14 @@ export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationService<Transaction>,
   dispatcher: WorkshopValidationExecutionDispatcher,
+  deferCleanupOutbox: (
+    outboxId: string,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => void = deferWorkshopCleanupOutbox,
 ): WorkshopValidationRequestService {
   async function prepareAndEnqueue(
     request: Request,
-    command: unknown,
+    command: ValidateDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<ValidationRunReadModelV1> {
     const prepared = await requestIdentity.withMutationActor(
@@ -57,14 +58,14 @@ export function createWorkshopValidationRequestService<Transaction>(
       ),
       environment,
     );
-    if (prepared.result.created && prepared.result.run.status === 'queued') {
+    if (prepared.result.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
       try {
         await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
       } catch {
-        // The queued row is the durable work item. A provider outage cannot
-        // roll back this committed command; an authorized reviewer must
-        // explicitly reset and restart it.
+        // Dispatch owns truthful terminalization of a claimed start failure.
+        // The committed run remains readable even if that fast path itself is
+        // temporarily unavailable to this request.
       }
     }
     return prepared.result.run;
@@ -72,41 +73,28 @@ export function createWorkshopValidationRequestService<Transaction>(
 
   async function submitOnce(
     request: Request,
-    command: unknown,
+    command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<SubmitDraftOutcomeV1> {
-    const outcome = await requestIdentity.withMutationActor(
+    const mutation = await requestIdentity.withMutationActor(
       request,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await validation.promoteValidatedSubmission(actor, transaction, command),
       ),
       environment,
     );
-    return outcome.result;
+    for (const outboxId of mutation.result.cleanupOutboxIds) {
+      try {
+        deferCleanupOutbox(outboxId, environment ?? process.env);
+      } catch {
+        // The committed submission remains successful when fast Queue publication is unavailable.
+      }
+    }
+    return mutation.result.outcome;
   }
 
   return Object.freeze({
     validateDraft: prepareAndEnqueue,
-
-    async getValidationRun(request, rawCommand, environment) {
-      const command = getValidationRunCommandSchemaV1.parse(rawCommand);
-      const outcome = await requestIdentity.withExistingActor(
-        request,
-        (actor, transaction) => validation.readValidationRun(
-          actor,
-          transaction,
-          command.data.validationRunId,
-        ),
-        environment,
-      );
-      if (!outcome) {
-        throw new WorkshopValidationError(
-          'VALIDATION_RUN_NOT_FOUND',
-          'The requested Workshop validation run does not exist',
-        );
-      }
-      return outcome.result;
-    },
 
     async submitDraft(request, command, environment) {
       try {

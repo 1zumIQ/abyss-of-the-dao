@@ -5,11 +5,11 @@ import {
   projectWorkshopAuthoringDraftDiffTransport,
   workshopAuthoringDraftDiffTransportSchemaV1,
   workshopAuthoringDraftDiffTransportResponseSchemaV1,
-} from '@/modules/authoring/domain';
+} from '@/modules/authoring/domain/draft-diff';
 import {
   WorkshopAuthoringDraftDiffError,
   type WorkshopAuthoringDraftDiffRequestService,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/draft-diff';
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
   encodeWorkshopBrowserJson,

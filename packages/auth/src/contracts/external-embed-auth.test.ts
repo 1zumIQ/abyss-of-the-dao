@@ -15,16 +15,39 @@ import {
   encodeExternalAuthAttemptResultResponse,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
+  isExternalAuthEmbedReturnTo,
 } from './external-embed-auth';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from './legal';
 
 const attemptId = 'a'.repeat(32);
 const pollSecret = 's'.repeat(43);
 const bridgeId = 'b'.repeat(22);
 
 describe('external embed Auth HTTP contracts', () => {
+  it.each([
+    '/embed/v52/characters/example?tab=profile#detail',
+    '/workshop',
+    '/workshop/drafts/active?tab=assets#entry',
+  ])('accepts the canonical external-auth return path %s', (returnTo) => {
+    expect(isExternalAuthEmbedReturnTo(returnTo)).toBe(true);
+  });
+
+  it.each([
+    '/embed',
+    '/workshops',
+    '/workshop-evil',
+    '/workshop/../api/auth/session',
+    '/workshop\\settings',
+    '//wiki.example/workshop',
+    'https://wiki.example/workshop',
+  ])('rejects the external-auth return path %s', (returnTo) => {
+    expect(isExternalAuthEmbedReturnTo(returnTo)).toBe(false);
+  });
+
   it('round-trips only current strict envelopes', () => {
     const createRequest = encodeExternalAuthAttemptCreateRequest({
       returnTo: '/embed/v52/characters/example?tab=profile#detail',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const createResponse = encodeExternalAuthAttemptCreateResponse({
       attemptId,
@@ -92,6 +115,9 @@ describe('external embed Auth bridge contracts', () => {
       ...capability,
       data: { ...capability.data, extra: true },
     })).toBeNull();
-    expect(decodeExternalAuthHostCapability({ ...capability, schemaVersion: 2 })).toBeNull();
+    expect(decodeExternalAuthHostCapability({
+      ...capability,
+      schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION + 1,
+    })).toBeNull();
   });
 });

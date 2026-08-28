@@ -1,18 +1,26 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModalCharacterRouteView } from './ModalCharacterRouteView';
 import { ModalInteractionProvider } from '../client/ModalInteractionProvider';
+import type { WikiCatalogDataError } from '@/modules/catalog/client-data/client';
 
 const useWikiCatalogAssetDataMock = vi.hoisted(() => vi.fn());
 const characterMutate = vi.hoisted(() => vi.fn());
 const linksMutate = vi.hoisted(() => vi.fn());
+const refreshMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/client-data/client', () => ({
+vi.mock('@/modules/catalog/client-data/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/catalog/client-data/client')>(),
   useWikiCatalogAssetData: useWikiCatalogAssetDataMock,
 }));
+vi.mock('next/navigation', async () => {
+  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  return createNextNavigationMock({
+    useRouter: () => ({ refresh: refreshMock }),
+  });
+});
 vi.mock('@/modules/catalog/modal/client', () => ({
-  ModalBackdrop: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useModalRouteSession: () => ({
     closeModal: vi.fn(),
     isOpeningCancelled: false,
@@ -38,22 +46,37 @@ vi.mock('./CharacterModalShell', async () => {
   };
 });
 
+const digest = 'a'.repeat(64);
+const characterAssetPathname = `/_daoyuan/catalog-modal/v53/characters/2.${digest}.json`;
+const linksAssetPathname = `/_daoyuan/catalog-modal/v53/links.${digest}.json`;
 const identity = {
   sourceVersion: 'v53' as const,
-  revision: `sha256:${'a'.repeat(64)}` as const,
+  revision: `sha256:${digest}` as const,
 };
 const foundData = {
   kind: 'found' as const,
   canonicalName: '林若悠',
-  characterAsset: { pathname: '/character.json', identity },
-  linksAsset: { pathname: '/links.json', identity },
+  characterAsset: { pathname: characterAssetPathname, identity },
+  linksAsset: { pathname: linksAssetPathname, identity },
 };
+
+function catalogDataError(
+  kind: WikiCatalogDataError['kind'],
+  status: number | null,
+): WikiCatalogDataError {
+  return Object.assign(new Error('sensitive response detail'), { kind, status });
+}
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   useWikiCatalogAssetDataMock.mockReset();
   characterMutate.mockReset();
   linksMutate.mockReset();
+  refreshMock.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('modal character static asset route view', () => {
@@ -67,12 +90,12 @@ describe('modal character static asset route view', () => {
     expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveAttribute('aria-busy', 'true');
     expect(useWikiCatalogAssetDataMock).toHaveBeenCalledTimes(2);
     expect(useWikiCatalogAssetDataMock.mock.calls.map((call) => call[0])).toEqual([
-      '/character.json',
-      '/links.json',
+      characterAssetPathname,
+      linksAssetPathname,
     ]);
   });
 
-  it('renders validated projections and retries both resources after failure', () => {
+  it('renders validated projections', () => {
     useWikiCatalogAssetDataMock
       .mockReturnValueOnce({
         data: {
@@ -93,25 +116,70 @@ describe('modal character static asset route view', () => {
         mutate: linksMutate,
       });
 
-    const { unmount } = render(
-      <ModalCharacterRouteView version="v53" data={foundData} />,
-    );
+    render(<ModalCharacterRouteView version="v53" data={foundData} />);
     expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveTextContent('人物详情');
-    unmount();
+  });
 
-    useWikiCatalogAssetDataMock.mockReset();
+  it('refreshes the current route for a missing character asset and reports safe context', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
     useWikiCatalogAssetDataMock
       .mockReturnValueOnce({
         data: undefined,
-        error: new Error('offline'),
+        error: catalogDataError('http', 404),
         mutate: characterMutate,
       })
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
     fireEvent.click(screen.getByRole('button', { name: '重新加载人物详情' }));
+    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(characterMutate).not.toHaveBeenCalled();
+    expect(linksMutate).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        '[Wiki Catalog] asset request failed',
+        {
+          code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
+          resource: 'character',
+          version: 'v53',
+          kind: 'http',
+          status: 404,
+          pathname: characterAssetPathname,
+        },
+      );
+    });
+  });
+
+  it('retries both resources for other failures and preserves links diagnostics', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
+      .mockReturnValueOnce({
+        data: undefined,
+        error: catalogDataError('decode', 200),
+        mutate: linksMutate,
+      });
+    render(<ModalCharacterRouteView version="v53" data={foundData} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '重新加载人物详情' }));
     expect(characterMutate).toHaveBeenCalledOnce();
     expect(linksMutate).toHaveBeenCalledOnce();
+    expect(refreshMock).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        '[Wiki Catalog] asset request failed',
+        {
+          code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
+          resource: 'links',
+          version: 'v53',
+          kind: 'decode',
+          status: 200,
+          pathname: linksAssetPathname,
+        },
+      );
+    });
   });
 
   it('passes the retained Gallery query into canonical modal content', () => {

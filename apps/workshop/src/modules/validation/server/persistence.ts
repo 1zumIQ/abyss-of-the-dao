@@ -32,7 +32,6 @@ export type ValidationRunPreparationIdentity = Readonly<{
   draftId: string;
   expectedRevision: number;
   rulesetVersion: string;
-  rulesetManifestHash: string;
 }>;
 
 export type ValidationRunPreparationAdmissionInput =
@@ -83,7 +82,6 @@ export type ClaimedValidationRun = Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   snapshot: ValidationSnapshotDataV1;
   attemptCount: number;
   canRetry: boolean;
@@ -114,11 +112,11 @@ export type PersistedValidationRunRead = Readonly<{
   snapshotHash: string;
   catalogHash: string;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   status: 'queued' | 'running' | 'completed' | 'failed';
   createdAt: Date;
   startedAt: Date | null;
   completedAt: Date | null;
+  reportHash: string | null;
   report: ValidationExecutionReportDataV1 | null;
   currentRevision: number;
   currentWorkflowStatus: string;
@@ -161,7 +159,6 @@ export type ValidationSubmissionCandidate = Readonly<{
   snapshotHash: string;
   snapshot: ValidationSnapshotDataV1;
   rulesetVersion: string;
-  rulesetManifestHash: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;
   content: EncodedSubmissionContent;
@@ -186,6 +183,11 @@ export type PromoteValidationSubmissionRecord = Readonly<{
   candidate: ValidationSubmissionCandidate;
   submissionId: string;
   content: EncodedSubmissionContent;
+}>;
+
+export type PromotedValidationSubmission = Readonly<{
+  submission: SubmittedVersionV1;
+  cleanupOutboxIds: readonly string[];
 }>;
 
 export interface WorkshopValidationPersistence<Transaction> {
@@ -230,14 +232,13 @@ export interface WorkshopValidationPersistence<Transaction> {
   promoteSubmission(
     transaction: Transaction,
     record: PromoteValidationSubmissionRecord,
-  ): Promise<ValidationPersistenceResult<SubmittedVersionV1>>;
+  ): Promise<ValidationPersistenceResult<PromotedValidationSubmission>>;
 }
 
 export type ValidationRunProjector = (
   run: PersistedValidationRunRead,
   current: Readonly<{
     rulesetVersion: string;
-    rulesetManifestHash: string;
     catalogHash: string;
   }>,
 ) => ValidationRunReadModelV1;

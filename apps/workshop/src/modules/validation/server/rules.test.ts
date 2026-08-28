@@ -175,8 +175,7 @@ describe('active Workshop validation rules', () => {
     ]);
   });
 
-  it('accepts safe external README links and resolves Markdown/CSS/Worldbook images', async () => {
-    const id = assetId(1);
+  it('accepts safe external links and resolves entry Markdown, README and CSS images', async () => {
     const draft = draftWithAssets(
       ['assets/snow.webp'],
       '.hero { background: image-set("./snow.webp" 1x, SRC("./snow.webp") 2x); }',
@@ -187,19 +186,17 @@ describe('active Workshop validation rules', () => {
     const snapshot = createValidValidationSnapshot({
       draft: authoringDraftDataSchemaV1.parse({
         ...draft,
-        readme: '[Docs](https://example.com?q=safe)\n\n![Snow](./assets/snow.webp)\n',
+        readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
           [worldbookId]: {
             type: 'worldbook',
             content: {
               displayName: 'Snow',
-              worldbook: entry.content.worldbook,
-              images: [{
-                assetId: id,
-                theme: 'default',
-                tags: ['snow'],
-                comment: 'Snow portrait',
-              }],
+              worldbook: {
+                ...entry.content.worldbook,
+                content: '[Image docs](https://example.com/image)\n\n![Snow](./assets/snow.webp)',
+              },
+              images: [],
             },
           },
         },
@@ -224,6 +221,8 @@ describe('active Workshop validation rules', () => {
         '.b { background: u\\72l(https://evil.example/b.webp); }',
       ].join('\n'),
     );
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,
@@ -233,6 +232,23 @@ describe('active Workshop validation rules', () => {
           '![Missing](./assets/missing.webp)',
           '<img src="https://evil.example/raw.webp">',
         ].join('\n\n'),
+        entries: {
+          ...draft.entries,
+          [validationTestIds.entryId]: {
+            ...entry,
+            content: {
+              ...entry.content,
+              worldbook: {
+                ...entry.content.worldbook,
+                content: [
+                  '![External](https://evil.example/entry.webp)',
+                  '![Missing](./assets/entry-missing.webp)',
+                  '<img src="./assets/snow.webp">',
+                ].join('\n\n'),
+              },
+            },
+          },
+        },
       },
       assetSources: assetSourcesForDraft(draft),
     });
@@ -244,10 +260,19 @@ describe('active Workshop validation rules', () => {
       'external_image_not_allowed',
       'resource_reference_dangling',
       'readme_raw_html_forbidden',
+      'entry_markdown_raw_html_forbidden',
       'css_parse_failed',
     ]));
-    expect(findings.find(({ code }) => code === 'external_image_not_allowed')?.locator)
+    expect(findings.find(({ code, locator }) => (
+      code === 'external_image_not_allowed' && locator.area === 'readme'
+    ))?.locator)
       .toMatchObject({ area: 'readme', textRange: expect.any(Object) });
+    expect(findings.find(({ code }) => code === 'entry_markdown_raw_html_forbidden')?.locator)
+      .toMatchObject({
+        area: 'entries',
+        pointer: '/content/worldbook/content',
+        textRange: expect.any(Object),
+      });
   });
 
   it('blocks CSS resource destinations hidden behind dynamic substitution', async () => {

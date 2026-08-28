@@ -5,6 +5,9 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import {
+  workshopPackagePagePath,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';
@@ -22,7 +25,6 @@ import type {
 } from '@/modules/authoring/domain';
 import { WorkshopDataError } from '@/modules/client-data';
 import {
-  workshopPackagePagePath,
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
@@ -186,7 +188,6 @@ export function relationsEqual(left: RelationsValue, right: RelationsValue): boo
 }
 
 const ISSUE_COPY: Readonly<Record<string, string>> = {
-  CARD_NAME_UNRECOGNIZED: '无法识别道渊核心版本',
   CORE_VERSION_UNSUPPORTED: '核心版本不受支持',
   REQUESTED_PACKAGE_UNAVAILABLE: '目标 package 不可用',
   PINNED_RELEASE_UNAVAILABLE: '固定版本不可用',
@@ -490,7 +491,7 @@ export function RelationsEditor({
       <Field className="c-relations-add__search">
         <div className="c-relations__label-row">
           <FieldLabel htmlFor="relation-search">搜索公开目录</FieldLabel>
-          <WorkshopHelpHint label="搜索公开目录">
+          <WorkshopHelpHint label="搜索公开目录" size="compact">
             至少输入两个字符；草稿与待审内容不会出现在结果里。
           </WorkshopHelpHint>
         </div>
@@ -568,7 +569,7 @@ export function RelationsEditor({
             <Field>
               <div className="c-relations__label-row">
                 <FieldLabel htmlFor="relation-version">适用版本</FieldLabel>
-                <WorkshopHelpHint label="适用版本">
+                <WorkshopHelpHint label="适用版本" size="compact">
                   {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
                 </WorkshopHelpHint>
               </div>

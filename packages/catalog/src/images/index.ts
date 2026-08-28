@@ -1,8 +1,15 @@
 import { z } from 'zod';
+import {
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+} from './limits';
+
+export {
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+} from './limits';
 
 export const IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
-export const IMAGE_NAME_MAX_LENGTH = 100;
-export const IMAGE_COMMENT_MAX_LENGTH = 500;
 
 const imageTextPattern = /^\S(?:[\s\S]*\S)?$/u;
 
@@ -20,6 +27,34 @@ export const imageUrlSchema = z.string().regex(/^https:\/\/[^\s|]+$/u);
 
 export const imageSchemaV2 = z.strictObject({
   url: imageUrlSchema,
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: imageCommentSchema.optional(),
+});
+
+const positiveSafeIntegerSchema = z.number().int().safe().positive();
+
+export const managedImageSizeSchema = z.object({
+  width: positiveSafeIntegerSchema,
+  height: positiveSafeIntegerSchema,
+});
+
+export const managedImageAssetSchema = z.strictObject({
+  url: z.string().url(),
+  width: positiveSafeIntegerSchema,
+  height: positiveSafeIntegerSchema,
+  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
+  og: z.strictObject({
+    url: z.string().url(),
+    width: positiveSafeIntegerSchema,
+    height: positiveSafeIntegerSchema,
+  }),
+});
+
+export const managedImageSchema = managedImageAssetSchema.extend({
   theme: imageNameSchema,
   tags: z.array(imageNameSchema).refine(
     (tags) => new Set(tags).size === tags.length,
@@ -80,3 +115,6 @@ export const imageIndexSchemaV2 = z.strictObject({
 export type ImageV2 = z.infer<typeof imageSchemaV2>;
 export type ImageEntityV2 = z.infer<typeof imageEntitySchemaV2>;
 export type ImageIndexV2 = z.infer<typeof imageIndexSchemaV2>;
+export type ManagedImageSize = z.infer<typeof managedImageSizeSchema>;
+export type ManagedImageAsset = z.infer<typeof managedImageAssetSchema>;
+export type ManagedImage = z.infer<typeof managedImageSchema>;

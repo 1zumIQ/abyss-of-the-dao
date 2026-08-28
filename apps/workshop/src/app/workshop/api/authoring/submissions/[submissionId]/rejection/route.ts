@@ -1,4 +1,4 @@
-import { workshopReviewHttpHandlers } from '../../../../review/_lib/runtime-handlers';
+import { workshopReviewReadHttpHandlers } from '../../../../review/_lib/read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +11,5 @@ export function GET(
   request: Request,
   context: AuthoringSubmissionRejectionRouteContext,
 ): Promise<Response> {
-  return workshopReviewHttpHandlers.getRejection(request, context.params);
+  return workshopReviewReadHttpHandlers.getRejection(request, context.params);
 }

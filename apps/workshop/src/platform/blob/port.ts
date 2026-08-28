@@ -162,54 +162,25 @@ export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBl
   ) => Promise<void>;
 }>;
 
-export type WorkshopClientUploadPolicy = Readonly<{
-  pathname: ServerOwnedBlobPathname;
-  allowedContentTypes: readonly string[];
-  maximumSizeInBytes: number;
-  validUntil: number;
-  tokenPayload: string;
-  callbackUrl?: string;
+/** Exact provider surface for previews and other immutable object reads. */
+export type WorkshopBlobReadStorePort<
+  Access extends WorkshopBlobAccess = WorkshopBlobAccess,
+> = Readonly<{
+  access: Access;
+  get: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead<Access> | null>;
 }>;
 
-export type WorkshopClientUploadRequest = Readonly<{
-  request: Request;
-  body: unknown;
-  authorize: (
-    requestedPathname: string,
-    clientPayload: string | null,
-    multipart: boolean,
-    context?: WorkshopBlobOperationContext,
-  ) => Promise<WorkshopClientUploadPolicy>;
-  completed: (input: Readonly<{
-    blob: WorkshopBlobWrite;
-    tokenPayload: string;
-  }>, context?: WorkshopBlobOperationContext) => Promise<void>;
-  signal?: AbortSignal;
+/** Read-only Blob platform; it intentionally cannot upload, overwrite, or delete. */
+export type WorkshopBlobReadPlatformPort = Readonly<{
+  environment: 'preview' | 'production';
+  publicStore: WorkshopBlobReadStorePort<'public'>;
+  privateStore: WorkshopBlobReadStorePort<'private'>;
 }>;
 
-export type WorkshopClientUploadResult =
-  | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
-  | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>;
-
-export type WorkshopClientUploadGrantRequest = Readonly<{
-  request: Request;
-  uploadPolicy: WorkshopClientUploadPolicy;
-  contentType: string;
-  signal?: AbortSignal;
-}>;
-
-export type WorkshopClientUploadGrant = Extract<
-  WorkshopClientUploadResult,
-  Readonly<{ type: 'blob.generate-client-token' }>
->;
-
-export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'> & Readonly<{
-  access: 'private';
-  issueUploadGrant: (
-    input: WorkshopClientUploadGrantRequest,
-  ) => Promise<WorkshopClientUploadGrant>;
-  handleUpload: (input: WorkshopClientUploadRequest) => Promise<WorkshopClientUploadResult>;
-}>;
+export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'>;
 
 export type WorkshopBlobPlatformPort = Readonly<{
   environment: 'preview' | 'production';

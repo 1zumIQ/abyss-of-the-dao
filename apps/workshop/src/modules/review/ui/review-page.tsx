@@ -1,12 +1,14 @@
 'use client';
 
+import './review.css';
+
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
 import {
   AdministrationTabs,
   useManagementNavigationMenu,
-} from '@/modules/administration/ui';
+} from '@/modules/administration/ui/administration-navigation';
 
 type ReviewPageProps = Readonly<{
   title: string;

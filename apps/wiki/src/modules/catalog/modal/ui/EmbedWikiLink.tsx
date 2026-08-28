@@ -2,6 +2,7 @@
 
 import type { Route } from 'next';
 import { ExternalLink } from 'lucide-react';
+import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/catalog/modal/frame';
 
 type EmbedWikiLinkProps = {
   href: Route;
@@ -10,7 +11,7 @@ type EmbedWikiLinkProps = {
 export function EmbedWikiLink({ href }: EmbedWikiLinkProps) {
   return (
     <a
-      className="c-icon-button c-character-modal__control-btn c-embed-modal__wiki-link"
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-embed-modal__wiki-link`}
       href={href}
       target="_blank"
       rel="noopener noreferrer"

@@ -7,7 +7,7 @@ import {
   WorkshopAuthoringError,
 } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@/modules/publication/domain/release-authoring-snapshot';
@@ -18,9 +18,9 @@ import {
 import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
-  createStaticWorkshopValidationCatalogPort,
   createWorkshopValidationService,
 } from '@/modules/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { workshopDraftPrivateImageReferences } from '@/platform/database/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -29,7 +29,9 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
+import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopAuthoringService } from './service';
 
 const ids = {
@@ -344,26 +346,19 @@ async function seedActivePrivateImage(): Promise<void> {
   try {
     await database.query(`
       update workshop_profile_usage
-      set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
-          unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
-      where profile_id = $2
-    `, [4096, ids.owner]);
+      set unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
+      where profile_id = $1
+    `, [ids.owner]);
     await database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id,
-        draft_id, environment, state, quarantine_pathname, declared_byte_length,
-        uploaded_byte_length, reserved_bytes, uploaded_content_type, uploaded_etag,
-        private_object_id, upload_token_expires_at, expires_at, uploaded_at,
-        ready_at, cleanup_next_attempt_at, raw_reconcile_until_at, created_at,
-        updated_at
+        draft_id, environment, state, declared_byte_length, declared_media_type,
+        reserved_bytes, private_object_id, upload_deadline_at, quota_released_at,
+        ready_at, created_at, updated_at
       ) values (
-        $1, $2, $3, $4, $5, 'preview', 'ready', $6, 4096, 4096, $7,
-        'image/png', 'private-upload-etag', $8,
-        statement_timestamp() + interval '5 minutes',
-        statement_timestamp() + interval '5 hours', statement_timestamp(),
-        statement_timestamp(), statement_timestamp() + interval '8 minutes',
-        statement_timestamp() + interval '5 hours', statement_timestamp(),
-        statement_timestamp()
+        $1, $2, $3, $4, $5, 'preview', 'ready', 4096, 'image/png', 0, $6,
+        statement_timestamp() + interval '3 minutes', statement_timestamp(),
+        statement_timestamp(), statement_timestamp(), statement_timestamp()
       )
     `, [
       ids.uploadIntent,
@@ -371,8 +366,6 @@ async function seedActivePrivateImage(): Promise<void> {
       ids.owner,
       ids.packageRecord,
       ids.draft,
-      `quarantine/${ids.uploadIntent}/source`,
-      4096,
       ids.privateObject,
     ]);
     await database.query(`
@@ -406,6 +399,15 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
+}
+
+async function readCurrentDraft(draftId: string) {
+  const source = await inTransaction((transaction) => (
+    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence()
+      .readCurrentDraftSource(transaction, draftId)
+  ));
+  if (!source) throw new Error('Expected the current next-version Draft source');
+  return source;
 }
 
 function createTestValidationService(
@@ -545,12 +547,8 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
-    const loaded = await inTransaction((transaction) => authoring.getDraft(
-      owner,
-      transaction,
-      { schemaVersion: 1, data: { draftId: ids.draft } },
-    ));
-    await expect(inTransaction((transaction) => authoring.saveDraft(
+    const loaded = await readCurrentDraft(ids.draft);
+    await expect(inTransaction((transaction) => updateWorkshopDraftBasic(
       owner,
       transaction,
       {
@@ -558,7 +556,9 @@ describe('Workshop next-version Draft persistence', () => {
         data: {
           draftId: ids.draft,
           expectedRevision: 0,
-          draft: { ...loaded.draft, version: '10.0.1' },
+          version: '10.0.1',
+          displayName: loaded.draft.displayName,
+          summary: loaded.draft.summary,
         },
       },
     ))).resolves.toMatchObject({ revision: 1, changed: true });
@@ -576,6 +576,11 @@ describe('Workshop next-version Draft persistence', () => {
       },
       {
         sourcePath: 'assets/snow.webp',
+        entryContents: Object.fromEntries(
+          Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
+            entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+          )),
+        ),
         readme: '![Snow](./assets/renamed.webp)\n',
         styles: {
           'assets/theme.css': '.snow { background: url("./renamed.webp"); }\n',
@@ -607,11 +612,13 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 2 },
       })
     ))).resolves.toMatchObject({
-      outcome: 'submitted',
-      submission: {
-        submissionId: ids.nextSubmission,
-        version: '10.0.1',
-        workItemStatus: 'awaiting_review',
+      outcome: {
+        outcome: 'submitted',
+        submission: {
+          submissionId: ids.nextSubmission,
+          version: '10.0.1',
+          workItemStatus: 'awaiting_review',
+        },
       },
     });
 
@@ -687,6 +694,11 @@ describe('Workshop next-version Draft persistence', () => {
               },
             },
           },
+          changedSlices: [
+            { kind: 'basic', itemKey: '' },
+            { kind: 'readme', itemKey: '' },
+            { kind: 'assets', itemKey: '' },
+          ],
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],
@@ -722,8 +734,10 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 1 },
       })
     ))).resolves.toMatchObject({
-      outcome: 'submitted',
-      submission: { version: '10.0.1', workItemStatus: 'awaiting_review' },
+      outcome: {
+        outcome: 'submitted',
+        submission: { version: '10.0.1', workItemStatus: 'awaiting_review' },
+      },
     });
 
     const state = await database.query<{
@@ -772,17 +786,15 @@ describe('Workshop next-version Draft persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
     ));
-    const loaded = await inTransaction((transaction) => authoring.getDraft(
-      owner,
-      transaction,
-      { schemaVersion: 1, data: { draftId: ids.draft } },
-    ));
-    await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+    const loaded = await readCurrentDraft(ids.draft);
+    await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
       schemaVersion: 1,
       data: {
         draftId: ids.draft,
         expectedRevision: 0,
-        draft: { ...loaded.draft, version: '10.0.1' },
+        version: '10.0.1',
+        displayName: loaded.draft.displayName,
+        summary: loaded.draft.summary,
       },
     }));
 
@@ -838,17 +850,15 @@ describe('Workshop next-version Draft persistence', () => {
         transaction,
         { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
       ));
-      const loaded = await inTransaction((transaction) => authoring.getDraft(
-        owner,
-        transaction,
-        { schemaVersion: 1, data: { draftId: ids.draft } },
-      ));
-      await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+      const loaded = await readCurrentDraft(ids.draft);
+      await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
         schemaVersion: 1,
         data: {
           draftId: ids.draft,
           expectedRevision: 0,
-          draft: { ...loaded.draft, version: '10.0.1' },
+          version: '10.0.1',
+          displayName: loaded.draft.displayName,
+          summary: loaded.draft.summary,
         },
       }));
 
