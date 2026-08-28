@@ -242,16 +242,32 @@ test('the client preview surface is responsive and keyboard operable', async ({
   ))).toEqual([404, 200]);
   await expect(page).toHaveTitle(/配置/u);
   await expectHealthyViewport(page);
+  const configurationHeading = page.getByRole('heading', {
+    level: 1,
+    name: '配置',
+    exact: true,
+  });
+  await expect(configurationHeading).toHaveCount(1);
+  await expect(configurationHeading).toBeVisible();
 
   // 抽屉打开后页面其余部分对无障碍树 inert(模态语义),移动端初始表面
   // 的触控目标需在开抽屉前检查。
   if (testInfo.project.name.startsWith('mobile-')) {
+    const fileAction = page.getByRole('button', {
+      name: '选择 JSON 文件',
+      exact: true,
+    });
+    await expect(fileAction).toHaveCount(1);
+    await expect(fileAction).toBeVisible();
     await expectMinimumTouchTarget(
       page.getByRole('button', {
         name: '打开筛选与设置菜单',
         exact: true,
       }),
     );
+  } else {
+    await expect(page.getByText('选择 JSON 文件', { exact: true }))
+      .toBeVisible();
   }
 
   // 「检查与调整」已收拢为底部抽屉:诊断卡与其展开/收起切换位于抽屉内。

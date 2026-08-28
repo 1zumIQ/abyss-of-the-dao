@@ -39,7 +39,9 @@ function LocalPreviewPageHeader({
   action?: ReactNode;
 }>) {
   return (
-    <header className={`c-page-head ${styles.pageHead}`}>
+    <header
+      className={`c-page-head c-page-head--mobile-hidden ${styles.pageHead}`}
+    >
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageHeading}>
           <h1

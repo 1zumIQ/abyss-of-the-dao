@@ -178,11 +178,6 @@
 }
 
 @media (max-width: 40rem) {
-  /* 移动端顶栏已展示标题与高亮文件选择操作,页内页头与说明图标按 layout 适当隐藏 */
-  .pageHead {
-    display: none;
-  }
-
   .workspace {
     gap: var(--space-4);
   }

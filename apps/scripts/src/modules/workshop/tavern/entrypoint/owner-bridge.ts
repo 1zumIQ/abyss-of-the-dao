@@ -22,8 +22,14 @@ const WORLD_BOOK_POSITION_TYPES = [
 ] as const;
 const WORLD_BOOK_ROLES = ['system', 'user', 'assistant'] as const;
 
-const persistedSettingsEnvelopeSchema = z.object({
+const persistedWorldbookNameSchema = z.string()
+  .min(1)
+  .max(1_024)
+  .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
+
+const persistedTavernSettingsResponseSchema = z.object({
   settings: z.string(),
+  world_names: z.array(persistedWorldbookNameSchema).max(4_096),
 });
 
 const persistedCharacterBindingsSchema = z.object({
@@ -42,13 +48,6 @@ const characterBulkMutationResultSchema = z.strictObject({
   skipped: z.array(z.string().min(1).max(1_024)).max(4_096),
   failed: z.array(z.string().min(1).max(1_024)).max(4_096),
 });
-
-const persistedWorldbookListSchema = z.array(z.object({
-  file_id: z.string()
-    .min(1)
-    .max(1_024)
-    .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value)),
-}).passthrough()).max(4_096);
 
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
@@ -456,27 +455,13 @@ function subscribeTavernEvent(
 function createPersistedWorldbookStore(
   sourceWindow: Window,
 ): PersistedWorldbookStore {
-  const readJson = async (
-    pathname: string,
-    body: Readonly<Record<string, unknown>>,
-  ): Promise<unknown> => postTavernJson(
-    sourceWindow,
-    getSillyTavernContext(sourceWindow),
-    pathname,
-    body,
-  );
   return Object.freeze({
-    async listNames(): Promise<readonly string[]> {
-      const entries = persistedWorldbookListSchema.parse(
-        await readJson('/api/worldinfo/list', {}),
-      );
-      const names = entries.map(({ file_id: fileId }) => fileId);
-      if (new Set(names).size !== names.length) {
-        throw new TypeError('SillyTavern Worldbook names are incompatible');
-      }
-      return Object.freeze(names);
-    },
-    read: (worldbookName: string) => readJson(
+    listNames: async () => (
+      await readPersistedTavernSettings(sourceWindow)
+    ).worldbookNames,
+    read: (worldbookName: string) => postTavernJson(
+      sourceWindow,
+      getSillyTavernContext(sourceWindow),
       '/api/worldinfo/get',
       { name: worldbookName },
     ),
@@ -1140,24 +1125,28 @@ async function postTavern(
   return response;
 }
 
-function decodePersistedCharacterBindings(input: unknown): Readonly<{
+function decodePersistedTavernSettings(input: unknown): Readonly<{
   charLore: readonly Readonly<{
     name: string;
     extraBooks?: readonly string[];
   }>[];
+  worldbookNames: readonly string[];
 }> {
-  const envelopeResult = persistedSettingsEnvelopeSchema.safeParse(input);
-  if (!envelopeResult.success) {
+  const responseResult = persistedTavernSettingsResponseSchema.safeParse(input);
+  if (!responseResult.success) {
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
-  const envelope = envelopeResult.data;
-  const bytes = new TextEncoder().encode(envelope.settings).byteLength;
+  const response = responseResult.data;
+  if (new Set(response.world_names).size !== response.world_names.length) {
+    throw new TypeError('SillyTavern settings persistence was not confirmed');
+  }
+  const bytes = new TextEncoder().encode(response.settings).byteLength;
   if (bytes === 0 || bytes > SETTINGS_SNAPSHOT_MAX_BYTES) {
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
   let decoded: unknown;
   try {
-    decoded = JSON.parse(envelope.settings) as unknown;
+    decoded = JSON.parse(response.settings) as unknown;
   } catch {
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
@@ -1166,7 +1155,21 @@ function decodePersistedCharacterBindings(input: unknown): Readonly<{
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
   const settings = settingsResult.data;
-  return { charLore: settings.world_info_settings.world_info.charLore ?? [] };
+  return Object.freeze({
+    charLore: settings.world_info_settings.world_info.charLore ?? [],
+    worldbookNames: Object.freeze([...response.world_names]),
+  });
+}
+
+async function readPersistedTavernSettings(
+  sourceWindow: Window,
+): Promise<ReturnType<typeof decodePersistedTavernSettings>> {
+  return decodePersistedTavernSettings(await postTavernJson(
+    sourceWindow,
+    getSillyTavernContext(sourceWindow),
+    '/api/settings/get',
+    {},
+  ));
 }
 
 function projectPersistedAdditionalBindings(
@@ -1188,12 +1191,7 @@ async function readPersistedAdditionalBindings(
   sourceWindow: Window,
   characterId: string,
 ): Promise<readonly string[]> {
-  const persisted = decodePersistedCharacterBindings(await postTavernJson(
-    sourceWindow,
-    getSillyTavernContext(sourceWindow),
-    '/api/settings/get',
-    {},
-  ));
+  const persisted = await readPersistedTavernSettings(sourceWindow);
   return projectPersistedAdditionalBindings(persisted.charLore, characterId);
 }
 
