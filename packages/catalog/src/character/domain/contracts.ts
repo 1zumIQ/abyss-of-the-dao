@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
-  imageCommentSchema,
-  imageNameSchema,
+  managedImageSchema,
+  managedImageSizeSchema,
+  type ManagedImage,
+  type ManagedImageAsset,
+  type ManagedImageSize,
 } from '@daoyuan/catalog/images';
 
 export const GENDERS = ['男', '女', '未知'] as const;
@@ -32,31 +35,8 @@ export type RealmTier = (typeof REALM_TIERS)[number];
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
 
-export const characterImageSizeSchema = z.object({
-  width: positiveSafeIntegerSchema,
-  height: positiveSafeIntegerSchema,
-});
-
-const managedImageAssetSchema = z.strictObject({
-  url: z.string().url(),
-  width: positiveSafeIntegerSchema,
-  height: positiveSafeIntegerSchema,
-  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
-  og: z.strictObject({
-    url: z.string().url(),
-    width: positiveSafeIntegerSchema,
-    height: positiveSafeIntegerSchema,
-  }),
-});
-
-export const characterImageSchema = managedImageAssetSchema.extend({
-  theme: imageNameSchema,
-  tags: z.array(imageNameSchema).refine(
-    (tags) => new Set(tags).size === tags.length,
-    'Image tags must be unique',
-  ),
-  comment: imageCommentSchema.optional(),
-});
+export const characterImageSizeSchema = managedImageSizeSchema;
+export const characterImageSchema = managedImageSchema;
 
 const characterRecordBaseShape = {
   id: positiveSafeIntegerSchema,
@@ -85,8 +65,8 @@ export const characterRecordSchema = z.strictObject({
   images: z.array(characterImageSchema),
 });
 
-export type CharacterImageSize = z.infer<typeof characterImageSizeSchema>;
-export type CharacterImage = z.infer<typeof characterImageSchema>;
+export type CharacterImageSize = ManagedImageSize;
+export type CharacterImage = ManagedImage;
 /** Managed image projection consumed by presentation components that do not need source metadata. */
-export type PortraitAsset = z.infer<typeof managedImageAssetSchema>;
+export type PortraitAsset = ManagedImageAsset;
 export type CharacterRecord = z.infer<typeof characterRecordSchema>;

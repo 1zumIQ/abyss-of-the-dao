@@ -24,8 +24,11 @@ export type SourcePortraitHistory = Partial<Record<PortraitType, SourcePortraitM
 
 export type SourceImage = ImageV2;
 export type SourceImageMap = Record<string, SourceImage[]>;
+export type SourceImageEntityType = 'character' | 'sect';
+export type SourceImageDomains = Readonly<Record<SourceImageEntityType, SourceImageMap>>;
 
 export interface SourceImageEntry extends SourceImage {
+  entityType: SourceImageEntityType;
   version: ConcreteVersionKey;
   name: string;
   index: number;
@@ -126,6 +129,14 @@ export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
   return Object.fromEntries(
     Object.entries(index.data.entities)
       .filter(([, entity]) => entity.type === 'character')
+      .map(([name, entity]) => [name, entity.images.map((image) => ({ ...image }))]),
+  );
+}
+
+export function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
+  return Object.fromEntries(
+    Object.entries(index.data.entities)
+      .filter(([, entity]) => entity.type === 'sect')
       .map(([name, entity]) => [name, entity.images.map((image) => ({ ...image }))]),
   );
 }
@@ -247,17 +258,26 @@ export function discoverSourceImages(input: Readonly<{
   sourceLabel: string;
   imagesJson?: unknown;
   imagesLabel?: string;
-}>): SourceImageMap {
+}>): SourceImageDomains {
   if (input.imageDiscovery === 'legacy') {
-    return sourcePortraitsToImages(decodeLegacySourcePortraits(input.source, input.sourceLabel));
+    return {
+      character: sourcePortraitsToImages(
+        decodeLegacySourcePortraits(input.source, input.sourceLabel),
+      ),
+      sect: {},
+    };
   }
   if (input.imagesJson === undefined) {
     throw new Error(`${input.imagesLabel ?? 'images.json'} is required`);
   }
-  return characterImagesFromIndex(decodeImagesJson(
+  const index = decodeImagesJson(
     input.imagesJson,
     input.imagesLabel ?? 'images.json',
-  ));
+  );
+  return {
+    character: characterImagesFromIndex(index),
+    sect: sectImagesFromIndex(index),
+  };
 }
 
 function replaceImageTheme(
@@ -373,17 +393,70 @@ export function resolveSourceImageCharacterNames(
   return result;
 }
 
+type LoreImageIdentity = Readonly<{ title: string }>;
+
+export function resolveSourceImageLoreTitles(
+  images: SourceImageMap,
+  loreEntries: readonly LoreImageIdentity[],
+  label = 'sect source images',
+): SourceImageMap {
+  const titleCounts = new Map<string, number>();
+  for (const entry of loreEntries) {
+    titleCounts.set(entry.title, (titleCounts.get(entry.title) ?? 0) + 1);
+  }
+
+  const result: SourceImageMap = {};
+  for (const [title, entries] of Object.entries(images)) {
+    const matches = titleCounts.get(title) ?? 0;
+    if (matches !== 1) {
+      throw new Error(
+        `${label} sect ${title} must resolve to one unique exact Lore title; found ${matches}`,
+      );
+    }
+    setOwnRecordValue(
+      result,
+      title,
+      entries.map((image) => ({ ...image, tags: [...image.tags] })),
+    );
+  }
+  return result;
+}
+
 export function flattenSourceImages(
   version: ConcreteVersionKey,
   images: SourceImageMap,
+  entityType: SourceImageEntityType = 'character',
 ): SourceImageEntry[] {
   return Object.entries(images).flatMap(([name, entries]) => (
     entries.map((image, index) => ({
       ...image,
+      entityType,
       version,
       name,
       index,
       sourceUrl: image.url,
     }))
   ));
+}
+
+export function flattenSourceImageDomains(
+  version: ConcreteVersionKey,
+  images: SourceImageDomains,
+): SourceImageEntry[] {
+  const entries = [
+    ...flattenSourceImages(version, images.character, 'character'),
+    ...flattenSourceImages(version, images.sect, 'sect'),
+  ];
+  const owners = new Map<string, SourceImageEntityType>();
+  for (const entry of entries) {
+    const key = `${entry.version}\u0000${entry.name}\u0000${entry.index}`;
+    const previousType = owners.get(key);
+    if (previousType && previousType !== entry.entityType) {
+      throw new Error(
+        `Canonical image owner collision for ${key}: ${previousType} and ${entry.entityType}`,
+      );
+    }
+    owners.set(key, entry.entityType);
+  }
+  return entries;
 }

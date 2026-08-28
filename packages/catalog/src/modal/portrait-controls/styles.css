@@ -1,3 +1,293 @@
+/*
+ * Shared portrait controls inherit the modal frame's geometry tokens. Keeping
+ * the sizing contract on their common ModalMedia owner lets both the controls
+ * and their sibling preview resolve the same container-relative bounds.
+ */
+.c-modal-media:has(> .c-modal-portrait-controls) {
+  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
+  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
+  --portrait-control-gap: 0.375rem;
+  --portrait-control-block-clearance: calc(
+    var(--modal-header-controls-offset, 1.125rem)
+    + var(--portrait-control-size)
+    + var(--portrait-control-gap)
+  );
+}
+
+@media (max-width: 45rem) {
+  .c-modal-media:has(> .c-modal-portrait-controls) {
+    container-type: size;
+  }
+}
+
+.c-modal-portrait-switch {
+  --portrait-switch-button-size: 1.625rem;
+  --portrait-switch-gap: 0.125rem;
+  --portrait-switch-position-motion: 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 68%, transparent);
+  --portrait-switch-highlight: rgba(255, 246, 204, 0.12);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 12%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 84%, transparent);
+  --portrait-switch-text-hover: var(--gold-bright);
+  --portrait-switch-text-active: var(--primary-foreground);
+  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
+  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.24);
+  position: absolute;
+  z-index: var(--z-modal-absolute, 2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--portrait-switch-gap);
+  padding: 0.1875rem;
+  border: 0.0625rem solid var(--portrait-switch-border-color);
+  border-radius: 999rem;
+  background: var(--portrait-switch-bg);
+  box-shadow:
+    inset 0 0.0625rem 0.0625rem var(--portrait-switch-highlight),
+    inset 0 -0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0.3125rem 1rem color-mix(in srgb, var(--shadow-color) 32%, transparent),
+    0 0 0.625rem var(--portrait-switch-glow);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  appearance: none;
+  font: inherit;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+
+/* A vertical switch is the same component on the block axis. */
+.c-modal-portrait-switch--vertical {
+  flex-direction: column;
+  touch-action: pan-x;
+}
+
+.c-modal-portrait-switch__button {
+  position: relative;
+  z-index: var(--z-local-fg, 1);
+  display: inline-grid;
+  place-items: center;
+  width: var(--portrait-switch-button-size);
+  height: var(--portrait-switch-button-size);
+  border: 0;
+  border-radius: 999rem;
+  background: transparent;
+  color: var(--portrait-switch-text);
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: none;
+  transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Sliding highlight behind the active segment; follows touch drags and snaps into place on release. */
+.c-modal-portrait-switch__thumb {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  z-index: var(--z-local-bg, 0);
+  width: var(--portrait-switch-button-size);
+  height: var(--portrait-switch-button-size);
+  border-radius: 999rem;
+  background: var(--portrait-switch-thumb-bg);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  transition: transform var(--portrait-switch-position-motion);
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* Keep the vertical rail's backdrop, labels, and moving highlight in one paint
+ * surface. The highlight animates its inset instead of splitting into a child
+ * transform layer while the surrounding media height is being repainted. */
+.c-modal-portrait-switch--vertical .c-modal-portrait-switch__thumb {
+  top: calc(
+    0.1875rem
+    + var(--portrait-switch-active-index, 0)
+      * (var(--portrait-switch-button-size) + var(--portrait-switch-gap))
+    + var(--portrait-switch-drag-offset, 0px)
+  );
+  transition: top var(--portrait-switch-position-motion);
+  will-change: auto;
+}
+
+.c-modal-portrait-switch--dragging .c-modal-portrait-switch__thumb {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-switch__thumb {
+    transition: none;
+  }
+}
+
+.c-modal-portrait-switch:hover .c-modal-portrait-switch__button:not([data-active="true"]),
+.c-modal-portrait-switch:focus-visible .c-modal-portrait-switch__button:not([data-active="true"]) {
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+}
+
+.c-modal-portrait-switch:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+.c-modal-portrait-switch__button[data-active="true"] {
+  color: var(--portrait-switch-text-active);
+}
+
+.c-modal-portrait-switch:active .c-modal-portrait-switch__button:not([data-active="true"]) {
+  transform: translateY(0.0625rem);
+}
+
+/* Numeric illustration picker: same pill chrome, but each segment is its own button. */
+.c-modal-portrait-switch--indices {
+  cursor: default;
+}
+
+.c-modal-portrait-switch--indices .c-modal-portrait-switch__button {
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.c-modal-portrait-switch--indices:hover .c-modal-portrait-switch__button:not([data-active="true"]),
+.c-modal-portrait-switch--indices:focus-visible .c-modal-portrait-switch__button:not([data-active="true"]) {
+  color: var(--portrait-switch-text);
+  background: transparent;
+}
+
+.c-modal-portrait-switch--indices:active .c-modal-portrait-switch__button:not([data-active="true"]) {
+  transform: none;
+}
+
+.c-modal-portrait-switch--indices .c-modal-portrait-switch__button:focus-visible:not([data-active="true"]) {
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-modal-portrait-switch--indices .c-modal-portrait-switch__button:hover:not([data-active="true"]) {
+    color: var(--portrait-switch-text-hover);
+    background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+  }
+}
+
+.c-modal-portrait-switch--indices .c-modal-portrait-switch__button:active:not([data-active="true"]) {
+  transform: scale(0.94);
+}
+
+.c-modal-portrait-switch--indices .c-modal-portrait-switch__button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+/* Full-media positioning layer; empty space stays transparent to the portrait preview trigger. */
+.c-modal-portrait-controls {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal-absolute, 2);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: var(--portrait-control-gap);
+  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
+  padding-inline-start: var(--portrait-control-edge-inset);
+  pointer-events: none;
+}
+
+.c-modal-portrait-controls .c-modal-portrait-switch {
+  --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
+  position: relative;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+
+@media (max-width: 45rem) {
+  /* Modal resize and direct selection are separate motion intents: geometry
+   * follows the media timeline only while the modal itself is resizing. */
+  .is-media-resizing
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical {
+    --portrait-switch-position-motion: var(
+      --modal-media-motion,
+      0.84s cubic-bezier(0.22, 1, 0.36, 1)
+    );
+  }
+
+  /* The rail shares the close/applause edge and fits between their block-axis clearances. */
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical {
+    --portrait-switch-button-size: max(
+      0.625rem,
+      min(
+        calc(var(--portrait-control-size) - 0.5rem),
+        calc(
+          (
+            100cqh
+            - var(--portrait-control-block-clearance)
+            - var(--portrait-control-block-clearance)
+            - 0.5rem
+          )
+          / var(--portrait-switch-segment-count)
+          - var(--portrait-switch-gap)
+        )
+      )
+    );
+    position: absolute;
+    top: 50%;
+    right: var(--portrait-control-edge-inset);
+    left: auto;
+    bottom: auto;
+    max-height: calc(100cqh - 0.25rem);
+    overflow: hidden;
+    transform: translateY(-50%);
+  }
+
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
+    .c-modal-portrait-switch__button {
+    font-size: min(0.8125rem, var(--portrait-switch-button-size));
+    transition:
+      background 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      transform 180ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
+    .c-modal-portrait-switch__thumb {
+    transition: top var(--portrait-switch-position-motion);
+  }
+
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical.c-modal-portrait-switch--dragging
+    .c-modal-portrait-switch__thumb {
+    transition: none;
+  }
+}
+
+@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical,
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
+    .c-modal-portrait-switch__button,
+  .c-modal-portrait-controls
+    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
+    .c-modal-portrait-switch__thumb {
+    transition: none;
+  }
+}
+
 .c-modal-portrait-preview {
   --modal-portrait-preview-item-width: clamp(4rem, 12.5vw, 5.125rem);
   --modal-portrait-preview-fade-direction: to right;
@@ -15,7 +305,7 @@
     + var(--modal-header-control-size, 2.125rem)
     + 0.75rem
   );
-  z-index: var(--z-modal-absolute);
+  z-index: var(--z-modal-absolute, 2);
   width: min(calc(100% - 2rem), 32rem);
   pointer-events: none;
   transform: translateX(-50%);
@@ -73,7 +363,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  z-index: calc(var(--z-local-fg) + 1);
+  z-index: calc(var(--z-local-fg, 1) + 1);
   width: var(--modal-portrait-preview-fade-size);
   opacity: 0;
   pointer-events: none;
@@ -162,7 +452,7 @@
 }
 
 .c-modal-portrait-preview__item[data-active='true'] {
-  z-index: var(--z-local-fg);
+  z-index: var(--z-local-fg, 1);
   border-color: color-mix(in srgb, var(--gold-bright) 88%, transparent);
   opacity: 1;
   transform: scale(1.1);
@@ -179,7 +469,7 @@
   position: absolute;
   right: 0.25rem;
   bottom: 0.25rem;
-  z-index: var(--z-local-fg);
+  z-index: var(--z-local-fg, 1);
   width: 0.3125rem;
   height: 0.3125rem;
   border-radius: 999rem;
@@ -191,16 +481,16 @@
   content: '';
   position: absolute;
   inset: 0;
-  z-index: var(--z-local-fg);
+  z-index: var(--z-local-fg, 1);
   border-radius: inherit;
   background: linear-gradient(145deg, color-mix(in srgb, white 11%, transparent), transparent 36%);
   pointer-events: none;
 }
 
-.c-character-modal__media .c-modal-portrait-preview__image {
+.c-modal-portrait-preview__image {
   position: relative;
   inset: auto;
-  z-index: var(--z-local-bg);
+  z-index: var(--z-local-bg, 0);
   display: block;
   width: 100%;
   height: 100%;
@@ -281,7 +571,7 @@
 }
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item[data-active='true'] {
-  z-index: calc(var(--z-local-fg) + 5);
+  z-index: calc(var(--z-local-fg, 1) + 5);
   opacity: 1;
   transform: translateY(-0.25rem) scale(1.1);
 }
@@ -358,7 +648,7 @@
     border-radius: 0.625rem;
   }
 
-  .c-character-modal.is-collapsed
+  .is-collapsed
     .c-modal-portrait-preview:not(.c-modal-portrait-preview--vertical)
     .c-modal-portrait-preview__item {
     width: clamp(3rem, 14vw, 3.5rem);
@@ -599,4 +889,8 @@
   .c-modal-portrait-preview__rail {
     transition: none;
   }
+}
+
+[data-theme='light'] .c-modal-portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
 }

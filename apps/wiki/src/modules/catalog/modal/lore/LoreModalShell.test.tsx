@@ -31,6 +31,7 @@ const entry: LoreRecord = {
   enabled: true,
   sourceComment: '',
   rawText: '青木灵气汇聚之地。',
+  images: [],
 };
 
 async function waitForPreferenceHydration() {
@@ -40,15 +41,15 @@ async function waitForPreferenceHydration() {
   });
 }
 
-function renderLoreShell(query = '') {
+function renderLoreShell(query = '', targetEntry = entry) {
   return render(
     <UserPreferencesProvider initialVersion="v51">
       <ModalInteractionProvider>
         <SearchHighlightProvider query={query}>
           <LoreModalShell
             version="v51"
-            entry={entry}
-            loreEntries={[entry]}
+            entry={targetEntry}
+            loreEntries={[targetEntry]}
             characterLinks={[]}
             surface="default"
           />
@@ -56,6 +57,22 @@ function renderLoreShell(query = '') {
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
   );
+}
+
+function managedImage(index: number): LoreRecord['images'][number] {
+  return {
+    url: `https://assets.example/characters/images/v1/lore-${index}.image.0123456789.webp`,
+    width: 1_024,
+    height: 1_536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `https://assets.example/characters/images/v1/lore-${index}-og.image.0123456789.webp`,
+      width: 1_200,
+      height: 630,
+    },
+    theme: index === 0 ? 'default' : 'special',
+    tags: [],
+  };
 }
 
 describe('LoreModalShell Escape hardening', () => {
@@ -179,5 +196,54 @@ describe('LoreModalShell backdrop dismissal', () => {
 
     expect(backMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoreModalShell managed media', () => {
+  beforeEach(() => {
+    backMock.mockClear();
+    replaceMock.mockClear();
+    pushMock.mockClear();
+    prefetchMock.mockClear();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F');
+  });
+
+  it('keeps text-only entries free of an empty media surface', async () => {
+    renderLoreShell();
+    await waitForPreferenceHydration();
+
+    expect(screen.queryByRole('button', { name: '预览 东极青木域 大图' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    expect(screen.getByText(entry.rawText).closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+  });
+
+  it('renders one managed image without meaningless index controls', async () => {
+    renderLoreShell('', { ...entry, images: [managedImage(0)] });
+    await waitForPreferenceHydration();
+
+    expect(screen.getByRole('button', { name: '预览 东极青木域 大图' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    const body = document.querySelector('.c-modal-entry__body');
+    expect(body).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '展开词条正文' }));
+    expect(body).not.toHaveAttribute('aria-hidden');
+    expect(screen.queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
+  });
+
+  it('projects every theme into one index-only image group', async () => {
+    renderLoreShell('', { ...entry, images: [managedImage(0), managedImage(1)] });
+    await waitForPreferenceHydration();
+
+    const secondImage = screen.getByRole('button', { name: '第 2 张图片' });
+    expect(screen.getByRole('group', { name: '切换图片' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+
+    fireEvent.click(secondImage);
+    expect(secondImage).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -23,6 +23,7 @@ import { z } from 'zod';
 
 import {
   buildCharacterData,
+  buildLoreData,
   emptyHistoryImages,
   emptySourceImageOverrides,
   parseVersionedCharacterOverlayMap,
@@ -45,8 +46,9 @@ import {
   applySourceImageOverrides,
   appendSourceImageHistory,
   discoverSourceImages,
-  flattenSourceImages,
+  flattenSourceImageDomains,
   resolveSourceImageCharacterNames,
+  resolveSourceImageLoreTitles,
   type SourceImageEntry,
 } from './portrait-sources';
 export type { SourceImageEntry } from './portrait-sources';
@@ -635,6 +637,7 @@ export function selectImageRepresentativeName(
 
 export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSourceEntry[] {
   const usageSources = new Map<string, string>();
+  const usageOwners = new Map<string, SourceImageEntry['entityType']>();
   const groups = new Map<string, ImageAssetUsage[]>();
 
   for (const entry of entries) {
@@ -645,6 +648,13 @@ export function groupEntriesBySourceUrl(entries: SourceImageEntry[]): UniqueSour
       index: entry.index,
     };
     const key = usageKey(usage);
+    const previousOwner = usageOwners.get(key);
+    if (previousOwner && previousOwner !== entry.entityType) {
+      throw new Error(
+        `Canonical image owner collision for ${key}: ${previousOwner} and ${entry.entityType}`,
+      );
+    }
+    usageOwners.set(key, entry.entityType);
     const previousSource = usageSources.get(key);
     if (previousSource && previousSource !== sourceUrl) {
       throw new Error(`Image usage resolves to multiple source URLs: ${key}`);
@@ -1266,9 +1276,9 @@ export function readSourceImageEntries(
           }
         : {}),
     });
-    const images = appendSourceImageHistory(
+    const characterImages = appendSourceImageHistory(
       applySourceImageOverrides(
-        discoveredImages,
+        discoveredImages.character,
         manualOverlays.sourceImages[version],
       ),
       manualOverlays.historyImages[version],
@@ -1281,13 +1291,26 @@ export function readSourceImageEntries(
       manualOverlays.textReplacements,
       extractionConfig,
     ).characters;
-    return flattenSourceImages(
+    const loreEntries = buildLoreData(
+      source,
+      new Date(0),
       version,
-      resolveSourceImageCharacterNames(
-        images,
-        characters,
-        `${version} source images`,
-      ),
+      extractionConfig,
+    ).entries;
+    return flattenSourceImageDomains(
+      version,
+      {
+        character: resolveSourceImageCharacterNames(
+          characterImages,
+          characters,
+          `${version} character source images`,
+        ),
+        sect: resolveSourceImageLoreTitles(
+          discoveredImages.sect,
+          loreEntries,
+          `${version} sect source images`,
+        ),
+      },
     );
   });
 }
