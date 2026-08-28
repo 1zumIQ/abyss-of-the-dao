@@ -9,12 +9,12 @@ commits: 0872890ec8f4a04a0211a14018d79d9e5e4541e3..776e5f0841140044f4fda2ae934aa
 # Shared Wiki and Workshop Legal Consent
 
 > **2026-08-28 现状修订：**下文最初交付的三份文件已经由唯一的
-> `免责声明`（`/legal/disclaimer`，版本 `2026-08-28`）取代。
+> `协议与声明`（`/legal/disclaimer`，版本 `2026-08-28`）取代。
 > `/legal/terms` 与 `/legal/privacy` 的路由、metadata、导航和登录链接均已删除；
 > 唯一文件以独立、显著的章节承载必要的风险与责任提示、Workshop 投稿许可和
 > 个人信息处理说明。公开文本仅按法律告知列出第三方类别；用户主动选择的登录服务可以直接列名，不披露供应商拓扑、存储引擎、
 > 鉴权协议或内部安全参数；运营主体为 `道渊 WIKI`，联系邮箱为
-> `contact@mayuworld.com`。服务不向中国大陆地区提供，免责声明不再以中国大陆法律、
+> `contact@mayuworld.com`。服务不向中国大陆地区提供，协议与声明不再以中国大陆法律、
 > 法院或特定年龄规则作为默认适用口径；认证凭据链仍只绑定一个 `legalVersion`，本次没有增加第二份
 > 同意状态或改变 wire shape。现行事实以
 > [`discord-auth-spec.md`](../../architecture/discord-auth-spec.md) 为准；下方 Report、
@@ -23,7 +23,7 @@ commits: 0872890ec8f4a04a0211a14018d79d9e5e4541e3..776e5f0841140044f4fda2ae934aa
 ## Report
 
 **What was built** — Wiki 认证 owner 现在提供唯一的 `2026-08-26` 法律 bundle，固定文档名为
-`道渊 WIKI 用户协议`、`道渊WIKI 隐私政策` 和 `道渊 WIKI 免责声明`。三个规范页面、sitemap、
+`道渊 WIKI 用户协议`、`道渊WIKI 隐私政策` 和 `道渊 WIKI 协议与声明`。三个规范页面、sitemap、
 Wiki 登录 Dialog、Wiki/Workshop 账户设置以及 Workshop 页内登录动作全部消费同一共享 contract
 与同一可访问 consent 组件；checkbox 默认未选中且不持久化，未确认时不能开始登录。Workshop 没有
 专属条款、专属版本、同意字段、第二份 Cookie 或第二套登录状态。
@@ -71,7 +71,7 @@ Low finding 或有意义测试缺口。
 ## [S1] Problem
 
 Wiki 与 Workshop 共用同一个 Discord 登录和签名会话，但当前登录入口没有在 OAuth 前要求
-用户明确同意用户协议、隐私政策和免责声明，也没有可公开访问的当前法律文本。只在 Workshop
+用户明确同意用户协议、隐私政策和协议与声明，也没有可公开访问的当前法律文本。只在 Workshop
 另加一次确认会制造两套条款和两套登录语义；只展示链接而不绑定会话版本，则已有会话和绕过 UI
 直接访问 OAuth start 的请求仍可在未确认当前文本时取得登录状态。
 
@@ -84,7 +84,7 @@ Wiki 作为认证 owner，公开一套同时覆盖 Wiki 与同一账户下 Works
 
 - `道渊 WIKI 用户协议`
 - `道渊WIKI 隐私政策`
-- `道渊 WIKI 免责声明`
+- `道渊 WIKI 协议与声明`
 
 规范页面分别位于 `/legal/terms`、`/legal/privacy` 和 `/legal/disclaimer`。Wiki 与 Workshop
 登录界面只链接这三个规范页面，不复制 Workshop 版本，也不使用原作书名代替产品名。公开文本

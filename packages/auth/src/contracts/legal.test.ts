@@ -13,7 +13,7 @@ describe('DaoYuan Wiki legal contract', () => {
     expect(daoyuanWikiLegalVersionSchema.parse(DAOYUAN_WIKI_LEGAL_VERSION))
       .toBe(DAOYUAN_WIKI_LEGAL_VERSION);
     expect(DAOYUAN_WIKI_LEGAL_DOCUMENT).toEqual({
-      title: '免责声明',
+      title: '协议与声明',
       href: '/legal/disclaimer',
       operatorName: '道渊 WIKI',
       contactEmail: 'contact@mayuworld.com',

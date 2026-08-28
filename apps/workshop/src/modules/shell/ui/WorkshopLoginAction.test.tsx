@@ -114,7 +114,7 @@ describe('WorkshopLoginAction', () => {
     const login = screen.getByRole('button', { name: '使用 Discord 登录' });
     expect(login).toBeDisabled();
     expect(openMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: '《免责声明》' }))
+    expect(screen.getByRole('link', { name: '《协议与声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
     expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
       .not.toBeInTheDocument();

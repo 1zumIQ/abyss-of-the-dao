@@ -158,7 +158,7 @@ export function WorkshopAccountSettingsDialog({
       disconnectedDescription={consumerPolicyId
         ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
         : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
-      privacyDescription="使用 Discord 登录时，道渊 WIKI 与 Workshop 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。"
+      privacyDescription="使用 Discord 登录时，道渊 WIKI 与 Workshop 只获取账户标识、昵称和头像，用于确认和展示你的账户"
       error={error}
       errorAction={showTopLevelRecovery ? (
         <a
