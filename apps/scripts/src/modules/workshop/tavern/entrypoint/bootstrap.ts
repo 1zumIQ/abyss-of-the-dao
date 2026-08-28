@@ -10,6 +10,7 @@ import {
   type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
+import { notifyWorkshopEntryIndexStateChanged } from '../runtime/entry-index-state';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { registerWorkshopOpenButton } from './open-button';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
@@ -78,6 +79,9 @@ function publishPublicApi(
     initializeGlobal(DAOYUAN_WORKSHOP_PUBLIC_API_KEY, runtime.api);
     if (target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] !== runtime.api) {
       throw new TypeError('Workshop public API publication failed');
+    }
+    if (firstPublication) {
+      notifyWorkshopEntryIndexStateChanged(targetWindow);
     }
   } catch (error) {
     if (

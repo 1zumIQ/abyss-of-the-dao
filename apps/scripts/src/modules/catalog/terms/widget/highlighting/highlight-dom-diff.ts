@@ -1,4 +1,5 @@
 import {
+  TERM_CANDIDATE_IDS_ATTRIBUTE,
   TERM_ID_ATTRIBUTE,
   WIDGET_ID_ATTRIBUTE,
 } from './highlight-dom-attributes';
@@ -183,8 +184,13 @@ export function termMatchesSpan(
   term: Element,
   span: CommittedTermSpan,
 ): boolean {
+  const candidateIds = span.candidateIds && span.candidateIds.length > 1
+    ? span.candidateIds.join('\n')
+    : null;
+
   return term.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId
     && term.getAttribute(TERM_ID_ATTRIBUTE) === span.recordId
+    && term.getAttribute(TERM_CANDIDATE_IDS_ATTRIBUTE) === candidateIds
     && term.textContent === span.text
     && termOwnsSpanText(snapshot, span, term);
 }

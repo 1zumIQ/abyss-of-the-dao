@@ -915,6 +915,66 @@ async function readWorkshopImagesErrorCode(
   }, source);
 }
 
+async function readWorkshopEntryResult(
+  page: Page,
+  source: 'current' | 'initial',
+): Promise<Readonly<{
+  status: 'ok';
+  value: unknown;
+}> | Readonly<{
+  status: 'error';
+  code: unknown;
+}>> {
+  return page.evaluate(async (selectedSource) => {
+    const target = window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    };
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const api = selectedSource === 'initial'
+      ? target.__workshopTavernFixture?.initialPublicApi
+      : (runner?.contentWindow as (Window & Record<string, unknown>) | null)
+        ?.DaoyuanWorkshopAPI;
+    if (
+      typeof api !== 'object'
+      || api === null
+      || !('getEntry' in api)
+      || typeof api.getEntry !== 'function'
+    ) {
+      throw new TypeError('Daoyuan Workshop API is unavailable');
+    }
+    const getEntry = (
+      api as Readonly<{ getEntry(): Promise<unknown> }>
+    ).getEntry;
+    try {
+      return {
+        status: 'ok' as const,
+        value: await getEntry(),
+      };
+    } catch (error) {
+      return {
+        status: 'error' as const,
+        code: typeof error === 'object' && error !== null && 'code' in error
+          ? error.code
+          : undefined,
+      };
+    }
+  }, source);
+}
+
+async function readWorkshopFixtureCalls(
+  page: Page,
+): Promise<Record<string, number>> {
+  return page.evaluate(() => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    }).__workshopTavernFixture;
+    if (!fixture) throw new TypeError('Tavern fixture is unavailable');
+    return structuredClone(fixture.calls);
+  });
+}
+
 async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const runner = document.querySelector<HTMLIFrameElement>(
@@ -961,15 +1021,34 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect.poll(() => readWorkshopApiDiscovery(page, 'early')).toEqual({
     exact: true,
     frozen: true,
-    keys: ['getImages', 'open'],
+    keys: ['getEntry', 'getImages', 'open'],
     ownsImages: false,
   });
   expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
     exact: true,
     frozen: true,
-    keys: ['getImages', 'open'],
+    keys: ['getEntry', 'getImages', 'open'],
     ownsImages: false,
   });
+  const firstEntryResult = await readWorkshopEntryResult(page, 'current');
+  expect(firstEntryResult).toEqual({
+    status: 'ok',
+    value: {
+      schemaVersion: 1,
+      data: {
+        revision: expect.any(Number),
+        workshopOrigin,
+        entries: [],
+      },
+    },
+  });
+  const callsAfterFirstEntryRead = await readWorkshopFixtureCalls(page);
+  expect(await readWorkshopEntryResult(page, 'current')).toEqual(
+    firstEntryResult,
+  );
+  expect(await readWorkshopFixtureCalls(page)).toEqual(
+    callsAfterFirstEntryRead,
+  );
   expect(await readWorkshopImagesErrorCode(page, 'current')).toBe(
     'WORKSHOP_IMAGES_EMPTY',
   );
@@ -1068,6 +1147,10 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   expect(await readWorkshopImagesErrorCode(page, 'initial')).toBe(
     'WORKSHOP_API_STALE',
   );
+  expect(await readWorkshopEntryResult(page, 'initial')).toEqual({
+    status: 'error',
+    code: 'WORKSHOP_API_STALE',
+  });
 
   await invokeCachedWorkshopControllerInstall(page, cachedControllerUrl);
   expect(await readWorkshopRuntimeMounts(page)).toEqual({
@@ -1088,7 +1171,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
     exact: true,
     frozen: true,
-    keys: ['getImages', 'open'],
+    keys: ['getEntry', 'getImages', 'open'],
     ownsImages: false,
   });
   expect(await page.evaluate(() => {

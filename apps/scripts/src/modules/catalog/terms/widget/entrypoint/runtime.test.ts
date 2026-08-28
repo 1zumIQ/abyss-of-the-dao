@@ -10,7 +10,9 @@ import {
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
+import { createWorkshopEntryIndexV1 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
+import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@/modules/workshop/tavern/runtime/entry-index-state';
 
 type LegacyTermIndexV2 = TermIndex & { schemaVersion: 2 };
 
@@ -44,6 +46,47 @@ const termIndex: LegacyTermIndexV2 = {
     },
   ],
 };
+
+const workshopPackageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
+const workshopCharacterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const replacementWorkshopCharacterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+
+function workshopEntrySnapshot(
+  revision: number,
+  displayName: string,
+  entryId = workshopCharacterEntryId,
+) {
+  return createWorkshopEntryIndexV1({
+    revision,
+    workshopOrigin: 'https://daoyuan.mayuworld.com',
+    entries: [{
+      packageId: workshopPackageId,
+      version: '1.2.3',
+      entryId,
+      kind: 'character',
+      displayName,
+    }],
+  });
+}
+
+function emptyWorkshopEntrySnapshot(revision: number) {
+  return createWorkshopEntryIndexV1({
+    revision,
+    workshopOrigin: 'https://daoyuan.mayuworld.com',
+    entries: [],
+  });
+}
+
+function publishWorkshopApi(getEntry: () => Promise<unknown>): void {
+  Object.defineProperty(window, 'DaoyuanWorkshopAPI', {
+    configurable: true,
+    value: Object.freeze({
+      open: vi.fn(),
+      getEntry,
+      getImages: vi.fn(),
+    }),
+  });
+}
 
 function termIndexWithRecord(overrides: Partial<TermRecord>): LegacyTermIndexV2 {
   return {
@@ -236,6 +279,7 @@ describe('DaoYuanTermWidget browser API', () => {
     window.DaoYuanTermWidget?.uninstall();
     document.body.replaceChildren();
     Reflect.deleteProperty(window, '__TAURITAVERN__');
+    Reflect.deleteProperty(window, 'DaoyuanWorkshopAPI');
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -255,6 +299,157 @@ describe('DaoYuanTermWidget browser API', () => {
       expect.objectContaining({ signal: expect.anything() }),
     );
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+  });
+
+  it('installs Wiki highlighting without waiting for a pending Workshop entry snapshot', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪遇见雪女</div></main>';
+    let resolveWorkshop!: (value: unknown) => void;
+    publishWorkshopApi(vi.fn(() => new Promise((resolve) => {
+      resolveWorkshop = resolve;
+    })));
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪']);
+
+    resolveWorkshop(workshopEntrySnapshot(1, '雪女'));
+    await flushObserverMicrotasks();
+
+    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪', '雪女']);
+  });
+
+  it('accepts an empty Workshop snapshot without rebuilding the active Wiki presentation', async () => {
+    let resolveWorkshop!: (value: unknown) => void;
+    publishWorkshopApi(vi.fn(() => new Promise((resolve) => {
+      resolveWorkshop = resolve;
+    })));
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
+      ?.querySelector('[role="dialog"]')?.textContent).toContain('广寒宫圣女');
+
+    resolveWorkshop(emptyWorkshopEntrySnapshot(1));
+    await flushObserverMicrotasks();
+
+    const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot;
+    expect(popoverRoot?.querySelector('[role="dialog"]')?.textContent).toContain('广寒宫圣女');
+    popoverRoot?.querySelector<HTMLButtonElement>('button[aria-label="窥探天道"]')?.click();
+    expect(document.querySelector('dao-modal-frame')!.shadowRoot!
+      .querySelector('iframe')?.getAttribute('src')).toBe(
+        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
+      );
+  });
+
+  it('prefers an installed Workshop homonym while preserving Wiki as an alternative', async () => {
+    publishWorkshopApi(vi.fn(async () => workshopEntrySnapshot(1, '林雪')));
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    await flushObserverMicrotasks();
+
+    const term = document.querySelector<HTMLElement>('dao-term')!;
+    term.click();
+    const popoverRoot = document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!;
+    const dialog = popoverRoot.querySelector<HTMLElement>('[role="dialog"][aria-label="林雪"]');
+    expect(dialog?.textContent).toContain('Workshop · 角色');
+    expect(dialog?.textContent).toContain('当前角色已安装并启用的 Workshop 角色词条。');
+    const alternatives = Array.from(
+      popoverRoot.querySelectorAll<HTMLButtonElement>('button[aria-current]'),
+    ).map((button) => button.textContent?.replace(/\s+/g, '') ?? '');
+    expect(alternatives).toEqual(['林雪Workshop·角色', '林雪角色']);
+
+    popoverRoot.querySelector<HTMLButtonElement>('button[aria-label="窥探天道"]')!.click();
+    expect(document.querySelector('dao-modal-frame')!.shadowRoot!
+      .querySelector('iframe')?.getAttribute('src')).toBe(
+        `https://daoyuan.mayuworld.com/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
+        + `/releases/1.2.3/entries/${workshopCharacterEntryId}?theme=dark`,
+      );
+  });
+
+  it('keeps the current surfaces for the same revision and closes mutable surfaces before replacement', async () => {
+    const getEntry = vi.fn()
+      .mockResolvedValueOnce(workshopEntrySnapshot(1, '林雪'))
+      .mockResolvedValueOnce(workshopEntrySnapshot(1, '林雪'))
+      .mockResolvedValueOnce(workshopEntrySnapshot(
+        2,
+        '林雪',
+        replacementWorkshopCharacterEntryId,
+      ));
+    publishWorkshopApi(getEntry);
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    await flushObserverMicrotasks();
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
+      ?.querySelector('[role="dialog"]')?.textContent).toContain('Workshop · 角色');
+
+    window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
+    await flushObserverMicrotasks();
+
+    expect(document.querySelector<HTMLElement>('dao-term-popover')?.shadowRoot
+      ?.querySelector('[role="dialog"]')?.textContent).toContain('Workshop · 角色');
+
+    window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
+    await flushObserverMicrotasks();
+
+    expect(document.querySelector('dao-term-popover')).toBeNull();
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    document.querySelector<HTMLElement>('dao-term-popover')!.shadowRoot!
+      .querySelector<HTMLButtonElement>('button[aria-label="窥探天道"]')!
+      .click();
+    expect(document.querySelector('dao-modal-frame')!.shadowRoot!
+      .querySelector('iframe')?.getAttribute('src')).toBe(
+        `https://daoyuan.mayuworld.com/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
+        + `/releases/1.2.3/entries/${replacementWorkshopCharacterEntryId}?theme=dark`,
+      );
+  });
+
+  it('returns to Wiki-only highlighting when the Workshop source becomes unavailable', async () => {
+    document.body.innerHTML = '<main><div class="mes_text">林雪遇见雪女</div></main>';
+    const getEntry = vi.fn()
+      .mockResolvedValueOnce(workshopEntrySnapshot(1, '雪女'))
+      .mockRejectedValue(new Error('api stale'));
+    publishWorkshopApi(getEntry);
+
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+    await flushObserverMicrotasks();
+    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪', '雪女']);
+
+    window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
+    await flushObserverMicrotasks();
+
+    expect(Array.from(document.querySelectorAll('dao-term')).map((term) => term.textContent))
+      .toEqual(['林雪']);
   });
 
   it('rejects unknown future term index schemas before mutating the host DOM', async () => {
@@ -1900,7 +2095,12 @@ describe('DaoYuanTermWidget browser API', () => {
     }
   });
 
-  it('closes embed error routes from a transparent host click surface', async () => {
+  it.each([
+    '/embed/not-found',
+    '/embed/error',
+    '/workshop/embed/not-found',
+    '/workshop/embed/error',
+  ])('closes the %s route from a transparent host click surface', async (path) => {
     const { term, frame, iframe } = await installAndOpenModal();
     const iframeWindow = stubIframeWindow(iframe);
 
@@ -1909,7 +2109,7 @@ describe('DaoYuanTermWidget browser API', () => {
         source: 'daoyuan-embed',
         version: 1,
         type: 'route-change',
-        payload: { path: '/embed/not-found' },
+        payload: { path },
       },
       origin: 'https://daoyuan.mayuworld.com',
       source: iframeWindow,

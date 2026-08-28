@@ -282,6 +282,70 @@ describe('planHighlightDiff / differential apply', () => {
     }
   });
 
+  it('replaces a live term when only its ordered candidate identities change', () => {
+    document.body.innerHTML = '<div id="message">林雪出现</div>';
+    const root = document.querySelector('#message')!;
+    const duplicateMatcher = createTermMatcher({
+      ...termIndex,
+      records: [
+        { ...termIndex.records[0], priority: 0 },
+        {
+          ...termIndex.records[0],
+          id: 'workshop:mod:test:1.0.0:entry_018f1aa0-aaaa-7aaa-8aaa-aaaaaaaaaaaa',
+          priority: 10,
+        },
+      ],
+    });
+    const firstSnap = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(firstSnap.status).toBe('ok');
+    if (firstSnap.status !== 'ok') {
+      return;
+    }
+    const firstAdvance = advanceHighlightState({
+      messageId: 1,
+      snapshot: firstSnap.snapshot,
+      matcher: duplicateMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    expect(applyCommittedSpans({
+      root,
+      snapshot: firstSnap.snapshot,
+      spans: firstAdvance.spans,
+      widgetId: 'w1',
+    }).status).toBe('applied');
+
+    const secondSnap = extractNormalizedTextSnapshot(root, { scanRules, widgetId: 'w1' });
+    expect(secondSnap.status).toBe('ok');
+    if (secondSnap.status !== 'ok') {
+      return;
+    }
+    const secondAdvance = advanceHighlightState({
+      messageId: 1,
+      previous: {
+        ...firstAdvance.state,
+        committedSpans: firstAdvance.spans,
+        lastAppliedVersionToken: firstSnap.snapshot.versionToken,
+      },
+      snapshot: secondSnap.snapshot,
+      matcher: shortMatcher,
+      mode: 'reconcile',
+      maxMatches: 10,
+    });
+    const plan = planHighlightDiff({
+      liveTerms: collectWidgetTerms(root, 'w1'),
+      snapshot: secondSnap.snapshot,
+      spans: secondAdvance.spans,
+      widgetId: 'w1',
+    });
+
+    expect(plan.mode).toBe('full');
+    if (plan.mode !== 'full') {
+      return;
+    }
+    expect(plan.reason).toBe('no-reusable-live-terms');
+  });
+
   it('plans mixed-remove-insert as full when keep would coexist with both ops', () => {
     document.body.innerHTML = '<div id="message">林雪与境界体系</div>';
     const root = document.querySelector('#message')!;
