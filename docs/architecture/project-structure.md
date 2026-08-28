@@ -173,6 +173,7 @@ turbo.json
   decode 后交接。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、Images
   binding、Workers Cache 与 modal 画像缩略图预取仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
+- Cloudflare Production 与 Preview Wiki 用户入口的 CN 地理访问限制；两者覆盖主站及同入口下的 Workshop 路径，具体规则和只读同步契约见 [`wiki-main-site-geo-redirect.md`](../compose/spec/wiki-main-site-geo-redirect.md)。
 - URL 透明的 `(route-modal)` surface group 局部拥有 parallel modal slot，只覆盖 Gallery、
   Rankings、Changelog 与 Share；根布局不挂载命名 slot。Gallery 直接使用 canonical `(.)`
   intercepted route，背景版本与筛选只属于当前导航上下文；Changelog 继续使用

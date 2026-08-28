@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  DAOYUAN_WIKI_LEGAL_DOCUMENTS,
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
@@ -31,7 +31,7 @@ function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
         <span>赞数</span>
         <strong>{quota.state === 'unknown' ? '…' : quota.remaining}</strong>
       </div>
-      <p>每天 0 点（北京时间）刷新</p>
+      <p>每日自动刷新</p>
     </div>
   );
 }
@@ -48,7 +48,7 @@ export function CatalogAccountSettingsDialog({
         onOpenChange={settings.onOpenChange}
         providerLabel="Discord"
         loading={settings.status === 'loading' || settings.status === 'unknown'}
-        legalDocuments={DAOYUAN_WIKI_LEGAL_DOCUMENTS}
+        legalDocument={DAOYUAN_WIKI_LEGAL_DOCUMENT}
         legalVersion={DAOYUAN_WIKI_LEGAL_VERSION}
         account={settings.session ? {
           identityKey: settings.session.sessionKey,
@@ -68,7 +68,7 @@ export function CatalogAccountSettingsDialog({
           />
         )}
         disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
-        privacyDescription="道渊 WIKI 只使用 Discord 的基础资料确认你的账户。"
+        privacyDescription="使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户；不会获取你的密码或服务器列表。"
         sections={[{
           id: 'image',
           label: '图片',

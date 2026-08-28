@@ -1,40 +1,87 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  getDaoyuanWikiLegalDocument,
-  type DaoyuanWikiLegalDocumentKind,
 } from '@daoyuan/auth/contracts';
 import { describe, expect, it } from 'vitest';
 
-import DisclaimerPage, { metadata as disclaimerMetadata } from './disclaimer/page';
-import PrivacyPage, { metadata as privacyMetadata } from './privacy/page';
-import TermsPage, { metadata as termsMetadata } from './terms/page';
+import DisclaimerPage, { metadata } from './disclaimer/page';
+import LegalLayout from './layout';
 
-const cases = [
-  { kind: 'terms', Page: TermsPage, metadata: termsMetadata },
-  { kind: 'privacy', Page: PrivacyPage, metadata: privacyMetadata },
-  { kind: 'disclaimer', Page: DisclaimerPage, metadata: disclaimerMetadata },
-] satisfies readonly {
-  kind: DaoyuanWikiLegalDocumentKind;
-  Page: () => React.JSX.Element;
-  metadata: typeof termsMetadata;
-}[];
+describe('disclaimer legal page', () => {
+  it('renders the sole canonical legal document and current version', () => {
+    const { container } = render(<DisclaimerPage />);
 
-describe.each(cases)('$kind legal page', ({ kind, Page, metadata }) => {
-  it('renders the canonical Wiki document identity and shared current version', () => {
-    const document = getDaoyuanWikiLegalDocument(kind);
-    const { container } = render(<Page />);
-
-    expect(metadata.title).toBe(document.title);
-    expect(screen.getByRole('heading', { level: 1, name: document.title }))
-      .toBeInTheDocument();
+    expect(metadata.title).toBe(DAOYUAN_WIKI_LEGAL_DOCUMENT.title);
+    expect(screen.getByRole('heading', {
+      level: 1,
+      name: DAOYUAN_WIKI_LEGAL_DOCUMENT.title,
+    })).toBeInTheDocument();
     expect(screen.getAllByText(DAOYUAN_WIKI_LEGAL_VERSION)).toHaveLength(
       DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE === DAOYUAN_WIKI_LEGAL_VERSION ? 2 : 1,
     );
     expect(container).toHaveTextContent('Workshop');
+    expect(container).toHaveTextContent('个人信息说明');
+    expect(container).toHaveTextContent('运营主体：道渊 WIKI');
+    expect(container).toHaveTextContent('本服务不向中国大陆地区提供');
+    expect(container).toHaveTextContent('不约定以中国大陆地区法律或法院作为默认');
+    expect(container).toHaveTextContent('登录完成或短时间内失效');
+    expect(container).toHaveTextContent('用于确认登录的记录，最长 30 天');
+    expect(container).toHaveTextContent('只在完成该目的所需的短期内保留');
+    expect(container).toHaveTextContent('访问和安全记录一般不超过 7 天');
+    expect(container).toHaveTextContent('Discord');
+    expect(container).toHaveTextContent('协助运行网站和传送内容的服务商');
+    expect(container).toHaveTextContent('协助保存服务资料的服务商');
+    expect(container).toHaveTextContent('协助提供互动和安全功能的服务商');
+    expect(screen.getAllByRole('link', {
+      name: DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail,
+    })[0]).toHaveAttribute(
+      'href',
+      `mailto:${DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}`,
+    );
+    expect(container).not.toHaveTextContent('用户协议');
+    expect(container).not.toHaveTextContent('隐私政策');
+    expect(container).not.toHaveTextContent('中华人民共和国大陆地区法律');
+    expect(container).not.toHaveTextContent('不满十四周岁');
+    expect(screen.getByRole('link', { name: 'Discord 个人信息说明' })).toHaveAttribute(
+      'href',
+      'https://discord.com/privacy',
+    );
+    for (const internalDetail of [
+      'Sentry',
+      'Redis',
+      'IndexedDB',
+      'HttpOnly',
+      'localStorage',
+      'sessionStorage',
+      'identify',
+      'OAuth',
+      'Registry',
+      'CDN',
+      'Cloudflare',
+      'Neon',
+      'Databricks',
+      'Upstash',
+      '10 分钟',
+      '48 小时',
+    ]) {
+      expect(container).not.toHaveTextContent(internalDetail);
+    }
     expect(container.textContent).not.toContain('《道渊》');
+  });
+
+  it('shows one concise legal document title in the header', () => {
+    render(<LegalLayout><div>content</div></LegalLayout>);
+
+    const navigation = screen.getByRole('navigation', { name: '法律文件' });
+    expect(within(navigation).getAllByRole('link')).toHaveLength(1);
+    expect(within(navigation).getByRole('link', { name: '免责声明' })).toHaveAttribute(
+      'href',
+      '/legal/disclaimer',
+    );
+    expect(navigation).not.toHaveTextContent('道渊 WIKI');
   });
 });

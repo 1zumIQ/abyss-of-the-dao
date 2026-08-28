@@ -33,7 +33,7 @@ APPLAUSE_CRON_TOKEN=<任意随机串；周界 cron 内部失效路由的共享�
 
 1. redirect URI 与本节列出的 exact callback 完全一致，包括 scheme、host、port 与 path。
 2. 不配置 wildcard redirect。
-3. OAuth scope 只由应用请求 `identify guilds`；本版本不调用 guilds API。
+3. OAuth scope 只由应用请求 `identify`；服务不申请服务器列表权限，也不调用服务器列表 API。
 4. Client Secret 只存在于 Cloudflare Workers 环境配置（历史 Vercel 线为 Vercel Secret）或本地未跟踪环境文件。
 5. 修改 redirect 或 secret 后，分别验证目标环境，不能拿 Preview 的成功代替 Production。
 

@@ -1,24 +1,22 @@
 import {
+  DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
-  type DaoyuanWikiLegalDocument,
 } from '@daoyuan/auth/contracts';
 import type { ReactNode } from 'react';
 
 export function LegalDocument({
   children,
-  document,
   summary,
 }: Readonly<{
   children: ReactNode;
-  document: DaoyuanWikiLegalDocument;
   summary: string;
 }>) {
   return (
     <article className="c-legal-document">
       <header className="c-legal-document__header">
         <p className="c-legal-document__eyebrow">道渊 WIKI · Workshop</p>
-        <h1>{document.title}</h1>
+        <h1>{DAOYUAN_WIKI_LEGAL_DOCUMENT.title}</h1>
         <p className="c-legal-document__summary">{summary}</p>
         <dl className="c-legal-document__metadata">
           <div>
@@ -33,7 +31,13 @@ export function LegalDocument({
       </header>
       <div className="c-legal-document__body">{children}</div>
       <footer className="c-legal-document__footer">
-        <p>如对本文件有疑问，请通过道渊 WIKI 对外公布的联系渠道联系维护者。</p>
+        <p>
+          运营主体：{DAOYUAN_WIKI_LEGAL_DOCUMENT.operatorName}。投诉、侵权通知或个人信息请求，请发送邮件至{' '}
+          <a href={`mailto:${DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}`}>
+            {DAOYUAN_WIKI_LEGAL_DOCUMENT.contactEmail}
+          </a>
+          。请勿在公开留言或普通邮件正文中提交密码、验证码、证件原件或无关的未公开内容。
+        </p>
       </footer>
     </article>
   );
