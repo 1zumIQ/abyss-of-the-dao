@@ -6,8 +6,8 @@
 
 - Discord 账户替代浏览器指纹，成为人物点赞自然日额度的唯一用户身份。
 - 未登录用户仍可浏览 Gallery、人物、Lore 与公开榜单；只有人物点赞写入和额度读取要求登录。
-- OAuth2 固定且仅申请 `identify`，只读取该权限返回的基础资料。服务不申请服务器列表权限，不读取、不保存、不记录服务器列表，也不做服务器成员限制。
-- 不提供邮箱、账号年龄、MFA 或其他 Discord 账户门槛。
+- OAuth2 固定且仅申请 `identify`，只使用账户标识、昵称和头像。Discord 可能按独立持久化的历史授权返回 `guilds`、`email` capability 或 email 字段；服务不使用、不保存 email，不调用服务器列表 API，也不做服务器成员限制。
+- 不以邮箱、账号年龄、MFA 或其他 Discord 账户属性设置门槛。
 - 不保存单次点赞事件、时间戳或长期个人点赞历史，不公开点赞者身份，不新增用户事件表或行为日志。额度系统只临时保存到北京时间零点失效的账户总量与按角色聚合量。
 - 退出只清除 DaoYuan 会话，不撤销 Discord 授权。
 
@@ -26,7 +26,7 @@ Gallery 右上角 Action Drawer 增加“设置”按钮。它打开不改变 UR
 - Wiki 与 Workshop 的所有登录入口都展示同一当前版本的唯一《协议与声明》。该文件集中承载风险与责任边界、投稿所需的有限内容许可，以及个人信息处理的必要告知，不再提供独立用户协议或隐私政策。原生 checkbox 默认未选中，未确认时登录动作禁用；确认后才可在同一次用户激活中启动现有认证流程。checkbox 不持久化，每次新登录都重新确认。
 - 公开协议与声明按法律告知需要列明运营主体、联系渠道、信息类别、用途、保存期限，以及协助处理信息的第三方类别；用户主动选择的登录服务可以直接列名。不得公开内部存储引擎、鉴权协议、供应商连接关系、环境变量、密钥名称或安全参数。
 - Wiki、Workshop 及其登录入口不向中国大陆地区提供服务；Production 与 Preview 的 Wiki 用户入口均由站点地理访问规则限制识别为 CN 的请求。协议与声明不以中国大陆法律、法院或特定未成年人年龄作为默认适用口径。
-- 权限说明必须明确：只申请 `identify` 并使用 Discord 基础资料确认账户；不申请服务器列表权限，不读取或保存服务器列表；不记录单次点赞事件或长期个人点赞历史。
+- 权限说明必须明确：当前只申请 `identify` 并使用 Discord 基础资料确认账户；历史授权附带的邮箱与服务器列表 capability 不会使用或保存；不记录单次点赞事件或长期个人点赞历史。
 - 打开设置时才懒加载会话；只有已登录时才懒加载当日额度。同一 page session 的额度读取继续去重。
 - 从设置发起的 OAuth 被取消或失败时关闭设置 Dialog，并分别显示 info toast“已取消 Discord 登录”或 error toast“没能连接 Discord，请再试一次”；不自动重试。
 
@@ -354,7 +354,7 @@ code_challenge_method=S256
 - `state` 必须使用密码学安全随机值，并与最多 10 分钟有效的一次性、加密、HttpOnly OAuth 状态 Cookie 严格绑定。
 - 状态保存 PKCE verifier、发起界面、相对 `returnTo` 和创建时间；不得接受绝对外部回跳 URL。
 - callback 必须先校验 `state` 和状态 Cookie，再交换 code。状态 Cookie 无论成功或失败都立即删除。
-- token 交换成功后必须把 Discord 返回的 scope 解码为有界、使用单个 ASCII 空格分隔且无重复项的 capability 集合。集合必须包含 `identify`，并且只允许当前 `identify` 与历史授权可能保留的 `guilds`；顺序不影响语义，缺少 `identify`、未知项、重复项或非规范分隔全部失败关闭。出站授权仍只请求 `identify`；返回的 `guilds` 只作为历史 grant metadata 被兼容，不触发能力使用。验证通过后只调用一次 Discord `/users/@me`，不调用服务器列表 API，不保存 access token、refresh token 或服务器数据。
+- token 交换成功后必须把 Discord 返回的 scope 解码为有界、使用单个 ASCII 空格分隔且无重复项的 capability 集合。集合必须包含 `identify`，并且只允许当前 `identify` 与历史授权可能保留的 `guilds`、`email`；顺序不影响语义，缺少 `identify`、未知项、重复项或非规范分隔全部失败关闭。出站授权仍只请求 `identify`；返回的 `guilds`、`email` 只作为历史 grant metadata 被兼容，不触发对应能力使用。验证通过后只调用一次 Discord `/users/@me`，立即丢弃响应中未使用的 email 字段，不调用服务器列表 API，不保存 access token、refresh token、email 或服务器数据。
 - Discord token 与原始响应不得进入应用日志。
 
 普通 Wiki/Workshop 登录只接受同源 `POST /api/auth/discord/start`。浏览器发送 current-only Discord start Envelope v1，`data` 包含受约束的 `surface`、`popup | redirect`、相对 `returnTo`、可选 popup `requestId` 与精确当前 `legalVersion`；服务端执行来源校验与严格 JSON 解码，在同一次响应中创建 PKCE/OAuth state Cookie，并以 `201` Envelope 返回 Discord `authorizeUrl`。普通 `GET`、query 中自报 `legalVersion`、缺失/旧版正文和跨源 POST 均不能创建普通登录 state。该 POST 证明当前同源客户端执行了当前版本的登录确认动作；checkbox 的实际阅读与点击仍是 UI/产品证据，不能被表述为人的密码学证明。

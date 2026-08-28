@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
   type AuthPromptState,
@@ -46,7 +47,7 @@ function DiscordDisclosure() {
   return (
     <div className="c-auth-disclosure">
       <ShieldCheck aria-hidden="true" />
-      <p>使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户</p>
+      <p>{DAOYUAN_DISCORD_LOGIN_DISCLOSURE}</p>
     </div>
   );
 }

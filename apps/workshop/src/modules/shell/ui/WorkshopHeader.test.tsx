@@ -480,7 +480,7 @@ describe('WorkshopHeader', () => {
     expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
       .toBeInTheDocument();
     expect(screen.getByText(
-      '使用 Discord 登录时，道渊 WIKI 与 Workshop 只获取账户标识、昵称和头像，用于确认和展示你的账户',
+      '当前登录只向 Discord 申请账户标识、昵称和头像；历史授权附带的邮箱与服务器列表不会使用或保存。',
     )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '《协议与声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
