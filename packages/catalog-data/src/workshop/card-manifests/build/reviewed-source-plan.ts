@@ -188,6 +188,11 @@ Partial<Record<CardManifestCatalogVersion, string>> = {
   v49: '《道渊》4.9版本',
 };
 
+const REVIEWED_SOURCE_ALIASES:
+Partial<Record<CardManifestCatalogVersion, readonly string[]>> = {
+  v53: ['《道渊》v5.31'],
+};
+
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
 
@@ -228,7 +233,7 @@ function reviewedCardSource(catalogVersion: CardManifestCatalogVersion) {
     catalogVersion,
     formalName: REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES[catalogVersion]
       ?? `《道渊》v${registration.label}`,
-    aliases: [],
+    aliases: [...(REVIEWED_SOURCE_ALIASES[catalogVersion] ?? [])],
   };
 }
 

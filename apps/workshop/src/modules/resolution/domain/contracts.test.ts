@@ -1,4 +1,7 @@
-import { cardComponentIdSchema } from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
+  cardComponentIdSchema,
+  cardCoreVersionSchema,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +9,7 @@ import {
   ResolverResponseSchemaVersion,
   ResolverVersion,
   cardComponentIdSchemaV1,
+  cardCoreVersionSchemaV1,
   resolverIssueCodeSchemaV1,
   resolverIssueSchemaV1,
   resolverRequestCodec,
@@ -33,7 +37,7 @@ const workshopComponentId = 'daoyuan.character-injection.workshop' as const;
 
 function createRequest(): ResolverRequestDataV1 {
   return {
-    cardDataName: '道渊 5.2',
+    coreVersion: '5.2.0',
     retainedComponentIds: ['daoyuan.worldbook.core'],
     replaceableComponentPreferences: [{
       preferredComponentId: legacyComponentId,
@@ -139,8 +143,9 @@ function createResolvedResponse(): ResolvedResponseDataV1 {
 }
 
 describe('resolver request contract', () => {
-  it('reuses the shared extensible CardComponent ID contract', () => {
+  it('reuses the shared CardManifest identity contracts', () => {
     expect(cardComponentIdSchemaV1).toBe(cardComponentIdSchema);
+    expect(cardCoreVersionSchemaV1).toBe(cardCoreVersionSchema);
     expect(cardComponentIdSchemaV1.safeParse('daoyuan.future.component').success).toBe(true);
     expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.future.component').success)
       .toBe(true);
@@ -160,9 +165,20 @@ describe('resolver request contract', () => {
     }).success).toBe(false);
   });
 
+  it('accepts only a canonical core version', () => {
+    const request = createRequest();
+    expect(resolverRequestDataSchemaV1.safeParse(request).success).toBe(true);
+    for (const coreVersion of ['5.2', 'v5.2.0', '05.2.0', '5.2.0-beta.1']) {
+      expect(resolverRequestDataSchemaV1.safeParse({
+        ...request,
+        coreVersion,
+      }).success).toBe(false);
+    }
+  });
+
   it('has no owner activation or entry-policy fields', () => {
     expect(resolverRequestDataSchemaV1.safeParse({
-      cardDataName: '道渊 5.2',
+      coreVersion: '5.2.0',
       enabledComponentIds: ['daoyuan.worldbook.core'],
       disabledComponentIds: [],
       packages: [],
@@ -319,7 +335,6 @@ describe('resolver response contract', () => {
     expect(resolverResponseDataSchemaV1.safeParse(failed).success).toBe(true);
     expect(resolverIssueSchemaV1.safeParse(failed.issues[0]).success).toBe(true);
     expect(resolverIssueCodeSchemaV1.options).toEqual([
-      'CARD_NAME_UNRECOGNIZED',
       'CORE_VERSION_UNSUPPORTED',
       'REQUESTED_PACKAGE_UNAVAILABLE',
       'PINNED_RELEASE_UNAVAILABLE',

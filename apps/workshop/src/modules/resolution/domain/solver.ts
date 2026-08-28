@@ -1,6 +1,5 @@
 import semver from 'semver';
 
-import { parseCardNameCoreVersion } from './card-name';
 import type {
   FailedResponseDataV1,
   ResolverIssueV1,
@@ -1022,33 +1021,12 @@ export function resolveWorkshopConfiguration(
   const manifestsByVersion = new Map(catalog.cardManifests.map((manifest) => (
     [manifest.coreVersion, manifest]
   )));
-  let parsedCoreVersion: string | undefined;
-  const parsed = parseCardNameCoreVersion(request.cardDataName, (coreVersion) => {
-    parsedCoreVersion = coreVersion;
-    return manifestsByVersion.has(coreVersion);
-  });
-
-  if (!parsed.success) {
-    if (parsed.reason === 'unsupported_version' && parsedCoreVersion) {
-      return failedResponse([{
-        ...emptyIssueBase(`Core version ${parsedCoreVersion} is unsupported`),
-        code: 'CORE_VERSION_UNSUPPORTED',
-        coreVersion: parsedCoreVersion,
-      }]);
-    }
-    return failedResponse([{
-      ...emptyIssueBase(`Cannot recognize a supported DaoYuan version in the card name`),
-      code: 'CARD_NAME_UNRECOGNIZED',
-      cardDataName: request.cardDataName,
-    }]);
-  }
-
-  const manifest = manifestsByVersion.get(parsed.coreVersion);
+  const manifest = manifestsByVersion.get(request.coreVersion);
   if (!manifest) {
     return failedResponse([{
-      ...emptyIssueBase(`Core version ${parsed.coreVersion} is unsupported`),
+      ...emptyIssueBase(`Core version ${request.coreVersion} is unsupported`),
       code: 'CORE_VERSION_UNSUPPORTED',
-      coreVersion: parsed.coreVersion,
+      coreVersion: request.coreVersion,
     }]);
   }
 

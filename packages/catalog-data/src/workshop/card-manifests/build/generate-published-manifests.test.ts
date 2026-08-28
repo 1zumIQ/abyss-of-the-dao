@@ -21,6 +21,8 @@ import {
 const EXPECTED_PUBLICATIONS = {
   '4.9.0': {
     catalogVersion: 'v49',
+    formalName: '《道渊》4.9版本',
+    aliases: [],
     componentCount: 9,
     entryCount: 279,
     cardManifestHash: 'sha256:7618d827f62976f348f910d0485b49ab168c91d21ae014d330673b91d63d143c',
@@ -28,6 +30,8 @@ const EXPECTED_PUBLICATIONS = {
   },
   '5.0.0': {
     catalogVersion: 'v50',
+    formalName: '《道渊》v5.0',
+    aliases: [],
     componentCount: 10,
     entryCount: 294,
     cardManifestHash: 'sha256:810775ea5c95e49c7e2b6ec13e900795dfa8af34704c9024c1346d00cf839468',
@@ -35,6 +39,8 @@ const EXPECTED_PUBLICATIONS = {
   },
   '5.1.0': {
     catalogVersion: 'v51',
+    formalName: '《道渊》v5.1',
+    aliases: [],
     componentCount: 10,
     entryCount: 294,
     cardManifestHash: 'sha256:b8751d26a59aed886c6fc7dd4d85c8bce52da5e2915b93e3db88733bd659a858',
@@ -42,6 +48,8 @@ const EXPECTED_PUBLICATIONS = {
   },
   '5.2.0': {
     catalogVersion: 'v52',
+    formalName: '《道渊》v5.2',
+    aliases: [],
     componentCount: 15,
     entryCount: 332,
     cardManifestHash: 'sha256:99676ef39ef004c2ce69e3a24387d7935997ee926e09728fc9ba5d20ad3ad903',
@@ -49,13 +57,17 @@ const EXPECTED_PUBLICATIONS = {
   },
   '5.3.0': {
     catalogVersion: 'v53',
+    formalName: '《道渊》v5.3',
+    aliases: ['《道渊》v5.31'],
     componentCount: 15,
     entryCount: 345,
-    cardManifestHash: 'sha256:1327b17d2273e1f7d49b213c8c3b19efb6b000f529b1812d882c76c67ebc1e2e',
+    cardManifestHash: 'sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd',
     sourceContentHash: 'sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968',
   },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
   catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];
+  formalName: string;
+  aliases: readonly string[];
   componentCount: number;
   entryCount: number;
   cardManifestHash: `sha256:${string}`;
@@ -119,14 +131,32 @@ describe('published built-in CardManifests', () => {
     expect(isPublishedCardCoreVersion('999.0.0')).toBe(false);
   });
 
-  it('publishes one conflict-free exact formal name per reviewed core', () => {
+  it('publishes only the reviewed, conflict-free exact source names', () => {
     const index = buildReviewedCardManifestExactNameIndex();
 
-    expect(index.entries.map(({ coreVersion }) => coreVersion))
-      .toEqual(CARD_MANIFEST_CORE_VERSIONS);
-    expect(index.entries.every(({ kind }) => kind === 'formal')).toBe(true);
+    expect(index.entries).toEqual(
+      Object.entries(EXPECTED_PUBLICATIONS).flatMap(([coreVersion, expected]) => [
+        { name: expected.formalName, coreVersion, kind: 'formal' },
+        ...expected.aliases.map((name) => ({
+          name,
+          coreVersion,
+          kind: 'alias',
+        })),
+      ]),
+    );
     expect(new Set(index.entries.map(({ name }) => name)).size)
       .toBe(index.entries.length);
+    expect(index.find('《道渊》v5.3')).toEqual({
+      name: '《道渊》v5.3',
+      coreVersion: '5.3.0',
+      kind: 'formal',
+    });
+    expect(index.find('《道渊》v5.31')).toEqual({
+      name: '《道渊》v5.31',
+      coreVersion: '5.3.0',
+      kind: 'alias',
+    });
+    expect(index.find('《道渊》v5.3.0')).toBeUndefined();
   });
 
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(
@@ -141,7 +171,8 @@ describe('published built-in CardManifests', () => {
       expect(snapshot.cardManifestHash).toBe(expected.cardManifestHash);
       expect(snapshot.manifest.source).toMatchObject({
         catalogVersion: expected.catalogVersion,
-        aliases: [],
+        formalName: expected.formalName,
+        aliases: expected.aliases,
         contentHash: expected.sourceContentHash,
       });
       expect(snapshot.manifest.components).toHaveLength(expected.componentCount);

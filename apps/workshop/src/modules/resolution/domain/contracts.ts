@@ -1,6 +1,7 @@
 import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardComponentIdSchema,
+  cardCoreVersionSchema,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   createEnvelopeSchema,
@@ -41,12 +42,8 @@ const unique = <Value>(
   }
 };
 
-export const cardDataNameSchemaV1 = z.string()
-  .min(1)
-  .max(256)
-  .pipe(normalizedTextSchema);
-
 export const cardComponentIdSchemaV1 = cardComponentIdSchema;
+export const cardCoreVersionSchemaV1 = cardCoreVersionSchema;
 
 export const selectableCardComponentIdSchemaV1 = cardComponentIdSchemaV1.refine(
   (componentId) => componentId !== DAOYUAN_CORE_COMPONENT_ID,
@@ -134,7 +131,7 @@ export const replaceableComponentPreferenceSchemaV1 = z.object({
 });
 
 export const resolverRequestDataSchemaV1 = z.object({
-  cardDataName: cardDataNameSchemaV1,
+  coreVersion: cardCoreVersionSchemaV1,
   retainedComponentIds: z.array(selectableCardComponentIdSchemaV1)
     .superRefine((ids, context) => {
       unique(ids, (id) => id, context, 'Retained CardComponent IDs must be unique');
@@ -250,7 +247,7 @@ export const trustedCardComponentSchemaV1 = z.object({
 });
 
 export const trustedCardManifestSchemaV1 = z.object({
-  coreVersion: packageVersionSchema,
+  coreVersion: cardCoreVersionSchemaV1,
   cardManifestHash: cardManifestHashSchemaV1,
   components: z.array(trustedCardComponentSchemaV1)
     .min(1)
@@ -435,7 +432,6 @@ export const trustedCatalogSnapshotCodec = createCurrentVersionedEnvelopeCodec({
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([
-  'CARD_NAME_UNRECOGNIZED',
   'CORE_VERSION_UNSUPPORTED',
   'REQUESTED_PACKAGE_UNAVAILABLE',
   'PINNED_RELEASE_UNAVAILABLE',
@@ -467,13 +463,8 @@ const resolverIssueBaseShape = {
 export const resolverIssueSchemaV1 = z.discriminatedUnion('code', [
   z.object({
     ...resolverIssueBaseShape,
-    code: z.literal('CARD_NAME_UNRECOGNIZED'),
-    cardDataName: cardDataNameSchemaV1,
-  }),
-  z.object({
-    ...resolverIssueBaseShape,
     code: z.literal('CORE_VERSION_UNSUPPORTED'),
-    coreVersion: packageVersionSchema,
+    coreVersion: cardCoreVersionSchemaV1,
   }),
   z.object({
     ...resolverIssueBaseShape,
@@ -593,7 +584,7 @@ export const resolvedPackageSchemaV1 = z.object({
 
 export const resolvedCoreSchemaV1 = z.object({
   id: z.literal('daoyuan.core'),
-  version: packageVersionSchema,
+  version: cardCoreVersionSchemaV1,
   cardManifestHash: cardManifestHashSchemaV1,
 });
 
