@@ -16,10 +16,11 @@ Workshop V1 已经在浏览器内建立本地角色卡快照、固定并验签 R
 generation、验证 ReleaseDocument、求解依赖与冲突，并以统一差异视图维护
 `actual` 和 `proposed`。V1 刻意不连接或修改 SillyTavern。
 
-V2 要在 `apps/scripts` 增加一个运行于 JS-Slash-Runner 的脚本。该脚本提供
-按钮，在 Tavern 父页面打开 Workshop iframe modal；用户从 iframe 管理当前
-角色的 DLC/MOD 安装、卸载和条目开关。DLC/MOD 正文进入脚本管理的关联
-副世界书，主世界书只允许安全匹配后的开关投影。
+V2 要在 `apps/scripts` 增加一个运行于 JS-Slash-Runner 的脚本。该脚本注册
+唯一的 `/dymod` slash command，在 Tavern 父页面打开 Workshop iframe
+modal；用户从 iframe 管理当前角色的 DLC/MOD 安装、卸载和条目开关。
+DLC/MOD 正文进入脚本管理的关联副世界书，主世界书只允许安全匹配后的开关
+投影。
 
 这引入了新的跨交付单元、跨 origin、跨 realm 和本地持久写入边界。iframe
 需要正常登录与使用 Workshop 页面，但不能直接获得通用 Tavern API，也不能
@@ -407,7 +408,8 @@ D-009a 的已确认后果：
 
 D-009b 的已确认后果：
 
-- 固定按钮名和父页面 runtime 均幂等，任一时刻最多一个 host/modal/session。
+- `/dymod` command registration 和父页面 runtime 均幂等，任一时刻最多一个
+  command/host/modal/session。
 - 每次有效 bootstrap 注册新的内存 capability generation；最新 generation
   接管并清理旧 bridge、listeners 和 pre-write 工作。
 - 热重载使已打开 modal 显示“控制器已重新加载”，用户必须显式建立新 session。

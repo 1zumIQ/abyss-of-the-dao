@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-08-24
+> 最近更新：2026-08-29
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -28,8 +28,8 @@ Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置�
 以下目标由本轮需求明确给出，状态为**已确认**：
 
 1. `apps/scripts` 增加一个供 JS-Slash-Runner 使用的脚本交付物。脚本运行后，
-   为自身提供一个 JS-Slash-Runner 按钮；用户点击按钮时，在 Tavern 页面中
-   打开 Workshop iframe modal。
+   注册唯一的 `/dymod` slash command；用户执行命令时，在 Tavern 页面中打开
+   Workshop iframe modal。
 2. 用户可以在 Workshop 配置界面安装、卸载 DLC/MOD，并启用或停用 package
    中的条目。
 3. Workshop iframe 中的登录和除 `/workshop/admin/**` 外的全部 Workshop
@@ -52,9 +52,9 @@ Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置�
   admin 不持有 `LocalSnapshot`。
 - 现有 Scripts term-widget loader 已证明 JS-Slash-Runner 脚本 iframe 可以
   捕获 Tavern API，并把可见 runtime 安装到 Tavern 父页面 realm。
-- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它提供脚本按钮事件、
-  当前角色世界书绑定、世界书读取/创建/替换/删除，以及角色级、全局级和
-  预设级 Tavern Regex 读写 API。
+- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它向脚本暴露 SillyTavern
+  slash-command parser、当前角色世界书绑定、世界书读取/创建/替换/删除，
+  以及角色级、全局级和预设级 Tavern Regex 读写 API。
 
 ### 2.2 V2 新增能力
 
@@ -185,7 +185,7 @@ D-012 确定。
 
 ```text
 JS-Slash-Runner script iframe
-  └─ 持有当前脚本专属按钮事件与 Tavern API capability
+  └─ 注册唯一 /dymod 命令并持有 Tavern API capability
        └─ 安装/复用 Tavern 父页面中的 DaoYuan Workshop host
             ├─ 打开受信 Workshop iframe modal
             ├─ 读取当前角色 LocalSnapshot
@@ -298,7 +298,7 @@ controller、验证代码、配置公钥或其它同权限本地代码后，可�
 最终 spec 至少需要覆盖：
 
 - JS-Slash-Runner 脚本 iframe、普通浏览器 fixture 与目标 Tavern/WebView；
-- 脚本重复执行、按钮重复安装、热重载与卸载；
+- 脚本重复执行、命令重复注册、热重载与卸载；
 - modal 打开、关闭、焦点恢复、窄屏、键盘和失败 fallback；
 - 匿名、已登录、登录失败、Cookie 不可回传、退出、session 过期，以及 private
   artifact URL 有效、过期和越权；
@@ -924,7 +924,8 @@ rebase 到新角色，也不因事件直接关闭 modal。若切换发生在 app
 Tavern 父页面持有一个固定全局键下的 Workshop host/runtime。它只负责运行时
 单例与生命周期，不是安全边界，也不试图防同权限本地代码修改：
 
-- JS-Slash-Runner 脚本用固定按钮名幂等补充一个 Workshop 按钮，不重复创建；
+- JS-Slash-Runner 脚本幂等注册唯一的 `/dymod` slash command；重复 bootstrap
+  只更新命令当前调用的 `open` capability，不重复注册或叠加 handler；
 - 父页面在任一时刻最多存在一个 Workshop modal、一个 active controller
   session 和一组 `message`/Tavern event listeners；
 - 同一 bootstrap 重复执行复用 host；每次有效注册产生单调递增、仅存内存的
@@ -942,7 +943,7 @@ controller 不跨脚本 iframe 迁移 Worker、snapshot、plan、transferable by
 不得为了“接续”而自动重放旧 action。
 
 已拒绝每次 bootstrap 创建独立 host，也拒绝让多个 generation 共存或迁移旧
-session。前者会形成重复按钮/modal/listeners，后者会让 stale capability 与
+session。前者会形成重复命令/modal/listeners，后者会让 stale capability 与
 当前角色状态竞争。
 
 ### 8.16 D-009c：apply 期间关闭 modal
@@ -951,8 +952,8 @@ session。前者会形成重复按钮/modal/listeners，后者会让 stale capab
 
 apply admission 之前的 Registry/artifact 获取、验证、resolve、preview 和
 preflight 都可以取消。用户关闭 modal 时，controller abort 这些工作、使
-session identity 失效、销毁 iframe/message channel，并把焦点恢复到打开
-Workshop 的按钮；不会修改 Tavern。
+session identity 失效、销毁 iframe/message channel，并把焦点恢复到执行
+`/dymod` 前的活动控件；不会修改 Tavern。
 
 controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
 
@@ -1481,7 +1482,7 @@ Bootstrap 必须通过 JS-Slash-Runner 的
 前拒绝缺失 publisher 或外部名称碰撞。两个旧全局 `window.workshop` 与
 `window.DaoYuanWorkshop` 不保留。`.api` 精确暴露 `open()`、异步 `getEntry()` 与异步
 `getImages()`；公开 `open()` 与内部 Runtime 使用同一个无 `this` 依赖的 host capability，第三方调用
-与官方按钮进入同一 modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridge、
+与 `/dymod` 进入同一 modal/session 状态机，公共 API 不暴露 `close()`、`uninstall()`、bridge、
 characters 或 entry subscription。bootstrap 只在该 API identity 首次成功 publication 后发出一次既有
 无 payload internal entry-state invalidation；重复 same-value publish 和失败 publication 均不发出，
 从而在不增加公共协议的前提下唤醒已经先安装的 term source。
