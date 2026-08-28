@@ -60,7 +60,17 @@
   align-items: center;
   min-inline-size: 0;
   gap: 0.5rem;
+}
+
+/* Reserve absolute close chrome only when it shares the header's vertical track. */
+.c-workshop-modal:not(.c-modal-entry--media) .c-workshop-modal__header {
   padding-inline-end: 2.75rem;
+}
+
+@media (min-width: 45.001rem) {
+  .c-workshop-modal.c-modal-entry--media:not(.c-modal-entry--media-top) .c-workshop-modal__header {
+    padding-inline-end: 2.75rem;
+  }
 }
 
 .c-workshop-modal__summary {

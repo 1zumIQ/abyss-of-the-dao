@@ -515,6 +515,16 @@
 }
 
 @media (min-width: 45.001rem) {
+  .c-modal-entry--media-top.c-modal-entry--cover-active {
+    interpolate-size: allow-keywords;
+    transition: block-size var(--modal-entry-collapse-motion);
+  }
+
+  /* The cover is content-sized; compact reading still uses the fixed viewport. */
+  .c-modal-entry--media-top.c-modal-entry--cover-active:not(.is-collapsed) {
+    block-size: auto;
+  }
+
   .c-modal-entry--media-top.c-modal-entry--cover-active.is-collapsed .c-modal-entry__media {
     block-size: clamp(10rem, 28dvh, 14rem);
     min-block-size: 10rem;
@@ -630,6 +640,7 @@
   .c-modal-media__preview-trigger,
   .c-modal-media__preview,
   .c-modal-media__preview-image,
+  .c-modal-entry--media-top.c-modal-entry--cover-active,
   .c-modal-entry--media,
   .c-modal-entry__media,
   .c-modal-entry__body {
