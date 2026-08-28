@@ -60,7 +60,11 @@ export function localPreviewViewModelAccessibleNodeTitle(
 ): string {
   const title = localPreviewViewModelNodeTitle(kind, ownerId, version, index);
   if (title !== ownerId) return title;
-  return kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件';
+  if (kind === 'package') {
+    const pkg = index?.current.packages.find(({ packageId }) => packageId === ownerId);
+    return pkg?.availability === 'withdrawn' ? '已撤回的扩展' : '未识别的扩展';
+  }
+  return '未识别的角色卡组件';
 }
 
 export function uniqueSortedViewModelText(
