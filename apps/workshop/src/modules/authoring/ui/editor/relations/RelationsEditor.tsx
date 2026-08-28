@@ -188,7 +188,6 @@ export function relationsEqual(left: RelationsValue, right: RelationsValue): boo
 }
 
 const ISSUE_COPY: Readonly<Record<string, string>> = {
-  CARD_NAME_UNRECOGNIZED: '无法识别道渊核心版本',
   CORE_VERSION_UNSUPPORTED: '核心版本不受支持',
   REQUESTED_PACKAGE_UNAVAILABLE: '目标 package 不可用',
   PINNED_RELEASE_UNAVAILABLE: '固定版本不可用',

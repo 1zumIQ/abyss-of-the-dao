@@ -17,6 +17,7 @@ import {
   type BuiltinEntryId,
   type CardCoreVersion,
   type CardManifestDataV1,
+  type CardManifestExactNameMatch,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -151,6 +152,16 @@ export type UnsupportedLocalCardManifestBindingV1 = Readonly<{
 export type LocalCardManifestBindingV1 =
   | ExactLocalCardManifestBindingV1
   | UnsupportedLocalCardManifestBindingV1;
+
+export type PreparedLocalCardManifestV1 = Readonly<{
+  manifest: CardManifestDataV1;
+  loadCardManifestHash(): Promise<SourceContentHash>;
+}>;
+
+export type PreparedLocalCardManifestCatalogV1 = Readonly<{
+  findName(name: unknown): CardManifestExactNameMatch | undefined;
+  getManifest(coreVersion: string): PreparedLocalCardManifestV1 | undefined;
+}>;
 
 type LocalSourceCandidate = Readonly<{
   sourceIndex: number;
@@ -716,25 +727,65 @@ function createUnsupportedCardBinding(
   });
 }
 
+function prepareLocalCardManifestV1(
+  manifest: CardManifestDataV1,
+): PreparedLocalCardManifestV1 {
+  let cardManifestHashPromise: Promise<SourceContentHash> | undefined;
+  return Object.freeze({
+    manifest,
+    loadCardManifestHash(): Promise<SourceContentHash> {
+      cardManifestHashPromise ??= Promise.resolve().then(() => (
+        computeCardManifestHash(cardManifestCodec.encode(manifest))
+      ));
+      return cardManifestHashPromise;
+    },
+  });
+}
+
 /**
- * Binds one bounded local card to the reviewed CardManifests in a verified
- * Registry Index. The card name is the only Manifest identity signal; source
- * locators and hashes are consulted only after an exact name match.
+ * Prepares immutable Registry-derived CardManifest lookups for one pinned
+ * Registry/session. Snapshot-derived candidates and hashes remain per import.
  */
-export async function bindLocalSnapshotToCardManifest(
-  snapshot: LocalSnapshotV1,
+export function prepareLocalCardManifestCatalogV1(
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
-): Promise<LocalCardManifestBindingV1> {
+): PreparedLocalCardManifestCatalogV1 {
   const manifests = requireVerifiedPinnedRegistryIndexV1(pinnedIndex)
     .current.cardManifests;
   const nameIndex = createCardManifestExactNameIndex(manifests);
-  const nameMatch = nameIndex.find(snapshot.projection.cardName);
+  const manifestsByCoreVersion = new Map<string, PreparedLocalCardManifestV1>(
+    manifests.map((manifest) => [
+      manifest.coreVersion,
+      prepareLocalCardManifestV1(manifest),
+    ]),
+  );
+
+  return Object.freeze({
+    findName(name: unknown): CardManifestExactNameMatch | undefined {
+      return nameIndex.find(name);
+    },
+    getManifest(coreVersion: string): PreparedLocalCardManifestV1 | undefined {
+      return manifestsByCoreVersion.get(coreVersion);
+    },
+  });
+}
+
+/**
+ * Binds one bounded local card to a prepared, verified Registry catalog. The
+ * card name is the only Manifest identity signal; source locators and hashes
+ * are consulted only after an exact name match.
+ */
+export async function bindLocalSnapshotToCardManifest(
+  snapshot: LocalSnapshotV1,
+  catalog: PreparedLocalCardManifestCatalogV1,
+): Promise<LocalCardManifestBindingV1> {
+  const nameMatch = catalog.findName(snapshot.projection.cardName);
   if (!nameMatch) return createUnsupportedCardBinding(snapshot);
 
-  const manifest = manifests.find((candidate) => (
-    candidate.coreVersion === nameMatch.coreVersion
-  ));
-  if (!manifest) throw new TypeError('CardManifest exact-name index invariant failed');
+  const preparedManifest = catalog.getManifest(nameMatch.coreVersion);
+  if (!preparedManifest) {
+    throw new TypeError('CardManifest exact-name index invariant failed');
+  }
+  const { manifest } = preparedManifest;
 
   const worldbookCandidateList = createWorldbookCandidates(snapshot);
   const regexCandidateList = createRegexCandidates(
@@ -745,7 +796,7 @@ export async function bindLocalSnapshotToCardManifest(
   const sourceEntries = manifest.entries.filter((entry): entry is
     SourceBackedManagedEntryDefinitionV1 => entry.provenance === 'source-backed');
   const [cardManifestHash, sourceBindings] = await Promise.all([
-    computeCardManifestHash(cardManifestCodec.encode(manifest)),
+    preparedManifest.loadCardManifestHash(),
     Promise.all(sourceEntries.map((entry) => bindManagedEntry(
       entry,
       entry.sourceBinding.sourceType === 'worldbook'

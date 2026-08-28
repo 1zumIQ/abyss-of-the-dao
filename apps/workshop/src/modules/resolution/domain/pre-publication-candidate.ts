@@ -9,6 +9,7 @@ import {
   packageTypeSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
+  cardCoreVersionSchemaV1,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
   trustedCatalogSnapshotDataSchemaV1,
@@ -117,14 +118,14 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
   'status',
   [
     z.strictObject({
-      coreVersion: trustedPackageReleaseBaseSchemaV1.shape.version,
+      coreVersion: cardCoreVersionSchemaV1,
       status: z.literal('resolved'),
       loadOrder: z.array(safeSelectedNodeRefSchemaV1).min(2),
       dependencyDeclarations: z.array(safeDependencyDeclarationSchemaV1).min(1),
       dependencyPath: z.array(safeDependencyDeclarationSchemaV1).min(1),
     }),
     z.strictObject({
-      coreVersion: trustedPackageReleaseBaseSchemaV1.shape.version,
+      coreVersion: cardCoreVersionSchemaV1,
       status: z.literal('failed'),
       issues: z.array(resolverIssueSchemaV1).min(1),
     }),
@@ -334,7 +335,7 @@ export function resolvePrePublicationCandidate(
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
       const request = resolverRequestDataSchemaV1.parse({
-        cardDataName: `《道渊》v${manifest.coreVersion}`,
+        coreVersion: manifest.coreVersion,
         retainedComponentIds: [],
         replaceableComponentPreferences: [],
         packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
