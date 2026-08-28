@@ -239,13 +239,15 @@ facade 为 `WORKSHOP_API_STALE`。公开错误只承诺 `code`，原始诊断仍
 返回部分、陈旧或伪造的空 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
 `getEntry()` 批量返回 current-only v1 Envelope。每个 entry 只包含
-`packageId + version + entryId + kind + displayName + primaryKeys + href + embedHref`；仅当前角色关联、
+`packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；仅当前角色关联、
 Binding、Ledger、marker 和完整物理 inventory 闭合且实际 enabled 的受控 Character / Worldbook 有资格
 进入。`primaryKeys` 只取当前受控物理 entry 的主 keys；Regex、控制词条、普通 Worldbook、
 disabled/unmanaged 内容、secondary keys、正文、ReleaseDocument、Registry locator、mutation 与 session
 信息都不公开。合法空集合 resolve `entries: []`；非法投影与宿主读取失败
 分别拒绝 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`，旧 facade 仍拒绝
-`WORKSHOP_API_STALE`。
+`WORKSHOP_API_STALE`。导航 URL 不属于该 identity/metadata 契约；term-widget 在 snapshot 通过 codec 与
+`workshopOrigin` 信任校验后，使用共享 route builder 拼装 exact release 与 embed URL，再进入既有 URL
+清洗和 allowlist。
 
 Envelope 的 `revision` 只是同一 API identity 内 entry metadata 的 equality token。完整输入未变化时复用
 冻结 content snapshot；仅图片变化时也复用未变化的 entry index 与 revision。真正进入 `mutating` 后，
@@ -258,7 +260,7 @@ trim、去空、按首次出现去重的 `primaryKeys`，并
 使用 `workshop:${packageId}:${version}:${entryId}` identity；Character / Worldbook 分别复用现有
 character / lore 大类样式。同名时当前安装的 Workshop entry 是 primary，Wiki record 仍作为
 alternative。缺少简介、细类和缩略图时使用 `Workshop · 角色` / `Workshop · 世界书` 来源 badge 与通用
-“当前角色已安装并启用”说明，不伪造 Wiki 元数据；点击继续打开 exact
+“当前角色已安装并启用”说明，不伪造 Wiki 元数据；消费侧拼装链接后，点击继续打开 exact
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId` 页面，并复用共享 Frame、Media、
 EmbedModalBridge 与文本 fallback。
 

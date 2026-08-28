@@ -1496,7 +1496,7 @@ entry metadata snapshot 与其不透明 `revision` 保持不变。
 
 `getEntry()` 返回 current-only v1 Envelope，包含 `revision + workshopOrigin + entries`。每个 enabled
 Workshop managed Character / Worldbook 只投影
-`packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys + href + embedHref`；
+`packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；
 `packageDisplayName` 来自同一受信 Ledger package 保存的签名 mod / DLC 作品名。当前角色关联、
 binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
@@ -1522,12 +1522,14 @@ mutating 后的任意失败（包括 partial apply）都执行 fresh authoritati
 不按事件数量排队或重复读取。
 
 同 bundle 的 term-widget 仍先安装静态 Wiki TermIndex，再用共享 codec 从 `unknown` 解码
-`getEntry()`，并独立验证 `workshopOrigin` 是否符合既有 first-party / local origin policy。Host 仅在 entry
-终态键变化时发出不携带数据的 Scripts-internal event；它不是公共 subscription。accepted `revision`
-变化时，Widget 把 Workshop records 作为 overlay 合并进现有 Wiki records，只编译一个 matcher，并由
-原 streaming controller 和 MutationObserver 完成一次 reconciliation。相同 revision 不重建 matcher、
-不注册 records、也不扫描 DOM；缺 API、非法 envelope、origin 拒绝、读取失败、stale 或 uninstall 都
-原子清掉 Workshop records 并回到 Wiki-only，迟到 Promise 由 request epoch 丢弃。
+`getEntry()`，并独立验证 `workshopOrigin` 是否符合既有 first-party / local origin policy。验证通过后，
+term source 使用同一 protocol leaf 的 canonical builders 从 origin 与 exact identity 派生 release / entry
+embed URL，再交给既有 sanitizer 与 sealed allowlist。Host 仅在 entry 终态键变化时发出不携带数据的
+Scripts-internal event；它不是公共 subscription。accepted `revision` 变化时，Widget 把 Workshop records
+作为 overlay 合并进现有 Wiki records，只编译一个 matcher，并由原 streaming controller 和
+MutationObserver 完成一次 reconciliation。相同 revision 不重建 matcher、不注册 records、也不扫描
+DOM；缺 API、非法 envelope、origin 拒绝、读取失败、stale 或 uninstall 都原子清掉 Workshop records 并
+回到 Wiki-only，迟到 Promise 由 request epoch 丢弃。
 
 合法 `entries: []` 仍推进 source 记录的 API identity / revision，但不产生空 overlay。当前已经是
 Wiki-only 时，runtime 在 registry replacement、matcher compilation、popover cleanup 和 page reconcile
@@ -1541,8 +1543,8 @@ Workshop record 的 literal terms 是 `displayName` 加 trim、去空并按首�
 大类，`priority: 0` 让当前安装的 Workshop record 成为同名 primary，同时保留 Wiki alternative。共享
 popover 在缺少简介、细类和缩略图时把 `packageDisplayName` 显示为右对齐的 `——「作品名」` 来源署名，
 并保留 `Workshop · 角色` / `Workshop · 世界书` 来源 badge；普通 Wiki summary 保持原样。它仍复用同一
-焦点、Escape、主题与 modal action，不复制第二套 Widget、popover、CSS、modal
-renderer 或状态机。`embedHref` 固定为
+焦点、Escape、主题与 modal action，不复制第二套 Widget、popover、CSS、modal renderer 或状态机。
+term source 派生的 `embedHref` 固定为
 `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；exact page 继续从固定 Registry
 snapshot 验证签名 ReleaseDocument，并使用共享 Frame / Media / EmbedModalBridge 与文本 fallback。
 若临时 access policy 因 iframe 分区没有有效 session 而改写该 URL，目标是同一 embed route group 的

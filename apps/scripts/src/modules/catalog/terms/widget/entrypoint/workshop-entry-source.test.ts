@@ -7,11 +7,13 @@ import { attachWorkshopEntrySource } from './workshop-entry-source';
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 const characterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+const workshopOrigin = 'https://workshop.daoyuan.example.com';
+const exactReleaseHref = `${workshopOrigin}/workshop/packages/${encodeURIComponent(packageId)}/releases/1.2.3`;
 
-function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.example.com') {
+function snapshot(revision: number, origin = workshopOrigin) {
   return createWorkshopEntryIndexV1({
     revision,
-    workshopOrigin,
+    workshopOrigin: origin,
     entries: [
       {
         packageId,
@@ -38,7 +40,7 @@ function snapshot(revision: number, workshopOrigin = 'https://workshop.daoyuan.e
 function emptySnapshot(revision: number) {
   return createWorkshopEntryIndexV1({
     revision,
-    workshopOrigin: 'https://workshop.daoyuan.example.com',
+    workshopOrigin,
     entries: [],
   });
 }
@@ -85,6 +87,8 @@ describe('Workshop term entry source', () => {
           title: '雪女',
           terms: ['雪女', '雪姬'],
           summary: '——「雪境奇谭」',
+          href: exactReleaseHref,
+          embedHref: `${workshopOrigin}/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/1.2.3/entries/${characterEntryId}`,
           priority: 0,
         },
         {
@@ -93,6 +97,8 @@ describe('Workshop term entry source', () => {
           title: '雪原志',
           terms: ['雪原志', '雪原', '霜原'],
           summary: '——「雪境奇谭」',
+          href: exactReleaseHref,
+          embedHref: `${workshopOrigin}/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/1.2.3/entries/${worldbookEntryId}`,
           priority: 0,
         },
       ],

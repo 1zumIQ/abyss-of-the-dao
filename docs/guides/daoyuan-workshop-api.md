@@ -51,9 +51,11 @@ try {
   for (const entry of index.data.entries) {
     console.log(
       entry.packageDisplayName,
+      entry.packageId,
+      entry.version,
+      entry.entryId,
       entry.displayName,
       entry.primaryKeys,
-      entry.embedHref,
     );
   }
 } catch (error) {
@@ -93,8 +95,6 @@ interface WorkshopEntryIndexEnvelopeV1 {
       readonly kind: 'character' | 'worldbook';
       readonly displayName: string;
       readonly primaryKeys: readonly string[];
-      readonly href: string;
-      readonly embedHref: string;
     }[];
   };
 }
@@ -102,11 +102,8 @@ interface WorkshopEntryIndexEnvelopeV1 {
 
 字段语义：
 
-- `workshopOrigin` 是规范的 HTTP(S) origin；每个 `href` 与 `embedHref` 都必须使用该 origin；
+- `workshopOrigin` 是当前快照对应的规范 HTTP(S) Workshop origin；
 - `packageDisplayName` 是该 mod / DLC 签名发布物的作品名，与 entry 自身的 `displayName` 分离；
-- `href` 指向该 package 的 exact release 页面；
-- `embedHref` 指向
-  `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`，适合接入既有 iframe modal；
 - `primaryKeys` 是当前受控物理 Worldbook entry 的主 keys；每项最多 4096 个 UTF-16 code units，
   每个 entry 最多 256 项。字符串按安装快照原样返回，调用方应按自身用途 trim、去空和去重；
 - `revision` 只在同一个 API identity 内用于判断 entry metadata 是否相同。它是不透明的正整数，不是
@@ -119,11 +116,10 @@ interface WorkshopEntryIndexEnvelopeV1 {
 物理状态为 `enabled === true` 的受控 Character / Worldbook。Regex、控制词条、普通 Tavern Worldbook、
 disabled entry、未受管理内容和缺失可信静态元数据的 entry 都不会被公开。
 
-该索引公开拼装 exact release / embed link 与 literal-term discovery 所需的 identity、kind、
-`packageDisplayName`、`displayName` 和 `primaryKeys`。它不公开 secondary keys、Regex rules、本地正文、图片字节、
-ReleaseDocument、Registry locator、安装控制、session 或 mutation 信息。`embedHref` 对应页面会重新从
-固定且已验签的 Registry snapshot 验证 ReleaseDocument；API 返回某个 origin 也不应自动扩大调用方
-自己的 iframe trust allowlist。
+该索引只公开 literal-term discovery 所需的 identity、kind、`packageDisplayName`、`displayName` 和
+`primaryKeys`。它不公开导航 URL、secondary keys、Regex rules、本地正文、图片字节、ReleaseDocument、
+Registry locator、安装控制、session 或 mutation 信息。未在本文列出的 Workshop route template 不是
+`getEntry()` 契约；调用方不能仅因 API 返回某个 origin 就扩大自己的 iframe trust allowlist。
 
 无法返回 entry index 时，Promise 会以以下错误码之一拒绝：
 

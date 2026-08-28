@@ -1,12 +1,26 @@
 ---
 feature: workshop-installed-entry-api-term-widget
-status: delivered
-updated: 2026-08-28
-branch: preview-cf
-commits: aff6c8ee026fea403eda2de704015304d6c00799..762b1694ddd5efb9ec70436faab0395ce8b24477
+status: in-progress
+updated: 2026-08-29
+branch: dev-cf
+commits:
 ---
 
 # Workshop Installed Entry API And Term Widget Integration
+
+## Amendment: identity/metadata-only entry index
+
+2026-08-29 的 current-only 收窄移除公开 entry 中可由现有字段无损推导的 `href` 与 `embedHref`。
+`getEntry()` 只返回同 generation 的 identity / metadata：`revision + workshopOrigin + entries`，其中
+entry 保留 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`。
+Workshop 尚未上线，producer、codec、consumer、fixture 与文档原子切换到唯一 v1，不增加 v2、历史
+reader、optional 旧字段、alias 或 dual projection。
+
+Canonical exact-release / exact-entry path builder 继续由现有
+`@daoyuan/catalog/embed/protocol/workshop-entry-index` leaf 唯一拥有。term-widget 在成功解码并通过
+`workshopOrigin` admission 后，用同一 builder 将 origin 与 entry identity 直接投影为现有
+`TermRecord.href/embedHref`，然后继续经过既有 instance registry sanitizer 与 sealed origin allowlist。
+不新增 URL resolver、template contract、links object、第二 DTO 或其它抽象层。
 
 ## Amendment: primary keys and embedded access gate
 
@@ -26,47 +40,6 @@ Workshop embed 文档重写到专用 embedded gate；该 gate 复用 Catalog 的
 
 ## Report
 
-**What was built** — `WorkshopAPI.getEntry()` 现在从同一次 authoritative Tavern entity scan 返回冻结、同代的
-installed-entry 快照，并为每个受控且启用的物理 entry 暴露 `primaryKeys`。term-widget 只在接受新的 API
-identity / revision 时，把 `displayName + primaryKeys` 规范化后合入现有唯一 matcher；重复 revision 直接
-no-op，公开 getter 不重新读取 Ledger、Worldbook 或 Registry，也不 clone、freeze 或重建 index。
-
-Workshop exact entry 在跨站 iframe 中被 access policy 拒绝时，Proxy 现在改写到专用 embedded gate。
-该 gate 复用 Catalog 的 `EmbedModalBridge`、现有 Workshop BrowserAuth facade 和同一 Modal shell，确保
-term-widget 宿主先收到 `ready`，并分别为 `unauthenticated`、`denied`、`unavailable` 提供登录、切换账户、
-安全同 URL 重试。普通 Workshop 门禁、allowed exact route、cookie、授权判定和 Wiki modal 均未改变。
-
-**Verification**
-
-- Focused Vitest：Catalog 10、Scripts 191、Workshop 79 项通过；审查修正后 Proxy / component 74 项通过。
-- `pnpm check --force`：50/50 tasks 通过；两次提交的 `pnpm check:affected` 均通过，最终一次为 38/38 tasks，
-  其中 Workshop 516 个测试文件、3929 项测试全通过。
-- 相关 workspace typecheck / lint、Scripts asset build 均通过；`pnpm validate:module-boundaries` 验证 3499 个
-  production sources 通过。
-- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均为 5/5 zones 通过；审查修正后的 focused Workshop
-  Cloudflare / Vercel builds 也通过。
-- Playwright Chromium 的 primary-key 安装/失败/恢复/卸载生命周期与真实 gate `ready` / close 握手 2/2
-  通过，修正后 gate 握手复跑 1/1 通过；streaming performance 2/2 通过。相同 minified entrypoint 的
-  term runtime 为 458,287 → 458,589 bytes，增加 302 bytes（约 0.066%）。
-- 独立 reviewer 审查冻结范围 `aff6c8ee026fea403eda2de704015304d6c00799..762b1694ddd5efb9ec70436faab0395ce8b24477`，
-  correctness、security / data integrity、codebase consistency 与 complexity 均无 P0–P3 finding。
-- 未部署、未发布 Scripts/CDN、未写 Preview/Production 数据、未 push。由于本地 development policy 固定
-  allow，真实 Preview policy rejection 全链和 Discord 登录恢复旅程留作部署后的 Preview acceptance；
-  本地以 Proxy 三态测试和真实 gate 浏览器握手分别覆盖 rewrite 与 parent protocol。
-
-**Journey log**
-
-- iframe 的 HTML、脚本和图片全部请求成功不代表 modal 已就绪；真正故障是 access rewrite 返回的替代文档
-  没有挂载共享 Bridge，宿主因此等不到 `ready` 并在 12 秒后超时。
-- Wiki / Workshop 已有的 `EmbedModalBridge` 是握手协议的唯一 owner；Workshop 只新增自己的 access-gate
-  composition，没有复制 postMessage 协议、Frame 或 Modal renderer。
-- `primaryKeys` 被纳入 authoritative projection signature 与既有 revision/cache；公开 `getEntry()` 只读
-  completion 中的冻结快照，避免把 index 构建移入高亮或 API 调用热路径。
-- 本地 development access policy 固定 allow，浏览器回归用 route interception 选择真实 gate surface，
-  Proxy rewrite 则由 Next server test 独立证明；fresh-start E2E 需先预热 gate route，避免多 zone 启动竞态。
-- 首轮独立审查发现 provider unavailable 被误导为登录问题；最终以服务端既有三态一一映射到同一个动态
-  gate，并让 unavailable 只做安全同 URL 重试，关闭 finding 且未增加客户端状态机。
-
 ## [S1] Problem
 
 `window.DaoyuanWorkshopAPI` 目前只提供 `open()` 与异步 `getImages()`。Scripts Host 已经会在首次
@@ -84,6 +57,11 @@ controller 管线和一套共享 popover / embed frame。若为 Workshop 另装�
 本功能原子扩展唯一公共 API，并让 term-widget 把当前角色中受控、已安装且启用的 Workshop entry
 作为一个动态 overlay 合并进现有 Wiki matcher。Workshop 缺少 Wiki 的简介、详细分类和缩略图时，
 继续使用同一个 popover 与 Modal shell，只提供诚实、紧凑的来源回退信息，不复制第二套展示组件。
+
+首版公开 Envelope 同时携带 identity / metadata 与 `href/embedHref`，但两个链接严格等于
+`workshopOrigin + canonical path(identity)`，没有独立事实或授权语义。继续把派生链接放在公共快照中会
+重复 origin / identity、扩大 codec 和第三方契约；共享 route builder 已经可以让首方 consumer 在不复制
+模板的前提下完成唯一投影。本次在 Workshop 上线前将 v1 原子收窄为纯 identity/metadata API。
 
 ## [S2] Design
 
@@ -111,26 +89,25 @@ type WorkshopEntryIndexV1 = Readonly<{
       kind: 'character' | 'worldbook';
       displayName: string;
       primaryKeys: readonly string[];
-      href: string;
-      embedHref: string;
     }>[];
   }>;
 }>;
 ```
 
 契约由 `packages/catalog` 的一个精确 protocol leaf 使用 Zod 和 current-version Envelope codec 拥有，
-因为 Scripts 生产/消费它，而 Workshop app 也消费其中的 canonical exact-release / exact-entry path
-builder。不得让 Scripts 导入 Workshop app source，不得在两边复制 URL 模板，也不得新增 root barrel。
+因为 Scripts 生产/消费 identity/metadata Envelope，而 Workshop app 与 term-widget consumer 共同消费其中的
+canonical exact-release / exact-entry path builder。不得让 Scripts 导入 Workshop app source，不得在两边
+复制 URL 模板，也不得新增 root barrel、resolver 或第二 protocol leaf。
 该浏览器 protocol 只从精确的 `workshop-dymod/identity-contracts` 与 `images/limits` leaf 读取 identity
 grammar 和 display-name 长度；完整 Dymod contract 继续消费这个唯一 owner，但不得反向成为 entry index
 的静态依赖，从而避免把 ReleaseDocument、media、asset-path 和 SemVer closure 带进 term runtime。
 
-`workshopOrigin` 必须是规范 HTTP(S) origin。`href` 必须是同 origin 的 exact release page，
-`embedHref` 必须是同 origin 的
-`/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`；codec 会重建并核对 canonical
-path、origin、身份、稳定排序和重复 identity。所有对象与嵌套数组在一次投影时递归冻结。`revision`
+`workshopOrigin` 必须是规范 HTTP(S) origin；codec 只校验 identity/metadata、稳定排序和重复 identity。
+Encoder 永远不输出已移除的 URL；decoder 对同版本未知字段只使用普通 Envelope 的统一剥离策略，不为
+旧 URL 增加 strict 特例、历史 reader 或 alias。所有对象与嵌套数组在一次投影时递归冻结。`revision`
 是同一个 API identity 内只用于相等比较的不透明正整数；调用方不得跨 reload 持久化、比较大小或把它
-当时间戳。
+当时间戳。origin 继续参与 entry projection signature，因为它变化时 term-widget 派生出的导航目标也会
+变化。
 
 entry 来源继续且只继续使用现有 `readWorkshopTavernRuntimeEntities()`：当前角色关联、Binding、Ledger、
 marker 和完整物理 inventory 必须闭合；只保留物理 `enabled === true` 的受控 Character / Worldbook；
@@ -158,7 +135,7 @@ route 的 404、访问判定、noindex、iframe 安全和共享消息协议不�
 `characters.ts` 收敛为职责准确的 content runtime leaf；一次 fresh authoritative entity scan 在
 `replaceInstalledEntities()` 处同时生成：
 
-- exact Workshop entry index；
+- Workshop entry identity/metadata index；
 - Character random display-name candidates；
 - ImageIndex v2 的 available / empty / invalid 投影。
 
@@ -203,8 +180,9 @@ source adapter：
    `window.DaoyuanWorkshopAPI.getEntry`；首次成功把 exact public API identity 发布到 window 后恰好发送
    一次同一无 payload event，保证 source 早于 API 加载时也能闭合；重复 bootstrap 或 publication 失败
    不发送；
-2. 从 `unknown` 用共享 v1 codec 解码返回值，并独立校验 `workshopOrigin` 满足既有 first-party / local
-   origin admission policy；API 返回 URL 本身不能扩大 iframe trust；
+2. 从 `unknown` 用共享 v1 codec 解码 identity/metadata，并独立校验 `workshopOrigin` 满足既有
+   first-party / local origin admission policy；只有通过 admission 后，adapter 才使用共享 canonical
+   builders 派生 absolute exact-release / exact-entry URL；
 3. 只在 API identity、success/failure 状态或 `revision` 真正变化时更新 overlay；相同 revision 不
    注册 records、不编译 matcher、不扫描 DOM；合法空 revision 仍更新 source identity/revision，但当前
    已是 Wiki-only 时在 registry、matcher、popover 和 reconcile 之前结束；只有从非空 overlay 变空才
@@ -226,7 +204,8 @@ source adapter：
 | `primaryKeys` | trim 后去空、按首次出现去重并追加为 literal terms；不使用 secondary keys / body / Regex |
 | 当前安装来源 | `priority: 0`，同名时优先当前 Workshop，Wiki 候选仍保留为 alternative |
 | 缺少简介/细类 | 简短通用说明，并显示 `Workshop · 角色` / `Workshop · 世界书` 来源 badge |
-| `href` / `embedHref` | 继续经过 instance registry 的 URL sanitizer 与 sealed origin allowlist |
+| `workshopOrigin + packageId + version` | 使用共享 builder 派生 exact release `href` |
+| `workshopOrigin + packageId + version + entryId` | 使用共享 builder 派生 exact entry `embedHref` |
 | 图片 | 不进入 popover；exact modal 继续拥有共享 Media 与文本 fallback |
 
 Workshop overlay 与 Wiki records 合并后只编译一个新的同步 matcher。现有 streaming controller 增加
@@ -255,22 +234,24 @@ embed 文档，只对该 embed path 改写到专用门禁 surface：它必须复
 Workshop BrowserAuth facade 完成 popup 或 Tavern external-auth relay，并在 session 改变后刷新原 URL，
 unavailable 只提供诚实说明与安全 returnTo 的同 URL 重试；不得把普通 Workshop shell 当成已就绪
 modal，也不得放宽访问策略。
-有限重构只包括 shared route protocol、content runtime 更名/收敛、matcher replacement、instance
-registry replacement 和该 embedded gate composition；不引入通用 source framework、provider registry、
-事件总线、缓存服务、第二握手协议、React 状态层或新的依赖。
+有限重构只包括 shared route protocol 内去除派生 URL 字段、term source adapter 直接复用既有 route
+builder，以及已交付的 content runtime、matcher replacement、instance registry replacement 和 embedded
+gate composition；不引入通用 source framework、URL resolver/template、provider registry、事件总线、
+缓存服务、第二握手协议、React 状态层或新的依赖。
 
 ### [S2.5] 验证边界
 
-- Catalog protocol：current v1 encode/decode、future/旧版本拒绝、规范 origin/path、排序、重复 identity、
-  主 keys 边界与 deep-freeze projection；Workshop route helper 继续生成同一 exact release / entry path。
+- Catalog protocol：current v1 encode/decode、future/旧版本拒绝、同版本未知字段统一剥离、规范 origin、
+  排序、重复 identity、主 keys 边界与 deep-freeze projection；输出与 decoded data 均不包含 URL，Workshop
+  route helper 继续独立证明同一 exact release / entry path。
 - Scripts content/API：三方法 frozen facade 与 exact owner keys；同一 scan 同时服务 getEntry/getImages；
   空 entry、无图 entry、image-only invalid、ownership invalid、read failure、supersession、并发、mutation、
   partial failure、uninstall/reinstall 和旧 API stale 都有稳定 settlement；相同输入复用 entry revision/
   snapshot，不在公开调用时扫描或重建。
 - term-widget：Wiki 首屏不等待 Workshop；late API、首个 revision、相同 revision no-op、替换、清空、
   迟到 Promise、uninstall cleanup；同名 Wiki/Workshop primary + alternatives、来源 badge、通用简介、
-  primary-key-only 命中、alternative-only DOM 更新、unsafe origin fallback、exact embed open / ready /
-  close / focus；继续只有一个
+  primary-key-only 命中、alternative-only DOM 更新、unsafe origin 在派生链接前失败关闭、canonical exact
+  link projection、exact embed open / ready / close / focus；继续只有一个
   Widget、observer、controller 和 Tavern subscription owner。
 - Workshop access：普通页面继续改写到普通门禁；被拒绝的 exact embed 改写到 shared-Bridge 门禁并保留
   安全 returnTo，能够先 ready、再按 policy rejection 显示登录、切换账户或暂不可用重试，session 更新后
@@ -288,6 +269,8 @@ registry replacement 和该 embedded gate composition；不引入通用 source f
 
 - 不新增 `getEntries()`、`getEntry(id)`、`subscribe()`、同步 getter、第二 public global、compat alias 或
   旧两键 reader；需求指定的 `getEntry()` 是唯一批量 snapshot 方法。
+- 不在公开 v1 中保留 `href` / `embedHref`、optional compatibility 字段、历史 reader、migration 或 URL
+  template/resolver API；canonical links 只在现有 term-widget adapter 的展示投影边界生成。
 - 不公开 secondary keys / body、Regex、普通 Tavern lore、disabled/unmanaged/private entry、完整
   ReleaseDocument、Registry snapshot、安装状态机、mutation/session、图片字节或任意写能力。
 - 不把 Workshop 动态 records 写入静态 Wiki TermIndex / Catalog Data，不升级已上线的 Wiki TermIndex
@@ -303,7 +286,15 @@ registry replacement 和该 embedded gate composition；不引入通用 source f
 
 ## Tasks
 
-- [x] T7: 原子重基线 entry index 主 keys — acceptance: controller 只从受控物理 entry 投影主 keys，current-only v1 codec 严格限制并 deep-freeze；同 keys 复用 snapshot/revision，keys 改变只在 authoritative scan 时生成一次新 entry snapshot（covers: S2.1, S2.2, S2.5）
-- [x] T8: 将主 keys 合并进唯一 term matcher — acceptance: displayName 与 trim/去空/按首次出现去重的 primaryKeys 形成一个 record 的 literal terms；secondary/body/Regex 不进入；相同 API identity + revision 仍为 no-op（covers: S2.3, S2.5; depends: T7）
-- [x] T9: 修复 Workshop embedded access gate 握手 — acceptance: rejected exact embed URL 改写到复用共享 Bridge 与现有 auth facade 的专用门禁，宿主先 ready；unauthenticated / denied / unavailable 分别展示登录、切换账户或同 URL 重试，session 改变后刷新原 URL；普通 gate、allowed route 与安全边界不变（covers: S2.4, S2.5）
-- [x] T10: 完成修订验证与独立复杂度审查 — acceptance: focused contract/controller/content/term/access/modal tests、相关 typecheck/lint、module boundaries、根 check/build 与可运行的浏览器回归均有新鲜证据；冻结最终 diff 后由 fresh reviewer 分别检查 correctness/security/data integrity、codebase consistency 与新增复杂度，critical findings 全部关闭（covers: S2.5; depends: T7, T8, T9）
+- [ ] T11: 原子收窄 current-only entry index v1 — acceptance: `getEntry()` 的 entry 只含 identity/metadata，
+  `href/embedHref` 不再生成或出现在 decoded data；同版本未知字段按统一 object 策略剥离，不增加旧字段
+  reader；排序、边界、deep-freeze、revision/cache 与现有 route builders 保持唯一 owner
+  （covers: S2.1, S2.2, S2.5）
+- [ ] T12: 在 term-widget 展示边界派生 canonical links — acceptance: adapter 只在 codec 与 origin admission
+  成功后复用现有 builders 生成 exact release/embed URL，随后继续经过既有 sanitizer/allowlist；可观察
+  popover/modal 行为、same-revision no-op 与 unsafe-origin fail-closed 不变，且不新增 resolver 或第二投影层
+  （covers: S2.3, S2.4, S2.5; depends: T11）
+- [ ] T13: 同步公开契约并完成验证与独立复杂度审查 — acceptance: guide、readiness ADR、架构与 feature
+  document 只描述 identity/metadata API；focused tests、相关 typecheck/lint、module boundaries、根 check 与
+  两个平台 build 有新鲜证据；fresh reviewer 分别确认 spec compliance、correctness/security/data integrity、
+  codebase consistency 与新增复杂度合理，critical findings 全部关闭（covers: S2.1, S2.3, S2.5; depends: T11, T12）

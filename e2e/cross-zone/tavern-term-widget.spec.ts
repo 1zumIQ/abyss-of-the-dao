@@ -206,8 +206,6 @@ async function installStreamingWidgetFixture(
     chat.append(mes);
 
     if (pendingWorkshopEntry) {
-      const exactReleasePath = `/workshop/packages/${encodeURIComponent(packageId)}/releases/1.2.3`;
-      const exactEmbedPath = `/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/1.2.3/entries/${entryId}`;
       const resolvedWorkshopOrigin = workshopOrigin ?? window.location.origin;
       const snapshot = (revision: number) => ({
         schemaVersion: 1 as const,
@@ -216,13 +214,12 @@ async function installStreamingWidgetFixture(
           workshopOrigin: resolvedWorkshopOrigin,
           entries: [{
             packageId,
+            packageDisplayName: '雪境奇谭',
             version: '1.2.3',
             entryId,
             kind: 'character' as const,
             displayName: '林雪',
             primaryKeys: ['雪姬'],
-            href: `${resolvedWorkshopOrigin}${exactReleasePath}`,
-            embedHref: `${resolvedWorkshopOrigin}${exactEmbedPath}`,
           }],
         },
       });

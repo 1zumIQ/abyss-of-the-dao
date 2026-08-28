@@ -170,16 +170,17 @@ Accepted。
 1. Workshop first-release facade 一次切换为精确冻结的 `open + getEntry + getImages` 三方法对象。
    `getEntry()` 不接收 identity，而是返回一个包含 `revision + workshopOrigin + entries` 的 current-only
    v1 Envelope；不保留旧两方法 owner reader、别名、兼容 wrapper 或第二 facade。
-2. 每个 entry 只公开 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys + href + embedHref`。
+2. 每个 entry 只公开 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`。
    `packageDisplayName` 来自同一受信 Installation Ledger package 的签名 mod / DLC 作品名；
    `primaryKeys` 只来自当前受控物理 Worldbook entry 的主 keys；其余字段来源只能是当前角色关联、
    Binding、Ledger、marker 与完整物理 inventory 闭合，且物理
    `enabled === true` 的受控 Character / Worldbook。Regex、控制词条、普通 Worldbook、disabled 或
    unmanaged entry 均不进入结果。
-3. 不公开 secondary keys、正文、Regex rule、本地图片字节、ReleaseDocument、Registry locator、
-   mutation、安装控制或 session 信息。`workshopOrigin` 必须是规范 HTTP(S) origin，两个 URL 必须是
-   同 origin 的 canonical exact release / exact entry embed URL；完整内容继续由 exact embed route
-   固定 Registry snapshot 并重新验证签名 ReleaseDocument。
+3. 不公开导航 URL、secondary keys、正文、Regex rule、本地图片字节、ReleaseDocument、Registry locator、
+   mutation、安装控制或 session 信息。`workshopOrigin` 必须是规范 HTTP(S) origin；同 bundle 的 term
+   source 只有在 codec 与 origin admission 成功后，才使用共享 route builders 从 origin 与 exact identity
+   派生 canonical release / entry embed URL。完整内容继续由 exact embed route 固定 Registry snapshot 并
+   重新验证签名 ReleaseDocument。
 4. 合法空集合 resolve `entries: []`，不新增 `ENTRIES_EMPTY`。非法 ownership / Ledger / inventory 或
    entry index 拒绝 `WORKSHOP_ENTRIES_INVALID`，宿主读取失败拒绝
    `WORKSHOP_ENTRIES_READ_FAILED`，retained facade 仍拒绝 `WORKSHOP_API_STALE`。错误对象继续只承诺
@@ -305,7 +306,7 @@ Accepted。
 | D-005 | 当前 generation 的共享 completion 与 supersession | Accepted | 同 generation 共享 Host completion；等待在内部透明跟随最新 attempt，不向外暴露 retry 协议 |
 | D-006 | bootstrap failure、无限 wait 与 consumer deadline | Accepted | 不增加公共 failure/status 协议；owner 报告失败，bounded wait 由 consumer 外层 deadline 表达 |
 | D-007 | 图片失败按一个总码还是按第三方动作分类 | Accepted | 只公开 empty、invalid、read-failed、api-stale 四码；内部原因与 supersession 不外泄 |
-| D-008 | `getEntry()` 是单条 lookup 还是批量 snapshot | Accepted | 唯一 batch current-only v1 Envelope；精确 eligibility、redaction、canonical exact URLs 与三类错误 |
+| D-008 | `getEntry()` 是单条 lookup 还是批量 snapshot | Accepted | 唯一 batch current-only v1 identity/metadata Envelope；精确 eligibility、redaction 与三类错误，canonical links 由首方 term source 派生 |
 | D-009 | entry、random 与图片是否各自扫描 / 缓存 | Accepted | 一次权威 scan 原子生成一个 content snapshot；projection 独立分类，entry revision 按 metadata 复用 |
 | D-010 | mutating 后失败和 chat changes 如何闭合 | Accepted | 进入 mutating 即 supersede；一个 pending boolean 把变化合并进 terminal / ACK / deferred-bridge 后唯一最新 scan |
 
