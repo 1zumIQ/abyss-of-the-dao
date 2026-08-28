@@ -127,6 +127,12 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
         && (groupId === 'female' || groupId === 'special')
       ))
     : [];
+  const hasVariantSwitch = (
+    activeCharacterGroupId !== null
+    && baseCharacterGroupId !== undefined
+    && alternateCharacterGroupIds.length > 0
+  );
+  const hasIndexSwitch = images.length > 1;
   const vertical = isMobileViewport && images.length > 4;
 
   const effectivePreviewState = (
@@ -229,7 +235,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
     scheduleTapPreview({ kind: 'variant', groupId, index: 0 });
   }, [isMobileViewport, scheduleTapPreview]);
 
-  if (!activeGroup) return null;
+  if (!activeGroup || (!hasVariantSwitch && !hasIndexSwitch)) return null;
 
   return (
     <>
@@ -247,7 +253,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
         onExitComplete={completePreviewExit}
       />
       <div className="c-modal-portrait-controls">
-        {characterMode && activeCharacterGroupId && baseCharacterGroupId
+        {hasVariantSwitch
           ? alternateCharacterGroupIds.map((alternateGroupId) => (
               <PortraitVariantSwitch
                 key={alternateGroupId}
@@ -260,7 +266,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
               />
             ))
           : null}
-        {images.length > 1 ? (
+        {hasIndexSwitch ? (
           <PortraitIndexSwitch
             count={images.length}
             activeIndex={controls.activeIndex}
