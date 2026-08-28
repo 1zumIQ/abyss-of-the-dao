@@ -190,12 +190,7 @@ export function useModalVerticalCover({
     transitionGuardRef.current = false;
     transitionTimeoutRef.current = null;
     updatePhase(mode);
-    if (mode === 'compact') {
-      snapToCompactAnchor(true);
-    } else {
-      snapToExpandedAnchor();
-    }
-  }, [snapToCompactAnchor, snapToExpandedAnchor, updatePhase]);
+  }, [updatePhase]);
 
   const beginTransition = useCallback((mode: ModalVerticalCoverMode) => {
     clearTransition();
@@ -236,14 +231,14 @@ export function useModalVerticalCover({
     onModeChangeRef.current?.(mode);
     if (mode === 'compact') {
       expandedIntentRef.current = 0;
-      snapToCompactAnchor(true);
       updatePhase('collapsing');
+      scheduleLayoutSync(true);
     } else {
       snapToExpandedAnchor();
       updatePhase('expanding');
     }
     beginTransition(mode);
-  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, snapToCompactAnchor, snapToExpandedAnchor, updatePhase]);
+  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
 
   const collapse = useCallback(() => changeMode('compact'), [changeMode]);
   const expand = useCallback(() => changeMode('expanded'), [changeMode]);

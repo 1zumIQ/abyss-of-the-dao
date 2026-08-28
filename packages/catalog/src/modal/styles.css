@@ -536,8 +536,7 @@
 }
 
 @media (min-width: 45.001rem) {
-  .c-modal-entry--media-top.c-modal-entry--cover-active {
-    interpolate-size: allow-keywords;
+  .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media {
     transition: block-size var(--modal-entry-collapse-motion);
   }
 
@@ -661,7 +660,7 @@
   .c-modal-media__preview-trigger,
   .c-modal-media__preview,
   .c-modal-media__preview-image,
-  .c-modal-entry--media-top.c-modal-entry--cover-active,
+  .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media,
   .c-modal-entry--media,
   .c-modal-entry__media,
   .c-modal-entry__body {
